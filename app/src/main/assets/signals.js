@@ -247,7 +247,7 @@ CF.defineSettings('bstat', {
         { t: 'note', label: '데이터: 매수 · 매도 · 체결 수는 거래소 봉 데이터, OI는 바이낸스 기록(1분 · 3분봉은 5분마다 한 칸)입니다. 하이퍼리퀴드 코인은 매수 · 매도 구분과 OI 기록이 없어 그 줄을 빼고 보여 줍니다. 청산은 차트를 켜 둔 동안 모은 것만 있습니다(최근 3일).' }
     ])
 });
-var bs = { key: '', rows: null, ref: {}, oi: [], oiSym: '', oiAt: 0, oiSeq: 0, liqM: null, liqAt: 0, liqSym: '', timer: 0 };
+var bs = { key: '', rows: null, ref: {}, oi: [], old: { id: '', pts: [] }, oiSym: '', oiAt: 0, oiSeq: 0, liqM: null, liqAt: 0, liqSym: '', timer: 0 };
 var BS_OI_PERIOD = { '1m': '5m', '3m': '5m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '12h': '12h', '1d': '1d', '3d': '1d', '1w': '1d', '1M': '1d' };
 function bsLoadOi() {
     var sym = CF.symbol(), iv = CF.interval(), id = sym + '|' + iv;
@@ -260,9 +260,24 @@ function bsLoadOi() {
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (rows) {
             if (seq !== bs.oiSeq || !Array.isArray(rows)) return;
-            bs.oi = rows.map(function (r) { return { t: Math.floor(r.timestamp / 1000), v: +r.sumOpenInterest }; }).sort(function (a, b) { return a.t - b.t; });
+            var recent = rows.map(function (r) { return { t: Math.floor(r.timestamp / 1000), v: +r.sumOpenInterest }; }).sort(function (a, b) { return a.t - b.t; });
+            bs.oi = bsWithOld(id, recent);
             bs.key = ''; CF.refreshSub('bstat');
+            // Binance keeps 30 days: older candles take Bybit's history scaled to meet it (fetched once per coin and interval)
+            var cs = CF.candles(), per = BS_OI_PERIOD[iv] || '1h', r0 = rows.filter(function (r) { return Math.floor(r.timestamp / 1000) === recent[0].t; })[0];
+            if (bs.old.id !== id && CF.oiOlder && r0 && cs.length && cs[0].time < recent[0].t - 3600) {
+                bs.old = { id: id, pts: [] };
+                CF.oiOlder(sym, per, cs[0].time, { time: recent[0].t, coin: +r0.sumOpenInterest, usd: +r0.sumOpenInterestValue }).then(function (old) {
+                    if (bs.old.id !== id || !old.length) return;
+                    bs.old.pts = old.map(function (p) { return { t: p.time, v: p.coin, est: true }; });
+                    if (bs.oiSym === id) { bs.oi = bsWithOld(id, recent); bs.key = ''; CF.refreshSub('bstat'); }
+                });
+            }
         }, function () { if (seq === bs.oiSeq) bs.oiAt = 0; });
+}
+function bsWithOld(id, recent) {
+    if (bs.old.id !== id || !bs.old.pts.length || !recent.length) return recent;
+    return bs.old.pts.filter(function (p) { return p.t < recent[0].t; }).concat(recent);
 }
 // per-minute liquidations { minute: { L, S } } of this coin: the live ones while the liquidation feature runs, else what it
 // saved on the phone the last time it ran

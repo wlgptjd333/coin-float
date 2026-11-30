@@ -1567,7 +1567,8 @@ function makeLayerPrimitive(z) {
         detached: function () { prim._req = null; },
         updateAllViews: function () {},
         paneViews: function () { return [view]; },
-        priceAxisViews: function () { return z === 'top' ? axisViews() : []; }
+        priceAxisViews: function () { return z === 'top' ? axisViews() : []; },
+        timeAxisViews: function () { return z === 'top' ? futureTimeViews() : []; }
     };
     var view = { zOrder: function () { return z; }, renderer: function () { return renderer; } };
     var renderer = {
@@ -1584,6 +1585,40 @@ function makeLayerPrimitive(z) {
         }
     };
     return prim;
+}
+// Dates and times in the empty space right of the last candle. The engine only labels times it has bars for, so the
+// future part of the axis was blank; these labels continue its ticks there (same steps and wording as tickFmt), for
+// reading when an options expiry, a funding time or a drawn line's end falls.
+var FUT_STEPS = [60, 300, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
+function futureTimeViews() {
+    var n = candles.length; if (!n) return [];
+    var ts = chart.timeScale(), w = ts.width(), bs = barSpacingPx(), sec = curSec(), last = candles[n - 1].time;
+    var lastX = xOf(last); if (lastX == null || !bs || lastX > w - 50) return [];
+    var step = 0;
+    for (var i = 0; i < FUT_STEPS.length; i++) if (FUT_STEPS[i] >= sec && FUT_STEPS[i] / sec * bs >= 90) { step = FUT_STEPS[i]; break; }
+    var month = !step;                                                  // zoomed far out: month starts
+    var off = S('chart').tz === 'utc' ? 0 : -new Date(last * 1000).getTimezoneOffset() * 60;    // local time = UTC + off
+    var out = [], t, guard = 0;
+    if (month) { var d0 = tz(last); t = (S('chart').tz === 'utc' ? Date.UTC(d0.Y, d0.M + 1, 1) : new Date(d0.Y, d0.M + 1, 1).getTime()) / 1000; }
+    else if (step === 604800) t = Math.ceil((last + off - 345600) / step) * step - off + 345600;     // Mondays (1970-01-05 was one)
+    else t = Math.ceil((last + off + 1) / step) * step - off;
+    while (guard++ < 60) {
+        var x = xOf(t); if (x == null || x > w - 30) break;
+        if (x > lastX + 45) {                                           // clear of the engine's own label near the last candle
+            var d = tz(t), mid = !d.h && !d.m;
+            var text = mid ? (d.D === 1 ? (d.M === 0 ? String(d.Y) : (d.M + 1) + '월') : d.D + '일') : pad2(d.h) + ':' + pad2(d.m);
+            out.push({ x: x, text: text });
+        }
+        if (month) { var dm = tz(t); t = (S('chart').tz === 'utc' ? Date.UTC(dm.Y, dm.M + 1, 1) : new Date(dm.Y, dm.M + 1, 1).getTime()) / 1000; }
+        else t += step;
+    }
+    return out.map(function (l) {
+        return {
+            coordinate: function () { return l.x; }, text: function () { return l.text; },
+            textColor: function () { return C.text; }, backColor: function () { return C.bg; },
+            visible: function () { return true; }, tickVisible: function () { return false; }
+        };
+    });
 }
 var axisHooks = [];
 function axisViews() {
@@ -3383,6 +3418,27 @@ var BUILTIN_SETS = [
         pine: []
     },
     {
+        // the counter-trend screen with the reasons around a low: the exhaustion markers on the candles, the levels price
+        // tends to react at, the bar stats rows that were checked (delta %, volume, liquidations, OI), RSI and one fast
+        // oscillator (Fisher) for the turn. The 2026-12-01 Pine backtest (tools/backtest/PineBt.java) found no oscillator
+        // with an edge after fees; KST, Vortex and BOP did worse than a random entry as reversal signals, so they are left out.
+        n: '🔄 역추세 · 변곡 확인',
+        d: '저점 잡기 근거 모음 · 소진 마커 · 전일/전주 레벨 · 옵션 만기 · 봉 통계(델타%·거래대금·청산·OI) · RSI · 피셔',
+        ind: { vol: true, ema: true, vwap: true, exh: true, levels: true, optexp: true, rsi: true, liq: true, bstat: true },
+        cfg: {
+            vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1, t: 'ema', on: true }] },
+            vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
+            exh: { low: true, high: false, auto: true, len: 20 },
+            levels: { day: true, week: true, dopen: true, wopen: false, labels: true },
+            rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
+            liq: { bubbles: true, ttl: '900', minUsd: 100000, labels: false },
+            bstat: { buy: false, sell: false, delta: true, dpct: true, vol: true, cnt: false, liq: true, oi: true, gain: 5, labels: true }
+        },
+        lay: { groups: [['bstat'], ['rsi'], ['liq']], main: [], h: { bstat: 0.16, rsi: 0.18, liq: 0.15 }, col: { liq: true }, mainH: 1 },
+        pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
+    },
+    {
         n: '실전 메인 (구조·수급)',
         d: 'EMA(20·50·200) · VWAP · 매물대 · CVD(현물비교) · OI+청산',
         ind: { vol: true, ema: true, vwap: true, vp: true, cvd: true, oi: true, liq: true },
@@ -3458,7 +3514,7 @@ var BUILTIN_SETS = [
     }
 ];
 var setsOpen = false;
-var curIndProfile = LS.get('curIndProfile', BUILTIN_SETS[1].n);       // installs from before profiles had names: the old default
+var curIndProfile = LS.get('curIndProfile', '실전 메인 (구조·수급)');       // installs from before profiles had names: the old default
 function applyIndSet(set, silent) {
     Object.keys(ind).forEach(function (k) { ind[k] = !!(set.ind && set.ind[k]); });
     hiddenInd = {}; saveHidden();

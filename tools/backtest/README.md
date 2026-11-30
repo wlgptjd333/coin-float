@@ -86,3 +86,18 @@ strike off), with a 0.83-0.99 correlation between the two per strike.
 Parts: A the move around 08:00 on expiry Fridays against Mon-Thu, B / B2 15m new extremes near expiry (B2 counts one number
 per event), C round-strike pinning, D max pain pull with placebos (the same level a week later, a past-price average),
 E the walls as barriers and the reaction after the first touch. `results-2026-11-30-options.txt` is the 2026-11-30 run.
+
+## Pine oscillators as reversal entries (`PineBt.java`)
+
+Thirteen oscillators of the Pine library (Fisher, KST, Vortex, BOP, WaveTrend, Stoch RSI, RSI, CCI, Williams %R, MFI,
+TSI, CMO) with the formulas and default inputs of `pine_lib.js`, plus the app's exhaustion rule and a plain new
+20-bar extreme as references. 15m / 1h / 4h bars built from the 1m CSVs; "turn up from oversold" is a long and "turn down
+from overbought" a short at the signal bar's close, measured after two horizons per interval against the drift of a
+random entry. One count per cluster (a repeat within the short horizon is skipped). No fees.
+
+```powershell
+& $java -Xmx4g PineBt.java data BTCUSDT ETHUSDT SOLUSDT HYPEUSDT XRPUSDT DOGEUSDT BNBUSDT ADAUSDT LINKUSDT SUIUSDT
+```
+
+`results-2026-12-01-pine.txt` is the run behind 1.49.0: no oscillator beat fees in both halves of the period; KST,
+Vortex and BOP crosses did worse than a random entry as reversal signals.

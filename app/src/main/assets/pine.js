@@ -7,7 +7,7 @@
 var CF = window.CF; if (!CF) return;
 var LW = CF.LW, chart = CF.chart, LS = CF.LS;
 
-var MAX_FEED = 1500;        // newest candles a script runs on
+var MAX_FEED = 5000;        // newest candles a script runs on (was 1500: scrolled-back history had no Pine lines; it runs in a worker)
 var LIVE_MS = 4000;         // the forming candle is recomputed at most this often, and never more often than 4x the
                             // time the last run took (heavy script sets refresh less often instead of keeping a core busy)
 var RUN_TIMEOUT_MS = 20000;

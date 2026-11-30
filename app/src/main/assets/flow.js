@@ -164,6 +164,42 @@ var PERIOD_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '
 var oi = { pts: [], lv: [], timer: null, seq: 0, period: '15m' };
 
 function oiVal(p) { return CF.S('oi').unit === 'coin' ? p.coin : p.usd; }
+// Binance keeps only the last 30 days of open-interest history, so on 1h-1d charts the pane stopped a month back. Bybit
+// keeps years of it. Older than Binance's first sample, Bybit's own OI is used, scaled so the two meet at that sample
+// (Bybit holds roughly half of Binance's BTC OI; the shape of the two follows closely). Those points are marked est and
+// drawn fainter, and the legend says so. Up to 8 pages of 200 samples.
+var BY_OI_IV = { '5m': '5min', '15m': '15min', '30m': '30min', '1h': '1h', '2h': '1h', '4h': '4h', '6h': '4h', '12h': '4h', '1d': '1d' };
+function oiOlder(sym, period, fromSec, binFirst) {
+    var iv = BY_OI_IV[period], step = PERIOD_SEC[period] || 3600; if (!iv || !binFirst) return Promise.resolve([]);
+    var got = [], end = (binFirst.time + step) * 1000, pages = 0;
+    function page() {
+        return getJson('https://api.bybit.com/v5/market/open-interest?category=linear&symbol=' + encodeURIComponent(sym) + '&intervalTime=' + iv + '&limit=200&endTime=' + end).then(function (r) {
+            var list = r && r.result && r.result.list || [];
+            list.forEach(function (x) { got.push({ time: Math.floor(+x.timestamp / 1000), coin: +x.openInterest }); });
+            pages++;
+            if (!list.length) return;
+            var oldest = Math.min.apply(null, list.map(function (x) { return +x.timestamp; }));
+            if (oldest / 1000 <= fromSec || pages >= 8) return;
+            end = oldest - 1; return page();
+        });
+    }
+    return page().then(function () {
+        got.sort(function (a, b) { return a.time - b.time; });
+        var at = null; got.forEach(function (p) { if (p.time <= binFirst.time && p.coin > 0) at = p; });    // Bybit's sample at the meeting point
+        if (!at || binFirst.time - at.time > step * 2) return [];
+        var k = binFirst.coin / at.coin, cs = CF.candles();
+        return got.filter(function (p) { return p.time < binFirst.time && p.time >= fromSec - step; }).map(function (p) {
+            var c = closeAt(cs, p.time) || binFirst.usd / binFirst.coin;
+            return { time: p.time, coin: p.coin * k, usd: p.coin * k * c, est: true };
+        });
+    }).catch(function () { return []; });
+}
+function closeAt(cs, t) {                            // close of the candle that holds t (seconds)
+    var lo = 0, hi = cs.length - 1, best = -1;
+    while (lo <= hi) { var m = (lo + hi) >> 1; if (cs[m].time <= t) { best = m; lo = m + 1; } else hi = m - 1; }
+    return best >= 0 ? cs[best].close : 0;
+}
+CF.oiOlder = oiOlder;
 // The pane shares the time scale with the candles, so every sample is snapped onto the candle that contains it; samples
 // outside the loaded candles (or off the candle grid) would otherwise insert extra bars and shift all overlays.
 // History samples plus the live ones (one per candle, every 10 s while the chart is open), oldest first. On 1m / 3m charts
@@ -177,9 +213,10 @@ function oiPoints() {
     var out = [], lastT = null;
     oiAll().forEach(function (p) {
         var t = candleStartOf(p.time); if (t == null) return;
-        if (t === lastT) out[out.length - 1].value = oiVal(p); else { out.push({ time: t, value: oiVal(p) }); lastT = t; }
+        if (t === lastT) { out[out.length - 1].value = oiVal(p); out[out.length - 1].est = p.est; } else { out.push({ time: t, value: oiVal(p), est: p.est }); lastT = t; }
     });
-    return out;
+    var faint = CF.hexA(CF.S('oi').color, 0.4);
+    return out.map(function (p) { return p.est ? { time: p.time, value: p.value, color: faint } : { time: p.time, value: p.value }; });
 }
 function oiAt(candleT) {                            // last OI sample at or before the candle's end
     var a = oiAll(), lo = 0, hi = a.length - 1, best = -1, end = candleT + CF.secs() - 1;
@@ -214,7 +251,8 @@ CF.registerSub('oi', {
         var c = CF.candles()[i], r = c && oiAt(c.time);
         if (!r) return '';
         var cur = oiVal(r.cur), prev = r.prev ? oiVal(r.prev) : 0, chg = prev ? (cur - prev) / prev * 100 : 0;
-        return '<span style="color:' + CF.S('oi').color + '">OI ' + CF.fmtVol(cur) + '</span> <span class="' + (chg >= 0 ? 'up' : 'down') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</span>';
+        return '<span style="color:' + CF.S('oi').color + '">OI ' + (r.cur.est ? '≈' : '') + CF.fmtVol(cur) + '</span> <span class="' + (chg >= 0 ? 'up' : 'down') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</span>' +
+            (r.cur.est ? ' <span style="color:' + CF.C.inkDim + '">바이비트 기록 환산</span>' : '');
     }
 });
 CF.registerFeature('oi', {
@@ -227,6 +265,13 @@ CF.registerFeature('oi', {
             if (seq !== oi.seq || !Array.isArray(rows)) return;
             oi.pts = rows.map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }).sort(function (a, b) { return a.time - b.time; });
             CF.refreshSub('oi');
+            var cs = CF.candles(), first = oi.pts[0];
+            if (first && cs.length && cs[0].time < first.time - (PERIOD_SEC[oi.period] || 3600) && CF.venue() === 'bn') {
+                oiOlder(sym, oi.period, cs[0].time, first).then(function (old) {
+                    if (seq !== oi.seq || !old.length) return;
+                    oi.pts = old.concat(oi.pts); CF.refreshSub('oi');
+                });
+            }
         }).catch(function () { CF.toast('미결제약정 데이터를 불러오지 못했어요'); });
         oi.timer = setInterval(function () {
             getJson(FAPI + '/fapi/v1/openInterest?symbol=' + sym).then(function (r) {
