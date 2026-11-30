@@ -171,7 +171,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #chart { position: absolute; inset: 0; }
 
 #legend {
-    position: absolute; top: 4px; left: 8px; right: 6px; z-index: 5; pointer-events: none;
+    position: absolute; top: 4px; left: 8px; right: 60px; z-index: 5; pointer-events: none;   /* clear of the price axis, like the pane tags */
     font-size: 10.5px; line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums;
     text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
 }
@@ -192,9 +192,10 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #pane_tags { position: absolute; inset: 0 60px 0 0; z-index: 6; pointer-events: none; }
 body.pane-max #legend { display: none; }
 .ptag-row { position: absolute; left: 6px; right: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.ptag { pointer-events: auto; display: flex; align-items: center; height: 20px; border-radius: 5px; background: rgba(var(--bg-rgb), .55); font-size: 10.5px; font-weight: 600; opacity: .8; }
+.ptag { pointer-events: auto; display: flex; align-items: center; height: 20px; border-radius: 5px; background: rgba(var(--bg-rgb), .55); font-size: 10.5px; font-weight: 600; opacity: .8; max-width: 100%; min-width: 0; }
 .ptag.open { background: rgba(var(--panel-rgb), .95); opacity: 1; }
-.ptag .pname { color: inherit; font: inherit; padding: 0 7px; height: 20px; white-space: nowrap; }
+/* a long legend stays inside its pane (the order book panel sits right of it); tap it to read the whole line */
+.ptag .pname { color: inherit; font: inherit; padding: 0 7px; height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
 .ptag .pname span { font-weight: 600; }
 .ptag .pbtn { display: none; color: var(--muted); font-size: 11px; padding: 0 5px; height: 20px; }
 .ptag.open .pbtn { display: inline-block; }

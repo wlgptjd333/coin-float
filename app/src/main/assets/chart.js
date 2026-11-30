@@ -830,6 +830,17 @@ function applyPaneHeights() {
             p.setStretchFactor(maxV ? (v === maxV ? 1 : 0.001) : isCol(v.g) ? 0.05 : groupH(v.g));
         });
     } catch (e) { /* older engine */ }
+    foldLabels();
+}
+// A folded pane is a thin strip: on a phone its axis labels (0.00) sat on the pane above. They are made transparent;
+// hiding that pane's scale instead breaks the engine's layout (panes of height 0). The engine keeps a pane's scale
+// options when panes are rebuilt, so every pane is set each time, and again when the theme's text color changes.
+function foldLabels() {
+    var ps = chart.panes(), maxed = visGroups.some(function (v) { return isMax(v.g); });
+    visGroups.forEach(function (v) {
+        if (!ps[v.pane]) return;
+        try { chart.priceScale('right', v.pane).applyOptions({ textColor: isCol(v.g) && !maxed ? 'rgba(0,0,0,0)' : C.text }); } catch (e) { /* older engine */ }
+    });
 }
 // tear every member down and build the panes again from the layout (cheap: a handful of series)
 function relayout(keepHeights) {
@@ -1301,6 +1312,7 @@ function applyChartCfg() {
         crosshair: { mode: c.cross === 'magnet' ? LW.CrosshairMode.Magnet : LW.CrosshairMode.Normal, vertLine: { labelBackgroundColor: C.crossBg }, horzLine: { labelBackgroundColor: C.crossBg } },
         handleScroll: { vertTouchDrag: c.vdrag }
     });
+    if (visGroups) foldLabels();                                       // the panes' own label color follows the theme
     chart.priceScale('right').applyOptions({
         mode: c.scale === 'log' ? LW.PriceScaleMode.Logarithmic : c.scale === 'pct' ? LW.PriceScaleMode.Percentage : LW.PriceScaleMode.Normal,
         scaleMargins: { top: c.top / 100, bottom: c.bottom / 100 }
