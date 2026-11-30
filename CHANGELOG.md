@@ -23,7 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Totals and each exchange's share.
   - The backtest finding in plain words.
 - **옵션 레벨** (off by default): max pain and the biggest call / put open-interest strikes of one expiry as faint horizontal lines. The expiry can be the next Friday, the next month-end, or all expiries together.
+- Both settings sheets have a 설명 tab with the terms and the backtest numbers.
 - Data: public option open interest from Deribit, OKX and Bybit (`options.js`), refreshed every 5 minutes while in use. Deribit is about 80 % of it.
+  - A chart opened offline tries again once a minute, so it fills in once the network is back.
+  - If a refresh fails, the sheet keeps the older data and says from what time it is.
+  - On 12h and daily bars, the expiry line sits on the bar the expiry falls in.
 - `tools/backtest/OptFetch.java`, `OptBt.java` and `results-2026-11-30-options.txt`: the backtest behind this. It covers 204 Friday expiries per coin, 2023-2026. Max pain comes from traded volume, because Deribit keeps no public strike-level open-interest history; on today's expiries it matches max pain from open interest.
   - No pull toward max pain: 44-52 % moved toward it, the same as placebos.
   - The biggest strikes were no barrier.

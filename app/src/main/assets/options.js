@@ -61,9 +61,9 @@ function getJson(url) { return fetch(url).then(function (r) { if (!r.ok) throw n
 function dmy(s) { var m = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(s); return m && MON[m[2]] != null ? Date.UTC(2000 + +m[3], MON[m[2]], +m[1]) + 8 * H : null; }
 // "261130" -> ms
 function ymd(s) { var m = /^(\d{2})(\d{2})(\d{2})$/.exec(s); return m ? Date.UTC(2000 + +m[1], +m[2] - 1, +m[3]) + 8 * H : null; }
-function load(cur) {
+function load(cur, force) {
     var o = OPT[cur];
-    if (busy[cur] || (o && Date.now() - o.at < 300000) || Date.now() - (failAt[cur] || 0) < 60000) return busy[cur] || Promise.resolve(o);
+    if (busy[cur] || (o && !force && Date.now() - o.at < 300000) || Date.now() - (failAt[cur] || 0) < 60000) return busy[cur] || Promise.resolve(o);
     var exps = {}, src = { Deribit: 0, OKX: 0, Bybit: 0 }, spot = null;
     function add(t, k, side, oi, from) {
         if (!(t > Date.now() - H) || !(k > 0) || !(oi > 0)) return;
@@ -148,19 +148,30 @@ CF.defineSettings('optexp', {
     fields: [
         { k: 'weekly', t: 'bool', label: '주간 만기도 표시 (4시간봉까지)', def: true },
         { k: 'labels', t: 'bool', label: '월말 · 분기 만기에 이름 표시', def: true },
-        { t: 'note', label: 'Deribit · OKX · Bybit 옵션은 매주 금요일 08:00 UTC(한국 17:00)에 만기됩니다. 그달 마지막 금요일이 월말 만기, 3 · 6 · 9 · 12월의 마지막 금요일이 분기 만기예요. 다가오는 만기에는 미결제약정 규모(달러)를 함께 적습니다.\n백테스트(2023~2026년, 만기 204회 × BTC · ETH): 월말 만기 시각 뒤 1시간은 평일 같은 시각보다 움직임이 약 1.7배 컸고, 방향은 일정하지 않았어요. 주간 만기는 평일과 차이가 거의 없었습니다.\nBTC · ETH 차트에서만 보입니다.' }
-    ]
+        { t: 'note', label: '매주 금요일 한국 17:00(08:00 UTC)에 세로선, 월말 · 분기 만기는 보라색으로 진하게. BTC · ETH 차트에서만 보입니다. 만기별 규모 · 맥스 페인은 지표 → 옵션 만기 · 맥스 페인에서 볼 수 있어요.' }
+    ],
+    help: '옵션 만기 표시\n\n무엇: Deribit · OKX · Bybit의 BTC · ETH 옵션이 만기되는 시각을 차트에 세로선으로 표시합니다. 옵션은 매주 금요일 08:00 UTC(한국 17:00)에 만기돼요. 그달 마지막 금요일이 월말 만기, 3 · 6 · 9 · 12월의 마지막 금요일이 분기 만기입니다.\n\n읽는 법\n• 흐린 점선 = 주간 만기(4시간봉까지만), 보라색 선 = 월말 만기, 굵은 보라색 = 분기 만기.\n• 다가오는 만기에는 그 만기의 미결제약정 규모(달러, 지금 가격으로 환산)를 함께 적어요.\n• 범례에는 다음 금요일 만기까지 남은 시간이 나옵니다.\n\n백테스트(2023~2026년, 금요일 만기 204회 × BTC · ETH, Binance 5분봉)\n• 월말 만기 시각 뒤 1시간은 평일 같은 시각보다 움직임이 약 1.7배 컸어요(BTC 0.67% 대 0.39%, 56회). 방향은 일정하지 않았습니다.\n• 주간 만기는 평일과 차이가 거의 없었어요.\n• 만기 전후 고점 · 저점이 되돌려지는 정도도 평소와 구별되지 않았습니다.\n\n주의: 만기 시각은 변동성이 커질 수 있는 때일 뿐, 방향을 알려 주지 않습니다. 매매 조언이 아닙니다.'
 });
 var ex = { off: null, offT: null };
+// the open time of the bar that holds ts (s), so on 12h and daily bars the line sits on the bar the expiry falls in
+// rather than a third of the way to the next one
+function barOf(cs, ts, sec) {
+    var n = cs.length, last = cs[n - 1].time;
+    if (ts >= last) return last + Math.floor((ts - last) / sec) * sec;
+    if (ts <= cs[0].time) return ts;
+    var lo = 0, hi = n - 1;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (cs[mid].time <= ts) lo = mid; else hi = mid; }
+    return cs[lo].time;
+}
 function exPaint(ctx, w, h, text) {
     var cs = CF.candles(), n = cs.length, sec = CF.secs(), cur = curOf(CF.symbol());
     if (!n || !cur || sec >= 7 * 86400) return;
     var c = CF.S('optexp'), o = OPT[cur], now = Date.now(), lastLabel = -1e9;
-    var from = cs[0].time * 1000, to = cs[n - 1].time * 1000 + 40 * D, col = violet(), next = o && nextExp(o, ['w', 'm', 'q']);
+    var from = cs[0].time * 1000, to = cs[n - 1].time * 1000 + 40 * D, col = violet(), next = fridays(now, now + 8 * D)[0];
     fridays(from, to).forEach(function (t) {
         var k = kindOf(t), big = k === 'm' || k === 'q';
         if (!big && (!c.weekly || sec > 4 * 3600)) return;
-        var x = CF.xOf(t / 1000);
+        var x = CF.xOf(barOf(cs, t / 1000, sec));
         if (x == null || x < -1 || x > w + 1) return;
         x = Math.round(x) + 0.5;
         if (!text) {
@@ -174,7 +185,7 @@ function exPaint(ctx, w, h, text) {
         // on); a weekly only when it is the next one
         var e = null;
         if (o && t > now) for (var i = 0; i < o.exps.length; i++) if (o.exps[i].t === t) { e = o.exps[i]; break; }
-        var txt = big && c.labels ? (k === 'q' ? '분기 만기' : '월말 만기') : (next && t === next.t ? '만기' : '');
+        var txt = big && c.labels ? (k === 'q' ? '분기 만기' : '월말 만기') : (t === next ? '만기' : '');
         if (!txt) return;
         if (e) txt += ' · ' + usd(e.usd);
         if (x - lastLabel < 74 || x > w - 4) return;
@@ -205,8 +216,9 @@ CF.defineSettings('optlv', {
         { k: 'mp', t: 'bool', label: '맥스 페인', def: true },
         { k: 'n', t: 'range', label: '콜 · 풋 큰 행사가 수 (각각)', def: 2, min: 0, max: 5, step: 1 },
         { k: 'labels', t: 'bool', label: '선 위에 이름 표시', def: true },
-        { t: 'note', label: '맥스 페인: 그 가격에서 만기되면 옵션 매수자(콜 + 풋)가 받는 돈이 가장 적은 가격입니다.\n콜 · 풋 큰 행사가: 미결제약정이 가장 많이 쌓인 행사가예요(초록 = 콜, 빨강 = 풋, 진할수록 큼).\n백테스트(2023~2026년, 금요일 만기 204회 × BTC · ETH): 만기 1 · 3 · 7일 전부터 만기까지 가격이 맥스 페인 쪽으로 간 비율은 44~52%로 동전 던지기와 같았고, 가장 큰 콜 · 풋 행사가에 닿는 비율도 아무 가격대와 같았어요. 끌어당기거나 막아 주는 선으로 보면 안 됩니다.' }
-    ]
+        { t: 'note', label: '맥스 페인: 그 가격에서 만기되면 옵션 매수자(콜 + 풋)가 받는 돈이 가장 적은 가격입니다.\n콜 · 풋 큰 행사가: 미결제약정이 가장 많이 쌓인 행사가예요(초록 = 콜, 빨강 = 풋, 진할수록 큼).\n백테스트에서 가격을 끌어당기거나 막아 주는 선이 아니었어요(설명 탭).' }
+    ],
+    help: '옵션 레벨\n\n무엇: 한 만기(또는 모든 만기 합계)의 맥스 페인과 미결제약정이 가장 많이 쌓인 콜 · 풋 행사가를 가로 점선으로 그립니다. 데이터는 Deribit · OKX · Bybit 공개 API(5분마다 새로 받음)이고, Deribit가 대부분(약 80%)을 차지해요.\n\n용어\n• 맥스 페인: 그 가격에서 만기되면 옵션 매수자(콜 + 풋)가 받는 돈이 가장 적은 가격.\n• 콜 · 풋 큰 행사가: 미결제약정(아직 청산되지 않은 계약)이 가장 많은 행사가. 이름 옆 달러는 그 행사가의 미결제약정 규모예요.\n• P/C: 풋 ÷ 콜 미결제약정. 1보다 크면 풋이 더 많습니다.\n\n백테스트(2023~2026년, 금요일 만기 204회 × BTC · ETH)\n• 만기 1 · 3 · 7일 전부터 만기까지 가격이 맥스 페인 쪽으로 간 비율은 44~52%로 동전 던지기와 같았고, 한 주 뒤 같은 날짜로 해 본 비교와도 같았어요.\n• 가장 큰 콜 · 풋 행사가에 닿는 비율도 같은 거리의 아무 가격과 같았습니다(BTC 콜 28% 대 31%, 풋 24% 대 22%).\n• 과거 행사가별 미결제약정은 공개되지 않아, 과거 검증에는 행사가별 거래량을 대신 썼어요(지금 만기에서 둘의 맥스 페인은 같거나 한 칸 차이).\n\n주의: 시장이 어디에 옵션을 쌓아 두었는지 보여 주는 참고 정보입니다. 지지 · 저항이나 목표가로 보면 안 되고, 매매 조언이 아닙니다.'
 });
 var lvo = { off: null, offT: null };
 function pickExp(o) {
@@ -279,7 +291,9 @@ function sync() {
     if (cur && (CF.ind.optexp || CF.ind.optlv)) load(cur).catch(function () { CF.scheduleLegend(); });
 }
 CF.onData(function (kind) {
-    if (kind === 'last') { if ((CF.ind.optexp || CF.ind.optlv) && data() && Date.now() - data().at > 300000) sync(); return; }
+    // on price ticks: reload when the data is over 5 minutes old, or try again (load waits a minute between tries) when
+    // the first load failed, so a chart opened offline fills in once the network is back
+    if (kind === 'last') { if ((CF.ind.optexp || CF.ind.optlv) && curOf(CF.symbol()) && (!data() || Date.now() - data().at > 300000)) sync(); return; }
     sync();
 });
 CF.legendItems(function () {
@@ -297,18 +311,22 @@ CF.legendItems(function () {
 // =====================================================================================================
 // 2. The sheet
 // =====================================================================================================
-var sh = { cur: 'BTC', sel: null, seq: 0, timer: 0 };
-function openOptions(cur) {
+var sh = { cur: 'BTC', sel: null, seq: 0, timer: 0, err: false };
+// this sheet is the one showing (not closed, and not replaced by settings or another sheet while the data loaded)
+function mine() { return document.getElementById('sheet_bg').classList.contains('show') && !!document.querySelector('#sheet .op-tabs'); }
+function openOptions(cur, force) {
     sh.cur = cur || curOf(CF.symbol()) || sh.cur;
     var seq = ++sh.seq, c = sh.cur;
+    sh.err = false;
     if (!OPT[c]) CF.openSheet('옵션 · ' + c, [tabs(), el('div', 'note', '불러오는 중…')]);
     else render();
     failAt[c] = 0;
-    load(c).then(function () {
-        if (seq !== sh.seq || !document.getElementById('sheet_bg').classList.contains('show')) return;
+    load(c, force).then(function () {
+        if (seq !== sh.seq || !mine()) return;
         render();
     }, function () {
-        if (seq !== sh.seq || OPT[c]) return;
+        if (seq !== sh.seq || !mine()) return;
+        if (OPT[c]) { sh.err = true; render(); return; }                 // keep the older data, say it could not refresh
         var b = el('button', 'reset', '다시 시도'); b.onclick = function () { openOptions(c); };
         CF.openSheet('옵션 · ' + c, [tabs(), el('div', 'note', '옵션 데이터를 불러오지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.'), b]);
     });
@@ -316,7 +334,7 @@ function openOptions(cur) {
     clearInterval(sh.timer);
     sh.timer = setInterval(function () {
         var t = document.getElementById('op_left');
-        if (!t || !document.getElementById('sheet_bg').classList.contains('show')) { clearInterval(sh.timer); return; }
+        if (!t || !mine()) { clearInterval(sh.timer); return; }
         t.textContent = left(+t.getAttribute('data-t') - Date.now()) + ' 남음';
     }, 30000);
 }
@@ -332,7 +350,8 @@ function tabs() {
 function render() {
     var o = OPT[sh.cur], rows = [tabs()], now = Date.now();
     if (!o) return;
-    var spot = o.spot, next = nextExp(o, ['w', 'm', 'q']) || nextExp(o);
+    var spot = o.spot, next = nextExp(o, ['w', 'm', 'q']) || nextExp(o), at = new Date(o.at);
+    if (sh.err) rows.push(CF.noteRow('새로 고치지 못했어요. 아래는 ' + CF.pad2(at.getHours()) + ':' + CF.pad2(at.getMinutes()) + '에 받은 데이터입니다.'));
     // head: the next Friday expiry and the countdown
     if (next) {
         var big = next.kind === 'm' || next.kind === 'q';
@@ -386,10 +405,10 @@ function render() {
     rows.push(CF.sectionTitle('백테스트'));
     rows.push(el('div', 'bf-read', '<p>2023~2026년 금요일 만기 204회(BTC · ETH 각각): 만기까지 가격이 맥스 페인 쪽으로 간 비율은 44~52%로 동전 던지기와 같았어요. 가장 큰 콜 · 풋 행사가에 닿는 비율도 아무 가격대와 같아, 끌어당기거나 막아 주는 벽으로 보이지 않았습니다.</p>' +
         '<p>월말 만기 시각(한국 17:00) 뒤 1시간은 평소보다 약 1.7배 크게 움직였고, 방향은 일정하지 않았어요.</p>'));
-    var again = el('button', 'reset', '새로 고침'); again.onclick = function () { OPT[sh.cur].at = 0; openOptions(sh.cur); };
+    var again = el('button', 'reset', '새로 고침'); again.onclick = function () { openOptions(sh.cur, true); };
     rows.push(again);
     var t = new Date(o.at);
-    rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · Deribit · OKX · Bybit 공개 데이터 · 미결제약정 달러 값은 지금 가격으로 환산 · 매매 조언이 아닙니다.'));
+    rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 ·Deribit · OKX · Bybit 공개 데이터 · 미결제약정 달러 값은 지금 가격으로 환산 · 매매 조언이 아닙니다.'));
     var y = document.getElementById('sheet') ? document.getElementById('sheet').scrollTop : 0;
     CF.openSheet('옵션 · ' + sh.cur, rows);
     if (y && document.getElementById('sheet')) document.getElementById('sheet').scrollTop = y;
