@@ -1,0 +1,162 @@
+
+================ BTC  5m candles 2020-01-01T00:00:00Z .. 2026-11-30T04:25:00Z ================
+
+A. Around 08:00 UTC (Deribit expiry time). |move| in %, fade = move after 08:00 in the direction against the move into it
+   group               n   |-1h..0|  |0..+1h|  |0..+4h|  |0..+24h|   fade 1h after 4h in   fade 4h after 24h in   fade 24h after 24h in  fade 4h, |24h in|>3%  n
+   Mon-Thu 08:00     1440    0.366    0.393    0.770    2.274     -0.037% (t  -2.2)     -0.040% (t  -1.2)      0.009% (t   0.1)     -0.206% (t  -2.2)  363
+   weekly Fri         278    0.391    0.392    0.784    2.040     -0.020% (t  -0.5)      0.003% (t   0.0)     -0.168% (t  -0.9)     -0.205% (t  -1.0)   78
+   month-end Fri       56    0.398    0.673    1.225    1.928      0.195% (t   0.8)     -0.340% (t  -1.1)     -0.130% (t  -0.4)     -1.039% (t  -0.8)   12
+   quarter-end Fri     27    0.560    0.440    1.301    1.924      0.261% (t   2.2)      0.255% (t   0.6)      0.568% (t   0.9)      1.349% (t   1.8)    3
+   mean |5m move| by hour (UTC), %:   hour  Mon-Thu  weeklyFri  monthEnd+quarter
+                                      05:00    0.097    0.104    0.097
+                                      06:00    0.102    0.104    0.096
+                                      07:00    0.103    0.111    0.123
+                                      08:00    0.112    0.122    0.139
+                                      09:00    0.108    0.109    0.129
+                                      10:00    0.109    0.108    0.115
+                                      11:00    0.110    0.112    0.123
+
+B. 15m new 20-bar low / high (every such bar), reversal return from the bar's close; near = expiry Friday 08:00 within +-12 h
+   side  where                   n   up%/down% 4h   mean 1h          mean 4h
+   low   other times             17851    55.4%      0.023% (t   3.8)      0.029% (t   2.7)
+   low   near weekly Fri          2211    56.1%      0.046% (t   1.7)      0.035% (t   0.8)
+   low   near month/quarter end    800    53.5%      0.015% (t   0.6)      0.030% (t   0.5)
+   high  other times             19000    53.8%     -0.004% (t  -0.8)     -0.020% (t  -2.1)
+   high  near weekly Fri          2530    52.1%      0.008% (t   0.5)     -0.015% (t  -0.6)
+   high  near month/quarter end    703    57.5%      0.053% (t   2.2)      0.136% (t   2.8)
+
+B2. Same as B, one number per event (mean fade 4h of its 15m new extremes within +-12 h), t over events
+   anchor                   highs: events  down%  mean 4h          lows: events  up%   mean 4h
+   month-end Fri                   80    70.0%     0.388% (t   3.6)          83    67.5%     0.289% (t   3.0)
+     pre 08:00 only                75    73.3%     0.414% (t   3.8)          71    67.6%     0.335% (t   2.0)
+     post 08:00 only               72    69.4%     0.438% (t   3.4)          72    66.7%     0.312% (t   3.0)
+     2020-2022                     34    55.9%     0.340% (t   1.5)          36    66.7%     0.329% (t   1.8)
+     2023-2026                     46    80.4%     0.423% (t   4.7)          47    68.1%     0.259% (t   2.7)
+   placebo: last Wed               82    62.2%     0.127% (t   1.3)          79    64.6%     0.182% (t   2.4)
+   placebo: Fri before             81    63.0%     0.240% (t   2.5)          83    61.4%     0.157% (t   1.6)
+   placebo: 1st Fri                81    63.0%     0.185% (t   2.0)          82    72.0%     0.313% (t   2.9)
+
+C. Round-strike pinning: distance from the nearest multiple of a strike step, as a share of the step (0 .. 0.5, 0.25 if no pin)
+   group              n   fine step(~1.5%) 06:00 -> 08:00     coarse step(~6%) 06:00 -> 08:00
+   Mon-Thu 08:00     1440      0.252 ->    0.254 (t vs .25    1.1)        0.257 ->    0.253 (t    0.9)
+   weekly Fri         278      0.250 ->    0.246 (t vs .25   -0.4)        0.250 ->    0.256 (t    0.7)
+   month-end Fri       56      0.242 ->    0.235 (t vs .25   -0.8)        0.227 ->    0.204 (t   -2.3)
+   quarter-end Fri     27      0.242 ->    0.246 (t vs .25   -0.1)        0.230 ->    0.228 (t   -0.8)
+
+D. Max pain from cumulative traded volume (stand-in for open interest), 204 Friday expiries 2023-01-06 .. 2026-11-27
+   x = ln(maxpain / price at cut), y = ln(price at expiry / price at cut); slope = sum xy / sum x^2 (1 = ends at max pain, 0 = no pull)
+   group            cut    n  median|x|  toward%  slope(t)        | placebo +7d: toward% slope(t)  | past-average level: toward% slope(t)
+   weekly         T-7d  157    2.42%    51.0%  -0.12(t -1.0)  |  48.4%  -0.04(t -0.7)  |  49.7%  -0.07(t -0.6)
+   month-end      T-7d   32    7.57%    38.7%  -0.03(t -0.3)  |  51.6%  -0.03(t -0.3)  |  37.5%  -0.09(t -0.6)
+   quarter-end    T-7d   15   10.12%    53.3%  -0.02(t -0.3)  |  53.3%   0.04(t  0.5)  |  53.3%  -0.06(t -0.3)
+   all Fridays    T-7d  204    2.69%    49.3%  -0.05(t -0.8)  |  49.3%  -0.03(t -0.6)  |  48.0%  -0.07(t -0.9)
+   weekly         T-3d  157    2.61%    43.1%  -0.13(t -1.7)  |  44.2%  -0.04(t -1.0)  |  43.1%  -0.13(t -1.7)
+   month-end      T-3d   32    6.73%    50.0%   0.04(t  0.7)  |  48.4%  -0.11(t -1.4)  |  54.8%   0.05(t  0.4)
+   quarter-end    T-3d   15   12.90%    46.7%  -0.02(t -0.5)  |  53.3%   0.06(t  0.9)  |  71.4%   0.02(t  0.1)
+   all Fridays    T-3d  204    3.11%    44.5%  -0.03(t -0.8)  |  45.5%  -0.03(t -1.0)  |  47.0%  -0.08(t -1.3)
+   weekly         T-1d  157    2.79%    48.1%  -0.07(t -1.7)  |  46.4%  -0.03(t -1.3)  |  50.6%  -0.07(t -1.7)
+   month-end      T-1d   32    7.33%    32.3%  -0.01(t -0.3)  |  45.2%   0.00(t  0.1)  |  46.9%  -0.11(t -1.3)
+   quarter-end    T-1d   15   11.89%    66.7%   0.04(t  1.2)  |  46.7%  -0.01(t -0.3)  |  60.0%  -0.01(t -0.0)
+   all Fridays    T-1d  204    3.16%    47.0%  -0.02(t -0.8)  |  46.2%  -0.02(t -1.0)  |  50.7%  -0.08(t -2.1)
+   halves (all Fridays, T-3d):
+     first  n 102   41.4%  -0.03(t -0.6)
+     second n 102   47.5%  -0.05(t -0.6)
+
+E. Walls at T-3d: biggest call-volume strike above the price, biggest put-volume strike below. Window cut .. expiry
+   wall   n  median dist  touched%  placebo +7d touched%  | after first touch, fade return: 1h            4h            (placebo 1h / 4h)
+   call  204    5.78%       28.4%      30.5%               | n  58    -0.104% (t  -0.8)    -0.221% (t  -1.0)  (n  62     0.013% (t   0.1) /   -0.042% (t  -0.2))
+   put   204    6.67%       24.0%      21.7%               | n  49     0.139% (t   1.0)     0.390% (t   2.0)  (n  44    -0.002% (t  -0.0) /   -0.081% (t  -0.4))
+
+Live (BTC spot 60232): max pain from open interest vs from traded volume, biggest OI call / put strike
+   expiry        OI notional $M   MP(OI)   MP(volume)   call wall(OI)  put wall(OI)   corr(OI share, volume share)
+   2026-11-30        218        60000      60000        62000         55000         0.93
+   2026-12-01         90        60000      60000        66000         59000         0.91
+   2026-12-02         34        59500      59500        65000         57000         0.83
+   2026-12-04       1825        62000      62000        75000         58000         0.84
+   2026-12-11        758        62000      61000        66000         58000         0.89
+   2026-12-18        110        60000      60000        61000         50000         0.99
+   2026-12-25       7277        70000      72000        80000         60000         0.94
+   2027-01-29       1687        67000      68000        70000         58000         0.95
+   2027-03-26       2408        70000      70000        80000         50000         0.95
+   2027-06-25       1015        70000      70000        70000         40000         0.87
+   2027-09-24        485        80000      76000        84000         50000         0.92
+
+================ ETH  5m candles 2020-01-01T00:00:00Z .. 2026-11-30T04:25:00Z ================
+
+A. Around 08:00 UTC (Deribit expiry time). |move| in %, fade = move after 08:00 in the direction against the move into it
+   group               n   |-1h..0|  |0..+1h|  |0..+4h|  |0..+24h|   fade 1h after 4h in   fade 4h after 24h in   fade 24h after 24h in  fade 4h, |24h in|>3%  n
+   Mon-Thu 08:00     1440    0.491    0.523    1.041    2.982     -0.040% (t  -1.7)     -0.090% (t  -2.1)      0.035% (t   0.3)     -0.141% (t  -1.5)  509
+   weekly Fri         278    0.500    0.531    0.987    2.584     -0.041% (t  -0.8)     -0.102% (t  -1.1)     -0.437% (t  -2.0)     -0.087% (t  -0.5)  113
+   month-end Fri       56    0.527    0.667    1.417    2.420     -0.006% (t  -0.0)      0.118% (t   0.4)     -0.395% (t  -0.9)      0.317% (t   0.7)   18
+   quarter-end Fri     27    0.664    0.577    1.624    2.189      0.219% (t   1.6)     -0.385% (t  -0.8)     -0.177% (t  -0.3)     -1.147% (t  -1.6)    7
+   mean |5m move| by hour (UTC), %:   hour  Mon-Thu  weeklyFri  monthEnd+quarter
+                                      05:00    0.129    0.137    0.127
+                                      06:00    0.134    0.135    0.130
+                                      07:00    0.139    0.150    0.162
+                                      08:00    0.150    0.161    0.165
+                                      09:00    0.142    0.143    0.156
+                                      10:00    0.142    0.139    0.145
+                                      11:00    0.146    0.146    0.160
+
+B. 15m new 20-bar low / high (every such bar), reversal return from the bar's close; near = expiry Friday 08:00 within +-12 h
+   side  where                   n   up%/down% 4h   mean 1h          mean 4h
+   low   other times             16766    54.7%      0.019% (t   2.3)      0.035% (t   2.3)
+   low   near weekly Fri          2182    53.9%      0.036% (t   1.1)     -0.007% (t  -0.1)
+   low   near month/quarter end    716    59.9%      0.052% (t   1.4)      0.104% (t   1.6)
+   high  other times             19043    52.5%     -0.005% (t  -0.8)     -0.026% (t  -2.1)
+   high  near weekly Fri          2506    51.7%     -0.010% (t  -0.6)     -0.021% (t  -0.7)
+   high  near month/quarter end    678    58.1%      0.045% (t   1.6)      0.227% (t   4.1)
+
+B2. Same as B, one number per event (mean fade 4h of its 15m new extremes within +-12 h), t over events
+   anchor                   highs: events  down%  mean 4h          lows: events  up%   mean 4h
+   month-end Fri                   82    69.5%     0.524% (t   4.1)          82    67.1%     0.357% (t   3.1)
+     pre 08:00 only                74    68.9%     0.571% (t   3.5)          79    65.8%     0.330% (t   2.6)
+     post 08:00 only               72    66.7%     0.472% (t   3.2)          73    68.5%     0.474% (t   3.0)
+     2020-2022                     35    62.9%     0.695% (t   2.5)          35    62.9%     0.328% (t   1.5)
+     2023-2026                     47    74.5%     0.396% (t   4.7)          47    70.2%     0.378% (t   3.1)
+   placebo: last Wed               82    67.1%     0.258% (t   1.8)          79    64.6%     0.305% (t   3.4)
+   placebo: Fri before             83    67.5%     0.323% (t   3.0)          82    62.2%     0.309% (t   2.0)
+   placebo: 1st Fri                81    58.0%     0.231% (t   2.1)          83    65.1%     0.364% (t   2.5)
+
+C. Round-strike pinning: distance from the nearest multiple of a strike step, as a share of the step (0 .. 0.5, 0.25 if no pin)
+   group              n   fine step(~1.5%) 06:00 -> 08:00     coarse step(~6%) 06:00 -> 08:00
+   Mon-Thu 08:00     1440      0.246 ->    0.246 (t vs .25   -1.1)        0.245 ->    0.248 (t   -0.5)
+   weekly Fri         278      0.241 ->    0.249 (t vs .25   -0.1)        0.242 ->    0.239 (t   -1.3)
+   month-end Fri       56      0.271 ->    0.278 (t vs .25    1.4)        0.229 ->    0.227 (t   -1.3)
+   quarter-end Fri     27      0.263 ->    0.297 (t vs .25    1.8)        0.261 ->    0.294 (t    1.7)
+
+D. Max pain from cumulative traded volume (stand-in for open interest), 204 Friday expiries 2023-01-06 .. 2026-11-27
+   x = ln(maxpain / price at cut), y = ln(price at expiry / price at cut); slope = sum xy / sum x^2 (1 = ends at max pain, 0 = no pull)
+   group            cut    n  median|x|  toward%  slope(t)        | placebo +7d: toward% slope(t)  | past-average level: toward% slope(t)
+   weekly         T-7d  157    3.16%    50.6%  -0.22(t -1.8)  |  49.7%  -0.05(t -0.8)  |  49.4%  -0.13(t -1.4)
+   month-end      T-7d   32    9.06%    37.5%  -0.03(t -0.3)  |  32.3%  -0.14(t -1.3)  |  51.6%   0.02(t  0.1)
+   quarter-end    T-7d   15   12.21%    53.3%   0.04(t  0.4)  |  53.3%   0.10(t  0.8)  |  53.3%  -0.01(t -0.1)
+   all Fridays    T-7d  204    4.59%    48.8%  -0.08(t -1.2)  |  47.3%  -0.05(t -1.1)  |  50.0%  -0.10(t -1.2)
+   weekly         T-3d  157    3.36%    41.7%  -0.06(t -0.8)  |  41.4%  -0.03(t -0.6)  |  46.2%  -0.07(t -0.8)
+   month-end      T-3d   32    9.49%    53.1%   0.03(t  0.5)  |  35.5%  -0.07(t -1.0)  |  56.3%   0.03(t  0.2)
+   quarter-end    T-3d   15    9.23%    46.7%  -0.04(t -0.5)  |  53.3%   0.15(t  1.4)  |  64.3%   0.06(t  0.2)
+   all Fridays    T-3d  204    4.20%    43.8%  -0.02(t -0.4)  |  41.4%  -0.02(t -0.5)  |  49.0%  -0.04(t -0.7)
+   weekly         T-1d  157    3.77%    51.6%  -0.08(t -1.9)  |  49.0%  -0.03(t -1.3)  |  53.2%  -0.08(t -1.9)
+   month-end      T-1d   32    9.51%    50.0%   0.01(t  0.2)  |  41.9%  -0.05(t -1.3)  |  56.3%  -0.03(t -0.4)
+   quarter-end    T-1d   15   10.71%    60.0%  -0.03(t -0.5)  |  66.7%   0.06(t  1.0)  |  53.3%  -0.11(t -0.7)
+   all Fridays    T-1d  204    4.36%    52.0%  -0.04(t -1.4)  |  49.3%  -0.03(t -1.4)  |  53.7%  -0.08(t -2.0)
+   halves (all Fridays, T-3d):
+     first  n 102   40.2%   0.01(t  0.1)
+     second n 102   47.5%  -0.04(t -0.6)
+
+E. Walls at T-3d: biggest call-volume strike above the price, biggest put-volume strike below. Window cut .. expiry
+   wall   n  median dist  touched%  placebo +7d touched%  | after first touch, fade return: 1h            4h            (placebo 1h / 4h)
+   call  204    8.58%       23.0%      22.2%               | n  47     0.097% (t   0.5)     0.175% (t   0.5)  (n  45    -0.168% (t  -0.9) /   -0.694% (t  -2.3))
+   put   204    8.12%       25.0%      29.1%               | n  51     0.017% (t   0.1)     0.536% (t   1.8)  (n  59     0.223% (t   1.2) /    0.128% (t   0.5))
+
+Live (ETH spot 1673): max pain from open interest vs from traded volume, biggest OI call / put strike
+   expiry        OI notional $M   MP(OI)   MP(volume)   call wall(OI)  put wall(OI)   corr(OI share, volume share)
+   2026-11-30         57         1660       1660         1900          1600         0.89
+   2026-12-01         33         1680       1680         1800          1600         0.96
+   2026-12-04        311         1800       1750         1800          1600         0.89
+   2026-12-11        116         1700       1700         1800          1400         0.98
+   2026-12-25        622         2100       2100         2200          1500         0.91
+   2027-01-29        194         2000       2000         1900          1200         0.97
+   2027-03-26        211         2000       2000         2400          1500         0.96
+   2027-06-25         85         2000       2000         2500          1600         0.87
+   2027-09-24         45         2200       2200         1700          1400         0.94
