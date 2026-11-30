@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.49.0] - 2026-12-01
+
+### Added
+- **Future dates and times on the time axis.** The space right of the last candle had no labels, because the chart engine only labels times it has candles for. Labels now continue there with the same steps and wording as the rest of the axis (hours, days, month starts), so you can read when an expiry line, a funding time or the end of a drawn line falls.
+- **Profile "🔄 역추세 · 변곡 확인"** (지표 → 지표 프로필), for picking lows after a flush:
+  - On the chart: EMA 20·50·200, VWAP, volume, exhaustion markers (the low side), the previous day / week high and low and today's open, and options expiry lines.
+  - Panes: 봉 통계 (delta, delta %, volume, liquidations, OI), RSI 14, liquidations (folded), and Fisher transform 9 (Pine).
+  - KST, Vortex and BOP are left out: as reversal signals they did worse than a random entry in the backtest below.
+- `tools/backtest/PineBt.java` and `results-2026-12-01-pine.txt`: 13 Pine oscillators as reversal entries, 10 coins, 180 days, on 15m / 1h / 4h.
+  - None had an edge after fees (a round trip costs about 0.1 %) that held in both halves of the period.
+  - Best on 15m lows: Fisher crossing back from below -2.5 (+0.05 % after 1 h) and RSI back above 30 (+0.09 % after 4 h).
+
+### Changed
+- **OI goes back further.** Binance keeps only 30 days of open-interest history, so on 1h-1d charts the OI pane and the 봉 통계 OI row stopped a month back.
+  - Older candles now use Bybit's OI history (which goes back years), scaled to meet Binance's first sample.
+  - That part is drawn fainter, and the legend says "≈ … 바이비트 기록 환산".
+- **Pine indicators run on the newest 5,000 candles** (was 1,500). Scrolling back into older history no longer leaves the Pine panes empty. They run in a background worker, and the live recalculation slows down by itself if a run takes longer.
+
 ## [1.48.1] - 2026-11-30
 
 ### Fixed
