@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.48.1] - 2026-11-30
+
+### Fixed
+- Pane legends (봉 통계, 크기별 CVD, 펀딩 …) stay inside their pane. On a phone with the 호가 · 체결 panel open, a long legend ran across the order book; it now ends with "…", and tapping it shows the whole line as before.
+- The chart legend (O H L C · Vol) no longer covers the top price labels on the right axis.
+- A folded pane no longer shows axis labels such as "0.00" on top of the pane above it. They are made transparent while folded and come back when it is unfolded or the theme changes.
+
+### Checked (no change needed)
+- Speed with every indicator on: drawing the chart takes about 2 ms per frame on a PC; live data handling uses under 1 % CPU; switching the timeframe blocks for about 60 ms, spread over all indicators.
+- Memory stays at 16-25 MB with everything on, with no growth over time.
+- On the phone, the app used about 1.5 % of one CPU core in the background over 24 minutes, and its traffic (about 12 MB an hour) is mostly the live alert candle streams. The phone log shows no errors from the app.
+
 ## [1.48.0] - 2026-11-30
 
 ### Added
