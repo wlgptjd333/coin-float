@@ -67,3 +67,22 @@ Trade counts, liquidations and open interest have no long history here, so they 
 
 Read the results as descriptions of that period, not as a forecast: one 180-day window, seven coins, many rules tried.
 The last-third rows and the neighbouring settings are the guard against picking a lucky combination.
+
+## Options expiry check (`OptFetch.java`, `OptBt.java`)
+
+Is Deribit options data (Friday 08:00 UTC expiries, max pain, the biggest call / put strikes) useful for counter-trend
+trades? Public data only: Binance 5m candles since 2020, Deribit delivery prices, and the daily traded volume of every
+Friday-expiry option since 2023. Deribit has no public history of open interest per strike, so max pain and walls are
+computed from cumulative traded volume; on today's live expiries that gives the same max pain as open interest (or one
+strike off), with a 0.83-0.99 correlation between the two per strike.
+
+```powershell
+& $java OptFetch.java klines data 2020-01-01 BTCUSDT ETHUSDT
+& $java OptFetch.java deribit data 2023-01-01 BTC ETH      # ~29,000 requests, about an hour
+& $java OptFetch.java live data BTC ETH
+& $java -Xmx3g OptBt.java data
+```
+
+Parts: A the move around 08:00 on expiry Fridays against Mon-Thu, B / B2 15m new extremes near expiry (B2 counts one number
+per event), C round-strike pinning, D max pain pull with placebos (the same level a week later, a past-price average),
+E the walls as barriers and the reaction after the first touch. `results-2026-11-30-options.txt` is the 2026-11-30 run.
