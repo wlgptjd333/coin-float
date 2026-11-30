@@ -270,7 +270,7 @@ var DEFAULT_IND = {
     vol: true, ma: false, ema: true, boll: false, rsi: false, macd: false,
     cvd: true, oi: true, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: true,
     vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false,
-    exh: false, levels: false, bstat: false
+    exh: false, levels: false, bstat: false, optexp: true, optlv: false
 };
 var ind = Object.assign({}, DEFAULT_IND, LS.get('ind', {}));
 // indicators hidden with the eye in their chart legend row: off, but their row stays (dimmed) to bring them back
@@ -3110,7 +3110,8 @@ var IND_KW = {
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
     liqmap: 'liquidation map heatmap 청산맵', bidask: 'bid ask spread 호가', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
     exh: 'exhaustion capitulation climax reversal 반전 투매 바닥 고점 신호 마커', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제',
-    levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨'
+    levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
+    optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인', optlv: 'options max pain open interest strike call put wall 옵션 맥스페인 콜 풋 행사가 벽'
 };
 function switchRow(text, sub, key, gear) {
     var hasGear = gear && SCHEMA[key];
@@ -3525,10 +3526,14 @@ function openIndicators() {
     var briefRow = document.createElement('div'); briefRow.className = 'row-opt'; briefRow.setAttribute('role', 'button');
     briefRow.innerHTML = '<span style="flex:1">시장 브리핑<small>가격 · OI · CVD · 펀딩 · 호가 · 청산을 한 화면에서 읽어 줍니다</small></span><span style="color:var(--muted)">›</span>';
     briefRow.onclick = function () { if (CF.openBrief) CF.openBrief(); };
+    var optRow = document.createElement('div'); optRow.className = 'row-opt'; optRow.setAttribute('role', 'button');
+    optRow.innerHTML = '<span style="flex:1">옵션 만기 · 맥스 페인<small>BTC · ETH 만기일 · 규모 · 맥스 페인 · 콜 · 풋 최대 행사가 (Deribit · OKX · Bybit)</small></span><span style="color:var(--muted)">›</span>';
+    optRow.onclick = function () { if (CF.openOptions) CF.openOptions(); };
     openSheet('지표', [
         indSearchBox(),
         setsBox(),
         briefRow,
+        optRow,
         guideRow,
         cmpRow,
         sectionTitle('기본'),
@@ -3545,6 +3550,9 @@ function openIndicators() {
         sectionTitle('반전 · 흐름'),
         switchRow('소진 마커 (역추세)', '거래량이 터지며 신저가·신고가를 찍고 꼬리로 되돌린 봉 · 마커마다 그 뒤 결과', 'exh', true),
         switchRow('봉 통계', '봉마다 매수 · 매도 · 델타 · 체결 수 · 청산 · OI 변화를 색 칸으로 · 별도 창', 'bstat', true),
+        sectionTitle('옵션'),
+        switchRow('옵션 만기 표시', '금요일 17:00(한국) 만기 세로선 · 월말 · 분기 만기는 진하게 · BTC · ETH', 'optexp', true),
+        switchRow('옵션 레벨', '맥스 페인 · 미결제약정이 큰 콜 · 풋 행사가를 가로선으로 · BTC · ETH', 'optlv', true),
         sectionTitle('오더플로우'),
         switchRow('CVD · 델타', '누적 체결 델타 (매수-매도 체결량)', 'cvd', true),
         switchRow('주문 크기별 CVD (고래 CVD)', '큰손과 소액이 각각 사는지 파는지 · 주문 금액대별 누적 델타', 'whale', true),
