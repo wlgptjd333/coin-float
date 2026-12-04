@@ -1,0 +1,80 @@
+﻿Divergences of BOP, CVD and Fisher (RSI for reference) as counter-trend entries. Coins: BTCUSDT ETHUSDT SOLUSDT HYPEUSDT XRPUSDT DOGEUSDT BNBUSDT ADAUSDT LINKUSDT SUIUSDT
+Mean move in the trade's direction (%), t-stat, share in profit; vs drift = minus a random entry's mean. No fees (round trip about 0.10 %).
+
+=== 15m · LONG at a lower low (bullish divergence) · horizons 1h / 4h
+rule                                                              n |  mean 1h      t  win% vs drift |  mean 4h      t  win% vs drift | 1st half 2nd half
+every bar (drift)                                            171930 |   -0.004   -2.5  49.2    0.000 |   -0.018   -5.4  49.0    0.000 |   0.024  -0.060
+new 20-bar extreme (no indicator)                              8645 |    0.013    1.6  53.5    0.017 |    0.022    1.4  51.5    0.039 |   0.087  -0.041
+RSI 14 divergence                                              1905 |    0.000    0.0  53.5    0.004 |   -0.006   -0.2  52.2    0.012 |  -0.008  -0.004
+BOP 14 divergence                                              2923 |   -0.018   -1.2  53.3   -0.014 |   -0.019   -0.7  51.4   -0.001 |   0.039  -0.075
+CVD divergence                                                 2004 |   -0.005   -0.3  52.8   -0.000 |    0.013    0.4  51.5    0.030 |   0.046  -0.020
+Fisher 9 divergence                                            2965 |   -0.012   -0.9  53.8   -0.008 |   -0.015   -0.6  52.2    0.003 |   0.091  -0.109
+BOP divergence + BOP already turning                           1802 |   -0.028   -1.5  52.4   -0.024 |   -0.030   -0.9  50.4   -0.013 |   0.009  -0.066
+CVD divergence + this bar's delta turned (buyers / sellers)    1012 |   -0.007   -0.3  51.3   -0.003 |   -0.029   -0.7  48.4   -0.011 |  -0.049  -0.009
+Fisher divergence + Fisher crosses its trigger                  218 |    0.026    0.4  55.5    0.031 |    0.099    0.8  56.9    0.116 |   0.471  -0.206
+two or more of BOP / CVD / Fisher diverge together             2379 |   -0.030   -1.9  53.6   -0.026 |   -0.029   -1.0  51.6   -0.011 |   0.057  -0.104
+
+=== 15m · SHORT at a higher high (bearish divergence) · horizons 1h / 4h
+rule                                                              n |  mean 1h      t  win% vs drift |  mean 4h      t  win% vs drift | 1st half 2nd half
+every bar (drift)                                            171930 |    0.004    2.5  49.9    0.000 |    0.018    5.4  50.5    0.000 |  -0.024   0.060
+new 20-bar extreme (no indicator)                              8522 |    0.010    1.1  54.8    0.006 |    0.066    4.4  54.5    0.048 |   0.048   0.083
+RSI 14 divergence                                              1940 |    0.008    0.4  53.6    0.003 |    0.063    1.9  55.6    0.045 |  -0.013   0.134
+BOP 14 divergence                                              2867 |    0.009    0.6  53.9    0.005 |    0.073    2.8  54.9    0.055 |   0.047   0.098
+CVD divergence                                                 3376 |   -0.001   -0.0  53.2   -0.005 |    0.074    3.0  54.7    0.057 |   0.107   0.044
+Fisher 9 divergence                                            2945 |    0.034    2.2  56.7    0.030 |    0.104    4.0  55.2    0.086 |   0.058   0.146
+BOP divergence + BOP already turning                           1682 |    0.034    1.8  53.2    0.029 |    0.103    3.0  54.6    0.085 |   0.017   0.179
+CVD divergence + this bar's delta turned (buyers / sellers)    1838 |    0.020    1.0  53.2    0.016 |    0.085    2.4  53.9    0.067 |   0.130   0.046
+Fisher divergence + Fisher crosses its trigger                  254 |    0.077    1.3  59.4    0.073 |    0.138    1.3  57.5    0.120 |  -0.096   0.284
+two or more of BOP / CVD / Fisher diverge together             2690 |    0.012    0.7  53.5    0.008 |    0.069    2.4  54.5    0.051 |   0.062   0.076
+
+=== 1h · LONG at a lower low (bullish divergence) · horizons 4h / 1d
+rule                                                              n |  mean 4h      t  win% vs drift |  mean 1d      t  win% vs drift | 1st half 2nd half
+every bar (drift)                                             42250 |   -0.015   -2.2  48.9    0.000 |   -0.094   -5.8  47.6    0.000 |   0.160  -0.343
+new 20-bar extreme (no indicator)                              2083 |    0.009    0.3  53.4    0.023 |   -0.163   -2.3  48.0   -0.069 |  -0.100  -0.223
+RSI 14 divergence                                               528 |    0.060    0.9  54.0    0.074 |   -0.091   -0.6  50.9    0.004 |  -0.001  -0.192
+BOP 14 divergence                                               788 |   -0.024   -0.5  53.2   -0.010 |   -0.078   -0.7  49.4    0.016 |  -0.079  -0.077
+CVD divergence                                                  311 |   -0.069   -0.9  52.1   -0.054 |   -0.318   -1.6  46.6   -0.223 |   0.061  -0.724
+Fisher 9 divergence                                             801 |    0.095    1.7  56.7    0.110 |    0.015    0.1  50.4    0.109 |  -0.001   0.031
+BOP divergence + BOP already turning                            469 |   -0.149   -2.2  49.5   -0.135 |   -0.146   -0.9  49.5   -0.052 |  -0.171  -0.124
+CVD divergence + this bar's delta turned (buyers / sellers)     135 |   -0.165   -1.5  45.9   -0.151 |   -0.635   -2.1  45.9   -0.541 |  -0.016  -1.194
+Fisher divergence + Fisher crosses its trigger                   73 |    0.203    1.1  50.7    0.217 |   -0.150   -0.5  52.1   -0.055 |  -0.684   0.164
+two or more of BOP / CVD / Fisher diverge together              576 |    0.021    0.3  53.8    0.035 |   -0.069   -0.5  49.1    0.025 |  -0.099  -0.040
+
+=== 1h · SHORT at a higher high (bearish divergence) · horizons 4h / 1d
+rule                                                              n |  mean 4h      t  win% vs drift |  mean 1d      t  win% vs drift | 1st half 2nd half
+every bar (drift)                                             42250 |    0.015    2.2  50.6    0.000 |    0.094    5.8  52.2    0.000 |  -0.160   0.343
+new 20-bar extreme (no indicator)                              1989 |    0.032    0.9  54.7    0.018 |   -0.080   -1.0  52.7   -0.175 |  -0.631   0.486
+RSI 14 divergence                                               514 |   -0.058   -0.9  53.5   -0.072 |   -0.336   -1.9  51.0   -0.431 |  -0.890   0.410
+BOP 14 divergence                                               764 |   -0.005   -0.1  54.7   -0.020 |   -0.019   -0.1  53.5   -0.113 |  -0.792   0.826
+CVD divergence                                                  957 |   -0.011   -0.2  52.4   -0.026 |   -0.092   -0.8  53.0   -0.187 |  -0.584   0.367
+Fisher 9 divergence                                             728 |   -0.021   -0.4  56.0   -0.036 |   -0.187   -1.3  52.9   -0.281 |  -0.805   0.526
+BOP divergence + BOP already turning                            448 |   -0.108   -1.5  52.5   -0.123 |   -0.103   -0.5  51.3   -0.198 |  -0.949   0.899
+CVD divergence + this bar's delta turned (buyers / sellers)     550 |    0.001    0.0  52.5   -0.014 |   -0.251   -1.5  52.7   -0.345 |  -0.671   0.128
+Fisher divergence + Fisher crosses its trigger                   69 |    0.069    0.5  53.6    0.054 |    0.438    1.2  62.3    0.344 |   0.162   0.616
+two or more of BOP / CVD / Fisher diverge together              746 |   -0.058   -1.0  54.2   -0.072 |   -0.194   -1.3  53.5   -0.289 |  -0.880   0.526
+
+=== 4h · LONG at a lower low (bullish divergence) · horizons 1d / 4d
+rule                                                              n |  mean 1d      t  win% vs drift |  mean 4d      t  win% vs drift | 1st half 2nd half
+every bar (drift)                                              9850 |    0.012    0.4  48.7    0.000 |    0.028    0.4  42.3    0.000 |   1.440  -1.254
+new 20-bar extreme (no indicator)                               448 |    0.271    2.0  57.4    0.259 |    0.238    0.9  47.5    0.210 |   1.213  -0.474
+RSI 14 divergence                                               134 |    0.304    1.3  57.5    0.292 |   -1.163   -2.5  35.1   -1.191 |   1.030  -2.347
+BOP 14 divergence                                               149 |    0.241    1.0  60.4    0.229 |   -0.105   -0.2  44.3   -0.133 |   0.586  -0.558
+CVD divergence                                                   48 |   -0.869   -1.6  43.8   -0.881 |   -2.302   -3.2  25.0   -2.331 |   0.356  -4.369
+Fisher 9 divergence                                             183 |    0.301    1.3  60.1    0.289 |    0.812    1.6  50.3    0.784 |   2.234   0.083
+BOP divergence + BOP already turning                             72 |    0.263    0.8  59.7    0.251 |    0.442    0.7  48.6    0.414 |   0.374   0.503
+CVD divergence + this bar's delta turned (buyers / sellers)      21 |   -0.486   -0.6  42.9   -0.498 |   -1.563   -1.3  28.6   -1.591 |   2.032  -4.260
+Fisher divergence + Fisher crosses its trigger                   17 |    1.556    3.3  70.6    1.544 |    1.521    1.1  47.1    1.493 |   2.889   0.306
+two or more of BOP / CVD / Fisher diverge together              112 |    0.450    1.6  65.2    0.438 |   -0.229   -0.4  42.0   -0.257 |   0.725  -0.801
+
+=== 4h · SHORT at a higher high (bearish divergence) · horizons 1d / 4d
+rule                                                              n |  mean 1d      t  win% vs drift |  mean 4d      t  win% vs drift | 1st half 2nd half
+every bar (drift)                                              9850 |   -0.012   -0.4  51.1    0.000 |   -0.028   -0.4  57.6    0.000 |  -1.440   1.254
+new 20-bar extreme (no indicator)                               362 |   -0.186   -0.8  51.7   -0.174 |   -1.217   -2.7  54.1   -1.189 |  -2.634   0.784
+RSI 14 divergence                                                92 |    0.393    1.0  56.5    0.405 |    0.517    0.8  59.8    0.545 |   0.097   1.016
+BOP 14 divergence                                               140 |   -0.236   -0.7  49.3   -0.223 |   -0.824   -1.2  55.7   -0.795 |  -2.012   0.629
+CVD divergence                                                  219 |    0.057    0.2  52.1    0.069 |   -1.164   -2.0  54.3   -1.135 |  -2.019  -0.235
+Fisher 9 divergence                                             140 |   -0.210   -0.6  48.6   -0.198 |   -0.474   -0.7  60.0   -0.446 |  -1.271   0.795
+BOP divergence + BOP already turning                             88 |    0.464    1.1  58.0    0.476 |   -0.008   -0.0  53.4    0.020 |  -0.505   0.743
+CVD divergence + this bar's delta turned (buyers / sellers)     141 |    0.216    0.6  56.0    0.228 |   -1.294   -1.7  56.7   -1.266 |  -2.037  -0.603
+Fisher divergence + Fisher crosses its trigger                   22 |   -0.225   -0.2  45.5   -0.213 |    0.914    0.7  68.2    0.942 |   2.155  -6.948
+two or more of BOP / CVD / Fisher diverge together              147 |    0.068    0.2  51.7    0.080 |   -0.028   -0.0  60.5    0.000 |  -0.962   1.087

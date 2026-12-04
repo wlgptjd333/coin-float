@@ -101,3 +101,13 @@ random entry. One count per cluster (a repeat within the short horizon is skippe
 
 `results-2026-12-01-pine.txt` is the run behind 1.49.0: no oscillator beat fees in both halves of the period; KST,
 Vortex and BOP crosses did worse than a random entry as reversal signals.
+
+## Divergences (`DivBt.java`)
+
+BOP, CVD, Fisher and RSI divergences at a lower low / higher high than the last swing (a 3-bar pivot 5-60 bars back),
+on 15m / 1h / 4h bars built from the 1m CSVs, with confirmations (the indicator already turning, the bar's delta flipping,
+two or more agreeing). `results-2026-12-04-divergence.txt` is the run behind 1.50.0.
+
+```powershell
+& $java -Xmx4g DivBt.java data BTCUSDT ETHUSDT SOLUSDT HYPEUSDT XRPUSDT DOGEUSDT BNBUSDT ADAUSDT LINKUSDT SUIUSDT
+```
