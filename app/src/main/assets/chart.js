@@ -3156,7 +3156,7 @@ var IND_KW = {
     lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', liq: 'liquidation 청산', trades: 'large trades whale 고래 체결', fp: 'footprint 풋프린트',
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
     liqmap: 'liquidation map heatmap 청산맵', bidask: 'bid ask spread 호가', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
-    exh: 'exhaustion capitulation climax reversal 반전 투매 바닥 고점 신호 마커', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제',
+    exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제',
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
     optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인', optlv: 'options max pain open interest strike call put wall 옵션 맥스페인 콜 풋 행사가 벽'
 };
@@ -3418,24 +3418,23 @@ var BUILTIN_SETS = [
         pine: []
     },
     {
-        // the counter-trend screen with the reasons around a low: the exhaustion markers on the candles, the levels price
-        // tends to react at, the bar stats rows that were checked (delta %, volume, liquidations, OI), RSI and one fast
-        // oscillator (Fisher) for the turn. The 2026-12-01 Pine backtest (tools/backtest/PineBt.java) found no oscillator
+        // the counter-trend screen with the reasons around a low: SC (the one bar stats condition that held up, as a marker
+        // instead of the hard-to-read rows) and EXH markers on the candles, the levels price tends to react at, RSI and one
+        // fast oscillator (Fisher) for the turn. The 2026-12-01 Pine backtest (tools/backtest/PineBt.java) found no oscillator
         // with an edge after fees; KST, Vortex and BOP did worse than a random entry as reversal signals, so they are left out.
         n: '🔄 역추세 · 변곡 확인',
-        d: '저점 잡기 근거 모음 · 소진 마커 · 전일/전주 레벨 · 옵션 만기 · 봉 통계(델타%·거래대금·청산·OI) · RSI · 피셔',
-        ind: { vol: true, ema: true, vwap: true, exh: true, levels: true, optexp: true, rsi: true, liq: true, bstat: true },
+        d: '저점 잡기 근거 모음 · SC · EXH 마커 · 전일/전주 레벨 · 옵션 만기 · RSI · 피셔',
+        ind: { vol: true, ema: true, vwap: true, exh: true, levels: true, optexp: true, rsi: true, liq: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1, t: 'ema', on: true }] },
             vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
-            exh: { low: true, high: false, auto: true, len: 20 },
+            exh: { sc: true, low: true, high: false, tags: true, auto: true, len: 20 },
             levels: { day: true, week: true, dopen: true, wopen: false, labels: true },
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
-            liq: { bubbles: true, ttl: '900', minUsd: 100000, labels: false },
-            bstat: { buy: false, sell: false, delta: true, dpct: true, vol: true, cnt: false, liq: true, oi: true, gain: 5, labels: true }
+            liq: { bubbles: true, ttl: '900', minUsd: 100000, labels: false }
         },
-        lay: { groups: [['bstat'], ['rsi'], ['liq']], main: [], h: { bstat: 0.16, rsi: 0.18, liq: 0.15 }, col: { liq: true }, mainH: 1 },
+        lay: { groups: [['rsi'], ['liq']], main: [], h: { rsi: 0.2, liq: 0.15 }, col: { liq: true }, mainH: 1 },
         pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
     },
     {
@@ -3515,7 +3514,25 @@ var BUILTIN_SETS = [
 ];
 var setsOpen = false;
 var curIndProfile = LS.get('curIndProfile', '실전 메인 (구조·수급)');       // installs from before profiles had names: the old default
+// the setup as it is now (indicators, their settings, Pine scripts, pane layout), in the shape of a saved profile
+function snapshotSet(name) {
+    readPaneHeights();
+    var on = {}; Object.keys(ind).forEach(function (k) { if (ind[k]) on[k] = true; });
+    return {
+        n: name, ind: on, cfg: JSON.parse(JSON.stringify(CFGS || {})), pine: CF.pineGet ? CF.pineGet() : [],
+        lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH }))
+    };
+}
+// Applying a profile replaces every indicator setting. The setup from just before is kept ("직전 설정"), so a tap on the
+// wrong profile, or one tried out of curiosity, can be taken back from the toast or the top of the list.
+var PREV_NAME = '↩ 직전 설정 (프로필 적용 전)', builtinOpen = false;
+function undoIndSet() {
+    var p = LS.get('indPrev', null); if (!p) return;
+    applyIndSet(p, true); toast('프로필 적용 전 설정으로 되돌렸어요');
+    if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
+}
 function applyIndSet(set, silent) {
+    if (!silent && set.n !== PREV_NAME) { var prev = snapshotSet(PREV_NAME); prev.was = curIndProfile; LS.set('indPrev', prev); }
     Object.keys(ind).forEach(function (k) { ind[k] = !!(set.ind && set.ind[k]); });
     hiddenInd = {}; saveHidden();
     LS.set('ind', ind);
@@ -3533,12 +3550,12 @@ function applyIndSet(set, silent) {
         savePaneLay();
     }
     if (set.pine !== undefined && CF.pineSet) CF.pineSet(set.pine || []);
-    curIndProfile = set.n; LS.set('curIndProfile', curIndProfile);
+    curIndProfile = set.n === PREV_NAME ? (set.was || '내 설정') : set.n; LS.set('curIndProfile', curIndProfile);
     applyChartCfg();
     relayout(true);
     applyIndicators();
     Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
-    if (!silent) toast('"' + set.n + '" 프로필을 적용했어요');
+    if (!silent) toast('"' + set.n + '" 프로필을 적용했어요', '되돌리기', undoIndSet);
 }
 function setsBox() {
     var box = document.createElement('div'); box.className = 'tplbox';
@@ -3548,15 +3565,28 @@ function setsBox() {
     box.appendChild(bar);
     if (!setsOpen) return box;
     var menu = document.createElement('div'); menu.className = 'tplmenu';
-    BUILTIN_SETS.concat(IND_SETS).forEach(function (st, i) {
-        var mine = i >= BUILTIN_SETS.length, r = document.createElement('div'); r.className = 'tplrow';
+    function row(st, mine, onApply) {
+        var r = document.createElement('div'); r.className = 'tplrow';
         var isCur = curIndProfile === st.n;
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
         r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:#F0B90B">● </span>' : '') + escHtml(st.n) + '<small style="display:block;color:var(--muted);font-size:11px">' + escHtml(st.d || (Object.keys(st.ind || {}).filter(function (k) { return st.ind[k]; }).length + '개 지표 · 세부 설정 포함')) + '</small>';
-        r.querySelector('.ap').onclick = function () { applyIndSet(st); openIndicators(); };
-        if (mine) r.querySelector('.rm').onclick = function () { IND_SETS.splice(i - BUILTIN_SETS.length, 1); LS.set('indSets', IND_SETS); openIndicators(); };
+        r.querySelector('.ap').onclick = onApply || function () { applyIndSet(st); openIndicators(); };
+        if (mine) r.querySelector('.rm').onclick = function () {
+            if (!window.confirm('"' + st.n + '" 프로필을 지울까요?')) return;
+            var j = IND_SETS.indexOf(st); if (j >= 0) IND_SETS.splice(j, 1); LS.set('indSets', IND_SETS); openIndicators();
+        };
         menu.appendChild(r);
-    });
+    }
+    // your own profiles first; the built-in ones folded away underneath
+    var prev = LS.get('indPrev', null);
+    if (prev) row({ n: PREV_NAME, d: (prev.was ? '"' + prev.was + '" 때의 지표 · 세부 설정 · 창 배치' : '마지막으로 프로필을 고르기 직전의 설정') }, false, function () { undoIndSet(); });
+    if (!IND_SETS.length) { var none = document.createElement('div'); none.className = 'tplrow'; none.innerHTML = '<small style="color:var(--muted);padding:6px 4px">저장한 프로필이 없어요. 지금 설정을 아래에서 이름을 붙여 저장해 두면, 다른 프로필을 써 본 뒤에도 한 번에 돌아올 수 있어요.</small>'; menu.appendChild(none); }
+    IND_SETS.forEach(function (st) { row(st, true); });
+    var fold = document.createElement('div'); fold.className = 'tplrow';
+    fold.innerHTML = '<button class="ap" style="color:var(--muted)">기본 제공 프로필 ' + BUILTIN_SETS.length + '개 ' + (builtinOpen ? '▴' : '▾') + '<small style="display:block;font-size:11px">고르면 지금 설정이 바뀌어요 (바로 되돌릴 수 있음)</small></button>';
+    fold.querySelector('.ap').onclick = function () { builtinOpen = !builtinOpen; openIndicators(); };
+    menu.appendChild(fold);
+    if (builtinOpen) BUILTIN_SETS.forEach(function (st) { row(st, false); });
     var add = document.createElement('div'); add.className = 'tplrow';
     add.innerHTML = '<input type="text" maxlength="24" placeholder="새 프로필 이름"><button class="sv">현재 프로필 저장</button>';
     var inp = add.querySelector('input');
@@ -3616,7 +3646,7 @@ function openIndicators() {
         switchRow('RSI', r.period + ' · 별도 창', 'rsi', true),
         switchRow('MACD', m.fast + ', ' + m.slow + ', ' + m.signal + ' · 별도 창', 'macd', true),
         sectionTitle('반전 · 흐름'),
-        switchRow('소진 마커 (역추세)', '거래량이 터지며 신저가·신고가를 찍고 꼬리로 되돌린 봉 · 마커마다 그 뒤 결과', 'exh', true),
+        switchRow('SC · EXH 마커 (역추세)', 'SC = 1시간봉 신저가에서 매도가 몰리며 거래대금이 터진 봉(보라 ●) · EXH = 거래량이 터지며 신저가를 찍고 꼬리로 되돌린 봉(노랑 ▲)', 'exh', true),
         switchRow('봉 통계', '봉마다 매수 · 매도 · 델타 · 체결 수 · 청산 · OI 변화를 색 칸으로 · 별도 창', 'bstat', true),
         sectionTitle('옵션'),
         switchRow('옵션 만기 표시', '금요일 17:00(한국) 만기 세로선 · 월말 · 분기 만기는 진하게 · BTC · ETH', 'optexp', true),
