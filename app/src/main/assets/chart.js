@@ -3514,7 +3514,25 @@ var BUILTIN_SETS = [
 ];
 var setsOpen = false;
 var curIndProfile = LS.get('curIndProfile', '실전 메인 (구조·수급)');       // installs from before profiles had names: the old default
+// the setup as it is now (indicators, their settings, Pine scripts, pane layout), in the shape of a saved profile
+function snapshotSet(name) {
+    readPaneHeights();
+    var on = {}; Object.keys(ind).forEach(function (k) { if (ind[k]) on[k] = true; });
+    return {
+        n: name, ind: on, cfg: JSON.parse(JSON.stringify(CFGS || {})), pine: CF.pineGet ? CF.pineGet() : [],
+        lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH }))
+    };
+}
+// Applying a profile replaces every indicator setting. The setup from just before is kept ("직전 설정"), so a tap on the
+// wrong profile, or one tried out of curiosity, can be taken back from the toast or the top of the list.
+var PREV_NAME = '↩ 직전 설정 (프로필 적용 전)', builtinOpen = false;
+function undoIndSet() {
+    var p = LS.get('indPrev', null); if (!p) return;
+    applyIndSet(p, true); toast('프로필 적용 전 설정으로 되돌렸어요');
+    if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
+}
 function applyIndSet(set, silent) {
+    if (!silent && set.n !== PREV_NAME) { var prev = snapshotSet(PREV_NAME); prev.was = curIndProfile; LS.set('indPrev', prev); }
     Object.keys(ind).forEach(function (k) { ind[k] = !!(set.ind && set.ind[k]); });
     hiddenInd = {}; saveHidden();
     LS.set('ind', ind);
@@ -3532,12 +3550,12 @@ function applyIndSet(set, silent) {
         savePaneLay();
     }
     if (set.pine !== undefined && CF.pineSet) CF.pineSet(set.pine || []);
-    curIndProfile = set.n; LS.set('curIndProfile', curIndProfile);
+    curIndProfile = set.n === PREV_NAME ? (set.was || '내 설정') : set.n; LS.set('curIndProfile', curIndProfile);
     applyChartCfg();
     relayout(true);
     applyIndicators();
     Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
-    if (!silent) toast('"' + set.n + '" 프로필을 적용했어요');
+    if (!silent) toast('"' + set.n + '" 프로필을 적용했어요', '되돌리기', undoIndSet);
 }
 function setsBox() {
     var box = document.createElement('div'); box.className = 'tplbox';
@@ -3547,15 +3565,28 @@ function setsBox() {
     box.appendChild(bar);
     if (!setsOpen) return box;
     var menu = document.createElement('div'); menu.className = 'tplmenu';
-    BUILTIN_SETS.concat(IND_SETS).forEach(function (st, i) {
-        var mine = i >= BUILTIN_SETS.length, r = document.createElement('div'); r.className = 'tplrow';
+    function row(st, mine, onApply) {
+        var r = document.createElement('div'); r.className = 'tplrow';
         var isCur = curIndProfile === st.n;
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
         r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:#F0B90B">● </span>' : '') + escHtml(st.n) + '<small style="display:block;color:var(--muted);font-size:11px">' + escHtml(st.d || (Object.keys(st.ind || {}).filter(function (k) { return st.ind[k]; }).length + '개 지표 · 세부 설정 포함')) + '</small>';
-        r.querySelector('.ap').onclick = function () { applyIndSet(st); openIndicators(); };
-        if (mine) r.querySelector('.rm').onclick = function () { IND_SETS.splice(i - BUILTIN_SETS.length, 1); LS.set('indSets', IND_SETS); openIndicators(); };
+        r.querySelector('.ap').onclick = onApply || function () { applyIndSet(st); openIndicators(); };
+        if (mine) r.querySelector('.rm').onclick = function () {
+            if (!window.confirm('"' + st.n + '" 프로필을 지울까요?')) return;
+            var j = IND_SETS.indexOf(st); if (j >= 0) IND_SETS.splice(j, 1); LS.set('indSets', IND_SETS); openIndicators();
+        };
         menu.appendChild(r);
-    });
+    }
+    // your own profiles first; the built-in ones folded away underneath
+    var prev = LS.get('indPrev', null);
+    if (prev) row({ n: PREV_NAME, d: (prev.was ? '"' + prev.was + '" 때의 지표 · 세부 설정 · 창 배치' : '마지막으로 프로필을 고르기 직전의 설정') }, false, function () { undoIndSet(); });
+    if (!IND_SETS.length) { var none = document.createElement('div'); none.className = 'tplrow'; none.innerHTML = '<small style="color:var(--muted);padding:6px 4px">저장한 프로필이 없어요. 지금 설정을 아래에서 이름을 붙여 저장해 두면, 다른 프로필을 써 본 뒤에도 한 번에 돌아올 수 있어요.</small>'; menu.appendChild(none); }
+    IND_SETS.forEach(function (st) { row(st, true); });
+    var fold = document.createElement('div'); fold.className = 'tplrow';
+    fold.innerHTML = '<button class="ap" style="color:var(--muted)">기본 제공 프로필 ' + BUILTIN_SETS.length + '개 ' + (builtinOpen ? '▴' : '▾') + '<small style="display:block;font-size:11px">고르면 지금 설정이 바뀌어요 (바로 되돌릴 수 있음)</small></button>';
+    fold.querySelector('.ap').onclick = function () { builtinOpen = !builtinOpen; openIndicators(); };
+    menu.appendChild(fold);
+    if (builtinOpen) BUILTIN_SETS.forEach(function (st) { row(st, false); });
     var add = document.createElement('div'); add.className = 'tplrow';
     add.innerHTML = '<input type="text" maxlength="24" placeholder="새 프로필 이름"><button class="sv">현재 프로필 저장</button>';
     var inp = add.querySelector('input');
