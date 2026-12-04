@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The exhaustion marker is now called **EXH**: a yellow ▲ with "EXH" beside it when the bars are wide enough. When a candle has both, SC sits under EXH.
 - Profile "🔄 역추세 · 변곡 확인": the 봉 통계 pane is replaced by the SC marker. Panes are RSI, liquidations (folded) and Fisher.
+- **Indicator profiles list cleaned up** (지표 → 지표 프로필):
+  - Your own saved profiles come first. The 7 built-in ones are folded under "기본 제공 프로필" and stay closed unless opened.
+  - Applying any profile first keeps the setup you had ("↩ 직전 설정", at the top of the list), and the toast offers 되돌리기. Choosing a profile no longer loses your own settings.
+  - The undo copy stays on each device: it is not synced between PC and phone.
+  - Deleting a saved profile asks first.
 
 ## [1.49.0] - 2026-12-01
 
