@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.50.0] - 2026-12-05
+
+### Added
+- **SC (Sell Climax) marker**, part of the marker indicator now called **SC · EXH 마커**:
+  - What it marks: a 1-hour bar that makes a new 20-bar low while taker selling dominates (delta % in the coin's bottom 10 %) on at least twice the last 20 hours' average volume.
+  - It is the one 봉 통계 condition that held up in the 2026-11-27 backtest (4h later up 61 % of the time in both halves, +0.24 % on average, 398 cases). It is shown as a marker so the rows no longer have to be read by eye.
+  - It is always computed from 1-hour candles, on any chart interval. On shorter bars it sits at the candle that made that hour's low; on longer bars, at the candle that holds the hour.
+  - Drawn as a purple dot under the candle, with "SC" beside it when the bars are wide enough. The legend shows "SC Sell Climax · Δ -25% · Vol 21.9× · $…".
+  - Binance coins only, because Hyperliquid candles carry no taker volume. New closed hours are picked up every 10 minutes.
+- `tools/backtest/DivBt.java` and `results-2026-12-04-divergence.txt`: BOP, CVD, Fisher and RSI divergences as counter-trend entries.
+  - For longs on 15m and 1h, none beat a plain new 20-bar low.
+  - For shorts at 15m highs, Fisher divergence was the best (+0.10 % after 4h vs +0.07 %), still about the size of fees.
+
+### Changed
+- The exhaustion marker is now called **EXH**: a yellow ▲ with "EXH" beside it when the bars are wide enough. When a candle has both, SC sits under EXH.
+- Profile "🔄 역추세 · 변곡 확인": the 봉 통계 pane is replaced by the SC marker. Panes are RSI, liquidations (folded) and Fisher.
+
 ## [1.49.0] - 2026-12-01
 
 ### Added

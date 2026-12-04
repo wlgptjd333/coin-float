@@ -27,11 +27,13 @@ function hName(k) { var s = CF.secs(); return s <= 3600 ? (k ? '4h' : '1h') : (k
 var EXH_AUTO = { '3m': { mult: 2, range: 1.2, wick: 0.4 }, '5m': { mult: 3, range: 0.8, wick: 0.5 } };
 var EXH_15 = { mult: 3, range: 0.8, wick: 0.4 };
 CF.defineSettings('exh', {
-    title: '소진 마커 설정', onChange: function () { exh.key = ''; exhSync(); },
+    title: 'SC · EXH 마커 설정', onChange: function () { exh.key = ''; sc.key = ''; exhSync(); },
     fields: [
         { t: 'sec', label: '보일 마커' },
-        { k: 'low', t: 'bool', label: '투매 소진 (신저가 뒤 반등 후보)', def: true },
-        { k: 'high', t: 'bool', label: '과열 소진 (신고가 뒤 반락 후보)', sub: '백테스트에서 고점 쪽은 뚜렷한 차이가 없었습니다', def: false },
+        { k: 'sc', t: 'bool', label: 'SC (Sell Climax) · 보라 동그라미', sub: '1시간봉 신저가에서 시장가 매도가 몰리고(델타% 하위 10%) 거래대금이 직전 20봉 평균의 2배 이상인 봉. 어느 봉 주기에서 보든 1시간봉 기준으로 계산합니다 (바이낸스 코인)', def: true },
+        { k: 'low', t: 'bool', label: 'EXH 저점 소진 · 노란 ▲ (신저가 뒤 반등 후보)', def: true },
+        { k: 'high', t: 'bool', label: 'EXH 고점 소진 · 노란 ▼ (신고가 뒤 반락 후보)', sub: '백테스트에서 고점 쪽은 뚜렷한 차이가 없었습니다', def: false },
+        { k: 'tags', t: 'bool', label: '마커 옆에 SC · EXH 글자', sub: '봉 간격이 넓을 때만 보입니다', def: true },
         { t: 'sec', label: '조건' },
         { k: 'auto', t: 'bool', label: '봉 길이별 검증된 값 쓰기', sub: '3분 2배 · 1.2% / 5분 3배 · 0.8% · 꼬리 50% / 그 밖 3배 · 0.8% · 꼬리 40%', def: true },
         { k: 'mult', t: 'num', label: '거래량 (직전 평균의 몇 배)', def: 3, min: 1.2, max: 20, step: 0.1, showIf: function (c) { return !c.auto; } },
@@ -39,7 +41,8 @@ CF.defineSettings('exh', {
         { k: 'wick', t: 'range', label: '꼬리로 되돌린 비율 최소', def: 40, min: 10, max: 90, step: 5, unit: '%', showIf: function (c) { return !c.auto; } },
         { k: 'len', t: 'num', label: '비교할 직전 봉 수', def: 20, min: 5, max: 100, step: 1 },
         { t: 'note', label: '거래량이 직전 평균의 몇 배로 터지면서 직전 봉들의 신저가(신고가)를 찍고, 꼬리로 일정 비율 이상 되돌린 채 마감한 봉입니다. 알람의 "소진" 조건과 같은 계산이고, 마감한 봉에만 찍힙니다.' },
-        { t: 'note', label: '180일 · 7개 코인 백테스트(2026-11-10): 15분 투매 소진은 1시간 뒤 평균 +0.15%, 4시간 뒤 +0.31%였고, 4시간 안에 꼬리 끝이 다시 깨진 경우가 47%였습니다. 과열 소진(고점)은 차이가 없었습니다. 지나간 기간의 기록이며 앞으로도 그렇다는 뜻은 아닙니다.' }
+        { t: 'note', label: 'SC 백테스트(2026-11-27, 10개 코인 180일, tools/backtest/BarStats.java): 1시간봉 SC 뒤 4시간 동안 오른 비율이 기간 앞 · 뒤 절반 모두 61%, 평균 +0.24%였습니다(398회, 코인끼리 겹치는 경우 포함). 단서 정도이고 확실한 근거는 아닙니다. 보통 SC가 먼저 찍히고(아직 더 빠질 수 있음), 그 뒤 꼬리로 되돌린 EXH가 나옵니다.' },
+        { t: 'note', label: '180일 · 7개 코인 백테스트(2026-11-10): 15분 EXH 저점 소진은 1시간 뒤 평균 +0.15%, 4시간 뒤 +0.31%였고, 4시간 안에 꼬리 끝이 다시 깨진 경우가 47%였습니다. 과열 소진(고점)은 차이가 없었습니다. 지나간 기간의 기록이며 앞으로도 그렇다는 뜻은 아닙니다.' }
     ]
 });
 var exh = { key: '', list: [], byTime: {}, sum: null, off: null };
@@ -86,12 +89,64 @@ function exhCompute() {
         broke: done.filter(function (m) { return m.broken; }).length / done.length * 100
     };
 }
+// ---- SC (Sell Climax): a 1-hour bar that makes a new 20-bar low while taker selling dominates (delta % in the coin's
+// bottom 10 % of the loaded hours) on at least twice the last 20 hours' average volume. The one bar stats condition
+// that held up in the 2026-11-27 backtest (1h only), so it is always computed from 1h candles, fetched on their own,
+// and shown on whatever interval the chart is on: on shorter bars at the candle that made that hour's low, on longer
+// bars at the candle that holds the hour. Binance coins only (the candles carry taker buy volume).
+var PURPLE = '#B388FF';
+var sc = { sym: '', at: 0, seq: 0, hours: [], key: '', list: [], byTime: {} };
+function scLoad() {
+    var sym = CF.symbol();
+    if (!CF.S('exh').sc || CF.venue() !== 'bn') { sc.hours = []; sc.sym = sym; sc.key = ''; return; }
+    if (sc.sym === sym && Date.now() - sc.at < 5 * 60000) return;
+    if (sc.sym !== sym) { sc.hours = []; sc.key = ''; }                // the last coin's hours must not be marked on this one
+    var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
+    fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=1500')
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (rows) {
+            if (seq !== sc.seq || !Array.isArray(rows)) return;
+            sc.hours = rows.slice(0, -1).map(function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], v: +k[5], b: +k[9], q: +k[7] }; });   // closed hours
+            sc.key = ''; exhSync();
+        }, function () { if (seq === sc.seq) sc.at = 0; });
+}
+function scCompute() {
+    var cs = CF.candles(), n = cs.length, hs = sc.hours;
+    var key = hs.length + '|' + (hs.length ? hs[hs.length - 1].t : 0) + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval();
+    if (key === sc.key) return;
+    sc.key = key; sc.list = []; sc.byTime = {};
+    if (hs.length < 40 || !n) return;
+    var dp = hs.map(function (x) { return x.v > 0 ? (2 * x.b - x.v) / x.v : 0; });
+    var sorted = dp.slice().sort(function (a, b) { return a - b; }), lo10 = sorted[Math.floor(0.1 * (sorted.length - 1))];
+    var hourSec = 3600, sec = CF.secs();
+    for (var i = 20; i < hs.length; i++) {
+        var minL = Infinity, vs = 0;
+        for (var j = i - 20; j < i; j++) { if (hs[j].l < minL) minL = hs[j].l; vs += hs[j].v; }
+        var vr = vs > 0 ? hs[i].v / (vs / 20) : 0;
+        if (!(hs[i].l < minL && dp[i] <= lo10 && vr >= 2)) continue;
+        // the chart candle to mark
+        var at = -1;
+        if (sec < hourSec) {
+            for (var k = bsIdx(cs, hs[i].t); k >= 0 && k < n && cs[k].time < hs[i].t + hourSec; k++) if (at < 0 || cs[k].low < cs[at].low) at = k;
+        } else at = bsIndexAt(cs, hs[i].t);
+        if (at < 0) continue;
+        var m = { i: at, time: cs[at].time, hour: hs[i].t, dp: dp[i], vr: vr, usd: hs[i].q };
+        sc.list.push(m); sc.byTime[m.time] = m;
+    }
+}
+// first candle at or after t
+function bsIdx(cs, t) { var lo = 0, hi = cs.length; while (lo < hi) { var m = (lo + hi) >> 1; if (cs[m].time < t) lo = m + 1; else hi = m; } return lo < cs.length ? lo : -1; }
+function tagText(ctx, text, x, y, color) {
+    ctx.font = '600 9px -apple-system, Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
 function exhPaint(ctx, w, h) {
-    if (!exh.list.length) return;
-    var bs = CF.barSpacing ? CF.barSpacing() : 8, s = Math.max(4, Math.min(7, bs * 0.45));
+    if (!exh.list.length && !sc.list.length) return;
+    var bs = CF.barSpacing ? CF.barSpacing() : 8, s = Math.max(4, Math.min(7, bs * 0.45)), tags = CF.S('exh').tags && bs >= 7;
+    var cs = CF.candles();
     exh.list.forEach(function (m) {
         var x = CF.xOf(m.time); if (x == null || x < -10 || x > w + 10) return;
-        var c = CF.candles()[m.i]; if (!c || c.time !== m.time) return;
+        var c = cs[m.i]; if (!c || c.time !== m.time) return;
         var y = CF.yOf(m.dir > 0 ? c.low : c.high); if (y == null) return;
         var y0 = m.dir > 0 ? y + 6 : y - 6;
         ctx.beginPath();
@@ -99,12 +154,30 @@ function exhPaint(ctx, w, h) {
         else { ctx.moveTo(x, y0); ctx.lineTo(x - s, y0 - s * 1.5); ctx.lineTo(x + s, y0 - s * 1.5); }
         ctx.closePath();
         ctx.fillStyle = GOLD; ctx.fill();
+        if (tags) tagText(ctx, 'EXH', x, m.dir > 0 ? y0 + s * 1.5 + 2 : y0 - s * 1.5 - 13, GOLD);
+    });
+    sc.list.forEach(function (m) {
+        var x = CF.xOf(m.time); if (x == null || x < -10 || x > w + 10) return;
+        var c = cs[m.i]; if (!c || c.time !== m.time) return;
+        var y = CF.yOf(c.low); if (y == null) return;
+        var below = exh.byTime[m.time] && exh.byTime[m.time].dir > 0 ? s * 1.5 + (tags ? 15 : 4) : 0;   // under an EXH on the same candle
+        var r = Math.max(3, Math.min(5, bs * 0.35)), cy = y + 8 + below + r;
+        ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = PURPLE; ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = CF.C.halo; ctx.stroke();
+        if (tags) tagText(ctx, 'SC', x, cy + r + 2, PURPLE);
     });
 }
+function scLegend(i) {
+    var c = CF.candles()[i], m = c && sc.byTime[c.time];
+    if (!m) return '';
+    return span(PURPLE, 'SC Sell Climax · Δ ' + (m.dp * 100).toFixed(0) + '% · Vol ' + m.vr.toFixed(1) + '× · $' + CF.fmtVol(m.usd)) + ' ' + muted('(1시간봉 기준)');
+}
 function exhLegend(i) {
-    var cs = CF.candles(), c = cs[i], m = c && exh.byTime[c.time], hz = horizons();
+    var cs = CF.candles(), c = cs[i], m = c && exh.byTime[c.time], hz = horizons(), scH = scLegend(i);
+    if (scH && !m) return scH;
     if (m) {
-        var h = span(GOLD, (m.dir > 0 ? '투매 소진' : '과열 소진') + ' · 거래량 ' + m.ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(m.back * 100) + '%');
+        var h = (scH ? scH + ' ' : '') + span(GOLD, (m.dir > 0 ? 'EXH 저점 소진' : 'EXH 고점 소진') + ' · 거래량 ' + m.ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(m.back * 100) + '%');
         [0, 1].forEach(function (k) { if (m.ret[k] != null) h += ' ' + muted(hName(k) + ' 뒤') + ' ' + span(col(m.ret[k]), pctS(m.ret[k])); });
         if (m.broken != null) h += ' ' + muted(m.broken ? '꼬리 끝 다시 깨짐' : '꼬리 끝 지킴');
         else if (m.ret[1] == null) h += ' ' + muted(hName(1) + ' 지나는 중');
@@ -119,9 +192,11 @@ function exhLegend(i) {
 function exhSync() {
     if (CF.ind.exh) {
         exhCompute();
+        scLoad();
+        if (CF.S('exh').sc && sc.sym === CF.symbol()) scCompute(); else { sc.list = []; sc.byTime = {}; sc.key = ''; }
         if (!exh.off) exh.off = CF.layer('top', exhPaint);
         CF.redrawNow();
-    } else if (exh.off) { exh.off(); exh.off = null; exh.list = []; exh.byTime = {}; exh.sum = null; exh.key = ''; }
+    } else if (exh.off) { exh.off(); exh.off = null; exh.list = []; exh.byTime = {}; exh.sum = null; exh.key = ''; sc.list = []; sc.byTime = {}; sc.key = ''; }
     CF.scheduleLegend();
 }
 
@@ -439,7 +514,7 @@ CF.onData(function (kind) {
 });
 CF.legendItems(function (i) {
     var out = [];
-    [['levels', '레벨', lvLegend], ['exh', '소진', exhLegend]].forEach(function (x) {
+    [['levels', '레벨', lvLegend], ['exh', 'SC · EXH', exhLegend]].forEach(function (x) {
         var k = x[0];
         if (!CF.ind[k] && !CF.isHidden(k)) return;
         var v = CF.ind[k] ? x[2](i) : '';
@@ -447,5 +522,7 @@ CF.legendItems(function (i) {
     });
     return out;
 });
-window.__sig = { exh: exh, lv: lv, bs: bs };
+// SC comes from 1h candles: on long intervals no candle opens for hours, so new closed hours are looked for every 10 minutes
+setInterval(function () { if (CF.ind.exh && CF.active() && !document.hidden) exhSync(); }, 10 * 60000);
+window.__sig = { exh: exh, lv: lv, bs: bs, sc: sc };
 })();
