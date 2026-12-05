@@ -65,6 +65,7 @@ fun SettingsContent(
     onSymbolDisplayModeChange: (SymbolDisplayMode) -> Unit,
     onShow24hChangeChange: (Boolean) -> Unit,
     onPriceColorByChangeChange: (Boolean) -> Unit,
+    onTextOutlineChange: (Boolean) -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onTextColorChange: (String) -> Unit,
     onTextOpacityChange: (Float) -> Unit,
@@ -165,6 +166,12 @@ fun SettingsContent(
             ControlBlock("글자 진하기", "${(settings.textOpacity * 100).toInt()}%") {
                 SmoothSlider(settings.textOpacity, onTextOpacityChange, 0.1f..1f)
             }
+            GroupDivider()
+            SwitchRow(
+                title = "글자 테두리",
+                checked = settings.textOutline,
+                onCheckedChange = onTextOutlineChange
+            )
             GroupDivider()
             ControlBlock("배경 색") {
                 ColorRow(BG_COLORS, settings.backgroundColorHex, "배경 색", onBackgroundColorChange)

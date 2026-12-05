@@ -162,11 +162,11 @@ class OverlayView(context: Context) : LinearLayout(context) {
     }
 
     /**
-     * Crisp text on a visible box; on a near-transparent box (under 30 %) a soft outline in the opposite tone, so the
-     * price stays readable over any app behind it.
+     * 설정 › 글자 테두리 (off by default): a soft outline in the opposite tone, so the price stays readable over any app
+     * behind a see-through box.
      */
     private fun applyHalo(tv: TextView, settings: OverlaySettings) {
-        if (settings.backgroundOpacity >= 0.3f) { tv.setShadowLayer(0f, 0f, 0f, 0); return }
+        if (!settings.textOutline) { tv.setShadowLayer(0f, 0f, 0f, 0); return }
         val c = runCatching { Color.parseColor(settings.textColorHex) }.getOrDefault(Color.WHITE)
         val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
         val alpha = (settings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
