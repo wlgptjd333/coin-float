@@ -135,6 +135,11 @@ fun displaySymbol(symbol: String, info: SymbolInfo?): String = when (Exchange.of
     Exchange.VARIATIONAL -> "${info?.pair ?: Exchange.baseOf(symbol)} (VAR)"
 }
 
+/** The short form for tight rows (home list): venue, plus the kind when it is not a plain coin ("Binance · 주식"). */
+fun shortSubtitleOf(symbol: String, info: SymbolInfo?): String =
+    if (info == null) Exchange.of(symbol).label
+    else listOf(info.exchange.label, info.group).filter { it.isNotEmpty() }.joinToString(" · ")
+
 /** Subtitle for a key whose details are not loaded yet. */
 fun subtitleOf(symbol: String, info: SymbolInfo?): String = info?.subtitle() ?: Exchange.of(symbol).label
 

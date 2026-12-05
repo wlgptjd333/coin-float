@@ -51,7 +51,7 @@ import com.coinfloat.app.market.PriceFormatter
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.market.Ticker24h
 import com.coinfloat.app.market.Exchange
-import com.coinfloat.app.market.subtitleOf
+import com.coinfloat.app.market.shortSubtitleOf
 import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.settings.SymbolDisplayMode
 import com.coinfloat.app.ui.components.CoinAvatar
@@ -244,7 +244,7 @@ private fun HeroCard(
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "$base · ${subtitleOf(symbol, info)}",
+                    "$base · ${shortSubtitleOf(symbol, info)}",
                     style = MaterialTheme.typography.labelLarge,
                     color = Cf.TextMuted,
                     maxLines = 1,
@@ -396,7 +396,7 @@ private fun Watchlist(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.width(72.dp)) {
                     Text(base, style = MaterialTheme.typography.titleSmall, color = Cf.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitleOf(upper, info), style = MaterialTheme.typography.labelSmall, color = Cf.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shortSubtitleOf(upper, info), style = MaterialTheme.typography.labelSmall, color = Cf.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val line = lines[upper]
                 Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {

@@ -110,6 +110,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setAppForegroundActive(active: Boolean) {
         isAppForeground = active
+        FloatingOverlayService.appInFront.value = active
         publishAppActive()
         if (active && _selectedTabIndex.value == TAB_CHART) {
             load24hTicker(_activeChartSymbol.value)

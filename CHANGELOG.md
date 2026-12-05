@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.55.1] - 2026-12-05
+
+### Changed
+- CoinFloat 앱을 보고 있는 동안에는 시세창(과 미니 차트)이 잠시 숨음. 홈 카드 제목과 차트 지표 이름을 가렸음. 앱을 나가면 바로 다시 보임.
+- 홈 목록 · 큰 카드의 거래소 표시를 짧게: "Binance · USDT 무기한" → "Binance", 주식 · 원자재 같은 종류만 덧붙임 ("Binance · 주식"). 좁은 칸에서 "Binance · U…"로 잘리던 문제.
+
 ## [1.55.0] - 2026-12-05
 
 ### Changed
