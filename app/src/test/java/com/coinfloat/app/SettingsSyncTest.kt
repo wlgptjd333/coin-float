@@ -21,6 +21,7 @@ class SettingsSyncTest {
         backgroundOpacity = 0.25f,
         paddingDp = 6,
         show24hChange = true,
+        textOutline = true,
         isChartEnabled = false,
         defaultChartInterval = "1h",
         chartSizeProfile = ChartSizeProfile.LARGE,

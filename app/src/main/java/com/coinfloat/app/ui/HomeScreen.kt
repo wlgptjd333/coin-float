@@ -483,8 +483,8 @@ fun OverlayPreview(
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     val bg = parse(settings.backgroundColorHex, settings.backgroundOpacity.coerceIn(0f, 1f), Color(0xCC1E2024))
     val text = parse(settings.textColorHex, settings.textOpacity.coerceIn(0.1f, 1f), Color(0xFF65D69A))
-    // same outline as the real window on a near-transparent box (OverlayView.applyHalo)
-    val halo = if (settings.backgroundOpacity >= 0.3f) null else {
+    // 글자 테두리: the same outline as the real window (OverlayView.applyHalo)
+    val halo = if (!settings.textOutline) null else {
         val lum = 0.299f * text.red + 0.587f * text.green + 0.114f * text.blue
         androidx.compose.ui.graphics.Shadow(
             color = (if (lum > 0.5f) Color.Black else Color.White).copy(alpha = text.alpha),

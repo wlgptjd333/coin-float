@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.58.16] - 2026-12-05
+
+### Changed
+- 시세창 글자 테두리(그림자)는 이제 켜고 끌 수 있습니다: 설정 › 시세창 › 세부 설정 › 글자 테두리. 기본은 꺼짐입니다(배경이 투명할 때만 켜 두면 잘 읽힙니다).
+
 ## [1.58.14] - 2026-12-05
 
 ### Fixed
