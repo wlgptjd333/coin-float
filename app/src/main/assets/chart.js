@@ -3898,6 +3898,14 @@ function legendBox() {
 // The legend's rows in pane coordinates (cached for a frame): labels drawn at the chart's left edge skip or move off it,
 // so max pain, wall sizes and level names no longer pile up on the O H L C line
 var lgHitAt = 0, lgRects = [];
+// Text marks drawn on the chart (wall amounts, level names, signal tags) claim their box for the current paint; a mark whose
+// box is already taken is left out, so labels never pile on each other at the right edge. Boxes reset with each new paint.
+var claimed = [], claimPending = false;
+function claimBox(x0, y0, x1, y1) {
+    if (!claimPending) { claimPending = true; Promise.resolve().then(function () { claimed = []; claimPending = false; }); }
+    for (var i = 0; i < claimed.length; i++) { var b = claimed[i]; if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) return false; }
+    claimed.push([x0, y0, x1, y1]); return true;
+}
 function legendHit(x0, y0, x1, y1) {
     var now = Date.now();
     if (now - lgHitAt > 120) {
@@ -4867,7 +4875,7 @@ window.CF = {
     candles: function () { return candles; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    legendHit: legendHit, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    legendHit: legendHit, claimBox: claimBox, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast, label: label,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },

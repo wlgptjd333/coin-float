@@ -241,16 +241,21 @@ fun TradingViewChartScreen(
     var pickerTab by rememberSaveable { mutableStateOf(PICKER_FAVORITES) }
     var pickerVenue by rememberSaveable { mutableStateOf("") }
 
+    // Read live state when called: the page keeps the first callback it was given (Compose memoizes the function
+    // reference), so values captured from an older composition sent ✕ back into landscape instead of out of it.
+    val fullscreenNow by rememberUpdatedState(isFullscreen)
+    val toggleFullscreenNow by rememberUpdatedState(onToggleFullscreen)
     fun toggleOrientation() {
         val activity = context as? Activity ?: return
-        activity.requestedOrientation = if (isLandscape) {
+        val landscapeNow = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        activity.requestedOrientation = if (landscapeNow) {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         } else {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
     fun leaveImmersive() {
-        if (isFullscreen) onToggleFullscreen() else toggleOrientation()
+        if (fullscreenNow) toggleFullscreenNow() else toggleOrientation()
     }
 
     BackHandler(enabled = immersive) { leaveImmersive() }
