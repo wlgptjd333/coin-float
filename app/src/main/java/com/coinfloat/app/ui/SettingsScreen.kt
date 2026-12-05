@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +81,32 @@ fun SettingsScreen(
     // Fullscreen and landscape give the chart the whole window (no navigation bar).
     val isChartImmersive = selectedTab == SettingsViewModel.TAB_CHART && (isChartFullscreen || isLandscape)
 
+    // On the chart tab the window takes the chart theme's colours: the status bar, the tab bar and the area behind them
+    // (otherwise they stay the app's dark grey around a Night Owl or light chart)
+    remember { ChartTheme.load(context) }
+    val onChart = selectedTab == SettingsViewModel.TAB_CHART
+    val pal = ChartTheme.palette
+    val windowBg = if (onChart) pal.bg else Cf.Bg
+    val navBg = if (onChart) pal.bar else Cf.Surface
+    val barText = if (onChart) pal.text else Cf.Text
+    val barFaint = if (onChart) pal.muted else Cf.TextFaint
+    val barIndicator = if (onChart) pal.line else Cf.SurfaceHigh
+    val lightBars = onChart && pal.light
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val window = (context as? android.app.Activity)?.window ?: return@SideEffect
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, hostView)
+        if (bars.isAppearanceLightStatusBars != lightBars) bars.isAppearanceLightStatusBars = lightBars
+        if (bars.isAppearanceLightNavigationBars != lightBars) bars.isAppearanceLightNavigationBars = lightBars
+        if (android.os.Build.VERSION.SDK_INT < 35) {
+            // before Android 15 the window is not edge-to-edge: the bars have their own colour
+            @Suppress("DEPRECATION")
+            window.statusBarColor = windowBg.toArgb()
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = navBg.toArgb()
+        }
+    }
+
     fun openAppInfo() {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
     }
@@ -92,10 +119,10 @@ fun SettingsScreen(
     }
     androidx.compose.runtime.CompositionLocalProvider(com.coinfloat.app.ui.theme.LocalUpDown provides upDown) {
     Scaffold(
-        containerColor = Cf.Bg,
+        containerColor = windowBg,
         bottomBar = {
             if (!isChartImmersive) {
-                NavigationBar(containerColor = Cf.Surface, tonalElevation = 0.dp) {
+                NavigationBar(containerColor = navBg, tonalElevation = 0.dp) {
                     TABS.forEachIndexed { index, tab ->
                         NavigationBarItem(
                             selected = selectedTab == index,
@@ -103,11 +130,11 @@ fun SettingsScreen(
                             icon = { Icon(tab.icon, contentDescription = null) },
                             label = { Text(tab.label) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Cf.Text,
-                                selectedTextColor = Cf.Text,
-                                indicatorColor = Cf.SurfaceHigh,
-                                unselectedIconColor = Cf.TextFaint,
-                                unselectedTextColor = Cf.TextFaint
+                                selectedIconColor = barText,
+                                selectedTextColor = barText,
+                                indicatorColor = barIndicator,
+                                unselectedIconColor = barFaint,
+                                unselectedTextColor = barFaint
                             )
                         )
                     }
