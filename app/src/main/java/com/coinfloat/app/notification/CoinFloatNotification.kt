@@ -91,18 +91,6 @@ object CoinFloatNotification {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // the "설정" button opens the settings tab itself (tapping the notification just opens the app)
-        val settingsTabIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(MainActivity.EXTRA_TARGET_TAB, com.coinfloat.app.ui.SettingsViewModel.TAB_SETTINGS)
-        }
-        val settingsTabPendingIntent = PendingIntent.getActivity(
-            context,
-            4,
-            settingsTabIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val stopIntent = Intent(context, FloatingOverlayService::class.java).apply {
             action = FloatingOverlayService.ACTION_STOP
         }
@@ -144,16 +132,11 @@ object CoinFloatNotification {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
-        // Actions: [숨기기 / 표시], [설정], [종료]
+        // Actions: [숨기기 / 표시], [종료]. Tapping the notification itself opens the app (a "설정" button did the same).
         builder.addAction(
             0,
             toggleTitle,
             togglePendingIntent
-        )
-        builder.addAction(
-            0,
-            context.getString(R.string.action_settings),
-            settingsTabPendingIntent
         )
         builder.addAction(
             0,

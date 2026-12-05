@@ -87,7 +87,6 @@ fun HomeContent(
     onOpenChart: (String) -> Unit,
     onEditSymbols: () -> Unit,
     onRefreshTickers: () -> Unit,
-    onToggleOverlay: (String, Boolean) -> Unit = { _, _ -> },
     sparklines: StateFlow<Map<String, List<Float>>>? = null,
     onRefreshSparklines: () -> Unit = {}
 ) {
@@ -111,7 +110,6 @@ fun HomeContent(
         ScreenHeader(title = "CoinFloat", brand = true) {
             val (label, color) = when {
                 regionBlocked -> "접속 제한" to Cf.Warn
-                !isServiceActive -> "시세창 꺼짐" to Cf.TextMuted
                 connectionState == ConnectionState.CONNECTED -> "실시간" to Cf.Brand
                 connectionState == ConnectionState.DISCONNECTED -> "대기 중" to Cf.TextMuted
                 else -> "연결 중" to Cf.Warn
@@ -170,17 +168,6 @@ fun HomeContent(
         }
         Spacer(Modifier.height(4.dp))
 
-        // The first coin of the watchlist, big: what most people open the app to see.
-        val hero = settings.selectedSymbols.firstOrNull()?.uppercase()
-        if (hero != null) {
-            Spacer(Modifier.height(4.dp))
-            HeroCard(hero, prices, tickers, symbolInfo, lines[hero], onOpenChart)
-            summaryOf(symbolInfo[hero]?.baseAsset ?: Exchange.baseOf(hero), lines[hero])?.let { line ->
-                Spacer(Modifier.height(10.dp))
-                OneLine(line)
-            }
-        }
-
         SectionLabel("관심 종목") {
             Text(
                 "편집",
@@ -192,18 +179,21 @@ fun HomeContent(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
-        Watchlist(settings, prices, tickers, symbolInfo, lines, onOpenChart, onToggleOverlay)
-        Text(
-            "+ 종목 추가",
-            style = MaterialTheme.typography.labelLarge,
-            color = Cf.Accent,
-            modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onEditSymbols)
-                .padding(horizontal = 8.dp, vertical = 10.dp)
-        )
+        // The first coin of the watchlist, big: what most people open the app to see.
+        val hero = settings.selectedSymbols.firstOrNull()?.uppercase()
+        if (hero != null) {
+            HeroCard(hero, prices, tickers, symbolInfo, lines[hero], onOpenChart)
+            summaryOf(symbolInfo[hero]?.baseAsset ?: Exchange.baseOf(hero), lines[hero])?.let { line ->
+                Spacer(Modifier.height(10.dp))
+                OneLine(line)
+            }
+        }
 
+        // the rest of the watchlist (the first coin is the card above: listing it again would only repeat it)
+        if (settings.selectedSymbols.size > 1) {
+            Spacer(Modifier.height(12.dp))
+            Watchlist(settings, prices, tickers, symbolInfo, lines, onOpenChart)
+        }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -381,13 +371,11 @@ private fun Watchlist(
     tickers: Map<String, Ticker24h>,
     symbolInfo: Map<String, SymbolInfo>,
     lines: Map<String, List<Float>>,
-    onOpenChart: (String) -> Unit,
-    onToggleOverlay: (String, Boolean) -> Unit
+    onOpenChart: (String) -> Unit
 ) {
     // Collected here so a price tick recomposes only the list.
     val prices by pricesFlow.collectAsState()
-    val symbols = settings.selectedSymbols
-    val shownCount = settings.overlaySymbols.size
+    val symbols = settings.selectedSymbols.drop(1)
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     Group {
         symbols.forEachIndexed { i, sym -> key(sym) {
@@ -396,9 +384,6 @@ private fun Watchlist(
             val base = info?.baseAsset ?: Exchange.baseOf(upper)
             val price = prices[upper]?.price
             val change = prices[upper]?.dayChangePercent() ?: tickers[upper]?.priceChangePercent
-            val onOverlay = settings.isOnOverlay(upper)
-            // the last one shown stays (the window never goes empty)
-            val canHide = !onOverlay || shownCount > 1
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -433,37 +418,9 @@ private fun Watchlist(
                     Spacer(Modifier.height(2.dp))
                     ChangeTag(change)
                 }
-                Spacer(Modifier.width(10.dp))
-                OverlayChip(on = onOverlay, enabled = canHide) { onToggleOverlay(upper, !onOverlay) }
             }
             if (i < symbols.size - 1) GroupDivider(startInset = 16)
         } }
-    }
-}
-
-/** On the floating window or not, as a labelled chip ("시세창"): clearer than an eye icon. */
-@Composable
-private fun OverlayChip(on: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = enabled, onClickLabel = if (on) "시세창에서 숨기기" else "시세창에 표시", onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            "시세창",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-            color = if (on) Cf.Accent else Cf.TextMuted,
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .then(
-                    if (on) Modifier.background(Cf.Accent.copy(alpha = 0.16f))
-                    else Modifier.border(1.dp, Cf.Line, RoundedCornerShape(14.dp))
-                )
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        )
     }
 }
 
