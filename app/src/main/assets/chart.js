@@ -3220,13 +3220,21 @@ $('sheet_bg').addEventListener('click', function (e) { if (e.target === $('sheet
 
 // segmented controls split the row evenly; when a label does not fit, that control becomes a stacked list
 // (wrapping left ragged half-rows that looked cut off on narrow phones)
+function fits(bs) { for (var j = 0; j < bs.length; j++) if (bs[j].scrollWidth > bs[j].clientWidth + 1) return false; return true; }
 function fitSegs() {
     var segs = $('sheet').querySelectorAll('.seg');
     for (var i = 0; i < segs.length; i++) {
         var sg = segs[i]; if (!sg.querySelector(':scope > button.on')) continue;
-        sg.classList.remove('stack');
+        sg.classList.remove('stack', 'grid'); sg.style.removeProperty('--cols');
         var bs = sg.querySelectorAll(':scope > button');
-        for (var j = 0; j < bs.length; j++) if (bs[j].scrollWidth > bs[j].clientWidth + 1) { sg.classList.add('stack'); break; }
+        if (fits(bs)) continue;
+        // many short choices (1분 3분 5분 ... 1일): an even grid of 4, 3 or 2 columns; long labels: a stacked list
+        sg.classList.add('grid');
+        for (var cols = Math.min(4, bs.length - 1); cols >= 2; cols--) {
+            if (bs.length % cols && bs.length <= cols * 2) continue;     // 3 choices in 2 columns leave a half row: list instead
+            sg.style.setProperty('--cols', cols); if (fits(bs)) break;
+        }
+        if (cols < 2) { sg.classList.remove('grid'); sg.style.removeProperty('--cols'); sg.classList.add('stack'); }
     }
 }
 var fitSegsQ = 0;
