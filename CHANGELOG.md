@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - 차트 설정 › 하단 지표 이름: "점만 (누르면 보임)"으로 이름을 숨길 수 있습니다.
 
+### Fixed
+- RSI 눈금이 80.00 대신 80처럼 짧게 보여서 숫자끼리 덜 겹칩니다.
+
 ## [1.56.2] - 2026-12-05
 
 ### Changed
