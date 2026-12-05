@@ -21,6 +21,9 @@ jobs:
         run: |
           for f in app/src/main/assets/*.js web/*.js; do node --check "$f"; done
 
+      - name: Chart script tests
+        run: node --test tools/jstest/*.test.js
+
       - name: Unit tests
         run: |
           chmod +x gradlew
