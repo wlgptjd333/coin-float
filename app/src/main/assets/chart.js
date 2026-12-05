@@ -176,9 +176,9 @@ defineSettings('vp', {
         { k: 'range', t: 'sel', label: '계산 구간', def: 'visible', opts: [['visible', '화면에 보이는 봉'], ['all', '불러온 전체 봉']] },
         { k: 'rows', t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽 (호가 막대와 겹침)']] },
-        { k: 'width', t: 'range', label: '막대 최대 길이', def: 26, min: 10, max: 50, step: 1, unit: '%' },
-        { k: 'opacity', t: 'range', label: '진하기', def: 30, min: 10, max: 80, step: 1, unit: '%' },
-        { k: 'split', t: 'bool', label: '매수 · 매도 체결 나눠 보기', def: true },
+        { k: 'width', t: 'range', label: '막대 최대 길이', def: 16, min: 10, max: 50, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '진하기', def: 24, min: 10, max: 80, step: 1, unit: '%' },
+        { k: 'split', t: 'bool', label: '매수 · 매도 체결 나눠 보기 (초록 · 빨강)', def: false },
         { k: 'va', t: 'bool', label: '가치 영역(거래량 70%) 강조', def: true },
         { k: 'poc', t: 'bool', label: 'POC (최대 거래 가격) 선', def: true },
         { k: 'trades', t: 'bool', label: '실제 체결 가격 사용', def: true },
@@ -1940,6 +1940,7 @@ addLayer('bottom', function (ctx, w, h) {
         if (yTop == null || yBot == null || yBot < 0 || yTop > h) continue;
         var hh = Math.max(1, yBot - yTop - 1), len = v / vp.max * maxW, inVa = !c.va || (j >= vp.vaLo && j <= vp.vaHi);
         var al = base * (inVa ? 1 : 0.45);
+        if (legendHit(right ? w - len : 0, yTop, right ? w : len, yTop + hh)) al *= 0.25;   // the legend's words stay readable
         if (c.split) {
             var lb = vp.buy[j] / v * len;
             ctx.fillStyle = hexA(C.up, al); ctx.fillRect(right ? w - len : 0, yTop, lb, hh);
@@ -1956,7 +1957,8 @@ addLayer('bottom', function (ctx, w, h) {
             ctx.font = '600 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle';
             ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.textAlign = right ? 'right' : 'left';
             var tx = right ? w - maxW - 6 : maxW + 6;
-            ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); ctx.textAlign = 'start';
+            claimBox(right ? tx - 64 : tx, py - 14, right ? tx : tx + 64, py - 2);   // other labels keep off it
+            if (!legendHit(right ? tx - 64 : tx, py - 14, right ? tx : tx + 64, py - 2)) { ctx.strokeText('매물대 POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('매물대 POC', tx, py - 8); }   // names the bars too; never on the legend ctx.textAlign = 'start';
             CF.pocY = py - 8;
         }
     }
