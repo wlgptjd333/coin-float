@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
-import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -41,16 +40,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.coinfloat.app.ui.theme.Cf
 
-private data class NavTab(val label: String, val icon: ImageVector)
+private data class NavTab(val label: String, val icon: ImageVector, val index: Int)
 
+// The watchlist editor (TAB_SYMBOLS) is no longer a tab: home already lists the same coins with prices,
+// so editing opens from there ("편집" / "종목 추가") and Back returns home.
 private val TABS = listOf(
-    NavTab("홈", Icons.Outlined.Home),
-    NavTab("차트", Icons.AutoMirrored.Outlined.ShowChart),
-    NavTab("종목", Icons.Outlined.FormatListBulleted),
-    NavTab("설정", Icons.Outlined.Settings)
+    NavTab("홈", Icons.Outlined.Home, SettingsViewModel.TAB_HOME),
+    NavTab("차트", Icons.AutoMirrored.Outlined.ShowChart, SettingsViewModel.TAB_CHART),
+    NavTab("설정", Icons.Outlined.Settings, SettingsViewModel.TAB_SETTINGS)
 )
 
-/** App shell: bottom navigation (홈 · 차트 · 종목 · 설정) around the four screens. */
+/** App shell: bottom navigation (홈 · 차트 · 설정); the watchlist editor opens from home. */
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -119,6 +119,9 @@ fun SettingsScreen(
             androidx.compose.ui.graphics.Color(settings.upDownScheme.down)
         )
     }
+    androidx.activity.compose.BackHandler(enabled = selectedTab == SettingsViewModel.TAB_SYMBOLS) {
+        viewModel.selectTab(SettingsViewModel.TAB_HOME)
+    }
     androidx.compose.runtime.CompositionLocalProvider(com.coinfloat.app.ui.theme.LocalUpDown provides upDown) {
     Scaffold(
         containerColor = windowBg,
@@ -127,10 +130,11 @@ fun SettingsScreen(
                 Column {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Cf.Line))
                 NavigationBar(containerColor = navBg, tonalElevation = 0.dp) {
-                    TABS.forEachIndexed { index, tab ->
+                    TABS.forEach { tab ->
                         NavigationBarItem(
-                            selected = selectedTab == index,
-                            onClick = { viewModel.selectTab(index) },
+                            selected = selectedTab == tab.index ||
+                                (tab.index == SettingsViewModel.TAB_HOME && selectedTab == SettingsViewModel.TAB_SYMBOLS),
+                            onClick = { viewModel.selectTab(tab.index) },
                             icon = { Icon(tab.icon, contentDescription = null) },
                             label = { Text(tab.label) },
                             colors = NavigationBarItemDefaults.colors(
@@ -177,6 +181,7 @@ fun SettingsScreen(
                 key(selectedTab) { Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     when (selectedTab) {
                         SettingsViewModel.TAB_SYMBOLS -> SymbolsContent(
+                            onBack = { viewModel.selectTab(SettingsViewModel.TAB_HOME) },
                             selectedSymbols = settings.selectedSymbols,
                             searchQuery = searchQuery,
                             searchResults = searchResults,

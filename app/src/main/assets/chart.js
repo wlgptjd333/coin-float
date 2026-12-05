@@ -119,7 +119,7 @@ defineSettings('chart', {
         { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true },
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표 (탭하면 펼침)'], ['ohlc', '시세만'], ['off', '숨김']] },
-        { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
+        { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'values', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
         { k: 'legendHover', t: 'bool', label: '십자선을 올리면 접은 수치 펼치기', def: false, showIf: function (c) { return c.legend === 'full'; } },
         { t: 'sec', label: '하단 지표 창' },
         { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false }
@@ -3833,12 +3833,13 @@ function legendItems(i) {
         var name = '<b>' + LEG_NAME[k] + '</b>', v = '';
         if (ind[k]) {
             if (k === 'ma' || k === 'ema') {
-                name = '<b>' + (k === 'ma' ? 'MA' : 'EMA') + ' ' + S(k).lines.filter(function (m) { return m.on; }).map(function (m) { return m.p; }).join(' ') + '</b>';
+                // each period in its line's colour: which line is which can be read even with the values folded
+                name = '<b>' + (k === 'ma' ? 'MA' : 'EMA') + ' ' + S(k).lines.filter(function (m) { return m.on; }).map(function (m) { return '<span style="color:' + m.c + '">' + m.p + '</span>'; }).join(' ') + '</b>';
                 v = S(k).lines.map(function (m, j) { if (!m.on) return ''; var x = val((k === 'ma' ? D.ma : D.ema)[j], i); return x ? '<span style="color:' + m.c + '">' + x + '</span>' : ''; }).filter(Boolean).join(' ');
             } else if (k === 'boll' && D.bMid[i] != null) {
-                var bc = S('boll'); name = '<b>BOLL ' + bc.period + ' ' + bc.mult + '</b>';
+                var bc = S('boll'); name = '<b><span style="color:' + bc.cMid + '">BOLL</span> ' + bc.period + ' ' + bc.mult + '</b>';
                 v = '<span style="color:' + bc.cMid + '">' + fmtPrice(D.bMid[i]) + '</span> <span style="color:' + bc.cBand + '">' + fmtPrice(D.bUp[i]) + ' ' + fmtPrice(D.bLo[i]) + '</span>';
-            } else if (k === 'vwap' && D.vw[i] != null) v = '<span style="color:' + S('vwap').color + '">' + fmtPrice(D.vw[i]) + '</span>';
+            } else if (k === 'vwap' && D.vw[i] != null) { name = '<b><span style="color:' + S('vwap').color + '">VWAP</span></b>'; v = '<span style="color:' + S('vwap').color + '">' + fmtPrice(D.vw[i]) + '</span>'; }
             else if (k === 'st' && D.stDir[i] != null) v = '<span style="color:' + (D.stDir[i] === 1 ? S('st').up : S('st').down) + '">' + fmtPrice(D.stDir[i] === 1 ? D.stUp[i] : D.stDn[i]) + (D.stDir[i] === 1 ? ' ▲' : ' ▼') + '</span>';
             else if (k === 'vp' && vpCache.res) {
                 var vr = vpCache.res;
