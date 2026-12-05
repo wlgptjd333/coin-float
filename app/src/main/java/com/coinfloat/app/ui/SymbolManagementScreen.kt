@@ -160,7 +160,7 @@ fun SymbolsContent(
                     if (index < selectedSymbols.size - 1) GroupDivider(startInset = 64)
                 } }
             }
-            Caption("체크한 종목만 시세창에 떠요. 홈과 시세창은 이 순서를 따르고, 맨 위 종목이 홈의 큰 가격 카드가 돼요.")
+            Caption("체크한 종목만 시세창에 떠요. 맨 위 종목이 홈 카드가 돼요.")
         }
         Spacer(Modifier.height(24.dp))
     }

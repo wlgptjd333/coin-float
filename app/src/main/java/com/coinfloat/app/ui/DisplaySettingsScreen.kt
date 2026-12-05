@@ -20,6 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,20 +89,19 @@ fun SettingsContent(
     Column {
         ScreenHeader("설정")
 
-        SectionLabel("앱 테마")
+        SectionLabel("화면")
         Group {
             ListRow(
-                title = themeName.ifBlank { "기본" },
-                subtitle = "홈 · 설정 · 차트가 같은 색으로 바뀌어요",
+                title = "테마",
                 onClick = onOpenTheme,
                 leading = { ThemeSwatch() },
-                trailing = { Chevron() }
+                trailing = {
+                    Text(themeName.ifBlank { "기본" }, style = MaterialTheme.typography.bodyMedium, color = Cf.TextMuted)
+                    Chevron()
+                }
             )
-        }
-
-        SectionLabel("상승 · 하락 색")
-        Group {
-            ControlBlock("홈 · 시세창 · 미니 차트에 같이 적용") {
+            GroupDivider()
+            ControlBlock("상승 · 하락 색") {
                 Segmented(
                     options = com.coinfloat.app.settings.UpDownScheme.values().map { it to it.label },
                     selected = settings.upDownScheme,
@@ -107,18 +110,36 @@ fun SettingsContent(
             }
         }
 
-        SectionLabel("시세창 모양")
+        // the floating window: what most people change first (size, name) up front, the rest one tap deeper
+        SectionLabel("시세창")
+        var more by rememberSaveable { mutableStateOf(false) }
         Group {
             OverlayPreview(settings, Modifier.padding(12.dp))
             GroupDivider(startInset = 0)
+            ControlBlock("글자 크기", "${settings.fontSizeSp.toInt()}sp") {
+                SmoothSlider(settings.fontSizeSp, { onFontSizeChange(it.toInt().toFloat()) }, 3f..24f, steps = 20)
+            }
+            GroupDivider()
             ControlBlock("종목 이름") {
                 Segmented(
-                    options = listOf(SymbolDisplayMode.SHORT to "짧게 (BTC)", SymbolDisplayMode.FULL to "전체", SymbolDisplayMode.HIDDEN to "숨김"),
+                    options = listOf(SymbolDisplayMode.SHORT to "짧게", SymbolDisplayMode.FULL to "전체", SymbolDisplayMode.HIDDEN to "숨김"),
                     selected = settings.symbolDisplayMode,
                     onSelect = onSymbolDisplayModeChange
                 )
             }
             GroupDivider()
+            ListRow(
+                title = if (more) "세부 설정 접기" else "세부 설정",
+                onClick = { more = !more },
+                trailing = {
+                    Icon(
+                        if (more) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = null, tint = Cf.TextMuted
+                    )
+                }
+            )
+            if (more) {
+                GroupDivider()
             SwitchRow(
                 title = "24시간 등락률 함께 표시",
                 checked = settings.show24hChange,
@@ -127,14 +148,9 @@ fun SettingsContent(
             GroupDivider()
             SwitchRow(
                 title = "가격 색을 오르내림에 맞추기",
-                subtitle = "오늘 오르면 상승 색, 내리면 하락 색 · 크기는 그대로",
                 checked = settings.priceColorByChange,
                 onCheckedChange = onPriceColorByChangeChange
             )
-            GroupDivider()
-            ControlBlock("글자 크기", "${settings.fontSizeSp.toInt()}sp") {
-                SmoothSlider(settings.fontSizeSp, { onFontSizeChange(it.toInt().toFloat()) }, 3f..24f, steps = 20)
-            }
             GroupDivider()
             ControlBlock("글자 색") {
                 ColorRow(TEXT_COLORS, settings.textColorHex, "글자 색", onTextColorChange)
@@ -155,11 +171,12 @@ fun SettingsContent(
             ControlBlock("여백", "${settings.paddingDp}dp") {
                 SmoothSlider(settings.paddingDp.toFloat(), { onPaddingChange(it.toInt()) }, 0f..16f, steps = 15)
             }
-        }
-
-        SectionLabel("시세창 갱신 속도")
-        Group {
-            ControlBlock("초당 갱신 횟수") {
+                GroupDivider()
+            ControlBlock("초당 갱신 횟수", when (settings.refreshRateProfile) {
+                RefreshRateProfile.FPS_10 -> "배터리 많이 씀"
+                RefreshRateProfile.FPS_5 -> "추천"
+                else -> "배터리 절약"
+            }) {
                 Segmented(
                     options = listOf(
                         RefreshRateProfile.FPS_10 to "10회",
@@ -171,18 +188,7 @@ fun SettingsContent(
                     onSelect = onRefreshRateProfileChange
                 )
             }
-        }
-        Caption(
-            when (settings.refreshRateProfile) {
-                RefreshRateProfile.FPS_10 -> "발열 · 배터리 소모가 늘어요"
-                RefreshRateProfile.FPS_5 -> "추천"
-                RefreshRateProfile.FPS_2 -> "배터리 절약"
-                RefreshRateProfile.FPS_1 -> "최대 절약"
-            }
-        )
-
-        SectionLabel("시세창 미니 차트")
-        Group {
+                GroupDivider()
             SwitchRow(
                 title = "시세창을 누르면 미니 차트",
                 checked = settings.isChartEnabled,
@@ -214,36 +220,16 @@ fun SettingsContent(
                     }
                 }
             }
+            }
         }
 
-        SectionLabel("계정")
+        SectionLabel("도움말 · 계정")
         Group {
-            ListRow(
-                title = "Google 계정 · 동기화",
-                onClick = onOpenAccount,
-                trailing = { Chevron() }
-            )
-        }
-
-        SectionLabel("도움말")
-        Group {
-            ListRow(
-                title = "지표 · 알람 설명서",
-                onClick = onShowGuide,
-                trailing = { Chevron() }
-            )
-        }
-
-        SectionLabel("안정적으로 사용하기")
-        Group {
-            ListRow(
-                title = "시세창이 꺼지거나 권한이 풀릴 때",
-                subtitle = "삼성 · Android 13 이상",
-                onClick = onShowStabilityHelp,
-                trailing = { Chevron() }
-            )
+            ListRow(title = "지표 · 알람 설명서", onClick = onShowGuide, trailing = { Chevron() })
             GroupDivider()
-            ListRow(title = "앱 정보 열기", onClick = onOpenAppInfo, trailing = { Chevron() })
+            ListRow(title = "시세창이 자꾸 꺼질 때", onClick = onShowStabilityHelp, trailing = { Chevron() })
+            GroupDivider()
+            ListRow(title = "Google 계정 · 동기화", onClick = onOpenAccount, trailing = { Chevron() })
         }
 
         SectionLabel("정보")

@@ -51,7 +51,7 @@ import com.coinfloat.app.market.PriceFormatter
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.market.Ticker24h
 import com.coinfloat.app.market.Exchange
-import com.coinfloat.app.market.subtitleOf
+import com.coinfloat.app.market.shortSubtitleOf
 import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.settings.SymbolDisplayMode
 import com.coinfloat.app.ui.components.CoinAvatar
@@ -85,6 +85,7 @@ fun HomeContent(
     onShowPermissionHelp: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onOpenChart: (String) -> Unit,
+    onOpenBrief: (String) -> Unit = onOpenChart,
     onEditSymbols: () -> Unit,
     onRefreshTickers: () -> Unit,
     sparklines: StateFlow<Map<String, List<Float>>>? = null,
@@ -185,7 +186,7 @@ fun HomeContent(
             HeroCard(hero, prices, tickers, symbolInfo, lines[hero], onOpenChart)
             summaryOf(symbolInfo[hero]?.baseAsset ?: Exchange.baseOf(hero), lines[hero])?.let { line ->
                 Spacer(Modifier.height(10.dp))
-                OneLine(line)
+                OneLine(line) { onOpenBrief(hero) }
             }
         }
 
@@ -244,7 +245,7 @@ private fun HeroCard(
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "$base · ${subtitleOf(symbol, info)}",
+                    "$base · ${shortSubtitleOf(symbol, info)}",
                     style = MaterialTheme.typography.labelLarge,
                     color = Cf.TextMuted,
                     maxLines = 1,
@@ -314,19 +315,22 @@ private fun summaryOf(base: String, line: List<Float>?): String? {
 }
 
 @Composable
-private fun OneLine(text: String) {
+private fun OneLine(text: String, onClick: () -> Unit) {
+    // tapping the summary opens the chart's market briefing (the longer reading of the same thing)
     Row(
         modifier = Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Cf.Surface)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
+            .clickable(onClickLabel = "시장 브리핑 열기", onClick = onClick)
+            .padding(start = 18.dp, end = 10.dp, top = 13.dp, bottom = 13.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(Cf.Accent))
         Spacer(Modifier.width(10.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = Cf.Text)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Cf.Text, modifier = Modifier.weight(1f))
+        Text("브리핑 ›", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
     }
 }
 
@@ -396,7 +400,7 @@ private fun Watchlist(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.width(72.dp)) {
                     Text(base, style = MaterialTheme.typography.titleSmall, color = Cf.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitleOf(upper, info), style = MaterialTheme.typography.labelSmall, color = Cf.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shortSubtitleOf(upper, info), style = MaterialTheme.typography.labelSmall, color = Cf.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val line = lines[upper]
                 Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
