@@ -3291,7 +3291,11 @@ function fitSegs() {
 }
 var fitSegsQ = 0;
 function queueFitSegs() { if (!fitSegsQ) fitSegsQ = requestAnimationFrame(function () { fitSegsQ = 0; fitSegs(); }); }
-if (window.MutationObserver) new MutationObserver(queueFitSegs).observe($('sheet'), { childList: true, subtree: true });
+// sliders draw their own filled part (--v): the built-in one painted the empty part near-black on light themes
+function rangeFill(r) { var lo = +r.min || 0, hi = r.max === '' ? 100 : +r.max, v = +r.value; r.style.setProperty('--v', (hi > lo ? (v - lo) / (hi - lo) * 100 : 0) + '%'); }
+function fillRanges() { $('sheet').querySelectorAll('input[type=range]').forEach(rangeFill); }
+document.addEventListener('input', function (e) { if (e.target && e.target.type === 'range') rangeFill(e.target); }, true);
+if (window.MutationObserver) new MutationObserver(function () { queueFitSegs(); fillRanges(); }).observe($('sheet'), { childList: true, subtree: true });
 window.addEventListener('resize', queueFitSegs);
 
 // extra words the indicator search matches (English names and common abbreviations)

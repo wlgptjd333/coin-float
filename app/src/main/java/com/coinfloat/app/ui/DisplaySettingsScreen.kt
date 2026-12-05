@@ -319,7 +319,7 @@ private fun ColorRow(presets: List<String>, current: String, title: String, onPi
                     .padding(3.dp)
                     .clip(CircleShape)
                     .background(color)
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                    .border(1.dp, Cf.TextMuted.copy(alpha = 0.45f), CircleShape)
                     .clickable { onPick(hex) }
             )
         }
@@ -336,7 +336,7 @@ private fun ColorRow(presets: List<String>, current: String, title: String, onPi
         ) {
             if (isCustom) {
                 val c = runCatching { Color(android.graphics.Color.parseColor(current)) }.getOrDefault(Color.Gray)
-                Box(Modifier.size(14.dp).clip(CircleShape).background(c).border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape))
+                Box(Modifier.size(14.dp).clip(CircleShape).background(c).border(1.dp, Cf.TextMuted.copy(alpha = 0.45f), CircleShape))
                 Spacer(Modifier.width(6.dp))
             }
             Text("직접", style = MaterialTheme.typography.labelMedium, color = if (isCustom) Cf.Text else Cf.TextMuted)

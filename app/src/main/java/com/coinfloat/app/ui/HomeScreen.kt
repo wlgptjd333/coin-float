@@ -182,18 +182,33 @@ fun HomeContent(
         }
         // The first coin of the watchlist, big: what most people open the app to see.
         val hero = settings.selectedSymbols.firstOrNull()?.uppercase()
-        if (hero != null) {
-            HeroCard(hero, prices, tickers, symbolInfo, lines[hero], onOpenChart)
-            summaryOf(symbolInfo[hero]?.baseAsset ?: Exchange.baseOf(hero), lines[hero])?.let { line ->
-                Spacer(Modifier.height(10.dp))
-                OneLine(line) { onOpenBrief(hero) }
+        val heroPart: @Composable () -> Unit = {
+            if (hero != null) {
+                HeroCard(hero, prices, tickers, symbolInfo, lines[hero], onOpenChart)
+                summaryOf(symbolInfo[hero]?.baseAsset ?: Exchange.baseOf(hero), lines[hero])?.let { line ->
+                    Spacer(Modifier.height(10.dp))
+                    OneLine(line) { onOpenBrief(hero) }
+                }
             }
         }
-
         // the rest of the watchlist (the first coin is the card above: listing it again would only repeat it)
-        if (settings.selectedSymbols.size > 1) {
-            Spacer(Modifier.height(12.dp))
-            Watchlist(settings, prices, tickers, symbolInfo, lines, onOpenChart)
+        val listPart: @Composable () -> Unit = {
+            if (settings.selectedSymbols.size > 1) Watchlist(settings, prices, tickers, symbolInfo, lines, onOpenChart)
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints {
+            if (maxWidth >= 600.dp && settings.selectedSymbols.size > 1) {
+                // landscape / tablet: the big card and the list side by side instead of one narrow column with empty sides
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) { heroPart() }
+                    Column(Modifier.weight(1f)) { listPart() }
+                }
+            } else {
+                Column {
+                    heroPart()
+                    if (settings.selectedSymbols.size > 1) Spacer(Modifier.height(12.dp))
+                    listPart()
+                }
+            }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -468,6 +483,14 @@ fun OverlayPreview(
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     val bg = parse(settings.backgroundColorHex, settings.backgroundOpacity.coerceIn(0f, 1f), Color(0xCC1E2024))
     val text = parse(settings.textColorHex, settings.textOpacity.coerceIn(0.1f, 1f), Color(0xFF65D69A))
+    // same outline as the real window on a near-transparent box (OverlayView.applyHalo)
+    val halo = if (settings.backgroundOpacity >= 0.3f) null else {
+        val lum = 0.299f * text.red + 0.587f * text.green + 0.114f * text.blue
+        androidx.compose.ui.graphics.Shadow(
+            color = (if (lum > 0.5f) Color.Black else Color.White).copy(alpha = text.alpha * 0.9f),
+            blurRadius = with(androidx.compose.ui.platform.LocalDensity.current) { 2.5.dp.toPx() }
+        )
+    }
     val stroke = parse(settings.backgroundColorHex, (settings.backgroundOpacity.coerceIn(0f, 1f) * 1.5f).coerceIn(0.2f, 0.85f), Color.Gray)
 
     Box(
@@ -521,7 +544,8 @@ fun OverlayPreview(
                         color = text,
                         fontSize = settings.fontSizeSp.sp,
                         fontFamily = FontFamily.Monospace,
-                        lineHeight = settings.fontSizeSp.sp * 1.25f
+                        lineHeight = settings.fontSizeSp.sp * 1.25f,
+                        style = androidx.compose.ui.text.TextStyle(shadow = halo)
                     )
                 }
             }
