@@ -959,7 +959,8 @@ private fun openBriefJs(symbol: String): String {
     return "(function(){var n=0;(function go(){if(window.CF&&CF.openBrief&&CF.symbol&&CF.symbol()==='$safe'){CF.openBrief();return;}if(++n<40)setTimeout(go,100);})();})();"
 }
 
-private const val OPEN_THEME_JS = "if (window.CF && CF.openSettings) { CF.openSettings('chart'); setTimeout(function () { var g = document.querySelector('.thgrid'); if (g) g.scrollIntoView({ block: 'center' }); }, 60); }"
+// opens chart settings with the 테마 list or the 상승 / 하락 색 row just below the sheet's header
+private fun openSettingsAtJs(what: String) = "window.openChartSettingsAt && window.openChartSettingsAt('${if (what == "updown") "updown" else "theme"}');"
 
 class ChartWebHolder {
     var view: WebView? = null
@@ -977,12 +978,12 @@ class ChartWebHolder {
     var onGoogleSignIn: (done: (Boolean, String) -> Unit) -> Unit = { done -> done(false, "차트 화면을 다시 열어 주세요") }
     /** The account sheet was asked for before the page had loaded: shown once it has. */
     var accountWanted = false
-    /** Same for the chart settings sheet (the app's 테마 row): shown once the page has loaded. */
-    var themeWanted = false
+    /** Same for the chart settings sheet (the app's 테마 / 상승 · 하락 색 rows): shown once the page has loaded. */
+    var themeWanted: String? = null
 
-    fun openTheme() {
+    fun openTheme(what: String = "theme") {
         val v = view
-        if (v != null && loaded) v.evaluateJavascript(OPEN_THEME_JS, null) else themeWanted = true
+        if (v != null && loaded) v.evaluateJavascript(openSettingsAtJs(what), null) else themeWanted = what
     }
 
     /** The home summary line: the chart's 시장 브리핑 for [symbol], once the page shows that symbol. */
@@ -1107,7 +1108,7 @@ private fun ChartWebView(
                         onLoaded = {
                             holder.loaded = true
                             if (holder.accountWanted) { holder.accountWanted = false; holder.openAccount() }
-                            if (holder.themeWanted) { holder.themeWanted = false; holder.openTheme() }
+                            holder.themeWanted?.let { holder.themeWanted = null; holder.openTheme(it) }
                             holder.briefWanted?.let { holder.briefWanted = null; holder.openBrief(it) }
                             holder.upDownWanted?.let { holder.upDownWanted = null; holder.setUpDown(it) }
                             if (!UpDownLink.linked(ctx)) {

@@ -214,3 +214,28 @@ test('sheet header: nothing shows through above or under it, and ‹ returns to 
     assert.ok(Math.abs((await page.$eval('#sheet', e => e.scrollTop)) - y) < 3, 'back at the same scroll position');
   } finally { await o.browser.close(); }
 });
+
+test('the app\'s 테마 and 상승 · 하락 색 rows open chart settings with that row fully below the header', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    const last = await page.evaluate(() => JSON.parse(window.__bridgeCalls.filter(c => c[0] === 'themeColors').pop()[1]));
+    assert.match(last.up, /^#[0-9a-fA-F]{6}$/); assert.match(last.down, /^#[0-9a-fA-F]{6}$/);
+    assert.ok(last.palName, 'palette name reported');
+    for (const what of ['theme', 'updown']) {
+      await page.evaluate(w => window.openChartSettingsAt(w), what); await page.waitForTimeout(400);
+      const r = await page.evaluate(w => {
+        const s = document.getElementById('sheet');
+        const head = s.querySelector(':scope > .dtabs') || s.querySelector(':scope > h3');
+        let t = null;
+        if (w === 'theme') t = s.querySelector('.thgrid');
+        else s.querySelectorAll('.fld').forEach(f => { if (!t && f.textContent.indexOf('상승 / 하락 색') === 0) t = f; });
+        const tr = t.getBoundingClientRect();
+        return { top: tr.top, head: head.getBoundingClientRect().bottom, bottom: s.getBoundingClientRect().bottom };
+      }, what);
+      assert.ok(r.top >= r.head - 1, what + ' row not under the header: ' + JSON.stringify(r));
+      assert.ok(r.top < r.bottom - 40, what + ' row on screen: ' + JSON.stringify(r));
+      await page.keyboard.press('Escape'); await page.evaluate(() => window.CF && CF.closeSheet && CF.closeSheet()); await page.waitForTimeout(200);
+    }
+  } finally { await o.browser.close(); }
+});

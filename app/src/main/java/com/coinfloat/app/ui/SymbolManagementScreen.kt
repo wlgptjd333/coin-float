@@ -178,6 +178,8 @@ fun SymbolsContent(
                         trailing = {
                             SmallIcon(Icons.Default.Close, "삭제", selectedSymbols.size > 1) { onRemoveSymbol(symbol) }
                             if (selectedSymbols.size > 1) {
+                                // a gap so a drag that starts a little off the handle doesn't hit 삭제
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(20.dp))
                                 Box(
                                     Modifier
                                         .size(40.dp)

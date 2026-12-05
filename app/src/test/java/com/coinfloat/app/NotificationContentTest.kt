@@ -24,8 +24,8 @@ class NotificationContentTest {
     @Test
     fun liveShowsFirstCoinAsTitleAndTheRestBelow() {
         val c = CoinFloatNotification.content(symbols, ConnectionState.CONNECTED, true, prices, info)
-        assertEquals("BTC 101.0  +1.00%", c.title)
-        assertEquals("ETH 2,483.72", c.text)
+        assertEquals("BTC\u00A0101.0\u00A0\u00A0+1.00%", c.title)
+        assertEquals("ETH\u00A02,483.72", c.text)
         assertEquals(2, c.lines.size)
     }
 
@@ -40,7 +40,7 @@ class NotificationContentTest {
     @Test
     fun missingPriceShowsADash() {
         val c = CoinFloatNotification.content(listOf("SOLUSDT"), ConnectionState.CONNECTED, true, emptyMap(), emptyMap())
-        assertEquals("SOL —", c.title)
+        assertEquals("SOL\u00A0—", c.title)
         assertEquals("실시간", c.text)
     }
 }
