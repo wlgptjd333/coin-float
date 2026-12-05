@@ -761,7 +761,9 @@ var paneLay = (function () {
     var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string'; }) : []; };
     return { groups: (Array.isArray(l.groups) ? l.groups : []).map(arr).filter(function (g) { return g.length; }), main: arr(l.main),
         h: l.h && typeof l.h === 'object' ? l.h : {}, col: l.col && typeof l.col === 'object' ? l.col : {}, mainH: +l.mainH || 1,
-        max: typeof l.max === 'string' ? l.max : null, auto: l.auto !== false };
+        max: typeof l.max === 'string' ? l.max : null,
+        // layouts saved before auto heights keep the heights the user dragged (auto only when none were set)
+        auto: l.auto === undefined ? !(l.h && Object.keys(l.h).length && l !== DEFAULT_PANE_LAY) : l.auto !== false };
 })();
 function savePaneLay() { LS.set('paneLay', paneLay); }
 function subMember(key) {
@@ -838,10 +840,14 @@ function forgetPaneKey(k) {
 // Auto heights (the default, and again after "높이 자동 정렬"): the lower panes share about half of the chart evenly, so
 // adding a fourth indicator shrinks the others instead of squeezing the candles. Dragging a pane border switches to the
 // heights the user set, kept per indicator.
-function autoH() {
-    var n = visGroups.filter(function (v) { return !isCol(v.g); }).length || 1;
+// a pane whose indicator draws several rows of its own (봉 통계: 7 rows of cells) gets a bigger share (SUBS[k].weight)
+function groupW(g) { var w = 1; g.forEach(function (k) { if (SUBS[k] && SUBS[k].weight > w) w = SUBS[k].weight; }); return w; }
+function autoH(g) {
+    var open = visGroups.filter(function (v) { return !isCol(v.g); }), wsum = 0;
+    open.forEach(function (v) { wsum += groupW(v.g); });
     var low = $('chart').getBoundingClientRect().height < 500;          // landscape phone: the candles keep about 60 %
-    return Math.min(low ? 0.25 : 0.3, (low ? 0.6 : 0.9) / n);
+    var budget = Math.min((low ? 0.6 : 0.9) + 0.25 * Math.max(0, wsum - open.length), low ? 0.8 : 1.2);
+    return Math.min((low ? 0.25 : 0.3) * (g ? groupW(g) : 1), budget * (g ? groupW(g) : 1) / (wsum || 1));
 }
 // a folded pane is one tag row tall (about 24 px) whatever the screen: a fixed share was 10 px on a phone, so its name sat
 // on the pane above, and a tall slab on a tablet
@@ -850,7 +856,7 @@ function colH() {
     visGroups.forEach(function (v) { if (!isCol(v.g)) sum += groupH(v.g); });
     return H > 120 ? Math.max(0.01, 24 * sum / (H - 24 * visGroups.filter(function (v) { return isCol(v.g); }).length)) : 0.05;
 }
-function groupH(g) { if (paneLay.auto) return autoH(); for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return paneLay.h[g[i]]; return autoH(); }
+function groupH(g) { if (paneLay.auto) return autoH(g); for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return paneLay.h[g[i]]; return autoH(g); }
 function isCol(g) { return g.some(function (k) { return paneLay.col[k]; }); }
 function isMax(g) { return !!paneLay.max && g.indexOf(paneLay.max) >= 0; }
 var appliedH = [];                                      // the stretch factors last set, to tell a drag from no change
@@ -1267,7 +1273,14 @@ function layoutPaneTags() {
 var lastLegendI = -1;
 function fillPaneValues(i) {
     lastLegendI = i;
-    var box = $('pane_tags'); if (!box || !candles.length) return;
+    var box = $('pane_tags'); if (!box) return;
+    if (!candles.length) {                              // no data (a failed load): the names only, never the last coin's values
+        Array.prototype.forEach.call(box.querySelectorAll('.pname[data-a="name"]'), function (b) {
+            var m = memberOf(b.getAttribute('data-k')), h = m ? escHtml(m.name()) : '';
+            if (b.__h !== h) { b.__h = h; b.innerHTML = h; }
+        });
+        return;
+    }
     if (i < 0 || i >= candles.length) i = candles.length - 1;
     Array.prototype.forEach.call(box.querySelectorAll('.pname[data-a="name"]'), function (b) {
         var k = b.getAttribute('data-k'), m = memberOf(k); if (!m) return;
@@ -1280,11 +1293,24 @@ function fillPaneValues(i) {
 }
 var fitT = 0;
 function fitSoon() { if (fitT) return; fitT = setTimeout(function () { fitT = 0; fitPaneTags(); }, 400); }
-// The tag row lies over the top of its pane like TradingView's pane legends: one line (more indicators scroll sideways),
-// over the lines rather than above them, so a pane keeps its whole height for the graph. It used to push the scales down
-// by the row's height, and with a few merged indicators the wrapped rows ate half of a small pane.
+// The tag row sits at the top of its pane like TradingView's pane legends: one line (more indicators scroll sideways).
+// It used to wrap, and the scales made room for every wrapped line, so a few merged indicators ate half of a small pane.
 var paneTagRoom = {};
-function fitPaneTags() { /* nothing to reserve: the row is laid over the graph */ }
+function fitPaneTags() {
+    // one name row (it no longer wraps) is kept clear above the lines when the pane is tall enough, so a yellow OI or
+    // cyan CVD line does not run through the numbers; a small pane keeps its whole height and the row lies over it
+    var box = $('pane_tags'); if (!box) return;
+    var ps = chart.panes();
+    Array.prototype.forEach.call(box.querySelectorAll('.ptag-row[data-pane]'), function (row) {
+        var p = +row.getAttribute('data-pane'), el = ps[p] && ps[p].getHTMLElement && ps[p].getHTMLElement(); if (!el) return;
+        var h = el.getBoundingClientRect().height; if (!(h > 0)) return;
+        var top = h >= 70 ? clampN(24 / h, PANE_MARGINS.top, 0.3) : PANE_MARGINS.top, key = Math.round(top * 100);
+        if (paneTagRoom[p] === key) return;
+        paneTagRoom[p] = key;
+        try { chart.priceScale('right', p).applyOptions({ scaleMargins: { top: top, bottom: PANE_MARGINS.bottom } }); } catch (e) { /* older engine */ }
+        memberScales(p).forEach(function (sc) { try { var o = sc.options().scaleMargins; if (o && o.top <= 0.5) sc.applyOptions({ scaleMargins: { top: top, bottom: o.bottom } }); } catch (e) { /* gone */ } });
+    });
+}
 var openTag = null, openTagT = 0;
 $('pane_tags').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button'); if (!b) return;
