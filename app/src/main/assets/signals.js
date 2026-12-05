@@ -443,8 +443,11 @@ function bsDraw(ctx, w, h) {
     // the pane's legend line sits at the top, as in the other panes: the rows start under it
     // a pane too short for the rows (folded, or squeezed by many panes) shows its name line only: cells drawn under the
     // name made both unreadable
-    if (h < 24 + list.length * 5) return;
-    var top = 24, rows = bsData(), rh = (h - top) / list.length, gap = rh >= 7 ? 1 : 0;
+    // A short pane (landscape) packs the rows under a slimmer name line instead of dropping every cell; only a folded pane
+    // (about the name line's own height) shows the name alone.
+    var top = h >= 24 + list.length * 5 ? 24 : 16;
+    if (h < top + list.length * 2) return;
+    var rows = bsData(), rh = (h - top) / list.length, gap = rh >= 7 ? 1 : 0;
     var i0 = Math.max(0, Math.floor(vr.from) - 1), i1 = Math.min(cs.length - 1, Math.ceil(vr.to) + 1);
     for (var i = i0; i <= i1; i++) {
         var x = ts.logicalToCoordinate(i); if (x == null) continue;
