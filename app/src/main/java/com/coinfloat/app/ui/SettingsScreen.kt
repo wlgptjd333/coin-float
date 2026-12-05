@@ -221,6 +221,7 @@ fun SettingsScreen(
                             onSymbolDisplayModeChange = viewModel::updateSymbolDisplayMode,
                             onShow24hChangeChange = viewModel::updateShow24hChange,
                             onPriceColorByChangeChange = viewModel::updatePriceColorByChange,
+                            onTextOutlineChange = viewModel::updateTextOutline,
                             onFontSizeChange = viewModel::updateFontSize,
                             onTextColorChange = viewModel::updateTextColor,
                             onTextOpacityChange = viewModel::updateTextOpacity,

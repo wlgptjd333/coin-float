@@ -43,6 +43,8 @@ data class OverlaySettings(
     val show24hChange: Boolean = false,
     /** Price text in the rise / fall colour of the day's change (same size; off = the chosen text colour). */
     val priceColorByChange: Boolean = false,
+    /** A soft outline around the floating window's text (for a see-through box); off unless the user turns it on. */
+    val textOutline: Boolean = false,
     val overlayX: Int = -1,
     val overlayY: Int = -1,
     val isServiceEnabled: Boolean = false,
