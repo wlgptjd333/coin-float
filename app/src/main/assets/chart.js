@@ -861,7 +861,16 @@ function autoH(g) {
     open.forEach(function (v) { wsum += groupW(v.g); });
     var low = $('chart').getBoundingClientRect().height < 500;          // landscape phone: the candles keep about 60 %
     var budget = Math.min((low ? 0.6 : 0.9) + 0.25 * Math.max(0, wsum - open.length), low ? 0.8 : 1.2);
-    return Math.min((low ? 0.25 : 0.3) * (g ? groupW(g) : 1), budget * (g ? groupW(g) : 1) / (wsum || 1));
+    var f = Math.min((low ? 0.25 : 0.3) * (g ? groupW(g) : 1), budget * (g ? groupW(g) : 1) / (wsum || 1));
+    // a pane that needs a minimum height (bar stats: its rows) gets it, taken from the candles, as long as the chart is tall
+    // enough that the candles keep at least about 40 %
+    var need = 0; (g || []).forEach(function (k) { if (SUBS[k] && SUBS[k].minPx) need = Math.max(need, SUBS[k].minPx()); });
+    if (need) {
+        var H = $('chart').getBoundingClientRect().height, rest = 1;
+        open.forEach(function (v) { if (v.g !== g) rest += Math.min((low ? 0.25 : 0.3) * groupW(v.g), budget * groupW(v.g) / (wsum || 1)); });
+        if (H > need * 2.5) f = Math.max(f, need * rest / (H - need));
+    }
+    return f;
 }
 // a folded pane is one tag row tall (about 24 px) whatever the screen: a fixed share was 10 px on a phone, so its name sat
 // on the pane above, and a tall slab on a tablet
