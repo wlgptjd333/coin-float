@@ -150,6 +150,26 @@ fun HomeContent(
             }
         }
 
+        // One switch for the floating window, up top where the thumb finds it first.
+        // "Shown" = service running AND window visible. Hidden from the notification counts as off here;
+        // turning it on shows it again (or starts the service). Off stops the service entirely.
+        val overlayOn = isServiceActive && settings.isOverlayVisible
+        Spacer(Modifier.height(8.dp))
+        Group {
+            SwitchRow(
+                title = "시세창",
+                subtitle = when {
+                    overlayOn -> "다른 앱 위에 ${settings.overlaySymbols.size}개 코인 표시 중"
+                    isServiceActive -> "알림에서 숨겨 둠 · 켜면 다시 보여요"
+                    else -> "켜면 다른 앱 위에 작은 가격 창이 떠요"
+                },
+                checked = overlayOn,
+                enabled = hasOverlayPermission || isServiceActive,
+                onCheckedChange = { if (it) onShowOverlay() else onStopService() }
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+
         // The first coin of the watchlist, big: what most people open the app to see.
         val hero = settings.selectedSymbols.firstOrNull()?.uppercase()
         if (hero != null) {
@@ -174,25 +194,6 @@ fun HomeContent(
         }
         Watchlist(settings, prices, tickers, symbolInfo, lines, onOpenChart, onToggleOverlay)
 
-        SectionLabel("시세창")
-        Group {
-            SwitchRow(
-                title = if (isServiceActive) "시세창 켜짐" else "시세창 꺼짐",
-                subtitle = if (isServiceActive) "다른 앱 위에 ${settings.overlaySymbols.size}개 코인 표시 중" else "켜면 화면 위에 작은 시세창이 떠요",
-                checked = isServiceActive,
-                enabled = hasOverlayPermission || isServiceActive,
-                onCheckedChange = { if (it) onStartService() else onStopService() }
-            )
-            if (isServiceActive) {
-                GroupDivider()
-                SwitchRow(
-                    title = "화면에 표시",
-                    subtitle = if (settings.isOverlayVisible) "숨기면 시세 수신도 멈춰 배터리를 아껴요" else "숨김 상태 · 시세 수신 일시정지",
-                    checked = settings.isOverlayVisible,
-                    onCheckedChange = { if (it) onShowOverlay() else onHideOverlay() }
-                )
-            }
-        }
         Spacer(Modifier.height(24.dp))
     }
 }
