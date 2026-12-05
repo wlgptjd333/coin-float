@@ -203,14 +203,14 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 
 #legend {
     position: absolute; top: 4px; left: 8px; right: 60px; z-index: 5; pointer-events: none;   /* clear of the price axis, like the pane tags */
-    font-size: 10.5px; line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums;
-    text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
+    font-size: 11px; line-height: 1.45; color: var(--text); font-variant-numeric: tabular-nums;   /* muted grey was lost over candles */
+    text-shadow: 0 0 2px var(--bg), 0 0 3px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg);   /* readable over bars and candles */
 }
 #legend .row { display: inline-block; white-space: normal; word-break: keep-all; padding: 0 2px; margin-bottom: 1px; }   /* no backing: like TradingView, text over the chart (the shadow keeps it readable) */
-#legend .row + .row { display: block; width: fit-content; }
+#legend .row + .row { display: block; width: fit-content; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one line each: long rows end in … */
 .lg-t { pointer-events: auto; color: var(--muted); font-size: 11px; line-height: 14px; padding: 4px 8px; margin: -4px 0 -4px 2px; vertical-align: 0; }
 #legend .row.li { display: flex; align-items: center; width: fit-content; max-width: 100%; padding: 0 2px 0 0; pointer-events: auto; }
-#legend .li-n { color: inherit; font: inherit; text-align: left; padding: 1px 4px; line-height: 1.45; white-space: normal; }
+#legend .li-n { color: inherit; font: inherit; text-align: left; padding: 1px 4px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #legend .li-n b { color: var(--text); }
 #legend .li-n *, #legend .li-b button *, .lg-t * { pointer-events: none; }
 #legend .li-b { display: none; align-items: center; }
