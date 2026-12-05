@@ -55,10 +55,11 @@ object CoinFloatNotification {
         fun line(symbol: String): String {
             val upper = symbol.uppercase()
             val base = info[upper]?.baseAsset ?: com.coinfloat.app.market.Exchange.baseOf(upper)
-            val p = prices[upper] ?: return "$base —"
+            val p = prices[upper] ?: return "$base\u00A0—"
             val price = PriceFormatter.formatPrice(p.price, info[upper]?.tickSize)
-            val change = p.dayChangePercent()?.let { String.format(Locale.US, "  %+.2f%%", it) } ?: ""
-            return "$base $price$change"
+            // no-break spaces: one coin never splits across lines ("-8.57%" alone on the next line)
+            val change = p.dayChangePercent()?.let { String.format(Locale.US, "\u00A0\u00A0%+.2f%%", it) } ?: ""
+            return "$base\u00A0$price$change"
         }
         val lines = symbols.map(::line)
         // the price is only live while the window is shown and connected (the feed pauses otherwise)
