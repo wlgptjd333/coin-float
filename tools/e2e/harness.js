@@ -80,6 +80,7 @@ async function open(opts = {}) {
     if (b === null) return route.fulfill({ status: 503, body: 'down' });
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(b) });
   });
+  if (opts.clock) await page.clock.install({ time: opts.clock });
   if (opts.storage) await ctx.addInitScript(s => { if (!sessionStorage.__init) { sessionStorage.__init = 1; for (const k in s) localStorage.setItem(k, s[k]); } }, opts.storage);
   if (opts.app) {
     await ctx.addInitScript(() => {
@@ -92,7 +93,7 @@ async function open(opts = {}) {
     await page.waitForTimeout(300);
     await page.evaluate(([s, i]) => { window.loadSymbol && window.loadSymbol(s, i, ''); window.setImmersive && window.setImmersive(false); }, [opts.sym || 'BTCUSDT', opts.iv || '15m']);
   } else await page.goto(base + (opts.hash || ''));
-  await page.waitForTimeout(opts.wait || 2500);
+  if (opts.clock) { for (let i = 0; i < 10; i++) { await page.clock.runFor(300); await page.waitForTimeout(150); } } else await page.waitForTimeout(opts.wait || 2500);
   return { browser, ctx, page, errors };
 }
 module.exports = { open, NOW, mockBody };
