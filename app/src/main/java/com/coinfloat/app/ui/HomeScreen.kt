@@ -119,7 +119,7 @@ fun HomeContent(
             Notice(
                 icon = Icons.Outlined.Layers,
                 title = "이 지역에서는 시세를 받을 수 없어요",
-                body = "Binance가 일부 국가(미국 등)에서 접속을 막고 있어요. 앱 오류가 아니라 지역 제한이고, Binance를 이용할 수 있는 지역의 네트워크에서는 바로 작동해요."
+                body = "Binance가 이 지역(미국 등)의 접속을 막고 있어요."
             )
         }
 
@@ -128,7 +128,7 @@ fun HomeContent(
             Notice(
                 icon = Icons.Outlined.Layers,
                 title = "다른 앱 위에 표시 권한이 필요해요",
-                body = "시세창을 다른 앱 위에 띄우려면 권한을 허용해 주세요. 스위치가 회색으로 눌리지 않으면 도움말을 확인하세요."
+                body = "시세창을 다른 앱 위에 띄우는 데 필요해요."
             ) {
                 PillButton("권한 허용", onOpenOverlayPermission)
                 PillButton("허용이 안 될 때", onShowPermissionHelp, primary = false)
@@ -138,7 +138,7 @@ fun HomeContent(
             Notice(
                 icon = Icons.Outlined.NotificationsNone,
                 title = "알림을 허용하면 더 편해요",
-                body = "알림창에서 시세창을 바로 숨기거나 끌 수 있어요.",
+                body = "알림창에서 시세창을 숨기거나 끌 수 있어요.",
                 tint = Cf.Accent
             ) {
                 PillButton("알림 허용", onRequestNotificationPermission)
@@ -177,7 +177,6 @@ fun HomeContent(
             )
         }
         Watchlist(settings, prices, tickers, symbolInfo, onOpenChart, onToggleOverlay)
-        Caption("종목을 누르면 차트가 열려요. 눈 아이콘으로 시세창에 띄울 종목만 고를 수 있어요.")
 
         SectionLabel("시세창 미리보기")
         Group { OverlayPreview(settings, Modifier.padding(12.dp)) }

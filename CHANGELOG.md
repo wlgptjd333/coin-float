@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.52.0] - 2026-12-05
+
+### Changed
+- **One look across the app.** The chart's sheets now look like the app's own settings screens:
+  - rows sit in rounded groups under small section labels, with hairlines between them;
+  - rows that open something show their value on the right and a chevron;
+  - single choices are segmented controls on a track;
+  - the search field and 설정 / 설명 tabs are simpler.
+- **Much less text.**
+  - The indicator list shows only short values under each name (e.g. "20 · 50 · 200").
+  - Settings toggles no longer carry an explanation line, except the battery warning.
+  - Each settings sheet's notes and data credits now live on its 설명 tab.
+  - In the alert editor, the explanations sit behind one "설명" row you tap to open.
+  - Long footers and captions were cut or shortened in the briefing, options, Pine, sync and alert sheets, and in the app's home, coin list, settings and coin picker. The "not trading advice" line stays.
+- **Names.** "투매" is gone everywhere: exhaustion alerts read "고점 · 저점 소진", and notifications say "EXH 저점 소진 · 반등 후보" / "EXH 고점 소진 · 반락 후보". Some indicator names are shorter (고래 CVD, 미결제약정, 호가 · 체결 패널, SC · EXH 마커).
+
 ## [1.51.0] - 2026-12-05
 
 ### Added

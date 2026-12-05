@@ -96,7 +96,6 @@ fun SettingsContent(
             GroupDivider()
             SwitchRow(
                 title = "24시간 등락률 함께 표시",
-                subtitle = "가격 옆에 +1.23% 처럼 상승·하락 색으로",
                 checked = settings.show24hChange,
                 onCheckedChange = onShow24hChangeChange
             )
@@ -154,10 +153,10 @@ fun SettingsContent(
         }
         Caption(
             when (settings.refreshRateProfile) {
-                RefreshRateProfile.FPS_10 -> "가장 빠르지만 화면을 자주 다시 그려 발열과 배터리 소모가 늘어요."
-                RefreshRateProfile.FPS_5 -> "추천 · 실시간으로 느껴지면서 발열이 적어요."
-                RefreshRateProfile.FPS_2 -> "배터리 절약 · 0.5초마다 갱신해요."
-                RefreshRateProfile.FPS_1 -> "최대 절약 · 1초마다 갱신해요."
+                RefreshRateProfile.FPS_10 -> "발열 · 배터리 소모가 늘어요"
+                RefreshRateProfile.FPS_5 -> "추천"
+                RefreshRateProfile.FPS_2 -> "배터리 절약"
+                RefreshRateProfile.FPS_1 -> "최대 절약"
             }
         )
 
@@ -165,7 +164,6 @@ fun SettingsContent(
         Group {
             SwitchRow(
                 title = "시세창을 누르면 미니 차트",
-                subtitle = "그 자리에 캔들 차트를 펼쳐요",
                 checked = settings.isChartEnabled,
                 onCheckedChange = onChartEnabledChange
             )
@@ -196,23 +194,20 @@ fun SettingsContent(
                 }
             }
         }
-        if (settings.isChartEnabled) Caption("미니 차트 오른쪽 아래 손잡이를 끌면 크기를, 위쪽을 끌면 위치를 바꿀 수 있어요.")
 
         SectionLabel("계정")
         Group {
             ListRow(
                 title = "Google 계정 · 동기화",
-                subtitle = "로그인하면 관심 종목 · 시세창 · 차트 설정이 앱과 웹에서 자동으로 맞춰져요",
                 onClick = onOpenAccount,
                 trailing = { Chevron() }
             )
         }
 
-        SectionLabel("차트 · 알람 도움말")
+        SectionLabel("도움말")
         Group {
             ListRow(
-                title = "상황별 지표 · 알람 사용 설명서",
-                subtitle = "추천 프로필 6종 · 알람 3단계 대응법 · 백테스트 요약",
+                title = "지표 · 알람 설명서",
                 onClick = onShowGuide,
                 trailing = { Chevron() }
             )
@@ -222,12 +217,12 @@ fun SettingsContent(
         Group {
             ListRow(
                 title = "시세창이 꺼지거나 권한이 풀릴 때",
-                subtitle = "삼성 · Android 13 이상 설정 안내",
+                subtitle = "삼성 · Android 13 이상",
                 onClick = onShowStabilityHelp,
                 trailing = { Chevron() }
             )
             GroupDivider()
-            ListRow(title = "앱 정보 열기", subtitle = "배터리 · 권한 · 제한된 설정", onClick = onOpenAppInfo, trailing = { Chevron() })
+            ListRow(title = "앱 정보 열기", onClick = onOpenAppInfo, trailing = { Chevron() })
         }
 
         SectionLabel("정보")
@@ -236,11 +231,11 @@ fun SettingsContent(
             GroupDivider()
             ListRow(title = "오픈소스 라이선스", onClick = onShowLicenses, trailing = { Chevron() })
             GroupDivider()
-            ListRow(title = "개인정보 처리방침", subtitle = "로그인은 선택이고, 할 때만 계정 정보가 저장돼요", onClick = onShowPrivacy, trailing = { Chevron() })
+            ListRow(title = "개인정보 처리방침", onClick = onShowPrivacy, trailing = { Chevron() })
         }
         Caption(
-            "거래소 공개 시세를 사용하며 API 키·주문 기능이 없어요. 표시되는 시세·지표·추정치는 정보 제공용이며 " +
-                "투자 권유가 아니에요. 데이터는 지연되거나 틀릴 수 있어요."
+            "정보 제공용이며 투자 권유가 아니에요. " +
+                "시세는 지연되거나 틀릴 수 있어요."
         )
         Spacer(Modifier.height(28.dp))
     }
