@@ -984,6 +984,7 @@ function subsUpdate(i) { Object.keys(subLive).forEach(function (key) { if (SUBS[
 function lineOpts(color, last, sid) { return Object.assign({ color: color, lineWidth: 1, priceLineVisible: false, lastValueVisible: !!last, crosshairMarkerVisible: false }, sidOpt(sid)); }
 function signedVol(v) { return (v < 0 ? '-' : '+') + fmtVol(Math.abs(v)); }
 // axis labels of the volume-like panes: 7.63B instead of 7,625,082,330.90 (the chart-wide formatter is for prices)
+var OSC_FMT = { type: 'custom', minMove: 0.1, formatter: function (v) { return Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : v.toFixed(1); } };
 var COMPACT = { type: 'custom', minMove: 0.01, formatter: function (v) { return (v < 0 ? '-' : '') + fmtVol(Math.abs(v)); } };
 function upFill() { return hexA(C.up, 0.55); }
 function downFill() { return hexA(C.down, 0.55); }
@@ -1010,8 +1011,9 @@ function bandPrimitive(series, getBand) {
 }
 SUBS.rsi = {
     create: function (pane, sid) {
-        var o = { line: chart.addSeries(LW.LineSeries, lineOpts('#B388FF', true, sid), pane), pl: [] };
-        o.ma = chart.addSeries(LW.LineSeries, lineOpts('#F7C548', false, sid), pane);
+        // 0-100 needs no 2 decimals: the axis reads 80 / 70 / 30 and the live value 58.6 (was 80.00 and 58.56)
+        var o = { line: chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#B388FF', true, sid), { priceFormat: OSC_FMT }), pane), pl: [] };
+        o.ma = chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#F7C548', false, sid), { priceFormat: OSC_FMT }), pane);
         o.band = bandPrimitive(o.line, function () { var c = S('rsi'); return c.levels && c.band ? { hi: c.ob, lo: c.os, color: hexA(c.color, 0.08) } : null; });
         return o;
     },
