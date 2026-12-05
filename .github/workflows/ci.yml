@@ -34,3 +34,18 @@ jobs:
 
       - name: Release build (R8)
         run: ./gradlew assembleRelease
+
+  chart-e2e:
+    # the chart page in headless Chromium with fake market data (tools/e2e): layout fits a phone, toggles undo cleanly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - name: Chart browser tests
+        run: node --test --test-concurrency=1 tools/e2e/chart.e2e.js
