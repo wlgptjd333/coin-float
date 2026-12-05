@@ -70,8 +70,9 @@ object CoinFloatNotification {
             else -> "연결 중…"
         }
         val title = lines.firstOrNull() ?: "CoinFloat"
-        val rest = lines.drop(1).joinToString("  ·  ")
-        val text = listOfNotNull(rest.ifEmpty { null }, status).joinToString("  ·  ").ifEmpty { "실시간" }
+        // the dot is glued to the coin after it, so a line never ends on a lone "·"
+        val rest = lines.drop(1).joinToString("   ·\u00A0")
+        val text = listOfNotNull(rest.ifEmpty { null }, status).joinToString("   ·\u00A0").ifEmpty { "실시간" }
         return Content(title, text, lines + listOfNotNull(status))
     }
 

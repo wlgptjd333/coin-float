@@ -239,3 +239,16 @@ test('the app\'s 테마 and 상승 · 하락 색 rows open chart settings with t
     }
   } finally { await o.browser.close(); }
 });
+
+test('sliders show how far they are filled, and the filled part follows a change', async () => {
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.cfg': JSON.stringify({ chart: { theme: 'ayulight' } }) } });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.openChartSettingsAt('theme')); await page.waitForTimeout(400);
+    const r = await page.$('#sheet input[type=range]');
+    const before = await r.evaluate(e => e.style.getPropertyValue('--v'));
+    assert.ok(/%$/.test(before), 'fill set when the sheet opens: ' + before);
+    await r.evaluate(e => { e.value = e.max; e.dispatchEvent(new Event('input', { bubbles: true })); });
+    assert.strictEqual(await r.evaluate(e => e.style.getPropertyValue('--v')), '100%');
+  } finally { await o.browser.close(); }
+});
