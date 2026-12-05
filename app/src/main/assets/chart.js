@@ -1229,6 +1229,8 @@ function scheduleTags() { if (tagsRaf) return; tagsRaf = requestAnimationFrame(f
 function layoutPaneTags() {
     var box = $('pane_tags'), ps = chart.panes(), html = '';
     if (!box) return;
+    // the rows end where the price axis starts (it is wider than 60 px for values like -4.65B or 0.00001234)
+    try { var aw = chart.priceScale('right', 0).width(); if (aw > 0) box.style.right = (aw + 2) + 'px'; } catch (e) { /* older engine */ }
     var base = chartEl.getBoundingClientRect().top;
     // name (replaced by the live values), and on tap: settings, pane menu, off
     function tagHtml(k) {

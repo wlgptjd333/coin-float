@@ -62,10 +62,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     val isLoadingSymbols: StateFlow<Boolean> = marketDataRepository.isLoadingSymbols
 
-    private val _selectedTabIndex = MutableStateFlow(0)
+    // the tab and chart coin last open come back after the app restarts (an update used to reopen it on BTC)
+    private val uiPrefs = application.getSharedPreferences("ui_state", Context.MODE_PRIVATE)
+    private val _selectedTabIndex = MutableStateFlow(uiPrefs.getInt("tab", 0).coerceIn(TAB_HOME, TAB_SETTINGS).let { if (it == TAB_SYMBOLS) TAB_HOME else it })
     val selectedTabIndex: StateFlow<Int> = _selectedTabIndex.asStateFlow()
 
-    private val _activeChartSymbol = MutableStateFlow("BTCUSDT")
+    private val _activeChartSymbol = MutableStateFlow(uiPrefs.getString("chartSymbol", null) ?: "BTCUSDT")
     val activeChartSymbol: StateFlow<String> = _activeChartSymbol.asStateFlow()
 
     val ticker24hMap: StateFlow<Map<String, com.coinfloat.app.market.Ticker24h>> = marketDataRepository.ticker24hMap
@@ -87,6 +89,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         // 1.x builds had a separate "guide" tab (4); it now lives in the settings tab.
         val tab = index.coerceIn(TAB_HOME, TAB_SETTINGS)
         _selectedTabIndex.value = tab
+        uiPrefs.edit().putInt("tab", tab).apply()
         publishAppActive()
         if (tab == TAB_CHART) {
             load24hTicker(_activeChartSymbol.value)
@@ -103,6 +106,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun selectChartSymbol(symbol: String) {
         val upper = symbol.uppercase()
         _activeChartSymbol.value = upper
+        uiPrefs.edit().putString("chartSymbol", upper).apply()
         publishAppActive()
         load24hTicker(upper)
         loadFundingInfo(upper)

@@ -123,7 +123,6 @@ CF.defineSettings('heat', {
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 100, min: 20, max: 100, step: 1, unit: '%' },
         { k: 'extend', t: 'bool', label: '현재 호가를 좌우로 연장해 표시', def: true },
-        { k: 'legend', t: 'bool', label: '켤 때 색상 안내 잠깐 보여주기', def: true },
         { t: 'note', label: '호가창에 쌓여 있는 대기 주문 물량을 색으로 보여줍니다. 밝고 뜨거운 색일수록 대기 물량이 많아 지지·저항이 되기 쉬운 가격대입니다. 앱을 켜 둔 동안 기록이 쌓이며, 봉 주기에 맞춰 기록 간격이 자동 조절됩니다.' }
     ]
 });
@@ -1199,16 +1198,7 @@ function paintHeat(ctx, w, h) {
     ctx.globalAlpha = a;
     ctx.drawImage(Heat.cv, 0, 0, Heat.cols, Heat.ROWS, x0, y0, x1 - x0, y1 - y0);
     ctx.restore();
-    if (cfg.legend && Date.now() - Heat.startedAt < 8000) {                 // color key for a few seconds after switching on
-        var pal = heatPal(cfg), gw = 64, gx = 28;      // clear of the rail's collapse handle
-        var volTop = CF.ind.vol ? h * (1 - CF.S('vol').height / 100) : h, gy = Math.max(30, volTop - 22);
-        var g = ctx.createLinearGradient(gx, 0, gx + gw, 0);
-        g.addColorStop(0, 'rgba(0,0,0,0)');
-        pal.forEach(function (st) { g.addColorStop(st[0], 'rgba(' + (st[1] | 0) + ',' + (st[2] | 0) + ',' + (st[3] | 0) + ',' + Math.min(1, st[4] / 255 + 0.15).toFixed(2) + ')'); });
-        ctx.fillStyle = CF.hexA(CF.C.bg, 0.55); ctx.fillRect(gx - 2, gy - 2, gw + 4, 9);
-        ctx.fillStyle = g; ctx.fillRect(gx, gy, gw, 5);
-        tag(ctx, '호가 대기물량  적음 → 많음', gx, gy - 8, CF.C.inkDim, 'left');
-    }
+    // (the color key that showed for 8 s after switching on sat on the left price labels; the help sheet explains the colors)
 }
 // ---- heatmap history across pauses and restarts ------------------------------------------------------------------------
 // The map only exists while the page records it (Binance has no order-book history), and leaving the chart stops the
