@@ -273,7 +273,7 @@ var DEFAULT_IND = {
     vol: true, ma: false, ema: true, boll: false, rsi: false, macd: false,
     cvd: true, oi: true, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: true,
     vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false,
-    exh: false, levels: false, bstat: false, optexp: true, optlv: false
+    exh: false, levels: false, bstat: false, optexp: true, optlv: false, auto: false
 };
 var ind = Object.assign({}, DEFAULT_IND, LS.get('ind', {}));
 // indicators hidden with the eye in their chart legend row: off, but their row stays (dimmed) to bring them back
@@ -3221,6 +3221,7 @@ var IND_KW = {
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
     liqmap: 'liquidation map heatmap 청산맵', bidask: 'bid ask spread 호가', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
     exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제',
+    auto: 'auto analysis support resistance trendline trend line fvg fair value gap imbalance fractal swing 자동 분석 지지 저항 추세선 빈 구간 프랙탈',
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
     optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인', optlv: 'options max pain open interest strike call put wall 옵션 맥스페인 콜 풋 행사가 벽'
 };
@@ -3703,6 +3704,7 @@ function openIndicators() {
         navRow('코인 비교', cmpNames, openCompare),
         navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openIndicators, 'profiles'); }),
         sectionTitle('기본'),
+        switchRow('자동 분석', '지지 · 저항 · 추세선 · FVG', 'auto', true),
         switchRow('거래량', '', 'vol', true),
         switchRow('이동평균선', maLines, 'ma', true),
         switchRow('지수이동평균', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema', true),
@@ -4751,7 +4753,7 @@ window.CF = {
     candles: function () { return candles; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    xOf: xOf, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast, label: label,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
@@ -4768,6 +4770,7 @@ window.CF = {
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
     barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpBox: helpBox, builtinItem: builtinItem,
     isHidden: function (k) { return !!hiddenInd[k]; }, venue: function () { return venueOf(symbol); }, hlCoin: hlCoin, hlPost: hlPost,
+    setInd: function (k, on) { ind[k] = !!on; if (hiddenInd[k]) { delete hiddenInd[k]; saveHidden(); } LS.set('ind', ind); applyIndicators(); },
     drawingBusy: function () { return DR.sel != null || !!DR.tool; },
     addHline: function (p) {
         if (!candles.length) return;
