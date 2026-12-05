@@ -122,6 +122,7 @@ defineSettings('chart', {
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표 (탭하면 펼침)'], ['ohlc', '시세만'], ['off', '숨김']] },
         { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
+        { k: 'lgBack', t: 'bool', label: '상단 수치 글자 뒤 어두운 띠', def: true, showIf: function (c) { return c.legend !== 'off'; } },
         { k: 'legendHover', t: 'bool', label: '십자선을 올리면 접은 수치 펼치기', def: false, showIf: function (c) { return c.legend === 'full'; } },
         { t: 'sec', label: '하단 지표 창' },
         { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false },
@@ -1400,6 +1401,7 @@ function scheduleChartCfg() { if (chartCfgRaf) return; chartCfgRaf = requestAnim
 var lastMerge = null, candleOv = null;
 function applyChartCfg() {
     computeColors();
+    document.body.classList.toggle('lg-plain', S('chart').lgBack === false);   // legend: soft strip (default) or bare text
     var c = S('chart');
     if (lastMerge !== null && !!c.merge !== lastMerge) mergeAllPanes(!!c.merge);
     lastMerge = !!c.merge;

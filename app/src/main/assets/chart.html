@@ -204,10 +204,11 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #legend {
     position: absolute; top: 4px; left: 8px; right: 60px; z-index: 5; pointer-events: none;   /* clear of the price axis, like the pane tags */
     font-size: 11px; line-height: 1.45; color: var(--text); font-variant-numeric: tabular-nums;   /* muted grey was lost over candles */
-    text-shadow: 0 0 2px var(--bg), 0 0 3px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg);   /* readable over bars and candles */
 }
+body.lg-plain #legend { text-shadow: 0 0 2px var(--bg); }   /* without the strip: one thin edge, no blurry glow */
 #legend .row { display: inline-block; white-space: normal; word-break: keep-all; padding: 0 3px; margin-bottom: 1px; border-radius: 3px;
-    background: color-mix(in srgb, var(--bg) 82%, transparent); }   /* no panel, but each line hugs a soft strip of the background: the halo alone was not enough over candles and lines */
+    background: color-mix(in srgb, var(--bg) 82%, transparent); }
+body.lg-plain #legend .row { background: none; }   /* no panel, but each line hugs a soft strip of the background: the halo alone was not enough over candles and lines */
 #lg_r1 { pointer-events: auto; cursor: pointer; }
 #lg_rows { width: fit-content; max-width: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto; }   /* tapping the price line opens / closes the values, like the ▾ */
 #legend .row + .row { display: block; width: fit-content; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one line each: long rows end in … */
@@ -229,7 +230,7 @@ body.pane-max #legend { display: none; }
 .ptag-row::-webkit-scrollbar { display: none; }
 .ptag-row.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%); mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%); }
 .ptag-row .ptag { flex: 0 0 auto; max-width: none; }
-.ptag { pointer-events: auto; display: flex; align-items: center; height: 20px; border-radius: 5px; text-shadow: 0 0 2px var(--bg), 0 0 3px var(--bg), 0 0 5px var(--bg); font-size: 10.5px; font-weight: 600; opacity: .9; max-width: 100%; min-width: 0; }
+.ptag { pointer-events: auto; display: flex; align-items: center; height: 20px; border-radius: 5px; text-shadow: 0 0 2px var(--bg), 0 0 3px var(--bg); font-size: 10.5px; font-weight: 600; opacity: .9; max-width: 100%; min-width: 0; }
 .ptag.open { background: rgba(var(--panel-rgb), .95); opacity: 1; }
 /* a long legend stays inside its pane (the order book panel sits right of it); tap it to read the whole line */
 .ptag .pname { color: inherit; font: inherit; padding: 0 7px; height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
