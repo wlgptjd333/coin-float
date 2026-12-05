@@ -259,8 +259,9 @@ function lvPaint(ctx, w, h, text) {
         used.push(ty);
         // left side, so they keep clear of the key levels and the profile at the right edge
         ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        var ma = +(CF.S('chart').markA) || 60; ctx.globalAlpha = Math.min(1, ma / 100);
         ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(l.n, 6, ty);
-        ctx.fillStyle = CF.hexA(l.col, 0.95); ctx.fillText(l.n, 6, ty);
+        ctx.fillStyle = CF.hexA(l.col, 0.95); ctx.fillText(l.n, 6, ty); ctx.globalAlpha = 1;
     });
 }
 function lvLegend() {
