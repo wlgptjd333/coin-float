@@ -48,4 +48,4 @@ jobs:
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
       - name: Chart browser tests
-        run: node --test --test-concurrency=1 tools/e2e/chart.e2e.js
+        run: node --test --test-concurrency=1 tools/e2e/*.e2e.js
