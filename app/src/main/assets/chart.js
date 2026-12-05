@@ -122,7 +122,8 @@ defineSettings('chart', {
         { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
         { k: 'legendHover', t: 'bool', label: '십자선을 올리면 접은 수치 펼치기', def: false, showIf: function (c) { return c.legend === 'full'; } },
         { t: 'sec', label: '하단 지표 창' },
-        { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false }
+        { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false },
+        { k: 'paneNames', t: 'sel', label: '하단 지표 이름', def: 'full', opts: [['full', '이름 + 값'], ['dot', '점만 (누르면 보임)']] }
     ],
     credit: '차트 엔진: TradingView Lightweight Charts™ (Apache-2.0) · © TradingView, Inc. · https://www.tradingview.com'
 });
@@ -751,12 +752,12 @@ function sidOpt(sid) { return sid ? { priceScaleId: sid } : {}; }
 // Panes can be reordered, merged, split, maximized or collapsed, and the layout (order, grouping, heights) is kept.
 // A member that is switched off keeps its place, so switching it back on puts it where it was.
 var pineMembers = {}, subMembers = {}, mounted = [], visGroups = [];
-var DEFAULT_PANE_LAY = { groups: [['cvd'], ['oi', 'liq']], main: [], h: { cvd: 0.28, oi: 0.26, liq: 0.26 }, col: {}, mainH: 1, max: null };
+var DEFAULT_PANE_LAY = { groups: [['cvd'], ['oi', 'liq']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true };
 var paneLay = (function () {
     var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string'; }) : []; };
     return { groups: (Array.isArray(l.groups) ? l.groups : []).map(arr).filter(function (g) { return g.length; }), main: arr(l.main),
         h: l.h && typeof l.h === 'object' ? l.h : {}, col: l.col && typeof l.col === 'object' ? l.col : {}, mainH: +l.mainH || 1,
-        max: typeof l.max === 'string' ? l.max : null };
+        max: typeof l.max === 'string' ? l.max : null, auto: l.auto !== false };
 })();
 function savePaneLay() { LS.set('paneLay', paneLay); }
 function subMember(key) {
@@ -830,13 +831,27 @@ function forgetPaneKey(k) {
     paneLay.groups = paneLay.groups.map(function (g) { return g.filter(function (x) { return x !== k; }); }).filter(function (g) { return g.length; });
     savePaneLay();
 }
-function groupH(g) { for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return paneLay.h[g[i]]; return 0.3; }
+// Auto heights (the default, and again after "높이 자동 정렬"): the lower panes share about half of the chart evenly, so
+// adding a fourth indicator shrinks the others instead of squeezing the candles. Dragging a pane border switches to the
+// heights the user set, kept per indicator.
+function autoH() { var n = visGroups.filter(function (v) { return !isCol(v.g); }).length || 1; return Math.min(0.3, 0.9 / n); }
+function groupH(g) { if (paneLay.auto) return autoH(); for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return paneLay.h[g[i]]; return autoH(); }
 function isCol(g) { return g.some(function (k) { return paneLay.col[k]; }); }
 function isMax(g) { return !!paneLay.max && g.indexOf(paneLay.max) >= 0; }
+var appliedH = [];                                      // the stretch factors last set, to tell a drag from no change
 function readPaneHeights() {                            // the heights the user dragged, before panes are rebuilt
     if (paneLay.max || !visGroups.length) return;
     var ps = chart.panes();
     try {
+        if (paneLay.auto) {
+            var moved = false;
+            for (var j = 0; j < ps.length && j < appliedH.length; j++) {
+                var a = appliedH[j], f0 = ps[j].getStretchFactor ? ps[j].getStretchFactor() : a;
+                if (a > 0 && Math.abs(f0 - a) / a > 0.03) moved = true;
+            }
+            if (!moved) return;
+            paneLay.auto = false;
+        }
         if (ps[0] && ps[0].getStretchFactor) paneLay.mainH = ps[0].getStretchFactor();
         visGroups.forEach(function (v) {
             var p = ps[v.pane]; if (!p || isCol(v.g)) return;
@@ -851,11 +866,12 @@ function applyPaneHeights() {
     visGroups.forEach(function (v) { if (isMax(v.g)) maxV = v; });
     if (paneLay.max && !maxV) paneLay.max = null;
     try {
-        if (ps[0]) ps[0].setStretchFactor(maxV ? 0.001 : paneLay.mainH || 1);
+        if (ps[0]) ps[0].setStretchFactor(maxV ? 0.001 : (paneLay.auto ? 1 : paneLay.mainH || 1));
         visGroups.forEach(function (v) {
             var p = ps[v.pane]; if (!p) return;
             p.setStretchFactor(maxV ? (v === maxV ? 1 : 0.001) : isCol(v.g) ? 0.05 : groupH(v.g));
         });
+        appliedH = ps.map(function (p) { return p.getStretchFactor ? p.getStretchFactor() : 0; });
     } catch (e) { /* older engine */ }
     foldLabels();
 }
@@ -928,7 +944,7 @@ function paneAct(k, act) {
     else if (act === 'main') { take(); paneLay.main.push(k); }
     else if (act === 'max') paneLay.max = isMax(g) ? null : g[0];
     else if (act === 'col') { var c = !isCol(g); g.forEach(function (x) { if (c) paneLay.col[x] = true; else delete paneLay.col[x]; }); }
-    else if (act === 'even') { paneLay.h = {}; paneLay.col = {}; paneLay.mainH = 1; paneLay.max = null; }
+    else if (act === 'even') { paneLay.h = {}; paneLay.col = {}; paneLay.mainH = 1; paneLay.max = null; paneLay.auto = true; }
     paneLay.groups = paneLay.groups.filter(function (x) { return x.length; });
     relayout(true);
 }
@@ -948,7 +964,7 @@ function openPaneMenu(k) {
         items.push(['max', isMax(g) ? '최대화 해제' : '창 최대화', isMax(g) ? '' : '이 창만 크게 봅니다']);
         items.push(['col', isCol(g) ? '창 펼치기' : '창 접기', isCol(g) ? '' : '이름과 값만 남기고 줄입니다']);
     }
-    items.push(['even', '창 높이 초기화', '창 사이 경계선을 끌면 높이를 바꿀 수 있어요']);
+    items.push(['even', '높이 자동 정렬', '창들이 같은 높이로 나눠 씁니다']);
     var rows = items.map(function (it) {
         var b = document.createElement('button'); b.className = 'row-opt';
         b.innerHTML = '<span>' + it[1] + (it[2] ? '<small>' + it[2] + '</small>' : '') + '</span>';
@@ -1236,31 +1252,17 @@ function fillPaneValues(i) {
         // a tapped tag (open) may say more than fits next to the others
         var h = ''; try { h = m.legend(i, openTag === k) || ''; } catch (e) { /* member gone */ }
         h = h || escHtml(m.name());
+        if (S('chart').paneNames === 'dot' && openTag !== k) h = '●';
         if (b.__h !== h) { b.__h = h; b.innerHTML = h; fitSoon(); }
     });
 }
 var fitT = 0;
 function fitSoon() { if (fitT) return; fitT = setTimeout(function () { fitT = 0; fitPaneTags(); }, 400); }
-// The tag row lies over the top of its pane. The pane's scales leave that much room (plus a little) above their highest
-// value, so the numbers never sit on the lines; a row that wraps to two lines gets two lines of room.
+// The tag row lies over the top of its pane like TradingView's pane legends: one line (more indicators scroll sideways),
+// over the lines rather than above them, so a pane keeps its whole height for the graph. It used to push the scales down
+// by the row's height, and with a few merged indicators the wrapped rows ate half of a small pane.
 var paneTagRoom = {};
-function fitPaneTags() {
-    var box = $('pane_tags'); if (!box) return;
-    var ps = chart.panes();
-    Array.prototype.forEach.call(box.querySelectorAll('.ptag-row[data-pane]'), function (row) {
-        // a tapped tag is open for a few seconds only: the lines should not jump for that
-        if (row.querySelector('.ptag.open')) return;
-        var p = +row.getAttribute('data-pane'), el = ps[p] && ps[p].getHTMLElement && ps[p].getHTMLElement(); if (!el) return;
-        var h = el.getBoundingClientRect().height; if (!(h > 40)) return;
-        var top = clampN((row.offsetHeight + 8) / h, PANE_MARGINS.top, 0.5), key = Math.round(top * 50);
-        if (paneTagRoom[p] === key) return;
-        paneTagRoom[p] = key;
-        var m = { top: top, bottom: PANE_MARGINS.bottom };
-        try { chart.priceScale('right', p).applyOptions({ scaleMargins: m }); } catch (e) { /* older engine */ }
-        // the members' own scales follow; the ones that keep to the lower half on purpose (delta and OI bars) stay
-        memberScales(p).forEach(function (sc) { try { var o = sc.options().scaleMargins; if (o && o.top <= 0.5) sc.applyOptions({ scaleMargins: { top: top, bottom: o.bottom } }); } catch (e) { /* gone */ } });
-    });
-}
+function fitPaneTags() { /* nothing to reserve: the row is laid over the graph */ }
 var openTag = null, openTagT = 0;
 $('pane_tags').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button'); if (!b) return;
@@ -3562,7 +3564,7 @@ function snapshotSet(name) {
     var on = {}; Object.keys(ind).forEach(function (k) { if (ind[k]) on[k] = true; });
     return {
         n: name, ind: on, cfg: JSON.parse(JSON.stringify(CFGS || {})), pine: CF.pineGet ? CF.pineGet() : [],
-        lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH }))
+        lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
     };
 }
 // Applying a profile replaces every indicator setting. The setup from just before is kept ("직전 설정"), so a tap on the
@@ -3588,7 +3590,7 @@ function applyIndSet(set, silent) {
     }
     if (set.lay) {
         var l = JSON.parse(JSON.stringify(set.lay));
-        paneLay.groups = l.groups || []; paneLay.main = l.main || []; paneLay.h = l.h || {}; paneLay.col = l.col || {}; paneLay.mainH = l.mainH || 1; paneLay.max = null;
+        paneLay.groups = l.groups || []; paneLay.main = l.main || []; paneLay.h = l.h || {}; paneLay.col = l.col || {}; paneLay.mainH = l.mainH || 1; paneLay.max = null; paneLay.auto = l.auto !== false;
         savePaneLay();
     }
     if (set.pine !== undefined && CF.pineSet) CF.pineSet(set.pine || []);
@@ -3641,7 +3643,7 @@ function setsBox() {
             ind: on,
             cfg: JSON.parse(JSON.stringify(CFGS || {})),
             pine: CF.pineGet ? CF.pineGet() : [],
-            lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH }))
+            lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
         }, at = -1;
         IND_SETS.forEach(function (x, j) { if (x.n === name) at = j; });
         if (at >= 0) IND_SETS[at] = st; else IND_SETS.push(st);
@@ -4768,7 +4770,7 @@ function boot() {
                     ind: hadInd,
                     cfg: JSON.parse(JSON.stringify(CFGS || {})),
                     pine: CF.pineGet ? CF.pineGet() : [],
-                    lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH }))
+                    lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
                 });
                 LS.set('indSets', IND_SETS);
             }
