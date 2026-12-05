@@ -102,6 +102,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
@@ -296,9 +299,11 @@ fun TradingViewChartScreen(
             onExitImmersive = ::leaveImmersive,
             onBackState = { chartCanGoBack = it },
             onPickSymbol = onSymbolSelected,
+            // Full screen sideways: keep the page (its ✕ and buttons at the edges) clear of the camera cutout
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .then(if (immersive) Modifier.windowInsetsPadding(WindowInsets.displayCutout) else Modifier)
         )
     }
 
@@ -1417,6 +1422,7 @@ private class ChartBridge(
 
     @JavascriptInterface
     fun exitImmersive(arg: String?) {
+        android.util.Log.i("CoinFloat", "chart: exit full screen")
         webView.post { onExitImmersive() }
     }
 }

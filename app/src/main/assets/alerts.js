@@ -208,10 +208,15 @@ function refreshMarkers() {
     if (markers && markersOn !== ms) { try { markers.detach(); } catch (e) { /* gone */ } markers = null; }
     // the bell sits on the candle the alert was about (the one that closed when the notification came): green below for a
     // bullish signal, red above for a bearish one, amber for the rest
-    var list = data.history.filter(function (e) { return e.symbol === sym && e.interval === iv; }).map(function (e) {
+    // a small faint dot per alert; only the newest one says what it was (V×4.0 ...): a bell and a word on every candle
+    // covered the candles. The chart setting "차트 위 숫자 · 알람 표시 진하기" sets how faint.
+    var a = Math.min(1, (+(CF.S('chart').markA) || 60) / 100);
+    var hist = data.history.filter(function (e) { return e.symbol === sym && e.interval === iv; }).sort(function (x, y) { return x.t - y.t; });
+    var list = hist.map(function (e, k) {
         var d = e.dir || 0, col = d > 0 ? CF.C.up : d < 0 ? CF.C.down : gold();
-        return { time: Math.floor(e.t / 1000), position: d > 0 ? 'belowBar' : 'aboveBar', shape: 'circle', color: col, size: 0.6, text: '🔔' + (e.marker || '') };
-    }).sort(function (a, b) { return a.time - b.time; });
+        return { time: Math.floor(e.t / 1000), position: d > 0 ? 'belowBar' : 'aboveBar', shape: 'circle', color: CF.hexA(col, a), size: 0.4,
+            text: k === hist.length - 1 ? (e.marker || '') : '' };
+    });
     if (!list.length && !markers) return;
     if (!markers) { markers = CF.LW.createSeriesMarkers(ms, []); markersOn = ms; }
     markers.setMarkers(list);
