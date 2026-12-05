@@ -8,8 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 /**
- * The chart page's colour theme (설정 → 테마), reported by the page through `AndroidBridge.themeColors`, so the native
- * header above the chart, the status bar and the bottom tab bar match it instead of staying dark grey.
+ * The chart page's colour theme (설정 → 테마), reported by the page through `AndroidBridge.themeColors`. The whole app
+ * takes it (ui/theme/Cf): home, settings, sheets, the bars and the chart are one palette.
  */
 @Immutable
 data class ChartPalette(
@@ -20,7 +20,9 @@ data class ChartPalette(
     val muted: Color,
     val accent: Color,
     val strong: Color,
-    val light: Boolean
+    val light: Boolean,
+    /** The theme's display name ("Ayu Dark"); empty before the page has reported one. */
+    val name: String = ""
 ) {
     /** The tab bar: between the background and the panels, like the page's own toolbars. */
     val bar: Color get() = Color(
@@ -47,7 +49,8 @@ data class ChartPalette(
             return ChartPalette(
                 bg = hex(o, "bg", d.bg), panel = hex(o, "panel", d.panel), line = hex(o, "line", d.line),
                 text = hex(o, "text", d.text), muted = hex(o, "muted", d.muted), accent = hex(o, "accent", d.accent),
-                strong = hex(o, "strong", d.strong), light = o.optBoolean("light", false)
+                strong = hex(o, "strong", d.strong), light = o.optBoolean("light", false),
+                name = o.optString("name", "").take(40)
             )
         }
     }

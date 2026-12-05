@@ -4,7 +4,11 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -81,17 +85,15 @@ fun SettingsScreen(
     // Fullscreen and landscape give the chart the whole window (no navigation bar).
     val isChartImmersive = selectedTab == SettingsViewModel.TAB_CHART && (isChartFullscreen || isLandscape)
 
-    // On the chart tab the window takes the chart theme's colours: the status bar, the tab bar and the area behind them
-    // (otherwise they stay the app's dark grey around a Night Owl or light chart)
+    // The whole app takes the chart theme's colours (설정 → 테마): the window, the status bar and the tab bar included
     ChartTheme.load(context)                // reads the saved colours once; later calls return at once
-    val onChart = selectedTab == SettingsViewModel.TAB_CHART
     val pal = ChartTheme.palette
-    val windowBg = if (onChart) pal.bg else Cf.Bg
-    val navBg = if (onChart) pal.bar else Cf.Surface
-    val barText = if (onChart) pal.text else Cf.Text
-    val barFaint = if (onChart) pal.muted else Cf.TextFaint
-    val barIndicator = if (onChart) pal.line else Cf.SurfaceHigh
-    val lightBars = onChart && pal.light
+    val windowBg = pal.bg
+    val navBg = pal.bg
+    val barText = Cf.Text
+    val barFaint = Cf.TextFaint
+    val barIndicator = Cf.SurfaceHigh
+    val lightBars = pal.light
     val hostView = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.SideEffect {
         val window = (context as? android.app.Activity)?.window ?: return@SideEffect
@@ -122,6 +124,8 @@ fun SettingsScreen(
         containerColor = windowBg,
         bottomBar = {
             if (!isChartImmersive) {
+                Column {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Cf.Line))
                 NavigationBar(containerColor = navBg, tonalElevation = 0.dp) {
                     TABS.forEachIndexed { index, tab ->
                         NavigationBarItem(
@@ -138,6 +142,7 @@ fun SettingsScreen(
                             )
                         )
                     }
+                }
                 }
             }
         }
@@ -188,6 +193,7 @@ fun SettingsScreen(
                             appVersion = appVersion,
                             onSymbolDisplayModeChange = viewModel::updateSymbolDisplayMode,
                             onShow24hChangeChange = viewModel::updateShow24hChange,
+                            onPriceColorByChangeChange = viewModel::updatePriceColorByChange,
                             onUpDownSchemeChange = viewModel::updateUpDownScheme,
                             onFontSizeChange = viewModel::updateFontSize,
                             onTextColorChange = viewModel::updateTextColor,
@@ -208,7 +214,12 @@ fun SettingsScreen(
                                 chartWeb.openAccount()
                             },
                             onShowLicenses = { infoSheet = InfoSheet.LICENSES },
-                            onShowPrivacy = { infoSheet = InfoSheet.PRIVACY }
+                            onShowPrivacy = { infoSheet = InfoSheet.PRIVACY },
+                            themeName = pal.name,
+                            onOpenTheme = {
+                                viewModel.selectTab(SettingsViewModel.TAB_CHART)
+                                chartWeb.openTheme()
+                            }
                         )
                         else -> HomeContent(
                             settings = settings,
@@ -232,7 +243,9 @@ fun SettingsScreen(
                             onOpenChart = viewModel::openChart,
                             onEditSymbols = { viewModel.selectTab(SettingsViewModel.TAB_SYMBOLS) },
                             onRefreshTickers = viewModel::refreshWatchlistTickers,
-                            onToggleOverlay = viewModel::setOnOverlay
+                            onToggleOverlay = viewModel::setOnOverlay,
+                            sparklines = viewModel.sparklines,
+                            onRefreshSparklines = viewModel::refreshSparklines
                         )
                     }
                 } }
