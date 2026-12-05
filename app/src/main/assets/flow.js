@@ -109,7 +109,7 @@ CF.defineSettings('depth', {
         { k: 'summary', t: 'bool', label: '±0.5 · 1 · 2% 매수 · 매도 물량 (상단 수치)', def: true },
         { t: 'sec', label: '깊이 막대' },
         { k: 'bars', t: 'bool', label: '우측 깊이 막대 표시', def: true },
-        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 28, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
+        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 38, min: 10, max: 80, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { k: 'rowPx', t: 'range', label: '막대 두께(촘촘함)', def: 6, min: 3, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bars; } },
         { t: 'sec', label: '매수 · 매도 벽' },
@@ -154,8 +154,8 @@ CF.defineSettings('bidask', {
 CF.defineSettings('liqmap', {
     title: '추정 청산맵 설정', onChange: redraw,
     fields: [
-        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 30, min: 10, max: 50, step: 1, unit: '%' },
-        { k: 'opacity', t: 'range', label: '막대 진하기', def: 50, min: 15, max: 90, step: 1, unit: '%' },
+        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '막대 진하기', def: 40, min: 15, max: 90, step: 1, unit: '%' },
         { k: 'labels', t: 'bool', label: '큰 청산 구간 금액 표시', def: true },
         { k: 'count', t: 'range', label: '표시할 개수', def: 3, min: 1, max: 8, step: 1, showIf: function (c) { return c.labels; } },
         { t: 'note', label: 'OI 변화와 레버리지 구간으로 계산한 추정 모델입니다. 거래소가 공개한 실제 청산 주문 데이터가 아닙니다.' }
@@ -1037,6 +1037,10 @@ function paintDepth(ctx, w, h) {
             len = Math.max(1.5, Math.min(1, ask[k] / ref) * maxW);
             ctx.fillRect(w - len, ya, len, Math.max(1, yb - ya - 0.6));
         }
+        // what these bars are, in one faint word at their foot (left = 매물대, right = 호가)
+        ctx.font = '600 9px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'right';
+        var ga0 = ctx.globalAlpha; ctx.globalAlpha = 0.7; ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText('호가', w - 4, h - 3);
+        ctx.fillStyle = CF.C.muted || CF.C.text; ctx.fillText('호가', w - 4, h - 3); ctx.globalAlpha = ga0; ctx.textAlign = 'start';
     }
     var last = lastPrice();
     var list = visibleWalls(cfg, pBot, pTop).sort(function (a, b) { return CF.yOf(a.p) - CF.yOf(b.p); }), lastLabelY = -99;
@@ -1333,6 +1337,7 @@ function modelLiq(oiRows, kl, lsRows) {
     return out.sort(function (a, b) { return a.price - b.price; });
 }
 var lmap = { levels: [], seq: 0, timer: null, off: null, ready: false };
+var LIQ_COL = '#FF9F43';
 function paintLiqMap(ctx, w, h) {
     if (!lmap.levels.length) return;
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
@@ -1342,9 +1347,11 @@ function paintLiqMap(ctx, w, h) {
     lmap.levels.forEach(function (c) {
         if (c.price > pTop || c.price < pBot) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
-        var long = c.price < last, bw = Math.max(1, v / max * maxW), col = long ? DOWN() : UP();
-        ctx.fillStyle = CF.hexA(col, cfg.opacity / 100);
-        ctx.fillRect(0, y - 2.5, bw, 5);
+        // one amber colour (not green/red like the order-book and volume bars), thin strips: below the price = longs
+        var bw = Math.max(1, v / max * maxW), col = LIQ_COL;
+        var al = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(0, y - 2, bw, y + 2) ? 0.25 : 1);
+        ctx.fillStyle = CF.hexA(col, al);
+        ctx.fillRect(0, y - 1.5, bw, 3);
         tops.push({ y: y, v: v, col: col, bw: bw });
     });
     if (cfg.labels) {
@@ -1352,7 +1359,7 @@ function paintLiqMap(ctx, w, h) {
         var used = [];
         tops.slice(0, cfg.count * 2).forEach(function (t) {
             if (used.length >= cfg.count || used.some(function (y) { return Math.abs(y - t.y) < 12; })) return;
-            used.push(t.y); tag(ctx, fmtAmt(t.v), t.bw + 5, t.y, t.col, 'left');   // just past the end of its bar
+            used.push(t.y); tag(ctx, '청산 ' + fmtAmt(t.v), t.bw + 5, t.y, t.col, 'left');   // just past the end of its bar
         });
     }
     // (the "model, not data" caption that sat here covered the volume bars: the legend row says 청산맵(추정) instead)
