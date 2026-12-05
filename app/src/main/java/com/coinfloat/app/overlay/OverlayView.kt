@@ -202,7 +202,8 @@ class OverlayView(context: Context) : LinearLayout(context) {
 
     private fun changeColor(change: Float): Int {
         val alpha = (currentSettings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
-        val c = if (change >= 0f) currentSettings.upDownScheme.up else currentSettings.upDownScheme.down
+        val (up, down) = com.coinfloat.app.ui.UpDown.colors(context, currentSettings)
+        val c = if (change >= 0f) up else down
         return Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))
     }
 

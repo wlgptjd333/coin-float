@@ -117,10 +117,12 @@ fun SettingsScreen(
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
     }
 
-    val upDown = remember(settings.upDownScheme) {
+    // the chart's 상승 / 하락 색 is the one setting; the app's own scheme only until the chart has reported its colours
+    val chartPal = pal
+    val upDown = remember(settings.upDownScheme, chartPal.up, chartPal.down) {
         com.coinfloat.app.ui.theme.UpDownColors(
-            androidx.compose.ui.graphics.Color(settings.upDownScheme.up),
-            androidx.compose.ui.graphics.Color(settings.upDownScheme.down)
+            chartPal.up ?: androidx.compose.ui.graphics.Color(settings.upDownScheme.up),
+            chartPal.down ?: androidx.compose.ui.graphics.Color(settings.upDownScheme.down)
         )
     }
     androidx.activity.compose.BackHandler(enabled = selectedTab == SettingsViewModel.TAB_SYMBOLS) {
@@ -219,10 +221,6 @@ fun SettingsScreen(
                             onSymbolDisplayModeChange = viewModel::updateSymbolDisplayMode,
                             onShow24hChangeChange = viewModel::updateShow24hChange,
                             onPriceColorByChangeChange = viewModel::updatePriceColorByChange,
-                            onUpDownSchemeChange = {
-                                viewModel.updateUpDownScheme(it)
-                                chartWeb.setUpDown(if (it == com.coinfloat.app.settings.UpDownScheme.RED_BLUE) "kr" else "gr")
-                            },
                             onFontSizeChange = viewModel::updateFontSize,
                             onTextColorChange = viewModel::updateTextColor,
                             onTextOpacityChange = viewModel::updateTextOpacity,
@@ -249,6 +247,11 @@ fun SettingsScreen(
                             onOpenTheme = {
                                 viewModel.selectTab(SettingsViewModel.TAB_CHART)
                                 chartWeb.openTheme()
+                            },
+                            upDownName = pal.upDownName,
+                            onOpenUpDown = {
+                                viewModel.selectTab(SettingsViewModel.TAB_CHART)
+                                chartWeb.openTheme("updown")
                             }
                         )
                         else -> HomeContent(
