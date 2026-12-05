@@ -124,6 +124,9 @@ class MiniChartView(
         scrollContainer = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            // more intervals than fit: the edges fade instead of cutting a chip in half, so it reads as "slide for more"
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength((14 * density).toInt())
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 rightMargin = (4 * density).toInt()
             }
@@ -326,7 +329,8 @@ class MiniChartView(
         val btn = intervalButtons[interval]
         if (btn != null) {
             scrollContainer.post {
-                scrollContainer.smoothScrollTo((btn.left - 10 * density).toInt().coerceAtLeast(0), 0)
+                // the picked interval in the middle, with its neighbours visible on both sides
+                scrollContainer.smoothScrollTo((btn.left + btn.width / 2 - scrollContainer.width / 2).coerceAtLeast(0), 0)
             }
         }
     }
@@ -389,7 +393,8 @@ class MiniChartView(
             Color.parseColor("#1E2024")
         }
         // same color and opacity as the floating price box (the chart window follows the user's style)
-        val alpha = (opacity.coerceIn(0f, 1.0f) * 255).toInt().coerceIn(0, 255)
+        // the chart needs a solid backdrop to be read over other apps: at least 85 % even when the price box is see-through
+        val alpha = (opacity.coerceIn(0.85f, 1.0f) * 255).toInt().coerceIn(0, 255)
         val bgWithAlpha = Color.argb(
             alpha,
             Color.red(baseColor),
