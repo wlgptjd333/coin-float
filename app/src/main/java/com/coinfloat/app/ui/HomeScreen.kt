@@ -153,8 +153,9 @@ fun HomeContent(
         // "Shown" = service running AND window visible. Hidden from the notification counts as off here;
         // turning it on shows it again (or starts the service). Off stops the service entirely.
         val overlayOn = isServiceActive && settings.isOverlayVisible
-        Spacer(Modifier.height(8.dp))
-        Group {
+        // landscape / tablet: the switch moves under the big card (left column), so the list starts right under the header
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600 && settings.selectedSymbols.size > 1
+        val switchPart: @Composable () -> Unit = { Group {
             SwitchRow(
                 title = "시세창",
                 subtitle = when {
@@ -166,8 +167,12 @@ fun HomeContent(
                 enabled = hasOverlayPermission || isServiceActive,
                 onCheckedChange = { if (it) onShowOverlay() else onStopService() }
             )
+        } }
+        if (!wide) {
+            Spacer(Modifier.height(8.dp))
+            switchPart()
+            Spacer(Modifier.height(4.dp))
         }
-        Spacer(Modifier.height(4.dp))
 
         SectionLabel("관심 종목") {
             Text(
@@ -195,11 +200,11 @@ fun HomeContent(
         val listPart: @Composable () -> Unit = {
             if (settings.selectedSymbols.size > 1) Watchlist(settings, prices, tickers, symbolInfo, lines, onOpenChart)
         }
-        androidx.compose.foundation.layout.BoxWithConstraints {
-            if (maxWidth >= 600.dp && settings.selectedSymbols.size > 1) {
+        Box {
+            if (wide) {
                 // landscape / tablet: the big card and the list side by side instead of one narrow column with empty sides
                 Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) { heroPart() }
+                    Column(Modifier.weight(1f)) { heroPart(); Spacer(Modifier.height(12.dp)); switchPart() }
                     Column(Modifier.weight(1f)) { listPart() }
                 }
             } else {
@@ -488,7 +493,7 @@ fun OverlayPreview(
         val lum = 0.299f * text.red + 0.587f * text.green + 0.114f * text.blue
         androidx.compose.ui.graphics.Shadow(
             color = (if (lum > 0.5f) Color.Black else Color.White).copy(alpha = text.alpha),
-            blurRadius = with(androidx.compose.ui.platform.LocalDensity.current) { 3.5.dp.toPx() }
+            blurRadius = with(androidx.compose.ui.platform.LocalDensity.current) { 1.5.dp.toPx() }
         )
     }
     val stroke = parse(settings.backgroundColorHex, (settings.backgroundOpacity.coerceIn(0f, 1f) * 1.5f).coerceIn(0.2f, 0.85f), Color.Gray)
