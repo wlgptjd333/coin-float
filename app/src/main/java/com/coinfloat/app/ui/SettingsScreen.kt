@@ -83,7 +83,7 @@ fun SettingsScreen(
 
     // On the chart tab the window takes the chart theme's colours: the status bar, the tab bar and the area behind them
     // (otherwise they stay the app's dark grey around a Night Owl or light chart)
-    remember { ChartTheme.load(context) }
+    ChartTheme.load(context)                // reads the saved colours once; later calls return at once
     val onChart = selectedTab == SettingsViewModel.TAB_CHART
     val pal = ChartTheme.palette
     val windowBg = if (onChart) pal.bg else Cf.Bg
