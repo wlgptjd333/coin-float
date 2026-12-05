@@ -229,8 +229,13 @@ class OverlayView(context: Context) : LinearLayout(context) {
             } else {
                 "$formattedSymbol $formattedPrice"
             }
-            val change = if (currentSettings.show24hChange) marketPrice?.dayChangePercent() else null
-            val text: CharSequence = if (change == null) base else SpannableStringBuilder(base).apply {
+            val dayChange = marketPrice?.dayChangePercent()
+            val change = if (currentSettings.show24hChange) dayChange else null
+            // optional: the price itself in the day's rise / fall colour, so the direction shows without extra text
+            val tint = if (currentSettings.priceColorByChange && dayChange != null) changeColor(dayChange) else null
+            val text: CharSequence = if (change == null && tint == null) base else SpannableStringBuilder(base).apply {
+                if (tint != null) setSpan(ForegroundColorSpan(tint), length - formattedPrice.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (change == null) return@apply
                 append(' ')
                 val start = length
                 append(String.format(Locale.US, "%+.2f%%", change))

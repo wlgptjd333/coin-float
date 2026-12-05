@@ -175,7 +175,7 @@ fun CfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
         onCheckedChange = onCheckedChange,
         enabled = enabled,
         colors = SwitchDefaults.colors(
-            checkedThumbColor = Color.White,
+            checkedThumbColor = Cf.OnAccent,
             checkedTrackColor = Cf.Accent,
             checkedBorderColor = Cf.Accent,
             uncheckedThumbColor = Cf.TextMuted,
@@ -279,7 +279,7 @@ fun SmoothSlider(
         steps = steps,
         modifier = modifier.height(28.dp),
         colors = SliderDefaults.colors(
-            thumbColor = Color.White,
+            thumbColor = Cf.Accent,
             activeTrackColor = Cf.Accent,
             inactiveTrackColor = Cf.SurfaceHigh,
             activeTickColor = Color.Transparent,
@@ -426,6 +426,6 @@ fun PillButton(text: String, onClick: () -> Unit, primary: Boolean = true, modif
             .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (primary) Color.White else Cf.Text)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (primary) Cf.OnAccent else Cf.Text)
     }
 }

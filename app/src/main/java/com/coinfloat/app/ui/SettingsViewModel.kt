@@ -123,6 +123,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         selectTab(TAB_CHART)
     }
 
+    private val _sparklines = MutableStateFlow<Map<String, List<Float>>>(emptyMap())
+    /** Closing prices of the last 24 h (30-minute candles) per watchlist symbol, for the home screen's small charts. */
+    val sparklines: StateFlow<Map<String, List<Float>>> = _sparklines.asStateFlow()
+
+    fun refreshSparklines() {
+        val symbols = settings.value.selectedSymbols.map { it.uppercase() }
+        viewModelScope.launch {
+            val out = _sparklines.value.filterKeys { it in symbols }.toMutableMap()
+            symbols.forEach { s ->
+                val closes = runCatching { marketDataRepository.fetchKlines(s, "30m", 48) }.getOrNull()?.map { it.close }
+                if (closes != null && closes.size >= 2) out[s] = closes
+            }
+            _sparklines.value = out
+        }
+    }
+
     /** 24h change for every watchlist symbol (home screen). */
     fun refreshWatchlistTickers() {
         settings.value.selectedSymbols.forEach { load24hTicker(it) }
@@ -367,6 +383,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun updateUpDownScheme(scheme: com.coinfloat.app.settings.UpDownScheme) {
         viewModelScope.launch { settingsRepository.updateUpDownScheme(scheme) }
+    }
+
+    fun updatePriceColorByChange(on: Boolean) {
+        viewModelScope.launch { settingsRepository.updatePriceColorByChange(on) }
     }
 
     fun updateShow24hChange(show: Boolean) {

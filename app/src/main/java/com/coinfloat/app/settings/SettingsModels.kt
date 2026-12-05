@@ -41,6 +41,8 @@ data class OverlaySettings(
     val backgroundOpacity: Float = 0f,
     val paddingDp: Int = 2,
     val show24hChange: Boolean = false,
+    /** Price text in the rise / fall colour of the day's change (same size; off = the chosen text colour). */
+    val priceColorByChange: Boolean = false,
     val overlayX: Int = -1,
     val overlayY: Int = -1,
     val isServiceEnabled: Boolean = false,
