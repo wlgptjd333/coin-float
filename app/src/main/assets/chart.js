@@ -1314,6 +1314,9 @@ function fitPaneTags() {
     // cyan CVD line does not run through the numbers; a small pane keeps its whole height and the row lies over it
     var box = $('pane_tags'); if (!box) return;
     var ps = chart.panes();
+    Array.prototype.forEach.call(box.querySelectorAll('.ptag-row'), function (row) {
+        row.classList.toggle('more', row.scrollWidth > row.clientWidth + 2);   // values past the axis: a fade says "swipe"
+    });
     Array.prototype.forEach.call(box.querySelectorAll('.ptag-row[data-pane]'), function (row) {
         var p = +row.getAttribute('data-pane'), el = ps[p] && ps[p].getHTMLElement && ps[p].getHTMLElement(); if (!el) return;
         var h = el.getBoundingClientRect().height; if (!(h > 0)) return;
@@ -3885,6 +3888,23 @@ function legendBox() {
     }
     return lgBox;
 }
+// The legend's rows in pane coordinates (cached for a frame): labels drawn at the chart's left edge skip or move off it,
+// so max pain, wall sizes and level names no longer pile up on the O H L C line
+var lgHitAt = 0, lgRects = [];
+function legendHit(x0, y0, x1, y1) {
+    var now = Date.now();
+    if (now - lgHitAt > 120) {
+        lgHitAt = now; lgRects = [];
+        var base = $('chart').getBoundingClientRect();
+        Array.prototype.forEach.call(document.querySelectorAll('#legend .row'), function (el) {
+            if (el.offsetParent === null) return;
+            var r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
+            lgRects.push({ x0: r.left - base.left - 2, y0: r.top - base.top - 2, x1: r.right - base.left + 2, y1: r.bottom - base.top + 2 });
+        });
+    }
+    for (var i = 0; i < lgRects.length; i++) { var r = lgRects[i]; if (x0 < r.x1 && x1 > r.x0 && y0 < r.y1 && y1 > r.y0) return true; }
+    return false;
+}
 function setText(el, html) { if (el.__h !== html) { el.__h = html; el.innerHTML = html; } }
 function setLegend(ohlc, toggle, l2, rows) {
     var bx = legendBox();
@@ -4840,7 +4860,7 @@ window.CF = {
     candles: function () { return candles; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    legendHit: legendHit, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast, label: label,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
