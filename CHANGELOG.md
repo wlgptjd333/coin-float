@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.58.22] - 2026-12-05
+
+### Fixed
+- 예전에 손으로 줄여 저장한 칸 높이가 있어도 봉 통계는 줄 이름(매수 · 매도 · … · 청산)까지 보이는 최소 높이를 지켜요.
+
 ## [1.58.21] - 2026-12-05
 
 ### Fixed

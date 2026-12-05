@@ -483,7 +483,7 @@ function usdS(v) { return (v < 0 ? '-$' : '+$') + CF.fmtVol(Math.abs(v)); }
 CF.registerSub('bstat', {
     name: '봉 통계',
     weight: 2,                                          // seven rows of cells: twice a line pane's height when heights are auto
-    minPx: function () { return 26 + bsActive().length * 8; },   // never so short that the rows and their names vanish
+    minPx: function () { return 26 + bsActive().length * 10; },   // never so short that the rows and their names vanish
     color: function () { return BS_CNT; },
     create: function (pane, sid) {
         var o = { s: CF.chart.addSeries(CF.LW.HistogramSeries, { color: 'rgba(0,0,0,0)', priceLineVisible: false, lastValueVisible: false, priceScaleId: sid || 'bstat' }, pane) };
