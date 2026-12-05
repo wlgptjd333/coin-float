@@ -211,7 +211,7 @@ function regime(w) {
         : ['숏 정리 상승', '포지션이 줄면서 올랐어요. 숏 청산 · 커버링이 밀어 올린 상승이라 정리가 끝나면 힘이 빠지기 쉽습니다.', 1];
     return flatO ? ['하락', '포지션 변화 없이 내렸어요. 현물 매도나 기존 포지션이 끌어내린 모양입니다.', -1]
         : o > 0 ? ['숏 유입 하락', '새 포지션이 들어오면서 내렸어요. 숏이 공격적으로 쌓이는 모양입니다.', -1]
-        : ['롱 정리 하락', '포지션이 줄면서 내렸어요. 롱 청산 · 손절이 만든 하락(투매형)이라, 역추세 관점에서는 정리가 끝나는지 지켜볼 구간입니다.', -1];
+        : ['롱 정리 하락', '포지션이 줄면서 내렸어요. 롱 청산 · 손절이 만든 하락(패닉 매도형)이라, 역추세 관점에서는 정리가 끝나는지 지켜볼 구간입니다.', -1];
 }
 // the sentences under the table
 function readings(d) {
@@ -307,7 +307,7 @@ function renderBrief(d, base) {
     if (!d.sizes) rows.push(kv('큰손 vs 소액', '<span style="color:var(--muted)">꺼짐</span>', '지표에서 "주문 크기별 CVD"를 켜고 1시간쯤 지나면 나와요'));
     var again = el('button', 'reset', '새로 고침'); again.onclick = openBrief; rows.push(again);
     var t = new Date(d.at);
-    rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · Binance 선물 · 현물 공개 데이터를 정해진 규칙으로 읽은 요약입니다. 지나간 일을 설명할 뿐 다음 움직임을 예측하지 않고, 매매 조언이 아닙니다.'));
+    rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · 지난 데이터 요약 · 예측 · 매매 조언 아님'));
     CF.openSheet('시장 브리핑 · ' + esc(base), rows);
 }
 var btn = document.getElementById('brief_btn');

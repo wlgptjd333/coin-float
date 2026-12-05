@@ -592,9 +592,9 @@ CF.indicatorRows(function () {
         };
         rows.push(b);
     });
-    var lib = el('div', 'row-opt', '<span style="flex:1">＋ 지표 라이브러리<small>TradingView 기본 지표들 · 일목 · TSI · KST · 앨리게이터 · 피셔 · RVOL 등 59개</small></span><span style="color:var(--muted)">›</span>');
+    var lib = el('div', 'row-opt nav', '<span class="rt">지표 라이브러리</span><span class="rv">59개</span><span class="chev"></span>');
     lib.onclick = openLibrary;
-    var paste = el('div', 'row-opt', '<span style="flex:1">＋ TradingView 스크립트 붙여넣기<small>공개(오픈소스) 스크립트의 "소스 코드"를 복사해 붙여 넣기 · 직접 작성</small></span><span style="color:var(--muted)">›</span>');
+    var paste = el('div', 'row-opt nav', '<span class="rt">스크립트 붙여넣기 · 직접 작성</span><span class="rv"></span><span class="chev"></span>');
     paste.onclick = function () { openEditor(null); };
     rows.push(lib, paste);
     return rows;
@@ -630,7 +630,6 @@ function openLibrary() {
             rows.push(CF.sectionTitle(c));
             cats[c].forEach(function (l) { rows.push(libRow(l)); });
         });
-        rows.push(CF.noteRow('표준 공식으로 작성한 Pine Script 지표입니다. 켠 뒤 지표 목록의 ⚙ 에서 기간 · 색 · 두께를 바꿀 수 있습니다. 최근 ' + MAX_FEED.toLocaleString() + '봉 기준으로 계산합니다.'));
         CF.openSheet('지표 라이브러리', rows);
         backBtn(CF.openIndicators);
     }).catch(function () { CF.toast('라이브러리를 불러오지 못했어요'); });

@@ -390,7 +390,6 @@ function render() {
         if (a) { sh.sel = +a.getAttribute('data-t'); render(); }
     });
     rows.push(grid);
-    rows.push(CF.noteRow('행을 누르면 아래에 그 만기의 행사가별 미결제약정이 나와요. 맥스 페인 밑의 %는 지금 가격(' + num(spot) + ')에서의 거리, P/C는 풋 ÷ 콜 미결제약정입니다.'));
     // open interest by strike for the selected expiry
     var e = null;
     list.forEach(function (x) { if (x.t === sh.sel) e = x; });
@@ -408,7 +407,7 @@ function render() {
     var again = el('button', 'reset', '새로 고침'); again.onclick = function () { openOptions(sh.cur, true); };
     rows.push(again);
     var t = new Date(o.at);
-    rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 ·Deribit · OKX · Bybit 공개 데이터 · 미결제약정 달러 값은 지금 가격으로 환산 · 매매 조언이 아닙니다.'));
+    rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · Deribit · OKX · Bybit · 매매 조언 아님'));
     var y = document.getElementById('sheet') ? document.getElementById('sheet').scrollTop : 0;
     CF.openSheet('옵션 · ' + sh.cur, rows);
     if (y && document.getElementById('sheet')) document.getElementById('sheet').scrollTop = y;

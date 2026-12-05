@@ -479,6 +479,43 @@ textarea.code:focus { border-color: var(--accent); }
 .op-spot { position: relative; height: 16px; margin: 2px 0; }
 .op-spot::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; border-top: 1px dashed var(--muted); opacity: .6; }
 .op-spot span { position: relative; display: table; margin: 0 auto; padding: 0 6px; background: var(--sheet); color: var(--muted); font-size: 10.5px; line-height: 16px; }
+/* ---- design system (1.52.0): the sheets speak the same language as the app's own screens -----------------------------
+   Section label → rounded group of rows (16px side margin, 16px corners, hairlines inset 16px), values on the right in the
+   secondary colour, a chevron for rows that open something, a segmented control on a track for single choices. No
+   explanations on the settings side: those live on each sheet's 설명 tab. */
+:root { --card: rgba(var(--fg-rgb), .055); --card-press: rgba(var(--fg-rgb), .1); --hair: rgba(var(--fg-rgb), .07); }
+#sheet > .row-opt, #sheet > .fld, #sheet > .ma-row { width: auto; margin: 0 16px; background: var(--card); padding-left: 16px; padding-right: 14px; }
+#sheet > .row-opt:active { background: var(--card-press); }
+#sheet > :is(.row-opt, .fld, .ma-row):not(:is(.row-opt, .fld, .ma-row) + *) { border-top-left-radius: 16px; border-top-right-radius: 16px; margin-top: 6px; }
+#sheet > :is(.row-opt, .fld, .ma-row):not(:has(+ :is(.row-opt, .fld, .ma-row))) { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; margin-bottom: 4px; }
+#sheet > :is(.row-opt, .fld, .ma-row) + :is(.row-opt, .fld, .ma-row) { position: relative; }
+#sheet > :is(.row-opt, .fld, .ma-row) + :is(.row-opt, .fld, .ma-row)::before { content: ''; position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: var(--hair); }
+#sheet_bg.find #sheet > .row-opt { border-radius: 14px; margin-top: 6px; }   /* search hides rows: every match is its own card */
+#sheet > .sec { padding: 22px 24px 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+#sheet > h3 + .sec, #sheet > .dtabs + .sec, #sheet > .isearch + .sec { padding-top: 12px; }
+#sheet > .note { padding: 8px 24px 2px; font-size: 12px; color: var(--muted); }
+.row-opt { min-height: 52px; }
+.row-opt small { color: var(--muted); }
+.row-opt.nav { gap: 8px; }
+.row-opt.nav .rt { flex: 1 1 auto; min-width: 0; }
+.row-opt.nav .rv { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chev { flex: 0 0 8px; width: 8px; height: 8px; margin: 0 2px 0 2px; border: solid var(--faint); border-width: 2px 2px 0 0; transform: rotate(45deg); opacity: .9; }
+.gear { color: var(--muted); }
+.fld { padding-top: 12px; padding-bottom: 12px; }
+.fld .val { color: var(--accent); font-size: 13px; font-weight: 600; }
+/* single choices: a segmented control on a track (choices of actions keep the outlined buttons) */
+.seg:has(> button.on) { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; margin-top: 10px; border-radius: 11px; background: rgba(var(--fg-rgb), .06); }
+.seg:has(> button.on) > button { flex: 1 1 auto; min-height: 32px; padding: 5px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; }
+.seg:has(> button.on) > button.on { background: var(--sheet); color: var(--strong); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .25), 0 0 0 .5px rgba(var(--fg-rgb), .1); }
+html.light .seg:has(> button.on) > button.on { background: #fff; }
+.thgrid { gap: 10px; margin-top: 10px; }
+.thcard { border-radius: 14px; border-color: var(--hair); background: rgba(var(--fg-rgb), .03); padding: 10px 12px; }
+.tplbox { padding: 10px 20px 6px; }
+.isearch { padding: 4px 16px 8px; }
+.isearch input { border-radius: 12px; border: 0; background: var(--card); padding: 11px 14px; }
+.dtabs { gap: 0; padding: 0 16px; border-bottom: 0; }
+.dtabs button { flex: 1 1 0; text-align: center; padding: 9px 0 10px; border-bottom-width: 2px; }
+#sheet h3 { padding: 12px 20px 10px; }
 </style>
 <script src="lightweight-charts.js"></script>
 </head>

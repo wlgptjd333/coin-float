@@ -123,7 +123,7 @@ CF.openSync = function (backFn) {
     var cloud = window.CF_CLOUD ? window.CF_CLOUD.rows(function () { CF.openSync(backFn); }) : [];
     var rows = cloud.concat([
         CF.sectionTitle('파일로 옮기기'),
-        CF.noteRow('지표 · 지표 프로필 · 작도 · 화면 배치 · Pine 스크립트 · 알람 규칙을 한 파일로 옮겨요. 앱과 웹(브라우저) 어디서 만든 파일이든 서로 가져올 수 있어요.'),
+        CF.noteRow('지표 · 프로필 · 작도 · 배치 · Pine · 알람을 한 파일로 옮겨요'),
         CF.sectionTitle('내보내기'),
         row('📤  설정 파일로 저장', isApp ? '공유 창에서 내 파일 · 드라이브 · 카톡 등으로 보내기' : 'JSON 파일 다운로드', exportFile),
         row('📋  클립보드에 복사', '메신저나 메모에 붙여 넣어 옮기기', copyText),

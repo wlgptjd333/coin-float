@@ -61,7 +61,7 @@ CF.defineSettings('liq', {
     title: '실시간 청산 설정', onChange: function (c, k) { CF.styleSubs(); redraw(); if (k === 'xex' && liq.key) { liqXStart(); CF.scheduleLegend(); } },
     fields: [
         { t: 'sec', label: '데이터' },
-        { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', sub: '바이낸스는 1초에 1건만 공개해서 연쇄 청산 때 크게 빠집니다. Bybit은 모든 청산을 보내 줍니다', def: true },
+        { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', def: true },
         { t: 'sec', label: '버블' },
         { k: 'bubbles', t: 'bool', label: '차트에 청산 버블 표시', def: true },
         { k: 'ttl', t: 'sel', label: '버블 유지 시간 (지나면 서서히 사라짐)', def: '900', opts: [['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.bubbles; } },
@@ -98,7 +98,7 @@ CF.defineSettings('depth', {
     title: '호가 벽 설정', onChange: function (c, k) { if (k === 'xex') XB.sync(); if (k === 'group' || k === 'xex') walls.map.clear(); depthView.bins = null; redraw(); CF.scheduleLegend(); },
     fields: [
         { t: 'sec', label: '데이터' },
-        { k: 'xex', t: 'bool', label: 'Bybit · OKX 호가 합산', sub: '바이낸스 한 곳은 실제 대기 물량의 절반도 안 됩니다. 막대 · 벽 · 히트맵에 함께 더합니다', def: true },
+        { k: 'xex', t: 'bool', label: 'Bybit · OKX 호가 합산', def: true },
         { k: 'summary', t: 'bool', label: '±0.5 · 1 · 2% 매수 · 매도 물량 (상단 수치)', def: true },
         { t: 'sec', label: '깊이 막대' },
         { k: 'bars', t: 'bool', label: '우측 깊이 막대 표시', def: true },
@@ -122,7 +122,7 @@ CF.defineSettings('heat', {
         { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', '열화상'], ['ice', '아이스'], ['mono', '흑백']] },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 100, min: 20, max: 100, step: 1, unit: '%' },
-        { k: 'extend', t: 'bool', label: '현재 호가를 좌우로 연장해 표시', sub: '쌓인 기록이 없는 구간을 현재 대기 물량으로 채웁니다', def: true },
+        { k: 'extend', t: 'bool', label: '현재 호가를 좌우로 연장해 표시', def: true },
         { k: 'legend', t: 'bool', label: '켤 때 색상 안내 잠깐 보여주기', def: true },
         { t: 'note', label: '호가창에 쌓여 있는 대기 주문 물량을 색으로 보여줍니다. 밝고 뜨거운 색일수록 대기 물량이 많아 지지·저항이 되기 쉬운 가격대입니다. 앱을 켜 둔 동안 기록이 쌓이며, 봉 주기에 맞춰 기록 간격이 자동 조절됩니다.' }
     ]
@@ -1465,7 +1465,7 @@ CF.registerFeature('bidask', {
 CF.defineSettings('fund', {
     title: '펀딩비 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('fund'); },
     fields: [
-        { k: 'pred', t: 'bool', label: '예상 펀딩비 선', sub: '다음 정산에 적용될 예상 펀딩비를 점선으로', def: true },
+        { k: 'pred', t: 'bool', label: '예상 펀딩비 선', def: true },
         { k: 'annual', t: 'bool', label: '수치에 연환산 함께 표시', def: true },
         { t: 'note', label: '양수면 롱이 숏에게, 음수면 숏이 롱에게 지급합니다. 크게 양수일수록 롱 쏠림(과열)입니다. 일봉 이상에서는 그 봉 안의 펀딩을 더해 보여줍니다.' }
     ]
@@ -1601,7 +1601,7 @@ CF.defineSettings('bfx', {
         { k: 'span', t: 'sel', label: '변화량 기준 (봉 수)', def: '24', opts: [['6', '6'], ['12', '12'], ['24', '24'], ['48', '48']] },
         { k: 'long', t: 'bool', label: '롱 표시', def: true },
         { k: 'cLong', t: 'color', label: '롱 색', def: '#0ECB81', showIf: function (c) { return c.long; } },
-        { k: 'short', t: 'bool', label: '숏 표시', sub: '숏은 롱보다 훨씬 작아서 따로 눈금(숨김)을 씁니다', def: true },
+        { k: 'short', t: 'bool', label: '숏 표시', def: true },
         { k: 'cShort', t: 'color', label: '숏 색', def: '#F6465D', showIf: function (c) { return c.short; } },
         { t: 'note', label: '단위는 코인 수량입니다. 비트파이넥스 마진 시장이 없는 코인은 비어 있습니다. 변화량 기준은 "N봉 변화량"일 때와 상단 수치의 % 변화에 쓰입니다.' }
     ]
