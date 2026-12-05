@@ -40,11 +40,13 @@ function tag(ctx, text, x, y, color, align, size) {
         var tw = ctx.measureText(text).width, tx0 = align === 'right' ? x - tw : align === 'center' ? x - tw / 2 : x;
         if (CF.legendHit(tx0, y - 7, tx0 + tw, y + 7)) return;
     }
+    var ga = ctx.globalAlpha; ctx.globalAlpha = ga * markA();          // one setting makes every number on the chart quieter
     ctx.textAlign = align === 'right' ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y);
     ctx.fillStyle = color; ctx.fillText(text, x, y);
-    ctx.textAlign = 'start';
+    ctx.textAlign = 'start'; ctx.globalAlpha = ga;
 }
+function markA() { var v = +(CF.S('chart').markA); return v > 0 ? Math.min(1, v / 100) : 0.6; }
 function lastPrice() { var c = CF.candles(); return c.length ? c[c.length - 1].close : 0; }
 
 // =====================================================================================================
@@ -1058,8 +1060,8 @@ function paintDepth(ctx, w, h) {
                 : cfg.lstyle === 'dist' ? amt + ' ' + pct : amt;
             ctx.font = (wl.top ? '700 ' : '600 ') + size + 'px -apple-system, Roboto, sans-serif';
             var tw = ctx.measureText(text).width;
-            ctx.globalAlpha = wl.top ? 1 : 0.85;
-            tag(ctx, text, xr, y, col, 'right', size);
+            ctx.globalAlpha = wl.top ? 1 : 0.7;                                      // the biggest wall reads first, the rest stay quiet
+            tag(ctx, text, xr, y, col, 'right', wl.top ? size : Math.max(8, size - 1));
             ctx.globalAlpha = 1;
             lastLabelY = y;
             xl = xr - tw - 6;
