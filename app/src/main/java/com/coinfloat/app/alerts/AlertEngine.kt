@@ -226,14 +226,14 @@ object AlertEngine {
         val ratio = last.volume / avg
         val back = if (low) (last.close - last.low) / rng else 0.0
         if (low && last.low < lo && back >= wick) {
-            return Signal(last.openTime, "exh-low-${last.openTime}", "투매 소진 · 반등 후보",
+            return Signal(last.openTime, "exh-low-${last.openTime}", "EXH 저점 소진 · 반등 후보",
                 "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 찍고 꼬리 ${Math.round(back * 100)}% 회복해 ${fmtP(last.close)}에서 마감\n" +
                     pullbackZone(last.close, last.low),
                 "소진↑", dir = 1)
         }
         val down = if (high) (last.high - last.close) / rng else 0.0
         if (high && last.high > hi && down >= wick) {
-            return Signal(last.openTime, "exh-high-${last.openTime}", "과열 소진 · 반락 후보",
+            return Signal(last.openTime, "exh-high-${last.openTime}", "EXH 고점 소진 · 반락 후보",
                 "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 찍고 꼬리 ${Math.round(down * 100)}% 밀려 ${fmtP(last.close)}에서 마감\n" +
                     pullbackZone(last.close, last.high),
                 "소진↓", dir = -1)

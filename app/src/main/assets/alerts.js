@@ -18,9 +18,9 @@ var VOL_GUIDE = '하루에 몇 번 울리나 (실측, BTC · ETH 기준 / 알트
     '추천: 1분봉 6배 · 5분봉 4배(둘 다 몸통 0.2%), 15분봉은 4~5배, 1시간봉은 3배. 3배 신호의 약 3분의 1이 미국 장 시작 무렵(UTC 12~14시)에 몰립니다.';
 var SRC_LABEL = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', vol: '거래량' };
 // filled in from the backtest (see the profile below)
-var EXH_NOTE = '떨어지는 칼날을 잡지 않도록, 투매(과열)가 끝난 흔적(신저가·신고가 + 거래량 폭발 + 되돌린 꼬리)이 봉 마감으로 확인된 뒤에만 울립니다. 그래서 실시간이 없습니다.\n' +
+var EXH_NOTE = '떨어지는 칼날을 잡지 않도록, 패닉 매도(과열 매수)가 끝난 흔적(신저가·신고가 + 거래량 폭발 + 되돌린 꼬리)이 봉 마감으로 확인된 뒤에만 울립니다. 그래서 실시간이 없습니다.\n' +
     '백테스트 (바이낸스 선물 1분봉 180일 · 7개 코인 · 수수료 왕복 0.1%)\n' +
-    '· 15분봉(3배 · 0.8% · 꼬리 40%): 코인당 하루 0.4~0.9번. 저점(투매) 알림 뒤 매수는 1시간 평균 +0.15%, 4시간 +0.31%로 우위가 뚜렷했고(마지막 60일만 따로 봐도 유지), 고점(과열) 알림 뒤 매도는 우위가 없었습니다(4시간 +0.08%, 오차 범위). 코인별 4시간 평균: BTC +0.43 · ETH +0.35 · SOL +0.26%, XRP · DOGE · BNB · HYPE는 오차 범위.\n' +
+    '· 15분봉(3배 · 0.8% · 꼬리 40%): 코인당 하루 0.4~0.9번. 저점 알림 뒤 매수는 1시간 평균 +0.15%, 4시간 +0.31%로 우위가 뚜렷했고(마지막 60일만 따로 봐도 유지), 고점(과열) 알림 뒤 매도는 우위가 없었습니다(4시간 +0.08%, 오차 범위). 코인별 4시간 평균: BTC +0.43 · ETH +0.35 · SOL +0.26%, XRP · DOGE · BNB · HYPE는 오차 범위.\n' +
     '· 3분봉 급소진(2배 · 1.2% · 꼬리 40%): 코인당 4~5일에 한 번. 저점 알림 뒤 15분 +0.25%, 1시간 +0.35%로 가장 빨리 반응했지만 흔들림도 가장 큽니다(4시간 안에 중간값 1.2% 반대로 갔다 옴).\n' +
     '· 우위는 알림 뒤 1~4시간에 나오고 8시간 이후엔 사라집니다. 5~15분 안에 0.5%를 먹고 나오는 방식은 수수료를 빼면 손해였습니다.\n' +
     '· 좁은 손절은 불리했습니다: 알림 봉의 꼬리 끝은 4시간 안에 47%가 다시 깨졌고, 1% 익절 / 0.6% 손절은 손해, 1% 익절 / 1.5% 손절(46% 익절 · 22% 손절)도 수수료를 빼면 본전이었습니다. 익절 · 손절 없이 4시간 뒤 정리한 쪽이 평균 +0.23%로 가장 나았습니다.\n' +
@@ -35,7 +35,7 @@ var ALERT_PROFILES = LS.get('alertProfiles', []); if (!Array.isArray(ALERT_PROFI
 var BUILTIN_ALERT_PROFILES = [
     {
         n: '🎯 역추세 · 저점/고점 잡기 (백테스트)',
-        d: '기본 추천 · ① 5분봉 거래량 4배 ⚡실시간 = "급변 중, 아직 들어가지 말 것" 주의 알림 (하루 4~6번) ② 3분봉 급소진 = 가장 빠른 반등 후보 (4~5일에 한 번) ③ 15분봉 투매·과열 소진 = 진입 후보 (하루 0.4~0.9번). 180일 · 7개 코인 백테스트: 저점 알림 뒤 매수가 1~4시간 동안 우위(15분봉 4시간 평균 +0.31%, BTC · ETH · SOL이 뚜렷), 고점 알림 뒤 매도는 우위 없음',
+        d: '기본 추천 · ① 5분봉 거래량 4배 ⚡실시간 = "급변 중, 아직 들어가지 말 것" 주의 알림 (하루 4~6번) ② 3분봉 급소진 = 가장 빠른 반등 후보 (4~5일에 한 번) ③ 15분봉 저점·고점 소진 = 진입 후보 (하루 0.4~0.9번). 180일 · 7개 코인 백테스트: 저점 알림 뒤 매수가 1~4시간 동안 우위(15분봉 4시간 평균 +0.31%, BTC · ETH · SOL이 뚜렷), 고점 알림 뒤 매도는 우위 없음',
         rules: [
             { interval: '5m', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, live: true },
             { interval: '3m', kind: 'exh', mult: 2, vlen: 20, range: 1.2, wick: 0.4, up: true, down: true },
@@ -184,7 +184,7 @@ function describeCond(r) {
     if (r.kind === 'div') return SRC_LABEL[r.src] + ' 다이버전스 · ' + [r.reg ? '일반' : '', r.hid ? '히든' : ''].filter(Boolean).join('·') + ' · ' + dirText(r, '상승', '하락');
     if (r.kind === 'brk') return r.len + '봉 ' + dirText(r, '고점 돌파', '저점 이탈') + (r.volMult ? ' · 거래량 확인' : '');
     if (r.kind === 'line') return (r.label || CF.fmtPrice(r.p1)) + ' ' + dirText(r, '상향 돌파', '하향 이탈');
-    if (r.kind === 'exh') return dirText(r, '과열', '투매') + ' 소진 · 거래량 ' + r.mult + '배 · 캔들 ' + (r.range || 0.4) + '%↑ · 꼬리 ' + Math.round((r.wick || 0.4) * 100) + '% 회복'
+    if (r.kind === 'exh') return dirText(r, '고점', '저점') + ' 소진 · 거래량 ' + r.mult + '배 · 캔들 ' + (r.range || 0.4) + '%↑ · 꼬리 ' + Math.round((r.wick || 0.4) * 100) + '% 회복'
     if (r.kind === 'ind') {
         var ma = r.ma === 'sma' ? 'SMA' : 'EMA';
         if (r.cond === 'rsi') return 'RSI(' + r.len + ') ' + r.lvl + ' ' + dirText(r, '상향 돌파', '하향 이탈');
@@ -236,7 +236,7 @@ function showEvent(e) {
 }
 function alertProfilesBox() {
     var box = el('div', 'tplbox'), sym = CF.symbol();
-    var bar = el('div', 'drow', '<button class="tplb">알람 프로필 · ' + esc(curAlertProfile) + ' ' + (alertProfOpen ? '▴' : '▾') + '</button><span style="flex:1;color:var(--muted);font-size:12px">' + esc(base(sym)) + ' 알람 세트 전환 · 저장</span>');
+    var bar = el('div', 'drow', '<button class="tplb">알람 프로필 · ' + esc(curAlertProfile) + ' ' + (alertProfOpen ? '▴' : '▾') + '</button><span style="flex:1"></span>');
     bar.querySelector('.tplb').onclick = function () { alertProfOpen = !alertProfOpen; openList(); };
     box.appendChild(bar);
     if (!alertProfOpen) return box;
@@ -288,31 +288,28 @@ function openList() {
     if (!data.notif) rows.push(warnRow('알림이 꺼져 있어 알람이 와도 보이지 않아요', '알림 켜기', 'notif'));
     if (!data.exact) rows.push(warnRow('정확한 시간 알람이 꺼져 있어 몇 분 늦게 울릴 수 있어요', '허용하기', 'exact'));
     if (hasBridge && data.liveOk === false && data.rules.some(function (r) { return r.on && isLive(r); }))
-        rows.push(CF.noteRow('⚡ 실시간 알람은 플로팅 시세창(앱 홈의 시세창 켜기)이 켜져 있을 때 동작해요. 지금은 꺼져 있어서 봉이 마감될 때만 확인합니다.'));
+        rows.push(CF.noteRow('⚡ 실시간 알람은 시세창이 켜져 있어야 울려요. 지금은 봉 마감 때만 확인해요.'));
     if (hasBridge && data.rules.some(function (r) { return r.on && isLive(r); })) {
         var so = data.liveScreenOff !== false;
-        var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">⚡ 화면이 꺼져 있어도 실시간 감시<small>' +
-            (so ? '켜짐 · 주머니 속에서도 바로 울려요. 대신 시세 연결이 계속 열려 있어 배터리를 더 씁니다' : '꺼짐 · 화면이 꺼지면 연결을 끊고, 그동안은 봉 마감 때만 확인해요 (배터리 절약)') +
+        var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간 감시<small>' +
+            (so ? '배터리를 더 써요' : '화면이 꺼지면 봉 마감 때만 확인') +
             '</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
         lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openList(); };
         rows.push(lr);
         // Doze cuts the network of every app that is not exempt, foreground service or not: a phone left still for an hour
         // (overnight) loses the candle stream, and the close check comes minutes late
         if (so && data.battOk === false) {
-            var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">밤새 가만히 둔 폰에서도 바로 울리게<small>지금은 배터리 최적화 대상이라, 폰을 오래 가만히 두면 절전 모드가 실시간 연결을 끊고 마감 알람도 몇 분 늦어져요. 앱 정보 › 배터리 › "제한 없음"으로 바꾸면 해결됩니다 (배터리는 조금 더 씁니다)</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
+            var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">가만히 둔 폰에서도 바로 울리게<small>배터리 최적화 해제 필요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
             br.onclick = function () { action('battery'); };
             rows.push(br);
         }
     }
     rows.push(alertProfilesBox());
-    var guideRow = el('div', 'row-opt', '<span style="flex:1">📖 알람 3단계 대응법 · 실측 빈도 설명서<small>알람이 울렸을 때 차트에서 확인하는 순서와 백테스트 결과</small></span><span style="color:var(--muted)">›</span>');
-    guideRow.setAttribute('role', 'button');
-    guideRow.onclick = function () { if (CF.openGuide) CF.openGuide(openList, 'alerts'); };
-    rows.push(guideRow);
+    rows.push(CF.navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openList, 'alerts'); }));
     rows.push(CF.sectionTitle(base(sym) + ' 알람'));
     var mine = data.rules.filter(function (r) { return r.symbol === sym; });
     mine.forEach(function (r) { rows.push(ruleRow(r, false)); });
-    if (!mine.length) rows.push(CF.noteRow('아직 없어요. 위 알람 프로필에서 추천 세트를 고르거나 아래에서 추가하세요.'));
+    if (!mine.length) rows.push(CF.noteRow('알람이 없어요'));
     var add = el('button', 'reset', '＋ 알람 추가'); add.onclick = function () { openForm(null); }; rows.push(add);
     var others = data.rules.filter(function (r) { return r.symbol !== sym; });
     if (others.length) { rows.push(CF.sectionTitle('다른 코인')); others.forEach(function (r) { rows.push(ruleRow(r, true)); }); }
@@ -320,14 +317,13 @@ function openList() {
         rows.push(CF.sectionTitle('최근 울린 알람'));
         data.history.slice(0, 15).forEach(function (e) {
             var hr = el('div', 'row-opt', '<span style="flex:1;min-width:0">' + (e.live ? '<span style="color:#F0B90B">⚡</span>' : '') + '<b>' + esc(base(e.symbol)) + '</b> ' + esc(IV_LABEL[e.interval] || e.interval) + ' · ' + esc(e.title) +
-                '<small>' + esc(e.detail) + '</small><small>' + fmtTime(e.t) + (e.live ? ' 봉 진행 중 (실시간)' : ' 봉 마감') + ' · 알림 ' + fmtTime(e.at) + ' · 눌러서 차트에서 보기</small></span>');
+                '<small>' + esc(e.detail) + '</small><small>' + fmtTime(e.t) + (e.live ? ' 봉 진행 중 (실시간)' : ' 봉 마감') + '</small></span>');
             hr.onclick = function () { showEvent(e); };
             rows.push(hr);
         });
         var clr = el('button', 'reset', '기록 지우기'); clr.onclick = function () { action('clear'); data.history = []; if (!hasBridge) store(); refreshMarkers(); openList(); };
         rows.push(clr);
     }
-    rows.push(CF.noteRow('봉이 마감될 때마다 확인하고, 앱을 닫아도 알림으로 알려줍니다. ⚡ 실시간 알람은 봉이 끝나기 전, 조건이 맞는 순간(1초 안팎) 바로 울리고 같은 봉에서는 한 번만 울립니다. 화면이 꺼진 채 오래 두면 휴대폰 절전 때문에 마감 알람이 몇 분 늦을 수 있어요. 알람은 매매 조언이 아니라 관찰 도구입니다.'));
     CF.openSheet('알람', rows);
 }
 function warnRow(text, btn, act) {
@@ -342,8 +338,21 @@ function seg(label, opts, cur, set) {
     opts.forEach(function (o) { var b = el('button', o[0] === cur ? 'on' : '', esc(o[1])); b.onclick = function () { set(o[0]); }; s.appendChild(b); });
     return f;
 }
+// the editor's explanations, folded behind one row so the form shows only its controls
+function infoRow(paras) {
+    var row = el('div', 'row-opt nav', '<span class="rt">설명</span><span class="rv"></span><span class="chev"></span>'), box = null;
+    row.setAttribute('role', 'button');
+    row.onclick = function () {
+        if (box) { box.remove(); box = null; row.querySelector('.chev').style.transform = ''; return; }
+        box = el('div', 'help', '');
+        paras.join('\n\n').split('\n\n').forEach(function (p) { var d = document.createElement('div'); d.className = 'hp'; d.textContent = p; box.appendChild(d); });
+        row.parentNode.insertBefore(box, row.nextSibling);
+        row.querySelector('.chev').style.transform = 'rotate(135deg)';
+    };
+    return row;
+}
 function toggle(label, on, set, sub) {
-    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="switch' + (on ? ' on' : '') + '"></span></div>');
+    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + '</span><span class="switch' + (on ? ' on' : '') + '"></span></div>');
     f.onclick = function () { set(!on); };
     return f;
 }
@@ -372,7 +381,7 @@ function openForm(rule, preset) {
     renderForm();
 }
 function renderForm() {
-    var r = draft.r, rows = [], rr = function () { renderForm(); };
+    var r = draft.r, rows = [], info = [], rr = function () { renderForm(); };
     var fromLine = !!r.drawing;
     if (!fromLine) rows.push(seg('종류', [['vol', '거래량 급증'], ['exh', '소진 (역추세)'], ['div', '다이버전스'], ['ind', '지표 조건'], ['brk', '고점·저점 돌파'], ['line', '가격 돌파']], r.kind, function (k) {
         r.kind = k;
@@ -387,8 +396,8 @@ function renderForm() {
         rows.push(toggle('양봉일 때', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '오르는 쪽 거래량 폭발'));
         rows.push(toggle('음봉일 때', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '내리는 쪽 거래량 폭발'));
         rows.push(seg('캔들 몸통이 최소', [[0, '제한 없음'], [0.1, '0.1%'], [0.2, '0.2%'], [0.5, '0.5%']], r.minBody, function (v) { r.minBody = v; rr(); }));
-        rows.push(CF.noteRow('거래량만 크고 가격이 거의 안 움직인 봉(도지 · 흡수)을 거르려면 몸통 조건을 켜세요. 3배 신호의 약 3분의 1이 몸통 0.2% 미만이었습니다.'));
-        rows.push(CF.noteRow(VOL_GUIDE));
+        info.push(('거래량만 크고 가격이 거의 안 움직인 봉(도지 · 흡수)을 거르려면 몸통 조건을 켜세요. 3배 신호의 약 3분의 1이 몸통 0.2% 미만이었습니다.'));
+        info.push((VOL_GUIDE));
     } else if (r.kind === 'exh') {
         rows.push(seg('빠르기', [['3m', '3분봉 급소진 (빠름 · 드묾)'], ['15m', '15분봉 (표준)']], r.interval === '3m' && r.range >= 1.2 ? '3m' : r.interval === '15m' && r.range === 0.8 && r.mult === 3 ? '15m' : '', function (v) {
             if (v === '3m') { r.interval = '3m'; r.mult = 2; r.range = 1.2; r.wick = 0.4; } else { r.interval = '15m'; r.mult = 3; r.range = 0.8; r.wick = 0.4; }
@@ -397,9 +406,9 @@ function renderForm() {
         rows.push(seg('거래량이 평균의 몇 배 이상', [[2, '2배'], [2.5, '2.5배'], [3, '3배'], [4, '4배'], [6, '6배'], [8, '8배']], r.mult, function (m) { r.mult = m; rr(); }));
         rows.push(seg('캔들 높이 (고가-저가) 최소', [[0.6, '0.6%'], [0.8, '0.8%'], [1, '1%'], [1.2, '1.2%'], [1.5, '1.5%']], r.range, function (v) { r.range = v; rr(); }));
         rows.push(seg('극단에서 되돌린 꼬리', [[0.3, '30%'], [0.4, '40%'], [0.5, '50%']], r.wick, function (v) { r.wick = v; rr(); }));
-        rows.push(toggle('저점: 투매 소진 (반등 후보)', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '거래량 폭발로 20봉 신저가를 찍고 꼬리를 달고 마감'));
-        rows.push(toggle('고점: 과열 소진 (반락 후보)', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '거래량 폭발로 20봉 신고가를 찍고 밀려서 마감'));
-        rows.push(CF.noteRow(EXH_NOTE));
+        rows.push(toggle('저점 소진', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
+        rows.push(toggle('고점 소진', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
+        info.push((EXH_NOTE));
     } else if (r.kind === 'div') {
         rows.push(seg('지표', [['rsi', 'RSI'], ['macd', 'MACD'], ['cvd', 'CVD'], ['vol', '거래량']], r.src, function (s) { r.src = s; if (s === 'vol') { r.reg = true; r.hid = false; } rr(); }));
         rows.push(toggle('일반 다이버전스', r.reg, function (v) { r.reg = v; if (!v && !r.hid) r.hid = true; rr(); }, '가격은 새 고점(저점)인데 지표는 못 따라감 · 추세 전환 신호'));
@@ -407,7 +416,7 @@ function renderForm() {
         rows.push(toggle('상승(강세) 다이버전스', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
         rows.push(toggle('하락(약세) 다이버전스', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
         rows.push(seg('고점·저점 확인에 필요한 봉 수', [[2, '2'], [3, '3'], [5, '5']], r.right, function (n) { r.right = n; rr(); }));
-        rows.push(CF.noteRow('다이버전스는 고점·저점이 확정된 뒤에 알 수 있어서, 그 봉 수만큼 늦게 울립니다. 작을수록 빠르지만 잘못된 신호가 늘어요. 기준은 트레이딩뷰 다이버전스 지표와 같습니다(왼쪽 5봉, 두 고점·저점 사이 5~60봉).'));
+        info.push(('다이버전스는 고점·저점이 확정된 뒤에 알 수 있어서, 그 봉 수만큼 늦게 울립니다. 작을수록 빠르지만 잘못된 신호가 늘어요. 기준은 트레이딩뷰 다이버전스 지표와 같습니다(왼쪽 5봉, 두 고점·저점 사이 5~60봉).'));
     } else if (r.kind === 'ind') {
         rows.push(seg('조건', [['rsi', 'RSI 레벨'], ['pma', '가격 × 이평'], ['mama', '이평 교차'], ['macd', 'MACD 교차'], ['macd0', 'MACD 0선'], ['bb', '볼린저 이탈']], r.cond, function (c) { indDefaults(r, c); rr(); }));
         if (r.cond === 'rsi') {
@@ -429,9 +438,9 @@ function renderForm() {
         } else {
             rows.push(toggle('상향 교차 (매수 신호)', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
             rows.push(toggle('하향 교차 (매도 신호)', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
-            rows.push(CF.noteRow('MACD는 12 · 26 · 9 기본값으로 계산합니다(트레이딩뷰와 같음). 짧은 봉에서는 자주 울려요: BTC 15분봉 시그널 교차는 하루 7번 안팎이라, 1시간봉 이상을 권합니다.'));
+            info.push(('MACD는 12 · 26 · 9 기본값으로 계산합니다(트레이딩뷰와 같음). 짧은 봉에서는 자주 울려요: BTC 15분봉 시그널 교차는 하루 7번 안팎이라, 1시간봉 이상을 권합니다.'));
         }
-        rows.push(CF.noteRow('봉이 마감된 값으로 판단하고, 조건이 새로 만들어진 봉에서 한 번만 울립니다(트레이딩뷰의 교차와 같은 방식).'));
+        info.push(('봉이 마감된 값으로 판단하고, 조건이 새로 만들어진 봉에서 한 번만 울립니다(트레이딩뷰의 교차와 같은 방식).'));
     } else if (r.kind === 'brk') {
         rows.push(seg('기준 기간', [[20, '20봉'], [50, '50봉'], [100, '100봉'], [200, '200봉']], r.len, function (n) { r.len = n; rr(); }));
         rows.push(toggle('고점 돌파 (직전 최고가 위로 마감)', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
@@ -448,7 +457,7 @@ function renderForm() {
             r.kind === 'vol' ? '진행 중인 봉의 거래량이 기준을 넘는 순간 울림' :
             r.kind === 'brk' ? '가격이 고점·저점을 넘는 순간 울림 (거래량 조건은 지금까지 쌓인 양으로 판단)' :
             r.kind === 'line' ? '가격이 선을 넘는 순간 울림' : '진행 중인 봉 값으로 교차하는 순간 울림 (마감 때 되돌아갈 수 있음)'));
-        if (r.live) rows.push(CF.noteRow('실시간 알람은 빠른 대신, 봉이 마감될 때 조건이 되돌아가 있을 수 있어요(속임 돌파 · 꼬리). 플로팅 시세창이 켜져 있어야 동작하고, 꺼져 있으면 봉 마감 때 확인합니다.'));
+        if (r.live) info.push(('실시간 알람은 빠른 대신, 봉이 마감될 때 조건이 되돌아가 있을 수 있어요(속임 돌파 · 꼬리). 플로팅 시세창이 켜져 있어야 동작하고, 꺼져 있으면 봉 마감 때 확인합니다.'));
     }
     rows.push(toggle('한 번 울리면 끄기', r.once, function (v) { r.once = v; rr(); }));
     var foot = el('div', 'dfoot', '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">' + (draft.orig ? '저장' : '알람 켜기') + '</button></div>');
@@ -461,6 +470,7 @@ function renderForm() {
         store(); draft = null; openList();
         CF.toast(base(rule.symbol) + ' ' + (IV_LABEL[rule.interval] || rule.interval) + ' 알람을 켰어요 · ' + (isLive(rule) ? '지금부터 실시간 확인' : '다음 봉 마감부터 확인'));
     };
+    if (info.length) rows.push(infoRow(info));
     CF.openSheet(draft.orig ? '알람 수정' : '알람 추가 · ' + base(r.symbol), rows, foot);
 }
 
