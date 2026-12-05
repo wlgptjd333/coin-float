@@ -65,6 +65,7 @@
 | `orderflow.js` | 체결 엔진, 풋프린트, DOM, 다른 거래소 합산, 합산 CVD |
 | `pro.js` | 주문 크기별 CVD("고래 CVD"), 시장 브리핑(1.40.0) |
 | `signals.js` | SC · EXH 마커(1.42.0, 1.50.0), 주요 레벨(1.43.0), 봉 통계(1.45.0) |
+| `analysis.js` | 자동 분석: 지지 · 저항, 추세선, FVG를 캔들에서 찾아 그림(위쪽 막대 버튼). 백테스트는 `tools/backtest/autoan.js` |
 | `options.js` | 옵션 만기 표시, 옵션 시트, 옵션 레벨. Deribit · OKX · Bybit 공개 API, BTC · ETH만(1.48.0) |
 | `pine.js`, `pine_lib.js`, `pinets_src.js` | Pine 실행기(Web Worker, 최근 캔들 5,000개, 1.49.0)와 지표 라이브러리. `pinets_src.js`는 외부 코드 |
 | `alerts.js`, `help.js`, `guide.txt`, `sync.js` | 알람 화면, 도움말, 설명서, 설정 파일 백업 |
