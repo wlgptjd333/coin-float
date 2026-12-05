@@ -192,8 +192,7 @@ fun SettingsScreen(
                             onSearchQueryChange = viewModel::onSearchQueryChanged,
                             onAddSymbol = viewModel::addSymbol,
                             onRemoveSymbol = viewModel::removeSymbol,
-                            onMoveUp = viewModel::moveSymbolUp,
-                            onMoveDown = viewModel::moveSymbolDown
+                            onMoveTo = viewModel::moveSymbolTo
                         )
                         SettingsViewModel.TAB_SETTINGS -> SettingsContent(
                             settings = settings,
