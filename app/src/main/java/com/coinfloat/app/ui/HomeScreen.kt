@@ -309,7 +309,7 @@ private fun summaryOf(base: String, line: List<Float>?): String? {
         else -> "최근 1시간 %.2f%% 내렸고".format(-hour)
     }
     val joint = if (kotlin.math.abs(hour) < 0.15f) "이고" else ""
-    return "$base $move$joint, 지금은 $where예요."
+    return "$base $move$joint, 지금은 ${where}예요."
 }
 
 @Composable
