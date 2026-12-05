@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
         }
         requestNotificationPermissionIfNeeded()
 
+        // the saved theme colours, so the first frame is already in the user's theme
+        com.coinfloat.app.ui.ChartTheme.load(applicationContext)
         setContent {
             CoinFloatTheme {
                 SettingsScreen(

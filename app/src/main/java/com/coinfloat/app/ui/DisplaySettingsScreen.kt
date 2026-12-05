@@ -60,6 +60,7 @@ fun SettingsContent(
     appVersion: String,
     onSymbolDisplayModeChange: (SymbolDisplayMode) -> Unit,
     onShow24hChangeChange: (Boolean) -> Unit,
+    onPriceColorByChangeChange: (Boolean) -> Unit,
     onUpDownSchemeChange: (com.coinfloat.app.settings.UpDownScheme) -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onTextColorChange: (String) -> Unit,
@@ -77,10 +78,23 @@ fun SettingsContent(
     onShowGuide: () -> Unit,
     onOpenAccount: () -> Unit,
     onShowLicenses: () -> Unit,
-    onShowPrivacy: () -> Unit
+    onShowPrivacy: () -> Unit,
+    themeName: String = "",
+    onOpenTheme: () -> Unit = {}
 ) {
     Column {
         ScreenHeader("설정")
+
+        SectionLabel("앱 테마")
+        Group {
+            ListRow(
+                title = themeName.ifBlank { "기본" },
+                subtitle = "홈 · 설정 · 차트가 같은 색으로 바뀌어요",
+                onClick = onOpenTheme,
+                leading = { ThemeSwatch() },
+                trailing = { Chevron() }
+            )
+        }
 
         SectionLabel("시세창 모양")
         Group {
@@ -98,6 +112,13 @@ fun SettingsContent(
                 title = "24시간 등락률 함께 표시",
                 checked = settings.show24hChange,
                 onCheckedChange = onShow24hChangeChange
+            )
+            GroupDivider()
+            SwitchRow(
+                title = "가격 색을 오르내림에 맞추기",
+                subtitle = "오늘 오르면 상승 색, 내리면 하락 색 · 크기는 그대로",
+                checked = settings.priceColorByChange,
+                onCheckedChange = onPriceColorByChangeChange
             )
             GroupDivider()
             ControlBlock("글자 크기", "${settings.fontSizeSp.toInt()}sp") {
@@ -238,6 +259,20 @@ fun SettingsContent(
                 "시세는 지연되거나 틀릴 수 있어요."
         )
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+/** The current theme's background, panel and accent in one small round mark. */
+@Composable
+private fun ThemeSwatch() {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, Cf.Line, RoundedCornerShape(10.dp))
+    ) {
+        listOf(Cf.Bg, Cf.Surface, Cf.Accent).forEach { c ->
+            Box(Modifier.size(width = 12.dp, height = 28.dp).background(c))
+        }
     }
 }
 
