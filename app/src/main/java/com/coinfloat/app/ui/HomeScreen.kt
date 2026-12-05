@@ -193,6 +193,16 @@ fun HomeContent(
             )
         }
         Watchlist(settings, prices, tickers, symbolInfo, lines, onOpenChart, onToggleOverlay)
+        Text(
+            "+ 종목 추가",
+            style = MaterialTheme.typography.labelLarge,
+            color = Cf.Accent,
+            modifier = Modifier
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onEditSymbols)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
+        )
 
         Spacer(Modifier.height(24.dp))
     }
