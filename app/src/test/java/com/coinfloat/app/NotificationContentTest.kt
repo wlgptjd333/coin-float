@@ -43,4 +43,10 @@ class NotificationContentTest {
         assertEquals("SOL\u00A0—", c.title)
         assertEquals("실시간", c.text)
     }
+
+    @Test
+    fun separatorDotStaysWithTheNextCoin() {
+        val c = CoinFloatNotification.content(listOf("BTCUSDT", "ETHUSDT", "SOLUSDT"), ConnectionState.DISCONNECTED, false, prices, info)
+        assertEquals("ETH\u00A02,483.72   ·\u00A0SOL\u00A0—   ·\u00A0숨김 · 마지막 가격", c.text)
+    }
 }
