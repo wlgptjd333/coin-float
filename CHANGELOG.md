@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.58.20] - 2026-12-05
+
+### Fixed
+- 하단 지표가 많을 때 봉 통계 칸이 얇은 띠로 눌리거나(세로) 아예 사라지던(가로) 문제: 높이 자동일 때 봉 통계는 줄 이름까지 보이는 최소 높이를 받아요.
+
 ## [1.58.19] - 2026-12-05
 
 ### Fixed
