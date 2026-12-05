@@ -514,6 +514,7 @@ textarea.code:focus { border-color: var(--accent); }
 .seg:has(> button.on) > button { flex: 1 1 0; min-width: 0; white-space: nowrap; min-height: 32px; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; }
 /* equal segments; when a label does not fit in one row (fitSegs), the choices stack as a list instead of wrapping into ragged rows */
 .seg.grid:has(> button.on) { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
+.seg.probe > button { font-size: 14.3px !important; }
 .seg.stack:has(> button.on) { flex-direction: column; }
 .seg.stack:has(> button.on) > button { flex: 0 0 auto; text-align: left; padding: 7px 12px; white-space: normal; }
 /* action buttons in a row (Pine 붙여넣기 · 지우기 · 적용): the main one filled, never a selected segment */
@@ -528,6 +529,15 @@ html.light .seg:has(> button.on) > button.on { background: #fff; }
 .dtabs { gap: 0; padding: 0 16px; border-bottom: 0; }
 .dtabs button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; padding: 9px 0 10px; border-bottom-width: 2px; }
 #sheet h3 { padding: 12px 20px 10px; }
+
+
+/* The top of a sheet: grabber, title and tabs stay put as one block. The grabber used to scroll away and leave a strip
+   above the title (and a 2 px gap under it) where the list showed through. Slow drags scroll the sheet (pan-y). */
+#sheet { padding-top: 0; touch-action: pan-y; overscroll-behavior: contain; }
+#sheet::before { position: sticky; top: 0; z-index: 3; display: block; width: auto; height: 13px; margin: 0; border-radius: 0;
+    background: linear-gradient(rgba(var(--fg-rgb), .2), rgba(var(--fg-rgb), .2)) center 6px / 36px 5px no-repeat, var(--sheet); }
+#sheet h3 { top: 13px; }
+.dtabs { top: calc(13px + var(--h3h, 50px)); }
 </style>
 <script src="lightweight-charts.js"></script>
 </head>
