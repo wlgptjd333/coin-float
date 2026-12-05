@@ -424,10 +424,23 @@ function computeColors() {
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
     // the app paints its own header, status bar and tab bar in the same colours
-    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light, name: themeLabel(c.theme), pal: c.palette });
+    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light, name: themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
-var sentTheme = '';
+var sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr: '빨강 / 파랑', custom: '직접 지정' };
+// the app's 설정 rows (테마, 상승 · 하락 색) open chart settings with that row just under the sheet's header
+// (scrollIntoView put the theme grid's first row under the sticky title and tabs)
+window.openChartSettingsAt = function (what) {
+    openSettings('chart');
+    setTimeout(function () {
+        var sh = $('sheet'), t = null;
+        if (what === 'theme') { var g = sh.querySelector('.thgrid'); t = g && (g.closest('.fld') || g); }
+        else sh.querySelectorAll('.fld').forEach(function (f) { if (!t && f.textContent.indexOf('상승 / 하락 색') === 0) t = f; });
+        if (!t) return;
+        var head = sh.querySelector(':scope > .dtabs') || sh.querySelector(':scope > h3');
+        sh.scrollTop += t.getBoundingClientRect().top - (head ? head.getBoundingClientRect().bottom : sh.getBoundingClientRect().top) - 8;
+    }, 60);
+};
 // the app's 설정 › 상승 · 하락 색 (home, floating window) and this page's candle colours are one choice: the app sends
 // its pick here, and this page reports its own in themeColors (pal) so the app follows a change made in the chart
 window.setUpDown = function (k) { if ((k === 'gr' || k === 'kr') && S('chart').palette !== k) setCfg('chart', 'palette', k); };

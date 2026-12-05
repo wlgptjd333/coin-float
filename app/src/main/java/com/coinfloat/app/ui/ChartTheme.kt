@@ -22,7 +22,12 @@ data class ChartPalette(
     val strong: Color,
     val light: Boolean,
     /** The theme's display name ("Ayu Dark"); empty before the page has reported one. */
-    val name: String = ""
+    val name: String = "",
+    /** The chart's up / down candle colours (차트 설정 › 상승 / 하락 색): home and the floating window use the same. */
+    val up: Color? = null,
+    val down: Color? = null,
+    /** That setting's name as the chart shows it ("테마 색", "빨강 / 파랑"). */
+    val upDownName: String = ""
 ) {
     /** The tab bar: between the background and the panels, like the page's own toolbars. */
     val bar: Color get() = Color(
@@ -37,9 +42,10 @@ data class ChartPalette(
             muted = Color(0xFF848E9C), accent = Color(0xFF2962FF), strong = Color.White, light = false
         )
 
-        private fun hex(o: org.json.JSONObject, k: String, d: Color): Color {
+        private fun hex(o: org.json.JSONObject, k: String, d: Color): Color = hexOrNull(o, k) ?: d
+        private fun hexOrNull(o: org.json.JSONObject, k: String): Color? {
             val s = o.optString(k)
-            if (!Regex("^#[0-9A-Fa-f]{6}$").matches(s)) return d
+            if (!Regex("^#[0-9A-Fa-f]{6}$").matches(s)) return null
             return Color(0xFF000000 or s.substring(1).toLong(16))
         }
 
@@ -50,7 +56,9 @@ data class ChartPalette(
                 bg = hex(o, "bg", d.bg), panel = hex(o, "panel", d.panel), line = hex(o, "line", d.line),
                 text = hex(o, "text", d.text), muted = hex(o, "muted", d.muted), accent = hex(o, "accent", d.accent),
                 strong = hex(o, "strong", d.strong), light = o.optBoolean("light", false),
-                name = o.optString("name", "").take(40)
+                name = o.optString("name", "").take(40),
+                up = hexOrNull(o, "up"), down = hexOrNull(o, "down"),
+                upDownName = o.optString("palName", "").take(20)
             )
         }
     }
@@ -80,4 +88,15 @@ object ChartTheme {
         palette = p
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).apply()
     }
+}
+
+/** Up / down colours for the app (home, floating window, mini chart): the chart's choice once the page has reported it. */
+object UpDown {
+    fun colors(ctx: Context, s: com.coinfloat.app.settings.OverlaySettings): Pair<Int, Int> {
+        ChartTheme.load(ctx)
+        val p = ChartTheme.palette
+        val u = p.up; val d = p.down
+        return if (u != null && d != null) argb(u) to argb(d) else s.upDownScheme.up to s.upDownScheme.down
+    }
+    private fun argb(c: Color): Int = android.graphics.Color.argb((c.alpha * 255).toInt(), (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
 }

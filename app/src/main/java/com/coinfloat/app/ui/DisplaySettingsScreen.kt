@@ -65,7 +65,6 @@ fun SettingsContent(
     onSymbolDisplayModeChange: (SymbolDisplayMode) -> Unit,
     onShow24hChangeChange: (Boolean) -> Unit,
     onPriceColorByChangeChange: (Boolean) -> Unit,
-    onUpDownSchemeChange: (com.coinfloat.app.settings.UpDownScheme) -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onTextColorChange: (String) -> Unit,
     onTextOpacityChange: (Float) -> Unit,
@@ -85,6 +84,9 @@ fun SettingsContent(
     onShowPrivacy: () -> Unit,
     themeName: String = "",
     onOpenTheme: () -> Unit = {},
+    /** 상승 · 하락 색 lives in the chart's settings (one list for candles, home and the floating window). */
+    upDownName: String = "",
+    onOpenUpDown: () -> Unit = {},
     prices: kotlinx.coroutines.flow.StateFlow<Map<String, com.coinfloat.app.market.MarketPrice>>? = null,
     symbolInfo: Map<String, com.coinfloat.app.market.SymbolInfo> = emptyMap()
 ) {
@@ -103,13 +105,15 @@ fun SettingsContent(
                 }
             )
             GroupDivider()
-            ControlBlock("상승 · 하락 색") {
-                Segmented(
-                    options = com.coinfloat.app.settings.UpDownScheme.values().map { it to it.label },
-                    selected = settings.upDownScheme,
-                    onSelect = onUpDownSchemeChange
-                )
-            }
+            ListRow(
+                title = "상승 · 하락 색",
+                onClick = onOpenUpDown,
+                leading = { UpDownSwatch() },
+                trailing = {
+                    Text(upDownName.ifBlank { settings.upDownScheme.label }, style = MaterialTheme.typography.bodyMedium, color = Cf.TextMuted)
+                    Chevron()
+                }
+            )
         }
 
         // the floating window: what most people change first (size, name) up front, the rest one tap deeper
@@ -199,7 +203,9 @@ fun SettingsContent(
             if (settings.isChartEnabled) {
                 GroupDivider()
                 ControlBlock("기본 봉 주기") {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // wraps onto a second line instead of hiding chips past the edge
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         MINI_INTERVALS.forEach { (value, label) ->
                             Chip(label, settings.defaultChartInterval == value) { onChartIntervalChange(value) }
                         }
@@ -265,6 +271,20 @@ private fun ThemeSwatch() {
 }
 
 @Composable
+private fun UpDownSwatch() {
+    val ud = com.coinfloat.app.ui.theme.LocalUpDown.current
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, Cf.Line, RoundedCornerShape(10.dp))
+    ) {
+        listOf(ud.up, ud.down).forEach { c ->
+            Box(Modifier.size(width = 18.dp, height = 28.dp).background(c))
+        }
+    }
+}
+
+@Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
@@ -282,10 +302,11 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ColorRow(presets: List<String>, current: String, title: String, onPick: (String) -> Unit) {
     var showPicker by rememberSaveable { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
+    // wraps (the 직접 chip was cut off at the right edge on a narrow phone)
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         presets.forEach { hex ->
             val color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
