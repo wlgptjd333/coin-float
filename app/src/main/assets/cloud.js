@@ -96,10 +96,44 @@ if (isApp && typeof B.appSettingsGet === 'function') DOCS.push({
     get: function () { return B.appSettingsGet(''); },
     set: function (text) { B.appSettingsPut(text); }
 });
+// 관심 종목: the app's home list and the web's ★ favourites are one list. It travels as cf.web.fav in the chart doc (the web
+// never reads the app doc); FAV_SEEN is the list both sides last agreed on, so whichever side changed since wins.
+var FAV_KEY = 'cf.web.fav', FAV_SEEN = 'cfsync.fav', favPushedAt = 0, hasAppList = isApp && typeof B.appSettingsGet === 'function';
+function syms(a) { return Array.isArray(a) ? a.filter(function (s) { return typeof s === 'string' && /^[A-Z0-9][A-Z0-9-]{1,39}$/.test(s); }) : []; }
+function appSyms() { try { return syms(JSON.parse(B.appSettingsGet('')).symbols); } catch (e) { return []; } }
+// coins new to the app join its list hidden from the floating window (it stays small; the user ticks what to show there)
+function favToApp(list) {
+    if (!list.length) return;
+    var cur = {}; try { cur = JSON.parse(B.appSettingsGet('')) || {}; } catch (e) { /* none */ }
+    var had = syms(cur.symbols), hidden = syms(cur.hidden).concat(list.filter(function (s) { return had.indexOf(s) < 0; }));
+    hidden = list.filter(function (s) { return hidden.indexOf(s) >= 0; });
+    if (hidden.length === list.length) hidden = hidden.slice(1);     // at least one coin stays on the window
+    favPushedAt = Date.now();
+    B.appSettingsPut(JSON.stringify({ symbols: list, hidden: hidden }));
+}
+function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+function mirrorFav() {
+    if (!hasAppList || Date.now() - favPushedAt < 5000) return;     // the app is still saving the list it was just sent
+    var app = appSyms(); if (!app.length) return;
+    var seen = lsGet(FAV_SEEN), fav = syms(lsGet(FAV_KEY)), next = app;
+    if (!Array.isArray(seen)) {                                     // first time on this phone: keep both lists
+        next = app.concat(fav.filter(function (s) { return app.indexOf(s) < 0; }));
+        if (!same(next, app)) favToApp(next);
+    } else if (same(app, seen) && fav.length && !same(fav, seen)) { next = fav; favToApp(fav); }
+    if (!same(fav, next)) lsSet(FAV_KEY, next);
+    if (!same(seen, next)) lsSet(FAV_SEEN, next);
+}
 DOCS.push({
     name: 'chart',
-    get: function () { return JSON.stringify(SD.collectSync()); },
-    set: function (text) { lsSet(STATE_KEY, state); SD.applySync(JSON.parse(text)); }
+    get: function () { mirrorFav(); return JSON.stringify(SD.collectSync()); },
+    set: function (text) {
+        var o = JSON.parse(text);
+        if (hasAppList) {                                           // a change made on the web: the app's list follows
+            var fav = syms(o && o.ls && o.ls['web.fav']);
+            if (fav.length) { if (!same(fav, appSyms())) favToApp(fav); lsSet(FAV_SEEN, fav); }
+        }
+        lsSet(STATE_KEY, state); SD.applySync(o);
+    }
 });
 function sheetOpen() { var bg = document.getElementById('sheet_bg'); return !!(bg && bg.classList.contains('show')); }
 function hashOf(s) {                   // cyrb53: only tells "changed" from "unchanged"
@@ -324,7 +358,7 @@ window.CF_CLOUD = {
     rows: function (reopenSheet) {
         reopenFn = reopenSheet;
         if (!session) {
-            var note = '지표 · 작도 · 화면 배치 · Pine · 알람' + (isApp ? ' · 시세창 모양 · 관심 종목' : '') + '이 내 계정에 저장되고 앱과 웹에서 자동으로 맞춰져요.';
+            var note = '지표 · 작도 · 화면 배치 · Pine · 알람 · 관심 종목' + (isApp ? ' · 시세창 모양' : '') + '이 내 계정에 저장되고 앱과 웹에서 자동으로 맞춰져요.';
             return [CF.sectionTitle('Google 계정'), CF.noteRow(note), isApp ? row('Google로 계속하기', '', appSignIn) : webButton()];
         }
         statusRow = row('🔄  지금 동기화', statusText(), function () { syncAll().then(function () { CF.toast(lastError || '동기화했어요'); }); });
