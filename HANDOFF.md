@@ -1,6 +1,6 @@
 # CoinFloat 인수인계서
 
-작성일: 2026-10-30 (2026-11-03 갱신) · 기준 버전: **v1.35.0**
+작성일: 2026-10-30 (2026-12-05 갱신) · 기준 버전: **v1.52.1** (versionCode 98)
 받는 쪽: Gemini Argon 4 (이후 버그 수정 · 기능 개선 담당)
 
 이 문서는 코드에서 바로 알 수 없는 것을 적었습니다. 내용이 코드와 다르면 코드가 맞습니다. 변경 이력은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
@@ -18,7 +18,7 @@
 | 도메인 | byhyesung.com (Cloudflare Registrar). coinfloat 서브도메인은 GitHub Pages로 CNAME, 문의 메일 support@는 Cloudflare Email Routing으로 전달 |
 | 데이터 | Binance USDⓈ-M 선물(TRADIFI_PERPETUAL 주식 · 원자재 포함), Hyperliquid(주 시장 + HIP-3 시장), Variational(30초 폴링, 캔들 없음) 공개 API. 차트 합산 기능은 Bybit · OKX · Hyperliquid · Bitfinex 공개 스트림도 사용 |
 | 서버 | 자체 서버 없음. 로그인 · 설정 동기화는 Firebase(Authentication, Firestore, 프로젝트 `coin-float`)를 REST로 사용 |
-| 테스트 기기 | Galaxy S23+ (SM-S916N), Android 17 빌드 |
+| 테스트 기기 | Galaxy S23+ (SM-S916N), Android 17 빌드. 2026-12-05 기준 1.52.0(versionCode 97) 설치됨 |
 | 사용자 | 개발자가 아닙니다. 설명은 한국어로, 결과 위주로 해 주세요. |
 
 ---
@@ -48,7 +48,8 @@
 | `overlay/OverlayController.kt` | 플로팅 창과 미니 차트. 탭 처리는 `handleOverlayClick` |
 | `overlay/OverlayRestoreReceiver.kt` | 업데이트 · 재부팅 후 시세창 자동 복원 |
 | `ui/TradingViewChartScreen.kt` | 차트 WebView와 JS 브리지(`ChartBridge`, `@JavascriptInterface`) |
-| `alerts/` | 네이티브 알람 엔진. 앱이 꺼져 있어도 울림. CVD는 바이낸스 기준. ⚡ 실시간 규칙은 `LiveAlertMonitor`가 시세창 서비스 안에서 진행 중인 봉으로 판정(1.37.0) |
+| `ui/ChartTheme.kt` | 차트 테마 색을 앱 상단 바 · 상태바 · 하단 탭 · 코인 선택 시트에 적용하고 기억(1.51.0). 차트가 뜨기 전에도 그 색으로 열림 |
+| `alerts/` | 네이티브 알람 엔진. 앱이 꺼져 있어도 울림. CVD는 바이낸스 기준. ⚡ 실시간 규칙은 `LiveAlertMonitor`가 시세창 서비스 안에서 진행 중인 봉으로 판정(1.37.0). 소진(EXH) 알람은 되돌림 구간까지 알림에 적음(1.39.0) |
 | `sync/GoogleSignIn.kt` | Google 계정 시트(Credential Manager)로 ID 토큰 받기 |
 | `settings/SettingsSync.kt` | 계정을 따라다니는 앱 설정(관심 종목, 시세창 모양)의 JSON 변환과 값 검증 |
 | `market/` | 거래소 클라이언트(`PriceFeed`): Binance, Hyperliquid, Variational. 종목 키는 Binance `BTCUSDT`, `HL-XYZ-TSLA`(실제 코인명은 `SymbolInfo.pair`, 예 `xyz:TSLA`, `kPEPE`), `VAR-SOXL`. 오더플로우 기능은 Binance 종목에서만 동작 |
@@ -60,23 +61,32 @@
 | 파일 | 역할 |
 |---|---|
 | `chart.html`, `chart.js` | 화면과 본체. 지표 계산(`stepInd`), 범례, 설정, 그리기, 공개 API `window.CF` |
-| `flow.js` | 호가 벽, 히트맵, 청산, OI 등. 히트맵 저장도 여기 |
+| `flow.js` | 호가 벽(Binance + Bybit + OKX 합산, 1.37.0), 히트맵, 청산(Binance + Bybit + OKX), OI(30일 넘는 구간은 Bybit 기록 환산, 1.49.0) 등. 히트맵 저장도 여기 |
 | `orderflow.js` | 체결 엔진, 풋프린트, DOM, 다른 거래소 합산, 합산 CVD |
-| `pine.js`, `pine_lib.js`, `pinets_src.js` | Pine 실행기(Web Worker)와 지표 라이브러리 59개. `pinets_src.js`는 외부 코드 |
+| `pro.js` | 주문 크기별 CVD("고래 CVD"), 시장 브리핑(1.40.0) |
+| `signals.js` | SC · EXH 마커(1.42.0, 1.50.0), 주요 레벨(1.43.0), 봉 통계(1.45.0) |
+| `options.js` | 옵션 만기 표시, 옵션 시트, 옵션 레벨. Deribit · OKX · Bybit 공개 API, BTC · ETH만(1.48.0) |
+| `pine.js`, `pine_lib.js`, `pinets_src.js` | Pine 실행기(Web Worker, 최근 캔들 5,000개, 1.49.0)와 지표 라이브러리. `pinets_src.js`는 외부 코드 |
 | `alerts.js`, `help.js`, `guide.txt`, `sync.js` | 알람 화면, 도움말, 설명서, 설정 파일 백업 |
 | `cloud.js` | 로그인과 자동 동기화. 앱과 웹이 같은 코드. 규칙은 루트의 `firestore.rules` (콘솔에 수동 게시) |
 | `lightweight-charts.js` | TradingView 차트 엔진 v5. 외부 코드, 수정 금지 |
 
 ### 웹 — `web/`
 
-`web.js`가 Android 브리지를 대신합니다(코인 검색, 주소 상태, 탭 제목 실시간 가격). `delete-account.html`은 Play가 요구하는 계정 삭제 안내 페이지입니다. 사이트는 `.github/workflows/pages.yml`이 조립합니다.
+`web.js`가 Android 브리지를 대신합니다(코인 검색 · 순위 탭 · ★ 관심, 주소 상태, 탭 제목 실시간 가격). `delete-account.html`은 Play가 요구하는 계정 삭제 안내 페이지입니다. 사이트는 `.github/workflows/pages.yml`이 조립합니다.
+
+### 백테스트 — `tools/backtest/`
+
+알람 · 지표가 실제로 효과가 있었는지 Binance 공개 캔들로 검증한 Java 단일 파일 프로그램들(`Bt`, `Analog`, `BarStats`, `OptBt`, `PineBt`, `DivBt`)과 결과 `results-*.txt`. 앱 안의 설명 문구(소진 알람, 프로필, 옵션 시트)는 이 결과를 인용합니다. 사용법은 `tools/backtest/README.md`. 요약: 15분 · 1시간 급락 저점의 소진(EXH)과 1시간 SC만 수수료를 넘는 효과가 두 기간 모두에서 유지됐고, 나머지(닮은 흐름, 다이버전스, 대부분의 Pine 오실레이터, 맥스 페인 끌림)는 효과가 없었습니다. 효과 없는 기능은 지우거나(닮은 흐름, 1.45.0) "정보"로만 표시합니다.
+
+`tools/preview/Serve.java`: 차트 페이지를 `pages.yml`처럼 조립해 localhost로 띄우는 작은 서버(복사 단계 없음).
 
 ### 기기 내 저장소
 
 | 위치 | 내용 | 보관 |
 |---|---|---|
 | localStorage `cf.*` | 지표, 설정, 레이아웃 | 영구 |
-| IndexedDB `cf_orderflow` | 체결 분 단위 묶음 | 48시간 |
+| IndexedDB `cf_orderflow` (v2, 1.40.0에서 한 번 초기화) | 체결 분 단위 묶음(주문 크기 포함) | 48시간 |
 | IndexedDB `cf_heatmap` (v2) | 히트맵 | 6개, 6시간 |
 | IndexedDB `cf_xcvd` | 다른 거래소 분 단위 매수 · 매도 | 코인별 48시간 |
 
@@ -84,7 +94,7 @@
 
 ## 4. 빌드 · 테스트 · 배포
 
-**이 PC에는 JDK, Android SDK, node, python이 없습니다.** 지금까지 APK는 전부 CI에서 빌드했습니다. 도구는 `%LOCALAPPDATA%\Programs\devtools` 아래 git, gh, platform-tools(adb), jadx, perfetto가 있고 PATH에 없어서 명령마다 지정해야 합니다.
+**이 PC에는 Android SDK가 없습니다.** APK는 전부 CI에서 빌드합니다. 백테스트용 JDK 17은 `%LOCALAPPDATA%\Programs\jdk-17.0.20.1+1\`에 있습니다(`tools/backtest/README.md` 기준). node · python은 확인되지 않았습니다. 도구는 `%LOCALAPPDATA%\Programs\devtools` 아래 git, gh, platform-tools(adb), jadx, perfetto가 있고 PATH에 없어서 명령마다 지정해야 합니다.
 
 ```powershell
 $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Programs\devtools\gh\bin;$env:LOCALAPPDATA\Programs\devtools\platform-tools;$env:PATH"
@@ -93,15 +103,17 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Progr
 ### 지금까지의 릴리즈 절차
 
 1. 브랜치를 만들고 수정합니다. `app/build.gradle.kts`의 `versionCode` · `versionName`을 올리고 `CHANGELOG.md`에 기록합니다.
-2. PR을 만들고 CI 통과를 확인합니다(`ci.yml`: 단위 테스트, lint, R8 릴리즈 빌드).
+2. PR을 만들고 CI 통과를 확인합니다(`ci.yml`: 모든 JS `node --check`, 단위 테스트, lint, R8 릴리즈 빌드).
 3. main에 합칩니다. 차트나 `web/`이 바뀌었으면 GitHub Pages가 자동 배포됩니다.
 4. `vX.Y.Z` 태그를 push합니다. `release.yml`이 저장소 시크릿의 키로 서명해 릴리즈에 APK를 올립니다.
 5. APK를 받아 `adb install -r`로 폰에 설치합니다. 시세창이 자동으로 다시 뜨는지 봅니다.
 6. Google Play: 릴리즈의 `CoinFloat-vX.Y.Z-play.aab`를 Play Console › 비공개 테스트 - Alpha › 새 버전 만들기에 올리고, 게시 개요에서 검토를 위해 전송합니다. Play 앱은 **패키지가 다릅니다**(`com.byhyesung.coinfloat`, 빌드 옵션 `-PplayPackage=com.byhyesung.coinfloat`). 그리고 Play는 **업로드 키**(SHA-1 15:B0:04:61…, 저장소 시크릿 `UPLOAD_*`)로 서명한 번들만 받습니다. APK 키로 서명한 번들은 "잘못된 키로 서명"으로 거부됩니다. Play Console 앱 ID는 4976030323540656336입니다.
+   - **현재 상태(2026-12-05):** versionCode 93(1.48.1)이 Alpha 심사 중이라 1.49.0 이후 번들은 올리지 않았습니다. `CoinFloat-v1.52.0-play.aab`는 받아 두었습니다. 심사가 끝나면 최신 번들 하나만 올리면 됩니다.
+   - PR #21(Play 패키지 이름 변경, 1.36.3 기준 draft)은 위 릴리즈 방식으로 대체되어 오래 멈춰 있습니다. 닫을지 사용자에게 확인하세요.
 
 ### 차트를 빠르게 확인하는 법
 
-`pages.yml`의 "Assemble site" 단계대로 파일을 임시 폴더에 모아 localhost로 띄웁니다. 이 PC에서는 PowerShell `HttpListener`로 작은 정적 서버를 만들어 썼습니다. `file://`로는 브라우저 도구가 페이지를 조작하지 못했습니다.
+`tools/preview/Serve.java`로 띄웁니다: `java tools/preview/Serve.java app/src/main/assets web 8080` 후 http://127.0.0.1:8080/ (인자: 차트 폴더, 웹 폴더, 포트). `file://`로는 브라우저 도구가 페이지를 조작하지 못했습니다.
 
 콘솔 디버그 훅: `window.__cf`(차트 상태), `window.__of`(체결 엔진 · 합산 · `XC`), `window.__flow`. 지표 켜기는 localStorage `cf.ind`를 고친 뒤 새로고침합니다.
 
@@ -110,13 +122,16 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Progr
 ## 5. 코드 규칙과 함정
 
 - **JS는 ES5 스타일**(`var`, `function`)이고 주석은 영어, UI 문구는 한국어입니다. 주변 코드에 맞춰 주세요.
-- **줄바꿈은 CRLF입니다.** 정확한 문자열 치환 도구가 실패하면 이것부터 의심하세요.
+- **줄바꿈:** 저장소의 파일은 LF이지만 Windows 작업 폴더에서는 CRLF로 체크아웃될 수 있습니다. 정확한 문자열 치환 도구가 실패하면 이것부터 의심하세요.
 - **가격 틱마다 DOM을 통째로 다시 그리지 마세요.** 범례를 그렇게 했다가 탭이 사라졌습니다. 요소는 유지하고 내용만 바꿉니다(`setText`).
 - **Compose 애니메이션을 차트 화면에 넣을 때 조심하세요.** 헤더 색 애니메이션 하나가 WebView 전체를 계속 다시 그리게 했습니다.
 - **콘솔에서 앱의 IndexedDB를 임의로 열지 마세요.** 테스트로 store 없는 v1 DB를 만들어 히트맵 저장을 망가뜨린 적이 있습니다. 그래서 `cf_heatmap`이 v2입니다.
 - **브라우저 Google 로그인 팝업은 사람이 직접 누른 클릭으로만 열립니다.** 자동화로는 테스트되지 않습니다.
 - **웹 캐시:** 스크립트는 배포마다 `?v=<sha>`가 붙지만 HTML은 최대 10분 캐시될 수 있습니다.
 - **`ci.yml`은 모든 JS의 문법을 검사하고 `tools/jstest`의 JS 테스트(지표 계산, 동기화 키)를 돌립니다.** 직접 돌리려면 `node --test tools/jstest/*.test.js`.
+- **차트 라벨 색은 테마에서 가져옵니다**(`C.ink`, `C.inkDim`, `C.halo` 등, 추가 파일은 `CF.C`로). 흰색 · 검은색을 직접 쓰면 라이트 테마(1.47.0)에서 안 보입니다.
+- **UI 문구는 짧게.** 1.52.0에서 설명 줄을 대부분 각 시트의 "설명" 탭으로 옮겼습니다. 새 설정에 설명 줄을 다시 붙이지 마세요. "투매"라는 표현은 쓰지 않습니다("고점 · 저점 소진", "EXH").
+- **효과를 주장하려면 백테스트부터.** 앱 문구에 "효과 있음"을 쓰려면 `tools/backtest/` 결과로 뒷받침해야 합니다. 예측처럼 읽히는 문구는 피하고, "투자 조언 아님" 줄은 남깁니다.
 
 ---
 
@@ -131,21 +146,76 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Progr
 | 히트맵은 자리를 비운 시간만큼 빈 칸 | Binance가 과거 호가를 주지 않음. 백그라운드 수집은 배터리 · 데이터 비용이 커서 제외 |
 | 합산 CVD는 켜 둔 뒤부터 쌓이고, 범례에 "합산" 표시 | 과거를 메울 수 있는 거래소가 일부뿐이라 일관되게 실시간만 씀(8번 참고). 합산된 구간은 표시로 구분 |
 | Bitfinex 합산 기본 꺼짐 | 선물 규모가 작음 |
+| 새 설치의 기본 프로필은 "🎯 역추세 단타 (깔끔)", 알람은 BTC · ETH에 역추세 프로필 | 백테스트에서 효과가 있던 것만(1.38.2, 1.39.0). 기존 사용자 설정은 건드리지 않음 |
+| 지표 프로필을 적용하기 전에 직전 설정을 "↩ 직전 설정"으로 저장, 이 사본은 기기별(동기화 안 함) | 프로필 적용으로 내 설정을 잃던 문제(1.50.0). `indPrev`는 `isDeviceKey` |
+| 시세 줄(1.51.0)은 기본 꺼짐 | 데이터 · 배터리 비용. 설정 → ★ 시세 줄에서 켬 |
+| 접어 둔 상단 수치는 십자선을 올려도 접힌 채 | 줄이 깜빡이던 문제(1.40.1). 예전 동작은 설정에 있음 |
+| 옵션 시트 · 레벨은 정보로만 표시 | 백테스트에서 맥스 페인 끌림 · 행사가 벽 효과 없음(1.48.0) |
 
 ---
 
-## 7. 아직 확인되지 않은 것
+## 7. 아직 확인되지 않은 것 (테스트 절차 포함)
 
-코드는 배포됐지만 **아래는 실제 사용 환경에서 검증되지 않았습니다.** 가장 먼저 확인하길 권합니다.
+코드는 배포됐지만 **아래는 실제 사용 환경에서 검증되지 않았습니다.** 가장 먼저 확인하길 권합니다. 각 항목의 "통과 기준"을 만족하면 이 표에서 지우고 CHANGELOG의 해당 버전 아래 `### Checked`에 결과를 적어 주세요(1.48.1 참고).
 
 | 항목 | 확인된 곳 | 미확인 |
 |---|---|---|
-| 합산 CVD (1.33.0) | 웹(계산, 복원, 끄기), 폰("합산" 표시) | 장시간 사용 시 메모리와 배터리 |
-| Google 계정 동기화 (1.34.1) | 폰 ↔ 웹 왕복, 첫 로그인 선택 화면, 3분간 불필요한 업로드 없음 | 실제 계정 삭제, 다른 계정의 접근 거부, 오래 쓴 뒤의 충돌 |
+| 합산 CVD (1.33.0) | 웹(계산, 복원, 끄기), 폰("합산" 표시). 1.48.1에서 PC 메모리 16-25MB · 폰 백그라운드 CPU 약 1.5%(24분) | 폰에서 차트를 몇 시간 띄워 둔 채 합산을 켰을 때의 메모리와 배터리(1.48.1 측정에 합산이 켜져 있었는지는 기록 없음) |
+| Google 계정 동기화 (1.34.1) | 폰 ↔ 웹 왕복, 첫 로그인 선택 화면, 3분간 불필요한 업로드 없음 | 양쪽에서 같은 설정을 바꿨을 때의 충돌, 오프라인 동안 바꾼 설정 |
+| 계정 삭제 (1.34.1) | 코드만 | 실제 삭제, 재로그인이 필요한 경우, 다른 계정의 접근 거부 |
 
-폰에서 확인된 것: 차트 토글 버그와 잠금화면 가격 수정, 업데이트 후 시세창 복원, 차트 화면 성능 개선(12초 측정, `Recomposer:animation` 167→0, WebView `drawGl` 179→72. 지표 구성이 달라 Jank %는 비교 불가), 십자선(길게 누르기, 드래그, 손 뗀 뒤 유지, 탭으로 끄기), 범례 탭의 👁 ⚙ ✕, 숨기기.
+폰에서 이미 확인된 것: 차트 토글 버그와 잠금화면 가격 수정, 업데이트 후 시세창 복원, 차트 화면 성능 개선, 십자선, 범례 탭의 👁 ⚙ ✕, 히트맵 복원(빈 칸 포함), 키보드 위 검색 결과, API 36 상태바 · 하단 메뉴 겹침 없음, 1.48.1의 백그라운드 CPU · 데이터 측정.
 
-히트맵 복원(빈 칸 포함)과 검색 결과가 키보드 위에 보이는 것도 폰에서 확인했습니다. API 36에서 상태바 · 하단 메뉴 겹침도 없었습니다.
+### 7-1. 합산 CVD: 장시간 메모리 · 배터리
+
+준비: 폰을 충전기에서 뺍니다. 사용자가 폰을 쓰지 않는 시간(밤 등)에, 사용자 동의를 받고 합니다.
+
+1. 차트에서 BTCUSDT 1분봉, 지표 → CVD 켜기, 지표 → 다른 거래소 체결 합산 켜기(Bybit · OKX · Hyperliquid). 범례에 "합산"이 보이는지 확인.
+2. 기준값 기록:
+   ```bash
+   adb shell dumpsys batterystats --reset
+   adb shell "dumpsys meminfo | grep -i -E 'coinfloat|sandboxed'"
+   ```
+   차트는 WebView 렌더러(`sandboxed_process`)에서 돌기 때문에 두 프로세스를 모두 봅니다.
+3. 화면 꺼짐 시간을 길게 해 두고(사용자에게 부탁) 차트 탭을 2시간 띄워 둡니다. 30분마다 2번의 meminfo를 다시 기록합니다.
+4. 2시간 뒤 `adb shell dumpsys batterystats com.coinfloat.app`에서 앱의 전력 사용 추정치와 배터리 %를 기록합니다.
+5. 다른 날 같은 시간대에 **합산만 끄고** 1-4를 반복해 비교합니다.
+
+통과 기준: 메모리가 처음 30분 뒤로는 계속 늘지 않음(±10% 안에서 오르내림). 합산을 켠 쪽의 시간당 배터리 소모가 끈 쪽의 1.5배를 넘지 않음. 앱 로그(`adb logcat --pid=$(adb shell pidof com.coinfloat.app)`)에 오류가 없음. 이틀 뒤 다시 열었을 때 48시간보다 오래된 합산 구간이 정리돼 있음(`cf_xcvd`).
+
+### 7-2. 동기화 충돌
+
+규칙(`cloud.js`): 설정은 문서 두 개(`chart`: 차트 설정 · 지표 · 알람, `app`: 관심 종목 · 시세창, 앱 전용)로 올라갑니다. 문서 하나 안에서 양쪽이 모두 바뀌었으면 **나중에 바꾼 쪽이 문서 전체를 이깁니다**(항목별 병합 없음). 앱은 차트 탭이 떠 있을 때만 30초마다 확인합니다.
+
+준비: 같은 Google 계정으로 폰 앱과 PC 웹(https://coinfloat.byhyesung.com/)에 로그인하고, 양쪽 동기화 줄에 오류가 없는지 확인합니다. 테스트 전에 양쪽에서 "계정 · 설정 동기화" 시트의 "📤 설정 파일로 저장"으로 백업해 둡니다.
+
+1. **동시 변경:** 폰에서 EMA 길이를 21로 바꾸고, 1분 안에 PC에서 테마를 Nord로 바꿉니다. 2분 기다립니다. 기대: 양쪽이 같은 설정으로 모이고(나중인 PC 쪽, 즉 Nord · EMA 기본값), 페이지가 반복해서 새로고침되지 않습니다(3분 관찰).
+2. **오프라인 변경:** 폰을 비행기 모드로 두고 차트 탭에서 EMA 길이를 34로 바꿉니다. 5분 뒤 PC에서 테마를 Tokyo Night로 바꿉니다. 그다음 폰의 비행기 모드를 끄고 차트 탭을 엽니다. 설계상 기대: 나중에 바꾼 PC 쪽이 이깁니다. **코드를 읽은 바로는 의심되는 점이 있습니다:** 오프라인 동안 업로드가 실패하면 `poll()`이 30초마다 `st.changed`를 현재 시각으로 다시 적어서, 오래전에 바꾼 폰 설정이 "더 나중"으로 보일 수 있습니다. 폰 쪽(EMA 34, 테마는 이전 값)이 이기면 이 버그입니다.
+3. **기기 시계 차이:** 업로드 시각(`at`)은 올린 기기의 시계입니다. 폰 시계를 5분 늦춘 상태(자동 시간 끄기, 사용자 동의 필요)로 1을 반복해 결과를 기록하고 시계를 원래대로 돌립니다.
+4. **앱 설정 문서:** 폰에서 관심 종목을 하나 추가하고 차트 탭을 열지 않은 채 앱을 닫습니다. Firebase 콘솔 › Firestore › `users/<uid>/sync/app`의 `at`이 그대로인지 보고, 앱을 다시 열어 차트 탭을 연 뒤 1분 안에 `at`이 바뀌는지 확인합니다. 웹에는 이 문서가 없어서 PC로는 확인할 수 없습니다.
+
+통과 기준: 1과 2에서 나중에 바꾼 쪽이 이김, 어느 경우에도 새로고침이 반복되지 않음, 설정이 사라지거나 빈 값이 되지 않음. 끝나면 백업 파일로 원래 설정을 되돌립니다.
+
+### 7-3. 계정 삭제와 다른 계정의 접근 거부
+
+**사용자 본인 계정으로 하지 마세요.** 테스트용 Google 계정이 필요합니다(로그인은 사용자가 직접).
+
+1. **바로 삭제:** 웹에서 테스트 계정으로 로그인하고 설정을 하나 바꿔 업로드되게 합니다. Firebase 콘솔 › Authentication에 그 이메일이, Firestore에 `users/<uid>/sync/chart`가 생긴 것을 확인합니다. 동기화 시트 → 계정 삭제 → 확인. 기대: "계정과 클라우드 설정을 삭제했어요" 안내, 콘솔에서 사용자와 문서가 모두 사라짐, 이 기기의 차트 설정은 그대로.
+2. **재로그인이 필요한 삭제:** 테스트 계정으로 다시 로그인하고 하루(최소 10분) 뒤에 삭제합니다. 기대: "본인 확인이 필요해요" 시트가 뜨고 문서는 이미 지워짐. 다시 로그인하면 계정까지 삭제됨. 앱에서도 한 번 반복합니다(Google 계정 시트가 다시 뜸).
+3. **웹 안내 페이지:** https://coinfloat.byhyesung.com/delete-account.html 의 링크가 삭제 시트를 여는지 확인합니다(Play 정책 요구 사항).
+4. **다른 계정의 접근 거부:** Firebase 콘솔 › Firestore › 규칙 › 규칙 플레이그라운드에서 `get /users/<A의 uid>/sync/chart`를 인증 uid `B`로 시뮬레이션합니다. 기대: 거부. 같은 uid `A`로는 허용. `create`로 `doc` 이름이 `chart`/`app`이 아닌 경우와 필드가 더 있는 경우도 거부되는지 봅니다.
+5. **"확인되지 않은 앱" 경고:** 테스트 계정으로 처음 로그인할 때 경고 화면이 나오는지 기록합니다(8번 4항).
+
+통과 기준: 1-4가 기대대로이고, 1-2 뒤 콘솔에 테스트 계정의 흔적이 남지 않음.
+
+### 7-4. 1.36.0 이후 기능 중 폰 확인 기록이 없는 것
+
+CHANGELOG에 폰 확인 기록이 없는 것만 적었습니다. 확인됐다면 지워 주세요.
+
+- ⚡ 실시간 알람의 화면 꺼진 밤새 동작(1.37.0-1.39.0): 배터리 최적화 "제한 없음"과 기본값 각각에서 밤새 둔 뒤 알림 기록 비교. 시스템 doze로 끊기는 것은 알려진 한계.
+- 시세 줄(1.51.0): 켜고 30분 뒤 가격이 계속 바뀌는지, 코인을 누르면 차트 · 상단 바가 따라가는지.
+- 테마에 따른 앱 바 색(1.51.0): 라이트 테마에서 상태바 아이콘이 어두워지는지, 앱을 새로 열 때 차트보다 먼저 그 색으로 뜨는지.
+- 옵션 표시(1.48.0): 비행기 모드로 차트를 연 뒤 네트워크를 켜면 1분 안에 채워지는지.
 
 **동기화에 새 저장 키를 추가할 때:** `cf.`로 시작하는 localStorage 키는 기본적으로 전부 동기화됩니다. 자주 바뀌는 캐시나 기기별 값이면 `sync.js`의 `isDeviceKey`에 넣어야 합니다. 빠뜨리면 기기들이 서로 덮어쓰고 페이지가 새로고침됩니다(1.34.0의 `liq.<코인>` 버그, 릴리즈 전에 잡음). `v1.34.0` 태그는 남아 있지만 릴리즈되지 않았습니다. 새 키는 `tools/jstest/sync.test.js`의 `SYNCED` 또는 `DEVICE` 목록에도 넣어야 테스트가 통과합니다.
 
@@ -161,7 +231,7 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Progr
 
 1. **스토어 준비.** `targetSdk` 36과 AAB는 들어갔습니다. Paparazzi 스크린샷 테스트는 compileSdk 36에서 돌지 않아 제거했습니다(기준 이미지가 없어 잃은 검증은 없음. 다시 넣으려면 Kotlin 2 업그레이드 필요). Play 앱 서명은 **기존 키를 그대로 등록**해야 GitHub APK와 Play 빌드가 서로 업데이트되고 Android OAuth 클라이언트의 SHA-1도 유지됩니다. Google 키를 쓰면 그 SHA-1로 Android 클라이언트를 하나 더 만들어야 합니다. 수익화 전 법률 · 세무 확인도 필요합니다. 스토어 설명, 권한 신고 문구, 데이터 보안 답변, 테스터 모집 글은 `docs/store-launch.md`에 있습니다. Binance가 막히는 지역(HTTP 451)에서는 홈 화면과 차트에 이유를 보여 줍니다(1.34.2, 가짜 차단으로만 시험). 차트 로드 실패 시 이전 코인 캔들이 남던 문제는 1.52.1에서 고쳤습니다(빈 차트와 오류 문구, 같은 코인을 다시 누르면 재시도).
 2. **동기화의 한계.** 앱의 동기화는 차트 페이지가 떠 있을 때 돕니다(앱에서 차트 탭을 열 때). 관심 종목만 바꾸고 차트 탭을 안 열면 다음에 열 때 올라갑니다. 양쪽을 모두 바꿨으면 나중 것이 이깁니다.
-3. **7번 항목을 폰에서 확인**하고 나오는 버그를 수정합니다.
+3. **7번 항목을 폰에서 확인**하고 나오는 버그를 수정합니다. 7-2의 오프라인 변경 의심부터 보길 권합니다.
 
 ### 공개 배포를 원할 때
 
@@ -170,7 +240,8 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Progr
 ### 알려진 소소한 한계
 
 6. 합산 CVD는 진행 중인 봉만 다시 계산합니다. 봉이 닫힌 직후 도착한 체결은 다음 전체 재계산 때 반영되어 값이 조금 달라질 수 있습니다.
-7. 네이티브 알람의 CVD는 바이낸스만 계산합니다. 합산을 쓰는 알람은 없습니다.8. 웹에서는 알람이 저장만 되고 울리지 않습니다. 비트파이넥스 패널은 앱 전용입니다(`bfxGet` 브리지). 플로팅 시세창 설정과 관심 종목은 백업 파일에 포함되지 않습니다.
+7. 네이티브 알람의 CVD는 바이낸스만 계산합니다. 합산을 쓰는 알람은 없습니다.
+8. 웹에서는 알람이 저장만 되고 울리지 않습니다. 비트파이넥스 패널은 앱 전용입니다(`bfxGet` 브리지). 플로팅 시세창 설정과 관심 종목은 백업 파일에 포함되지 않습니다.
 10. **합산 CVD의 과거 구간 (API로 확인함, 2026-10-30):** OKX `rubik/stat/taker-volume-contract`는 봉별 매수 · 매도량을 20일 전까지 돌려줬고, Bitfinex `trades/.../hist`는 방향이 있는 과거 체결을 줍니다. Bybit `recent-trade`와 Hyperliquid `recentTrades`는 최근 체결만, 두 거래소의 캔들 API에는 매수 · 매도 구분이 없습니다. 즉 OKX와 Bitfinex만 메울 수 있고, 거래소마다 합산 시작 지점이 달라지는 문제를 먼저 정해야 합니다.
 
 ### 기능 계획: tadpolescanner.com 벤치마킹 (미착수)
@@ -194,6 +265,8 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Progr
 ## 9. 참고 측정값
 
 - 플로팅 창: 약 2fps, CPU 약 2.5%로 이미 가벼움.
+- 모든 지표를 켠 차트(1.48.1, PC): 프레임당 그리기 약 2ms, 실시간 처리 CPU 1% 미만, 봉 간격 전환 시 약 60ms 멈춤, 메모리 16-25MB로 늘지 않음.
+- 폰 백그라운드(1.48.1, 24분): CPU 코어 하나의 약 1.5%, 데이터 약 12MB/시간(대부분 실시간 알람 캔들 스트림), 앱 오류 로그 없음.
 - BTC 체결 비중 (20초 표본, 금액 기준): Binance 46.3%, Hyperliquid 23.3%, OKX 16.5%, Bybit 14.0%. 합산 시 약 60건/초.
 
 ---
