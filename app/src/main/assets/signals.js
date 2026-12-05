@@ -468,6 +468,7 @@ function bsFlat() { return CF.candles().map(function (c) { return { time: c.time
 function usdS(v) { return (v < 0 ? '-$' : '+$') + CF.fmtVol(Math.abs(v)); }
 CF.registerSub('bstat', {
     name: '봉 통계',
+    weight: 2,                                          // seven rows of cells: twice a line pane's height when heights are auto
     color: function () { return BS_CNT; },
     create: function (pane, sid) {
         var o = { s: CF.chart.addSeries(CF.LW.HistogramSeries, { color: 'rgba(0,0,0,0)', priceLineVisible: false, lastValueVisible: false, priceScaleId: sid || 'bstat' }, pane) };
