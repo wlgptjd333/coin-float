@@ -32,7 +32,7 @@ class NotificationContentTest {
     @Test
     fun hiddenOrReconnectingIsMarkedAsNotLive() {
         val hidden = CoinFloatNotification.content(symbols, ConnectionState.DISCONNECTED, false, prices, info)
-        assertTrue(hidden.text.endsWith("숨김 · 마지막 가격"))
+        assertTrue(hidden.text.endsWith("숨김\u00A0·\u00A0마지막\u00A0가격"))
         val reconnecting = CoinFloatNotification.content(symbols, ConnectionState.RECONNECTING, true, prices, info)
         assertTrue(reconnecting.text.endsWith("연결 중…"))
     }
@@ -45,8 +45,10 @@ class NotificationContentTest {
     }
 
     @Test
-    fun separatorDotStaysWithTheNextCoin() {
-        val c = CoinFloatNotification.content(listOf("BTCUSDT", "ETHUSDT", "SOLUSDT"), ConnectionState.DISCONNECTED, false, prices, info)
-        assertEquals("ETH\u00A02,483.72   ·\u00A0SOL\u00A0—   ·\u00A0숨김 · 마지막 가격", c.text)
+    fun collapsedLineShowsThreeMoreCoinsThenACount() {
+        val many = listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "HYPEUSDT")
+        val c = CoinFloatNotification.content(many, ConnectionState.CONNECTED, true, prices, info)
+        assertEquals("ETH\u00A02,483.72   SOL\u00A0—   XRP\u00A0—   외\u00A02개", c.text)
+        assertEquals(6, c.lines.size)
     }
 }
