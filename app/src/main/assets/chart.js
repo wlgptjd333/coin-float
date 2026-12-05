@@ -119,7 +119,7 @@ defineSettings('chart', {
         { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true },
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표 (탭하면 펼침)'], ['ohlc', '시세만'], ['off', '숨김']] },
-        { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'values', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
+        { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
         { k: 'legendHover', t: 'bool', label: '십자선을 올리면 접은 수치 펼치기', def: false, showIf: function (c) { return c.legend === 'full'; } },
         { t: 'sec', label: '하단 지표 창' },
         { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false }
@@ -2868,7 +2868,7 @@ function openDrawingSettings(d, tab) {
     body.forEach(function (el) { if (el) sheet.appendChild(el); });
     sheet.appendChild(drFooter(d));
     sheetOnClose = function () { DR.save(); drEdit = null; refreshDrBar(); DR.redraw(); };
-    $('sheet_bg').classList.add('show', 'live');
+    $('sheet_bg').classList.remove('cfg'); $('sheet_bg').classList.add('show', 'live');
     sheet.scrollTop = keep;
     backState();
 }
@@ -3164,16 +3164,17 @@ function openSheet(title, rows, footer) {
     s.querySelector('.x').onclick = closeSheet;
     rows.forEach(function (r) { s.appendChild(r); });
     if (footer) s.appendChild(footer);
-    $('sheet_bg').classList.remove('live', 'find'); $('sheet_bg').classList.add('show');
+    $('sheet_bg').classList.remove('live', 'find', 'cfg'); $('sheet_bg').classList.add('show');
     backState();
 }
 var sheetOnClose = null;
 function closeSheet() {
-    $('sheet_bg').classList.remove('show', 'live', 'find'); settingsKey = null;
+    $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
     var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
     backState();
 }
-$('sheet_bg').addEventListener('click', function (e) { if (e.target === $('sheet_bg')) closeSheet(); });
+// a settings sheet stays until ✕ or Back: a tap on the chart above it (to look at the change just made) used to close it
+$('sheet_bg').addEventListener('click', function (e) { if (e.target === $('sheet_bg') && !settingsKey) closeSheet(); });
 
 // extra words the indicator search matches (English names and common abbreviations)
 var IND_KW = {
@@ -3416,7 +3417,7 @@ function openSettings(key, back) {
             tabs.appendChild(b);
         });
         sheet.appendChild(tabs);
-        if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.add('show', 'live'); sheet.scrollTop = 0; backState(); return; }
+        if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.add('show', 'live', 'cfg'); sheet.scrollTop = 0; backState(); return; }
     }
     if (key === 'chart') [
         ['설명서', '', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }, 'profiles'); }],
@@ -3429,7 +3430,7 @@ function openSettings(key, back) {
     });
     def.fields.forEach(function (f) { if (f.t === 'note') return; var r = buildField(key, f, rerender); if (r) sheet.appendChild(r); });
     sheet.appendChild(templateBox(key, rerender));
-    $('sheet_bg').classList.add('show', 'live');
+    $('sheet_bg').classList.add('show', 'live', 'cfg');
     sheet.scrollTop = keep;
     backState();
 }

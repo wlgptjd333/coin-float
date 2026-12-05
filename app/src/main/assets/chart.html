@@ -206,9 +206,9 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
     font-size: 10.5px; line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums;
     text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
 }
-#legend .row { display: inline-block; white-space: normal; word-break: keep-all; background: rgba(var(--bg-rgb), .86); border-radius: 6px; padding: 1px 6px; margin-bottom: 2px; }
+#legend .row { display: inline-block; white-space: normal; word-break: keep-all; padding: 0 2px; margin-bottom: 1px; }   /* no backing: like TradingView, text over the chart (the shadow keeps it readable) */
 #legend .row + .row { display: block; width: fit-content; }
-.lg-t { pointer-events: auto; color: var(--dim); font-size: 10px; line-height: 14px; padding: 1px 8px; margin-left: 6px; border-radius: 9px; border: 1px solid var(--line); background: rgba(var(--panel-rgb), .9); vertical-align: 1px; }
+.lg-t { pointer-events: auto; color: var(--muted); font-size: 11px; line-height: 14px; padding: 4px 8px; margin: -4px 0 -4px 2px; vertical-align: 0; }
 #legend .row.li { display: flex; align-items: center; width: fit-content; max-width: 100%; padding: 0 2px 0 0; pointer-events: auto; }
 #legend .li-n { color: inherit; font: inherit; text-align: left; padding: 1px 4px; line-height: 1.45; white-space: normal; }
 #legend .li-n b { color: var(--text); }
@@ -223,7 +223,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #pane_tags { position: absolute; inset: 0 60px 0 0; z-index: 6; pointer-events: none; }
 body.pane-max #legend { display: none; }
 .ptag-row { position: absolute; left: 6px; right: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.ptag { pointer-events: auto; display: flex; align-items: center; height: 20px; border-radius: 5px; background: rgba(var(--bg-rgb), .55); font-size: 10.5px; font-weight: 600; opacity: .8; max-width: 100%; min-width: 0; }
+.ptag { pointer-events: auto; display: flex; align-items: center; height: 20px; border-radius: 5px; text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); font-size: 10.5px; font-weight: 600; opacity: .8; max-width: 100%; min-width: 0; }
 .ptag.open { background: rgba(var(--panel-rgb), .95); opacity: 1; }
 /* a long legend stays inside its pane (the order book panel sits right of it); tap it to read the whole line */
 .ptag .pname { color: inherit; font: inherit; padding: 0 7px; height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
@@ -261,6 +261,8 @@ body.pane-max #legend { display: none; }
 #sheet_bg { position: absolute; inset: 0; z-index: 40; background: rgba(0, 0, 0, .45); display: none; align-items: flex-end; justify-content: center; }
 #sheet_bg.show { display: flex; }
 #sheet_bg.live { background: transparent; }
+#sheet_bg.cfg { pointer-events: none; }   /* settings: the chart above stays usable, the sheet stays open */
+#sheet_bg.cfg #sheet { pointer-events: auto; }
 #sheet { width: 100%; max-width: 440px; max-height: 88%; overflow-y: auto; background: var(--panel); border-radius: 14px 14px 0 0; padding: 6px 0 12px; box-shadow: 0 -4px 18px rgba(0,0,0,.35); -webkit-overflow-scrolling: touch; }
 #sheet_bg.live #sheet { max-height: 52%; }
 .gbtn { padding: 8px 16px 12px; min-height: 44px; }
