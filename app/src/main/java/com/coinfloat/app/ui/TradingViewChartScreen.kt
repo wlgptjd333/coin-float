@@ -953,6 +953,12 @@ private fun MarketRow(
 data class CandleClose(val interval: String, val closeAtMs: Long)
 
 private const val OPEN_ACCOUNT_JS = "window.CF && CF.openSync && CF.openSync();"
+// waits (up to ~4 s) for the page to switch to the symbol the home screen opened, then opens its briefing
+private fun openBriefJs(symbol: String): String {
+    val safe = ChartInterval.sanitizeSymbol(symbol)
+    return "(function(){var n=0;(function go(){if(window.CF&&CF.openBrief&&CF.symbol&&CF.symbol()==='$safe'){CF.openBrief();return;}if(++n<40)setTimeout(go,100);})();})();"
+}
+
 private const val OPEN_THEME_JS = "if (window.CF && CF.openSettings) { CF.openSettings('chart'); setTimeout(function () { var g = document.querySelector('.thgrid'); if (g) g.scrollIntoView({ block: 'center' }); }, 60); }"
 
 class ChartWebHolder {
@@ -977,6 +983,13 @@ class ChartWebHolder {
     fun openTheme() {
         val v = view
         if (v != null && loaded) v.evaluateJavascript(OPEN_THEME_JS, null) else themeWanted = true
+    }
+
+    /** The home summary line: the chart's 시장 브리핑 for [symbol], once the page shows that symbol. */
+    var briefWanted: String? = null
+    fun openBrief(symbol: String) {
+        val v = view
+        if (v != null && loaded) v.evaluateJavascript(openBriefJs(symbol), null) else briefWanted = symbol
     }
 
     fun openAccount() {
@@ -1088,6 +1101,7 @@ private fun ChartWebView(
                             holder.loaded = true
                             if (holder.accountWanted) { holder.accountWanted = false; holder.openAccount() }
                             if (holder.themeWanted) { holder.themeWanted = false; holder.openTheme() }
+                            holder.briefWanted?.let { holder.briefWanted = null; holder.openBrief(it) }
                         },
                         forceInterval = { holder.forceInterval.also { holder.forceInterval = null } },
                         onRendererGone = {

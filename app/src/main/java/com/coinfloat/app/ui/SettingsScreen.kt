@@ -248,6 +248,10 @@ fun SettingsScreen(
                             onShowPermissionHelp = { infoSheet = InfoSheet.PERMISSION },
                             onRequestNotificationPermission = onRequestNotificationPermission,
                             onOpenChart = viewModel::openChart,
+                            onOpenBrief = { sym ->
+                                viewModel.openChart(sym)
+                                chartWeb.openBrief(sym.uppercase())
+                            },
                             onEditSymbols = { viewModel.selectTab(SettingsViewModel.TAB_SYMBOLS) },
                             onRefreshTickers = viewModel::refreshWatchlistTickers,
                             sparklines = viewModel.sparklines,
