@@ -252,3 +252,26 @@ test('sliders show how far they are filled, and the filled part follows a change
     assert.strictEqual(await r.evaluate(e => e.style.getPropertyValue('--v')), '100%');
   } finally { await o.browser.close(); }
 });
+
+test('봉 통계 › 청산 fills from the live feed without 실시간 청산 turned on', async () => {
+  const socks = [];
+  const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); } });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.CF.setInd('bstat', true)); await page.waitForTimeout(800);
+    assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), 'BTCUSDT', 'collecting while only 봉 통계 is on');
+    assert.ok(/청산 지금부터 모으는 중/.test(await page.evaluate(() => document.body.textContent)), 'says why the row is empty');
+    const t = await page.evaluate(() => { const c = window.CF.candles(); return c[c.length - 1].time * 1000 + 1000; });
+    const msg = JSON.stringify({ stream: 'btcusdt@forceOrder', data: { o: { s: 'BTCUSDT', S: 'SELL', ap: '50000', z: '2', T: t } } });
+    socks.forEach(ws => { try { ws.send(msg); } catch (e) { /* closed */ } });
+    await page.waitForTimeout(1500);
+    const m = await page.evaluate(() => window.__flow.liq.min);
+    assert.ok(Object.values(m).some(e => e.L >= 100000), 'the liquidation was counted: ' + JSON.stringify(m));
+    // 실시간 청산 on as well, then 봉 통계 off: the feed keeps running for 실시간 청산
+    await page.evaluate(() => window.CF.setInd('liq', true)); await page.waitForTimeout(300);
+    await page.evaluate(() => window.CF.setInd('bstat', false)); await page.waitForTimeout(300);
+    assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), 'BTCUSDT');
+    await page.evaluate(() => window.CF.setInd('liq', false)); await page.waitForTimeout(300);
+    assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), null, 'stops when nothing needs it');
+  } finally { await o.browser.close(); }
+});
