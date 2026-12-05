@@ -118,6 +118,7 @@ defineSettings('chart', {
         { k: 'tz', t: 'sel', label: '시간대', def: 'local', opts: [['local', '휴대폰 시간'], ['utc', 'UTC']] },
         { k: 'sep', t: 'bool', label: '날짜 구분선', def: false },
         { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true },
+        { k: 'markA', t: 'range', label: '차트 위 숫자 · 알람 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표 (탭하면 펼침)'], ['ohlc', '시세만'], ['off', '숨김']] },
         { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
@@ -3859,7 +3860,13 @@ $('type_btn').onclick = function () {
     openSheet('차트 종류', rows);
 };
 $('sym_btn').onclick = function () { bridge('openSymbolSearch'); };
-$('exit_btn').onclick = function () { bridge('exitImmersive'); };
+// ✕ leaves full screen. Also on pointerup: a chart gesture handler swallowing the click must never strand the user sideways.
+(function () {
+    var last = 0;
+    function exit() { var t = Date.now(); if (t - last < 600) return; last = t; bridge('exitImmersive'); }
+    $('exit_btn').addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') exit(); });
+    $('exit_btn').onclick = exit;
+})();
 
 function toast(msg, btnText, action) {
     var t = $('toast'); $('toast_msg').textContent = msg;

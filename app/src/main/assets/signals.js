@@ -139,7 +139,9 @@ function bsIdx(cs, t) { var lo = 0, hi = cs.length; while (lo < hi) { var m = (l
 function tagText(ctx, text, x, y, color) {
     ctx.font = '600 9px -apple-system, Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     var tw = ctx.measureText(text).width; if (CF.legendHit && CF.legendHit(x - tw / 2, y, x + tw / 2, y + 11)) return;   // not on the legend
+    var ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, (+(CF.S('chart').markA) || 60) / 100);
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+    ctx.globalAlpha = ga;
 }
 function exhPaint(ctx, w, h) {
     if (!exh.list.length && !sc.list.length) return;
