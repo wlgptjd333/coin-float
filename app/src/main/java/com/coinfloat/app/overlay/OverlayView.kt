@@ -139,8 +139,7 @@ class OverlayView(context: Context) : LinearLayout(context) {
                 isFocusable = false
                 setPadding(0, 0, 0, 0)
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                // Clean crisp text without blur or shadow, matching OverlayPreviewCard
-                setShadowLayer(0f, 0f, 0f, 0)
+                applyHalo(this, settings)
                 text = if (settings.symbolDisplayMode == SymbolDisplayMode.HIDDEN) "—" else "$formattedSymbol —"
                 layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                     if (idx < count - 1) {
@@ -158,8 +157,22 @@ class OverlayView(context: Context) : LinearLayout(context) {
         for ((_, tv) in rowViews) {
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.fontSizeSp)
             tv.setTextColor(textColor)
-            tv.setShadowLayer(0f, 0f, 0f, 0)
+            applyHalo(tv, settings)
         }
+    }
+
+    /**
+     * Crisp text on a visible box; on a near-transparent box (under 30 %) a soft outline in the opposite tone, so the
+     * price stays readable over any app behind it.
+     */
+    private fun applyHalo(tv: TextView, settings: OverlaySettings) {
+        if (settings.backgroundOpacity >= 0.3f) { tv.setShadowLayer(0f, 0f, 0f, 0); return }
+        val c = runCatching { Color.parseColor(settings.textColorHex) }.getOrDefault(Color.WHITE)
+        val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
+        val alpha = (settings.textOpacity.coerceIn(0.1f, 1f) * 230).toInt()
+        val halo = if (lum > 0.5) Color.argb(alpha, 0, 0, 0) else Color.argb(alpha, 255, 255, 255)
+        val r = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 2.5f, resources.displayMetrics)
+        tv.setShadowLayer(r, 0f, 0f, halo)
     }
 
     private fun parseTextColor(colorHex: String, opacity: Float): Int {
