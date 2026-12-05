@@ -284,6 +284,7 @@ var precision = 2;
 var candles = [];            // { time(sec), open, high, low, close, volume, buy(taker-buy volume) }
 var haBars = [];             // heikin-ashi view of candles (same indexes)
 var loadSeq = 0, loadingOlder = false, noMoreOlder = false;
+var loadedKey = '';         // symbol|interval the candles on screen belong to ('' = none)
 
 function normInterval(v) { v = String(v || '').trim(); if (SEC[v]) return v; v = v.toLowerCase(); return SEC[v] ? v : '15m'; }
 // open time of the candle after the one opening at t (months have different lengths)
@@ -4065,6 +4066,13 @@ function showLoading(on) { $('loading').className = on ? '' : 'hide'; }
 // stays on the empty chart (a toast would leave it blank with no reason); empty text hides it
 function showLoadError(text) { var e = $('load_err'); e.textContent = text || ''; e.className = text ? 'show' : ''; }
 
+// nothing to draw: empty every series (Heikin-Ashi keeps its own bars) and the header price
+function clearChart() {
+    loadedKey = '';
+    try { candles = []; haBars = []; D = newD(); computeAllInd(); setAllData(); DR.redraw(); scheduleLegend(); } catch (err) { console.error(err); }
+    var tp = $('top_price'); if (tp) tp.textContent = '';
+}
+
 function reload(symbolChanged) {
     var seq = ++loadSeq;
     unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false;
@@ -4076,7 +4084,7 @@ function reload(symbolChanged) {
             if (!Array.isArray(raw) || !raw.length) throw new Error('empty');
             showLoadError('');
             var res = parseRows(raw);
-            candles = res.rows; setPrecision(res.dec);
+            candles = res.rows; setPrecision(res.dec); loadedKey = symbol + '|' + interval;
             D = newD();
             computeAllInd(); if (chartType === 'ha') toHA();
             setAllData();
@@ -4097,9 +4105,10 @@ function reload(symbolChanged) {
             if (seq !== loadSeq) return;
             showLoading(false);
             var why = e && e.message || '';
+            // the candles on screen are another coin's (or interval's): never leave them under this name. A failed retry of
+            // the same coin and interval keeps what is there.
+            if (loadedKey !== symbol + '|' + interval || why === 'novenue' || why === 'nointerval') clearChart();
             if (why === 'novenue' || why === 'nointerval') {
-                // nothing to draw: clear the previous coin's chart rather than show it under this name
-                try { candles = []; D = newD(); computeAllInd(); setAllData(); DR.redraw(); } catch (err) { console.error(err); }
                 showLoadError(why === 'novenue' ? 'Variational은 공개 차트 데이터(캔들)를 제공하지 않아요. 가격은 홈 화면과 시세창에서 볼 수 있어요.'
                     : 'Hyperliquid는 ' + interval + ' 봉을 제공하지 않아요. 다른 시간 단위를 골라 주세요.');
                 return;

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.52.1] - 2026-12-05
+
+### Fixed
+- **A failed chart load no longer leaves the previous coin's candles.** When switching coin (or interval) and the data could not be
+  loaded, the old coin's candles, indicators and price stayed on screen under the new name, and tapping the new coin again did
+  nothing. The chart is now emptied and shows the error, and tapping the coin again retries. A failed retry of the same coin and
+  interval still keeps what is on screen.
+- Heikin-Ashi mode kept the previous coin's candles even for coins with no chart data (Variational) or an unsupported interval.
+
+### Added
+- Small JS tests (`tools/jstest`, run with `node --test tools/jstest/*.test.js`, also in CI): indicator values (MA, EMA,
+  Bollinger, RSI, MACD, volume MA, CVD, VWAP, Supertrend, live update of the forming candle) against reference implementations,
+  and the settings sync keys. Adding a new `cf.` storage key now fails the test until it is listed as synced or device-only.
+
+---
+
 ## [1.52.0] - 2026-12-05
 
 ### Changed
