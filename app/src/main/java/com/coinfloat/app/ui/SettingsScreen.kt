@@ -5,6 +5,11 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,9 +23,6 @@ import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -129,22 +131,37 @@ fun SettingsScreen(
             if (!isChartImmersive) {
                 Column {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Cf.Line))
-                NavigationBar(containerColor = navBg, tonalElevation = 0.dp) {
+                // A compact bar (52 dp instead of Material's 80 dp): the chart tab gets that height back for candles.
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(navBg)
+                        .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
+                        .height(52.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
                     TABS.forEach { tab ->
-                        NavigationBarItem(
-                            selected = selectedTab == tab.index ||
-                                (tab.index == SettingsViewModel.TAB_HOME && selectedTab == SettingsViewModel.TAB_SYMBOLS),
-                            onClick = { viewModel.selectTab(tab.index) },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = barText,
-                                selectedTextColor = barText,
-                                indicatorColor = barIndicator,
-                                unselectedIconColor = barFaint,
-                                unselectedTextColor = barFaint
-                            )
-                        )
+                        val sel = selectedTab == tab.index ||
+                            (tab.index == SettingsViewModel.TAB_HOME && selectedTab == SettingsViewModel.TAB_SYMBOLS)
+                        val tint = if (sel) barText else barFaint
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clickable { viewModel.selectTab(tab.index) },
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                    .background(if (sel) barIndicator else androidx.compose.ui.graphics.Color.Transparent)
+                                    .padding(horizontal = 14.dp, vertical = 2.dp)
+                            ) {
+                                Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                            }
+                            Text(tab.label, color = tint, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
                     }
                 }
                 }
