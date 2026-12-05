@@ -182,6 +182,8 @@ fun SettingsScreen(
                     when (selectedTab) {
                         SettingsViewModel.TAB_SYMBOLS -> SymbolsContent(
                             onBack = { viewModel.selectTab(SettingsViewModel.TAB_HOME) },
+                            overlaySymbols = settings.overlaySymbols,
+                            onToggleOverlay = viewModel::setOnOverlay,
                             selectedSymbols = settings.selectedSymbols,
                             searchQuery = searchQuery,
                             searchResults = searchResults,
@@ -248,7 +250,6 @@ fun SettingsScreen(
                             onOpenChart = viewModel::openChart,
                             onEditSymbols = { viewModel.selectTab(SettingsViewModel.TAB_SYMBOLS) },
                             onRefreshTickers = viewModel::refreshWatchlistTickers,
-                            onToggleOverlay = viewModel::setOnOverlay,
                             sparklines = viewModel.sparklines,
                             onRefreshSparklines = viewModel::refreshSparklines
                         )
