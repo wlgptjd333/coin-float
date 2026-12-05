@@ -101,6 +101,7 @@ DOCS.push({
     get: function () { return JSON.stringify(SD.collectSync()); },
     set: function (text) { lsSet(STATE_KEY, state); SD.applySync(JSON.parse(text)); }
 });
+function sheetOpen() { var bg = document.getElementById('sheet_bg'); return !!(bg && bg.classList.contains('show')); }
 function hashOf(s) {                   // cyrb53: only tells "changed" from "unchanged"
     var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
     for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
@@ -139,6 +140,9 @@ function syncDoc(doc) {
         // a change not seen by the poll yet was made just now
         if (!meta || (localMoved && !cloudMoved) || (localMoved && cloudMoved && (st.changed || Date.now()) >= meta.at)) return upload(doc, text, hash);
         if (cloudMoved && meta.hash === hash) { state.docs[doc.name] = { rev: meta.at, hash: hash }; saveState(); return null; }
+        // applying the chart settings reloads the page: never while a settings sheet is open (it closed under the finger,
+        // one tap at a time). The next sync after the sheet closes picks it up.
+        if (cloudMoved && doc.name === 'chart' && sheetOpen()) return null;
         if (cloudMoved) return readDoc(doc.name).then(function (full) { return applyCloud(doc, full); });
         lastDone = Date.now(); lastError = '';
         return null;
