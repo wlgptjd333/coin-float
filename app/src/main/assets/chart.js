@@ -12,6 +12,7 @@ var INTERVALS = [
     ['1d', '1일', 86400], ['3d', '3일', 259200], ['1w', '1주', 604800], ['1M', '1달', 2592000]
 ];
 var SEC = {}; INTERVALS.forEach(function (i) { SEC[i[0]] = i[2]; });
+function intervalLabel(iv) { for (var i = 0; i < INTERVALS.length; i++) if (INTERVALS[i][0] === iv) return INTERVALS[i][1] + '봉'; return iv; }
 var REST = 'https://fapi.binance.com/fapi/v1/klines';
 var WS_URL = 'wss://fstream.binance.com/market/stream';
 // Other venues. Their symbols carry a prefix: "HL-BTC", "HL-XYZ-TSLA" (Hyperliquid, incl. its stock and commodity
@@ -3233,6 +3234,22 @@ function closeSheet() {
 // a settings sheet stays until ✕ or Back: a tap on the chart above it (to look at the change just made) used to close it
 $('sheet_bg').addEventListener('click', function (e) { if (e.target === $('sheet_bg') && !settingsKey) closeSheet(); });
 
+// segmented controls split the row evenly; when a label does not fit, that control becomes a stacked list
+// (wrapping left ragged half-rows that looked cut off on narrow phones)
+function fitSegs() {
+    var segs = $('sheet').querySelectorAll('.seg');
+    for (var i = 0; i < segs.length; i++) {
+        var sg = segs[i]; if (!sg.querySelector(':scope > button.on')) continue;
+        sg.classList.remove('stack');
+        var bs = sg.querySelectorAll(':scope > button');
+        for (var j = 0; j < bs.length; j++) if (bs[j].scrollWidth > bs[j].clientWidth + 1) { sg.classList.add('stack'); break; }
+    }
+}
+var fitSegsQ = 0;
+function queueFitSegs() { if (!fitSegsQ) fitSegsQ = requestAnimationFrame(function () { fitSegsQ = 0; fitSegs(); }); }
+if (window.MutationObserver) new MutationObserver(queueFitSegs).observe($('sheet'), { childList: true, subtree: true });
+window.addEventListener('resize', queueFitSegs);
+
 // extra words the indicator search matches (English names and common abbreviations)
 var IND_KW = {
     vol: 'volume 볼륨', ma: 'sma moving average 이평 이동평균', ema: 'exponential moving average 이평', boll: 'bollinger bands bb 볼밴',
@@ -3260,12 +3277,6 @@ function switchRow(text, sub, key, gear) {
         if (key === 'xex' && ind.xex && !ind.fp && !ind.dom && !(ind.cvd && S('cvd').xex)) toast('합산은 CVD · 풋프린트 · 호가 · 체결 패널에 더해져요', 'CVD 켜기', function () { ind.cvd = true; LS.set('ind', ind); applyIndicators(); });
         applyIndicators();
     };
-    return b;
-}
-function mergeRow() {
-    var b = document.createElement('div'); b.className = 'row-opt'; b.setAttribute('role', 'button');
-    b.innerHTML = '<span style="flex:1">하단 지표 한 창에 합치기<small>RSI · MACD · CVD · OI · 청산을 하나의 창에 겹쳐 표시</small></span><span class="switch' + (S('chart').merge ? ' on' : '') + '"></span>';
-    b.onclick = function () { setCfg('chart', 'merge', !S('chart').merge); b.querySelector('.switch').classList.toggle('on', S('chart').merge); };
     return b;
 }
 function sectionTitle(t) { var d = document.createElement('div'); d.className = 'sec'; d.textContent = t; return d; }
@@ -3723,7 +3734,8 @@ function openIndicators() {
         navRow('시장 브리핑', '', function () { if (CF.openBrief) CF.openBrief(); }),
         navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
         navRow('코인 비교', cmpNames, openCompare),
-        navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openIndicators, 'profiles'); }),
+        // the app has the guide on its 설정 tab: a second door here was a duplicate there (the web has no such tab)
+        window.AndroidBridge ? null : navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openIndicators, 'profiles'); }),
         sectionTitle('기본'),
         switchRow('자동 분석', '지지 · 저항 · 추세선 · FVG', 'auto', true),
         switchRow('거래량', '', 'vol', true),
@@ -3759,10 +3771,8 @@ function openIndicators() {
         switchRow('호가 히트맵', '', 'heat', true),
         switchRow('추정 청산맵', '', 'liqmap', true),
         switchRow('Bid / Ask 라인', '', 'bidask', true),
-    ].concat(indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, [])).concat([
-        sectionTitle('표시'),
-        mergeRow()
-    ]));
+    // (merging the lower panes lives in 차트 설정 › 하단 지표 창 only: it was in both sheets)
+    ].concat(indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, [])).filter(Boolean));
 }
 var indicatorRowHooks = [], legendHooks = [], indSearchHooks = [];
 // Search over the indicator sheet: the sheet's own rows are filtered in place (names, descriptions, English names),
@@ -4136,7 +4146,17 @@ function hlShutdown(reset) {
 
 function showLoading(on) { $('loading').className = on ? '' : 'hide'; }
 // stays on the empty chart (a toast would leave it blank with no reason); empty text hides it
-function showLoadError(text) { var e = $('load_err'); e.textContent = text || ''; e.className = text ? 'show' : ''; }
+// retry: a "다시 시도" button in the box (the box replaces the toast: both at once said the same thing twice)
+var loadRetryable = false;
+function showLoadError(text, retry) {
+    var e = $('load_err'); loadRetryable = !!(text && retry);
+    e.textContent = text || ''; e.className = text ? 'show' : '';
+    if (loadRetryable) {
+        var b = document.createElement('button'); b.textContent = '다시 시도';
+        b.onclick = function () { showLoadError(''); reload(false); };
+        e.appendChild(b);
+    }
+}
 
 // nothing to draw: empty every series (Heikin-Ashi keeps its own bars) and the header price
 function clearChart() {
@@ -4185,10 +4205,12 @@ function reload(symbolChanged) {
                     : 'Hyperliquid는 ' + interval + ' 봉을 제공하지 않아요. 다른 시간 단위를 골라 주세요.');
                 return;
             }
-            if (venueOf(symbol) === 'hl') { showLoadError('Hyperliquid 차트 데이터를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); toast('차트 데이터를 불러오지 못했어요', '다시 시도', function () { reload(false); }); return; }
+            // the old candles are still on screen (a failed retry of the same coin): a toast is enough
+            if (candles.length) { showLoadError(''); toast('차트 데이터를 불러오지 못했어요', '다시 시도', function () { reload(false); }); return; }
+            if (why === 'empty') { showLoadError('이 종목은 아직 ' + intervalLabel(interval) + ' 차트 데이터가 없어요.', true); return; }
             // a blocked browser may not even see the status (no CORS headers on the refusal), so the plain failure mentions it too
-            showLoadError(/451/.test(e && e.message || '') ? '이 지역에서는 Binance 시세를 받을 수 없어요. Binance가 일부 국가(미국 등)에서 접속을 막고 있어요.' : '차트 데이터를 불러오지 못했어요. 인터넷 연결을 확인해 주세요. Binance가 접속을 막는 지역(미국 등)에서는 시세를 받을 수 없어요.');
-            toast('차트 데이터를 불러오지 못했어요', '다시 시도', function () { reload(false); });
+            showLoadError(/451/.test(why) ? '이 지역에서는 Binance 시세를 받을 수 없어요 (미국 등 접속 제한 지역).'
+                : '차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' + (venueOf(symbol) === 'hl' ? '' : ' 미국 등 Binance 접속 제한 지역에서는 볼 수 없어요.'), true);
         });
 }
 
@@ -4295,6 +4317,7 @@ window.addEventListener('online', function () {
     });
     if (!hl.ws && Object.keys(hl.subs).length) { clearTimeout(hl.timer); hl.delay = 1000; hlConnect(); }
     if (candles.length) resync();
+    else if (loadRetryable) { showLoadError(''); reload(false); }       // the first load failed offline: try again by itself
 });
 streams.market.hooks.push(function () { resync(); });
 

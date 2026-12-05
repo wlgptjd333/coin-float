@@ -270,6 +270,7 @@ body.pane-max #legend { display: none; }
 .gbtn { padding: 8px 16px 12px; min-height: 44px; }
 #load_err { display: none; position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%); width: min(320px, 80%); z-index: 20; padding: 14px 16px; border-radius: 10px; background: var(--panel); color: var(--text); font-size: 14px; line-height: 1.5; text-align: center; pointer-events: none; }
 #load_err.show { display: block; }
+#load_err button { display: block; margin: 10px auto 0; padding: 7px 16px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 13.5px; font-weight: 600; pointer-events: auto; }
 #sheet_bg.find { align-items: flex-start; }
 #sheet_bg.find #sheet { max-height: none; height: 100%; border-radius: 0; animation: none; }
 #sheet { animation: sheet-up .2s ease-out; }
@@ -407,7 +408,8 @@ textarea.code:focus { border-color: var(--accent); }
 .fld small { font-size: 12px; line-height: 1.45; margin-top: 2px; }
 .fld .top { min-height: 32px; }
 .fld input[type=number], .ma-row input, .hex, .isearch input, .tplrow input { border-radius: 10px; background: var(--field); border-color: rgba(var(--fg-rgb), .1); }
-.fld input[type=number] { height: 36px; font-size: 15px; }
+.fld input[type=number] { height: 36px; font-size: 15px; width: 96px; }
+.ln input[type=number] { width: 58px; }
 .seg { gap: 6px; margin-top: 8px; }
 .seg button { min-height: 34px; padding: 6px 13px; border-radius: 17px; border-color: rgba(var(--fg-rgb), .12); font-size: 13px; color: var(--dim); }
 .seg button.on { font-weight: 600; }
@@ -508,8 +510,11 @@ textarea.code:focus { border-color: var(--accent); }
 .fld { padding-top: 12px; padding-bottom: 12px; }
 .fld .val { color: var(--accent); font-size: 13px; font-weight: 600; }
 /* single choices: a segmented control on a track (choices of actions keep the outlined buttons) */
-.seg:has(> button.on) { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; margin-top: 10px; border-radius: 11px; background: rgba(var(--fg-rgb), .06); }
-.seg:has(> button.on) > button { flex: 1 1 auto; min-height: 32px; padding: 5px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; }
+.seg:has(> button.on) { display: flex; flex-wrap: nowrap; gap: 3px; padding: 3px; margin-top: 10px; border-radius: 11px; background: rgba(var(--fg-rgb), .06); }
+.seg:has(> button.on) > button { flex: 1 1 0; min-width: 0; white-space: nowrap; min-height: 32px; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; }
+/* equal segments; when a label does not fit in one row (fitSegs), the choices stack as a list instead of wrapping into ragged rows */
+.seg.stack:has(> button.on) { flex-direction: column; }
+.seg.stack:has(> button.on) > button { flex: 0 0 auto; text-align: left; padding: 7px 12px; white-space: normal; }
 .seg:has(> button.on) > button.on { background: var(--sheet); color: var(--strong); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .25), 0 0 0 .5px rgba(var(--fg-rgb), .1); }
 html.light .seg:has(> button.on) > button.on { background: #fff; }
 .thgrid { gap: 10px; margin-top: 10px; }
@@ -518,7 +523,7 @@ html.light .seg:has(> button.on) > button.on { background: #fff; }
 .isearch { padding: 4px 16px 8px; }
 .isearch input { border-radius: 12px; border: 0; background: var(--card); padding: 11px 14px; }
 .dtabs { gap: 0; padding: 0 16px; border-bottom: 0; }
-.dtabs button { flex: 1 1 0; text-align: center; padding: 9px 0 10px; border-bottom-width: 2px; }
+.dtabs button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; padding: 9px 0 10px; border-bottom-width: 2px; }
 #sheet h3 { padding: 12px 20px 10px; }
 </style>
 <script src="lightweight-charts.js"></script>
