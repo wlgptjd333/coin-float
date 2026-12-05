@@ -5,6 +5,8 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -136,7 +138,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(navBg)
-                        .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
                         .height(52.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {

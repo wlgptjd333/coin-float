@@ -157,7 +157,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
     transition: left .16s ease;
 }
 #rail_toggle svg { width: 12px; height: 12px; stroke-width: 2.2; transition: transform .16s ease; }
-#app.rail-closed #rail_toggle { left: 0; }
+#app.rail-closed #rail_toggle { left: 0; background: rgba(var(--panel-rgb), .55); border-color: transparent; opacity: .7; }   /* closed: a faint tab, not a box over the candles */
 #app.rail-closed #rail_toggle svg { transform: rotate(180deg); }
 #chart_wrap { position: relative; flex: 1 1 auto; min-width: 0; touch-action: none; }
 #flowpanel { flex: 0 0 auto; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); min-width: 0; }
