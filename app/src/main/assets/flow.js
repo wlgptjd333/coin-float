@@ -39,6 +39,7 @@ function tag(ctx, text, x, y, color, align, size) {
     if (CF.legendHit) {                                  // a tag on the legend's lines is left out (it said nothing readable there)
         var tw = ctx.measureText(text).width, tx0 = align === 'right' ? x - tw : align === 'center' ? x - tw / 2 : x;
         if (CF.legendHit(tx0, y - 7, tx0 + tw, y + 7)) return;
+        if (CF.claimBox && !CF.claimBox(tx0 - 1, y - 6, tx0 + tw + 1, y + 6)) return;   // another label is already there
     }
     var ga = ctx.globalAlpha; ctx.globalAlpha = ga * markA();          // one setting makes every number on the chart quieter
     ctx.textAlign = align === 'right' ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
