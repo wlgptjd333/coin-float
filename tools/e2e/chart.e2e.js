@@ -152,6 +152,10 @@ test('no duplicate doors in the app: guide and account live on the 설정 tab, p
     await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
     await page.click('#cfg_btn'); await page.waitForTimeout(300);
     const cfg = await page.$eval('#sheet', e => e.innerText);
+    await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
+    await page.click('#alert_btn'); await page.waitForTimeout(300);
+    const al = await page.$eval('#sheet', e => e.innerText);
+    assert.ok(!/설명서/.test(al), 'no 설명서 row in the app alert sheet');
     assert.ok(!/설명서/.test(ind) && !/설명서/.test(cfg), 'no 설명서 row in the app');
     assert.ok(!/계정/.test(cfg), 'no account row in the app chart settings');
     assert.ok(!/한 창에 합치기/.test(ind), 'pane merge only in chart settings');
