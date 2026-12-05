@@ -20,6 +20,7 @@ object SettingsSync {
         .put("padding", s.paddingDp)
         .put("change24h", s.show24hChange)
         .put("priceDir", s.priceColorByChange)
+        .put("outline", s.textOutline)
         .put("chartEnabled", s.isChartEnabled)
         .put("interval", s.defaultChartInterval)
         .put("chartSize", s.chartSizeProfile.name)
@@ -47,6 +48,7 @@ object SettingsSync {
             paddingDp = number(o, "padding", 0.0, 40.0)?.toInt() ?: base.paddingDp,
             show24hChange = if (o.has("change24h")) o.optBoolean("change24h") else base.show24hChange,
             priceColorByChange = if (o.has("priceDir")) o.optBoolean("priceDir") else base.priceColorByChange,
+            textOutline = if (o.has("outline")) o.optBoolean("outline") else base.textOutline,
             isChartEnabled = if (o.has("chartEnabled")) o.optBoolean("chartEnabled") else base.isChartEnabled,
             defaultChartInterval = o.optString("interval").takeIf { Regex("^[0-9]{1,2}[mhdwM]$").matches(it) } ?: base.defaultChartInterval,
             chartSizeProfile = enumOr(o, "chartSize", base.chartSizeProfile),

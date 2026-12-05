@@ -396,6 +396,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsRepository.updateUpDownScheme(scheme) }
     }
 
+    fun updateTextOutline(on: Boolean) {
+        viewModelScope.launch { settingsRepository.updateTextOutline(on) }
+    }
+
     fun updatePriceColorByChange(on: Boolean) {
         viewModelScope.launch { settingsRepository.updatePriceColorByChange(on) }
     }
