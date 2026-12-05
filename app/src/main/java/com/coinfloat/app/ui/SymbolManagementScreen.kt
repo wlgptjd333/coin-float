@@ -19,8 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -37,6 +35,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlin.math.roundToInt
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -68,8 +78,7 @@ fun SymbolsContent(
     onSearchQueryChange: (String) -> Unit,
     onAddSymbol: (String) -> Unit,
     onRemoveSymbol: (String) -> Unit,
-    onMoveUp: (String) -> Unit,
-    onMoveDown: (String) -> Unit
+    onMoveTo: (String, Int) -> Unit
 ) {
     Column {
         Row(
@@ -133,6 +142,11 @@ fun SymbolsContent(
             SectionLabel("내 종목 ${selectedSymbols.size}") {
                 Text("✓ 시세창에 표시", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(end = 4.dp))
             }
+            // reorder by dragging the handle (≡); one row, one remove button: the old ↑ ↓ ✕ trio was crowded
+            var dragKey by remember { mutableStateOf<String?>(null) }
+            var dragDy by remember { mutableFloatStateOf(0f) }
+            var rowH by remember { mutableIntStateOf(1) }
+            val current by rememberUpdatedState(selectedSymbols)
             Group {
                 selectedSymbols.forEachIndexed { index, symbol -> key(symbol) {
                     val info = symbolInfo[symbol.uppercase()]
@@ -140,6 +154,14 @@ fun SymbolsContent(
                     val shown = overlaySymbols.contains(symbol.uppercase()) || overlaySymbols.contains(symbol)
                     // the last coin on the floating window stays (the window never goes empty)
                     val canUncheck = !shown || overlaySymbols.size > 1
+                    val dragging = dragKey == symbol
+                    Box(
+                        Modifier
+                            .onSizeChanged { if (it.height > 0) rowH = it.height }
+                            .zIndex(if (dragging) 1f else 0f)
+                            .graphicsLayer { translationY = if (dragging) dragDy else 0f }
+                            .background(if (dragging) Cf.SurfaceHigh else Color.Transparent)
+                    ) {
                     ListRow(
                         title = base,
                         subtitle = subtitleOf(symbol, info),
@@ -154,12 +176,35 @@ fun SymbolsContent(
                             CoinAvatar(base)
                         },
                         trailing = {
-                            SmallIcon(Icons.Default.KeyboardArrowUp, "위로", index > 0) { onMoveUp(symbol) }
-                            SmallIcon(Icons.Default.KeyboardArrowDown, "아래로", index < selectedSymbols.size - 1) { onMoveDown(symbol) }
                             SmallIcon(Icons.Default.Close, "삭제", selectedSymbols.size > 1) { onRemoveSymbol(symbol) }
+                            if (selectedSymbols.size > 1) {
+                                Box(
+                                    Modifier
+                                        .size(40.dp)
+                                        .pointerInput(symbol) {
+                                            detectDragGestures(
+                                                onDragStart = { dragKey = symbol; dragDy = 0f },
+                                                onDragEnd = {
+                                                    val list = current
+                                                    val from = list.indexOf(symbol)
+                                                    val to = (from + (dragDy / rowH).roundToInt()).coerceIn(0, list.size - 1)
+                                                    if (from >= 0 && to != from) onMoveTo(symbol, to)
+                                                    dragKey = null; dragDy = 0f
+                                                },
+                                                onDragCancel = { dragKey = null; dragDy = 0f },
+                                                onDrag = { change, amount -> change.consume(); dragDy += amount.y }
+                                            )
+                                        }
+                                        .semantics { contentDescription = "$base 순서 바꾸기 (끌기)" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.DragHandle, contentDescription = null, tint = Cf.TextMuted, modifier = Modifier.size(22.dp))
+                                }
+                            }
                         }
                     )
-                    if (index < selectedSymbols.size - 1) GroupDivider(startInset = 64)
+                    }
+                    if (index < selectedSymbols.size - 1) GroupDivider(startInset = 16)
                 } }
             }
         }

@@ -222,6 +222,15 @@ class SettingsRepository(
         }
     }
 
+    /** Drag-to-reorder in the watchlist editor: puts [symbol] at [target] (clamped). */
+    suspend fun moveSymbolTo(symbol: String, target: Int) {
+        val upper = symbol.trim().uppercase()
+        editSymbols {
+            val index = it.indexOf(upper)
+            if (index >= 0) it.add(target.coerceIn(0, it.size - 1), it.removeAt(index))
+        }
+    }
+
     suspend fun moveSymbolDown(symbol: String) {
         val upper = symbol.trim().uppercase()
         editSymbols {

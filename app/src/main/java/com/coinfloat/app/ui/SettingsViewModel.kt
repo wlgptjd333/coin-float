@@ -336,6 +336,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun moveSymbolTo(symbol: String, target: Int) {
+        viewModelScope.launch {
+            settingsRepository.moveSymbolTo(symbol, target)
+        }
+    }
+
     fun moveSymbolUp(symbol: String) {
         viewModelScope.launch {
             settingsRepository.moveSymbolUp(symbol)
