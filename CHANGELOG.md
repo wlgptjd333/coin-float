@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.58.3] - 2026-12-05
+
+### Fixed
+- '봉 통계' 칸이 너무 낮을 때(접었거나 창이 많을 때) 색 칸을 이름 줄 밑에 억지로 그리지 않고 이름 · 값 한 줄만 보여 줍니다. 칸은 이름 줄 아래부터 그립니다.
+
 ## [1.58.2] - 2026-12-05
 
 ### Fixed

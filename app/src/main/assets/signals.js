@@ -433,7 +433,10 @@ function bsDraw(ctx, w, h) {
     var list = bsActive(), cs = CF.candles(); if (!list.length || !cs.length) return;
     var ts = CF.chart.timeScale(), vr = ts.getVisibleLogicalRange(), sp = CF.barSpacing(); if (!vr || !sp) return;
     // the pane's legend line sits at the top, as in the other panes: the rows start under it
-    var top = Math.min(20, Math.round(h * 0.2)), rows = bsData(), rh = (h - top) / list.length, gap = rh >= 7 ? 1 : 0;
+    // a pane too short for the rows (folded, or squeezed by many panes) shows its name line only: cells drawn under the
+    // name made both unreadable
+    if (h < 24 + list.length * 5) return;
+    var top = 24, rows = bsData(), rh = (h - top) / list.length, gap = rh >= 7 ? 1 : 0;
     var i0 = Math.max(0, Math.floor(vr.from) - 1), i1 = Math.min(cs.length - 1, Math.ceil(vr.to) + 1);
     for (var i = i0; i <= i1; i++) {
         var x = ts.logicalToCoordinate(i); if (x == null) continue;
