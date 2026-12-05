@@ -125,7 +125,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     private val _sparklines = MutableStateFlow<Map<String, List<Float>>>(emptyMap())
-    /** Closing prices of the last 24 h (30-minute candles) per watchlist symbol, for the home screen's small charts. */
+    /** Closing prices of the last 24 h (5-minute candles, the same the chart's market briefing reads) per watchlist symbol, for the home screen's small charts. */
     val sparklines: StateFlow<Map<String, List<Float>>> = _sparklines.asStateFlow()
 
     fun refreshSparklines() {
@@ -133,7 +133,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val out = _sparklines.value.filterKeys { it in symbols }.toMutableMap()
             symbols.forEach { s ->
-                val closes = runCatching { marketDataRepository.fetchKlines(s, "30m", 48) }.getOrNull()?.map { it.close }
+                val closes = runCatching { marketDataRepository.fetchKlines(s, "5m", 289) }.getOrNull()?.map { it.close }
                 if (closes != null && closes.size >= 2) out[s] = closes
             }
             _sparklines.value = out

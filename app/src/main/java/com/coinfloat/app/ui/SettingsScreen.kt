@@ -223,6 +223,8 @@ fun SettingsScreen(
                             onShowLicenses = { infoSheet = InfoSheet.LICENSES },
                             onShowPrivacy = { infoSheet = InfoSheet.PRIVACY },
                             themeName = pal.name,
+                            prices = viewModel.marketPrices,
+                            symbolInfo = symbolInfoMap,
                             onOpenTheme = {
                                 viewModel.selectTab(SettingsViewModel.TAB_CHART)
                                 chartWeb.openTheme()

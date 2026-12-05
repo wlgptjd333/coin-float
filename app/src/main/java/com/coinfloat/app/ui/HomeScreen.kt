@@ -255,7 +255,7 @@ private fun HeroCard(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                PriceFormatter.formatPrice(mp?.price, info?.tickSize),
+                PriceFormatter.formatPrice(mp?.price ?: line?.lastOrNull()?.toBigDecimal(), info?.tickSize),
                 fontSize = 36.sp,
                 lineHeight = 40.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -293,9 +293,10 @@ private fun HeroCard(
 
 /** One plain sentence about the first coin, from its last 24 h: the last hour and where it sits in the day's range. */
 private fun summaryOf(base: String, line: List<Float>?): String? {
-    if (line == null || line.size < 3) return null
+    if (line == null || line.size < 13) return null
     val last = line.last()
-    val hourAgo = line[line.size - 3]                      // 30-minute candles: two back is one hour ago
+    // 5-minute candles: twelve back is one hour ago, the same reference the chart's market briefing uses
+    val hourAgo = line[line.size - 13]
     if (hourAgo <= 0f) return null
     val hour = (last - hourAgo) / hourAgo * 100f
     val hi = line.max(); val lo = line.min()
@@ -386,7 +387,8 @@ private fun Watchlist(
             val upper = sym.uppercase()
             val info = symbolInfo[upper]
             val base = info?.baseAsset ?: Exchange.baseOf(upper)
-            val price = prices[upper]?.price
+            // no live tick yet (some markets trade rarely): the last 5-minute close instead of a blank
+            val price = prices[upper]?.price ?: lines[upper]?.lastOrNull()?.toBigDecimal()
             val change = prices[upper]?.dayChangePercent() ?: tickers[upper]?.priceChangePercent
             Row(
                 modifier = Modifier
@@ -450,7 +452,14 @@ private fun ChangeTag(change: Float?) {
 
 /** The floating window as it will look, on a mock phone wallpaper. */
 @Composable
-fun OverlayPreview(settings: OverlaySettings, modifier: Modifier = Modifier) {
+fun OverlayPreview(
+    settings: OverlaySettings,
+    modifier: Modifier = Modifier,
+    pricesFlow: StateFlow<Map<String, MarketPrice>>? = null,
+    symbolInfo: Map<String, SymbolInfo> = emptyMap()
+) {
+    // the coins really on the window, with their last prices (sample numbers only before any has arrived)
+    val live by (pricesFlow ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, MarketPrice>()) }).collectAsState()
     fun parse(hex: String, alpha: Float, fallback: Color): Color = runCatching {
         val c = android.graphics.Color.parseColor(hex)
         Color(android.graphics.Color.red(c) / 255f, android.graphics.Color.green(c) / 255f, android.graphics.Color.blue(c) / 255f, alpha)
@@ -490,10 +499,19 @@ fun OverlayPreview(settings: OverlaySettings, modifier: Modifier = Modifier) {
                 .padding(horizontal = (settings.paddingDp * 1.5f + 4f).dp, vertical = (settings.paddingDp + 2f).dp)
         ) {
             Column {
-                listOf(
-                    Triple("BTCUSDT", "BTC", "85,136.70") to 0.99f,
-                    Triple("ETHUSDT", "ETH", "3,240.20") to -1.42f
-                ).forEach { (row, change) ->
+                val real = settings.overlaySymbols.mapNotNull { sym ->
+                    val key = sym.uppercase()
+                    val mp = live[key] ?: return@mapNotNull null
+                    val p = mp.price ?: return@mapNotNull null
+                    val info = symbolInfo[key]
+                    Triple(key, info?.baseAsset ?: Exchange.baseOf(key), PriceFormatter.formatPrice(p, info?.tickSize)) to (mp.dayChangePercent() ?: 0f)
+                }
+                (real.ifEmpty {
+                    listOf(
+                        Triple("BTCUSDT", "BTC", "85,136.70") to 0.99f,
+                        Triple("ETHUSDT", "ETH", "3,240.20") to -1.42f
+                    )
+                }).forEach { (row, change) ->
                     val (full, short, p) = row
                     val label = when (settings.symbolDisplayMode) {
                         SymbolDisplayMode.FULL -> "$full "

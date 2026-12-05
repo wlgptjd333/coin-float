@@ -84,7 +84,9 @@ fun SettingsContent(
     onShowLicenses: () -> Unit,
     onShowPrivacy: () -> Unit,
     themeName: String = "",
-    onOpenTheme: () -> Unit = {}
+    onOpenTheme: () -> Unit = {},
+    prices: kotlinx.coroutines.flow.StateFlow<Map<String, com.coinfloat.app.market.MarketPrice>>? = null,
+    symbolInfo: Map<String, com.coinfloat.app.market.SymbolInfo> = emptyMap()
 ) {
     Column {
         ScreenHeader("설정")
@@ -114,9 +116,9 @@ fun SettingsContent(
         SectionLabel("시세창")
         var more by rememberSaveable { mutableStateOf(false) }
         Group {
-            OverlayPreview(settings, Modifier.padding(12.dp))
+            OverlayPreview(settings, Modifier.padding(12.dp), prices, symbolInfo)
             GroupDivider(startInset = 0)
-            ControlBlock("글자 크기", "${settings.fontSizeSp.toInt()}sp") {
+            ControlBlock("글자 크기", "${settings.fontSizeSp.toInt()}") {
                 SmoothSlider(settings.fontSizeSp, { onFontSizeChange(it.toInt().toFloat()) }, 3f..24f, steps = 20)
             }
             GroupDivider()
@@ -168,7 +170,7 @@ fun SettingsContent(
                 SmoothSlider(settings.backgroundOpacity, onBackgroundOpacityChange, 0f..1f)
             }
             GroupDivider()
-            ControlBlock("여백", "${settings.paddingDp}dp") {
+            ControlBlock("여백", "${settings.paddingDp}") {
                 SmoothSlider(settings.paddingDp.toFloat(), { onPaddingChange(it.toInt()) }, 0f..16f, steps = 15)
             }
                 GroupDivider()
@@ -212,10 +214,10 @@ fun SettingsContent(
                     )
                 }
                 if (settings.chartSizeProfile == ChartSizeProfile.CUSTOM) {
-                    ControlBlock("가로", "${settings.customChartWidthDp}dp") {
+                    ControlBlock("가로", "${settings.customChartWidthDp}") {
                         SmoothSlider(settings.customChartWidthDp.toFloat(), { onCustomChartSizeChange(it.toInt(), settings.customChartHeightDp) }, 160f..400f, steps = 23)
                     }
-                    ControlBlock("세로", "${settings.customChartHeightDp}dp") {
+                    ControlBlock("세로", "${settings.customChartHeightDp}") {
                         SmoothSlider(settings.customChartHeightDp.toFloat(), { onCustomChartSizeChange(settings.customChartWidthDp, it.toInt()) }, 110f..350f, steps = 23)
                     }
                 }
