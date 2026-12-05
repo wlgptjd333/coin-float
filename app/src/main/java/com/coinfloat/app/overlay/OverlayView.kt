@@ -171,7 +171,7 @@ class OverlayView(context: Context) : LinearLayout(context) {
         val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
         val alpha = (settings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
         val halo = if (lum > 0.5) Color.argb(alpha, 0, 0, 0) else Color.argb(alpha, 255, 255, 255)
-        val r = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 3.5f, resources.displayMetrics)
+        val r = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1.5f, resources.displayMetrics)
         tv.setShadowLayer(r, 0f, 0f, halo)
     }
 
