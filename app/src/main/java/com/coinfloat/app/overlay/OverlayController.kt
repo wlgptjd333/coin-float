@@ -128,6 +128,22 @@ class OverlayController(private val context: Context) {
 
     private var isLive = true
 
+    // CoinFloat's own screens show the prices themselves: while the app is in front the window steps aside
+    // (it covered the home card title and the chart legend). It comes back the moment the app is left.
+    private var suppressed = false
+    private fun applySuppressed() {
+        val v = if (suppressed) android.view.View.GONE else android.view.View.VISIBLE
+        overlayView?.visibility = v
+        miniChartView?.visibility = v
+    }
+    fun setSuppressed(on: Boolean) {
+        runOnMainThread {
+            if (suppressed == on) return@runOnMainThread
+            suppressed = on
+            applySuppressed()
+        }
+    }
+
     /** Dims the price box while the market feed is not connected so stale prices are not mistaken for live ones. */
     fun setLive(live: Boolean) {
         runOnMainThread {
@@ -189,6 +205,7 @@ class OverlayController(private val context: Context) {
                 overlayView = view
                 layoutParams = params
                 isOverlayAttached = true
+                applySuppressed()
                 Log.d(TAG, "Overlay view added successfully at (${params.x}, ${params.y})")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to add overlay view: ${e.message}", e)
@@ -545,6 +562,7 @@ class OverlayController(private val context: Context) {
             try {
                 windowManager.addView(view, params)
                 miniChartView = view
+                applySuppressed()
                 miniChartParams = params
                 isMiniChartShowing = true
                 loadChartData()

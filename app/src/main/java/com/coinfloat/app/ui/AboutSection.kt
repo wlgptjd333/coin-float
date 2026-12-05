@@ -38,7 +38,7 @@ const val PERMISSION_HELP = """직접 설치한 앱은 Android 13 이상에서 '
 2. 오른쪽 위 ⋮ › '제한된 설정 허용'을 누르고 화면 잠금으로 확인합니다.
 3. 다시 '권한 허용'을 눌러 '다른 앱 위에 표시'를 켭니다.
 
-권한이 자꾸 풀린다면 설정 탭 › '시세창이 꺼지거나 권한이 풀릴 때'도 확인해 주세요."""
+권한이 자꾸 풀린다면 설정 탭 › '시세창이 자꾸 꺼질 때'도 확인해 주세요."""
 
 @Composable
 fun InfoDialog(sheet: InfoSheet, onDismiss: () -> Unit) {
@@ -73,6 +73,15 @@ fun InfoDialog(sheet: InfoSheet, onDismiss: () -> Unit) {
                 Text(body, style = MaterialTheme.typography.bodyMedium)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("확인", color = Cf.Accent) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("확인", color = Cf.Accent) } },
+        dismissButton = if (sheet == InfoSheet.STABILITY) ({
+            TextButton(onClick = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+                    )
+                }
+            }) { Text("앱 정보 열기", color = Cf.TextMuted) }
+        }) else null
     )
 }
