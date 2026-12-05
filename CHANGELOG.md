@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.56.2] - 2026-12-05
+
+### Changed
+- 관심 종목 편집: 줄마다 있던 ↑ ↓ ✕ 세 버튼을 ✕ 하나와 끌기 손잡이(≡)로 줄임. 손잡이를 잡고 위아래로 끌어 순서를 바꿈.
+
 ## [1.56.1] - 2026-12-05
 
 ### Fixed
