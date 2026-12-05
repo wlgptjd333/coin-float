@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.58.19] - 2026-12-05
+
+### Fixed
+- 시세창 글자 테두리가 너무 옅게 번져 거의 안 보이던 것: 더 좁고 또렷한 테두리로 바꿨습니다(설정 미리보기도 같게).
+
 ## [1.58.17] - 2026-12-05
 
 ### Fixed
