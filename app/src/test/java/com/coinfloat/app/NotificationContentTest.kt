@@ -45,10 +45,10 @@ class NotificationContentTest {
     }
 
     @Test
-    fun collapsedLineShowsThreeMoreCoinsThenACount() {
+    fun collapsedLineShowsTwoMoreCoinsThenACount() {
         val many = listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "HYPEUSDT")
         val c = CoinFloatNotification.content(many, ConnectionState.CONNECTED, true, prices, info)
-        assertEquals("ETH\u00A02,483.72   SOL\u00A0—   XRP\u00A0—   외\u00A02개", c.text)
+        assertEquals("ETH\u00A02,483.72   SOL\u00A0—   외\u00A03개", c.text)
         assertEquals(6, c.lines.size)
     }
 }

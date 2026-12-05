@@ -70,10 +70,10 @@ object CoinFloatNotification {
             else -> "연결 중…"
         }
         val title = lines.firstOrNull() ?: "CoinFloat"
-        // the collapsed view has room for about three more coins: those, then "외 N개" (the expanded view lists them all);
-        // wide gaps instead of "·" separators, which ended up alone at a line's start or end
+        // the collapsed view fits two more coins on a phone (a third was cut to "SOXL 37.70…"): those, then "외 N개" (the
+        // expanded view lists them all); wide gaps instead of "·" separators, which ended up alone at a line's start or end
         val more = lines.drop(1)
-        val rest = (more.take(3) + listOfNotNull(if (more.size > 3) "외\u00A0${more.size - 3}개" else null)).joinToString("   ")
+        val rest = (more.take(2) + listOfNotNull(if (more.size > 2) "외\u00A0${more.size - 2}개" else null)).joinToString("   ")
         val text = listOfNotNull(rest.ifEmpty { null }, status).joinToString("   ").ifEmpty { "실시간" }
         return Content(title, text, lines + listOfNotNull(status))
     }

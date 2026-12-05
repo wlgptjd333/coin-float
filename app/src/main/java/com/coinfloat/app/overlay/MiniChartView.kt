@@ -386,21 +386,17 @@ class MiniChartView(
         chartView.updateLastPrice(price)
     }
 
-    fun applyBackgroundStyle(colorHex: String?, opacity: Float) {
+    fun applyBackgroundStyle(colorHex: String?, @Suppress("UNUSED_PARAMETER") opacity: Float) {
         val baseColor = try {
             Color.parseColor(colorHex ?: "#1E2024")
         } catch (_: Exception) {
             Color.parseColor("#1E2024")
         }
-        // same color and opacity as the floating price box (the chart window follows the user's style)
-        // the chart needs a solid backdrop to be read over other apps: at least 85 % even when the price box is see-through
-        val alpha = (opacity.coerceIn(0.85f, 1.0f) * 255).toInt().coerceIn(0, 255)
-        val bgWithAlpha = Color.argb(
-            alpha,
-            Color.red(baseColor),
-            Color.green(baseColor),
-            Color.blue(baseColor)
-        )
+        // the price box's colour, but always solid: a see-through or light chart window let the apps behind show through the
+        // candles, and its white and grey labels vanished on a light colour (then the default dark slate is used)
+        val lum = (0.299 * Color.red(baseColor) + 0.587 * Color.green(baseColor) + 0.114 * Color.blue(baseColor)) / 255.0
+        val solid = if (lum > 0.45) Color.parseColor("#1E2024") else baseColor
+        val bgWithAlpha = Color.argb(255, Color.red(solid), Color.green(solid), Color.blue(solid))
         bgDrawable.setColor(bgWithAlpha)
     }
 
