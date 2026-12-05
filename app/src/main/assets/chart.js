@@ -3248,12 +3248,18 @@ $('sheet_bg').addEventListener('click', function (e) { if (e.target === $('sheet
 // (wrapping left ragged half-rows that looked cut off on narrow phones)
 function fits(bs) { for (var j = 0; j < bs.length; j++) if (bs[j].scrollWidth > bs[j].clientWidth + 1) return false; return true; }
 function fitSegs() {
+    var h3 = $('sheet').querySelector(':scope > h3');
+    if (h3) $('sheet').style.setProperty('--h3h', h3.offsetHeight + 'px');
     var segs = $('sheet').querySelectorAll('.seg');
     for (var i = 0; i < segs.length; i++) {
         var sg = segs[i]; if (!sg.querySelector(':scope > button.on')) continue;
         sg.classList.remove('stack', 'grid'); sg.style.removeProperty('--cols');
         var bs = sg.querySelectorAll(':scope > button');
-        if (fits(bs)) continue;
+        // measured with ~10% wider text: the phone's Korean font runs wider than others, and a label that only just
+        // fitted here was cut there (실시간 청산 › 버블 유지 시간 "계속 표시")
+        sg.classList.add('probe');
+        var ok = fits(bs);
+        if (ok) { sg.classList.remove('probe'); continue; }
         // many short choices (1분 3분 5분 ... 1일): an even grid of 4, 3 or 2 columns; long labels: a stacked list
         sg.classList.add('grid');
         for (var cols = Math.min(4, bs.length - 1); cols >= 2; cols--) {
@@ -3261,6 +3267,7 @@ function fitSegs() {
             sg.style.setProperty('--cols', cols); if (fits(bs)) break;
         }
         if (cols < 2) { sg.classList.remove('grid'); sg.style.removeProperty('--cols'); sg.classList.add('stack'); }
+        sg.classList.remove('probe');
     }
 }
 var fitSegsQ = 0;
@@ -3281,6 +3288,11 @@ var IND_KW = {
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
     optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인', optlv: 'options max pain open interest strike call put wall 옵션 맥스페인 콜 풋 행사가 벽'
 };
+// ‹ from an indicator's settings returns to the list where it was (rebuilding the list used to jump to the top)
+function backToIndicators() {
+    var y = $('sheet').scrollTop;
+    return function () { openIndicators(); $('sheet').scrollTop = y; };
+}
 function switchRow(text, sub, key, gear) {
     var hasGear = gear && SCHEMA[key];
     var b = document.createElement('div'); b.className = 'row-opt'; b.setAttribute('role', 'button');
@@ -3288,7 +3300,7 @@ function switchRow(text, sub, key, gear) {
     b.innerHTML = '<span style="flex:1">' + text + (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
         (hasGear ? '<button class="gear" aria-label="설정">⚙</button>' : '') + '<span class="switch' + (ind[key] ? ' on' : '') + '"></span>';
     b.onclick = function (e) {
-        if (hasGear && e.target.closest('.gear')) { openSettings(key, openIndicators); return; }
+        if (hasGear && e.target.closest('.gear')) { openSettings(key, backToIndicators()); return; }
         ind[key] = !ind[key]; LS.set('ind', ind);
         if (hiddenInd[key]) { delete hiddenInd[key]; saveHidden(); }
         b.querySelector('.switch').classList.toggle('on', ind[key]);
