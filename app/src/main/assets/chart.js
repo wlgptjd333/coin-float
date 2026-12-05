@@ -122,7 +122,8 @@ defineSettings('chart', {
         { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
         { k: 'legendHover', t: 'bool', label: '십자선을 올리면 접은 수치 펼치기', def: false, showIf: function (c) { return c.legend === 'full'; } },
         { t: 'sec', label: '하단 지표 창' },
-        { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false }
+        { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false },
+        { k: 'paneNames', t: 'sel', label: '하단 지표 이름', def: 'full', opts: [['full', '이름 + 값'], ['dot', '점만 (누르면 보임)']] }
     ],
     credit: '차트 엔진: TradingView Lightweight Charts™ (Apache-2.0) · © TradingView, Inc. · https://www.tradingview.com'
 });
@@ -272,7 +273,7 @@ var DEFAULT_IND = {
     vol: true, ma: false, ema: true, boll: false, rsi: false, macd: false,
     cvd: true, oi: true, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: true,
     vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false,
-    exh: false, levels: false, bstat: false, optexp: true, optlv: false
+    exh: false, levels: false, bstat: false, optexp: true, optlv: false, auto: false
 };
 var ind = Object.assign({}, DEFAULT_IND, LS.get('ind', {}));
 // indicators hidden with the eye in their chart legend row: off, but their row stays (dimmed) to bring them back
@@ -751,12 +752,12 @@ function sidOpt(sid) { return sid ? { priceScaleId: sid } : {}; }
 // Panes can be reordered, merged, split, maximized or collapsed, and the layout (order, grouping, heights) is kept.
 // A member that is switched off keeps its place, so switching it back on puts it where it was.
 var pineMembers = {}, subMembers = {}, mounted = [], visGroups = [];
-var DEFAULT_PANE_LAY = { groups: [['cvd'], ['oi', 'liq']], main: [], h: { cvd: 0.28, oi: 0.26, liq: 0.26 }, col: {}, mainH: 1, max: null };
+var DEFAULT_PANE_LAY = { groups: [['cvd'], ['oi', 'liq']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true };
 var paneLay = (function () {
     var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string'; }) : []; };
     return { groups: (Array.isArray(l.groups) ? l.groups : []).map(arr).filter(function (g) { return g.length; }), main: arr(l.main),
         h: l.h && typeof l.h === 'object' ? l.h : {}, col: l.col && typeof l.col === 'object' ? l.col : {}, mainH: +l.mainH || 1,
-        max: typeof l.max === 'string' ? l.max : null };
+        max: typeof l.max === 'string' ? l.max : null, auto: l.auto !== false };
 })();
 function savePaneLay() { LS.set('paneLay', paneLay); }
 function subMember(key) {
@@ -830,13 +831,38 @@ function forgetPaneKey(k) {
     paneLay.groups = paneLay.groups.map(function (g) { return g.filter(function (x) { return x !== k; }); }).filter(function (g) { return g.length; });
     savePaneLay();
 }
-function groupH(g) { for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return paneLay.h[g[i]]; return 0.3; }
+// Auto heights (the default, and again after "높이 자동 정렬"): the lower panes share about half of the chart evenly, so
+// adding a fourth indicator shrinks the others instead of squeezing the candles. Dragging a pane border switches to the
+// heights the user set, kept per indicator.
+function autoH() {
+    var n = visGroups.filter(function (v) { return !isCol(v.g); }).length || 1;
+    var low = $('chart').getBoundingClientRect().height < 500;          // landscape phone: the candles keep about 60 %
+    return Math.min(low ? 0.25 : 0.3, (low ? 0.6 : 0.9) / n);
+}
+// a folded pane is one tag row tall (about 24 px) whatever the screen: a fixed share was 10 px on a phone, so its name sat
+// on the pane above, and a tall slab on a tablet
+function colH() {
+    var H = $('chart').getBoundingClientRect().height, sum = paneLay.auto ? 1 : paneLay.mainH || 1;
+    visGroups.forEach(function (v) { if (!isCol(v.g)) sum += groupH(v.g); });
+    return H > 120 ? Math.max(0.01, 24 * sum / (H - 24 * visGroups.filter(function (v) { return isCol(v.g); }).length)) : 0.05;
+}
+function groupH(g) { if (paneLay.auto) return autoH(); for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return paneLay.h[g[i]]; return autoH(); }
 function isCol(g) { return g.some(function (k) { return paneLay.col[k]; }); }
 function isMax(g) { return !!paneLay.max && g.indexOf(paneLay.max) >= 0; }
+var appliedH = [];                                      // the stretch factors last set, to tell a drag from no change
 function readPaneHeights() {                            // the heights the user dragged, before panes are rebuilt
     if (paneLay.max || !visGroups.length) return;
     var ps = chart.panes();
     try {
+        if (paneLay.auto) {
+            var moved = false;
+            for (var j = 0; j < ps.length && j < appliedH.length; j++) {
+                var a = appliedH[j], f0 = ps[j].getStretchFactor ? ps[j].getStretchFactor() : a;
+                if (a > 0 && Math.abs(f0 - a) / a > 0.03) moved = true;
+            }
+            if (!moved) return;
+            paneLay.auto = false;
+        }
         if (ps[0] && ps[0].getStretchFactor) paneLay.mainH = ps[0].getStretchFactor();
         visGroups.forEach(function (v) {
             var p = ps[v.pane]; if (!p || isCol(v.g)) return;
@@ -851,11 +877,12 @@ function applyPaneHeights() {
     visGroups.forEach(function (v) { if (isMax(v.g)) maxV = v; });
     if (paneLay.max && !maxV) paneLay.max = null;
     try {
-        if (ps[0]) ps[0].setStretchFactor(maxV ? 0.001 : paneLay.mainH || 1);
+        if (ps[0]) ps[0].setStretchFactor(maxV ? 0.001 : (paneLay.auto ? 1 : paneLay.mainH || 1));
         visGroups.forEach(function (v) {
             var p = ps[v.pane]; if (!p) return;
-            p.setStretchFactor(maxV ? (v === maxV ? 1 : 0.001) : isCol(v.g) ? 0.05 : groupH(v.g));
+            p.setStretchFactor(maxV ? (v === maxV ? 1 : 0.001) : isCol(v.g) ? colH() : groupH(v.g));
         });
+        appliedH = ps.map(function (p) { return p.getStretchFactor ? p.getStretchFactor() : 0; });
     } catch (e) { /* older engine */ }
     foldLabels();
 }
@@ -867,6 +894,8 @@ function foldLabels() {
     visGroups.forEach(function (v) {
         if (!ps[v.pane]) return;
         try { chart.priceScale('right', v.pane).applyOptions({ textColor: isCol(v.g) && !maxed ? 'rgba(0,0,0,0)' : C.text }); } catch (e) { /* older engine */ }
+        // folded: the name and value are the whole pane; its lines squeezed into the strip ran through the text
+        if (isCol(v.g) && !maxed) v.keys.forEach(function (k) { memberSeries(k).forEach(function (se) { try { se.applyOptions({ visible: false, lastValueVisible: false }); } catch (e) { /* gone */ } }); });
     });
 }
 // tear every member down and build the panes again from the layout (cheap: a handful of series)
@@ -900,6 +929,7 @@ function relayout(keepHeights) {
 function applySubs() {
     if (activeKeys().sort().join() !== mounted.slice().sort().join()) { relayout(); return; }
     Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); });
+    foldLabels();                                       // styles turn lines back on; folded panes keep them off
 }
 function mergeAllPanes(on) {
     readPaneHeights();
@@ -928,7 +958,7 @@ function paneAct(k, act) {
     else if (act === 'main') { take(); paneLay.main.push(k); }
     else if (act === 'max') paneLay.max = isMax(g) ? null : g[0];
     else if (act === 'col') { var c = !isCol(g); g.forEach(function (x) { if (c) paneLay.col[x] = true; else delete paneLay.col[x]; }); }
-    else if (act === 'even') { paneLay.h = {}; paneLay.col = {}; paneLay.mainH = 1; paneLay.max = null; }
+    else if (act === 'even') { paneLay.h = {}; paneLay.col = {}; paneLay.mainH = 1; paneLay.max = null; paneLay.auto = true; }
     paneLay.groups = paneLay.groups.filter(function (x) { return x.length; });
     relayout(true);
 }
@@ -948,7 +978,7 @@ function openPaneMenu(k) {
         items.push(['max', isMax(g) ? '최대화 해제' : '창 최대화', isMax(g) ? '' : '이 창만 크게 봅니다']);
         items.push(['col', isCol(g) ? '창 펼치기' : '창 접기', isCol(g) ? '' : '이름과 값만 남기고 줄입니다']);
     }
-    items.push(['even', '창 높이 초기화', '창 사이 경계선을 끌면 높이를 바꿀 수 있어요']);
+    items.push(['even', '높이 자동 정렬', '창들이 같은 높이로 나눠 씁니다']);
     var rows = items.map(function (it) {
         var b = document.createElement('button'); b.className = 'row-opt';
         b.innerHTML = '<span>' + it[1] + (it[2] ? '<small>' + it[2] + '</small>' : '') + '</span>';
@@ -968,6 +998,7 @@ function subsUpdate(i) { Object.keys(subLive).forEach(function (key) { if (SUBS[
 function lineOpts(color, last, sid) { return Object.assign({ color: color, lineWidth: 1, priceLineVisible: false, lastValueVisible: !!last, crosshairMarkerVisible: false }, sidOpt(sid)); }
 function signedVol(v) { return (v < 0 ? '-' : '+') + fmtVol(Math.abs(v)); }
 // axis labels of the volume-like panes: 7.63B instead of 7,625,082,330.90 (the chart-wide formatter is for prices)
+var OSC_FMT = { type: 'custom', minMove: 0.1, formatter: function (v) { return Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : v.toFixed(1); } };
 var COMPACT = { type: 'custom', minMove: 0.01, formatter: function (v) { return (v < 0 ? '-' : '') + fmtVol(Math.abs(v)); } };
 function upFill() { return hexA(C.up, 0.55); }
 function downFill() { return hexA(C.down, 0.55); }
@@ -994,8 +1025,9 @@ function bandPrimitive(series, getBand) {
 }
 SUBS.rsi = {
     create: function (pane, sid) {
-        var o = { line: chart.addSeries(LW.LineSeries, lineOpts('#B388FF', true, sid), pane), pl: [] };
-        o.ma = chart.addSeries(LW.LineSeries, lineOpts('#F7C548', false, sid), pane);
+        // 0-100 needs no 2 decimals: the axis reads 80 / 70 / 30 and the live value 58.6 (was 80.00 and 58.56)
+        var o = { line: chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#B388FF', true, sid), { priceFormat: OSC_FMT }), pane), pl: [] };
+        o.ma = chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#F7C548', false, sid), { priceFormat: OSC_FMT }), pane);
         o.band = bandPrimitive(o.line, function () { var c = S('rsi'); return c.levels && c.band ? { hi: c.ob, lo: c.os, color: hexA(c.color, 0.08) } : null; });
         return o;
     },
@@ -1236,31 +1268,17 @@ function fillPaneValues(i) {
         // a tapped tag (open) may say more than fits next to the others
         var h = ''; try { h = m.legend(i, openTag === k) || ''; } catch (e) { /* member gone */ }
         h = h || escHtml(m.name());
+        if (S('chart').paneNames === 'dot' && openTag !== k) h = '●';
         if (b.__h !== h) { b.__h = h; b.innerHTML = h; fitSoon(); }
     });
 }
 var fitT = 0;
 function fitSoon() { if (fitT) return; fitT = setTimeout(function () { fitT = 0; fitPaneTags(); }, 400); }
-// The tag row lies over the top of its pane. The pane's scales leave that much room (plus a little) above their highest
-// value, so the numbers never sit on the lines; a row that wraps to two lines gets two lines of room.
+// The tag row lies over the top of its pane like TradingView's pane legends: one line (more indicators scroll sideways),
+// over the lines rather than above them, so a pane keeps its whole height for the graph. It used to push the scales down
+// by the row's height, and with a few merged indicators the wrapped rows ate half of a small pane.
 var paneTagRoom = {};
-function fitPaneTags() {
-    var box = $('pane_tags'); if (!box) return;
-    var ps = chart.panes();
-    Array.prototype.forEach.call(box.querySelectorAll('.ptag-row[data-pane]'), function (row) {
-        // a tapped tag is open for a few seconds only: the lines should not jump for that
-        if (row.querySelector('.ptag.open')) return;
-        var p = +row.getAttribute('data-pane'), el = ps[p] && ps[p].getHTMLElement && ps[p].getHTMLElement(); if (!el) return;
-        var h = el.getBoundingClientRect().height; if (!(h > 40)) return;
-        var top = clampN((row.offsetHeight + 8) / h, PANE_MARGINS.top, 0.5), key = Math.round(top * 50);
-        if (paneTagRoom[p] === key) return;
-        paneTagRoom[p] = key;
-        var m = { top: top, bottom: PANE_MARGINS.bottom };
-        try { chart.priceScale('right', p).applyOptions({ scaleMargins: m }); } catch (e) { /* older engine */ }
-        // the members' own scales follow; the ones that keep to the lower half on purpose (delta and OI bars) stay
-        memberScales(p).forEach(function (sc) { try { var o = sc.options().scaleMargins; if (o && o.top <= 0.5) sc.applyOptions({ scaleMargins: { top: top, bottom: o.bottom } }); } catch (e) { /* gone */ } });
-    });
-}
+function fitPaneTags() { /* nothing to reserve: the row is laid over the graph */ }
 var openTag = null, openTagT = 0;
 $('pane_tags').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button'); if (!b) return;
@@ -1278,7 +1296,12 @@ $('pane_tags').addEventListener('click', function (e) {
     else if (act === 'max' || act === 'col') { paneAct(k, act); return; }
     layoutPaneTags();
 });
-if (window.ResizeObserver) new ResizeObserver(function () { scheduleTags(); }).observe($('chart'));
+// a turn of the phone changes the height: auto heights and folded strips are worked out again for it
+var resizeHT = 0;
+if (window.ResizeObserver) new ResizeObserver(function () {
+    scheduleTags();
+    clearTimeout(resizeHT); resizeHT = setTimeout(function () { if (visGroups.length) { readPaneHeights(); applyPaneHeights(); scheduleTags(); } }, 250);
+}).observe($('chart'));
 
 function applyIndicators() {
     var vis = function (s, on) { s.applyOptions({ visible: !!on }); };
@@ -1340,7 +1363,7 @@ function applyChartCfg() {
         handleScroll: { vertTouchDrag: c.vdrag }
     });
     if (visGroups) foldLabels();                                       // the panes' own label color follows the theme
-    chart.priceScale('right').applyOptions({
+    chart.priceScale('right', 0).applyOptions({
         mode: c.scale === 'log' ? LW.PriceScaleMode.Logarithmic : c.scale === 'pct' ? LW.PriceScaleMode.Percentage : LW.PriceScaleMode.Normal,
         scaleMargins: { top: c.top / 100, bottom: c.bottom / 100 }
     });
@@ -1359,20 +1382,27 @@ function applyChartCfg() {
     scheduleLegend();
 }
 // Compact "L" (log) and "A" (auto-fit) buttons sit in the corner under the price axis, like other chart apps.
+// A is lit only while every pane (and every indicator scale in it) fits itself: a lower pane stretched by a drag used to
+// stay stretched with A still lit, and a tap on A then switched the candles' auto-fit off instead of fixing that pane.
+function allAuto() {
+    var n = chart.panes().length;
+    for (var p = 0; p < n; p++) {
+        try { if (!chart.priceScale('right', p).options().autoScale) return false; } catch (e) { /* pane gone */ }
+        var sc = memberScales(p);
+        for (var j = 0; j < sc.length; j++) { try { if (!sc[j].options().autoScale) return false; } catch (e) { /* gone */ } }
+    }
+    return true;
+}
 function syncScaleBtns() {
-    var ps = chart.priceScale('right'), o = ps.options(), box = $('scale_btns');
-    $('auto_btn').classList.toggle('on', !!o.autoScale);
+    var ps = chart.priceScale('right', 0), o = ps.options(), box = $('scale_btns');
+    $('auto_btn').classList.toggle('on', allAuto());
     $('log_btn').classList.toggle('on', o.mode === LW.PriceScaleMode.Logarithmic);
     var w = ps.width(), th = chart.timeScale().height();
     if (w > 0) box.style.width = w + 'px';
     if (th > 0) box.style.height = th + 'px';
 }
-$('auto_btn').onclick = function () {
-    var ps = chart.priceScale('right');
-    ps.applyOptions({ autoScale: !ps.options().autoScale });
-    syncPaneScales();
-    syncScaleBtns();
-};
+// A: everything back to auto-fit, every pane at once (it no longer switches auto-fit off; dragging an axis does that)
+$('auto_btn').onclick = function () { autoFitAll(); };
 // every pane's own axis and the indicators laid on it back to auto-fit
 function autoFitAll() {
     var n = chart.panes().length;
@@ -1383,7 +1413,13 @@ function autoFitAll() {
     scaleBase = {};
     syncScaleBtns();
 }
-$('log_btn').onclick = function () { setCfg('chart', 'scale', S('chart').scale === 'log' ? 'normal' : 'log'); syncScaleBtns(); };
+// L: log scale for the candles only; the candles refit (a range zoomed in one mode means nothing in the other)
+$('log_btn').onclick = function () {
+    setCfg('chart', 'scale', S('chart').scale === 'log' ? 'normal' : 'log');
+    try { chart.priceScale('right', 0).applyOptions({ autoScale: true }); } catch (e) { /* older engine */ }
+    if (scaleBase[0]) delete scaleBase[0];
+    syncScaleBtns();
+};
 
 // =====================================================================================================
 // Time <-> logical-index mapping (drawings are anchored to real time + price)
@@ -3185,6 +3221,7 @@ var IND_KW = {
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
     liqmap: 'liquidation map heatmap 청산맵', bidask: 'bid ask spread 호가', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
     exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제',
+    auto: 'auto analysis support resistance trendline trend line fvg fair value gap imbalance fractal swing 자동 분석 지지 저항 추세선 빈 구간 프랙탈',
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
     optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인', optlv: 'options max pain open interest strike call put wall 옵션 맥스페인 콜 풋 행사가 벽'
 };
@@ -3562,7 +3599,7 @@ function snapshotSet(name) {
     var on = {}; Object.keys(ind).forEach(function (k) { if (ind[k]) on[k] = true; });
     return {
         n: name, ind: on, cfg: JSON.parse(JSON.stringify(CFGS || {})), pine: CF.pineGet ? CF.pineGet() : [],
-        lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH }))
+        lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
     };
 }
 // Applying a profile replaces every indicator setting. The setup from just before is kept ("직전 설정"), so a tap on the
@@ -3588,7 +3625,7 @@ function applyIndSet(set, silent) {
     }
     if (set.lay) {
         var l = JSON.parse(JSON.stringify(set.lay));
-        paneLay.groups = l.groups || []; paneLay.main = l.main || []; paneLay.h = l.h || {}; paneLay.col = l.col || {}; paneLay.mainH = l.mainH || 1; paneLay.max = null;
+        paneLay.groups = l.groups || []; paneLay.main = l.main || []; paneLay.h = l.h || {}; paneLay.col = l.col || {}; paneLay.mainH = l.mainH || 1; paneLay.max = null; paneLay.auto = l.auto !== false;
         savePaneLay();
     }
     if (set.pine !== undefined && CF.pineSet) CF.pineSet(set.pine || []);
@@ -3641,7 +3678,7 @@ function setsBox() {
             ind: on,
             cfg: JSON.parse(JSON.stringify(CFGS || {})),
             pine: CF.pineGet ? CF.pineGet() : [],
-            lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH }))
+            lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
         }, at = -1;
         IND_SETS.forEach(function (x, j) { if (x.n === name) at = j; });
         if (at >= 0) IND_SETS[at] = st; else IND_SETS.push(st);
@@ -3667,6 +3704,7 @@ function openIndicators() {
         navRow('코인 비교', cmpNames, openCompare),
         navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openIndicators, 'profiles'); }),
         sectionTitle('기본'),
+        switchRow('자동 분석', '지지 · 저항 · 추세선 · FVG', 'auto', true),
         switchRow('거래량', '', 'vol', true),
         switchRow('이동평균선', maLines, 'ma', true),
         switchRow('지수이동평균', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema', true),
@@ -4102,9 +4140,9 @@ function reload(symbolChanged) {
             computeAllInd(); if (chartType === 'ha') toHA();
             setAllData();
             var n = candles.length, ts = chart.timeScale();
-            // the axis may still show the previous coin's range (82,000-85,000 for a coin at 0.004): fit every pane again
-            var rs = chart.priceScale('right'), vr = rs.getVisibleRange(), lastC = candles[n - 1].close;
-            if (symbolChanged !== false || !rs.options().autoScale && vr && (lastC < vr.from || lastC > vr.to)) autoFitAll();
+            // every pane fits itself again on a new coin or interval: a range stretched by hand on the old one (82,000-85,000
+            // for a coin at 0.004, or an OI pane zoomed for 15m data) showed the new data off-screen or blown up
+            autoFitAll();
             // the user's zoom; the first time ~64 candles across, like exchange apps
             ts.applyOptions({ barSpacing: savedBarSpacing() || Math.max(3.5, Math.min(10, ts.width() / 64)) });
             showLoading(false);
@@ -4715,7 +4753,7 @@ window.CF = {
     candles: function () { return candles; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    xOf: xOf, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast, label: label,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
@@ -4724,7 +4762,7 @@ window.CF = {
     refreshSub: function (key) { if (subLive[key]) SUBS[key].setData(subLive[key]); scheduleLegend(); },
     scheduleLegend: scheduleLegend, hexA: hexA,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
-    styleSubs: function () { Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); }); scheduleLegend(); },
+    styleSubs: function () { Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); }); foldLabels(); scheduleLegend(); },
     // for pine.js
     onData: function (fn) { dataHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
     legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
@@ -4732,6 +4770,7 @@ window.CF = {
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
     barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpBox: helpBox, builtinItem: builtinItem,
     isHidden: function (k) { return !!hiddenInd[k]; }, venue: function () { return venueOf(symbol); }, hlCoin: hlCoin, hlPost: hlPost,
+    setInd: function (k, on) { ind[k] = !!on; if (hiddenInd[k]) { delete hiddenInd[k]; saveHidden(); } LS.set('ind', ind); applyIndicators(); },
     drawingBusy: function () { return DR.sel != null || !!DR.tool; },
     addHline: function (p) {
         if (!candles.length) return;
@@ -4768,7 +4807,7 @@ function boot() {
                     ind: hadInd,
                     cfg: JSON.parse(JSON.stringify(CFGS || {})),
                     pine: CF.pineGet ? CF.pineGet() : [],
-                    lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH }))
+                    lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
                 });
                 LS.set('indSets', IND_SETS);
             }
