@@ -749,7 +749,7 @@ function openEditor(s) {
     var rows = [];
     var box = el('div', 'fld');
     box.innerHTML = '<textarea class="code" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="' + esc(SAMPLE) + '"></textarea>' +
-        '<div class="seg" style="margin-top:8px"><button class="paste">클립보드에서 붙여넣기</button><button class="clear">지우기</button><button class="run on">적용</button></div>' +
+        '<div class="seg" style="margin-top:8px"><button class="paste">클립보드에서 붙여넣기</button><button class="clear">지우기</button><button class="run primary">적용</button></div>' +
         '<div class="err note" style="padding:8px 0 0;color:#F6465D;display:none"></div>';
     var ta = box.querySelector('textarea'), err = box.querySelector('.err');
     ta.value = s ? srcOf(s) : '';

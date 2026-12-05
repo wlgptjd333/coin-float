@@ -513,8 +513,11 @@ textarea.code:focus { border-color: var(--accent); }
 .seg:has(> button.on) { display: flex; flex-wrap: nowrap; gap: 3px; padding: 3px; margin-top: 10px; border-radius: 11px; background: rgba(var(--fg-rgb), .06); }
 .seg:has(> button.on) > button { flex: 1 1 0; min-width: 0; white-space: nowrap; min-height: 32px; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; }
 /* equal segments; when a label does not fit in one row (fitSegs), the choices stack as a list instead of wrapping into ragged rows */
+.seg.grid:has(> button.on) { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
 .seg.stack:has(> button.on) { flex-direction: column; }
 .seg.stack:has(> button.on) > button { flex: 0 0 auto; text-align: left; padding: 7px 12px; white-space: normal; }
+/* action buttons in a row (Pine 붙여넣기 · 지우기 · 적용): the main one filled, never a selected segment */
+.seg button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .seg:has(> button.on) > button.on { background: var(--sheet); color: var(--strong); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .25), 0 0 0 .5px rgba(var(--fg-rgb), .1); }
 html.light .seg:has(> button.on) > button.on { background: #fff; }
 .thgrid { gap: 10px; margin-top: 10px; }
