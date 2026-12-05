@@ -7,9 +7,9 @@ const { open } = require('./harness');
 const T0 = Date.UTC(2026, 11, 5, 9, 0, 0);
 
 // one device signed in; `cloud` is the Firestore of the account. Returns helpers to drive time and the network.
-async function device() {
+async function device(extra) {
   const cloud = {}, net = { online: true, patches: [] };
-  const o = await open({ viewport: { width: 384, height: 800 }, clock: T0, storage: { cfauth: JSON.stringify({ uid: 'u1', email: 'a@b.c', refresh: 'r' }) } });
+  const o = await open(Object.assign({ viewport: { width: 384, height: 800 }, clock: T0 }, extra, { storage: Object.assign({ cfauth: JSON.stringify({ uid: 'u1', email: 'a@b.c', refresh: 'r' }) }, extra && extra.storage) }));
   const { page } = o;
   await page.route(/securetoken|firestore/, r => {
     const url = r.request().url();
@@ -68,5 +68,30 @@ test('an offline edit newer than the cloud is uploaded once back online', async 
     d.net.online = true;
     await d.run(90000);
     assert.strictEqual(cloudBoll(d.cloud), mine, 'the newer offline edit reached the cloud');
+  } finally { await d.o.browser.close(); }
+});
+
+test('관심 종목: the app\'s list and the web\'s ★ favourites are one list across devices', async () => {
+  const d = await device({ app: true, storage: { __app: JSON.stringify({ symbols: ['BTCUSDT', 'ETHUSDT'] }), 'cf.web.fav': JSON.stringify(['ETHUSDT', 'HL-XYZ-TSLA']) } });
+  const fav = () => JSON.parse(d.cloud.chart.json).ls['web.fav'];
+  const app = () => d.page.evaluate(() => JSON.parse(localStorage.getItem('__app')).symbols);
+  try {
+    await d.run(15000);
+    assert.deepStrictEqual(fav(), ['BTCUSDT', 'ETHUSDT', 'HL-XYZ-TSLA'], 'first time: both lists kept, in the cloud');
+    assert.deepStrictEqual(await app(), ['BTCUSDT', 'ETHUSDT', 'HL-XYZ-TSLA'], 'and in the app');
+    assert.deepStrictEqual(await d.page.evaluate(() => JSON.parse(localStorage.getItem('__app')).hidden), ['HL-XYZ-TSLA']);
+    // ★ changed on the web
+    const o2 = JSON.parse(d.cloud.chart.json); o2.ls['web.fav'] = ['SOLUSDT', 'BTCUSDT'];
+    d.cloud.chart = { at: await d.page.evaluate(() => Date.now()), hash: 'web-fav', json: JSON.stringify(o2) };
+    // the phone picks up other devices' changes when the app comes back to the front
+    const vis = hidden => d.page.evaluate(h => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
+    await vis(true); await d.run(35000); await vis(false);
+    await d.run(30000);
+    assert.deepStrictEqual(await app(), ['SOLUSDT', 'BTCUSDT'], 'the app list follows the web');
+    assert.deepStrictEqual(await d.page.evaluate(() => JSON.parse(localStorage.getItem('__app')).hidden), ['SOLUSDT'], 'a coin new to the app stays off the floating window');
+    // the app's list edited on the phone
+    await d.page.evaluate(() => localStorage.setItem('__app', JSON.stringify({ symbols: ['XRPUSDT', 'SOLUSDT'] })));
+    await d.run(60000);
+    assert.deepStrictEqual(fav(), ['XRPUSDT', 'SOLUSDT'], 'the web favourites follow the app');
   } finally { await d.o.browser.close(); }
 });
