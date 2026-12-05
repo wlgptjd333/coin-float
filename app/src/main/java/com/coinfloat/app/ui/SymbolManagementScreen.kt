@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.SymbolInfo
@@ -54,6 +58,8 @@ import com.coinfloat.app.ui.theme.Cf
 @Composable
 fun SymbolsContent(
     onBack: () -> Unit,
+    overlaySymbols: List<String>,
+    onToggleOverlay: (String, Boolean) -> Unit,
     selectedSymbols: List<String>,
     searchQuery: String,
     searchResults: List<SymbolInfo>,
@@ -129,10 +135,22 @@ fun SymbolsContent(
                 selectedSymbols.forEachIndexed { index, symbol -> key(symbol) {
                     val info = symbolInfo[symbol.uppercase()]
                     val base = info?.baseAsset ?: Exchange.baseOf(symbol)
+                    val shown = overlaySymbols.contains(symbol.uppercase()) || overlaySymbols.contains(symbol)
+                    // the last coin on the floating window stays (the window never goes empty)
+                    val canUncheck = !shown || overlaySymbols.size > 1
                     ListRow(
                         title = base,
                         subtitle = subtitleOf(symbol, info),
-                        leading = { CoinAvatar(base) },
+                        leading = {
+                            Checkbox(
+                                checked = shown,
+                                onCheckedChange = { onToggleOverlay(symbol.uppercase(), it) },
+                                enabled = canUncheck,
+                                colors = CheckboxDefaults.colors(checkedColor = Cf.Accent, uncheckedColor = Cf.TextMuted, checkmarkColor = Cf.OnAccent, disabledCheckedColor = Cf.Accent.copy(alpha = 0.5f)),
+                                modifier = Modifier.semantics { contentDescription = "$base 시세창에 표시" }
+                            )
+                            CoinAvatar(base)
+                        },
                         trailing = {
                             SmallIcon(Icons.Default.KeyboardArrowUp, "위로", index > 0) { onMoveUp(symbol) }
                             SmallIcon(Icons.Default.KeyboardArrowDown, "아래로", index < selectedSymbols.size - 1) { onMoveDown(symbol) }
@@ -142,7 +160,7 @@ fun SymbolsContent(
                     if (index < selectedSymbols.size - 1) GroupDivider(startInset = 64)
                 } }
             }
-            Caption("홈과 시세창에 이 순서대로 나와요. 맨 위 종목이 홈의 큰 가격 카드가 돼요.")
+            Caption("체크한 종목만 시세창에 떠요. 홈과 시세창은 이 순서를 따르고, 맨 위 종목이 홈의 큰 가격 카드가 돼요.")
         }
         Spacer(Modifier.height(24.dp))
     }

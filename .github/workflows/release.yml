@@ -4,14 +4,52 @@ on:
   push:
     tags:
       - 'v*'
+    # A merge to main that bumps versionName releases that version by itself (tag vX.Y.Z on the merge commit),
+    # so nobody has to push a tag by hand. Pushing a tag yourself still works as before.
+    branches:
+      - main
+    paths:
+      - 'app/build.gradle.kts'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.v.outputs.name }}
+      skip: ${{ steps.v.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "name=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ] || [ "$GITHUB_EVENT_NAME" != "push" ]; then
+            # manual run on a branch: build it, named after the branch, no release
+            echo "name=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"; echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          VER=$(sed -n 's/^ *versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          if [ -z "$VER" ]; then echo "::error::versionName not found"; exit 1; fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VER" >/dev/null; then
+            echo "v$VER is already released; nothing to do"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "name=v$VER" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_NAME: ${{ needs.version.outputs.name }}
+      # a tag push, or a main push that bumped the version: both publish a GitHub Release
+      PUBLISH: ${{ github.ref_type == 'tag' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
     steps:
       - name: Checkout Code
@@ -81,10 +119,9 @@ jobs:
             echo "AAB_FOR_PLAY=false" >> "$GITHUB_ENV"
           fi
 
-      # Manual runs on a branch (fix/xyz) would otherwise put a "/" in the file name
       - name: Rename APK
         run: |
-          NAME="${GITHUB_REF_NAME//\//-}"
+          NAME="$RELEASE_NAME"
           echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
           mkdir -p release-artifacts
           cp app/build/outputs/apk/release/app-release.apk "release-artifacts/CoinFloat-$NAME.apk"
@@ -99,11 +136,13 @@ jobs:
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/') && env.APK_SIGNED == 'true'
+        if: env.PUBLISH == 'true' && env.APK_SIGNED == 'true'
         with:
+          tag_name: ${{ env.RELEASE_NAME }}
+          target_commitish: ${{ github.sha }}
           files: |
-            release-artifacts/CoinFloat-${{ github.ref_name }}.apk
-            ${{ env.AAB_FOR_PLAY == 'true' && format('release-artifacts/CoinFloat-{0}-play.aab', github.ref_name) || '' }}
+            release-artifacts/CoinFloat-${{ env.RELEASE_NAME }}.apk
+            ${{ env.AAB_FOR_PLAY == 'true' && format('release-artifacts/CoinFloat-{0}-play.aab', env.RELEASE_NAME) || '' }}
           generate_release_notes: true
           draft: false
           prerelease: false
