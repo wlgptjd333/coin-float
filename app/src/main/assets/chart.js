@@ -106,7 +106,8 @@ defineSettings('chart', {
         { k: 'bottom', t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
         { t: 'sec', label: '화면' },
-        { k: 'theme', t: 'themes', label: '테마', def: 'dark', opts: [['dark', '기본'], ['black', '블랙'], ['mocha', 'Catppuccin Mocha'], ['tokyo', 'Tokyo Night'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['latte', 'Catppuccin Latte'], ['light', '라이트'], ['custom', '직접 지정']] },
+        { k: 'theme', t: 'themes', label: '테마', def: 'dark', opts: [['dark', '기본'], ['black', '블랙'], ['mocha', 'Catppuccin Mocha'], ['tokyo', 'Tokyo Night'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['kanagawa', 'Kanagawa'], ['everforest', 'Everforest'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
+            ['latte', 'Catppuccin Latte'], ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
         { k: 'tBg', t: 'color', label: '배경 색', def: '#16161E', showIf: function (c) { return c.theme === 'custom'; } },
         { k: 'tAccent', t: 'color', label: '강조 색 (선 차트 · 선택 표시)', def: '#7AA2F7', showIf: function (c) { return c.theme === 'custom'; } },
         { t: 'note', label: '테마를 누르면 캔들 색도 그 테마의 상승 · 하락 색으로 바뀝니다(캔들 색이 빨강 / 파랑이면 그대로). 직접 지정은 배경 · 강조 색만 고르면 나머지(창 · 선 · 글자 색)는 맞춰 만들어지고, 상승 · 하락 색은 위 "상승 / 하락 색"에서 정합니다. 밝은 배경 색을 고르면 라이트 테마(어두운 글자), 어두운 색을 고르면 다크 테마로 만들어져요.' },
@@ -335,7 +336,7 @@ function crosshairTimeFmt(time) {
 // =====================================================================================================
 var LW = window.LightweightCharts;
 // Themes: the page's own dark look plus dark themes built from well-known open palettes (Catppuccin, Tokyo Night, Nord,
-// One Dark, Gruvbox, Dracula; all MIT-licensed). Each sets the chart, the panels and sheets (CSS variables) and offers its
+// One Dark, Gruvbox, Dracula, Night Owl, Ayu, Rosé Pine, Kanagawa, Everforest, GitHub, Solarized, Monokai: open palettes). Each sets the chart, the panels and sheets (CSS variables) and offers its
 // own rising / falling colours. Light themes (light: true) turn the labels drawn on the chart into dark text with a light
 // halo: every canvas label takes its colours from C.ink / C.inkDim / C.halo, set in computeColors().
 var THEMES = {
@@ -347,8 +348,20 @@ var THEMES = {
     onedark: { bg: '#282C34', panel: '#2F343E', sheet: '#2C313A', line: '#3E4451', grid: '#2E333C', text: '#ABB2BF', muted: '#7F848E', accent: '#61AFEF', up: '#98C379', down: '#E06C75' },
     gruvbox: { bg: '#282828', panel: '#3C3836', sheet: '#32302F', line: '#504945', grid: '#302E2D', text: '#EBDBB2', muted: '#A89984', accent: '#83A598', up: '#B8BB26', down: '#FB4934' },
     dracula: { bg: '#282A36', panel: '#343746', sheet: '#2E303E', line: '#44475A', grid: '#2D2F3C', text: '#F8F8F2', muted: '#8B93B8', accent: '#BD93F9', up: '#50FA7B', down: '#FF5555' },
+    nightowl: { bg: '#011627', panel: '#0B2942', sheet: '#071F34', line: '#1D3B53', grid: '#06192B', text: '#D6DEEB', muted: '#7E97AC', accent: '#82AAFF', up: '#22DA6E', down: '#EF5350' },
+    ayu: { bg: '#0B0E14', panel: '#131721', sheet: '#0F131A', line: '#1E222A', grid: '#10141B', text: '#BFBDB6', muted: '#6C7380', accent: '#E6B450', up: '#AAD94C', down: '#F07178' },
+    mirage: { bg: '#1F2430', panel: '#272D38', sheet: '#232834', line: '#363C4A', grid: '#232835', text: '#CCCAC2', muted: '#8A919E', accent: '#FFCC66', up: '#87D96C', down: '#F28779' },
+    rosepine: { bg: '#191724', panel: '#1F1D2E', sheet: '#1C1A29', line: '#26233A', grid: '#1D1B2A', text: '#E0DEF4', muted: '#908CAA', accent: '#C4A7E7', up: '#9CCFD8', down: '#EB6F92' },
+    kanagawa: { bg: '#1F1F28', panel: '#2A2A37', sheet: '#252530', line: '#363646', grid: '#24242E', text: '#DCD7BA', muted: '#8A8980', accent: '#7E9CD8', up: '#98BB6C', down: '#E46876' },
+    everforest: { bg: '#2D353B', panel: '#343F44', sheet: '#313A3F', line: '#475258', grid: '#323A40', text: '#D3C6AA', muted: '#9DA9A0', accent: '#7FBBB3', up: '#A7C080', down: '#E67E80' },
+    github: { bg: '#0D1117', panel: '#161B22', sheet: '#12161D', line: '#30363D', grid: '#141920', text: '#E6EDF3', muted: '#8B949E', accent: '#58A6FF', up: '#3FB950', down: '#F85149' },
+    solarized: { bg: '#002B36', panel: '#073642', sheet: '#04313C', line: '#18505E', grid: '#03303B', text: '#93A1A1', muted: '#7A9198', accent: '#268BD2', up: '#859900', down: '#DC322F' },
+    monokai: { bg: '#272822', panel: '#3E3D32', sheet: '#33332A', line: '#49483E', grid: '#2E2F28', text: '#F8F8F2', muted: '#9A9785', accent: '#66D9EF', up: '#A6E22E', down: '#F92672' },
     latte: { light: true, bg: '#EFF1F5', panel: '#E6E9EF', sheet: '#E9ECF1', line: '#CCD0DA', grid: '#E1E4EB', text: '#4C4F69', muted: '#6C6F85', accent: '#1E66F5', up: '#40A02B', down: '#D20F39' },
-    light: { light: true, bg: '#FFFFFF', panel: '#F3F4F7', sheet: '#F7F8FA', line: '#E0E3EB', grid: '#F0F3FA', text: '#131722', muted: '#6A6D78', accent: '#2962FF', up: '#089981', down: '#F23645' }
+    light: { light: true, bg: '#FFFFFF', panel: '#F3F4F7', sheet: '#F7F8FA', line: '#E0E3EB', grid: '#F0F3FA', text: '#131722', muted: '#6A6D78', accent: '#2962FF', up: '#089981', down: '#F23645' },
+    ghlight: { light: true, bg: '#FFFFFF', panel: '#F6F8FA', sheet: '#F9FAFB', line: '#D0D7DE', grid: '#F2F4F7', text: '#1F2328', muted: '#656D76', accent: '#0969DA', up: '#1A7F37', down: '#CF222E' },
+    ayulight: { light: true, bg: '#FCFCFC', panel: '#F0F1F2', sheet: '#F6F7F8', line: '#E2E5E8', grid: '#F2F3F4', text: '#5C6166', muted: '#7D848C', accent: '#FA8D3E', up: '#6CA300', down: '#E65050' },
+    sollight: { light: true, bg: '#FDF6E3', panel: '#EEE8D5', sheet: '#F6EFDC', line: '#DDD6C1', grid: '#F3ECD8', text: '#586E75', muted: '#738A90', accent: '#268BD2', up: '#859900', down: '#DC322F' }
 };
 function mixHex(a, b, t) {
     var p = function (h, i) { return parseInt(h.slice(1 + i * 2, 3 + i * 2), 16); }, out = '#';
@@ -398,7 +411,11 @@ function computeColors() {
         ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--bg-rgb', rgbOf(th.bg)], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
+    // the app paints its own header, status bar and tab bar in the same colours
+    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light });
+    if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
+var sentTheme = '';
 computeColors();
 var chart = LW.createChart($('chart'), {
     autoSize: true,
@@ -3256,6 +3273,7 @@ function buildField(key, f, rerender) {
     if (f.t === 'sec') { el.className = 'sec'; el.textContent = f.label; return el; }
     if (f.t === 'note') { el.className = 'note'; el.textContent = f.label; return el; }
     if (f.t === 'lines') return buildLines(key, f);
+    if (f.t === 'custom') return f.build(key, rerender);
     el.className = 'fld';
     var v = cur[f.k], sub = f.sub ? '<small>' + f.sub + '</small>' : '';
     if (f.t === 'bool') {
@@ -3380,6 +3398,7 @@ function openSettings(key, back) {
     }
     if (key === 'chart') [
         ['📖  상황별 지표 · 알람 설명서', '6가지 지표 프로필 · 알람 3단계 대응법 · 백테스트 요약', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }, 'profiles'); }],
+        ['★  시세 줄', '보는 동안 다른 종목 시세도: 내 목록 · 거래대금 · 상승 · 하락 순위', function () { openSettings('watch', function () { openSettings('chart', back); }); }],
         ['▶  바 리플레이', '고른 봉부터 한 봉씩 재생하며 매매 연습', replayPick],
         ['⤴  차트 이미지 공유', '코인 · 시간봉 · 시각이 들어간 이미지', shareChart],
         ['☁️  계정 · 설정 동기화', 'Google 계정으로 자동 동기화, 파일로 옮기기 (앱 ↔ 웹)', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]
@@ -4303,7 +4322,7 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (started && next === symbol && candles.length) return;
     started = true;
     if (RP) replayEnd(true);
-    symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); syncStrip();
+    symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); syncStrip(); if (wt.live) watchPaint(); else watchSync();
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
     DR.load(); reload(true);
 };
@@ -4316,16 +4335,16 @@ window.setActive = function (on) {
     } else {
         stopTimers(); streams.market.shutdown(false); streams.pub.shutdown(false); hlShutdown(false); syncFeatures();
     }
-    syncDayTicker(); syncStrip();
+    syncDayTicker(); syncStrip(); watchSync();
 };
 // 24h change next to the price in the full-screen / landscape bar (otherwise the app's header shows it). The 24h
 // ticker stream (one message a second) is only subscribed while that bar is on screen.
-var dayName = null, dayHl = null;
+var dayName = null, dayHl = null, dayFn = null;          // dayFn: this listener only (the 시세 줄 may listen to the same coin)
 function syncDayTicker() {
     var want = immersive && active && started ? symbol : null;
     if (want === dayName) return;
     if (dayHl) { hlUnsub(dayHl); dayHl = null; }
-    else if (dayName && venueOf(dayName) === 'bn') streams.market.unsub(dayName.toLowerCase() + '@miniTicker');
+    else if (dayName && venueOf(dayName) === 'bn') { streams.market.unsub(dayName.toLowerCase() + '@miniTicker', dayFn); dayFn = null; }
     dayName = want; setDayChange(null);
     if (!want) return;
     var sym = symbol, venue = venueOf(sym);
@@ -4342,7 +4361,7 @@ function syncDayTicker() {
         });
         return;
     }
-    streams.market.sub(sym.toLowerCase() + '@miniTicker', function (d) {
+    streams.market.sub(sym.toLowerCase() + '@miniTicker', dayFn = function (d) {
         if (d && d.s === sym && +d.o > 0) { setDayChange((+d.c - +d.o) / +d.o * 100); stripDay(+d.l, +d.h, +d.c, +d.q); }
     });
 }
@@ -4501,6 +4520,164 @@ function setDayChange(pct) {
     if (el.textContent !== txt) el.textContent = txt;
     if (ok) el.style.color = pct >= 0 ? C.up : C.down;
 }
+
+// ---- 시세 줄: other coins' prices while watching this one ------------------------------------------------------------
+// Off until turned on (설정 → 시세 줄). My list (★, kept with the chart settings) or a Binance futures ranking by 24h
+// turnover / rise / fall, as one row under the top bar or, on a wide screen, a list on the right. Prices: Binance coins
+// from their mini-ticker streams (one message a second at most, painted once a second), Hyperliquid every 15 s, the
+// ranking every minute. Tapping a coin opens it (in the app through the app, so its header and picker follow).
+var WATCH_DEF = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'SOXLUSDT'], WATCH_MAX = 20;
+defineSettings('watch', {
+    title: '시세 줄', onChange: function () { watchSync(); },
+    fields: [
+        { k: 'mode', t: 'sel', label: '보여줄 종목', def: 'off', opts: [['off', '끄기'], ['fav', '내 목록'], ['vol', '거래대금 순위'], ['up', '상승률 순위'], ['down', '하락률 순위']] },
+        { t: 'custom', build: watchListBox, showIf: function (c) { return c.mode === 'fav'; } },
+        { k: 'n', t: 'range', label: '순위 개수', min: 3, max: 20, def: 8, showIf: function (c) { return c.mode !== 'off' && c.mode !== 'fav'; } },
+        { k: 'layout', t: 'sel', label: '모양', def: 'row', opts: [['row', '가로 한 줄'], ['side', '오른쪽 세로 목록']] },
+        { k: 'show', t: 'sel', label: '표시', def: 'both', opts: [['both', '가격 + 변동률'], ['chg', '변동률만'], ['price', '가격만']] },
+        { t: 'note', label: '종목을 누르면 차트가 그 종목으로 바뀌어요. 변동률은 24시간 기준이에요. 순위는 바이낸스 선물(거래대금 10만 달러 이상)에서 1분마다 다시 뽑아요. 세로 목록은 화면 너비가 700px 이상일 때만 나오고, 좁은 화면에서는 가로 줄로 보여요.' }
+    ]
+});
+var wt = { live: false, syms: [], key: '', subs: {}, px: {}, el: {}, rankT: 0, hlT: 0, paintT: 0, side: null };
+function watchList() {
+    var a = LS.get('watch', null);
+    if (Array.isArray(a)) return a.filter(function (s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s); }).slice(0, WATCH_MAX);
+    var fav = []; try { fav = JSON.parse(localStorage.getItem('cf.web.fav')) || []; } catch (e) { /* none */ }
+    fav = Array.isArray(fav) ? fav.filter(function (s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s); }) : [];
+    return (fav.length ? fav : WATCH_DEF).slice(0, WATCH_MAX);
+}
+function saveWatch(a) { LS.set('watch', a); if (S('watch').mode === 'fav') watchSync(); }
+function watchName(s) { var v = venueOf(s); return v === 'hl' ? (hlCoins[s] || hlGuess(s)).replace(/^[a-z0-9]+:/, '') : v === 'var' ? s.slice(4) : s.replace(/USDT$/, ''); }
+// the exchange's price text without its padding zeros, with thousands separators
+function watchPx(p) { var s = String(p); if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, ''); var i = s.indexOf('.'), a = i < 0 ? s : s.slice(0, i); return a.replace(/\B(?=(\d{3})+$)/g, ',') + (i < 0 ? '' : s.slice(i)); }
+function watchListBox(key, rerender) {
+    var box = document.createElement('div'); box.className = 'tplbox wl';
+    var list = watchList();
+    list.forEach(function (sym, i) {
+        var r = document.createElement('div'); r.className = 'wl-row';
+        r.innerHTML = '<span class="wl-n"></span><button class="wl-b" aria-label="위로">↑</button><button class="wl-b" aria-label="빼기">✕</button>';
+        r.querySelector('.wl-n').textContent = watchName(sym) + (venueOf(sym) === 'hl' ? ' · HL' : venueOf(sym) === 'var' ? ' · VAR' : '');
+        var b = r.querySelectorAll('button');
+        b[0].disabled = i === 0;
+        b[0].onclick = function () { list.splice(i - 1, 0, list.splice(i, 1)[0]); saveWatch(list); rerender(); };
+        b[1].onclick = function () { list.splice(i, 1); saveWatch(list); rerender(); };
+        box.appendChild(r);
+    });
+    if (!list.length) box.appendChild(noteRow('아래에서 종목을 더해 주세요'));
+    if (list.length < WATCH_MAX) {
+        var add = document.createElement('div');
+        add.innerHTML = '<div class="tplrow"><input type="text" maxlength="24" placeholder="종목 이름 (예: ETH, SOXL)" autocapitalize="characters"><button class="sv">추가</button></div><div class="seg" style="padding:8px 0 0"></div>';
+        var inp = add.querySelector('input'), seg = add.querySelector('.seg');
+        var addSym = function (v) {
+            v = String(v || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (!v) return;
+            if (venueOf(v) === 'bn' && !/USDT$/.test(v)) v += 'USDT';
+            if (list.indexOf(v) >= 0) { toast('이미 목록에 있어요'); return; }
+            var ok = venueOf(v) !== 'bn' ? Promise.resolve(true)
+                : fetch('https://fapi.binance.com/fapi/v1/ticker/price?symbol=' + encodeURIComponent(v)).then(function (r) { return r.ok; }, function () { return true; });
+            ok.then(function (yes) {
+                if (!yes) { toast(v.replace(/USDT$/, '') + ': 바이낸스 선물에 없는 종목이에요'); return; }
+                list.push(v); saveWatch(list); rerender();
+            });
+        };
+        add.querySelector('.sv').onclick = function () { addSym(inp.value); };
+        inp.onkeydown = function (e) { if (e.key === 'Enter') addSym(inp.value); };
+        [symbol].concat(WATCH_DEF).filter(function (s, k, a) { return s && a.indexOf(s) === k && list.indexOf(s) < 0; }).forEach(function (s) {
+            var c = document.createElement('button'); c.textContent = '＋ ' + watchName(s) + (s === symbol ? ' (지금 차트)' : ''); c.onclick = function () { addSym(s); }; seg.appendChild(c);
+        });
+        box.appendChild(add);
+    }
+    return box;
+}
+function watchSide() { return S('watch').layout === 'side' && window.innerWidth >= 700; }
+function watchSync() {
+    var c = S('watch'), on = c.mode !== 'off', side = on && watchSide(), app = $('app');
+    app.classList.toggle('w-row', on && !side); app.classList.toggle('w-side', side);
+    app.classList.toggle('w-nop', c.show === 'chg'); app.classList.toggle('w-noc', c.show === 'price');
+    if (side !== wt.side) { wt.side = side; wt.key = ''; }
+    clearTimeout(wt.rankT); wt.rankT = 0;
+    wt.live = on && active && started;
+    if (!wt.live) { watchSubs([]); clearTimeout(wt.hlT); wt.hlT = 0; return; }
+    if (c.mode === 'fav') watchShow(watchList());
+    else watchRank(c.mode, c.n);
+}
+function watchRank(mode, n) {
+    fetch('https://fapi.binance.com/fapi/v1/ticker/24hr').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (a) {
+        var c = S('watch'); if (c.mode !== mode || !active) return;
+        var fresh = Date.now() - 3600000;                                 // delisted contracts keep an old 24h row: skip them
+        var pool = (Array.isArray(a) ? a : []).filter(function (t) { return /USDT$/.test(t.symbol) && +t.quoteVolume >= 1e5 && +t.closeTime > fresh && +t.openPrice > 0; });
+        pool.sort(function (x, y) { return mode === 'vol' ? y.quoteVolume - x.quoteVolume : mode === 'up' ? y.priceChangePercent - x.priceChangePercent : x.priceChangePercent - y.priceChangePercent; });
+        pool = pool.slice(0, c.n);
+        pool.forEach(function (t) { wt.px[t.symbol] = { p: t.lastPrice, o: +t.openPrice }; });
+        watchShow(pool.map(function (t) { return t.symbol; }));
+    }, function () { /* keep the last list; the next round tries again */ });
+    wt.rankT = setTimeout(function () { var c = S('watch'); if (c.mode === mode && active) watchRank(mode, c.n); }, 60000);
+}
+function watchShow(list) {
+    var key = list.join(',');
+    if (key !== wt.key) {
+        wt.key = key; wt.syms = list; wt.el = {};
+        var box = wt.side ? $('wside') : $('wstrip'), other = wt.side ? $('wstrip') : $('wside');
+        other.innerHTML = ''; box.innerHTML = '';
+        if (wt.side) { var h = document.createElement('div'); h.className = 'wh'; h.innerHTML = '<span>' + ({ fav: '★ 내 목록', vol: '거래대금', up: '상승률', down: '하락률' }[S('watch').mode] || '') + '</span><button aria-label="시세 줄 설정">⚙</button>'; h.querySelector('button').onclick = openWatch; box.appendChild(h); }
+        list.forEach(function (s) {
+            var b = document.createElement('button'); b.className = 'wi';
+            b.innerHTML = '<b></b><span class="wc"></span><span class="wp"></span>';
+            b.querySelector('b').textContent = watchName(s);
+            b.onclick = function () { watchPick(s); };
+            box.appendChild(b);
+            wt.el[s] = { b: b, p: b.querySelector('.wp'), c: b.querySelector('.wc') };
+        });
+        if (!wt.side) { var e = document.createElement('button'); e.className = 'wedit'; e.setAttribute('aria-label', '시세 줄 설정'); e.textContent = '⋯'; e.onclick = openWatch; box.appendChild(e); }
+        if (!list.length) { var nr = noteRow('설정에서 종목을 더해 주세요'); if (wt.side) box.appendChild(nr); else box.insertBefore(nr, box.lastChild); }
+    }
+    watchSubs(list); watchHl(); watchPaint();
+}
+function watchSubs(list) {
+    Object.keys(wt.subs).forEach(function (s) { if (list.indexOf(s) < 0) { streams.market.unsub(s.toLowerCase() + '@miniTicker', wt.subs[s]); delete wt.subs[s]; } });
+    list.forEach(function (s) {
+        if (venueOf(s) !== 'bn' || wt.subs[s]) return;
+        wt.subs[s] = function (d) { if (d && d.s === s) { wt.px[s] = { p: d.c, o: +d.o }; watchDirty(); } };
+        streams.market.sub(s.toLowerCase() + '@miniTicker', wt.subs[s]);
+    });
+}
+// Hyperliquid coins: their dex's asset contexts every 15 s (one request per dex)
+function watchHl() {
+    clearTimeout(wt.hlT); wt.hlT = 0;
+    var hs = wt.syms.filter(function (s) { return venueOf(s) === 'hl'; });
+    if (!hs.length || !active) return;
+    Promise.all(hs.map(function (s) { return hlCoin(s).then(function (c) { return { s: s, c: c }; }); })).then(function (rows) {
+        var dex = {};
+        rows.forEach(function (r) { var d = r.c.indexOf(':') > 0 ? r.c.split(':')[0] : ''; (dex[d] = dex[d] || []).push(r); });
+        return Promise.all(Object.keys(dex).map(function (d) {
+            return hlPost(d ? { type: 'metaAndAssetCtxs', dex: d } : { type: 'metaAndAssetCtxs' }).then(function (a) {
+                var uni = (a && a[0] && a[0].universe) || [], ctx = (a && a[1]) || [];
+                dex[d].forEach(function (r) {
+                    for (var i = 0; i < uni.length; i++) if (uni[i] && uni[i].name === r.c) { var x = ctx[i]; if (x) wt.px[r.s] = { p: x.midPx || x.markPx, o: +x.prevDayPx }; break; }
+                });
+            });
+        }));
+    }).then(watchDirty, function () { /* next round */ });
+    wt.hlT = setTimeout(watchHl, 15000);
+}
+function watchDirty() { if (!wt.paintT) wt.paintT = setTimeout(function () { wt.paintT = 0; watchPaint(); }, 1000); }
+function watchPaint() {
+    wt.syms.forEach(function (s) {
+        var e = wt.el[s], v = wt.px[s]; if (!e) return;
+        var cur = s === symbol; if (e.b.classList.contains('cur') !== cur) e.b.classList.toggle('cur', cur);
+        if (!v || v.p == null) { if (e.p.textContent !== '—') e.p.textContent = '—'; return; }
+        var p = watchPx(v.p), ch = v.o > 0 ? (+v.p - v.o) / v.o * 100 : null, ct = ch == null ? '' : (ch >= 0 ? '+' : '') + ch.toFixed(2) + '%';
+        if (e.p.textContent !== p) e.p.textContent = p;
+        if (e.c.textContent !== ct) { e.c.textContent = ct; e.c.style.color = ch == null ? '' : ch >= 0 ? C.up : C.down; }
+    });
+}
+function watchPick(s) {
+    if (s === symbol) return;
+    if (window.AndroidBridge && typeof window.AndroidBridge.pickSymbol === 'function') bridge('pickSymbol', s);   // the app switches its header too
+    else window.loadSymbol(s);
+}
+function openWatch() { openSettings('watch'); }   // from the strip itself
+window.addEventListener('resize', function () { if (S('watch').mode !== 'off' && watchSide() !== wt.side) watchSync(); });
+
 window.setImmersive = function (on) {
     immersive = !!on;
     $('app').classList.toggle('immersive', immersive);

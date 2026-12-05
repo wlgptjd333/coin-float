@@ -90,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -117,14 +118,16 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.util.Locale
 
-private val ChartBg = Color(0xFF131722)
-private val PanelBg = Color(0xFF131722)       // same as the chart page: header and chart read as one surface
-private val LineColor = Color(0xFF2A2E39)
-private val MutedText = Color(0xFF848E9C)
-private val MainText = Color(0xFFD1D4DC)
+// Colours of the chart page's theme (ChartTheme, state: reading them in a composable recomposes it on a theme change)
+private val ChartBg: Color get() = ChartTheme.palette.bg
+private val PanelBg: Color get() = ChartTheme.palette.bg      // same as the chart page: header and chart read as one surface
+private val LineColor: Color get() = ChartTheme.palette.line
+private val MutedText: Color get() = ChartTheme.palette.muted
+private val MainText: Color get() = ChartTheme.palette.text
+private val StrongText: Color get() = ChartTheme.palette.strong
 private val UpColor = Color(0xFF0ECB81)
 private val DownColor = Color(0xFFF6465D)
-private val AccentColor = Color(0xFF2962FF)
+private val AccentColor: Color get() = ChartTheme.palette.accent
 
 private const val CHART_PAGE_URL = "file:///android_asset/chart.html"
 private const val TICKER_REFRESH_MS = 30_000L
@@ -292,6 +295,7 @@ fun TradingViewChartScreen(
             onOpenSymbolSearch = { showSearchSheet = true },
             onExitImmersive = ::leaveImmersive,
             onBackState = { chartCanGoBack = it },
+            onPickSymbol = onSymbolSelected,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -345,7 +349,7 @@ private fun LiveChartHeader(
     val livePriceFloat = currentPrice?.toFloat() ?: 0f
 
     var prevPrice by remember(symbol) { mutableFloatStateOf(0f) }
-    var priceColor by remember(symbol) { mutableStateOf(Color.White) }
+    var priceColor by remember(symbol) { mutableStateOf(StrongText) }
     LaunchedEffect(livePriceFloat) {
         if (livePriceFloat > 0f) {
             if (prevPrice > 0f) {
@@ -442,7 +446,7 @@ private fun ChartHeaderContent(
                 ) {
                     Text(
                         text = symbol,
-                        color = Color.White,
+                        color = StrongText,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -631,7 +635,7 @@ private fun RangeStat(low: Float, high: Float, price: Double, tickSize: String?)
     }
 }
 
-private val RangeTrack = Color(0xFF3A3F4B)
+private val RangeTrack: Color get() = ChartTheme.palette.line
 
 /** Funding rate with its own 1 s countdown so the rest of the screen does not recompose every second. */
 @Composable
@@ -746,14 +750,14 @@ private fun SymbolSearchSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PanelBg,
-        contentColor = Color.White
+        contentColor = StrongText
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Text("종목 선택", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("종목 선택", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = StrongText)
             Text("Binance · Hyperliquid · Variational 무기한 (코인, 주식, 원자재)", fontSize = 11.sp, color = MutedText)
             Spacer(Modifier.height(10.dp))
 
@@ -770,6 +774,10 @@ private fun SymbolSearchSheet(
                     }
                 },
                 singleLine = true,
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MainText, unfocusedTextColor = MainText, cursorColor = AccentColor,
+                    focusedBorderColor = AccentColor, unfocusedBorderColor = LineColor
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
@@ -844,7 +852,7 @@ private fun PickerChip(label: String, selected: Boolean, small: Boolean = false,
         text = label,
         fontSize = if (small) 11.5.sp else 13.sp,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        color = if (selected) Color.White else MutedText,
+        color = if (selected) (if (small) StrongText else Color.White) else MutedText,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
@@ -883,7 +891,7 @@ private fun MarketRow(
                 text = info?.baseAsset ?: Exchange.baseOf(symbol),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isCurrent) AccentColor else Color.White,
+                color = if (isCurrent) AccentColor else StrongText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -955,6 +963,8 @@ class ChartWebHolder {
     var onOpenSearch: () -> Unit = {}
     var onExitImmersive: () -> Unit = {}
     var onBackState: (Boolean) -> Unit = {}
+    /** A coin tapped in the page (시세 줄): the app opens it, so its header and picker follow. */
+    var onPickSymbol: (String) -> Unit = {}
     /** The page's file input (settings import): opens the system file picker; the callback gets the picked file. */
     var onPickFile: (android.webkit.ValueCallback<Array<android.net.Uri>>) -> Unit = { it.onReceiveValue(null) }
     /** Google sign-in from the page; done(ok, text) gets the ID token or the message to show. */
@@ -988,6 +998,7 @@ private fun ChartWebView(
     onOpenSymbolSearch: () -> Unit,
     onExitImmersive: () -> Unit,
     onBackState: (Boolean) -> Unit,
+    onPickSymbol: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Bumped when the WebView's renderer process dies, which rebuilds the WebView instead of letting
@@ -999,6 +1010,7 @@ private fun ChartWebView(
     val latestOpenSearch by rememberUpdatedState(onOpenSymbolSearch)
     val latestExit by rememberUpdatedState(onExitImmersive)
     val latestBackState by rememberUpdatedState(onBackState)
+    val latestPickSymbol by rememberUpdatedState(onPickSymbol)
 
     // <input type="file"> in the page (settings import): the picked file goes back to the page's callback; every
     // callback must be answered exactly once, or the page's file input stops working until it reloads
@@ -1021,6 +1033,7 @@ private fun ChartWebView(
         holder.onOpenSearch = { latestOpenSearch() }
         holder.onExitImmersive = { latestExit() }
         holder.onBackState = { latestBackState(it) }
+        holder.onPickSymbol = { latestPickSymbol(it) }
         holder.onPickFile = { callback ->
             pendingFile?.onReceiveValue(null)
             pendingFile = callback
@@ -1060,6 +1073,7 @@ private fun ChartWebView(
                         onOpenSymbolSearch = { holder.onOpenSearch() },
                         onExitImmersive = { holder.onExitImmersive() },
                         onBackState = { holder.onBackState(it) },
+                        onPickSymbol = { holder.onPickSymbol(it) },
                         onCandleClose = { holder.candleClose = parseCandleClose(it) },
                         onPickFile = { holder.onPickFile(it) },
                         onGoogleSignIn = { done -> holder.onGoogleSignIn(done) },
@@ -1147,7 +1161,8 @@ private class ChartBridge(
     private val onExitImmersive: () -> Unit,
     private val onBackState: (Boolean) -> Unit,
     private val onCandleClose: (String) -> Unit,
-    private val onGoogleSignIn: ((Boolean, String) -> Unit) -> Unit
+    private val onGoogleSignIn: ((Boolean, String) -> Unit) -> Unit,
+    private val onPickSymbol: (String) -> Unit
 ) {
     // The callbacks are named on* on purpose: a callback named like its method (candleClose) made candleClose(value)
     // call the method itself, which re-posted itself forever and kept the main thread busy (1.11.0).
@@ -1325,6 +1340,24 @@ private class ChartBridge(
         }
     }
 
+    // a coin tapped in the page's 시세 줄: opened through the app, like the picker
+    @JavascriptInterface
+    fun pickSymbol(arg: String?) {
+        val sym = arg.orEmpty().uppercase().filter { it.isLetterOrDigit() || it == '-' }.take(40)
+        if (sym.length < 2) return
+        webView.post { onPickSymbol(sym) }
+    }
+
+    // the page's theme colours, for the native header, status bar and tab bar
+    @JavascriptInterface
+    fun themeColors(json: String?) {
+        val value = json.orEmpty().take(2_000)
+        webView.post {
+            ChartTheme.update(webView.context.applicationContext, value)
+            webView.setBackgroundColor(ChartTheme.palette.bg.toArgb())
+        }
+    }
+
     @JavascriptInterface
     fun openSymbolSearch(arg: String?) {
         webView.post { onOpenSearch() }
@@ -1350,7 +1383,8 @@ private fun createChartWebView(
     forceInterval: () -> String? = { null },
     onPickFile: (android.webkit.ValueCallback<Array<android.net.Uri>>) -> Unit = { it.onReceiveValue(null) },
     onGoogleSignIn: ((Boolean, String) -> Unit) -> Unit = { done -> done(false, "") },
-    onLoaded: (WebView) -> Unit = {}
+    onLoaded: (WebView) -> Unit = {},
+    onPickSymbol: (String) -> Unit = {}
 ): WebView {
     val debuggable = (ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     if (debuggable) WebView.setWebContentsDebuggingEnabled(true)
@@ -1360,7 +1394,7 @@ private fun createChartWebView(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
-        setBackgroundColor(android.graphics.Color.parseColor("#131722"))
+        setBackgroundColor(ChartTheme.palette.bg.toArgb())
         overScrollMode = View.OVER_SCROLL_NEVER
         isLongClickable = false
         setOnLongClickListener { true }
@@ -1393,7 +1427,7 @@ private fun createChartWebView(
             textZoom = 100                      // the dense chart layout must not reflow with the system font scale
         }
 
-        addJavascriptInterface(ChartBridge(this, onOpenSymbolSearch, onExitImmersive, onBackState, onCandleClose, onGoogleSignIn), "AndroidBridge")
+        addJavascriptInterface(ChartBridge(this, onOpenSymbolSearch, onExitImmersive, onBackState, onCandleClose, onGoogleSignIn, onPickSymbol), "AndroidBridge")
 
         webChromeClient = object : android.webkit.WebChromeClient() {
             override fun onShowFileChooser(

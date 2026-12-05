@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.51.0] - 2026-12-05
+
+### Added
+- **12 more chart themes** (설정 → 테마), from open editor palettes:
+  - Dark: Night Owl, Ayu Dark, Ayu Mirage, Rosé Pine, Kanagawa, Everforest, GitHub Dark, Solarized Dark, Monokai.
+  - Light: GitHub Light, Ayu Light, Solarized Light.
+  - Each has its own rising and falling colours.
+- **시세 줄**, a price strip for other coins while you watch one. It is off until you turn it on in 설정 → ★ 시세 줄.
+  - What it shows: your own list, or the top Binance futures coins by 24h turnover, rise or fall (3–20 coins, picked again every minute, only coins with at least $100K turnover).
+  - The default list is BTC, ETH, SOL, XRP and SOXL. On the website, it starts from your ★ favorites if you have any. You can add coins by name, remove them, and move them up.
+  - Layout: one row under the top bar, or a list on the right on screens at least 700 px wide.
+  - It can show the price, the 24h change, or both. Tapping a coin opens its chart. In the app, the header and the coin picker follow.
+  - Data: Binance coins from their mini-ticker streams, painted once a second. Hyperliquid coins every 15 seconds.
+
+### Changed
+- **The app's bars follow the chart theme.** These now take the theme's colours on the chart tab:
+  - the header above the chart, the status bar, the bottom tab bar, and the coin picker sheet.
+  - With a light theme, the status bar icons turn dark.
+  - The colours are remembered, so the app opens in them before the chart has loaded.
+- The 24h ticker in the full-screen bar now removes only its own listener, so it no longer cuts off the strip's stream for the same coin.
+
 ## [1.50.0] - 2026-12-05
 
 ### Added
