@@ -1344,7 +1344,7 @@ function applyChartCfg() {
         handleScroll: { vertTouchDrag: c.vdrag }
     });
     if (visGroups) foldLabels();                                       // the panes' own label color follows the theme
-    chart.priceScale('right').applyOptions({
+    chart.priceScale('right', 0).applyOptions({
         mode: c.scale === 'log' ? LW.PriceScaleMode.Logarithmic : c.scale === 'pct' ? LW.PriceScaleMode.Percentage : LW.PriceScaleMode.Normal,
         scaleMargins: { top: c.top / 100, bottom: c.bottom / 100 }
     });
@@ -1363,20 +1363,27 @@ function applyChartCfg() {
     scheduleLegend();
 }
 // Compact "L" (log) and "A" (auto-fit) buttons sit in the corner under the price axis, like other chart apps.
+// A is lit only while every pane (and every indicator scale in it) fits itself: a lower pane stretched by a drag used to
+// stay stretched with A still lit, and a tap on A then switched the candles' auto-fit off instead of fixing that pane.
+function allAuto() {
+    var n = chart.panes().length;
+    for (var p = 0; p < n; p++) {
+        try { if (!chart.priceScale('right', p).options().autoScale) return false; } catch (e) { /* pane gone */ }
+        var sc = memberScales(p);
+        for (var j = 0; j < sc.length; j++) { try { if (!sc[j].options().autoScale) return false; } catch (e) { /* gone */ } }
+    }
+    return true;
+}
 function syncScaleBtns() {
-    var ps = chart.priceScale('right'), o = ps.options(), box = $('scale_btns');
-    $('auto_btn').classList.toggle('on', !!o.autoScale);
+    var ps = chart.priceScale('right', 0), o = ps.options(), box = $('scale_btns');
+    $('auto_btn').classList.toggle('on', allAuto());
     $('log_btn').classList.toggle('on', o.mode === LW.PriceScaleMode.Logarithmic);
     var w = ps.width(), th = chart.timeScale().height();
     if (w > 0) box.style.width = w + 'px';
     if (th > 0) box.style.height = th + 'px';
 }
-$('auto_btn').onclick = function () {
-    var ps = chart.priceScale('right');
-    ps.applyOptions({ autoScale: !ps.options().autoScale });
-    syncPaneScales();
-    syncScaleBtns();
-};
+// A: everything back to auto-fit, every pane at once (it no longer switches auto-fit off; dragging an axis does that)
+$('auto_btn').onclick = function () { autoFitAll(); };
 // every pane's own axis and the indicators laid on it back to auto-fit
 function autoFitAll() {
     var n = chart.panes().length;
@@ -1387,7 +1394,13 @@ function autoFitAll() {
     scaleBase = {};
     syncScaleBtns();
 }
-$('log_btn').onclick = function () { setCfg('chart', 'scale', S('chart').scale === 'log' ? 'normal' : 'log'); syncScaleBtns(); };
+// L: log scale for the candles only; the candles refit (a range zoomed in one mode means nothing in the other)
+$('log_btn').onclick = function () {
+    setCfg('chart', 'scale', S('chart').scale === 'log' ? 'normal' : 'log');
+    try { chart.priceScale('right', 0).applyOptions({ autoScale: true }); } catch (e) { /* older engine */ }
+    if (scaleBase[0]) delete scaleBase[0];
+    syncScaleBtns();
+};
 
 // =====================================================================================================
 // Time <-> logical-index mapping (drawings are anchored to real time + price)
@@ -4106,9 +4119,9 @@ function reload(symbolChanged) {
             computeAllInd(); if (chartType === 'ha') toHA();
             setAllData();
             var n = candles.length, ts = chart.timeScale();
-            // the axis may still show the previous coin's range (82,000-85,000 for a coin at 0.004): fit every pane again
-            var rs = chart.priceScale('right'), vr = rs.getVisibleRange(), lastC = candles[n - 1].close;
-            if (symbolChanged !== false || !rs.options().autoScale && vr && (lastC < vr.from || lastC > vr.to)) autoFitAll();
+            // every pane fits itself again on a new coin or interval: a range stretched by hand on the old one (82,000-85,000
+            // for a coin at 0.004, or an OI pane zoomed for 15m data) showed the new data off-screen or blown up
+            autoFitAll();
             // the user's zoom; the first time ~64 candles across, like exchange apps
             ts.applyOptions({ barSpacing: savedBarSpacing() || Math.max(3.5, Math.min(10, ts.width() / 64)) });
             showLoading(false);
