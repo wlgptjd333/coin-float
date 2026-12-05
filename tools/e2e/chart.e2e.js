@@ -187,3 +187,30 @@ test('action buttons (Pine paste · clear · apply) are not drawn as a selected 
     assert.ok(!/stack|grid/.test(cls.split('|')[1]), 'actions stay a row of buttons: ' + cls);
   } finally { await o.browser.close(); }
 });
+
+test('sheet header: nothing shows through above or under it, and ‹ returns to the same place in the list', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.click('#ind_btn'); await page.waitForTimeout(300);
+    await page.$eval('#sheet', e => { e.scrollTop = 900; }); await page.waitForTimeout(150);
+    const leaks = async () => page.evaluate(() => {
+      const s = document.getElementById('sheet'), sr = s.getBoundingClientRect();
+      const tabs = s.querySelector(':scope > .dtabs'), h3 = s.querySelector(':scope > h3');
+      const bottom = (tabs || h3).getBoundingClientRect().bottom, out = [];
+      for (let y = sr.top + 1; y < bottom - 1; y += 2) for (const x of [30, 180, 320]) {
+        const e = document.elementFromPoint(x, y);
+        if (e && e !== s && !(h3 && h3.contains(e)) && !(tabs && tabs.contains(e))) out.push(Math.round(y - sr.top) + 'px: ' + e.tagName + '.' + e.className);
+      }
+      return out;
+    });
+    assert.deepStrictEqual(await leaks(), [], 'list rows visible in the header area');
+    const y = await page.$eval('#sheet', e => e.scrollTop);
+    const gear = await page.evaluateHandle(() => { const s = document.getElementById('sheet'), t = s.getBoundingClientRect().top + 150; return [...s.querySelectorAll('.gear')].find(g => g.getBoundingClientRect().top > t); });
+    await click(gear); await page.waitForTimeout(300);
+    await page.$eval('#sheet', e => { e.scrollTop = 200; }); await page.waitForTimeout(150);
+    assert.deepStrictEqual(await leaks(), [], 'settings rows visible in the header area');
+    await click(await page.$('#sheet button:has-text("‹")')); await page.waitForTimeout(300);
+    assert.ok(Math.abs((await page.$eval('#sheet', e => e.scrollTop)) - y) < 3, 'back at the same scroll position');
+  } finally { await o.browser.close(); }
+});
