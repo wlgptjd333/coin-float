@@ -101,7 +101,7 @@ defineSettings('chart', {
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
         { t: 'sec', label: '가격 축 · 이동' },
         { k: 'scale', t: 'sel', label: '스케일', def: 'normal', opts: [['normal', '일반'], ['log', '로그'], ['pct', '퍼센트']] },
-        { k: 'vdrag', t: 'bool', label: '차트를 위아래로 끌어 가격 이동', sub: '끄면 가격 축만 위아래로 끌어 확대·축소합니다 (A 버튼: 자동 맞춤)', def: true },
+        { k: 'vdrag', t: 'bool', label: '차트를 위아래로 끌어 가격 이동', def: true },
         { k: 'top', t: 'range', label: '위쪽 여백', def: 8, min: 0, max: 40, step: 1, unit: '%' },
         { k: 'bottom', t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
@@ -112,16 +112,16 @@ defineSettings('chart', {
         { k: 'tAccent', t: 'color', label: '강조 색 (선 차트 · 선택 표시)', def: '#7AA2F7', showIf: function (c) { return c.theme === 'custom'; } },
         { t: 'note', label: '테마를 누르면 캔들 색도 그 테마의 상승 · 하락 색으로 바뀝니다(캔들 색이 빨강 / 파랑이면 그대로). 직접 지정은 배경 · 강조 색만 고르면 나머지(창 · 선 · 글자 색)는 맞춰 만들어지고, 상승 · 하락 색은 위 "상승 / 하락 색"에서 정합니다. 밝은 배경 색을 고르면 라이트 테마(어두운 글자), 어두운 색을 고르면 다크 테마로 만들어져요.' },
         { k: 'grid', t: 'sel', label: '격자', def: 'both', opts: [['both', '가로·세로'], ['horz', '가로만'], ['none', '없음']] },
-        { k: 'cross', t: 'sel', label: '십자선', sub: '길게 누르면 나타나고, 끌어서 옮기고, 한 번 더 탭하면 사라져요', def: 'free', opts: [['free', '자유 (TradingView 기본)'], ['magnet', '캔들에 붙이기']] },
+        { k: 'cross', t: 'sel', label: '십자선', def: 'free', opts: [['free', '자유'], ['magnet', '캔들에 붙이기']] },
         { k: 'tz', t: 'sel', label: '시간대', def: 'local', opts: [['local', '휴대폰 시간'], ['utc', 'UTC']] },
-        { k: 'sep', t: 'bool', label: '날짜 구분선', sub: '분 · 시간봉은 하루, 일봉은 한 주가 바뀌는 곳에 세로선', def: false },
+        { k: 'sep', t: 'bool', label: '날짜 구분선', def: false },
         { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true },
-        { k: 'stats', t: 'bool', label: '시세 요약 줄 (웹 · 전체 화면)', sub: '24시간 범위 안의 현재 위치, 펀딩, 미결제약정, 김프, 거래대금. 가격을 탭해도 접고 펼 수 있어요', def: true },
+        { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표 (탭하면 펼침)'], ['ohlc', '시세만'], ['off', '숨김']] },
         { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
-        { k: 'legendHover', t: 'bool', label: '접어 둔 상태에서도 십자선을 올리면 펼치기', sub: '끄면 접어 둔 수치는 마우스 · 손가락을 올려도 계속 숨겨집니다', def: false, showIf: function (c) { return c.legend === 'full'; } },
+        { k: 'legendHover', t: 'bool', label: '십자선을 올리면 접은 수치 펼치기', def: false, showIf: function (c) { return c.legend === 'full'; } },
         { t: 'sec', label: '하단 지표 창' },
-        { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', sub: 'RSI · MACD · CVD · OI · 청산을 한 창에 겹쳐 보여줍니다', def: false }
+        { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false }
     ],
     credit: '차트 엔진: TradingView Lightweight Charts™ (Apache-2.0) · © TradingView, Inc. · https://www.tradingview.com'
 });
@@ -134,7 +134,7 @@ defineSettings('vol', {
         { k: 'opacity', t: 'range', label: '진하기', def: 38, min: 10, max: 100, step: 1, unit: '%' },
         { k: 'height', t: 'range', label: '차지하는 높이', def: 18, min: 8, max: 50, step: 1, unit: '%' },
         { t: 'sec', label: '거래량 이동평균' },
-        { k: 'maOn', t: 'bool', label: '거래량 이동평균선', sub: '평균보다 큰 거래량이 한눈에 보입니다', def: true },
+        { k: 'maOn', t: 'bool', label: '거래량 이동평균선', def: true },
         { k: 'maLen', t: 'num', label: '기간', def: 20, min: 2, max: 200, step: 1, showIf: function (c) { return c.maOn; } },
         { k: 'maColor', t: 'color', label: '선 색', def: '#2962FF', showIf: function (c) { return c.maOn; } }
     ]
@@ -177,7 +177,7 @@ defineSettings('vp', {
         { k: 'split', t: 'bool', label: '매수 · 매도 체결 나눠 보기', def: true },
         { k: 'va', t: 'bool', label: '가치 영역(거래량 70%) 강조', def: true },
         { k: 'poc', t: 'bool', label: 'POC (최대 거래 가격) 선', def: true },
-        { k: 'trades', t: 'bool', label: '실제 체결 가격 사용', sub: '풋프린트가 켜져 체결이 모인 구간은 실제 체결된 가격으로 계산합니다', def: true },
+        { k: 'trades', t: 'bool', label: '실제 체결 가격 사용', def: true },
         { t: 'note', label: '가격대별 거래량입니다. 막대가 긴 가격대(매물대)는 지지·저항이 되기 쉽습니다. 체결 기록이 없는 봉은 거래량을 고가~저가 구간에 고르게 나눠 추정합니다.' }
     ]
 });
@@ -193,7 +193,7 @@ defineSettings('rsi', {
         { k: 'band', t: 'bool', label: '과매수 ~ 과매도 구간 배경', def: true, showIf: function (c) { return c.levels; } },
         { k: 'mid', t: 'bool', label: '50 중심선', def: true },
         { t: 'sec', label: 'RSI 이동평균' },
-        { k: 'maOn', t: 'bool', label: 'RSI 이동평균선', sub: 'RSI가 이 선을 위로 뚫으면 힘이 붙는 신호로 봅니다', def: true },
+        { k: 'maOn', t: 'bool', label: 'RSI 이동평균선', def: true },
         { k: 'maType', t: 'sel', label: '종류', def: 'sma', opts: [['sma', 'SMA'], ['ema', 'EMA']], showIf: function (c) { return c.maOn; } },
         { k: 'maLen', t: 'num', label: '기간', def: 14, min: 2, max: 100, step: 1, showIf: function (c) { return c.maOn; } },
         { k: 'maColor', t: 'color', label: '선 색', def: '#F7C548', showIf: function (c) { return c.maOn; } }
@@ -213,7 +213,7 @@ defineSettings('macd', {
         { k: 'cSig', t: 'color', label: '시그널 선 색', def: '#FF9800' },
         { k: 'width', t: 'range', label: '선 두께', def: 1, min: 1, max: 4, step: 1, unit: 'px' },
         { k: 'hist', t: 'bool', label: '히스토그램 표시', def: true },
-        { k: 'hist4', t: 'bool', label: '히스토그램 4색', sub: '0 위/아래 × 커지는지/줄어드는지에 따라 진하기가 달라집니다 (트레이딩뷰 기본)', def: true, showIf: function (c) { return c.hist; } }
+        { k: 'hist4', t: 'bool', label: '히스토그램 4색', def: true, showIf: function (c) { return c.hist; } }
     ]
 });
 defineSettings('vwap', {
@@ -251,11 +251,11 @@ defineSettings('cvd', {
         { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] },
         { k: 'reset', t: 'sel', label: '누적 초기화', def: 'none', opts: [['none', '안 함'], ['day', '매일'], ['week', '매주'], ['month', '매월']] },
         { t: 'sec', label: '현물 CVD 비교' },
-        { k: 'spot', t: 'bool', label: '바이낸스 현물 CVD 함께 보기', sub: '같은 창에 겹쳐 그립니다. 선물만 오르면 레버리지 주도, 현물이 같이 오르면 실수요 주도로 봅니다', def: true, showIf: function (c) { return c.unit === 'usd'; } },
+        { k: 'spot', t: 'bool', label: '바이낸스 현물 CVD 함께 보기', def: true, showIf: function (c) { return c.unit === 'usd'; } },
         { k: 'spotColor', t: 'color', label: '현물 CVD 선 색', def: '#F0B90B', showIf: function (c) { return c.unit === 'usd' && c.spot; } },
         { k: 'spotAxis', t: 'sel', label: '현물 CVD 세로축', def: 'own', opts: [['own', '따로 (모양 비교)'], ['shared', '선물과 같은 축 (크기 비교)']], showIf: function (c) { return c.unit === 'usd' && c.spot; } },
         { t: 'sec', label: '거래소 합산' },
-        { k: 'xex', t: 'bool', label: '다른 거래소 체결도 더하기', sub: '"다른 거래소 체결 합산" 지표가 켜져 있으면 Bybit · OKX · Hyperliquid · Bitfinex 선물 체결을 CVD · 델타에 더합니다', def: true },
+        { k: 'xex', t: 'bool', label: '다른 거래소 체결도 더하기', def: true },
         { t: 'note', label: '다른 거래소의 과거 체결은 받아 오지 않아서, 합산은 켜 둔 동안 받은 체결부터 쌓입니다(폰에 48시간 보관). 범례에 "합산"이 보이면 그 봉에 다른 거래소 체결이 들어간 것입니다.' },
         { t: 'note', label: 'CVD = 시장가 매수 체결 − 시장가 매도 체결의 누적입니다. 거래소가 기록한 체결 방향을 그대로 써서 추정치가 아닙니다. 현물 비교는 금액($) 단위일 때 보입니다(코인 수량은 선물·현물 단위가 다를 수 있음). 초기화 기준은 UTC입니다.' }
     ]
@@ -3201,6 +3201,14 @@ function mergeRow() {
 }
 function sectionTitle(t) { var d = document.createElement('div'); d.className = 'sec'; d.textContent = t; return d; }
 function noteRow(t) { var d = document.createElement('div'); d.className = 'note'; d.textContent = t; return d; }
+// a row that opens something: title, an optional value on the right, a chevron
+function navRow(title, value, onClick) {
+    var b = document.createElement('div'); b.className = 'row-opt nav'; b.setAttribute('role', 'button');
+    b.innerHTML = '<span class="rt"></span><span class="rv"></span><span class="chev" aria-hidden="true"></span>';
+    b.querySelector('.rt').textContent = title; b.querySelector('.rv').textContent = value || '';
+    b.onclick = onClick;
+    return b;
+}
 
 // ---- generic settings sheet (built from the schema of each indicator) -------------------------------------------------
 function colorStrip(cur, onPick) {
@@ -3385,7 +3393,11 @@ function openSettings(key, back) {
     if (back) h.querySelector('.back').onclick = back;
     sheet.appendChild(h);
     var rerender = function () { openSettings(key, back); };
+    // The settings side shows controls only: the sheet's notes and data credit are read on the 설명 tab
+    var extra = def.fields.filter(function (f) { return f.t === 'note'; }).map(function (f) { return f.label; });
+    if (def.credit) extra.push(def.credit);
     var help = def.help || HELP[key];
+    if (extra.length) help = (help || def.title) + '\n\n' + extra.join('\n\n');
     if (help) {                                                   // 설정 | 설명 (the explanation is always the last tab)
         var tabs = document.createElement('div'); tabs.className = 'dtabs';
         [['set', '설정'], ['help', '설명']].forEach(function (t) {
@@ -3397,18 +3409,16 @@ function openSettings(key, back) {
         if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.add('show', 'live'); sheet.scrollTop = 0; backState(); return; }
     }
     if (key === 'chart') [
-        ['📖  상황별 지표 · 알람 설명서', '6가지 지표 프로필 · 알람 3단계 대응법 · 백테스트 요약', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }, 'profiles'); }],
-        ['★  시세 줄', '보는 동안 다른 종목 시세도: 내 목록 · 거래대금 · 상승 · 하락 순위', function () { openSettings('watch', function () { openSettings('chart', back); }); }],
-        ['▶  바 리플레이', '고른 봉부터 한 봉씩 재생하며 매매 연습', replayPick],
-        ['⤴  차트 이미지 공유', '코인 · 시간봉 · 시각이 들어간 이미지', shareChart],
-        ['☁️  계정 · 설정 동기화', 'Google 계정으로 자동 동기화, 파일로 옮기기 (앱 ↔ 웹)', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]
+        ['설명서', '', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }, 'profiles'); }],
+        ['시세 줄', ({ off: '끔', fav: '내 목록', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
+        ['바 리플레이', '', replayPick],
+        ['차트 이미지 공유', '', shareChart],
+        ['계정 · 동기화', '', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]
     ].forEach(function (a) {
-        var b = document.createElement('button'); b.className = 'row-opt'; b.innerHTML = '<span>' + a[0] + '<small>' + a[1] + '</small></span><span style="color:var(--muted)">›</span>';
-        b.onclick = a[2]; sheet.appendChild(b);
+        sheet.appendChild(navRow(a[0], a[1], a[2]));
     });
-    def.fields.forEach(function (f) { var r = buildField(key, f, rerender); if (r) sheet.appendChild(r); });
+    def.fields.forEach(function (f) { if (f.t === 'note') return; var r = buildField(key, f, rerender); if (r) sheet.appendChild(r); });
     sheet.appendChild(templateBox(key, rerender));
-    if (def.credit) { var cr = document.createElement('div'); cr.className = 'credit'; cr.textContent = def.credit; sheet.appendChild(cr); }
     $('sheet_bg').classList.add('show', 'live');
     sheet.scrollTop = keep;
     backState();
@@ -3579,7 +3589,7 @@ function applyIndSet(set, silent) {
 function setsBox() {
     var box = document.createElement('div'); box.className = 'tplbox';
     var bar = document.createElement('div'); bar.className = 'drow';
-    bar.innerHTML = '<button class="tplb">지표 프로필 · ' + escHtml(curIndProfile) + ' ' + (setsOpen ? '▴' : '▾') + '</button><span style="flex:1;color:var(--muted);font-size:12px">지표 · 세부 설정 · 창 배치</span>';
+    bar.innerHTML = '<button class="tplb">지표 프로필 · ' + escHtml(curIndProfile) + ' ' + (setsOpen ? '▴' : '▾') + '</button>';
     bar.querySelector('.tplb').onclick = function () { setsOpen = !setsOpen; openIndicators(); };
     box.appendChild(bar);
     if (!setsOpen) return box;
@@ -3634,63 +3644,52 @@ function openIndicators() {
     settingsKey = null;
     var maLines = S('ma').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · ');
     var b = S('boll'), r = S('rsi'), m = S('macd');
-    var guideRow = document.createElement('div'); guideRow.className = 'row-opt'; guideRow.setAttribute('role', 'button');
-    guideRow.innerHTML = '<span style="flex:1">📖 상황별 지표 · 알람 사용 설명서<small>6가지 추천 프로필 · 알람 3단계 대응 · 지표 조합 공식</small></span><span style="color:var(--muted)">›</span>';
-    guideRow.onclick = function () { if (CF.openGuide) CF.openGuide(openIndicators, 'profiles'); };
-    var cmpRow = document.createElement('div'); cmpRow.className = 'row-opt'; cmpRow.setAttribute('role', 'button');
-    cmpRow.innerHTML = '<span style="flex:1">코인 비교<small>' + (cmpSyms().length ? cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ') : '다른 코인의 % 움직임을 겹쳐 보기') + '</small></span><span style="color:var(--muted)">›</span>';
-    cmpRow.onclick = openCompare;
-    var briefRow = document.createElement('div'); briefRow.className = 'row-opt'; briefRow.setAttribute('role', 'button');
-    briefRow.innerHTML = '<span style="flex:1">시장 브리핑<small>가격 · OI · CVD · 펀딩 · 호가 · 청산을 한 화면에서 읽어 줍니다</small></span><span style="color:var(--muted)">›</span>';
-    briefRow.onclick = function () { if (CF.openBrief) CF.openBrief(); };
-    var optRow = document.createElement('div'); optRow.className = 'row-opt'; optRow.setAttribute('role', 'button');
-    optRow.innerHTML = '<span style="flex:1">옵션 만기 · 맥스 페인<small>BTC · ETH 만기일 · 규모 · 맥스 페인 · 콜 · 풋 최대 행사가 (Deribit · OKX · Bybit)</small></span><span style="color:var(--muted)">›</span>';
-    optRow.onclick = function () { if (CF.openOptions) CF.openOptions(); };
+    var cmpNames = cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ');
     openSheet('지표', [
         indSearchBox(),
         setsBox(),
-        briefRow,
-        optRow,
-        guideRow,
-        cmpRow,
+        sectionTitle('도구'),
+        navRow('시장 브리핑', '', function () { if (CF.openBrief) CF.openBrief(); }),
+        navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
+        navRow('코인 비교', cmpNames, openCompare),
+        navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openIndicators, 'profiles'); }),
         sectionTitle('기본'),
         switchRow('거래량', '', 'vol', true),
         switchRow('이동평균선', maLines, 'ma', true),
-        switchRow('지수이동평균', 'EMA ' + S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema', true),
+        switchRow('지수이동평균', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema', true),
         switchRow('볼린저 밴드', b.period + ', ' + b.mult, 'boll', true),
-        switchRow('VWAP', '거래량 가중 평균가 · ' + ({ day: '매일', week: '매주', month: '매월' })[S('vwap').anchor] + ' 초기화', 'vwap', true),
-        switchRow('슈퍼트렌드', 'ATR ' + S('st').period + ', ' + S('st').factor, 'st', true),
-        switchRow('주요 레벨', '전일 · 전주 고가와 저가, 오늘 시가 (UTC 0시 기준)', 'levels', true),
-        switchRow('볼륨 프로파일 (매물대)', '가격대별 거래량 · POC · 가치 영역', 'vp', true),
-        switchRow('RSI', r.period + ' · 별도 창', 'rsi', true),
-        switchRow('MACD', m.fast + ', ' + m.slow + ', ' + m.signal + ' · 별도 창', 'macd', true),
+        switchRow('VWAP', ({ day: '매일', week: '매주', month: '매월' })[S('vwap').anchor], 'vwap', true),
+        switchRow('슈퍼트렌드', S('st').period + ', ' + S('st').factor, 'st', true),
+        switchRow('주요 레벨', '', 'levels', true),
+        switchRow('볼륨 프로파일', '', 'vp', true),
+        switchRow('RSI', String(r.period), 'rsi', true),
+        switchRow('MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd', true),
         sectionTitle('반전 · 흐름'),
-        switchRow('SC · EXH 마커 (역추세)', 'SC = 1시간봉 신저가에서 매도가 몰리며 거래대금이 터진 봉(보라 ●) · EXH = 거래량이 터지며 신저가를 찍고 꼬리로 되돌린 봉(노랑 ▲)', 'exh', true),
-        switchRow('봉 통계', '봉마다 매수 · 매도 · 델타 · 체결 수 · 청산 · OI 변화를 색 칸으로 · 별도 창', 'bstat', true),
+        switchRow('SC · EXH 마커', '', 'exh', true),
+        switchRow('봉 통계', '', 'bstat', true),
         sectionTitle('옵션'),
-        switchRow('옵션 만기 표시', '금요일 17:00(한국) 만기 세로선 · 월말 · 분기 만기는 진하게 · BTC · ETH', 'optexp', true),
-        switchRow('옵션 레벨', '맥스 페인 · 미결제약정이 큰 콜 · 풋 행사가를 가로선으로 · BTC · ETH', 'optlv', true),
+        switchRow('옵션 만기', 'BTC · ETH', 'optexp', true),
+        switchRow('옵션 레벨', 'BTC · ETH', 'optlv', true),
         sectionTitle('오더플로우'),
-        switchRow('CVD · 델타', '누적 체결 델타 (매수-매도 체결량)', 'cvd', true),
-        switchRow('주문 크기별 CVD (고래 CVD)', '큰손과 소액이 각각 사는지 파는지 · 주문 금액대별 누적 델타', 'whale', true),
-        switchRow('미결제약정 (OI)', 'Binance 선물 · 별도 창', 'oi', true),
-        switchRow('펀딩비', '지난 펀딩 · 예상 펀딩 · 연환산', 'fund', true),
-        switchRow('롱 · 숏 비율', '전체 계정 · 상위 트레이더 · 시장가 체결 (최근 30일)', 'lsr', true),
-        switchRow('비트파이넥스 롱 · 숏', '고래 지표 · 마진 롱/숏 포지션 수량과 변화 (BTC · ETH 등)', 'bfx', true),
-        switchRow('실시간 청산', '청산 주문 버블 + 봉별 청산량', 'liq', true),
-        switchRow('대량 체결', '큰 체결만 버블로 표시', 'trades', true),
-        switchRow('풋프린트', '확대하면 가격별 매수·매도 체결량 · 불균형 · POC', 'fp', true),
-        switchRow('호가 · 체결 패널 (DOM)', '차트 오른쪽에 호가 사다리와 실시간 체결 목록', 'dom', true),
-        switchRow('다른 거래소 체결 합산', 'CVD · 풋프린트 · 호가·체결 패널에 Bybit · OKX · Hyperliquid · Bitfinex 체결을 더함 (⚙ 에서 거래소 선택)', 'xex', true),
+        switchRow('CVD · 델타', '', 'cvd', true),
+        switchRow('고래 CVD', '', 'whale', true),
+        switchRow('미결제약정', '', 'oi', true),
+        switchRow('펀딩비', '', 'fund', true),
+        switchRow('롱 · 숏 비율', '', 'lsr', true),
+        switchRow('비트파이넥스 롱 · 숏', '', 'bfx', true),
+        switchRow('실시간 청산', '', 'liq', true),
+        switchRow('대량 체결', '', 'trades', true),
+        switchRow('풋프린트', '', 'fp', true),
+        switchRow('호가 · 체결 패널', '', 'dom', true),
+        switchRow('다른 거래소 체결 합산', '', 'xex', true),
         sectionTitle('호가창 · 청산맵'),
-        switchRow('호가 벽', '매수/매도 벽 · 우측 깊이 막대', 'depth', true),
-        switchRow('호가 히트맵', '유동성 변화를 시간별 색으로', 'heat', true),
-        switchRow('추정 청산맵', 'OI·레버리지 기반 추정(모델)', 'liqmap', true),
-        switchRow('Bid / Ask 라인', '최우선 매수·매도 호가 · 스프레드 (무료 공개 데이터)', 'bidask', true),
+        switchRow('호가 벽', '', 'depth', true),
+        switchRow('호가 히트맵', '', 'heat', true),
+        switchRow('추정 청산맵', '', 'liqmap', true),
+        switchRow('Bid / Ask 라인', '', 'bidask', true),
     ].concat(indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, [])).concat([
         sectionTitle('표시'),
-        mergeRow(),
-        noteRow('⚙ 를 누르면 지표별 색상·두께·기간 등 세부 설정을 바꿀 수 있습니다. 실시간 항목은 켜 둔 동안에만 데이터를 받고, 차트를 벗어나면 자동으로 멈춥니다.')
+        mergeRow()
     ]));
 }
 var indicatorRowHooks = [], legendHooks = [], indSearchHooks = [];
@@ -3698,7 +3697,7 @@ var indicatorRowHooks = [], legendHooks = [], indSearchHooks = [];
 // and hooks add matches that are not rows yet (the Pine library: indSearchHooks)
 function indSearchBox(placeholder, noHooks) {
     var w = document.createElement('div'); w.className = 'isearch';
-    w.innerHTML = '<input type="search" placeholder="' + escHtml(placeholder || '지표 검색 (예: RSI, 볼린저, ichimoku, 거래량)') + '" autocomplete="off" spellcheck="false">';
+    w.innerHTML = '<input type="search" placeholder="' + escHtml(placeholder || '지표 검색') + '" autocomplete="off" spellcheck="false">';
     var inp = w.querySelector('input'), extra = document.createElement('div'), seq = 0;
     // the phone's keyboard covers the lower half of the screen: with the box at the top, the results show between the two
     inp.onfocus = function () { $('sheet_bg').classList.add('find'); $('sheet').scrollTop = 0; };
@@ -4707,7 +4706,7 @@ window.CF = {
     // for pine.js
     onData: function (fn) { dataHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
     legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
-    noteRow: noteRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
+    noteRow: noteRow, navRow: navRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
     barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpBox: helpBox, builtinItem: builtinItem,
     isHidden: function (k) { return !!hiddenInd[k]; }, venue: function () { return venueOf(symbol); }, hlCoin: hlCoin, hlPost: hlPost,

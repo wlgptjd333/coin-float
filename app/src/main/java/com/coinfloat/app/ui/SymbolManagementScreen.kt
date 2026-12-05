@@ -132,7 +132,7 @@ fun SymbolsContent(
                     if (index < selectedSymbols.size - 1) GroupDivider(startInset = 64)
                 } }
             }
-            Caption("시세창에 이 순서대로 표시돼요(홈에서 눈 아이콘을 끈 종목은 빼고). 최소 1개는 남겨 두어야 해요. Variational은 공개 시세가 30초마다 갱신되고 차트 데이터가 없어요.")
+            Caption("이 순서대로 시세창에 표시돼요")
         }
         Spacer(Modifier.height(24.dp))
     }

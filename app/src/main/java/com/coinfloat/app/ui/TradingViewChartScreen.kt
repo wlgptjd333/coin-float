@@ -758,13 +758,12 @@ private fun SymbolSearchSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text("종목 선택", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = StrongText)
-            Text("Binance · Hyperliquid · Variational 무기한 (코인, 주식, 원자재)", fontSize = 11.sp, color = MutedText)
             Spacer(Modifier.height(10.dp))
 
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("종목 검색 (예: SOL, TSLA, GOLD)", color = MutedText) },
+                placeholder = { Text("종목 검색", color = MutedText) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MutedText) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
