@@ -216,8 +216,12 @@ function poll(flush) {
         var st = state.docs[d.name]; if (!st || st.settle) return;
         var text = d.get(), hash = hashOf(text);
         if (hash === st.hash) return;
-        st.changed = Date.now(); saveState();
-        upload(d, text, hash, flush && text.length < 60000).then(refreshRow, fail);
+        // the time of the edit, not of this poll: while uploads fail (offline) the poll runs every 30 s, and stamping each
+        // run made an edit from hours ago look newer than another device's later change
+        if (st.pend !== hash) { st.pend = hash; st.changed = Date.now(); saveState(); }
+        // after a failed upload the cloud may have moved meanwhile: compare first (syncDoc) instead of overwriting it
+        var job = st.failed ? syncDoc(d) : upload(d, text, hash, flush && text.length < 60000);
+        job.then(refreshRow, function (e) { if (state.docs[d.name] === st) { st.failed = true; saveState(); } fail(e); });
     });
 }
 setInterval(poll, POLL_MS);

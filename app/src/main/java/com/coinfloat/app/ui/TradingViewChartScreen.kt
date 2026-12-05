@@ -996,6 +996,13 @@ class ChartWebHolder {
         val v = view
         if (v != null && loaded) v.evaluateJavascript(OPEN_ACCOUNT_JS, null) else accountWanted = true
     }
+
+    /** The app's 상승 · 하락 색 was changed: the chart's candles follow (now, or once the page has loaded). */
+    var upDownWanted: String? = null
+    fun setUpDown(kind: String) {
+        val v = view
+        if (v != null && loaded) v.evaluateJavascript("window.setUpDown && window.setUpDown('$kind');", null) else upDownWanted = kind
+    }
     var loaded = false
     /** Interval to switch to on the next load (an alert notification was tapped), used once. */
     var forceInterval: String? = null
@@ -1102,6 +1109,13 @@ private fun ChartWebView(
                             if (holder.accountWanted) { holder.accountWanted = false; holder.openAccount() }
                             if (holder.themeWanted) { holder.themeWanted = false; holder.openTheme() }
                             holder.briefWanted?.let { holder.briefWanted = null; holder.openBrief(it) }
+                            holder.upDownWanted?.let { holder.upDownWanted = null; holder.setUpDown(it) }
+                            if (!UpDownLink.linked(ctx)) {
+                                // first load since the two colour settings became one: the app's pick wins once
+                                val s = com.coinfloat.app.settings.SettingsRepository.getInstance(ctx).settingsFlow.value
+                                holder.setUpDown(if (s.upDownScheme == com.coinfloat.app.settings.UpDownScheme.RED_BLUE) "kr" else "gr")
+                                UpDownLink.markLinked(ctx)
+                            }
                         },
                         forceInterval = { holder.forceInterval.also { holder.forceInterval = null } },
                         onRendererGone = {
@@ -1378,6 +1392,21 @@ private class ChartBridge(
             ChartTheme.update(webView.context.applicationContext, value)
             webView.setBackgroundColor(ChartTheme.palette.bg.toArgb())
         }
+        // candle colours picked in the chart (초록 / 빨강, 빨강 / 파랑) are the app's up/down colours too
+        val scheme = when (runCatching { org.json.JSONObject(value).optString("pal") }.getOrNull()) {
+            "gr" -> com.coinfloat.app.settings.UpDownScheme.GREEN_RED
+            "kr" -> com.coinfloat.app.settings.UpDownScheme.RED_BLUE
+            else -> null
+        }
+        val app = webView.context.applicationContext
+        // until the first page load after the update has taken the app's choice (onLoaded), the page's older default must
+        // not overwrite it
+        if (scheme != null && UpDownLink.linked(app)) {
+            val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(app)
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                if (repo.awaitSettings().upDownScheme != scheme) repo.updateUpDownScheme(scheme)
+            }
+        }
     }
 
     @JavascriptInterface
@@ -1490,4 +1519,11 @@ private fun createChartWebView(
         tag = symbol()
         loadUrl(CHART_PAGE_URL)
     }
+}
+
+/** Whether the app's 상승 · 하락 색 and the chart's candle colours have been joined on this device (once, 1.58.0). */
+private object UpDownLink {
+    private const val PREFS = "updown_link"
+    fun linked(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("linked", false)
+    fun markLinked(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("linked", true).apply()
 }
