@@ -252,7 +252,9 @@ function lvPaint(ctx, w, h, text) {
             return;
         }
         if (!c.labels) return;
-        var ty = clear(y - 7) ? y - 7 : clear(y + 8) ? y + 8 : null;
+        ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif';
+        var tw = ctx.measureText(l.n).width + 6, free = function (yy) { return clear(yy) && !(CF.legendHit && CF.legendHit(4, yy - 7, 6 + tw, yy + 7)); };
+        var ty = free(y - 7) ? y - 7 : free(y + 8) ? y + 8 : null;   // never on the legend's lines: the legend lists it
         if (ty == null) return;
         used.push(ty);
         // left side, so they keep clear of the key levels and the profile at the right edge
