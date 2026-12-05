@@ -36,6 +36,10 @@ function candleStartOf(t) {
 // small text with a halo in the background colour instead of a filled pill, so labels never hide the bars they describe
 function tag(ctx, text, x, y, color, align, size) {
     ctx.font = '600 ' + (size || 10) + 'px -apple-system, Roboto, sans-serif';
+    if (CF.legendHit) {                                  // a tag on the legend's lines is left out (it said nothing readable there)
+        var tw = ctx.measureText(text).width, tx0 = align === 'right' ? x - tw : align === 'center' ? x - tw / 2 : x;
+        if (CF.legendHit(tx0, y - 7, tx0 + tw, y + 7)) return;
+    }
     ctx.textAlign = align === 'right' ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y);
     ctx.fillStyle = color; ctx.fillText(text, x, y);
