@@ -834,7 +834,18 @@ function forgetPaneKey(k) {
 // Auto heights (the default, and again after "높이 자동 정렬"): the lower panes share about half of the chart evenly, so
 // adding a fourth indicator shrinks the others instead of squeezing the candles. Dragging a pane border switches to the
 // heights the user set, kept per indicator.
-function autoH() { var n = visGroups.filter(function (v) { return !isCol(v.g); }).length || 1; return Math.min(0.3, 0.9 / n); }
+function autoH() {
+    var n = visGroups.filter(function (v) { return !isCol(v.g); }).length || 1;
+    var low = $('chart').getBoundingClientRect().height < 500;          // landscape phone: the candles keep about 60 %
+    return Math.min(low ? 0.25 : 0.3, (low ? 0.6 : 0.9) / n);
+}
+// a folded pane is one tag row tall (about 24 px) whatever the screen: a fixed share was 10 px on a phone, so its name sat
+// on the pane above, and a tall slab on a tablet
+function colH() {
+    var H = $('chart').getBoundingClientRect().height, sum = paneLay.auto ? 1 : paneLay.mainH || 1;
+    visGroups.forEach(function (v) { if (!isCol(v.g)) sum += groupH(v.g); });
+    return H > 120 ? Math.max(0.01, 24 * sum / (H - 24 * visGroups.filter(function (v) { return isCol(v.g); }).length)) : 0.05;
+}
 function groupH(g) { if (paneLay.auto) return autoH(); for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return paneLay.h[g[i]]; return autoH(); }
 function isCol(g) { return g.some(function (k) { return paneLay.col[k]; }); }
 function isMax(g) { return !!paneLay.max && g.indexOf(paneLay.max) >= 0; }
@@ -869,7 +880,7 @@ function applyPaneHeights() {
         if (ps[0]) ps[0].setStretchFactor(maxV ? 0.001 : (paneLay.auto ? 1 : paneLay.mainH || 1));
         visGroups.forEach(function (v) {
             var p = ps[v.pane]; if (!p) return;
-            p.setStretchFactor(maxV ? (v === maxV ? 1 : 0.001) : isCol(v.g) ? 0.05 : groupH(v.g));
+            p.setStretchFactor(maxV ? (v === maxV ? 1 : 0.001) : isCol(v.g) ? colH() : groupH(v.g));
         });
         appliedH = ps.map(function (p) { return p.getStretchFactor ? p.getStretchFactor() : 0; });
     } catch (e) { /* older engine */ }
@@ -883,6 +894,8 @@ function foldLabels() {
     visGroups.forEach(function (v) {
         if (!ps[v.pane]) return;
         try { chart.priceScale('right', v.pane).applyOptions({ textColor: isCol(v.g) && !maxed ? 'rgba(0,0,0,0)' : C.text }); } catch (e) { /* older engine */ }
+        // folded: the name and value are the whole pane; its lines squeezed into the strip ran through the text
+        if (isCol(v.g) && !maxed) v.keys.forEach(function (k) { memberSeries(k).forEach(function (se) { try { se.applyOptions({ visible: false, lastValueVisible: false }); } catch (e) { /* gone */ } }); });
     });
 }
 // tear every member down and build the panes again from the layout (cheap: a handful of series)
@@ -916,6 +929,7 @@ function relayout(keepHeights) {
 function applySubs() {
     if (activeKeys().sort().join() !== mounted.slice().sort().join()) { relayout(); return; }
     Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); });
+    foldLabels();                                       // styles turn lines back on; folded panes keep them off
 }
 function mergeAllPanes(on) {
     readPaneHeights();
@@ -1282,7 +1296,12 @@ $('pane_tags').addEventListener('click', function (e) {
     else if (act === 'max' || act === 'col') { paneAct(k, act); return; }
     layoutPaneTags();
 });
-if (window.ResizeObserver) new ResizeObserver(function () { scheduleTags(); }).observe($('chart'));
+// a turn of the phone changes the height: auto heights and folded strips are worked out again for it
+var resizeHT = 0;
+if (window.ResizeObserver) new ResizeObserver(function () {
+    scheduleTags();
+    clearTimeout(resizeHT); resizeHT = setTimeout(function () { if (visGroups.length) { readPaneHeights(); applyPaneHeights(); scheduleTags(); } }, 250);
+}).observe($('chart'));
 
 function applyIndicators() {
     var vis = function (s, on) { s.applyOptions({ visible: !!on }); };
@@ -4741,7 +4760,7 @@ window.CF = {
     refreshSub: function (key) { if (subLive[key]) SUBS[key].setData(subLive[key]); scheduleLegend(); },
     scheduleLegend: scheduleLegend, hexA: hexA,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
-    styleSubs: function () { Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); }); scheduleLegend(); },
+    styleSubs: function () { Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); }); foldLabels(); scheduleLegend(); },
     // for pine.js
     onData: function (fn) { dataHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
     legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,

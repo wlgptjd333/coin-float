@@ -488,7 +488,7 @@ textarea.code:focus { border-color: var(--accent); }
    secondary colour, a chevron for rows that open something, a segmented control on a track for single choices. No
    explanations on the settings side: those live on each sheet's 설명 tab. */
 :root { --card: rgba(var(--fg-rgb), .055); --card-press: rgba(var(--fg-rgb), .1); --hair: rgba(var(--fg-rgb), .07); }
-#sheet > .row-opt, #sheet > .fld, #sheet > .ma-row { width: auto; margin: 0 16px; background: var(--card); padding-left: 16px; padding-right: 14px; }
+#sheet > .row-opt, #sheet > .fld, #sheet > .ma-row { width: calc(100% - 32px); box-sizing: border-box; margin: 0 16px; background: var(--card); padding-left: 16px; padding-right: 14px; }
 #sheet > .row-opt:active { background: var(--card-press); }
 #sheet > :is(.row-opt, .fld, .ma-row):not(:is(.row-opt, .fld, .ma-row) + *) { border-top-left-radius: 16px; border-top-right-radius: 16px; margin-top: 6px; }
 #sheet > :is(.row-opt, .fld, .ma-row):not(:has(+ :is(.row-opt, .fld, .ma-row))) { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; margin-bottom: 4px; }
