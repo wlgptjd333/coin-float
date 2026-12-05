@@ -473,23 +473,10 @@ fun OverlayPreview(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(132.dp)
+            .heightIn(min = 96.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF2B3A55), Color(0xFF1B2333), Color(0xFF3A2F45))))
     ) {
-        // a hint of app content behind the window
-        Column(Modifier.padding(start = 16.dp, top = 54.dp)) {
-            repeat(3) { r ->
-                Box(
-                    Modifier
-                        .padding(bottom = 8.dp)
-                        .width((150 - r * 30).dp)
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                )
-            }
-        }
         Box(
             modifier = Modifier
                 .padding(12.dp)
