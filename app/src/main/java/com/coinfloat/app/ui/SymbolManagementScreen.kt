@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -46,12 +48,12 @@ import com.coinfloat.app.ui.components.CoinAvatar
 import com.coinfloat.app.ui.components.Group
 import com.coinfloat.app.ui.components.GroupDivider
 import com.coinfloat.app.ui.components.ListRow
-import com.coinfloat.app.ui.components.ScreenHeader
 import com.coinfloat.app.ui.components.SectionLabel
 import com.coinfloat.app.ui.theme.Cf
 
 @Composable
 fun SymbolsContent(
+    onBack: () -> Unit,
     selectedSymbols: List<String>,
     searchQuery: String,
     searchResults: List<SymbolInfo>,
@@ -64,7 +66,15 @@ fun SymbolsContent(
     onMoveDown: (String) -> Unit
 ) {
     Column {
-        ScreenHeader("종목")
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "홈으로", tint = Cf.Text)
+            }
+            Text("관심 종목 편집", style = MaterialTheme.typography.headlineSmall, color = Cf.Text)
+        }
         SearchField(searchQuery, onSearchQueryChange)
 
         if (searchQuery.isNotBlank()) {
@@ -132,7 +142,7 @@ fun SymbolsContent(
                     if (index < selectedSymbols.size - 1) GroupDivider(startInset = 64)
                 } }
             }
-            Caption("이 순서대로 시세창에 표시돼요")
+            Caption("홈과 시세창에 이 순서대로 나와요. 맨 위 종목이 홈의 큰 가격 카드가 돼요.")
         }
         Spacer(Modifier.height(24.dp))
     }

@@ -96,6 +96,17 @@ fun SettingsContent(
             )
         }
 
+        SectionLabel("상승 · 하락 색")
+        Group {
+            ControlBlock("홈 · 시세창 · 미니 차트에 같이 적용") {
+                Segmented(
+                    options = com.coinfloat.app.settings.UpDownScheme.values().map { it to it.label },
+                    selected = settings.upDownScheme,
+                    onSelect = onUpDownSchemeChange
+                )
+            }
+        }
+
         SectionLabel("시세창 모양")
         Group {
             OverlayPreview(settings, Modifier.padding(12.dp))
@@ -146,18 +157,7 @@ fun SettingsContent(
             }
         }
 
-        SectionLabel("상승 · 하락 색")
-        Group {
-            ControlBlock("등락률 · 미니 차트 · 관심종목") {
-                Segmented(
-                    options = com.coinfloat.app.settings.UpDownScheme.values().map { it to it.label },
-                    selected = settings.upDownScheme,
-                    onSelect = onUpDownSchemeChange
-                )
-            }
-        }
-
-        SectionLabel("갱신 속도")
+        SectionLabel("시세창 갱신 속도")
         Group {
             ControlBlock("초당 갱신 횟수") {
                 Segmented(
@@ -181,7 +181,7 @@ fun SettingsContent(
             }
         )
 
-        SectionLabel("미니 차트")
+        SectionLabel("시세창 미니 차트")
         Group {
             SwitchRow(
                 title = "시세창을 누르면 미니 차트",
