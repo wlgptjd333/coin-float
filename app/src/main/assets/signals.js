@@ -274,7 +274,7 @@ function lvPaint(ctx, w, h) {
         // walls and heatmap at the right edge; left out when both spots are taken (the legend still lists it)
         ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif';
         var nw = ctx.measureText(l.n).width;
-        var free = function (yy) { return clear(yy) && (!CF.claimBox || CF.claimBox(w - 7 - nw, yy - 6, w - 5, yy + 6)); };
+        var free = function (yy) { return clear(yy) && !(CF.legendHit && CF.legendHit(w - 7 - nw, yy - 6, w - 5, yy + 6)) && (!CF.claimBox || CF.claimBox(w - 7 - nw, yy - 6, w - 5, yy + 6)); };
         var ty = free(y - 7) ? y - 7 : free(y + 8) ? y + 8 : null;
         if (ty == null) return;
         used.push(ty); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';

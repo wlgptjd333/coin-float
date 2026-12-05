@@ -1349,7 +1349,7 @@ $('pane_tags').addEventListener('click', function (e) {
 var resizeHT = 0;
 if (window.ResizeObserver) new ResizeObserver(function () {
     scheduleTags();
-    clearTimeout(resizeHT); resizeHT = setTimeout(function () { if (visGroups.length) { readPaneHeights(); applyPaneHeights(); scheduleTags(); } }, 250);
+    clearTimeout(resizeHT); resizeHT = setTimeout(function () { if (visGroups.length) { readPaneHeights(); applyPaneHeights(); scheduleTags(); } setTimeout(scheduleLegend, 60); }, 250);   // the legend's height cap follows the new price pane
 }).observe($('chart'));
 
 function applyIndicators() {
@@ -3934,6 +3934,11 @@ function setLegend(ohlc, toggle, l2, rows) {
     if (sig !== legendRowsSig) { legendRowsSig = sig; bx.rows.innerHTML = sig; }
     var bs = bx.rows.querySelectorAll('.li-n');
     rows.forEach(function (r, j) { if (bs[j]) setText(bs[j], r.body); });
+    // never past the price chart into the panes below (landscape left only a sliver of candles): the rows scroll instead
+    try {
+        var room = chart.paneSize(0).height - bx.rows.offsetTop - 6;
+        bx.rows.style.maxHeight = rows.length && room > 0 ? Math.max(30, Math.round(room)) + 'px' : '';
+    } catch (e) { /* not laid out yet */ }
 }
 function renderLegend() {
     var n = candles.length; if (!n) { setLegend(''); return; }
@@ -4027,7 +4032,9 @@ function legendRows(i, open) {
     });
 }
 $('legend').addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('button'); if (!t) return;
+    var t = e.target.closest && e.target.closest('button');
+    if (!t && e.target.closest && e.target.closest('#lg_r1')) t = $('lg_t');   // the whole price line toggles, not just the ▾
+    if (!t) return;
     if (t.id === 'lg_t') { legendOpen = !legendOpen; LS.set('legendOpen', legendOpen); legendSel = null; renderLegend(); return; }
     var k = t.getAttribute('data-k'), a = t.getAttribute('data-a'); if (!k) return;
     clearTimeout(legendSelT);

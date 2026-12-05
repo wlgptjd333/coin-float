@@ -206,7 +206,10 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
     font-size: 11px; line-height: 1.45; color: var(--text); font-variant-numeric: tabular-nums;   /* muted grey was lost over candles */
     text-shadow: 0 0 2px var(--bg), 0 0 3px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg);   /* readable over bars and candles */
 }
-#legend .row { display: inline-block; white-space: normal; word-break: keep-all; padding: 0 2px; margin-bottom: 1px; }   /* no backing: like TradingView, text over the chart (the shadow keeps it readable) */
+#legend .row { display: inline-block; white-space: normal; word-break: keep-all; padding: 0 3px; margin-bottom: 1px; border-radius: 3px;
+    background: color-mix(in srgb, var(--bg) 82%, transparent); }   /* no panel, but each line hugs a soft strip of the background: the halo alone was not enough over candles and lines */
+#lg_r1 { pointer-events: auto; cursor: pointer; }
+#lg_rows { width: fit-content; max-width: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto; }   /* tapping the price line opens / closes the values, like the ▾ */
 #legend .row + .row { display: block; width: fit-content; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one line each: long rows end in … */
 .lg-t { pointer-events: auto; color: var(--muted); font-size: 11px; line-height: 14px; padding: 4px 8px; margin: -4px 0 -4px 2px; vertical-align: 0; }
 #legend .row.li { display: flex; align-items: center; width: fit-content; max-width: 100%; padding: 0 2px 0 0; pointer-events: auto; }
