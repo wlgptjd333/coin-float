@@ -1,0 +1,98 @@
+// Browser tests for the chart page: serves app/src/main/assets (+ web/) on a local port the way pages.yml assembles
+// it, and answers every exchange API with deterministic fake data, so the page runs with no network.
+'use strict';
+const { chromium } = require('playwright');
+const IVMS = { '1m': 6e4, '3m': 18e4, '5m': 3e5, '15m': 9e5, '30m': 18e5, '1h': 36e5, '2h': 72e5, '4h': 144e5, '6h': 216e5, '8h': 288e5, '12h': 432e5, '1d': 864e5, '3d': 2592e5, '1w': 6048e5, '1M': 2592e6 };
+const NOW = Date.UTC(2026, 11, 5, 9, 0, 0);
+function rnd(seed) { let x = Math.sin(seed) * 10000; return x - Math.floor(x); }
+function priceAt(t, base) { // smooth deterministic walk
+  const k = t / 36e5; return base * (1 + 0.05 * Math.sin(k / 30) + 0.02 * Math.sin(k / 5) + 0.004 * Math.sin(k * 1.7));
+}
+function klines(q, base) {
+  const iv = IVMS[q.interval] || 6e4, limit = Math.min(+q.limit || 500, 1500);
+  let end = q.endTime ? +q.endTime : (q.startTime ? +q.startTime + iv * (limit - 1) : NOW);
+  end = Math.min(end, NOW); end = Math.floor(end / iv) * iv;
+  const out = [];
+  for (let i = limit - 1; i >= 0; i--) {
+    const t = end - i * iv; if (q.startTime && t < +q.startTime) continue;
+    const o = priceAt(t, base), c = priceAt(t + iv, base), r = rnd(t / iv);
+    const h = Math.max(o, c) * (1 + 0.003 * r), l = Math.min(o, c) * (1 - 0.003 * rnd(t / iv + 1));
+    const v = 100 + 900 * rnd(t / iv + 2);
+    out.push([t, o.toFixed(2), h.toFixed(2), l.toFixed(2), c.toFixed(2), v.toFixed(3), t + iv - 1, (v * c).toFixed(2), 1000, (v * 0.5).toFixed(3), (v * c * 0.5).toFixed(2), '0']);
+  }
+  return out;
+}
+function parse(url) { const u = new URL(url); const q = {}; u.searchParams.forEach((v, k) => q[k] = v); return { u, q }; }
+const BASE = { BTCUSDT: 92000, ETHUSDT: 3100, SOLUSDT: 140 };
+function mockBody(url, opts) {
+  const { u, q } = parse(url); const p = u.pathname; const base = BASE[q.symbol] || 50;
+  if (opts.fail && opts.fail(url)) return null;
+  if (p.endsWith('/klines')) return klines(q, base);
+  if (p.endsWith('openInterestHist')) {
+    const iv = IVMS[q.period] || 36e5, n = +q.limit || 30, out = [];
+    for (let i = n - 1; i >= 0; i--) { const t = Math.floor(NOW / iv) * iv - i * iv; const oi = 80000 * (1 + 0.03 * Math.sin(t / 36e5 / 7)); out.push({ symbol: q.symbol, sumOpenInterest: String(oi), sumOpenInterestValue: String(oi * priceAt(t, base)), timestamp: t }); }
+    return out;
+  }
+  if (p.endsWith('/openInterest')) return { symbol: q.symbol, openInterest: '80000', time: NOW };
+  if (p.endsWith('premiumIndex')) return { symbol: q.symbol, markPrice: String(priceAt(NOW, base)), indexPrice: String(priceAt(NOW, base)), lastFundingRate: '0.0001', nextFundingTime: NOW + 36e5 * 7, time: NOW };
+  if (p.endsWith('fundingRate')) { const out = []; for (let i = 0; i < 100; i++) out.push({ symbol: q.symbol, fundingTime: NOW - i * 288e5, fundingRate: String(0.0001 * Math.sin(i)) }); return out.reverse(); }
+  if (/LongShort/.test(p) || /takerlongshort/i.test(p)) { const n = +q.limit || 30, iv = IVMS[q.period] || 36e5, out = []; for (let i = n - 1; i >= 0; i--) out.push({ symbol: q.symbol, longShortRatio: '1.5', longAccount: '0.6', shortAccount: '0.4', buySellRatio: '1.0', buyVol: '100', sellVol: '100', timestamp: Math.floor(NOW / iv) * iv - i * iv }); return out; }
+  if (p.endsWith('/depth')) { const m = priceAt(NOW, base), b = [], a = []; for (let i = 1; i <= 200; i++) { b.push([(m - i * m * 1e-4).toFixed(2), (rnd(i) * 10).toFixed(3)]); a.push([(m + i * m * 1e-4).toFixed(2), (rnd(i + 9) * 10).toFixed(3)]); } return { lastUpdateId: 1, bids: b, asks: a }; }
+  if (p.endsWith('ticker/24hr')) return Object.keys(BASE).map(s => ({ symbol: s, lastPrice: String(priceAt(NOW, BASE[s])), priceChangePercent: '1.23', quoteVolume: '1000000000' }));
+  if (p.endsWith('ticker/price')) return { symbol: q.symbol, price: String(priceAt(NOW, base)) };
+  if (p.endsWith('exchangeInfo')) return { symbols: [{ symbol: q.symbol || 'BTCUSDT', pricePrecision: 2, quantityPrecision: 3, filters: [{ filterType: 'PRICE_FILTER', tickSize: '0.10' }, { filterType: 'LOT_SIZE', stepSize: '0.001' }] }] };
+  if (p.endsWith('aggTrades')) return [];
+  return [];
+}
+const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..', '..'), ASSETS = path.join(ROOT, 'app', 'src', 'main', 'assets'), WEB = path.join(ROOT, 'web');
+const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.json': 'application/json' };
+let server = null, BASE_URL = '';
+function serve() {
+  if (server) return Promise.resolve(BASE_URL);
+  server = http.createServer((req, res) => {
+    const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let body;
+    if (p === '/' || p === '/index.html') body = fs.readFileSync(path.join(ASSETS, 'chart.html'), 'utf8').replace('<script src="chart.js"></script>', '<script src="web.js"></script>\n<script src="chart.js"></script>');
+    else {
+      const name = path.basename(p), f = fs.existsSync(path.join(WEB, name)) ? path.join(WEB, name) : path.join(ASSETS, name);
+      if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+      body = fs.readFileSync(f);
+    }
+    res.writeHead(200, { 'content-type': (TYPES[path.extname(p)] || 'text/html') + '; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(body);
+  });
+  return new Promise(r => server.listen(0, '127.0.0.1', () => { BASE_URL = 'http://127.0.0.1:' + server.address().port + '/'; server.unref(); r(BASE_URL); }));
+}
+async function open(opts = {}) {
+  const base = await serve();
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: opts.viewport || { width: 412, height: 860 }, deviceScaleFactor: opts.dsf || 1, isMobile: !!opts.mobile, hasTouch: !!opts.mobile });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
+  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  await ctx.routeWebSocket(/.*/, ws => { /* swallow: never connects, never errors */ });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async route => {
+    const url = route.request().url();
+    if (/accounts\.google|gsi/.test(url)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
+    const b = mockBody(url, opts);
+    if (b === null) return route.fulfill({ status: 503, body: 'down' });
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(b) });
+  });
+  if (opts.storage) await ctx.addInitScript(s => { if (!sessionStorage.__init) { sessionStorage.__init = 1; for (const k in s) localStorage.setItem(k, s[k]); } }, opts.storage);
+  if (opts.app) {
+    await ctx.addInitScript(() => {
+      const calls = window.__bridgeCalls = [];
+      const stub = n => function (a) { calls.push([n, a]); if (n === 'alertsGet') return localStorage.getItem('__alerts') || '[]'; if (n === 'appSettingsGet') return '{}'; if (n === 'readClipboard') return ''; if (n === 'alertsPut') { localStorage.setItem('__alerts', a); return 'ok'; } return ''; };
+      window.AndroidBridge = {};
+      ['candleClose','backState','readClipboard','alertsGet','alertsPut','alertsAction','bfxGet','shareImage','saveSettings','googleSignIn','googleSignOut','appSettingsGet','appSettingsPut','copyText','pickSymbol','themeColors','openSymbolSearch','exitImmersive'].forEach(n => window.AndroidBridge[n] = stub(n));
+    });
+    await page.goto(base + 'chart.html');
+    await page.waitForTimeout(300);
+    await page.evaluate(([s, i]) => { window.loadSymbol && window.loadSymbol(s, i, ''); window.setImmersive && window.setImmersive(false); }, [opts.sym || 'BTCUSDT', opts.iv || '15m']);
+  } else await page.goto(base + (opts.hash || ''));
+  await page.waitForTimeout(opts.wait || 2500);
+  return { browser, ctx, page, errors };
+}
+module.exports = { open, NOW, mockBody };
