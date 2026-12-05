@@ -25,7 +25,7 @@ import com.coinfloat.app.settings.SymbolDisplayMode
 class OverlayView(context: Context) : LinearLayout(context) {
 
     private var currentSettings: OverlaySettings = OverlaySettings()
-    private val rowViews = mutableMapOf<String, TextView>()
+    private val rowViews = mutableMapOf<String, OutlinedTextView>()
     private var symbolInfoMap: Map<String, SymbolInfo> = emptyMap()
     private var latestPrices: Map<String, MarketPrice> = emptyMap()
 
@@ -130,7 +130,7 @@ class OverlayView(context: Context) : LinearLayout(context) {
 
         for ((idx, symbol) in settings.selectedSymbols.withIndex()) {
             val formattedSymbol = PriceFormatter.formatSymbol(symbol, null, settings.symbolDisplayMode)
-            val tv = TextView(context).apply {
+            val tv = OutlinedTextView(context).apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.fontSizeSp)
                 setTextColor(textColor)
                 typeface = Typeface.MONOSPACE
@@ -165,14 +165,15 @@ class OverlayView(context: Context) : LinearLayout(context) {
      * 설정 › 글자 테두리 (off by default): a soft outline in the opposite tone, so the price stays readable over any app
      * behind a see-through box.
      */
-    private fun applyHalo(tv: TextView, settings: OverlaySettings) {
-        if (!settings.textOutline) { tv.setShadowLayer(0f, 0f, 0f, 0); return }
+    private fun applyHalo(tv: OutlinedTextView, settings: OverlaySettings) {
+        tv.setShadowLayer(0f, 0f, 0f, 0)
+        if (!settings.textOutline) { tv.setOutline(0, 0f); return }
         val c = runCatching { Color.parseColor(settings.textColorHex) }.getOrDefault(Color.WHITE)
         val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
         val alpha = (settings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
         val halo = if (lum > 0.5) Color.argb(alpha, 0, 0, 0) else Color.argb(alpha, 255, 255, 255)
-        val r = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1.5f, resources.displayMetrics)
-        tv.setShadowLayer(r, 0f, 0f, halo)
+        // a stroke about 1/6 of the text height on each side: clearly visible, still leaves the digits readable
+        tv.setOutline(halo, (tv.textSize * 0.18f).coerceIn(2f, 8f))
     }
 
     private fun parseTextColor(colorHex: String, opacity: Float): Int {

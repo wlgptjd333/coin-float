@@ -488,14 +488,12 @@ fun OverlayPreview(
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     val bg = parse(settings.backgroundColorHex, settings.backgroundOpacity.coerceIn(0f, 1f), Color(0xCC1E2024))
     val text = parse(settings.textColorHex, settings.textOpacity.coerceIn(0.1f, 1f), Color(0xFF65D69A))
-    // 글자 테두리: the same outline as the real window (OverlayView.applyHalo)
-    val halo = if (!settings.textOutline) null else {
+    // 글자 테두리: the same outline as the real window (OverlayView.applyHalo / OutlinedTextView)
+    val haloColor = if (!settings.textOutline) null else {
         val lum = 0.299f * text.red + 0.587f * text.green + 0.114f * text.blue
-        androidx.compose.ui.graphics.Shadow(
-            color = (if (lum > 0.5f) Color.Black else Color.White).copy(alpha = text.alpha),
-            blurRadius = with(androidx.compose.ui.platform.LocalDensity.current) { 1.5.dp.toPx() }
-        )
+        (if (lum > 0.5f) Color.Black else Color.White).copy(alpha = text.alpha)
     }
+    val strokePx = with(androidx.compose.ui.platform.LocalDensity.current) { (settings.fontSizeSp.sp.toPx() * 0.18f).coerceIn(2f, 8f) }
     val stroke = parse(settings.backgroundColorHex, (settings.backgroundOpacity.coerceIn(0f, 1f) * 1.5f).coerceIn(0.2f, 0.85f), Color.Gray)
 
     Box(
@@ -544,14 +542,25 @@ fun OverlayPreview(
                             }
                         }
                     }
-                    Text(
-                        line,
-                        color = text,
-                        fontSize = settings.fontSizeSp.sp,
-                        fontFamily = FontFamily.Monospace,
-                        lineHeight = settings.fontSizeSp.sp * 1.25f,
-                        style = androidx.compose.ui.text.TextStyle(shadow = halo)
-                    )
+                    Box {
+                        if (haloColor != null) Text(
+                            line.text,
+                            color = haloColor,
+                            fontSize = settings.fontSizeSp.sp,
+                            fontFamily = FontFamily.Monospace,
+                            lineHeight = settings.fontSizeSp.sp * 1.25f,
+                            style = androidx.compose.ui.text.TextStyle(
+                                drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                            )
+                        )
+                        Text(
+                            line,
+                            color = text,
+                            fontSize = settings.fontSizeSp.sp,
+                            fontFamily = FontFamily.Monospace,
+                            lineHeight = settings.fontSizeSp.sp * 1.25f
+                        )
+                    }
                 }
             }
         }
