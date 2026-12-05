@@ -1270,7 +1270,14 @@ function layoutPaneTags() {
 var lastLegendI = -1;
 function fillPaneValues(i) {
     lastLegendI = i;
-    var box = $('pane_tags'); if (!box || !candles.length) return;
+    var box = $('pane_tags'); if (!box) return;
+    if (!candles.length) {                              // no data (a failed load): the names only, never the last coin's values
+        Array.prototype.forEach.call(box.querySelectorAll('.pname[data-a="name"]'), function (b) {
+            var m = memberOf(b.getAttribute('data-k')), h = m ? escHtml(m.name()) : '';
+            if (b.__h !== h) { b.__h = h; b.innerHTML = h; }
+        });
+        return;
+    }
     if (i < 0 || i >= candles.length) i = candles.length - 1;
     Array.prototype.forEach.call(box.querySelectorAll('.pname[data-a="name"]'), function (b) {
         var k = b.getAttribute('data-k'), m = memberOf(k); if (!m) return;
