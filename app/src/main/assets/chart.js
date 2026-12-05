@@ -424,10 +424,13 @@ function computeColors() {
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
     // the app paints its own header, status bar and tab bar in the same colours
-    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light, name: themeLabel(c.theme) });
+    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light, name: themeLabel(c.theme), pal: c.palette });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
 var sentTheme = '';
+// the app's 설정 › 상승 · 하락 색 (home, floating window) and this page's candle colours are one choice: the app sends
+// its pick here, and this page reports its own in themeColors (pal) so the app follows a change made in the chart
+window.setUpDown = function (k) { if ((k === 'gr' || k === 'kr') && S('chart').palette !== k) setCfg('chart', 'palette', k); };
 computeColors();
 var chart = LW.createChart($('chart'), {
     autoSize: true,

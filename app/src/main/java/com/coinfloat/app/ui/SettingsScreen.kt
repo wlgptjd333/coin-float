@@ -219,7 +219,10 @@ fun SettingsScreen(
                             onSymbolDisplayModeChange = viewModel::updateSymbolDisplayMode,
                             onShow24hChangeChange = viewModel::updateShow24hChange,
                             onPriceColorByChangeChange = viewModel::updatePriceColorByChange,
-                            onUpDownSchemeChange = viewModel::updateUpDownScheme,
+                            onUpDownSchemeChange = {
+                                viewModel.updateUpDownScheme(it)
+                                chartWeb.setUpDown(if (it == com.coinfloat.app.settings.UpDownScheme.RED_BLUE) "kr" else "gr")
+                            },
                             onFontSizeChange = viewModel::updateFontSize,
                             onTextColorChange = viewModel::updateTextColor,
                             onTextOpacityChange = viewModel::updateTextOpacity,

@@ -150,3 +150,16 @@ test('no duplicate doors in the app: guide and account live on the 설정 tab, p
     assert.ok(/한 창에 합치기/.test(cfg));
   } finally { await o.browser.close(); }
 });
+
+test('up/down colours: the app can set the chart palette and the page reports its own', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.setUpDown('kr')); await page.waitForTimeout(300);
+    const last = await page.evaluate(() => window.__bridgeCalls.filter(c => c[0] === 'themeColors').pop()[1]);
+    assert.strictEqual(JSON.parse(last).pal, 'kr');
+    assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cf.cfg')).chart.palette), 'kr');
+    await page.evaluate(() => window.setUpDown('bogus'));
+    assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cf.cfg')).chart.palette), 'kr');
+  } finally { await o.browser.close(); }
+});
