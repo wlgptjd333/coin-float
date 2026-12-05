@@ -209,7 +209,7 @@ function refreshMarkers() {
     // the bell sits on the candle the alert was about (the one that closed when the notification came): green below for a
     // bullish signal, red above for a bearish one, amber for the rest
     var list = data.history.filter(function (e) { return e.symbol === sym && e.interval === iv; }).map(function (e) {
-        var d = e.dir || 0, col = d > 0 ? CF.C.up : d < 0 ? CF.C.down : '#F0B90B';
+        var d = e.dir || 0, col = d > 0 ? CF.C.up : d < 0 ? CF.C.down : gold();
         return { time: Math.floor(e.t / 1000), position: d > 0 ? 'belowBar' : 'aboveBar', shape: 'circle', color: col, size: 0.6, text: '🔔' + (e.marker || '') };
     }).sort(function (a, b) { return a.time - b.time; });
     if (!list.length && !markers) return;
@@ -245,7 +245,7 @@ function alertProfilesBox() {
         var mine = i >= BUILTIN_ALERT_PROFILES.length, r = el('div', 'tplrow');
         var isCur = curAlertProfile === prof.n;
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
-        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:#F0B90B">● </span>' : '') + esc(prof.n) +
+        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:' + gold() + '">● </span>' : '') + esc(prof.n) +
             '<small style="display:block;color:var(--muted);font-size:11px">' + esc(prof.d || ((prof.rules ? prof.rules.length : 0) + '개 알람 규칙')) + '</small>';
         r.querySelector('.ap').onclick = function () { applyAlertProfile(prof, [sym]); openList(); };
         if (mine) r.querySelector('.rm').onclick = function () { ALERT_PROFILES.splice(i - BUILTIN_ALERT_PROFILES.length, 1); LS.set('alertProfiles', ALERT_PROFILES); openList(); };
@@ -305,7 +305,8 @@ function openList() {
         }
     }
     rows.push(alertProfilesBox());
-    rows.push(CF.navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openList, 'alerts'); }));
+    // the app keeps the guide on its 설정 tab (a second door here was a duplicate); the web has no such tab
+    if (!window.AndroidBridge) rows.push(CF.navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openList, 'alerts'); }));
     rows.push(CF.sectionTitle(base(sym) + ' 알람'));
     var mine = data.rules.filter(function (r) { return r.symbol === sym; });
     mine.forEach(function (r) { rows.push(ruleRow(r, false)); });
@@ -316,7 +317,7 @@ function openList() {
     if (data.history.length) {
         rows.push(CF.sectionTitle('최근 울린 알람'));
         data.history.slice(0, 15).forEach(function (e) {
-            var hr = el('div', 'row-opt', '<span style="flex:1;min-width:0">' + (e.live ? '<span style="color:#F0B90B">⚡</span>' : '') + '<b>' + esc(base(e.symbol)) + '</b> ' + esc(IV_LABEL[e.interval] || e.interval) + ' · ' + esc(e.title) +
+            var hr = el('div', 'row-opt', '<span style="flex:1;min-width:0">' + (e.live ? '<span style="color:' + gold() + '">⚡</span>' : '') + '<b>' + esc(base(e.symbol)) + '</b> ' + esc(IV_LABEL[e.interval] || e.interval) + ' · ' + esc(e.title) +
                 '<small>' + esc(e.detail) + '</small><small>' + fmtTime(e.t) + (e.live ? ' 봉 진행 중 (실시간)' : ' 봉 마감') + '</small></span>');
             hr.onclick = function () { showEvent(e); };
             rows.push(hr);
@@ -326,8 +327,10 @@ function openList() {
     }
     CF.openSheet('알람', rows);
 }
+// yellow text: the darker gold on light themes (plain #F0B90B is barely readable on white)
+function gold() { return (CF.C && CF.C.goldInk) || '#F0B90B'; }
 function warnRow(text, btn, act) {
-    var r = el('div', 'row-opt', '<span style="flex:1;color:#F0B90B">' + esc(text) + '</span><button class="tag" style="color:var(--accent)">' + esc(btn) + '</button>');
+    var r = el('div', 'row-opt', '<span style="flex:1;color:' + gold() + '">' + esc(text) + '</span><button class="tag" style="color:var(--accent)">' + esc(btn) + '</button>');
     r.querySelector('button').onclick = function () { action(act); };
     return r;
 }

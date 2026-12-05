@@ -29,7 +29,11 @@ async function sheetProblems(page, tag) {
     root.querySelectorAll('.seg').forEach(sg => {
       const bs = [...sg.querySelectorAll(':scope > button')]; if (!sg.querySelector(':scope > button.on')) return;
       if (bs.some(b => b.scrollWidth > b.clientWidth + 1)) out.push(tag + ': segment label cut: ' + bs.map(b => b.innerText).join('/'));
-      if (!sg.classList.contains('stack') && new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size > 1) out.push(tag + ': segments wrapped: ' + bs.map(b => b.innerText).join('/'));
+      const rows = new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size;
+      const widths = new Set(bs.map(b => Math.round(b.getBoundingClientRect().width))).size;
+      if (sg.classList.contains('stack')) return;
+      if (sg.classList.contains('grid')) { if (widths > 1 || bs.length < 5 && bs.length % rows) out.push(tag + ': uneven segment grid: ' + bs.map(b => b.innerText).join('/')); return; }
+      if (rows > 1) out.push(tag + ': segments wrapped: ' + bs.map(b => b.innerText).join('/'));
     });
     const rows = [...root.children].filter(c => /row-opt|fld|ma-row/.test(c.className) && c.getBoundingClientRect().width);
     const mx = Math.max(0, ...rows.map(c => c.getBoundingClientRect().width));
@@ -61,6 +65,10 @@ test('every indicator settings sheet fits a narrow phone (no cut boxes, ragged r
       bad.push(...await sheetProblems(page, await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim())));
       await click(await page.$('#sheet button:has-text("‹")')); await page.waitForTimeout(150);
     }
+    await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
+    await page.click('#alert_btn'); await page.waitForTimeout(300);
+    await click(await page.$('#sheet button:has-text("알람 추가")')); await page.waitForTimeout(400);
+    bad.push(...await sheetProblems(page, '알람 추가'));
     await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
     for (const id of ['#cfg_btn', '#alert_btn', '#type_btn']) {
       await page.click(id); await page.waitForTimeout(400);
@@ -144,9 +152,38 @@ test('no duplicate doors in the app: guide and account live on the 설정 tab, p
     await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
     await page.click('#cfg_btn'); await page.waitForTimeout(300);
     const cfg = await page.$eval('#sheet', e => e.innerText);
+    await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
+    await page.click('#alert_btn'); await page.waitForTimeout(300);
+    const al = await page.$eval('#sheet', e => e.innerText);
+    assert.ok(!/설명서/.test(al), 'no 설명서 row in the app alert sheet');
     assert.ok(!/설명서/.test(ind) && !/설명서/.test(cfg), 'no 설명서 row in the app');
     assert.ok(!/계정/.test(cfg), 'no account row in the app chart settings');
     assert.ok(!/한 창에 합치기/.test(ind), 'pane merge only in chart settings');
     assert.ok(/한 창에 합치기/.test(cfg));
+  } finally { await o.browser.close(); }
+});
+
+test('up/down colours: the app can set the chart palette and the page reports its own', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.setUpDown('kr')); await page.waitForTimeout(300);
+    const last = await page.evaluate(() => window.__bridgeCalls.filter(c => c[0] === 'themeColors').pop()[1]);
+    assert.strictEqual(JSON.parse(last).pal, 'kr');
+    assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cf.cfg')).chart.palette), 'kr');
+    await page.evaluate(() => window.setUpDown('bogus'));
+    assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cf.cfg')).chart.palette), 'kr');
+  } finally { await o.browser.close(); }
+});
+
+test('action buttons (Pine paste · clear · apply) are not drawn as a selected segment', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.click('#ind_btn'); await page.waitForTimeout(300);
+    await click(await page.$('#sheet .row-opt:has-text("스크립트 붙여넣기")')); await page.waitForTimeout(500);
+    const cls = await page.$eval('#sheet button.run', b => b.className + '|' + b.parentElement.className);
+    assert.ok(!/\bon\b/.test(cls.split('|')[0]), 'apply is not a selected choice: ' + cls);
+    assert.ok(!/stack|grid/.test(cls.split('|')[1]), 'actions stay a row of buttons: ' + cls);
   } finally { await o.browser.close(); }
 });
