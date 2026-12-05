@@ -1,0 +1,266 @@
+// Auto analysis ("자동 분석"): one tap draws what a chart reader would mark by hand, found in the loaded candles:
+//  - support and resistance: price levels where three or more swing highs/lows lined up (the nearest one each side)
+//  - a trend line: the latest line through swing lows (or highs) that price has kept to since, touched three times or more
+//  - open fair value gaps (FVG): a candle that left a gap between the one before and the one after, not yet traded back
+//  - the swing structure (higher highs and lows, or lower), said in one word in the legend
+// Swing points are fractals (a high with 4 lower highs each side), drawn as small dots only where they make a line, so the
+// reason for each line is visible without a marker on every swing.
+// Backtest (2026-12-05, Bitstamp BTC/USD 2025-01 ~ 2026-12, 15m · 1h · 4h, tools/backtest/autoan.js): on the first touch,
+// price moved 1 ATR away from the line before closing 1 ATR through it 58-63 % of the time, against 45-53 % for decoy lines
+// of the same shape at a random distance. Trend lines were the weakest of the three (+3 to +10 points).
+(function () {
+'use strict';
+var CF = window.CF;
+if (!CF) return;
+
+// ---- detection (pure, also run by tools/backtest/autoan.js) ----------------------------------------------------------
+function atr(cs, n) {
+    var s = 0, i, tr;
+    for (i = 0; i < cs.length; i++) {
+        tr = i ? Math.max(cs[i].high - cs[i].low, Math.abs(cs[i].high - cs[i - 1].close), Math.abs(cs[i].low - cs[i - 1].close)) : cs[i].high - cs[i].low;
+        s = i < n ? (s * i + tr) / (i + 1) : (s * (n - 1) + tr) / n;
+    }
+    return s;
+}
+function pivots(cs, k, from, to) {
+    var out = [], i, j, hi, lo;
+    for (i = Math.max(from, k); i <= to - k; i++) {
+        hi = lo = true;
+        for (j = 1; j <= k && (hi || lo); j++) {
+            if (cs[i - j].high >= cs[i].high || cs[i + j].high > cs[i].high) hi = false;
+            if (cs[i - j].low <= cs[i].low || cs[i + j].low < cs[i].low) lo = false;
+        }
+        if (hi) out.push({ i: i, p: cs[i].high, hi: true });
+        if (lo) out.push({ i: i, p: cs[i].low, hi: false });
+    }
+    return out;
+}
+// swing points within `tol` of each other (a band at most 2 x tol wide) form a level; highs and lows count alike,
+// since an old resistance is often the next support
+function levels(pv, tol, min) {
+    var ps = pv.slice().sort(function (a, b) { return a.p - b.p; }), cl = [], cur = null, i;
+    for (i = 0; i < ps.length; i++) {
+        if (cur && ps[i].p - cur.lo <= tol * 2) { cur.pts.push(ps[i]); cur.hi = ps[i].p; }
+        else { cur = { lo: ps[i].p, hi: ps[i].p, pts: [ps[i]] }; cl.push(cur); }
+    }
+    return cl.filter(function (c) { return c.pts.length >= min; }).map(function (c) {
+        var s = 0, first = Infinity; c.pts.forEach(function (p) { s += p.p; if (p.i < first) first = p.i; });
+        c.pts.sort(function (a, b) { return a.i - b.i; });
+        return { price: s / c.pts.length, lo: c.lo, hi: c.hi, touches: c.pts.length, first: first, pts: c.pts };
+    });
+}
+// the latest line through two swing lows (up) or highs (down) with no close beyond it by more than `tol` since, touched by
+// at least `min` swing points
+function trendline(cs, pv, tol, last, up, min) {
+    var ps = pv.filter(function (p) { return p.hi !== up; }), best = null, a, b, i, j;
+    if (ps.length > 24) ps = ps.slice(ps.length - 24);
+    for (b = ps.length - 1; b >= Math.max(1, ps.length - 8); b--) {
+        if (best && best.end > ps[b].i) break;
+        for (a = b - 1; a >= 0; a--) {
+            var A = ps[a], B = ps[b];
+            if (B.i - A.i < 6 || (up ? B.p <= A.p : B.p >= A.p)) continue;
+            var sl = (B.p - A.p) / (B.i - A.i), ok = true;
+            for (j = A.i + 1; j <= last && ok; j++) {
+                var y = A.p + sl * (j - A.i);
+                if (up ? cs[j].close < y - tol : cs[j].close > y + tol) ok = false;
+            }
+            if (!ok) continue;
+            var t = [];
+            for (i = 0; i < ps.length; i++) if (ps[i].i >= A.i && Math.abs(ps[i].p - (A.p + sl * (ps[i].i - A.i))) <= tol) t.push(ps[i]);
+            if (t.length < min) continue;
+            var c = { a: A, slope: sl, touches: t.length, pts: t, up: up, end: t[t.length - 1].i };
+            if (!best || c.end > best.end || (c.end === best.end && c.touches > best.touches)) best = c;
+        }
+    }
+    return best;
+}
+// open gaps: candle i-2 and candle i do not overlap; a gap shrinks as price trades into it and ends once it is crossed
+function gaps(cs, from, last, minSize) {
+    var out = [], i, j;
+    for (i = Math.max(from, 2); i <= last; i++) {
+        var g = null;
+        if (cs[i].low > cs[i - 2].high && cs[i].low - cs[i - 2].high >= minSize) g = { i: i - 1, top: cs[i].low, bot: cs[i - 2].high, up: true };
+        else if (cs[i].high < cs[i - 2].low && cs[i - 2].low - cs[i].high >= minSize) g = { i: i - 1, top: cs[i - 2].low, bot: cs[i].high, up: false };
+        if (!g) continue;
+        for (j = i + 1; j <= last && g; j++) {
+            if (g.up) { if (cs[j].low <= g.bot) g = null; else if (cs[j].low < g.top) g.top = cs[j].low; }
+            else { if (cs[j].high >= g.top) g = null; else if (cs[j].high > g.bot) g.bot = cs[j].high; }
+        }
+        if (g && g.top - g.bot >= minSize * 0.5) out.push(g);
+    }
+    return out;
+}
+function structure(pv) {
+    var H = pv.filter(function (p) { return p.hi; }), L = pv.filter(function (p) { return !p.hi; });
+    if (H.length < 2 || L.length < 2) return 0;
+    var hh = H[H.length - 1].p > H[H.length - 2].p, hl = L[L.length - 1].p > L[L.length - 2].p;
+    return hh && hl ? 1 : !hh && !hl ? -1 : 0;
+}
+var LOOK = 300;
+function analyze(cs, last) {
+    var from = Math.max(0, last - LOOK), a = atr(cs.slice(Math.max(0, last - 100), last + 1), 14);
+    var pv = pivots(cs, 4, from, last);
+    return {
+        atr: a, pivots: pv, levels: levels(pv, a * 0.5, 3),
+        up: trendline(cs, pv, a * 0.3, last, true, 3), down: trendline(cs, pv, a * 0.3, last, false, 3),
+        gaps: gaps(cs, Math.max(2, last - 150), last, a * 0.3), trend: structure(pv)
+    };
+}
+
+// ---- what is shown: the nearest of each kind, within reach of the price ---------------------------------------------
+CF.defineSettings('auto', {
+    title: '자동 분석', onChange: function () { st.key = ''; compute(); CF.redrawNow(); CF.scheduleLegend(); },
+    fields: [
+        { t: 'sec', label: '그릴 것' },
+        { k: 'sr', t: 'bool', label: '지지 · 저항', def: true },
+        { k: 'tl', t: 'bool', label: '추세선', def: true },
+        { k: 'fvg', t: 'bool', label: 'FVG (빈 구간)', def: true },
+        { k: 'more', t: 'bool', label: '한 단계 먼 것까지', def: false },
+        { t: 'note', label: '지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 띠의 폭이 그 범위입니다.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 깨지지 않은 가장 최근 선. 점선은 앞으로 이어 그린 부분입니다.\nFVG: 가격이 너무 빨리 지나가 거래가 비어 있는 구간. 가격이 다시 지나가면 지워집니다.\n작은 점: 선을 만든 고점 · 저점입니다. 봉이 마감할 때마다 다시 찾습니다.' },
+        { t: 'note', label: '백테스트(BTC 2년, 15분 · 1시간 · 4시간봉): 처음 닿았을 때 선에서 튕긴 비율이 58~63%로, 같은 모양의 무작위 선(45~53%)보다 높았습니다. 추세선이 가장 약했습니다. 지나간 기록이며 예측 · 매매 조언이 아닙니다.' }
+    ]
+});
+var st = { key: '', r: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
+function pick() {
+    var c = CF.S('auto'), r = st.r, cs = CF.candles(), n = cs.length;
+    if (!r || !n) return null;
+    var px = cs[n - 1].close, A = r.atr, reach = A * 10, cnt = c.more ? 2 : 1, out = { sup: [], res: [], lines: [], gaps: [] };
+    if (c.sr) {
+        out.sup = r.levels.filter(function (l) { return l.hi < px && px - l.price < reach; }).sort(function (a, b) { return b.price - a.price; }).slice(0, cnt);
+        out.res = r.levels.filter(function (l) { return l.lo > px && l.price - px < reach; }).sort(function (a, b) { return a.price - b.price; }).slice(0, cnt);
+    }
+    if (c.tl) [r.up, r.down].forEach(function (L) {
+        if (!L) return;
+        var y = L.a.p + L.slope * (n - 1 - L.a.i);
+        if (Math.abs(y - px) < reach && (L.up ? y <= px + A * 0.3 : y >= px - A * 0.3)) out.lines.push(L);
+    });
+    if (c.fvg) {
+        var below = r.gaps.filter(function (g) { return g.top <= px && px - g.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, cnt);
+        var above = r.gaps.filter(function (g) { return g.bot >= px && g.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, cnt);
+        out.gaps = below.concat(above);
+    }
+    return out;
+}
+function compute() {
+    var cs = CF.candles(), n = cs.length;
+    var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval();
+    if (key === st.key && st.r) { st.show = pick(); return; }
+    st.key = key; st.r = n > 30 ? analyze(cs, n - 1) : null; st.show = pick();
+}
+
+// ---- drawing ---------------------------------------------------------------------------------------------------------
+function xi(i) { return CF.xOfLogical(i); }
+function ease(t) { return 1 - Math.pow(1 - t, 3); }
+function dots(ctx, pts, col) {
+    ctx.fillStyle = col;
+    pts.forEach(function (p) { var x = xi(p.i), y = CF.yOf(p.p); if (x == null || y == null) return; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill(); });
+}
+function word(ctx, text, x, y, col, align) {
+    ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = align || 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y);
+    ctx.fillStyle = col; ctx.fillText(text, x, y); ctx.textAlign = 'start';
+}
+function clip(ctx, w, h) {
+    if (!st.anim) return;
+    var t = Math.min(1, (Date.now() - st.anim) / 450);
+    ctx.beginPath(); ctx.rect(0, 0, w * ease(t), h); ctx.clip();
+    if (t < 1) requestAnimationFrame(CF.redrawNow); else st.anim = 0;
+}
+function paintBottom(ctx, w, h) {
+    var s = st.show; if (!s) return;
+    var A = st.r.atr;
+    ctx.save(); clip(ctx, w, h);
+    // gaps: a faint box from the gap candle to the right edge
+    s.gaps.forEach(function (g) {
+        var x = xi(g.i), y1 = CF.yOf(g.top), y2 = CF.yOf(g.bot); if (x == null || y1 == null || y2 == null) return;
+        var col = g.up ? CF.C.up : CF.C.down;
+        ctx.fillStyle = CF.hexA(col, 0.13); ctx.fillRect(x, Math.min(y1, y2), w - x, Math.max(1, Math.abs(y2 - y1)));
+    });
+    // levels: a band as wide as the swing points that make it, from the first of them to the right edge
+    [[s.sup, CF.C.up], [s.res, CF.C.down]].forEach(function (g) {
+        g[0].forEach(function (l, k) {
+            // (capped at ±0.3 ATR so a loose cluster does not paint a wide slab over the candles)
+            var x = Math.max(0, xi(l.first) || 0), lo = Math.max(Math.min(l.lo, l.price - A * 0.08), l.price - A * 0.3), hi = Math.min(Math.max(l.hi, l.price + A * 0.08), l.price + A * 0.3);
+            var y1 = CF.yOf(hi), y2 = CF.yOf(lo); if (y1 == null || y2 == null) return;
+            ctx.fillStyle = CF.hexA(g[1], k ? 0.06 : 0.1); ctx.fillRect(x, y1, w - x, Math.max(2, y2 - y1));
+        });
+    });
+    ctx.restore();
+}
+function paintTop(ctx, w, h) {
+    var s = st.show; if (!s) return;
+    var n = CF.candles().length, used = [];
+    ctx.save(); clip(ctx, w, h);
+    var tag = function (text, y, col) {
+        var ty = used.every(function (u) { return Math.abs(u - (y - 8)) >= 12; }) ? y - 8 : y + 9;
+        used.push(ty); word(ctx, text, w - 6, ty, col);
+    };
+    [[s.sup, CF.C.up, '지지'], [s.res, CF.C.down, '저항']].forEach(function (g) {
+        g[0].forEach(function (l, k) {
+            var y = CF.yOf(l.price), x = Math.max(0, xi(l.first) || 0); if (y == null) return;
+            y = Math.round(y) + 0.5;
+            ctx.strokeStyle = CF.hexA(g[1], k ? 0.45 : 0.85); ctx.lineWidth = 1.25; ctx.setLineDash([]);
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke();
+            dots(ctx, l.pts, CF.hexA(g[1], k ? 0.5 : 0.9));
+            if (!k) tag(g[2], y, CF.hexA(g[1], 0.95));
+        });
+    });
+    s.lines.forEach(function (L) {
+        var col = L.up ? CF.C.up : CF.C.down, f = function (i) { return L.a.p + L.slope * (i - L.a.i); };
+        var x1 = xi(L.a.i), x2 = xi(n - 1), x3 = xi(n - 1 + 25), y1 = CF.yOf(f(L.a.i)), y2 = CF.yOf(f(n - 1)), y3 = CF.yOf(f(n - 1 + 25));
+        if (x1 == null || x2 == null || y1 == null || y2 == null) return;
+        ctx.strokeStyle = CF.hexA(col, 0.9); ctx.lineWidth = 1.5; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        if (x3 != null && y3 != null) { ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(col, 0.55); ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x3, y3); ctx.stroke(); ctx.setLineDash([]); }
+        dots(ctx, L.pts, CF.hexA(col, 0.9));
+    });
+    s.gaps.forEach(function (g) {
+        var x = xi(g.i), y = CF.yOf(g.top); if (x == null || y == null) return;
+        word(ctx, 'FVG', x + 4, y + 7, CF.hexA(g.up ? CF.C.up : CF.C.down, 0.8), 'left');
+    });
+    ctx.restore();
+}
+function axis() {
+    var s = st.show; if (!s) return [];
+    return s.sup.slice(0, 1).map(function (l) { return { price: l.price, text: CF.fmtPrice(l.price), bg: CF.C.up }; })
+        .concat(s.res.slice(0, 1).map(function (l) { return { price: l.price, text: CF.fmtPrice(l.price), bg: CF.C.down }; }));
+}
+
+// ---- legend: one line, the gist ---------------------------------------------------------------------------------------
+function span(c, t) { return '<span style="color:' + c + '">' + t + '</span>'; }
+function legend() {
+    var s = st.show, cs = CF.candles(); if (!s || !cs.length) return span(CF.C.muted, '봉이 더 필요해요');
+    var px = cs[cs.length - 1].close, parts = [], tr = st.r.trend;
+    var pct = function (p) { var v = (p - px) / px * 100; return span(CF.C.muted, (v >= 0 ? '+' : '') + v.toFixed(1) + '%'); };
+    parts.push(tr > 0 ? span(CF.C.up, '상승 흐름') : tr < 0 ? span(CF.C.down, '하락 흐름') : span(CF.C.inkDim, '횡보'));
+    // the prices are on the axis already: the legend says how far away they are
+    if (s.sup[0]) parts.push(span(CF.C.up, '지지') + ' ' + pct(s.sup[0].price));
+    if (s.res[0]) parts.push(span(CF.C.down, '저항') + ' ' + pct(s.res[0].price));
+    return parts.join(' ' + span(CF.C.muted, '·') + ' ');
+}
+
+// ---- wiring ----------------------------------------------------------------------------------------------------------
+var btn = document.getElementById('ana_btn');
+function sync(animate) {
+    var on = !!CF.ind.auto;
+    if (btn) btn.classList.toggle('on', on);
+    if (on) {
+        compute();
+        if (!st.off) { st.off = CF.layer('bottom', paintBottom); st.offT = CF.layer('top', paintTop); st.offAx = CF.axisLabels(axis); if (animate) st.anim = Date.now(); }
+    } else if (st.off) { st.off(); st.offT(); st.offAx(); st.off = st.offT = st.offAx = null; st.show = null; }
+    CF.redrawNow(); CF.scheduleLegend();
+}
+if (btn) btn.onclick = function () {
+    var on = !CF.ind.auto;
+    CF.setInd('auto', on); sync(on);
+    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
+};
+CF.onData(function (kind) { if (kind === 'last') return; sync(false); });
+CF.legendItems(function () {
+    if (!CF.ind.auto && !CF.isHidden('auto')) return [];
+    if (!CF.ind.auto && st.off) sync(false);                           // switched off from the legend or the indicator list
+    if (CF.ind.auto && !st.off) sync(true);
+    return [CF.builtinItem('auto', '<b>자동 분석</b>' + (CF.ind.auto ? ' ' + legend() : ''))];
+});
+window.__auto = { analyze: analyze, st: st };
+})();
