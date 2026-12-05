@@ -40,6 +40,7 @@ class SettingsRepository(
         private val KEY_BACKGROUND_OPACITY = floatPreferencesKey("background_opacity")
         private val KEY_PADDING_DP = intPreferencesKey("padding_dp")
         private val KEY_SHOW_24H_CHANGE = booleanPreferencesKey("show_24h_change")
+        private val KEY_PRICE_COLOR_BY_CHANGE = booleanPreferencesKey("price_color_by_change")
         private val KEY_OVERLAY_X = intPreferencesKey("overlay_x")
         private val KEY_OVERLAY_Y = intPreferencesKey("overlay_y")
         private val KEY_SERVICE_ENABLED = booleanPreferencesKey("service_enabled")
@@ -105,6 +106,7 @@ class SettingsRepository(
                 backgroundOpacity = preferences[KEY_BACKGROUND_OPACITY] ?: 0f,
                 paddingDp = preferences[KEY_PADDING_DP] ?: 2,
                 show24hChange = preferences[KEY_SHOW_24H_CHANGE] ?: false,
+                priceColorByChange = preferences[KEY_PRICE_COLOR_BY_CHANGE] ?: false,
                 overlayX = preferences[KEY_OVERLAY_X] ?: -1,
                 overlayY = preferences[KEY_OVERLAY_Y] ?: -1,
                 isServiceEnabled = preferences[KEY_SERVICE_ENABLED] ?: false,
@@ -144,6 +146,7 @@ class SettingsRepository(
             preferences[KEY_BACKGROUND_OPACITY] = s.backgroundOpacity
             preferences[KEY_PADDING_DP] = s.paddingDp
             preferences[KEY_SHOW_24H_CHANGE] = s.show24hChange
+            preferences[KEY_PRICE_COLOR_BY_CHANGE] = s.priceColorByChange
             preferences[KEY_CHART_ENABLED] = s.isChartEnabled
             preferences[KEY_CHART_INTERVAL] = s.defaultChartInterval
             preferences[KEY_CHART_SIZE_PROFILE] = s.chartSizeProfile.name
@@ -331,6 +334,12 @@ class SettingsRepository(
     suspend fun updateShow24hChange(show: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[KEY_SHOW_24H_CHANGE] = show
+        }
+    }
+
+    suspend fun updatePriceColorByChange(on: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_PRICE_COLOR_BY_CHANGE] = on
         }
     }
 

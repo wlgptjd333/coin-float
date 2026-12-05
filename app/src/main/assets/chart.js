@@ -6,9 +6,10 @@
 // =====================================================================================================
 var C = { up: '#0ECB81', down: '#F6465D', bg: '#131722', grid: '#1E222D', text: '#848E9C', border: '#2A2E39', accent: '#2962FF', gold: '#F0B90B' };
 var INTERVALS = [
-    ['1m', '1m', 60], ['3m', '3m', 180], ['5m', '5m', 300], ['15m', '15m', 900], ['30m', '30m', 1800],
-    ['1h', '1h', 3600], ['2h', '2h', 7200], ['4h', '4h', 14400], ['6h', '6h', 21600], ['8h', '8h', 28800], ['12h', '12h', 43200],
-    ['1d', '1D', 86400], ['3d', '3D', 259200], ['1w', '1W', 604800], ['1M', '1M', 2592000]
+    // labels in plain Korean (design principle 5): 15분 reads at a glance where 15m needs a trader's habit
+    ['1m', '1분', 60], ['3m', '3분', 180], ['5m', '5분', 300], ['15m', '15분', 900], ['30m', '30분', 1800],
+    ['1h', '1시간', 3600], ['2h', '2시간', 7200], ['4h', '4시간', 14400], ['6h', '6시간', 21600], ['8h', '8시간', 28800], ['12h', '12시간', 43200],
+    ['1d', '1일', 86400], ['3d', '3일', 259200], ['1w', '1주', 604800], ['1M', '1달', 2592000]
 ];
 var SEC = {}; INTERVALS.forEach(function (i) { SEC[i[0]] = i[2]; });
 var REST = 'https://fapi.binance.com/fapi/v1/klines';
@@ -385,6 +386,14 @@ function customTheme(bg, accent) {
     return { bg: bg, panel: mixHex(bg, '#FFFFFF', 0.07), sheet: mixHex(bg, '#FFFFFF', 0.045), line: mixHex(bg, '#FFFFFF', 0.13), grid: mixHex(bg, '#FFFFFF', 0.045),
         text: '#D1D4DC', muted: '#8C93A1', accent: accent, up: '#0ECB81', down: '#F6465D' };
 }
+// the theme's display name ("Ayu Dark"), sent to the app with its colours for the app's own theme row
+function themeLabel(k) {
+    var n = '';
+    Object.keys(SCHEMA).forEach(function (s) {
+        (SCHEMA[s].fields || []).forEach(function (f) { if (f.t === 'themes') f.opts.forEach(function (o) { if (o[0] === k) n = o[1]; }); });
+    });
+    return n;
+}
 function themeOf(c) { return c.theme === 'custom' ? customTheme(c.tBg, c.tAccent) : THEMES[c.theme] || THEMES.dark; }
 function rgbOf(h) { var n = parseInt(h.slice(1), 16); return (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255); }
 // On a light theme a white line (the default EMA 200, a white drawing) would vanish: draw it in the theme's text colour
@@ -413,7 +422,7 @@ function computeColors() {
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
     // the app paints its own header, status bar and tab bar in the same colours
-    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light });
+    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light, name: themeLabel(c.theme) });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
 var sentTheme = '';

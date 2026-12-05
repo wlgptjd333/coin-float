@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.53.0] - 2026-12-05
+
+### Changed
+- **The theme now colours the whole app.** The chart theme (Ayu Dark, Night Owl, Nord, Catppuccin Latte and the rest) now
+  sets the colours of the home screen, settings, sheets and bottom bar, not only the chart. Light themes give a light app
+  with dark status-bar icons. 설정 › 앱 테마 shows the current theme and opens the theme picker.
+- **New home screen.**
+  - The first watchlist coin is shown big: price, 24 h change (▲ amount and %), and a line of the last 24 h. Tap it for the chart.
+  - One plain sentence under it: how the coin moved in the last hour and where it sits in the day's range.
+  - Each watchlist row has a small 24 h line and a labelled "시세창" button (replaces the eye icon) for the floating window.
+  - The floating-window preview moved to settings, where its look is changed.
+- **Chart toolbar.** Intervals read in Korean (1분, 15분, 1시간, 1일 …). The yellow "지표" text button is now an icon like the
+  others, and the indicator / alert highlights use the theme's accent colour.
+- Buttons, switches and sliders put dark text on bright accent colours (Ayu's yellow), so labels stay readable.
+
+### Added
+- **Floating window: "가격 색을 오르내림에 맞추기"** (설정 › 시세창 모양, off by default). The price shows in the rise or fall
+  colour of the day's change. The window keeps its size; with it off nothing changes.
+
 ## [1.52.1] - 2026-12-05
 
 ### Fixed

@@ -851,7 +851,7 @@ private fun PickerChip(label: String, selected: Boolean, small: Boolean = false,
         text = label,
         fontSize = if (small) 11.5.sp else 13.sp,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        color = if (selected) (if (small) StrongText else Color.White) else MutedText,
+        color = if (selected) (if (small) StrongText else com.coinfloat.app.ui.theme.Cf.OnAccent) else MutedText,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
@@ -953,6 +953,7 @@ private fun MarketRow(
 data class CandleClose(val interval: String, val closeAtMs: Long)
 
 private const val OPEN_ACCOUNT_JS = "window.CF && CF.openSync && CF.openSync();"
+private const val OPEN_THEME_JS = "if (window.CF && CF.openSettings) { CF.openSettings('chart'); setTimeout(function () { var g = document.querySelector('.thgrid'); if (g) g.scrollIntoView({ block: 'center' }); }, 60); }"
 
 class ChartWebHolder {
     var view: WebView? = null
@@ -970,6 +971,13 @@ class ChartWebHolder {
     var onGoogleSignIn: (done: (Boolean, String) -> Unit) -> Unit = { done -> done(false, "차트 화면을 다시 열어 주세요") }
     /** The account sheet was asked for before the page had loaded: shown once it has. */
     var accountWanted = false
+    /** Same for the chart settings sheet (the app's 테마 row): shown once the page has loaded. */
+    var themeWanted = false
+
+    fun openTheme() {
+        val v = view
+        if (v != null && loaded) v.evaluateJavascript(OPEN_THEME_JS, null) else themeWanted = true
+    }
 
     fun openAccount() {
         val v = view
@@ -1079,6 +1087,7 @@ private fun ChartWebView(
                         onLoaded = {
                             holder.loaded = true
                             if (holder.accountWanted) { holder.accountWanted = false; holder.openAccount() }
+                            if (holder.themeWanted) { holder.themeWanted = false; holder.openTheme() }
                         },
                         forceInterval = { holder.forceInterval.also { holder.forceInterval = null } },
                         onRendererGone = {

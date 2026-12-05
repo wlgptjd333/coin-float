@@ -6,6 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,8 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.MaterialTheme
@@ -52,16 +54,13 @@ import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.subtitleOf
 import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.settings.SymbolDisplayMode
-import com.coinfloat.app.ui.components.Caption
 import com.coinfloat.app.ui.components.CoinAvatar
 import com.coinfloat.app.ui.components.Group
 import com.coinfloat.app.ui.components.GroupDivider
-import com.coinfloat.app.ui.components.ListRow
 import com.coinfloat.app.ui.components.Notice
 import com.coinfloat.app.ui.components.PillButton
 import com.coinfloat.app.ui.components.ScreenHeader
 import com.coinfloat.app.ui.components.SectionLabel
-import com.coinfloat.app.ui.components.StatusPill
 import com.coinfloat.app.ui.components.SwitchRow
 import com.coinfloat.app.ui.theme.Cf
 import kotlinx.coroutines.delay
@@ -88,19 +87,25 @@ fun HomeContent(
     onOpenChart: (String) -> Unit,
     onEditSymbols: () -> Unit,
     onRefreshTickers: () -> Unit,
-    onToggleOverlay: (String, Boolean) -> Unit = { _, _ -> }
+    onToggleOverlay: (String, Boolean) -> Unit = { _, _ -> },
+    sparklines: StateFlow<Map<String, List<Float>>>? = null,
+    onRefreshSparklines: () -> Unit = {}
 ) {
     // 24h change for the watchlist: a REST snapshot seeds it; the live stream keeps it current afterwards.
+    // The small charts (last 24 h) are fetched with it, every 5 minutes while the screen is open.
     val refresh by rememberUpdatedState(onRefreshTickers)
+    val refreshLines by rememberUpdatedState(onRefreshSparklines)
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(settings.selectedSymbols) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 refresh()
+                refreshLines()
                 delay(300_000L)
             }
         }
     }
+    val lines by (sparklines ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, List<Float>>()) }).collectAsState()
 
     Column {
         ScreenHeader(title = "CoinFloat", brand = true) {
@@ -111,7 +116,7 @@ fun HomeContent(
                 connectionState == ConnectionState.DISCONNECTED -> "대기 중" to Cf.TextMuted
                 else -> "연결 중" to Cf.Warn
             }
-            StatusPill(label, color)
+            LiveDot(label, color)
         }
 
         if (regionBlocked) {
@@ -145,23 +150,14 @@ fun HomeContent(
             }
         }
 
-        SectionLabel("플로팅 시세창")
-        Group {
-            SwitchRow(
-                title = "시세창 켜기",
-                subtitle = if (isServiceActive) "다른 앱 위에 실시간 시세를 띄우는 중" else "켜면 화면 위에 작은 시세창이 떠요",
-                checked = isServiceActive,
-                enabled = hasOverlayPermission || isServiceActive,
-                onCheckedChange = { if (it) onStartService() else onStopService() }
-            )
-            if (isServiceActive) {
-                GroupDivider()
-                SwitchRow(
-                    title = "화면에 표시",
-                    subtitle = if (settings.isOverlayVisible) "숨기면 시세 수신도 멈춰 배터리를 아껴요" else "숨김 상태 · 시세 수신 일시정지",
-                    checked = settings.isOverlayVisible,
-                    onCheckedChange = { if (it) onShowOverlay() else onHideOverlay() }
-                )
+        // The first coin of the watchlist, big: what most people open the app to see.
+        val hero = settings.selectedSymbols.firstOrNull()?.uppercase()
+        if (hero != null) {
+            Spacer(Modifier.height(4.dp))
+            HeroCard(hero, prices, tickers, symbolInfo, lines[hero], onOpenChart)
+            summaryOf(symbolInfo[hero]?.baseAsset ?: Exchange.baseOf(hero), lines[hero])?.let { line ->
+                Spacer(Modifier.height(10.dp))
+                OneLine(line)
             }
         }
 
@@ -176,11 +172,194 @@ fun HomeContent(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
-        Watchlist(settings, prices, tickers, symbolInfo, onOpenChart, onToggleOverlay)
+        Watchlist(settings, prices, tickers, symbolInfo, lines, onOpenChart, onToggleOverlay)
 
-        SectionLabel("시세창 미리보기")
-        Group { OverlayPreview(settings, Modifier.padding(12.dp)) }
+        SectionLabel("시세창")
+        Group {
+            SwitchRow(
+                title = if (isServiceActive) "시세창 켜짐" else "시세창 꺼짐",
+                subtitle = if (isServiceActive) "다른 앱 위에 ${settings.overlaySymbols.size}개 코인 표시 중" else "켜면 화면 위에 작은 시세창이 떠요",
+                checked = isServiceActive,
+                enabled = hasOverlayPermission || isServiceActive,
+                onCheckedChange = { if (it) onStartService() else onStopService() }
+            )
+            if (isServiceActive) {
+                GroupDivider()
+                SwitchRow(
+                    title = "화면에 표시",
+                    subtitle = if (settings.isOverlayVisible) "숨기면 시세 수신도 멈춰 배터리를 아껴요" else "숨김 상태 · 시세 수신 일시정지",
+                    checked = settings.isOverlayVisible,
+                    onCheckedChange = { if (it) onShowOverlay() else onHideOverlay() }
+                )
+            }
+        }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Connection state as a small dot and a word (quieter than a pill next to the big price below it). */
+@Composable
+private fun LiveDot(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
+    }
+}
+
+/** The first watchlist coin: big price, 24 h change, the last 24 h as a line. Tapping it opens the chart. */
+@Composable
+private fun HeroCard(
+    symbol: String,
+    pricesFlow: StateFlow<Map<String, MarketPrice>>,
+    tickers: Map<String, Ticker24h>,
+    symbolInfo: Map<String, SymbolInfo>,
+    line: List<Float>?,
+    onOpenChart: (String) -> Unit
+) {
+    val prices by pricesFlow.collectAsState()
+    val info = symbolInfo[symbol]
+    val base = info?.baseAsset ?: Exchange.baseOf(symbol)
+    val mp = prices[symbol]
+    val change = mp?.dayChangePercent() ?: tickers[symbol]?.priceChangePercent
+    val diff = run {
+        val p = mp?.price?.toDouble(); val o = mp?.dayOpen?.toDouble()
+        if (p != null && o != null) (p - o) else tickers[symbol]?.priceChange?.toDouble()
+    }
+    val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
+    val dirColor = when {
+        change == null -> Cf.TextMuted
+        change >= 0f -> updown.up
+        else -> updown.down
+    }
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Cf.Surface)
+            .clickable(onClickLabel = "차트 열기") { onOpenChart(symbol) }
+    ) {
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "$base · ${subtitleOf(symbol, info)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Cf.TextMuted,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("차트 ›", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                PriceFormatter.formatPrice(mp?.price, info?.tickSize),
+                fontSize = 36.sp,
+                lineHeight = 40.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
+                color = Cf.Text,
+                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    buildString {
+                        if (change == null) append("—") else {
+                            append(if (change >= 0f) "▲ " else "▼ ")
+                            if (diff != null) append(PriceFormatter.formatPrice(java.math.BigDecimal.valueOf(kotlin.math.abs(diff)), info?.tickSize)).append(" (")
+                            append("%.2f%%".format(kotlin.math.abs(change)))
+                            if (diff != null) append(")")
+                        }
+                    },
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = dirColor
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("24시간", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        if (line != null) {
+            Sparkline(line, dirColor, fill = true, modifier = Modifier.fillMaxWidth().height(56.dp))
+        } else {
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+/** One plain sentence about the first coin, from its last 24 h: the last hour and where it sits in the day's range. */
+private fun summaryOf(base: String, line: List<Float>?): String? {
+    if (line == null || line.size < 3) return null
+    val last = line.last()
+    val hourAgo = line[line.size - 3]                      // 30-minute candles: two back is one hour ago
+    if (hourAgo <= 0f) return null
+    val hour = (last - hourAgo) / hourAgo * 100f
+    val hi = line.max(); val lo = line.min()
+    val pos = if (hi > lo) (last - lo) / (hi - lo) else 0.5f
+    val where = when {
+        pos >= 0.8f -> "하루 범위의 위쪽(고점 근처)"
+        pos <= 0.2f -> "하루 범위의 아래쪽(저점 근처)"
+        else -> "하루 범위의 가운데"
+    }
+    val move = when {
+        kotlin.math.abs(hour) < 0.15f -> "최근 1시간 거의 그대로"
+        hour > 0f -> "최근 1시간 %.2f%% 올랐고".format(hour)
+        else -> "최근 1시간 %.2f%% 내렸고".format(-hour)
+    }
+    val joint = if (kotlin.math.abs(hour) < 0.15f) "이고" else ""
+    return "$base $move$joint, 지금은 $where예요."
+}
+
+@Composable
+private fun OneLine(text: String) {
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Cf.Surface)
+            .padding(horizontal = 18.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(Cf.Accent))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Cf.Text)
+    }
+}
+
+/** A price line; with [fill] a soft wash under it fading down. */
+@Composable
+fun Sparkline(values: List<Float>, color: Color, modifier: Modifier = Modifier, fill: Boolean = false) {
+    androidx.compose.foundation.Canvas(modifier) {
+        if (values.size < 2) return@Canvas
+        val lo = values.min(); val hi = values.max()
+        val span = (hi - lo).takeIf { it > 0f } ?: 1f
+        val pad = 2.dp.toPx()
+        val stepX = size.width / (values.size - 1)
+        fun y(v: Float) = pad + (size.height - pad * 2) * (1f - (v - lo) / span)
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, y(values[0]))
+            for (i in 1 until values.size) lineTo(i * stepX, y(values[i]))
+        }
+        if (fill) {
+            val area = androidx.compose.ui.graphics.Path().apply {
+                addPath(path)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), color.copy(alpha = 0f))))
+        }
+        drawPath(
+            path, color,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 1.8.dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
+        )
     }
 }
 
@@ -190,6 +369,7 @@ private fun Watchlist(
     pricesFlow: StateFlow<Map<String, MarketPrice>>,
     tickers: Map<String, Ticker24h>,
     symbolInfo: Map<String, SymbolInfo>,
+    lines: Map<String, List<Float>>,
     onOpenChart: (String) -> Unit,
     onToggleOverlay: (String, Boolean) -> Unit
 ) {
@@ -197,6 +377,7 @@ private fun Watchlist(
     val prices by pricesFlow.collectAsState()
     val symbols = settings.selectedSymbols
     val shownCount = settings.overlaySymbols.size
+    val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     Group {
         symbols.forEachIndexed { i, sym -> key(sym) {
             val upper = sym.uppercase()
@@ -205,43 +386,73 @@ private fun Watchlist(
             val price = prices[upper]?.price
             val change = prices[upper]?.dayChangePercent() ?: tickers[upper]?.priceChangePercent
             val onOverlay = settings.isOnOverlay(upper)
-            ListRow(
-                title = base,
-                subtitle = subtitleOf(upper, info),
-                onClick = { onOpenChart(upper) },
-                leading = { CoinAvatar(base) },
-                trailing = {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            PriceFormatter.formatPrice(price, info?.tickSize),
-                            // fixed-width digits: prices do not jitter as they tick
-                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontSize = 15.sp),
-                            color = Cf.Text
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        ChangeTag(change)
-                    }
-                    // on the floating window or not; the last one shown stays (the window never goes empty)
-                    val canHide = !onOverlay || shownCount > 1
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 6.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(enabled = canHide, onClickLabel = if (onOverlay) "시세창에서 숨기기" else "시세창에 표시") { onToggleOverlay(upper, !onOverlay) }
-                            .padding(8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (onOverlay) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-                            contentDescription = if (onOverlay) "시세창에 표시 중" else "시세창에서 숨김",
-                            tint = if (onOverlay) Cf.Accent else Cf.TextFaint,
-                            modifier = Modifier.size(20.dp)
+            // the last one shown stays (the window never goes empty)
+            val canHide = !onOverlay || shownCount > 1
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .clickable { onOpenChart(upper) }
+                    .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CoinAvatar(base, size = 30)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.width(72.dp)) {
+                    Text(base, style = MaterialTheme.typography.titleSmall, color = Cf.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitleOf(upper, info), style = MaterialTheme.typography.labelSmall, color = Cf.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                val line = lines[upper]
+                Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                    if (line != null) {
+                        Sparkline(
+                            line,
+                            if (change == null) Cf.TextMuted else if (change >= 0f) updown.up else updown.down,
+                            modifier = Modifier.width(60.dp).height(22.dp)
                         )
                     }
                 }
-            )
-            if (i < symbols.size - 1) GroupDivider(startInset = 64)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        PriceFormatter.formatPrice(price, info?.tickSize),
+                        // fixed-width digits: prices do not jitter as they tick
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontSize = 15.sp),
+                        color = Cf.Text
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    ChangeTag(change)
+                }
+                Spacer(Modifier.width(10.dp))
+                OverlayChip(on = onOverlay, enabled = canHide) { onToggleOverlay(upper, !onOverlay) }
+            }
+            if (i < symbols.size - 1) GroupDivider(startInset = 16)
         } }
+    }
+}
+
+/** On the floating window or not, as a labelled chip ("시세창"): clearer than an eye icon. */
+@Composable
+private fun OverlayChip(on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClickLabel = if (on) "시세창에서 숨기기" else "시세창에 표시", onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            "시세창",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+            color = if (on) Cf.Accent else Cf.TextMuted,
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .then(
+                    if (on) Modifier.background(Cf.Accent.copy(alpha = 0.16f))
+                    else Modifier.border(1.dp, Cf.Line, RoundedCornerShape(14.dp))
+                )
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 }
 
@@ -254,14 +465,14 @@ private fun ChangeTag(change: Float?) {
         else -> updown.down
     }
     Text(
-        text = if (change == null) "—" else "%+.2f%%".format(change),
+        text = when {
+            change == null -> "—"
+            change >= 0f -> "▲ %.2f%%".format(change)
+            else -> "▼ %.2f%%".format(-change)
+        },
         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
         fontWeight = FontWeight.SemiBold,
-        color = color,
-        modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 6.dp, vertical = 1.dp)
+        color = color
     )
 }
 
@@ -318,7 +529,10 @@ fun OverlayPreview(settings: OverlaySettings, modifier: Modifier = Modifier) {
                         SymbolDisplayMode.HIDDEN -> ""
                     }
                     val line = buildAnnotatedString {
-                        append("$label$p")
+                        append(label)
+                        if (settings.priceColorByChange) {
+                            withStyle(SpanStyle(color = (if (change >= 0f) updown.up else updown.down).copy(alpha = text.alpha))) { append(p) }
+                        } else append(p)
                         if (settings.show24hChange) {
                             withStyle(SpanStyle(color = (if (change >= 0f) updown.up else updown.down).copy(alpha = text.alpha))) {
                                 append(" %+.2f%%".format(change))
