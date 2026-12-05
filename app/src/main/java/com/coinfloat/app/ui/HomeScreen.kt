@@ -487,8 +487,8 @@ fun OverlayPreview(
     val halo = if (settings.backgroundOpacity >= 0.3f) null else {
         val lum = 0.299f * text.red + 0.587f * text.green + 0.114f * text.blue
         androidx.compose.ui.graphics.Shadow(
-            color = (if (lum > 0.5f) Color.Black else Color.White).copy(alpha = text.alpha * 0.9f),
-            blurRadius = with(androidx.compose.ui.platform.LocalDensity.current) { 2.5.dp.toPx() }
+            color = (if (lum > 0.5f) Color.Black else Color.White).copy(alpha = text.alpha),
+            blurRadius = with(androidx.compose.ui.platform.LocalDensity.current) { 3.5.dp.toPx() }
         )
     }
     val stroke = parse(settings.backgroundColorHex, (settings.backgroundOpacity.coerceIn(0f, 1f) * 1.5f).coerceIn(0.2f, 0.85f), Color.Gray)

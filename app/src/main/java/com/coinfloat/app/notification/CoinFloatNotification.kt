@@ -64,15 +64,17 @@ object CoinFloatNotification {
         val lines = symbols.map(::line)
         // the price is only live while the window is shown and connected (the feed pauses otherwise)
         val status = when {
-            !isOverlayVisible -> "숨김 · 마지막 가격"
+            !isOverlayVisible -> "숨김\u00A0·\u00A0마지막\u00A0가격"
             connectionState == ConnectionState.CONNECTED -> null
-            connectionState == ConnectionState.DISCONNECTED -> "일시정지 · 마지막 가격"
+            connectionState == ConnectionState.DISCONNECTED -> "일시정지\u00A0·\u00A0마지막\u00A0가격"
             else -> "연결 중…"
         }
         val title = lines.firstOrNull() ?: "CoinFloat"
-        // the dot is glued to the coin after it, so a line never ends on a lone "·"
-        val rest = lines.drop(1).joinToString("   ·\u00A0")
-        val text = listOfNotNull(rest.ifEmpty { null }, status).joinToString("   ·\u00A0").ifEmpty { "실시간" }
+        // the collapsed view has room for about three more coins: those, then "외 N개" (the expanded view lists them all);
+        // wide gaps instead of "·" separators, which ended up alone at a line's start or end
+        val more = lines.drop(1)
+        val rest = (more.take(3) + listOfNotNull(if (more.size > 3) "외\u00A0${more.size - 3}개" else null)).joinToString("   ")
+        val text = listOfNotNull(rest.ifEmpty { null }, status).joinToString("   ").ifEmpty { "실시간" }
         return Content(title, text, lines + listOfNotNull(status))
     }
 
