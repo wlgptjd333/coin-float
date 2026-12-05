@@ -879,7 +879,24 @@ function colH() {
     visGroups.forEach(function (v) { if (!isCol(v.g)) sum += groupH(v.g); });
     return H > 120 ? Math.max(0.01, 24 * sum / (H - 24 * visGroups.filter(function (v) { return isCol(v.g); }).length)) : 0.05;
 }
-function groupH(g) { if (paneLay.auto) return autoH(g); for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return paneLay.h[g[i]]; return autoH(g); }
+function groupH(g) {
+    if (paneLay.auto) return autoH(g);
+    for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return Math.max(paneLay.h[g[i]], minH(g));   // a saved height, never below the pane's minimum
+    return autoH(g);
+}
+// the stretch a pane with a minimum height (bar stats) needs, next to the saved heights of the others; 0 when none
+function minH(g) {
+    var need = 0; g.forEach(function (k) { if (SUBS[k] && SUBS[k].minPx) need = Math.max(need, SUBS[k].minPx()); });
+    if (!need) return 0;
+    var H = $('chart').getBoundingClientRect().height; if (!(H > need * 2.5)) return 0;
+    var rest = paneLay.mainH || 1;
+    visGroups.forEach(function (v) {
+        if (v.g === g || isCol(v.g)) return;
+        var f = 0; for (var i = 0; i < v.g.length; i++) if (paneLay.h[v.g[i]] > 0) { f = paneLay.h[v.g[i]]; break; }
+        rest += f || autoH(v.g);
+    });
+    return need * rest / (H - need);
+}
 function isCol(g) { return g.some(function (k) { return paneLay.col[k]; }); }
 function isMax(g) { return !!paneLay.max && g.indexOf(paneLay.max) >= 0; }
 var appliedH = [];                                      // the stretch factors last set, to tell a drag from no change
