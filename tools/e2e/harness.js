@@ -72,7 +72,7 @@ async function open(opts = {}) {
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  await ctx.routeWebSocket(/.*/, ws => { /* swallow: never connects, never errors */ });
+  await ctx.routeWebSocket(/.*/, ws => { if (opts.ws) opts.ws(ws); /* otherwise swallow: never connects, never errors */ });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async route => {
     const url = route.request().url();
     if (/accounts\.google|gsi/.test(url)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });

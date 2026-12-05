@@ -325,7 +325,7 @@ CF.defineSettings('bstat', {
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 값도 진하게)', def: 5, min: 1, max: 10, step: 1 },
         { k: 'labels', t: 'bool', label: '줄 이름 표시', def: true },
         { t: 'note', label: '봉마다 한 칸씩, 값이 클수록 진하게 칠합니다. 진하기는 같은 줄의 다른 봉들과 비교한 크기라, 가장 진한 칸 = 이 코인 · 이 봉 주기에서 큰 편입니다.\n색: 매수 · 매도는 초록 · 빨강, 델타 · 델타% · OI는 늘면 초록 줄면 빨강, 청산은 숏청산이 많으면 초록 롱청산이 많으면 빨강입니다.\n읽는 법: 급락 끝의 봉에서 매도 · 청산이 진하고 OI가 빨갛게(포지션 정리) 겹치면 강제 정리가 몰린 자리입니다. 가격은 새 저점인데 델타 칸이 앞선 저점보다 옅으면 파는 힘이 줄었다는 뜻입니다. 방향을 알려 주는 신호는 아닙니다.' },
-        { t: 'note', label: '데이터: 매수 · 매도 · 체결 수는 거래소 봉 데이터, OI는 바이낸스 기록(1분 · 3분봉은 5분마다 한 칸)입니다. 하이퍼리퀴드 코인은 매수 · 매도 구분과 OI 기록이 없어 그 줄을 빼고 보여 줍니다. 청산은 차트를 켜 둔 동안 모은 것만 있습니다(최근 3일).' }
+        { t: 'note', label: '데이터: 매수 · 매도 · 체결 수는 거래소 봉 데이터, OI는 바이낸스 기록(1분 · 3분봉은 5분마다 한 칸)입니다. 하이퍼리퀴드 코인은 매수 · 매도 구분과 청산 · OI 기록이 없어 그 줄을 빼고 보여 줍니다. 청산은 바이낸스가 지난 기록을 주지 않아 차트를 켜 둔 동안 모은 것만 있습니다(최근 3일).' }
     ])
 });
 var bs = { key: '', rows: null, ref: {}, oi: [], old: { id: '', pts: [] }, oiSym: '', oiAt: 0, oiSeq: 0, liqM: null, liqAt: 0, liqSym: '', timer: 0 };
@@ -396,7 +396,8 @@ function bsData() {
         var e = lq.m[k], j = bsIndexAt(cs, +k); if (j < 0 || !e) return;
         rows[j].liqL += e.L || 0; rows[j].liqS += e.S || 0;
     });
-    for (i = 0; i < n; i++) if (rows[i].liqL || rows[i].liqS) rows[i].liq = rows[i].liqS - rows[i].liqL;
+    bs.liqAny = false;
+    for (i = 0; i < n; i++) if (rows[i].liqL || rows[i].liqS) { rows[i].liq = rows[i].liqS - rows[i].liqL; bs.liqAny = true; }
     // open interest: the last sample inside each candle against the last one before it
     var last = {}, prev = null;
     bs.oi.forEach(function (p) { var j = bsIndexAt(cs, p.t); if (j >= 0) last[j] = p.v; });
@@ -431,8 +432,9 @@ function bsCell(rk, row) {
     else c = v > 0 ? CF.C.up : CF.C.down;
     return CF.hexA(c, a);
 }
-// Hyperliquid's candles have no buyer / seller split and it has no open-interest history: those rows are left out there
-var BS_BN_ONLY = { buy: 1, sell: 1, delta: 1, dpct: 1, oi: 1 };
+// Hyperliquid's candles have no buyer / seller split and it has no open-interest history, and liquidations are collected
+// from Binance only: those rows are left out there
+var BS_BN_ONLY = { buy: 1, sell: 1, delta: 1, dpct: 1, oi: 1, liq: 1 };
 function bsActive() { var c = CF.S('bstat'), bn = CF.venue() === 'bn'; return BS_ROWS.filter(function (r) { return c[r.k] && (bn || !BS_BN_ONLY[r.k]); }); }
 function fmtCnt(v) { return v >= 1000 ? CF.fmtVol(v) : String(Math.round(v)); }
 function bsDraw(ctx, w, h) {
@@ -499,10 +501,12 @@ CF.registerSub('bstat', {
         if ((cfg.delta || cfg.dpct) && r.delta != null) parts.push(span(col(r.delta), '델타 ' + usdS(r.delta) + ' (' + pctS(r.dpct, 0) + ')'));
         if (cfg.vol && r.vol != null) parts.push(span(BS_VOL, '거래대금 $' + CF.fmtVol(r.vol)));
         if (cfg.cnt && r.cnt != null) parts.push(span(BS_CNT, '체결 ' + fmtCnt(r.cnt)));
-        if (cfg.liq && (r.liqL || r.liqS)) parts.push(muted('청산') + ' ' + span(CF.C.down, '롱 $' + CF.fmtVol(r.liqL)) + ' ' + span(CF.C.up, '숏 $' + CF.fmtVol(r.liqS)));
+        // Binance has no liquidation history to download: the row fills from the moment the chart is open
+        if (cfg.liq && CF.venue() === 'bn' && !bs.liqAny) parts.push(muted('청산 지금부터 모으는 중'));
+        else if (cfg.liq && (r.liqL || r.liqS)) parts.push(muted('청산') + ' ' + span(CF.C.down, '롱 $' + CF.fmtVol(r.liqL)) + ' ' + span(CF.C.up, '숏 $' + CF.fmtVol(r.liqS)));
         if (cfg.oi && r.oi != null) parts.push(span(col(r.oi), 'OI ' + pctS(r.oi)));
         var h = span(CF.C.muted, '봉 통계') + (parts.length ? ' ' + parts.join(' ') : '');
-        if (open) h += ' ' + muted('· 칸이 진할수록 이 코인 · 봉 주기에서 큰 값' + (CF.venue() !== 'bn' ? ' · 이 거래소는 매수 · 매도 구분과 OI 기록이 없어 체결 수 · 청산만' : ''));
+        if (open) h += ' ' + muted('· 칸이 진할수록 이 코인 · 봉 주기에서 큰 값' + (CF.venue() !== 'bn' ? ' · 이 거래소는 매수 · 매도 구분과 청산 · OI 기록이 없어 거래대금 · 체결 수만' : ''));
         return h;
     }
 });
@@ -510,10 +514,12 @@ CF.registerFeature('bstat', {
     byInterval: true,
     start: function () {
         bs.key = ''; bs.oiSym = ''; bsLoadOi();
+        // the 청산 row needs the liquidation stream even when 실시간 청산 itself is off
+        var FL = window.__flow; if (FL && FL.liqCollect) FL.liqCollect('bstat', true);
         // open interest and the saved liquidations come in slowly: look again every 20 s
         bs.timer = setInterval(function () { if (document.hidden) return; bsLoadOi(); CF.refreshSub('bstat'); }, 20000);
     },
-    stop: function () { clearInterval(bs.timer); bs.timer = 0; bs.oiSeq++; bs.oi = []; bs.oiSym = ''; bs.rows = null; bs.key = ''; }
+    stop: function () { var FL = window.__flow; if (FL && FL.liqCollect) FL.liqCollect('bstat', false); clearInterval(bs.timer); bs.timer = 0; bs.oiSeq++; bs.oi = []; bs.oiSym = ''; bs.rows = null; bs.key = ''; }
 });
 
 // ---- wiring --------------------------------------------------------------------------------------------------------

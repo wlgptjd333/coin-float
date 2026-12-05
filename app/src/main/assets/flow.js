@@ -352,7 +352,7 @@ function liqSum(sec) {
 // folded into one rebuild every 500 ms.
 function liqRefreshSoon() {
     if (liq.refT) return;
-    liq.refT = setTimeout(function () { liq.refT = null; CF.refreshSub('liq'); CF.scheduleLegend(); }, 500);
+    liq.refT = setTimeout(function () { liq.refT = null; if (CF.ind.liq) CF.refreshSub('liq'); if (CF.ind.bstat) CF.refreshSub('bstat'); CF.scheduleLegend(); }, 500);
 }
 function liqSeriesData() {
     var m = liqBuckets(), longs = [], shorts = [];
@@ -505,40 +505,57 @@ function liqXStop() {
     Object.keys(liq.x).forEach(function (id) { try { liq.x[id].close(); } catch (e) { /* ignore */ } });
     liq.x = {}; liq.st = {};
 }
+// Collecting (the Binance stream, the other exchanges, saving per-minute totals) runs while anything needs it: this
+// feature's bubbles and bars, or the 봉 통계 pane's 청산 row (which was empty unless 실시간 청산 was on as well)
+var liqUsers = {};
+function liqCollect(who, on) {
+    var sym = CF.symbol(), was = Object.keys(liqUsers).length > 0;
+    if (on) liqUsers[who] = 1; else delete liqUsers[who];
+    var now = Object.keys(liqUsers).length > 0;
+    if (was && (!now || liq.sym !== sym)) liqClose();
+    if (now && (!was || liq.sym !== sym)) liqOpen(sym);
+}
+function liqOpen(sym) {
+    var cutoff = Date.now() / 1000 - LIQ_KEEP;
+    liq.sym = sym; liq.name = sym.toLowerCase() + '@forceOrder'; liq.key = liqKey(); liq.mkey = 'liq.m.' + sym;
+    liq.list = (LS.get(liq.key, []) || []).filter(function (e) { return e && e.t > cutoff; });
+    liq.min = LS.get(liq.mkey, null);
+    if (!liq.min || typeof liq.min !== 'object') {                                    // first run after the update: rebuild from the saved events
+        liq.min = {};
+        liq.list.forEach(function (e) { var m = e.t - e.t % 60, b = liq.min[m] || (liq.min[m] = { L: 0, S: 0 }); b[e.side] += e.usd; });
+    }
+    liqPrune(); liq.ver++; liq.cache = null;
+    streams.market.sub(liq.name, liq.handler = function (d) {
+        var o = d && d.o; if (!o || o.s !== sym) return;
+        var price = +o.ap || +o.p, qty = +o.z || +o.q;
+        // a forced SELL closes a long position, a forced BUY closes a short
+        liqAdd('bn', o.T || Date.now(), o.S === 'SELL' ? 'L' : 'S', price, price * qty);
+    });
+    liqXStart();
+}
+function liqClose() {
+    streams.market.unsub(liq.name, liq.handler);
+    liqXStop();
+    clearTimeout(liq.refT); liq.refT = null;
+    clearTimeout(liq.saveT);
+    if (liq.key) { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
+    liq.list = []; liq.min = {}; liq.ver++; liq.cache = null; liq.sym = null; liq.key = null;
+}
 CF.registerFeature('liq', {
     start: function () {
-        var sym = CF.symbol(), cutoff = Date.now() / 1000 - LIQ_KEEP;
-        liq.sym = sym; liq.name = sym.toLowerCase() + '@forceOrder'; liq.key = liqKey(); liq.mkey = 'liq.m.' + sym;
-        liq.list = (LS.get(liq.key, []) || []).filter(function (e) { return e && e.t > cutoff; });
-        liq.min = LS.get(liq.mkey, null);
-        if (!liq.min || typeof liq.min !== 'object') {                                    // first run after the update: rebuild from the saved events
-            liq.min = {};
-            liq.list.forEach(function (e) { var m = e.t - e.t % 60, b = liq.min[m] || (liq.min[m] = { L: 0, S: 0 }); b[e.side] += e.usd; });
-        }
-        liqPrune(); liq.ver++; liq.cache = null;
+        liqCollect('liq', true);
         var offLb = CF.layer('bottom', paintLiq), offLl = CF.layer('top', paintLiqLabels);
         liq.off = function () { offLb(); offLl(); };
         liq.fade = setInterval(function () { if (liq.list.length && +CF.S('liq').ttl) CF.redraw(); }, 4000);     // let bubbles fade out
         // a liquidation can arrive a moment before its candle exists on the chart: redo the bars when a candle opens
         liq.onNew = function (kind) { if (kind === 'new' && CF.ind.liq) { liq.cache = null; liqRefreshSoon(); } };
         CF.refreshSub('liq');
-        streams.market.sub(liq.name, liq.handler = function (d) {
-            var o = d && d.o; if (!o || o.s !== sym) return;
-            var price = +o.ap || +o.p, qty = +o.z || +o.q;
-            // a forced SELL closes a long position, a forced BUY closes a short
-            liqAdd('bn', o.T || Date.now(), o.S === 'SELL' ? 'L' : 'S', price, price * qty);
-        });
-        liqXStart();
     },
     stop: function () {
-        streams.market.unsub(liq.name, liq.handler);
-        liqXStop();
         if (liq.off) { liq.off(); liq.off = null; }
         clearInterval(liq.fade); liq.fade = null;
-        clearTimeout(liq.refT); liq.refT = null;
-        clearTimeout(liq.saveT);
-        if (liq.key) { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
-        liq.list = []; liq.min = {}; liq.ver++; liq.cache = null; liq.onNew = null;
+        liq.onNew = null;
+        liqCollect('liq', false);
     }
 });
 CF.onData(function (kind) { if (liq.onNew) liq.onNew(kind); });
@@ -1730,5 +1747,5 @@ CF.registerFeature('bfx', {
     stop: function () { bfx.seq++; clearInterval(bfx.timer); bfx.timer = 0; bfx.long = {}; bfx.short = {}; bfx.state = 'idle'; }
 });
 
-window.__flow = { modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands };
+window.__flow = { liqCollect: liqCollect, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands };
 })();
