@@ -46,6 +46,9 @@ class FloatingOverlayService : Service() {
 
         private val _isServiceActive = MutableStateFlow(false)
         val isServiceActive: StateFlow<Boolean> = _isServiceActive.asStateFlow()
+
+        /** True while one of CoinFloat's own screens is in front: the window steps aside there (the app shows the prices). */
+        val appInFront = MutableStateFlow(false)
     }
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -159,6 +162,10 @@ class FloatingOverlayService : Service() {
                 overlayController.setLive(state == ConnectionState.CONNECTED)
                 updateNotification(state)
             }
+        }
+
+        serviceScope.launch {
+            appInFront.collectLatest { overlayController.setSuppressed(it) }
         }
 
         // Live candles for the open mini chart
