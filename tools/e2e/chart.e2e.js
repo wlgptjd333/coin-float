@@ -1,0 +1,152 @@
+// Chart page in a real (headless) browser with fake market data. Run: node --test tools/e2e/
+// Needs Playwright with Chromium (CI: the chart-e2e job installs it).
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { open } = require('./harness');
+
+const PHONE = { width: 360, height: 780 };          // a narrow phone: what the user's S23+ is in CSS px, minus a little
+
+// pane heights, price-scale mode and chart height: what "back to how it was" means after toggling something
+function layout(page) {
+  return page.evaluate(() => {
+    const c = window.__cf.chart;
+    return JSON.stringify({ panes: c.panes().map(p => p.getHeight()), mode: c.priceScale('right').options().mode });
+  });
+}
+const click = h => h.evaluate(e => e.click());
+async function sheetProblems(page, tag) {
+  return page.evaluate(tag => {
+    const out = [], root = document.getElementById('sheet'), sr = root.getBoundingClientRect();
+    for (const e of root.querySelectorAll('*')) {
+      const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const r = e.getBoundingClientRect(); if (!r.width) continue;
+      const txt = (e.value || e.innerText || '').trim().slice(0, 30);
+      if (e.tagName === 'INPUT' && !/range|checkbox/.test(e.type) && e.scrollWidth > e.clientWidth + 1) out.push(tag + ': number box too narrow for "' + txt + '"');
+      if (r.right > sr.right + 1 || r.left < sr.left - 1) out.push(tag + ': sticks out of the sheet: ' + e.tagName + ' "' + txt + '"');
+    }
+    // segmented controls: equal parts on one row, or a stacked list; never ragged wrapped rows or cut labels
+    root.querySelectorAll('.seg').forEach(sg => {
+      const bs = [...sg.querySelectorAll(':scope > button')]; if (!sg.querySelector(':scope > button.on')) return;
+      if (bs.some(b => b.scrollWidth > b.clientWidth + 1)) out.push(tag + ': segment label cut: ' + bs.map(b => b.innerText).join('/'));
+      if (!sg.classList.contains('stack') && new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size > 1) out.push(tag + ': segments wrapped: ' + bs.map(b => b.innerText).join('/'));
+    });
+    const rows = [...root.children].filter(c => /row-opt|fld|ma-row/.test(c.className) && c.getBoundingClientRect().width);
+    const mx = Math.max(0, ...rows.map(c => c.getBoundingClientRect().width));
+    rows.forEach(c => { if (c.getBoundingClientRect().width < mx - 2) out.push(tag + ': row narrower than the others: "' + c.innerText.trim().slice(0, 20) + '"'); });
+    return out;
+  }, tag);
+}
+
+test('loads in the app and on the web without script errors', async () => {
+  for (const app of [true, false]) {
+    const o = await open({ viewport: PHONE, app });
+    try {
+      assert.ok(await o.page.evaluate(() => window.__cf.candles.length > 100), 'candles drawn');
+      assert.deepStrictEqual(o.errors, []);
+    } finally { await o.browser.close(); }
+  }
+});
+
+test('every indicator settings sheet fits a narrow phone (no cut boxes, ragged rows or wrapped segments)', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o, bad = [];
+    await page.click('#ind_btn'); await page.waitForTimeout(300);
+    bad.push(...await sheetProblems(page, '지표'));
+    const n = (await page.$$('#sheet .gear')).length;
+    assert.ok(n > 20, 'indicator gears: ' + n);
+    for (let i = 0; i < n; i++) {
+      await click((await page.$$('#sheet .gear'))[i]); await page.waitForTimeout(250);
+      bad.push(...await sheetProblems(page, await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim())));
+      await click(await page.$('#sheet button:has-text("‹")')); await page.waitForTimeout(150);
+    }
+    await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
+    for (const id of ['#cfg_btn', '#alert_btn', '#type_btn']) {
+      await page.click(id); await page.waitForTimeout(400);
+      bad.push(...await sheetProblems(page, id));
+      await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
+    }
+    assert.deepStrictEqual(bad, []);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('turning any indicator on and off again restores the layout', async () => {
+  const o = await open({ viewport: { width: 384, height: 800 }, app: true });
+  try {
+    const { page } = o, bad = [];
+    const toggle = async k => {
+      await page.click('#ind_btn'); await page.waitForTimeout(200);
+      const row = await page.$('#sheet .row-opt[data-kw^="' + k + ' "]');
+      if (row) await row.evaluate(e => e.click());
+      await page.waitForTimeout(350);
+      await click(await page.$('#sheet .x')); await page.waitForTimeout(300);
+      return !!row;
+    };
+    const keys = await page.evaluate(() => Object.keys(window.__cf.ind));
+    for (const k of keys) {
+      const before = await layout(page);
+      if (!(await toggle(k))) continue;
+      await toggle(k);
+      const after = await layout(page);
+      if (before !== after) bad.push(k + ': ' + before + ' -> ' + after);
+    }
+    // log scale with a lower pane on (the OI pane used to balloon and stay that way)
+    await toggle('oi');
+    const a0 = await layout(page);
+    await page.click('#log_btn'); await page.waitForTimeout(400);
+    await page.click('#log_btn'); await page.waitForTimeout(400);
+    const a1 = await layout(page);
+    if (a0 !== a1) bad.push('log on/off with OI: ' + a0 + ' -> ' + a1);
+    // interval round trip
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '1h', '1h')); await page.waitForTimeout(700);
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '15m', '15m')); await page.waitForTimeout(700);
+    const a2 = await layout(page);
+    if (a0 !== a2) bad.push('interval 15m -> 1h -> 15m with OI: ' + a0 + ' -> ' + a2);
+    assert.deepStrictEqual(bad, []);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('a failed load says it once, offers a retry, and recovers when the network is back', async () => {
+  const net = { down: true };
+  const o = await open({ viewport: PHONE, app: true, fail: () => net.down, wait: 1500 });
+  try {
+    const { page } = o;
+    assert.strictEqual(await page.$eval('#load_err', e => e.className), 'show');
+    assert.ok(await page.isVisible('#load_err button:has-text("다시 시도")'), 'retry button in the message');
+    assert.notStrictEqual(await page.$eval('#toast', e => e.className), 'show', 'no second message in a toast');
+    net.down = false;
+    await page.evaluate(() => window.dispatchEvent(new Event('online'))); await page.waitForTimeout(1200);
+    assert.ok(await page.evaluate(() => window.__cf.candles.length > 100), 'reloaded by itself');
+    assert.strictEqual(await page.$eval('#load_err', e => e.className), '');
+  } finally { await o.browser.close(); }
+});
+
+test('a coin with no candles says so instead of blaming the network', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.route(/klines/, r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]', headers: { 'access-control-allow-origin': '*' } }));
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '15m', '')); await page.waitForTimeout(1200);
+    assert.strictEqual(await page.evaluate(() => window.__cf.candles.length), 0, 'old coin cleared');
+    assert.match(await page.$eval('#load_err', e => e.innerText), /데이터가 없어요/);
+  } finally { await o.browser.close(); }
+});
+
+test('no duplicate doors in the app: guide and account live on the 설정 tab, pane merge in chart settings', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.click('#ind_btn'); await page.waitForTimeout(300);
+    const ind = await page.$eval('#sheet', e => e.innerText);
+    await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
+    await page.click('#cfg_btn'); await page.waitForTimeout(300);
+    const cfg = await page.$eval('#sheet', e => e.innerText);
+    assert.ok(!/설명서/.test(ind) && !/설명서/.test(cfg), 'no 설명서 row in the app');
+    assert.ok(!/계정/.test(cfg), 'no account row in the app chart settings');
+    assert.ok(!/한 창에 합치기/.test(ind), 'pane merge only in chart settings');
+    assert.ok(/한 창에 합치기/.test(cfg));
+  } finally { await o.browser.close(); }
+});
