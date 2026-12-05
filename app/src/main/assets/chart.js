@@ -3860,7 +3860,13 @@ $('type_btn').onclick = function () {
     openSheet('차트 종류', rows);
 };
 $('sym_btn').onclick = function () { bridge('openSymbolSearch'); };
-$('exit_btn').onclick = function () { bridge('exitImmersive'); };
+// ✕ leaves full screen. Also on pointerup: a chart gesture handler swallowing the click must never strand the user sideways.
+(function () {
+    var last = 0;
+    function exit() { var t = Date.now(); if (t - last < 600) return; last = t; bridge('exitImmersive'); }
+    $('exit_btn').addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') exit(); });
+    $('exit_btn').onclick = exit;
+})();
 
 function toast(msg, btnText, action) {
     var t = $('toast'); $('toast_msg').textContent = msg;
