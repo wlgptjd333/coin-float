@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.58.18] - 2026-12-05
+
+### Fixed
+- 가로 화면에서 봉 통계 칸(매수 · 매도 · 델타 …)이 통째로 사라지던 문제: 칸이 낮으면 이름 줄을 얇게 하고 칸을 촘촘히 그려요.
+
 ## [1.58.17] - 2026-12-05
 
 ### Fixed
