@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.58.10] - 2026-12-05
+
+### Changed
+- 차트 위 알람 점에 붙던 마지막 글자(V×4.0, 소진 등)도 없앴어요. 오른쪽 끝 '전일 저' 같은 기준선 이름과 겹쳤어요. 무슨 알람이었는지는 알람 목록에서 봐요.
+
 ## [1.58.9] - 2026-12-05
 
 ### Fixed
