@@ -96,6 +96,37 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
     #app.immersive #top_price { font-size: 14.5px; }
 }
 
+/* 시세 줄: other coins while watching this one (off until turned on). A row under the top bar, or a list on the right */
+#wstrip { display: none; flex: 0 0 30px; align-items: center; gap: 4px; padding: 0 6px; overflow-x: auto; scrollbar-width: none; white-space: nowrap;
+    border-bottom: 1px solid var(--line); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+#wstrip::-webkit-scrollbar { display: none; }
+#app.w-row #wstrip { display: flex; }
+.wi { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 5px; height: 22px; line-height: 22px; padding: 0 9px; border-radius: 11px;
+    color: var(--muted); background: rgba(var(--fg-rgb), .045); }
+.wi b { color: var(--text); font-weight: 600; }
+.wi .wp { color: var(--dim); }
+.wi .wc { order: 3; font-weight: 600; }
+.wi.cur { background: rgba(var(--fg-rgb), .1); box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb), .22); }
+.wi:active { background: var(--line); }
+#app.w-nop .wi .wp, #app.w-noc .wi .wc { display: none; }
+.wedit { flex: 0 0 auto; height: 22px; padding: 0 8px; color: var(--muted); font-size: 14px; letter-spacing: 1px; }
+#wstrip .note { padding: 0 6px; font-size: 11px; }
+#wside { display: none; flex: 0 0 148px; border-left: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
+#app.w-side #wside { display: block; }
+#wside .wh { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 10px; font-size: 11px; color: var(--muted);
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); }
+#wside .wh button { color: var(--muted); padding: 2px 6px; font-size: 13px; }
+#wside .wi { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; width: 100%; height: auto; line-height: 1.35; gap: 0 6px;
+    padding: 7px 10px; border-radius: 0; background: none; border-bottom: 1px solid rgba(var(--line-rgb), .55); font-size: 12px; text-align: left; }
+#wside .wi .wc { order: 2; font-size: 11.5px; }
+#wside .wi .wp { order: 3; flex: 1 0 100%; font-size: 11.5px; }
+#wside .wi.cur { background: rgba(var(--fg-rgb), .06); box-shadow: inset 3px 0 0 var(--accent); }
+#wside .note { padding: 10px; font-size: 11px; }
+.wl .wl-row { display: flex; align-items: center; gap: 4px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.wl .wl-n { flex: 1; color: var(--text); }
+.wl .wl-b { width: 30px; height: 26px; border-radius: 6px; color: var(--muted); }
+.wl .wl-b:disabled { opacity: .3; }
+.wl .wl-b:active { background: var(--line); }
 /* ---- main area ----------------------------------------------------------------------------------- */
 #main { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
 #rail {
@@ -473,6 +504,7 @@ textarea.code:focus { border-color: var(--accent); }
         <span id="ms_kp" class="ms-it off" title="업비트 원화 가격과 해외 가격 × 환율의 차이"><span class="ms-k">김프</span><b id="ms_kpv"></b></span>
         <span id="ms_vol" class="ms-it off" title="24시간 거래대금"><span class="ms-k">거래대금</span><b id="ms_q"></b></span>
     </div>
+    <div id="wstrip"></div>
     <div id="main">
         <div id="rail"></div>
         <button id="rail_toggle" aria-label="그리기 도구 접기/펼치기"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -490,6 +522,7 @@ textarea.code:focus { border-color: var(--accent); }
             <div id="load_err" role="alert"></div>
             <div id="toast"><span id="toast_msg"></span><button id="toast_btn">다시 시도</button></div>
         </div>
+        <div id="wside"></div>
     </div>
     <div id="sheet_bg"><div id="sheet"></div></div>
 </div>
