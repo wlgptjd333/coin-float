@@ -3419,13 +3419,15 @@ function openSettings(key, back) {
         sheet.appendChild(tabs);
         if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.add('show', 'live', 'cfg'); sheet.scrollTop = 0; backState(); return; }
     }
+    // in the app the guide and the account live on its 설정 tab: listing them here as well only doubled them
+    var inApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
     if (key === 'chart') [
-        ['설명서', '', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }, 'profiles'); }],
+        inApp ? null : ['설명서', '', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }, 'profiles'); }],
         ['시세 줄', ({ off: '끔', fav: '내 목록', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
         ['바 리플레이', '', replayPick],
         ['차트 이미지 공유', '', shareChart],
-        ['계정 · 동기화', '', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]
-    ].forEach(function (a) {
+        inApp ? null : ['계정 · 동기화', '', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]
+    ].filter(Boolean).forEach(function (a) {
         sheet.appendChild(navRow(a[0], a[1], a[2]));
     });
     def.fields.forEach(function (f) { if (f.t === 'note') return; var r = buildField(key, f, rerender); if (r) sheet.appendChild(r); });

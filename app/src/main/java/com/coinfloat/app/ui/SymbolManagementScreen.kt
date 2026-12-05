@@ -130,7 +130,9 @@ fun SymbolsContent(
                 }
             }
         } else {
-            SectionLabel("내 종목 ${selectedSymbols.size}")
+            SectionLabel("내 종목 ${selectedSymbols.size}") {
+                Text("✓ 시세창에 표시", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(end = 4.dp))
+            }
             Group {
                 selectedSymbols.forEachIndexed { index, symbol -> key(symbol) {
                     val info = symbolInfo[symbol.uppercase()]
@@ -160,7 +162,6 @@ fun SymbolsContent(
                     if (index < selectedSymbols.size - 1) GroupDivider(startInset = 64)
                 } }
             }
-            Caption("체크한 종목만 시세창에 떠요. 맨 위 종목이 홈 카드가 돼요.")
         }
         Spacer(Modifier.height(24.dp))
     }
