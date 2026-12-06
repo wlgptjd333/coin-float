@@ -164,6 +164,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #flowpanel .fp-grip { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; z-index: 6; }
 #flowpanel .fp-grip:hover, #flowpanel .fp-grip:active { background: linear-gradient(90deg, transparent 4px, var(--accent) 4px, var(--accent) 6px, transparent 6px); }
 #flowpanel.shut .fp-grip { display: none; }
+#flowpanel .fp-grip::after { content: ''; position: absolute; left: 3px; top: 50%; width: 4px; height: 36px; margin-top: -18px; border-radius: 2px; background: var(--muted); opacity: .55; }   /* a visible handle: a bare edge did not look draggable */
 #flowpanel .fp-head { display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 2px; border-bottom: 1px solid var(--line); }
 #flowpanel .fp-head button { height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12px; color: var(--muted); }
 #flowpanel.narrow .fp-head button { padding: 0 3px; font-size: 11px; }
@@ -242,7 +243,10 @@ body.pane-max #legend { display: none; }
 .ptag .pbtn { display: none; color: var(--muted); font-size: 11px; padding: 0 5px; height: 20px; }
 .ptag.open .pbtn { display: inline-block; }
 .ptag .pbtn.mv { font-size: 8px; padding: 0 4px; opacity: .85; }
-.ptag.open { height: auto; min-height: 20px; flex-wrap: wrap; max-width: 100%; }
+.ptag.open { height: auto; min-height: 20px; flex-wrap: nowrap; align-items: flex-start; max-width: 100%; }   /* buttons stay on the first line; a long name wraps inside itself */
+.ptag-row .ptag.open { flex: 0 1 auto; max-width: 100%; }
+.ptag.open .pname { flex: 1 1 auto; }
+.ptag.open .pbtn { flex: 0 0 auto; }
 .ptag.open .pname { white-space: normal; height: auto; min-height: 20px; text-align: left; line-height: 1.5; }
 #top_cd { align-items: center; height: 20px; font-size: 11.5px; font-weight: 600; color: var(--text); background: rgba(var(--fg-rgb), .07); border-radius: 4px; padding: 0 6px; margin-right: 6px; flex: 0 0 auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #app #top_cd:empty { display: none !important; }
