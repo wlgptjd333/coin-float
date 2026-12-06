@@ -120,19 +120,21 @@ CF.defineSettings('auto', {
         { t: 'sec', label: '그릴 것' },
         { k: 'sr', t: 'bool', label: '지지 · 저항', def: true },
         { k: 'tl', t: 'bool', label: '추세선', def: true },
-        { k: 'fvg', t: 'bool', label: 'FVG (빈 구간)', def: true },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
+        { k: 'fib', t: 'bool', label: '피보나치 되돌림', def: true },
+        { k: 'fvg', t: 'bool', label: 'FVG (빈 구간)', def: true },
+        { k: 'ob', t: 'bool', label: '오더블록 (OB)', def: true },
         { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', def: true },
         { k: 'more', t: 'bool', label: '한 단계 먼 것까지', def: false },
-        { t: 'note', label: '지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 띠의 폭이 그 범위입니다.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 깨지지 않은 가장 최근 선. 점선은 앞으로 이어 그린 부분입니다.\nFVG: 가격이 너무 빨리 지나가 거래가 비어 있는 구간. 가격이 다시 지나가면 지워집니다.\n작은 점: 선을 만든 고점 · 저점입니다. 봉이 마감할 때마다 다시 찾습니다.\n채널: 최근 고점 둘과 저점 둘을 이은 두 선. 나란하면 채널, 좁아지면 삼각수렴 · 쐐기입니다. 채널이 있으면 따로 그리는 추세선은 숨깁니다.\n하모닉: X · A · B · C 파동의 비율이 가틀리 · 배트 · 나비에 맞을 때, D가 끝날 것으로 보는 구간(PRZ)을 상자로 그립니다.' },
-        { t: 'note', label: '백테스트(BTC 2년, 15분 · 1시간 · 4시간봉): 처음 닿았을 때 선에서 튕긴 비율이 58~63%로, 같은 모양의 무작위 선(45~53%)보다 높았습니다. 추세선이 가장 약했습니다.\n패턴(BTC 2018~2026, 15분 · 1시간봉): 하모닉 구간에서 ATR 2배 반등이 57~69%(무작위 위치 38~45%), 삼각수렴 · 쐐기 선은 +5~15%p, 채널 선은 +3~8%p. 쌍봉 · 헤드앤숄더 · 확장형 · 크랩은 무작위와 차이가 없어 넣지 않았습니다. 지나간 기록이며 예측 · 매매 조언이 아닙니다.' }
+        { t: 'note', label: '지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 띠의 폭이 그 범위입니다.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 깨지지 않은 가장 최근 선. 점선은 앞으로 이어 그린 부분입니다.\nFVG: 가격이 너무 빨리 지나가 거래가 비어 있는 구간. 가격이 다시 지나가면 지워집니다.\n작은 점: 선을 만든 고점 · 저점입니다. 봉이 마감할 때마다 다시 찾습니다.\n채널: 최근 고점 둘과 저점 둘을 이은 두 선. 나란하면 채널, 좁아지면 삼각수렴 · 쐐기입니다. 채널이 있으면 따로 그리는 추세선은 숨깁니다.\n하모닉: X · A · B · C 파동의 비율이 가틀리 · 배트 · 나비에 맞을 때, D가 끝날 것으로 보는 구간(PRZ)을 상자로 그립니다.\n피보나치: 마지막 큰 파동(점선)의 0.382 · 0.5 · 0.618 · 0.786 되돌림. 되돌림이 시작점을 넘으면 지웁니다.\nOB(오더블록): 고점(저점)을 뚫은 움직임이 시작된 마지막 반대색 봉. 가격이 아직 돌아오지 않은 가장 가까운 것만 그립니다.' },
+        { t: 'note', label: '백테스트(BTC 2년, 15분 · 1시간 · 4시간봉): 처음 닿았을 때 선에서 튕긴 비율이 58~63%로, 같은 모양의 무작위 선(45~53%)보다 높았습니다. 추세선이 가장 약했습니다.\n패턴(BTC 2018~2026, 15분 · 1시간봉): 하모닉 구간에서 ATR 2배 반등이 57~69%(무작위 위치 38~45%), 삼각수렴 · 쐐기 선은 +5~15%p, 채널 선은 +3~8%p. 피보나치 되돌림 선은 ATR 2배 반등 59~63%(무작위 27~33%), OB는 59~62%(37~43%).\n쌍봉 · 헤드앤숄더 · 확장형 · 크랩, BOS · CHoCH 신호, 유동성 스윕은 무작위와 차이가 없어 넣지 않았습니다. 지나간 기록이며 예측 · 매매 조언이 아닙니다.' }
     ]
 });
 var st = { key: '', r: null, p: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
 function pick() {
     var c = CF.S('auto'), r = st.r, cs = CF.candles(), n = cs.length;
     if (!r || !n) return null;
-    var px = cs[n - 1].close, A = r.atr, reach = A * 10, cnt = c.more ? 2 : 1, out = { sup: [], res: [], lines: [], gaps: [] };
+    var px = cs[n - 1].close, A = r.atr, reach = A * 10, cnt = c.more ? 2 : 1, out = { sup: [], res: [], lines: [], gaps: [], obs: [] };
     if (c.sr) {
         out.sup = r.levels.filter(function (l) { return l.hi < px && px - l.price < reach; }).sort(function (a, b) { return b.price - a.price; }).slice(0, cnt);
         out.res = r.levels.filter(function (l) { return l.lo > px && l.price - px < reach; }).sort(function (a, b) { return a.price - b.price; }).slice(0, cnt);
@@ -150,11 +152,24 @@ function pick() {
         if (h && !(live && (h.bull ? live.p < h.lo - A : live.p > h.hi + A)) && (h.bull ? px > h.lo - A : px < h.hi + A)) out.harm = h;
         else if (P.done[0] && n - 1 - P.done[0].D.i <= 40) out.harm = P.done[0];
     }
+    if (P && c.fib && P.fib) {
+        var F = P.fib, fl = F.levels.filter(function (l) { return Math.abs(l.p - px) < reach; });
+        if (fl.length) out.fib = { a: F.a, b: F.b, up: F.up, levels: fl };
+    }
+    if (P && c.ob) {
+        var from = n - 1 - LOOK, ob = P.smc.obs.filter(function (o) { return o.touched < 0 && o.i >= from; });
+        out.obs = ob.filter(function (o) { return o.up && o.top < px && px - o.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, cnt)
+            .concat(ob.filter(function (o) { return !o.up && o.bot > px && o.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, cnt));
+    }
     if (c.fvg) {
         var below = r.gaps.filter(function (g) { return g.top <= px && px - g.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, cnt);
         var above = r.gaps.filter(function (g) { return g.bot >= px && g.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, cnt);
         out.gaps = below.concat(above);
     }
+    // an order block on top of a support / resistance band or a gap says the same thing twice: keep the other one
+    var busy = out.sup.concat(out.res).map(function (l) { return [l.lo - A * 0.1, l.hi + A * 0.1]; })
+        .concat(out.gaps.map(function (g) { return [g.bot, g.top]; }));
+    out.obs = out.obs.filter(function (o) { return !busy.some(function (b) { return o.bot < b[1] && o.top > b[0]; }); });
     return out;
 }
 function compute() {
@@ -175,6 +190,8 @@ function dots(ctx, pts, col) {
 }
 function word(ctx, text, x, y, col, align) {
     ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = align || 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    var tw = ctx.measureText(text).width, al = ctx.textAlign, x0 = al === 'right' ? x - tw : al === 'center' ? x - tw / 2 : x;
+    if (CF.claimBox && !CF.claimBox(x0 - 1, y - 6, x0 + tw + 1, y + 6)) { ctx.textAlign = 'start'; return; }   // another label is there
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y);
     ctx.fillStyle = col; ctx.fillText(text, x, y); ctx.textAlign = 'start';
 }
@@ -214,6 +231,12 @@ function paintBottom(ctx, w, h) {
             if (zx != null && zy1 != null && zy2 != null) { ctx.fillStyle = CF.hexA(hc, 0.12); ctx.fillRect(zx, zy1, (zx2 == null ? w : zx2) - zx, Math.max(2, zy2 - zy1)); }
         }
     }
+    s.obs.forEach(function (o) {                                         // order blocks: a faint box with a thin edge
+        var x = xi(o.i), y1 = CF.yOf(o.top), y2 = CF.yOf(o.bot); if (x == null || y1 == null || y2 == null) return;
+        var col = o.up ? CF.C.up : CF.C.down;
+        ctx.fillStyle = CF.hexA(col, 0.08); ctx.fillRect(x, y1, w - x, Math.max(2, y2 - y1));
+        ctx.strokeStyle = CF.hexA(col, 0.45); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x) + 0.5, Math.round(y1) + 0.5, Math.round(w - x), Math.max(2, Math.round(y2 - y1)));
+    });
     // levels: a band as wide as the swing points that make it, from the first of them to the right edge
     [[s.sup, CF.C.up], [s.res, CF.C.down]].forEach(function (g) {
         g[0].forEach(function (l, k) {
@@ -285,6 +308,24 @@ function paintTop(ctx, w, h) {
         if (!hm.D && zx != null && zy != null && zy > 10 && zy < h - 10) word(ctx, hm.name, Math.min(zx, w - 6), zy + (hm.bull ? 9 : -9), CF.hexA(hc, 0.95), 'right');
         else if (hm.D) { var x5 = xi(hm.D.i), y5 = CF.yOf(hm.D.p); if (x5 != null && y5 != null) word(ctx, hm.name, x5 + 8, y5 + (hm.D.hi ? -9 : 9), CF.hexA(hc, 0.85), 'left'); }
     }
+    if (s.fib) {
+        var F = s.fib, gold = CF.C.goldInk || '#F0B90B', fa = xi(F.a.i), fb = xi(F.b.i), ya = CF.yOf(F.a.p), yb = CF.yOf(F.b.p);
+        if (fa != null && fb != null && ya != null && yb != null) {      // the swing it is measured on
+            ctx.setLineDash([2, 4]); ctx.strokeStyle = CF.hexA(gold, 0.5); ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(fa, ya); ctx.lineTo(fb, yb); ctx.stroke(); ctx.setLineDash([]);
+        }
+        F.levels.forEach(function (l) {
+            var y = CF.yOf(l.p), x = fb == null ? 0 : Math.max(0, fb); if (y == null) return;
+            y = Math.round(y) + 0.5;
+            ctx.strokeStyle = CF.hexA(gold, l.r === 0.618 ? 0.75 : 0.5); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.618 ? [] : [5, 4]);
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+            word(ctx, String(l.r), x + 4, y - 6, CF.hexA(gold, 0.9), 'left');
+        });
+    }
+    s.obs.forEach(function (o) {
+        var x = xi(o.i), y = CF.yOf(o.up ? o.bot : o.top); if (x == null || y == null) return;
+        word(ctx, 'OB', Math.max(4, x + 4), y + (o.up ? 7 : -7), CF.hexA(o.up ? CF.C.up : CF.C.down, 0.8), 'left');
+    });
     s.gaps.forEach(function (g) {
         var x = xi(g.i), y = CF.yOf(g.top); if (x == null || y == null) return;
         word(ctx, 'FVG', x + 4, y + 7, CF.hexA(g.up ? CF.C.up : CF.C.down, 0.8), 'left');
@@ -326,7 +367,7 @@ function sync(animate) {
 if (btn) btn.onclick = function () {
     var on = !CF.ind.auto;
     CF.setInd('auto', on); sync(on);
-    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length && !st.show.ch && !st.show.harm) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
+    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length && !st.show.ch && !st.show.harm && !st.show.fib && !st.show.obs.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
 };
 CF.onData(function (kind) { if (kind === 'last') return; sync(false); });
 CF.legendItems(function () {
