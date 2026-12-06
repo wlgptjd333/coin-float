@@ -257,7 +257,7 @@ function render(s, rt, plots) {
         if (se && se.__type !== type) { try { chart.removeSeries(se); } catch (e) { /* gone */ } se = null; }
         var base = ps.c || (colorOk(o.color) ? o.color : '#2962FF'), width = ps.w || +o.linewidth || 1;
         if (!se) {
-            var common = { priceLineVisible: false, lastValueVisible: !rt.overlay, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: precisionFor(values), minMove: Math.pow(10, -precisionFor(values)) } };
+            var common = { priceLineVisible: false, lastValueVisible: !rt.overlay, crosshairMarkerVisible: false, priceFormat: !rt.overlay && maxAbs(values) >= 1e5 ? CF.compactFormat : { type: 'price', precision: precisionFor(values), minMove: Math.pow(10, -precisionFor(values)) } };   // EFI and the like: 12.5M, not 12500000.0 running into the next pane's axis
             if (sid) common.priceScaleId = sid;
             if (type === 'hist') se = chart.addSeries(LW.HistogramSeries, Object.assign(common, { color: base }), pane);
             else if (type === 'area') se = chart.addSeries(LW.AreaSeries, Object.assign(common, { lineColor: base, topColor: CF.hexA(hex6(base), 0.25), bottomColor: CF.hexA(hex6(base), 0.02), lineWidth: width }), pane);
@@ -353,6 +353,7 @@ function memberFor(s, rt) {
     };
 }
 function hex6(c) { return typeof c === 'string' && c[0] === '#' ? c.slice(0, 7) : '#2962FF'; }
+function maxAbs(values) { var m = 0; for (var i = values.length - 1, n = 0; i >= 0 && n < 50; i--) { var v = values[i]; if (typeof v === 'number' && isFinite(v)) { m = Math.max(m, Math.abs(v)); n++; } } return m; }
 function precisionFor(values) {
     var m = 0; for (var i = values.length - 1, n = 0; i >= 0 && n < 50; i--) { var v = values[i]; if (typeof v === 'number' && isFinite(v)) { m = Math.max(m, Math.abs(v)); n++; } }
     if (m >= 1000) return Math.min(2, CF.precision()); if (m >= 10) return 2; if (m >= 1) return 3; return Math.max(4, CF.precision());
