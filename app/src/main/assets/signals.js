@@ -139,7 +139,7 @@ function bsIdx(cs, t) { var lo = 0, hi = cs.length; while (lo < hi) { var m = (l
 function tagText(ctx, text, x, y, color) {
     ctx.font = '600 9px -apple-system, Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     var tw = ctx.measureText(text).width; if (CF.legendHit && CF.legendHit(x - tw / 2, y, x + tw / 2, y + 11)) return;   // not on the legend
-    if (CF.claimBox && !CF.claimBox(x - tw / 2 - 1, y, x + tw / 2 + 1, y + 11)) return;                          // nor on another label
+    if (CF.claimBox && !CF.claimBox(x - tw / 2 - 1, y, x + tw / 2 + 1, y + 11, 'marks')) return;                          // nor on another label
     var ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, (+(CF.S('chart').markA) || 60) / 100);
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
     ctx.globalAlpha = ga;
@@ -274,7 +274,7 @@ function lvPaint(ctx, w, h) {
         // walls and heatmap at the right edge; left out when both spots are taken (the legend still lists it)
         ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif';
         var nw = ctx.measureText(l.n).width;
-        var free = function (yy) { return clear(yy) && !(CF.legendHit && CF.legendHit(w - 7 - nw, yy - 6, w - 5, yy + 6)) && (!CF.claimBox || CF.claimBox(w - 7 - nw, yy - 6, w - 5, yy + 6)); };
+        var free = function (yy) { return clear(yy) && !(CF.legendHit && CF.legendHit(w - 7 - nw, yy - 6, w - 5, yy + 6)) && (!CF.claimBox || CF.claimBox(w - 7 - nw, yy - 6, w - 5, yy + 6, 'levels')); };
         var ty = free(y - 7) ? y - 7 : free(y + 8) ? y + 8 : null;
         if (ty == null) return;
         used.push(ty); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
