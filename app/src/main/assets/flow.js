@@ -108,7 +108,8 @@ CF.defineSettings('depth', {
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 호가 합산', def: true },
         { k: 'summary', t: 'bool', label: '±0.5 · 1 · 2% 매수 · 매도 물량 (상단 수치)', def: true },
         { t: 'sec', label: '깊이 막대' },
-        { k: 'bars', t: 'bool', label: '우측 깊이 막대 표시', def: true },
+        { k: 'bars', t: 'bool', label: '깊이 막대 표시', def: true },
+        { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']] },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 38, min: 10, max: 80, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { k: 'rowPx', t: 'range', label: '막대 두께(촘촘함)', def: 6, min: 3, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bars; } },
@@ -116,10 +117,11 @@ CF.defineSettings('depth', {
         { k: 'walls', t: 'range', label: '표시할 벽 개수', def: 6, min: 0, max: 10, step: 1 },
         { k: 'group', t: 'sel', label: '벽을 묶는 가격 폭', def: 'auto', opts: [['fine', '좁게 (가격의 0.02%)'], ['auto', '보통 (0.05%, BTC 약 $50)'], ['wide', '넓게 (0.1%)'], ['tick', '묶지 않음 (호가 한 칸)']] },
         { k: 'minWall', t: 'num', label: '벽으로 볼 최소 금액 ($)', def: 60000, min: 5000, max: 50000000, step: 10000 },
-        { k: 'labels', t: 'bool', label: '벽 옆에 금액 표시', def: true },
+        { k: 'labels', t: 'bool', label: '벽 금액 표시', def: true },
+        { k: 'lpos', t: 'sel', label: '금액 위치', def: 'edge', opts: [['edge', '화면 끝 (막대 위)'], ['beside', '막대 옆']], showIf: function (c) { return c.labels; } },
         { k: 'lstyle', t: 'sel', label: '표시 내용', def: 'amt', opts: [['amt', '금액만 (14.9M)'], ['dist', '금액 + 거리 (14.9M -1.6%)'], ['full', '자세히 (매수벽 · 가격 · 거리)']], showIf: function (c) { return c.labels; } },
         { k: 'font', t: 'range', label: '글자 크기', def: 10, min: 8, max: 15, step: 1, unit: 'px', showIf: function (c) { return c.labels; } },
-        { k: 'lines', t: 'sel', label: '벽 점선', def: 'short', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
+        { k: 'lines', t: 'sel', label: '벽 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
         { t: 'note', label: '벽 = 그 가격대(묶는 폭 안)에 쌓인 대기 주문 합계가 유난히 큰 곳. 가장 큰 매수벽 · 매도벽은 굵게 표시합니다. 현재가 아래는 매수벽, 위는 매도벽만 보이고, 1.2초 이상 유지된 주문만 인정해 깜빡임을 줄였습니다. 호가는 언제든 취소될 수 있어(스푸핑) 벽이 지지 · 저항을 보장하지는 않습니다.' }
     ]
 });
@@ -154,6 +156,8 @@ CF.defineSettings('bidask', {
 CF.defineSettings('liqmap', {
     title: '추정 청산맵 설정', onChange: redraw,
     fields: [
+        { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
+        { k: 'color', t: 'color', label: '막대 색', def: '#FF9F43' },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 40, min: 15, max: 90, step: 1, unit: '%' },
         { k: 'labels', t: 'bool', label: '큰 청산 구간 금액 표시', def: true },
@@ -1016,7 +1020,8 @@ function paintDepth(ctx, w, h) {
     var cfg = CF.S('depth'), pTop = CF.priceAt(0), pBot = CF.priceAt(h);
     if (pTop == null || pBot == null || !(pTop > pBot)) return;
     updateWalls(cfg);
-    var maxW = w * cfg.barW / 100, upC = UP(), dnC = DOWN(), len, k;
+    var maxW = w * cfg.barW / 100, upC = UP(), dnC = DOWN(), len, k, L = cfg.side === 'left';
+    var bx = function (len) { return L ? 0 : w - len; };              // bars grow in from the chosen edge
     var step = niceStep((pTop - pBot) / Math.max(4, h / cfg.rowPx));
     var i0 = Math.floor(pBot / step), n = Math.floor(pTop / step) - i0 + 1;
     if (n < 1 || n > 800) return;
@@ -1043,7 +1048,7 @@ function paintDepth(ctx, w, h) {
             if (hi <= lo) continue;
             var y1 = CF.yOf(hi), y2 = CF.yOf(lo); if (y1 == null || y2 == null) continue;
             len = Math.max(1.5, Math.min(1, bid[k] / ref) * maxW);
-            ctx.fillRect(w - len, y1, len, Math.max(1, y2 - y1 - 0.6));
+            ctx.globalAlpha = CF.legendHit && CF.legendHit(bx(len), y1, bx(len) + len, y2) ? 0.25 : 1; ctx.fillRect(bx(len), y1, len, Math.max(1, y2 - y1 - 0.6));
         }
         ctx.fillStyle = CF.hexA(dnC, cfg.opacity / 100);
         for (k = 0; k < n; k++) {
@@ -1052,16 +1057,17 @@ function paintDepth(ctx, w, h) {
             if (hi2 <= lo2) continue;
             var ya = CF.yOf(hi2), yb = CF.yOf(lo2); if (ya == null || yb == null) continue;
             len = Math.max(1.5, Math.min(1, ask[k] / ref) * maxW);
-            ctx.fillRect(w - len, ya, len, Math.max(1, yb - ya - 0.6));
+            ctx.globalAlpha = CF.legendHit && CF.legendHit(bx(len), ya, bx(len) + len, yb) ? 0.25 : 1; ctx.fillRect(bx(len), ya, len, Math.max(1, yb - ya - 0.6));
         }
     }
+    ctx.globalAlpha = 1;
     var last = lastPrice();
     var list = visibleWalls(cfg, pBot, pTop).sort(function (a, b) { return CF.yOf(a.p) - CF.yOf(b.p); }), lastLabelY = -99;
     list.forEach(function (wl) {
         var y = CF.yOf(wl.p); if (y == null || y < 4 || y > h - 4) return;
         var col = wl.bid ? upC : dnC, thick = wl.top ? 4 : 3;
         len = Math.max(6, Math.min(1, wl.v / ref) * maxW);
-        ctx.fillStyle = CF.hexA(col, wl.top ? 1 : 0.85); ctx.fillRect(w - len, y - thick / 2, len, thick);     // the wall itself, drawn solid
+        ctx.fillStyle = CF.hexA(col, wl.top ? 1 : 0.85); ctx.fillRect(bx(len), y - thick / 2, len, thick);     // the wall itself, drawn solid
         // the label clears the depth bars beside it too, not just its own wall: on a bar of its own color it was unreadable
         var size = cfg.font || 11, near = len;
         if (cfg.bars) {
@@ -1070,7 +1076,8 @@ function paintDepth(ctx, w, h) {
                 var bv = Math.max(bid[k], ask[k]); if (bv > 0) near = Math.max(near, Math.min(1, bv / ref) * maxW);
             }
         }
-        var xr = w - near - 5, xl = xr;
+        // by default the amount sits at the screen edge over its own bar, so it covers no candles
+        var edge = cfg.lpos !== 'beside', xr = edge ? (L ? 4 : w - 4) : L ? near + 5 : w - near - 5, xl = edge ? (L ? near + 4 : w - near - 4) : xr;
         if (cfg.labels && Math.abs(y - lastLabelY) >= size + 3) {                        // label sits left of the bar: it never covers it
             // the color already says buy or sell and the axis gives the price: by default just the size, quietly
             var dist = last ? (wl.p / last - 1) * 100 : 0, amt = fmtAmt(wl.v), pct = (dist >= 0 ? '+' : '') + dist.toFixed(1) + '%';
@@ -1079,15 +1086,15 @@ function paintDepth(ctx, w, h) {
             ctx.font = (wl.top ? '700 ' : '600 ') + size + 'px -apple-system, Roboto, sans-serif';
             var tw = ctx.measureText(text).width;
             ctx.globalAlpha = wl.top ? 1 : 0.7;                                      // the biggest wall reads first, the rest stay quiet
-            tag(ctx, text, xr, y, col, 'right', wl.top ? size : Math.max(8, size - 1));
+            tag(ctx, text, xr, y, col, L ? 'left' : 'right', wl.top ? size : Math.max(8, size - 1));
             ctx.globalAlpha = 1;
             lastLabelY = y;
-            xl = xr - tw - 6;
+            xl = L ? Math.max(xl, xr + tw + 6) : Math.min(xl, xr - tw - 6);
         }
-        if (cfg.lines !== 'off' && xl > 8) {
+        if (cfg.lines !== 'off' && (L ? xl < w - 8 : xl > 8)) {
             var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : 0.14);
             ctx.strokeStyle = CF.hexA(col, wl.top ? 0.75 : 0.5); ctx.lineWidth = wl.top ? 1.5 : 1; ctx.setLineDash([5, 4]);
-            ctx.beginPath(); ctx.moveTo(xl, y); ctx.lineTo(Math.max(0, xl - span), y); ctx.stroke(); ctx.setLineDash([]);
+            ctx.beginPath(); ctx.moveTo(xl, y); ctx.lineTo(L ? Math.min(w, xl + span) : Math.max(0, xl - span), y); ctx.stroke(); ctx.setLineDash([]);
         }
     });
 }
@@ -1356,15 +1363,15 @@ function paintLiqMap(ctx, w, h) {
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
     var last = lastPrice(), max = 1;
     lmap.levels.forEach(function (c) { if (c.price <= pTop && c.price >= pBot) max = Math.max(max, c.L + c.S); });
-    var maxW = w * cfg.barW / 100, tops = [];
+    var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right';
     lmap.levels.forEach(function (c) {
         if (c.price > pTop || c.price < pBot) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
         // one amber colour (not green/red like the order-book and volume bars), thin strips: below the price = longs
-        var bw = Math.max(1, v / max * maxW), col = LIQ_COL;
-        var al = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(0, y - 2, bw, y + 2) ? 0.25 : 1);
+        var bw = Math.max(1, v / max * maxW), col = cfg.color || LIQ_COL;
+        var x0 = R ? w - bw : 0, al = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(x0, y - 2, x0 + bw, y + 2) ? 0.25 : 1);
         ctx.fillStyle = CF.hexA(col, al);
-        ctx.fillRect(0, y - 1.5, bw, 3);
+        ctx.fillRect(x0, y - 1.5, bw, 3);
         tops.push({ y: y, v: v, col: col, bw: bw });
     });
     if (cfg.labels) {
@@ -1372,7 +1379,7 @@ function paintLiqMap(ctx, w, h) {
         var used = [];
         tops.slice(0, cfg.count * 2).forEach(function (t) {
             if (used.length >= cfg.count || used.some(function (y) { return Math.abs(y - t.y) < 12; })) return;
-            used.push(t.y); tag(ctx, fmtAmt(t.v), t.bw + 5, t.y, t.col, 'left');   // the amount only: the orange strips already say what it is   // just past the end of its bar
+            used.push(t.y); tag(ctx, fmtAmt(t.v), R ? w - t.bw - 5 : t.bw + 5, t.y, t.col, R ? 'right' : 'left');   // the amount only: the orange strips already say what it is   // just past the end of its bar
         });
     }
     // (the "model, not data" caption that sat here covered the volume bars: the legend row says 청산맵(추정) instead)
