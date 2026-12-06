@@ -593,7 +593,7 @@ CF.vpTrades(function (i) {
 CF.defineSettings('dom', {
     title: '호가 · 체결 패널 설정', onChange: function (c, k) { if (k === 'fast' && dom.on) domFast(); domLayout(); domDraw(true); },
     fields: [
-        { k: 'width', t: 'range', label: '패널 너비', def: 38, min: 12, max: 70, step: 1, unit: '%' },
+        { k: 'width', t: 'range', label: '패널 너비', sub: '패널 왼쪽 가장자리를 끌어도 돼요', def: 38, min: 5, max: 60, step: 1, unit: '%' },
         { t: 'sec', label: '호가' },
         { k: 'step', t: 'sel', label: '가격 묶음', def: 'auto', opts: [['auto', '자동'], ['1', '최소'], ['5', '×5'], ['10', '×10'], ['50', '×50'], ['100', '×100']] },
         { k: 'cum', t: 'bool', label: '누적 잔량으로 막대 표시', def: false },
@@ -603,7 +603,7 @@ CF.defineSettings('dom', {
         { t: 'sec', label: '체결' },
         { k: 'min', t: 'sel', label: '표시할 최소 금액', def: '1000', opts: [['0', '전체'], ['1000', '$1K'], ['10000', '$10K'], ['50000', '$50K'], ['100000', '$100K']] },
         { k: 'big', t: 'sel', label: '강조할 금액', def: '100000', opts: [['50000', '$50K'], ['100000', '$100K'], ['250000', '$250K'], ['1000000', '$1M']] },
-        { t: 'note', label: '바이낸스 선물의 실시간 호가와 체결입니다. 맨 위 막대는 보이는 호가의 매수·매도 잔량 비율입니다. 호가 줄을 누르면 그 가격에 수평선이나 알람을 만들 수 있어요. 패널 왼쪽 가장자리를 끌어 너비를 바꿀 수 있어요. 보기 전용이며 주문 기능은 없습니다.' }
+        { t: 'note', label: '바이낸스 선물의 실시간 호가와 체결입니다. 맨 위 막대는 보이는 호가의 매수·매도 잔량 비율입니다. 호가 줄을 누르면 그 가격에 수평선이나 알람을 만들 수 있어요. 보기 전용이며 주문 기능은 없습니다.' }
     ]
 });
 var dom = { on: false, el: null, cv: null, list: null, tab: LS.get('domTab', 'book'), shut: LS.get('domShut', false), recent: [], orders: [], pend: null, ver: -1, tver: 0, timer: 0, fastOn: false };
@@ -619,57 +619,47 @@ function domBuild() {
     var wrap = document.getElementById('main'); if (!wrap || dom.el) return;
     var p = document.createElement('div'); p.id = 'flowpanel';
     p.innerHTML = '<div class="fp-head"><button class="fp-shut" aria-label="패널 접기">▸</button><button class="fp-tab" data-t="book">호가</button><button class="fp-tab" data-t="tape">체결</button>' +
-        '<button class="fp-cfg" aria-label="설정">⚙</button></div><div class="fp-body"><canvas></canvas><div class="fp-tape"></div></div><div class="fp-grip" aria-label="패널 너비"></div>';
-    wrap.appendChild(p);
+        '<button class="fp-cfg" aria-label="설정">⚙</button></div><div class="fp-body"><canvas></canvas><div class="fp-tape"></div></div>';
+    wrap.appendChild(p); domGrip(p);
     dom.el = p; dom.cv = p.querySelector('canvas'); dom.list = p.querySelector('.fp-tape');
     p.querySelector('.fp-shut').onclick = function () { dom.shut = !dom.shut; LS.set('domShut', dom.shut); domLayout(); domFast(); domDraw(true); };
     p.querySelector('.fp-cfg').onclick = function () { CF.openSettings('dom'); };
     dom.cv.addEventListener('click', domTap);
-    domGrip(p.querySelector('.fp-grip'));
     Array.prototype.forEach.call(p.querySelectorAll('.fp-tab'), function (b) {
         b.onclick = function () { dom.tab = b.getAttribute('data-t'); LS.set('domTab', dom.tab); if (dom.shut) { dom.shut = false; LS.set('domShut', false); } domLayout(); domFast(); domDraw(true); };
     });
     domLayout();
 }
+// the panel's width in px for a setting in %: no fixed upper cap (15 % of a wide screen was still too wide for some), and
+// never narrower than the narrow layout can show
+function domWidthPx(pct) { return Math.round(Math.max(64, Math.min(window.innerWidth * 0.6, window.innerWidth * pct / 100))); }
+// drag the panel's left edge to resize it (mouse or finger); the width is saved like the setting
+function domGrip(p) {
+    var g = document.createElement('div'); g.className = 'fp-grip'; p.appendChild(g);
+    var x0 = 0, w0 = 0, on = false;
+    g.addEventListener('pointerdown', function (e) { if (dom.shut) return; on = true; x0 = e.clientX; w0 = p.getBoundingClientRect().width; try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
+    g.addEventListener('pointermove', function (e) {
+        if (!on) return;
+        var px = Math.max(64, Math.min(window.innerWidth * 0.6, w0 + (x0 - e.clientX)));
+        p.style.width = Math.round(px) + 'px'; p.classList.toggle('narrow', px < 130); domDraw(true);
+    });
+    function end() {
+        if (!on) return; on = false;
+        var pct = Math.max(5, Math.min(60, Math.round(p.getBoundingClientRect().width / window.innerWidth * 100)));
+        CF.setCfg('dom', 'width', pct);
+    }
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+}
 function domLayout() {
     if (!dom.el) return;
-    var w = dom.shut ? 26 : domWidth(window.innerWidth * (dom.dragPct || CF.S('dom').width) / 100);
+    var w = dom.shut ? 26 : domWidthPx(CF.S('dom').width);
     dom.el.style.width = w + 'px';
     dom.el.classList.toggle('shut', dom.shut);
     dom.el.classList.toggle('narrow', !dom.shut && w < 130);
-    dom.el.classList.toggle('tiny', !dom.shut && w < 90);
-    var tiny = !dom.shut && w < 90;
-    Array.prototype.forEach.call(dom.el.querySelectorAll('.fp-tab'), function (b) {
-        var t = b.getAttribute('data-t'); b.classList.toggle('on', t === dom.tab);
-        b.textContent = t === 'book' ? (tiny ? '호' : '호가') : (tiny ? '체' : '체결');   // a tiny panel keeps both tabs on one line
-    });
+    Array.prototype.forEach.call(dom.el.querySelectorAll('.fp-tab'), function (b) { b.classList.toggle('on', b.getAttribute('data-t') === dom.tab); });
     dom.el.querySelector('.fp-shut').textContent = dom.shut ? '◂' : '▸';
     dom.cv.style.display = dom.tab === 'book' && !dom.shut ? 'block' : 'none';
     dom.list.style.display = dom.tab === 'tape' && !dom.shut ? 'block' : 'none';
-}
-var DOM_MIN = 52;
-function domWidth(px) { return Math.round(Math.max(DOM_MIN, Math.min(window.innerWidth * 0.7, px))); }
-// the panel's left edge can be dragged: the width follows the finger and is kept as the "패널 너비" setting
-function domGrip(g) {
-    var startX = 0, startW = 0, id = null;
-    g.addEventListener('pointerdown', function (e) {
-        if (dom.shut) return;
-        id = e.pointerId; startX = e.clientX; startW = dom.el.getBoundingClientRect().width;
-        try { g.setPointerCapture(id); } catch (_) {}
-        g.classList.add('drag'); e.preventDefault(); e.stopPropagation();
-    });
-    g.addEventListener('pointermove', function (e) {
-        if (id !== e.pointerId) return;
-        var w = domWidth(startW + startX - e.clientX);
-        dom.dragPct = w / window.innerWidth * 100; domLayout(); domDraw(true);
-    });
-    function end(e) {
-        if (id !== e.pointerId) return;
-        id = null; g.classList.remove('drag');
-        var pct = dom.dragPct; dom.dragPct = 0;
-        if (pct) CF.setCfg('dom', 'width', Math.max(12, Math.min(70, Math.round(pct))));
-    }
-    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
 }
 function domFast() {                                    // 100 ms book only while the ladder is on screen and asked for
     var want = dom.on && !dom.shut && dom.tab === 'book' && !!CF.S('dom').fast;
@@ -730,8 +720,8 @@ function domDraw(force) {
         if (t.buy) tBuy[idx] += t.q; else tSell[idx] += t.q;
         tmax = Math.max(tmax, tBuy[idx] + tSell[idx]);
     });
-    var up = CF.C.up, dn = CF.C.down, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), TW = cfg.traded && W >= 90 ? (W < 120 ? 8 : 16) : 2;
-    var FS = W < 100 ? 9 : W < 130 ? 10 : 11, tiny = W < 90;                // tiny: price and bars only, the bar length is the size                           // narrow panel: smaller digits so price and size never meet
+    var up = CF.C.up, dn = CF.C.down, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), TW = cfg.traded ? (W < 120 ? 8 : 16) : 2;
+    var FS = W < 100 ? 9 : W < 130 ? 10 : 11;                           // narrow panel: smaller digits so price and size never meet
     ctx.textBaseline = 'middle';
     dom.geo = [];
     function row(y, price, qty, single, isAsk, idx) {
@@ -746,7 +736,7 @@ function domDraw(force) {
         ctx.textAlign = 'left'; ctx.fillStyle = isAsk ? dn : up; ctx.font = (big ? '700 ' : '') + FS + 'px ui-monospace, monospace';
         ctx.fillText(price.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }), TW + 2, y + rowH / 2);
         ctx.textAlign = 'right'; ctx.fillStyle = big ? CF.C.inkHi : CF.hexA(CF.C.ink, 0.85);
-        if (qty > 0 && !tiny) ctx.fillText(fmtQ(qty), W - 4, y + rowH / 2);
+        if (qty > 0) ctx.fillText(fmtQ(qty), W - 4, y + rowH / 2);
         if (!ref || !cfg.chg) return;
         var was = ref.m.get(key) || 0, d = single - was;
         if (!d || Math.abs(d) < med * 0.5 || Math.abs(d) < 0.3 * Math.max(single, was)) return;
@@ -770,7 +760,7 @@ function domDraw(force) {
     // middle: last trade price and the row step
     var last = dom.orders[0] || dom.pend, lp = last ? (last.p || last.pq / last.q) : (q.bid + q.ask) / 2;
     ctx.fillStyle = CF.hexA(CF.C.ink, 0.06); ctx.fillRect(0, top, W, midH);
-    ctx.textAlign = 'left'; ctx.font = '700 ' + (tiny ? FS : FS + 3) + 'px ui-monospace, monospace'; ctx.fillStyle = last ? (last.buy ? up : dn) : CF.C.ink;
+    ctx.textAlign = 'left'; ctx.font = '700 ' + (FS + 3) + 'px ui-monospace, monospace'; ctx.fillStyle = last ? (last.buy ? up : dn) : CF.C.ink;
     ctx.fillText(CF.fmtPrice(lp), 4, top + midH / 2);
     if (W >= 130) { ctx.textAlign = 'right'; ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = CF.hexA(CF.C.inkDim, 0.9); ctx.fillText('±' + CF.fmtPrice(step), W - 4, top + midH / 2); }
     if (!dom.snaps.length || nowMs - dom.snaps[dom.snaps.length - 1].t >= 700) {
