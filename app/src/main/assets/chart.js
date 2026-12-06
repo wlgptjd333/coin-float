@@ -420,6 +420,12 @@ function rgbOf(h) { var n = parseInt(h.slice(1), 16); return (n >> 16 & 255) + '
 function ink(c) { return C.light && typeof c === 'string' && /^#(fff|ffffff|e7eaee)$/i.test(c) ? C.ink : c; }
 // text on a coloured tag: dark on light colours, white on dark ones
 function fgOn(c) { return hexOk(c) && lum(c) < 0.33 ? '#FFFFFF' : '#1a1a1a'; }
+// matches lightweight-charts' price-axis badge contrast (0.199*R + 0.687*G + 0.114*B > 160 -> black, else white)
+function contrastFg(c) {
+    if (!hexOk(c)) return '#FFFFFF';
+    var n = parseInt(c.slice(1), 16), y = 0.199 * (n >> 16 & 255) + 0.687 * (n >> 8 & 255) + 0.114 * (n & 255);
+    return y > 160 ? '#000000' : '#FFFFFF';
+}
 function computeColors() {
     var c = S('chart'), th = themeOf(c), light = !!th.light;
     C.up = c.palette === 'kr' ? '#F6465D' : c.palette === 'custom' ? c.up : c.palette === 'theme' ? th.up : '#0ECB81';
@@ -1797,13 +1803,17 @@ var drSaveHooks = [], drAlertHook = null;
 var layers = { bottom: [], top: [] };
 var layerPrims = [], layerSeries = null, layerErr = false;
 function makeLayerPrimitive(z) {
+    var cachedAx = [];
+    var lastPriceAxisView = { zOrder: function () { return 'top'; }, renderer: function () { return lastPriceAxisRenderer; } };
+    var lastPriceAxisRenderer = { draw: function (target) { drawLastPriceAxis(target); } };
     var prim = {
         _req: null,
         attached: function (p) { prim._req = p.requestUpdate; },
         detached: function () { prim._req = null; },
-        updateAllViews: function () {},
+        updateAllViews: function () { if (z === 'top') cachedAx = axisViews(); },
         paneViews: function () { return [view]; },
-        priceAxisViews: function () { return z === 'top' ? axisViews() : []; },
+        priceAxisViews: function () { return z === 'top' ? cachedAx : []; },
+        priceAxisPaneViews: function () { return z === 'top' ? [lastPriceAxisView] : []; },
         timeAxisViews: function () { return z === 'top' ? futureTimeViews() : []; }
     };
     var view = { zOrder: function () { return z; }, renderer: function () { return renderer; } };
@@ -1864,12 +1874,77 @@ function axisViews() {
         ls.forEach(function (l) {
             out.push({
                 coordinate: function () { var y = l.y != null ? l.y : layerSeries ? layerSeries.priceToCoordinate(l.price) : null; return y == null ? -999 : y; },
-                text: function () { return l.text; }, textColor: function () { return l.fg || '#FFFFFF'; }, backColor: function () { return l.bg; },
+                text: function () { return l.text; }, textColor: function () { return l.fg || contrastFg(l.bg); }, backColor: function () { return l.bg; },
                 visible: function () { return true; }, tickVisible: function () { return false; }
             });
         });
     });
     return out;
+}
+// Paint the main series' last-price badge on the price axis's top pane layer so it stays above all indicator axis labels
+// (MA, auto-analysis S/R, bid/ask, etc.) while remaining below the crosshair badge.
+function drawLastPriceAxis(target) {
+    if (!S('chart').lastLine || !candles.length) return;
+    var ms = mainSeries(); if (!ms || ms !== layerSeries) return;
+    var src = chartType === 'ha' && haBars.length ? haBars : candles, n = src.length; if (!n) return;
+    var vr = chart.timeScale().getVisibleLogicalRange();
+    var idx = vr ? Math.min(n - 1, Math.floor(vr.to)) : n - 1;
+    if (idx < 0) return;
+    var bar = src[idx]; if (!bar) return;
+    var y = ms.priceToCoordinate(bar.close); if (y == null || !isFinite(y)) return;
+    var txt;
+    if (S('chart').scale === 'pct') {
+        var i0 = vr ? Math.max(0, Math.min(n - 1, Math.ceil(vr.from))) : 0, base = src[i0] && src[i0].close;
+        if (!base) return;
+        txt = ((bar.close - base) / Math.abs(base) * 100).toFixed(2) + '%';
+    } else {
+        txt = fmtPrice(bar.close);
+    }
+    var plc = ms.options && ms.options().priceLineColor;
+    var bg = plc || (chartType === 'line' || chartType === 'area' ? C.accent : chartType === 'baseline' ? (bar.close >= (baseLevel || 0) ? C.up : C.down) : (bar.close >= bar.open ? C.up : C.down));
+    var fg = contrastFg(bg);
+    var P = (chart.options().layout && chart.options().layout.fontSize) || 11;
+    var font = P + 'px ' + AX_FONT;
+    var padV = 2.5 / 12 * P, padH = 5 / 12 * P, tickSp = 5;
+    var boxH = P + padV * 2, half = Math.floor(boxH / 2);
+    axisCtx = axisCtx || document.createElement('canvas').getContext('2d');
+    axisCtx.font = font;
+    var tw = Math.ceil(axisCtx.measureText(txt).width);
+    var drawn = false, topPx = 0, shPx = 0, vrUsed = 1;
+    target.useBitmapCoordinateSpace(function (sc) {
+        var ctx = sc.context, hr = sc.horizontalPixelRatio, vr2 = sc.verticalPixelRatio;
+        var mh = sc.mediaSize.height, mw = sc.mediaSize.width;
+        if (y <= -half || y >= mh + half) return;
+        var cy = y < half ? half : y > mh - half ? mh - half : y;
+        var b = Math.max(1, Math.floor(vr2));
+        var sh = Math.round(boxH * vr2); if (sh % 2 !== b % 2) sh += 1;
+        var ky = Math.round(cy * vr2) - Math.floor(0.5 * vr2);
+        topPx = Math.floor(ky + b / 2 - sh / 2);
+        shPx = sh;
+        vrUsed = vr2;
+        var boxW = Math.min(mw, Math.ceil(1 + tickSp + padH * 2 + tw));
+        var bw = Math.min(sc.bitmapSize.width, Math.round(boxW * hr));
+        var rad = 2 * hr;
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(0, topPx, bw, sh, [0, rad, rad, 0]);
+        else {
+            ctx.moveTo(0, topPx); ctx.lineTo(bw - rad, topPx);
+            ctx.quadraticCurveTo(bw, topPx, bw, topPx + rad);
+            ctx.lineTo(bw, topPx + sh - rad);
+            ctx.quadraticCurveTo(bw, topPx + sh, bw - rad, topPx + sh);
+            ctx.lineTo(0, topPx + sh); ctx.closePath();
+        }
+        ctx.fill();
+        drawn = true;
+    });
+    if (drawn) {
+        target.useMediaCoordinateSpace(function (sc) {
+            var ctx = sc.context;
+            ctx.font = font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = fg;
+            ctx.fillText(txt, tickSp + padH, (topPx + shPx / 2) / vrUsed);
+        });
+    }
 }
 function attachLayers(series) {
     if (layerSeries === series) return;
