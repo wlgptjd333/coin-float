@@ -55,6 +55,7 @@ if (!LS.get('sideMig1', false)) {
 // shows only its biggest clusters there, so the left holds grey 매물대 bars + a few amber marks, the right only 호가 벽
 if (!LS.get('sideMig2', false)) {
     if (CFGS.liqmap) CFGS.liqmap.side = 'left';
+    if (CFGS.liqmap && CFGS.liqmap.mode === 'top') delete CFGS.liqmap.mode;      // 1.64.2: the whole distribution again (user: 3 is too few)
     if (CFGS.heat) { delete CFGS.heat.range; delete CFGS.heat.opacity; }
     LS.set('cfg', CFGS); LS.set('sideMig2', true);
 }

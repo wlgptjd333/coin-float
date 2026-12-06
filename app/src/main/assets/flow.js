@@ -160,7 +160,7 @@ CF.defineSettings('liqmap', {
     title: '예상 청산맵 설정', onChange: redraw,
     fields: [
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
-        { k: 'mode', t: 'sel', label: '보이기', def: 'top', opts: [['top', '큰 구간만'], ['all', '전체 분포']] },
+        { k: 'mode', t: 'sel', label: '보이기', def: 'all', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#FF9F43' },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 40, min: 15, max: 90, step: 1, unit: '%' },
