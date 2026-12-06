@@ -126,13 +126,14 @@ CF.defineSettings('auto', {
         { k: 'nTL', t: 'sel', label: '추세선', def: '1', opts: CNT.slice(0, 4) },
         { k: 'nFVG', t: 'sel', label: 'FVG (빈 구간)', def: '1', opts: CNT.slice(0, 4) },
         { k: 'nOB', t: 'sel', label: '오더블록 (OB)', def: '1', opts: CNT.slice(0, 4) },
+        { k: 'pos', t: 'sel', label: '선 이름 · 숫자 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] },
         { t: 'sec', label: '그릴 것' },
         { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)', def: true },
         { k: 'fib', t: 'bool', label: '피보나치 되돌림', sub: '최근 500봉 안의 큰 파동', def: true },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
         { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', def: true },
         { t: 'custom', build: function () { return pinRow(); } },
-        { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.' },
+        { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.\n선 이름 · 숫자는 봉을 가리지 않는 자리로 옮겨지고, 자리가 없으면 숨습니다.' },
         { t: 'note', label: '백테스트(BTC 2025~2026 15분 · 1시간, 2018~2026 4시간): 같은 거리의 무작위 가격과 비교하면 지지 · 저항, 추세 · 피보나치 선 모두 튕기는 비율이 비슷했습니다(둘 다 약 60%). 선은 많은 사람이 보는 자리를 보여주는 지도이고, 맞는다는 보장이 아닙니다.' }
     ]
 });
@@ -246,9 +247,37 @@ function dots(ctx, pts, col) {
     ctx.fillStyle = col;
     pts.forEach(function (p) { var x = xi(p.i), y = CF.yOf(p.p); if (x == null || y == null) return; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill(); });
 }
-function word(ctx, text, x, y, col, align) {
+// Does the box [x0, x1] x [y0, y1] cover any candle (body or wick, with 2 px to spare)?
+function onCandle(x0, x1, y0, y1) {
+    var cs = CF.candles(), n = cs.length, bs = CF.barSpacing ? CF.barSpacing() : 6, xl = xi(n - 1);
+    if (!n || xl == null || !(bs > 0)) return false;
+    var i0 = Math.max(0, Math.floor(n - 1 + (x0 - 2 - xl) / bs - 0.5)), i1 = Math.min(n - 1, Math.ceil(n - 1 + (x1 + 2 - xl) / bs + 0.5));
+    for (var i = i0; i <= i1; i++) {
+        var yh = CF.yOf(cs[i].high), yl = CF.yOf(cs[i].low);
+        if (yh != null && yl != null && yh - 2 < y1 && yl + 2 > y0) return true;
+    }
+    return false;
+}
+// Labels never sit on a candle: from where they want to be (pos: left / center / right of [a, b], TradingView-style) they
+// slide sideways to the nearest free spot along their line, and are left out when there is none.
+function spot(tw, y, a, b, pos, w) {
+    a = Math.max(2, a); b = Math.min(w - 2, b);
+    if (b - a < tw) return null;
+    var want = pos === 'left' ? a + 2 : pos === 'right' ? b - tw - 2 : (a + b - tw) / 2, step = Math.max(6, tw / 3), k, x;
+    for (k = 0; k * step <= b - a; k++) {
+        x = want + k * step; if (x + tw <= b && !onCandle(x, x + tw, y - 6, y + 6)) return x;
+        x = want - k * step; if (k && x >= a && !onCandle(x, x + tw, y - 6, y + 6)) return x;
+    }
+    return null;
+}
+function word(ctx, text, x, y, col, align, span) {
     ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = align || 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     var tw = ctx.measureText(text).width, al = ctx.textAlign, x0 = al === 'right' ? x - tw : al === 'center' ? x - tw / 2 : x;
+    if (span) {                                                         // [a, b, pos]: the stretch of line the label may go on
+        x0 = spot(tw, y, span[0], span[1], span[2], span[1]);
+        if (x0 == null) { ctx.textAlign = 'start'; return; }
+        ctx.textAlign = 'left'; x = x0;
+    } else if (onCandle(x0, x0 + tw, y - 6, y + 6)) { ctx.textAlign = 'start'; return; }
     if (CF.claimBox && !CF.claimBox(x0 - 1, y - 6, x0 + tw + 1, y + 6, 'auto')) { ctx.textAlign = 'start'; return; }   // another label is there
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y);
     ctx.fillStyle = col; ctx.fillText(text, x, y); ctx.textAlign = 'start';
@@ -310,9 +339,10 @@ function paintTop(ctx, w, h) {
     var s = st.show; if (!s) return;
     var n = CF.candles().length, used = [];
     ctx.save(); clip(ctx, w, h);
-    var tag = function (text, y, col) {
+    var pos = CF.S('auto').pos || 'center';
+    var tag = function (text, y, col, x) {
         var ty = used.every(function (u) { return Math.abs(u - (y - 8)) >= 12; }) ? y - 8 : y + 9;
-        used.push(ty); word(ctx, text, w - 6, ty, col);
+        used.push(ty); word(ctx, text, w - 6, ty, col, 'right', [x || 0, w, pos]);
     };
     [[s.sup, CF.C.up, '지지'], [s.res, CF.C.down, '저항']].forEach(function (g) {
         g[0].forEach(function (l, k) {
@@ -321,7 +351,7 @@ function paintTop(ctx, w, h) {
             ctx.strokeStyle = CF.hexA(g[1], k ? 0.45 : 0.85); ctx.lineWidth = l.big ? 2.5 : 1.25; ctx.setLineDash([]);
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke();
             dots(ctx, l.pts, CF.hexA(g[1], k ? 0.5 : 0.9));
-            if (!k) tag(g[2], y, CF.hexA(g[1], 0.95));
+            if (!k) tag(g[2], y, CF.hexA(g[1], 0.95), x);
         });
     });
     s.big.forEach(function (b) {                                         // 큰 흐름: a grey line across, named by its timeframe
@@ -384,16 +414,16 @@ function paintTop(ctx, w, h) {
             y = Math.round(y) + 0.5;
             ctx.strokeStyle = CF.hexA(gold, l.r === 0.618 ? 0.75 : 0.5); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.618 ? [] : [5, 4]);
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
-            word(ctx, String(l.r), x + 4, y - 6, CF.hexA(gold, 0.9), 'left');
+            word(ctx, String(l.r), x + 4, y - 6, CF.hexA(gold, 0.9), 'left', [x, w, pos]);
         });
     }
     s.obs.forEach(function (o) {
         var x = xi(o.i), y = CF.yOf(o.up ? o.bot : o.top); if (x == null || y == null) return;
-        word(ctx, 'OB', Math.max(4, x + 4), y + (o.up ? 7 : -7), CF.hexA(o.up ? CF.C.up : CF.C.down, 0.8), 'left');
+        word(ctx, 'OB', Math.max(4, x + 4), y + (o.up ? 7 : -7), CF.hexA(o.up ? CF.C.up : CF.C.down, 0.8), 'left', [x, w, 'left']);
     });
     s.gaps.forEach(function (g) {
         var x = xi(g.i), y = CF.yOf(g.top); if (x == null || y == null) return;
-        word(ctx, 'FVG', x + 4, y + 7, CF.hexA(g.up ? CF.C.up : CF.C.down, 0.8), 'left');
+        word(ctx, 'FVG', x + 4, y + 7, CF.hexA(g.up ? CF.C.up : CF.C.down, 0.8), 'left', [x, w, 'left']);
     });
     ctx.restore();
 }
