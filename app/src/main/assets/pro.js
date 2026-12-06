@@ -28,7 +28,7 @@ var CLS = [
 ];
 var MAIN = 3;                                      // the class on the pane's own axis when every line has its own scale
 CF.defineSettings('whale', {
-    title: '주문 크기별 CVD 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('whale'); },
+    title: '고래 CVD 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('whale'); },
     fields: [
         { t: 'sec', label: '보일 주문 크기' }
     ].concat(CLS.slice().reverse().map(function (c) { return { k: c.k, t: 'bool', label: c.name, def: c.def }; })).concat([
@@ -304,7 +304,7 @@ function renderBrief(d, base) {
     if (d.rsi15 != null) rows.push(kv('RSI (15분봉)', d.rsi15.toFixed(1), d.rsi15 <= 30 ? '과매도' : d.rsi15 >= 70 ? '과매수' : '중립'));
     if (d.vol15x != null) rows.push(kv('현재 15분봉 거래량', '평균의 ' + d.vol15x.toFixed(1) + '배', '직전 20봉 평균 대비 · 봉이 진행 중이면 작게 나옵니다'));
     if (d.rvol != null) rows.push(kv('최근 1시간 거래대금', '평소의 ' + d.rvol.toFixed(1) + '배', '24시간 시간당 평균 대비'));
-    if (!d.sizes) rows.push(kv('큰손 vs 소액', '<span style="color:var(--muted)">꺼짐</span>', '지표에서 "주문 크기별 CVD"를 켜고 1시간쯤 지나면 나와요'));
+    if (!d.sizes) rows.push(kv('큰손 vs 소액', '<span style="color:var(--muted)">꺼짐</span>', '지표에서 "고래 CVD"를 켜고 1시간쯤 지나면 나와요'));
     var again = el('button', 'reset', '새로 고침'); again.onclick = openBrief; rows.push(again);
     var t = new Date(d.at);
     rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · 지난 데이터 요약 · 예측 · 매매 조언 아님'));
