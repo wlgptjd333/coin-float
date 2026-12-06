@@ -4975,7 +4975,13 @@ window.CF = {
         DR.save(); DR.redraw(); toast('수평선을 그렸어요 · 누르면 색 · 알람을 바꿀 수 있어요');
     },
     onDrawingsSaved: function (fn) { drSaveHooks.push(fn); }, onDrawingAlert: function (fn) { drAlertHook = fn; },
-    drawings: function () { return DR.list; }, changeInterval: function (i) { changeInterval(i); }, intervals: function () { return INTERVALS; },
+    drawings: function () { return DR.list; },
+    // auto analysis "선 고정": copies of its lines as ordinary drawings (editable, kept, listed under 그린 것)
+    addDrawings: function (arr) {
+        arr.forEach(function (d) { d.id = DR.nextId++; DR.list.push(d); });
+        DR.save(); DR.redraw(); refreshRail();
+    },
+    klines: function (iv, limit) { return getKlines(symbol, iv, { limit: limit }).then(function (raw) { return parseRows(raw).rows; }); }, changeInterval: function (i) { changeInterval(i); }, intervals: function () { return INTERVALS; },
     chartType: function () { return chartType; }, barSpacing: barSpacingPx,
     candleOverride: function (o) { candleOv = o; candleSeries.applyOptions(o || { borderVisible: !!S('chart').hollow, borderUpColor: C.up, borderDownColor: C.down }); },
     vpTrades: function (fn) { vpTradeHook = fn; vpCache.key = ''; },
