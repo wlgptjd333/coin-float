@@ -7,7 +7,7 @@ function load() {
         window: {}, document: { getElementById: function () { return null; } }, Math: Math, JSON: JSON, Date: Date
     };
     ctx.window.CF = {
-        defineSettings: noop, onData: noop, legendItems: noop, S: function () { return { sr: true, tl: true, fvg: true, more: false }; }
+        defineSettings: noop, onData: noop, legendItems: noop, S: function () { return { nSR: '2', nTL: '1', nFVG: '1', nOB: '1' }; }
     };
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'analysis.js'), 'utf8'), ctx);

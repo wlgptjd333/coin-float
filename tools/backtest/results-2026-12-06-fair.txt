@@ -1,0 +1,531 @@
+== r900 (H 72, E 12, race 1 ATR)
+/tmp/bt/r900.csv H 72 E 12
+cur k4 L300 m3 #1              58.8 n 6556  decoy 60.5  edge -1.7
+cur k4 L300 m3 #2              59.7 n 3919  decoy 61.8  edge -2.1
+cur k4 L300 m3 #3              58.9 n 2314  decoy 59.8  edge -0.9
+cur k4 L300 m3 #4              59.5 n 1374  decoy 58.3  edge 1.2
+fib big5                       59.1 n 8584  decoy 60.4  edge -1.3
+fib big5 0.382                 59.6 n 2217  decoy 61.0  edge -1.3
+fib big5 0.5                   58.3 n 2243  decoy 61.1  edge -2.8
+fib big5 0.618                 59.8 n 2181  decoy 59.9  edge -0.1
+fib big5 0.786                 58.5 n 1943  decoy 60.3  edge -1.8
+fib big8                       59.5 n 7664  decoy 60.6  edge -1.1
+fib big8 0.382                 59.8 n 1985  decoy 62.3  edge -2.5
+fib big8 0.5                   57.6 n 2081  decoy 61.4  edge -3.9
+fib big8 0.618                 61.0 n 1969  decoy 59.3  edge 1.7
+fib big8 0.786                 59.5 n 1629  decoy 59.5  edge 0.1
+fib c4L600                     60.3 n 6934  decoy 60.7  edge -0.4
+fib c4L600 0.382               57.8 n 1707  decoy 58.3  edge -0.5
+fib c4L600 0.5                 59.6 n 1713  decoy 58.8  edge 0.8
+fib c4L600 0.618               61.1 n 1760  decoy 61.6  edge -0.4
+fib c4L600 0.786               62.6 n 1754  decoy 62.9  edge -0.3
+fib c6                         59.9 n 4459  decoy 60.6  edge -0.7
+fib c6 0.382                   59.1 n 1138  decoy 61.0  edge -2.0
+fib c6 0.5                     60.3 n 1186  decoy 58.2  edge 2.1
+fib c6 0.618                   60.2 n 1142  decoy 59.4  edge 0.8
+fib c6 0.786                   60.1 n 993  decoy 61.4  edge -1.3
+fib c8                         59.5 n 2126  decoy 60.8  edge -1.3
+fib c8 0.382                   60.0 n 585  decoy 58.8  edge 1.2
+fib c8 0.5                     60.7 n 593  decoy 58.3  edge 2.4
+fib c8 0.618                   58.7 n 525  decoy 61.0  edge -2.3
+fib c8 0.786                   57.9 n 423  decoy 60.7  edge -2.7
+fib cur                        60.3 n 6935  decoy 60.1  edge 0.2
+fib cur 0.382                  57.8 n 1708  decoy 58.4  edge -0.6
+fib cur 0.5                    59.6 n 1713  decoy 59.1  edge 0.5
+fib cur 0.618                  61.1 n 1760  decoy 61.6  edge -0.5
+fib cur 0.786                  62.6 n 1754  decoy 62.5  edge 0.1
+fib rng1000                    60.7 n 4252  decoy 60.9  edge -0.2
+fib rng1000 0.382              58.2 n 1688  decoy 60.0  edge -1.8
+fib rng1000 0.5                60.0 n 1207  decoy 60.1  edge -0.2
+fib rng1000 0.618              66.3 n 935  decoy 63.0  edge 3.4
+fib rng1000 0.786              60.4 n 422  decoy 61.6  edge -1.2
+fib rng300                     58.4 n 7499  decoy 59.9  edge -1.4
+fib rng300 0.382               59.4 n 2473  decoy 61.7  edge -2.2
+fib rng300 0.5                 58.3 n 2186  decoy 62.1  edge -3.8
+fib rng300 0.618               57.3 n 1730  decoy 59.2  edge -1.9
+fib rng300 0.786               58.2 n 1110  decoy 55.9  edge 2.3
+fib rng600                     58.9 n 5806  decoy 58.6  edge 0.3
+fib rng600 0.382               57.7 n 2049  decoy 58.2  edge -0.5
+fib rng600 0.5                 58.9 n 1756  decoy 58.1  edge 0.9
+fib rng600 0.618               58.9 n 1255  decoy 62.4  edge -3.6
+fib rng600 0.786               62.5 n 746  decoy 57.4  edge 5.1
+fib tv3                        60.6 n 13249  decoy 60.5  edge 0.1
+fib tv3 0.382                  59.8 n 3310  decoy 59.0  edge 0.8
+fib tv3 0.5                    59.3 n 3429  decoy 60.2  edge -0.9
+fib tv3 0.618                  61.2 n 3384  decoy 61.7  edge -0.5
+fib tv3 0.786                  62.2 n 3126  decoy 61.7  edge 0.5
+k10 L300 m2 #1                 58.0 n 5801  decoy 60.5  edge -2.5
+k10 L300 m2 #2                 58.3 n 2852  decoy 60.9  edge -2.7
+k10 L300 m2 #3                 58.7 n 1358  decoy 58.5  edge 0.2
+k10 L300 m2 #4                 57.8 n 593  decoy 57.0  edge 0.8
+k4 L600 m3 #1                  59.6 n 7557  decoy 60.0  edge -0.4
+k4 L600 m3 #2                  60.6 n 5203  decoy 60.6  edge 0.1
+k4 L600 m3 #3                  60.5 n 3527  decoy 62.3  edge -1.9
+k4 L600 m3 #4                  58.9 n 2371  decoy 59.2  edge -0.3
+k8 L1000 m2 #1                 59.5 n 7952  decoy 61.2  edge -1.7
+k8 L1000 m2 #2                 60.4 n 5533  decoy 61.2  edge -0.8
+k8 L1000 m2 #3                 58.1 n 3860  decoy 60.0  edge -1.9
+k8 L1000 m2 #4                 59.8 n 2717  decoy 59.3  edge 0.5
+k8 L300 m2 #1                  58.6 n 6512  decoy 60.6  edge -2.1
+k8 L300 m2 #2                  58.6 n 3572  decoy 60.9  edge -2.4
+k8 L300 m2 #3                  59.3 n 1913  decoy 57.0  edge 2.4
+k8 L300 m2 #4                  56.1 n 1021  decoy 57.6  edge -1.5
+k8 L600 m2 #1                  59.4 n 7551  decoy 60.6  edge -1.2
+k8 L600 m2 #2                  60.3 n 4949  decoy 61.1  edge -0.9
+k8 L600 m2 #3                  59.4 n 3206  decoy 59.5  edge -0.1
+k8 L600 m2 #4                  57.8 n 2055  decoy 57.1  edge 0.7
+zone k10 L300 str#1            61.4 n 2486  decoy 61.6  edge -0.2
+zone k10 L300 str#2            57.7 n 2187  decoy 57.5  edge 0.1
+zone k10 L300 str#3            55.8 n 2048  decoy 59.1  edge -3.3
+zone k10 L300 str#4            57.8 n 2756  decoy 61.5  edge -3.7
+zone k8 L300 str#1             60.2 n 2490  decoy 59.7  edge 0.5
+zone k8 L300 str#2             59.4 n 2359  decoy 60.8  edge -1.4
+zone k8 L300 str#3             58.2 n 2295  decoy 58.7  edge -0.5
+zone k8 L300 str#4             57.8 n 4156  decoy 59.6  edge -1.8
+zone k8 L600 str#1             59.7 n 2432  decoy 61.8  edge -2.1
+zone k8 L600 str#2             60.6 n 2357  decoy 59.3  edge 1.4
+zone k8 L600 str#3             58.6 n 2207  decoy 59.7  edge -1.1
+zone k8 L600 str#4             59.7 n 5831  decoy 59.1  edge 0.5
+== r3600 (H 72, E 12, race 1 ATR)
+/tmp/bt/r3600.csv H 72 E 12
+cur k4 L300 m3 #1              59.5 n 1627  decoy 64.3  edge -4.8
+cur k4 L300 m3 #2              57.7 n 1020  decoy 60.4  edge -2.7
+cur k4 L300 m3 #3              60.8 n 648  decoy 61.2  edge -0.4
+cur k4 L300 m3 #4              57.8 n 374  decoy 61.5  edge -3.7
+fib big5                       58.6 n 2093  decoy 62.0  edge -3.4
+fib big5 0.382                 60.4 n 551  decoy 63.6  edge -3.1
+fib big5 0.5                   55.4 n 552  decoy 60.5  edge -5.1
+fib big5 0.618                 56.6 n 518  decoy 62.9  edge -6.3
+fib big5 0.786                 62.5 n 472  decoy 64.6  edge -2.1
+fib big8                       58.1 n 1560  decoy 61.2  edge -3.1
+fib big8 0.382                 54.0 n 383  decoy 64.0  edge -9.9
+fib big8 0.5                   58.0 n 393  decoy 62.9  edge -4.9
+fib big8 0.618                 60.0 n 407  decoy 61.4  edge -1.4
+fib big8 0.786                 60.5 n 377  decoy 67.0  edge -6.5
+fib c4L600                     62.3 n 1548  decoy 58.7  edge 3.6
+fib c4L600 0.382               64.5 n 392  decoy 58.9  edge 5.7
+fib c4L600 0.5                 60.7 n 399  decoy 58.2  edge 2.5
+fib c4L600 0.618               61.7 n 386  decoy 59.7  edge 2.0
+fib c4L600 0.786               62.3 n 371  decoy 58.9  edge 3.3
+fib c6                         62.5 n 1076  decoy 61.1  edge 1.5
+fib c6 0.382                   61.0 n 259  decoy 55.9  edge 5.1
+fib c6 0.5                     65.7 n 297  decoy 65.4  edge 0.3
+fib c6 0.618                   61.4 n 285  decoy 63.1  edge -1.7
+fib c6 0.786                   61.7 n 235  decoy 62.3  edge -0.6
+fib c8                         63.1 n 555  decoy 64.5  edge -1.4
+fib c8 0.382                   65.3 n 144  decoy 60.2  edge 5.0
+fib c8 0.5                     70.1 n 164  decoy 66.7  edge 3.5
+fib c8 0.618                   58.2 n 146  decoy 68.0  edge -9.8
+fib c8 0.786                   55.4 n 101  decoy 62.5  edge -7.1
+fib cur                        62.3 n 1548  decoy 57.8  edge 4.5
+fib cur 0.382                  64.5 n 392  decoy 57.4  edge 7.2
+fib cur 0.5                    60.7 n 399  decoy 62.1  edge -1.5
+fib cur 0.618                  61.7 n 386  decoy 58.4  edge 3.3
+fib cur 0.786                  62.3 n 371  decoy 60.5  edge 1.7
+fib rng1000                    60.0 n 829  decoy 63.2  edge -3.3
+fib rng1000 0.382              59.4 n 320  decoy 61.6  edge -2.2
+fib rng1000 0.5                66.7 n 240  decoy 63.4  edge 3.3
+fib rng1000 0.618              63.8 n 163  decoy 63.6  edge 0.2
+fib rng1000 0.786              40.6 n 106  decoy 67.4  edge -26.9
+fib rng300                     61.4 n 1697  decoy 63.6  edge -2.2
+fib rng300 0.382               61.3 n 612  decoy 65.4  edge -4.1
+fib rng300 0.5                 58.2 n 464  decoy 62.6  edge -4.4
+fib rng300 0.618               68.4 n 377  decoy 63.9  edge 4.6
+fib rng300 0.786               57.0 n 244  decoy 56.4  edge 0.6
+fib rng600                     59.7 n 1289  decoy 59.0  edge 0.7
+fib rng600 0.382               55.9 n 422  decoy 63.5  edge -7.6
+fib rng600 0.5                 64.1 n 348  decoy 59.6  edge 4.5
+fib rng600 0.618               64.5 n 301  decoy 61.2  edge 3.2
+fib rng600 0.786               53.7 n 218  decoy 60.3  edge -6.6
+fib tv3                        60.6 n 3186  decoy 63.1  edge -2.5
+fib tv3 0.382                  59.9 n 768  decoy 62.4  edge -2.5
+fib tv3 0.5                    59.6 n 832  decoy 63.7  edge -4.1
+fib tv3 0.618                  60.6 n 820  decoy 65.1  edge -4.5
+fib tv3 0.786                  62.5 n 766  decoy 60.5  edge 2.1
+k10 L300 m2 #1                 60.6 n 1429  decoy 63.8  edge -3.2
+k10 L300 m2 #2                 60.5 n 789  decoy 60.9  edge -0.4
+k10 L300 m2 #3                 58.9 n 389  decoy 59.4  edge -0.5
+k10 L300 m2 #4                 67.5 n 157  decoy 63.5  edge 4.0
+k4 L600 m3 #1                  61.0 n 1812  decoy 62.1  edge -1.1
+k4 L600 m3 #2                  57.1 n 1269  decoy 61.5  edge -4.4
+k4 L600 m3 #3                  59.8 n 902  decoy 60.1  edge -0.3
+k4 L600 m3 #4                  61.5 n 613  decoy 59.4  edge 2.1
+k8 L1000 m2 #1                 60.6 n 1813  decoy 61.3  edge -0.7
+k8 L1000 m2 #2                 59.8 n 1320  decoy 62.8  edge -3.0
+k8 L1000 m2 #3                 59.0 n 915  decoy 61.4  edge -2.4
+k8 L1000 m2 #4                 62.2 n 643  decoy 61.2  edge 1.0
+k8 L300 m2 #1                  59.8 n 1543  decoy 61.6  edge -1.8
+k8 L300 m2 #2                  59.5 n 946  decoy 60.8  edge -1.3
+k8 L300 m2 #3                  59.8 n 515  decoy 56.9  edge 2.9
+k8 L300 m2 #4                  61.6 n 250  decoy 67.2  edge -5.6
+k8 L600 m2 #1                  60.6 n 1738  decoy 61.2  edge -0.6
+k8 L600 m2 #2                  59.4 n 1203  decoy 62.7  edge -3.2
+k8 L600 m2 #3                  57.1 n 785  decoy 62.4  edge -5.3
+k8 L600 m2 #4                  63.2 n 514  decoy 59.9  edge 3.3
+zone k10 L300 str#1            58.3 n 619  decoy 58.5  edge -0.2
+zone k10 L300 str#2            61.5 n 569  decoy 58.9  edge 2.6
+zone k10 L300 str#3            57.9 n 497  decoy 62.7  edge -4.8
+zone k10 L300 str#4            65.3 n 741  decoy 62.9  edge 2.4
+zone k8 L300 str#1             59.1 n 597  decoy 65.9  edge -6.7
+zone k8 L300 str#2             61.6 n 581  decoy 60.6  edge 1.0
+zone k8 L300 str#3             62.9 n 542  decoy 64.1  edge -1.2
+zone k8 L300 str#4             60.8 n 1027  decoy 62.9  edge -2.1
+zone k8 L600 str#1             58.1 n 577  decoy 63.9  edge -5.8
+zone k8 L600 str#2             59.9 n 584  decoy 63.1  edge -3.1
+zone k8 L600 str#3             63.4 n 544  decoy 62.5  edge 0.9
+zone k8 L600 str#4             59.7 n 1340  decoy 57.1  edge 2.6
+== L14400 (H 72, E 12, race 1 ATR)
+/tmp/bt/L14400.csv H 72 E 12
+cur k4 L300 m3 #1              61.1 n 1872  decoy 62.7  edge -1.6
+cur k4 L300 m3 #2              59.7 n 1155  decoy 61.4  edge -1.8
+cur k4 L300 m3 #3              57.2 n 670  decoy 61.7  edge -4.6
+cur k4 L300 m3 #4              58.2 n 390  decoy 64.9  edge -6.7
+fib big5                       63.2 n 2399  decoy 65.0  edge -1.9
+fib big5 0.382                 63.4 n 609  decoy 64.0  edge -0.6
+fib big5 0.5                   64.7 n 632  decoy 68.1  edge -3.4
+fib big5 0.618                 64.9 n 609  decoy 65.5  edge -0.6
+fib big5 0.786                 59.2 n 549  decoy 62.5  edge -3.3
+fib big8                       60.9 n 1840  decoy 64.6  edge -3.7
+fib big8 0.382                 59.6 n 475  decoy 63.9  edge -4.3
+fib big8 0.5                   61.0 n 495  decoy 68.7  edge -7.7
+fib big8 0.618                 61.9 n 472  decoy 65.3  edge -3.4
+fib big8 0.786                 61.1 n 398  decoy 62.0  edge -0.9
+fib c4L600                     63.9 n 1817  decoy 66.9  edge -3.0
+fib c4L600 0.382               68.2 n 468  decoy 68.1  edge 0.0
+fib c4L600 0.5                 60.0 n 440  decoy 65.2  edge -5.2
+fib c4L600 0.618               63.3 n 444  decoy 69.4  edge -6.1
+fib c4L600 0.786               63.9 n 465  decoy 66.2  edge -2.4
+fib c6                         64.4 n 1186  decoy 64.5  edge -0.1
+fib c6 0.382                   68.8 n 304  decoy 67.9  edge 0.8
+fib c6 0.5                     64.0 n 308  decoy 69.8  edge -5.8
+fib c6 0.618                   64.3 n 308  decoy 64.8  edge -0.5
+fib c6 0.786                   60.2 n 266  decoy 64.3  edge -4.1
+fib c8                         67.3 n 489  decoy 65.9  edge 1.3
+fib c8 0.382                   64.7 n 139  decoy 67.1  edge -2.4
+fib c8 0.5                     67.9 n 140  decoy 63.6  edge 4.2
+fib c8 0.618                   69.5 n 118  decoy 72.1  edge -2.6
+fib c8 0.786                   67.4 n 92  decoy 65.3  edge 2.1
+fib cur                        63.9 n 1818  decoy 67.3  edge -3.3
+fib cur 0.382                  68.2 n 469  decoy 67.1  edge 1.1
+fib cur 0.5                    60.0 n 440  decoy 61.7  edge -1.7
+fib cur 0.618                  63.3 n 444  decoy 66.1  edge -2.8
+fib cur 0.786                  63.9 n 465  decoy 65.5  edge -1.7
+fib rng1000                    60.2 n 829  decoy 65.1  edge -5.0
+fib rng1000 0.382              60.0 n 280  decoy 67.7  edge -7.7
+fib rng1000 0.5                57.7 n 208  decoy 61.1  edge -3.4
+fib rng1000 0.618              63.7 n 179  decoy 57.1  edge 6.5
+fib rng1000 0.786              59.9 n 162  decoy 66.1  edge -6.2
+fib rng300                     61.2 n 1748  decoy 64.1  edge -2.9
+fib rng300 0.382               60.4 n 606  decoy 64.8  edge -4.4
+fib rng300 0.5                 61.0 n 485  decoy 66.4  edge -5.4
+fib rng300 0.618               59.0 n 400  decoy 61.6  edge -2.6
+fib rng300 0.786               66.5 n 257  decoy 66.0  edge 0.5
+fib rng600                     62.8 n 1116  decoy 63.0  edge -0.2
+fib rng600 0.382               59.4 n 409  decoy 54.8  edge 4.6
+fib rng600 0.5                 70.8 n 308  decoy 66.3  edge 4.5
+fib rng600 0.618               58.2 n 237  decoy 65.7  edge -7.5
+fib rng600 0.786               63.0 n 162  decoy 53.8  edge 9.2
+fib tv3                        63.0 n 3682  decoy 64.4  edge -1.3
+fib tv3 0.382                  64.3 n 884  decoy 68.1  edge -3.8
+fib tv3 0.5                    63.2 n 942  decoy 66.0  edge -2.8
+fib tv3 0.618                  64.2 n 956  decoy 64.4  edge -0.2
+fib tv3 0.786                  60.4 n 900  decoy 61.8  edge -1.3
+k10 L300 m2 #1                 61.8 n 1621  decoy 60.7  edge 1.1
+k10 L300 m2 #2                 59.9 n 789  decoy 62.6  edge -2.6
+k10 L300 m2 #3                 62.5 n 363  decoy 64.1  edge -1.6
+k10 L300 m2 #4                 67.1 n 158  decoy 74.2  edge -7.1
+k4 L600 m3 #1                  60.3 n 2077  decoy 59.7  edge 0.5
+k4 L600 m3 #2                  59.7 n 1414  decoy 60.3  edge -0.6
+k4 L600 m3 #3                  58.1 n 933  decoy 60.8  edge -2.7
+k4 L600 m3 #4                  57.3 n 597  decoy 64.7  edge -7.4
+k8 L1000 m2 #1                 62.9 n 2170  decoy 65.2  edge -2.4
+k8 L1000 m2 #2                 61.0 n 1471  decoy 60.1  edge 1.0
+k8 L1000 m2 #3                 58.9 n 980  decoy 60.6  edge -1.7
+k8 L1000 m2 #4                 59.0 n 651  decoy 62.2  edge -3.2
+k8 L300 m2 #1                  61.4 n 1825  decoy 61.1  edge 0.2
+k8 L300 m2 #2                  59.6 n 1017  decoy 62.7  edge -3.1
+k8 L300 m2 #3                  59.4 n 532  decoy 66.4  edge -7.0
+k8 L300 m2 #4                  62.8 n 285  decoy 66.7  edge -3.9
+k8 L600 m2 #1                  61.9 n 2053  decoy 63.9  edge -2.0
+k8 L600 m2 #2                  60.3 n 1278  decoy 59.2  edge 1.0
+k8 L600 m2 #3                  57.8 n 777  decoy 59.2  edge -1.5
+k8 L600 m2 #4                  57.5 n 501  decoy 62.9  edge -5.5
+zone k10 L300 str#1            57.8 n 656  decoy 59.5  edge -1.7
+zone k10 L300 str#2            63.4 n 566  decoy 70.2  edge -6.8
+zone k10 L300 str#3            63.1 n 529  decoy 61.7  edge 1.4
+zone k10 L300 str#4            62.4 n 872  decoy 64.0  edge -1.6
+zone k8 L300 str#1             58.1 n 689  decoy 60.3  edge -2.3
+zone k8 L300 str#2             59.4 n 623  decoy 61.3  edge -1.9
+zone k8 L300 str#3             61.4 n 546  decoy 64.7  edge -3.4
+zone k8 L300 str#4             62.0 n 1262  decoy 63.1  edge -1.1
+zone k8 L600 str#1             54.1 n 556  decoy 62.7  edge -8.6
+zone k8 L600 str#2             60.0 n 533  decoy 60.6  edge -0.5
+zone k8 L600 str#3             62.3 n 565  decoy 57.3  edge 5.0
+zone k8 L600 str#4             61.2 n 1571  decoy 66.0  edge -4.8
+== r3600 rej_1
+/tmp/bt/r3600.csv H 72 E 12
+cur k4 L300 m3 #1              49.7 n 1588  decoy 52.5  edge -2.8
+cur k4 L300 m3 #2              50.4 n 1007  decoy 49.6  edge 0.8
+cur k4 L300 m3 #3              47.8 n 634  decoy 48.7  edge -0.9
+cur k4 L300 m3 #4              44.8 n 368  decoy 45.6  edge -0.8
+k10 L300 m2 #1                 52.6 n 1411  decoy 55.2  edge -2.6
+k10 L300 m2 #2                 50.3 n 779  decoy 49.1  edge 1.2
+k10 L300 m2 #3                 49.7 n 382  decoy 48.9  edge 0.8
+k10 L300 m2 #4                 54.5 n 154  decoy 45.5  edge 9.0
+k4 L600 m3 #1                  52.1 n 1760  decoy 55.8  edge -3.7
+k4 L600 m3 #2                  51.5 n 1255  decoy 50.3  edge 1.2
+k4 L600 m3 #3                  48.0 n 880  decoy 47.2  edge 0.8
+k4 L600 m3 #4                  51.7 n 601  decoy 48.6  edge 3.2
+k8 L1000 m2 #1                 50.5 n 1774  decoy 51.5  edge -1.0
+k8 L1000 m2 #2                 50.7 n 1305  decoy 49.6  edge 1.1
+k8 L1000 m2 #3                 49.9 n 903  decoy 47.8  edge 2.1
+k8 L1000 m2 #4                 53.0 n 634  decoy 48.9  edge 4.1
+k8 L300 m2 #1                  50.6 n 1511  decoy 51.2  edge -0.6
+k8 L300 m2 #2                  48.9 n 931  decoy 47.0  edge 1.9
+k8 L300 m2 #3                  51.5 n 505  decoy 46.2  edge 5.3
+k8 L300 m2 #4                  49.6 n 242  decoy 52.9  edge -3.3
+k8 L600 m2 #1                  52.1 n 1702  decoy 50.8  edge 1.2
+k8 L600 m2 #2                  48.9 n 1187  decoy 51.4  edge -2.4
+k8 L600 m2 #3                  50.9 n 772  decoy 48.2  edge 2.7
+k8 L600 m2 #4                  51.4 n 504  decoy 42.3  edge 9.1
+zone k10 L300 str#1            49.1 n 609  decoy 46.9  edge 2.2
+zone k10 L300 str#2            48.8 n 553  decoy 51.5  edge -2.7
+zone k10 L300 str#3            51.9 n 493  decoy 50.2  edge 1.8
+zone k10 L300 str#4            54.2 n 729  decoy 51.8  edge 2.3
+zone k8 L300 str#1             48.5 n 588  decoy 48.4  edge 0.0
+zone k8 L300 str#2             50.7 n 568  decoy 42.7  edge 8.1
+zone k8 L300 str#3             55.3 n 530  decoy 53.9  edge 1.3
+zone k8 L300 str#4             50.9 n 1009  decoy 53.0  edge -2.0
+zone k8 L600 str#1             49.6 n 570  decoy 49.6  edge 0.1
+zone k8 L600 str#2             51.3 n 571  decoy 51.9  edge -0.6
+zone k8 L600 str#3             60.1 n 537  decoy 52.2  edge 7.9
+zone k8 L600 str#4             53.1 n 1310  decoy 48.2  edge 4.9
+/tmp/bt/r3600.csv H 72 E 12
+fib big5                       49.8 n 2068  decoy 52.5  edge -2.7
+fib big5 0.382                 49.8 n 542  decoy 50.6  edge -0.8
+fib big5 0.5                   47.7 n 551  decoy 49.4  edge -1.6
+fib big5 0.618                 49.7 n 509  decoy 50.2  edge -0.5
+fib big5 0.786                 52.4 n 466  decoy 56.1  edge -3.8
+fib big8                       48.5 n 1531  decoy 56.2  edge -7.7
+fib big8 0.382                 45.4 n 370  decoy 51.9  edge -6.5
+fib big8 0.5                   46.0 n 389  decoy 54.0  edge -8.0
+fib big8 0.618                 51.6 n 401  decoy 51.9  edge -0.3
+fib big8 0.786                 50.7 n 371  decoy 54.2  edge -3.5
+fib c4L600                     47.4 n 1520  decoy 47.7  edge -0.3
+fib c4L600 0.382               45.7 n 385  decoy 46.1  edge -0.4
+fib c4L600 0.5                 50.3 n 394  decoy 49.8  edge 0.5
+fib c4L600 0.618               48.0 n 377  decoy 48.7  edge -0.7
+fib c4L600 0.786               45.3 n 364  decoy 48.4  edge -3.1
+fib c6                         48.9 n 1060  decoy 51.4  edge -2.5
+fib c6 0.382                   46.5 n 256  decoy 46.9  edge -0.4
+fib c6 0.5                     50.7 n 294  decoy 56.2  edge -5.5
+fib c6 0.618                   52.5 n 278  decoy 51.8  edge 0.8
+fib c6 0.786                   44.8 n 232  decoy 45.3  edge -0.5
+fib c8                         48.6 n 549  decoy 52.7  edge -4.0
+fib c8 0.382                   50.0 n 142  decoy 56.8  edge -6.8
+fib c8 0.5                     51.6 n 161  decoy 51.9  edge -0.4
+fib c8 0.618                   43.4 n 145  decoy 46.8  edge -3.4
+fib c8 0.786                   49.5 n 101  decoy 44.3  edge 5.2
+fib cur                        47.4 n 1520  decoy 48.0  edge -0.7
+fib cur 0.382                  45.7 n 385  decoy 46.2  edge -0.5
+fib cur 0.5                    50.3 n 394  decoy 45.8  edge 4.5
+fib cur 0.618                  48.0 n 377  decoy 49.1  edge -1.1
+fib cur 0.786                  45.3 n 364  decoy 48.8  edge -3.5
+fib rng1000                    53.0 n 792  decoy 51.6  edge 1.4
+fib rng1000 0.382              53.2 n 308  decoy 48.8  edge 4.4
+fib rng1000 0.5                48.7 n 224  decoy 47.7  edge 0.9
+fib rng1000 0.618              67.9 n 156  decoy 63.1  edge 4.9
+fib rng1000 0.786              39.4 n 104  decoy 47.7  edge -8.3
+fib rng300                     51.8 n 1665  decoy 49.3  edge 2.6
+fib rng300 0.382               53.6 n 604  decoy 48.4  edge 5.3
+fib rng300 0.5                 46.2 n 452  decoy 51.9  edge -5.7
+fib rng300 0.618               53.4 n 371  decoy 49.8  edge 3.6
+fib rng300 0.786               55.5 n 238  decoy 51.4  edge 4.0
+fib rng600                     49.6 n 1262  decoy 51.0  edge -1.4
+fib rng600 0.382               46.8 n 408  decoy 43.0  edge 3.8
+fib rng600 0.5                 49.3 n 339  decoy 47.5  edge 1.8
+fib rng600 0.618               53.5 n 297  decoy 49.1  edge 4.5
+fib rng600 0.786               50.0 n 218  decoy 44.8  edge 5.2
+fib tv3                        50.6 n 3128  decoy 53.6  edge -2.9
+fib tv3 0.382                  49.0 n 755  decoy 52.4  edge -3.4
+fib tv3 0.5                    49.0 n 817  decoy 52.7  edge -3.8
+fib tv3 0.618                  52.1 n 804  decoy 51.8  edge 0.3
+fib tv3 0.786                  52.5 n 752  decoy 54.0  edge -1.5
+== r3600 race_0.5
+/tmp/bt/r3600.csv H 72 E 12
+cur k4 L300 m3 #1              60.0 n 1608  decoy 59.8  edge 0.2
+cur k4 L300 m3 #2              58.4 n 1011  decoy 56.7  edge 1.7
+cur k4 L300 m3 #3              55.3 n 637  decoy 57.3  edge -2.0
+cur k4 L300 m3 #4              56.8 n 368  decoy 55.9  edge 0.9
+k10 L300 m2 #1                 59.3 n 1420  decoy 67.4  edge -8.1
+k10 L300 m2 #2                 58.5 n 786  decoy 57.3  edge 1.2
+k10 L300 m2 #3                 56.3 n 384  decoy 56.9  edge -0.6
+k10 L300 m2 #4                 61.5 n 156  decoy 55.4  edge 6.2
+k4 L600 m3 #1                  60.3 n 1790  decoy 60.9  edge -0.6
+k4 L600 m3 #2                  56.2 n 1262  decoy 57.7  edge -1.6
+k4 L600 m3 #3                  56.1 n 888  decoy 56.3  edge -0.2
+k4 L600 m3 #4                  64.1 n 608  decoy 57.8  edge 6.3
+k8 L1000 m2 #1                 58.7 n 1790  decoy 61.7  edge -3.0
+k8 L1000 m2 #2                 59.6 n 1313  decoy 57.9  edge 1.7
+k8 L1000 m2 #3                 58.6 n 910  decoy 57.2  edge 1.4
+k8 L1000 m2 #4                 62.1 n 641  decoy 57.1  edge 5.0
+k8 L300 m2 #1                  58.2 n 1530  decoy 60.3  edge -2.1
+k8 L300 m2 #2                  58.0 n 939  decoy 54.3  edge 3.7
+k8 L300 m2 #3                  57.3 n 510  decoy 54.8  edge 2.4
+k8 L300 m2 #4                  58.9 n 248  decoy 60.4  edge -1.5
+k8 L600 m2 #1                  58.9 n 1719  decoy 59.9  edge -1.0
+k8 L600 m2 #2                  58.0 n 1196  decoy 56.9  edge 1.2
+k8 L600 m2 #3                  56.9 n 781  decoy 56.3  edge 0.5
+k8 L600 m2 #4                  62.7 n 510  decoy 51.2  edge 11.6
+zone k10 L300 str#1            57.0 n 611  decoy 57.4  edge -0.4
+zone k10 L300 str#2            57.7 n 558  decoy 56.4  edge 1.4
+zone k10 L300 str#3            61.3 n 496  decoy 58.4  edge 2.9
+zone k10 L300 str#4            61.7 n 737  decoy 60.6  edge 1.2
+zone k8 L300 str#1             56.1 n 590  decoy 59.5  edge -3.3
+zone k8 L300 str#2             57.5 n 570  decoy 53.2  edge 4.4
+zone k8 L300 str#3             63.4 n 536  decoy 57.8  edge 5.6
+zone k8 L300 str#4             58.4 n 1022  decoy 59.7  edge -1.3
+zone k8 L600 str#1             57.3 n 574  decoy 54.4  edge 2.9
+zone k8 L600 str#2             57.5 n 577  decoy 58.8  edge -1.2
+zone k8 L600 str#3             62.9 n 539  decoy 60.5  edge 2.4
+zone k8 L600 str#4             59.4 n 1321  decoy 53.4  edge 6.0
+/tmp/bt/r3600.csv H 72 E 12
+fib big5                       59.1 n 2078  decoy 61.3  edge -2.1
+fib big5 0.382                 58.3 n 544  decoy 62.1  edge -3.8
+fib big5 0.5                   56.4 n 551  decoy 58.8  edge -2.4
+fib big5 0.618                 58.3 n 513  decoy 55.6  edge 2.7
+fib big5 0.786                 64.3 n 470  decoy 66.8  edge -2.5
+fib big8                       57.3 n 1545  decoy 59.8  edge -2.4
+fib big8 0.382                 51.7 n 375  decoy 60.2  edge -8.5
+fib big8 0.5                   56.6 n 392  decoy 59.2  edge -2.6
+fib big8 0.618                 62.3 n 403  decoy 57.7  edge 4.6
+fib big8 0.786                 58.4 n 375  decoy 62.5  edge -4.1
+fib c4L600                     58.9 n 1532  decoy 57.7  edge 1.2
+fib c4L600 0.382               58.8 n 388  decoy 57.7  edge 1.1
+fib c4L600 0.5                 59.1 n 396  decoy 59.2  edge -0.1
+fib c4L600 0.618               59.3 n 381  decoy 57.4  edge 1.9
+fib c4L600 0.786               58.6 n 367  decoy 59.2  edge -0.6
+fib c6                         59.7 n 1066  decoy 61.9  edge -2.2
+fib c6 0.382                   58.0 n 257  decoy 56.6  edge 1.4
+fib c6 0.5                     61.6 n 294  decoy 62.4  edge -0.8
+fib c6 0.618                   61.9 n 281  decoy 60.6  edge 1.3
+fib c6 0.786                   56.4 n 234  decoy 63.2  edge -6.8
+fib c8                         59.3 n 550  decoy 62.5  edge -3.2
+fib c8 0.382                   63.6 n 143  decoy 60.2  edge 3.4
+fib c8 0.5                     61.5 n 161  decoy 62.5  edge -1.0
+fib c8 0.618                   54.5 n 145  decoy 61.1  edge -6.6
+fib c8 0.786                   56.4 n 101  decoy 62.0  edge -5.5
+fib cur                        58.9 n 1532  decoy 57.5  edge 1.4
+fib cur 0.382                  58.8 n 388  decoy 57.0  edge 1.8
+fib cur 0.5                    59.1 n 396  decoy 58.0  edge 1.1
+fib cur 0.618                  59.3 n 381  decoy 55.9  edge 3.4
+fib cur 0.786                  58.6 n 367  decoy 61.6  edge -3.0
+fib rng1000                    57.0 n 811  decoy 57.7  edge -0.7
+fib rng1000 0.382              54.7 n 309  decoy 55.3  edge -0.7
+fib rng1000 0.5                60.4 n 235  decoy 59.0  edge 1.5
+fib rng1000 0.618              70.2 n 161  decoy 75.2  edge -5.0
+fib rng1000 0.786              35.8 n 106  decoy 64.4  edge -28.5
+fib rng300                     59.7 n 1683  decoy 58.3  edge 1.4
+fib rng300 0.382               60.0 n 607  decoy 60.6  edge -0.7
+fib rng300 0.5                 58.2 n 459  decoy 60.1  edge -1.9
+fib rng300 0.618               63.5 n 373  decoy 60.4  edge 3.1
+fib rng300 0.786               56.1 n 244  decoy 59.4  edge -3.3
+fib rng600                     57.3 n 1268  decoy 58.2  edge -0.9
+fib rng600 0.382               52.2 n 410  decoy 53.7  edge -1.5
+fib rng600 0.5                 60.1 n 341  decoy 56.8  edge 3.3
+fib rng600 0.618               63.2 n 299  decoy 59.4  edge 3.8
+fib rng600 0.786               54.6 n 218  decoy 55.6  edge -1.0
+fib tv3                        60.0 n 3156  decoy 62.0  edge -2.0
+fib tv3 0.382                  59.6 n 760  decoy 65.1  edge -5.5
+fib tv3 0.5                    57.9 n 825  decoy 61.4  edge -3.5
+fib tv3 0.618                  60.7 n 812  decoy 60.4  edge 0.3
+fib tv3 0.786                  61.9 n 759  decoy 60.3  edge 1.6
+== r3600 race_2
+/tmp/bt/r3600.csv H 72 E 12
+cur k4 L300 m3 #1              58.2 n 1640  decoy 55.6  edge 2.7
+cur k4 L300 m3 #2              56.8 n 1030  decoy 58.2  edge -1.4
+cur k4 L300 m3 #3              60.0 n 653  decoy 63.0  edge -2.9
+cur k4 L300 m3 #4              62.9 n 383  decoy 65.8  edge -2.8
+k10 L300 m2 #1                 57.7 n 1444  decoy 61.9  edge -4.2
+k10 L300 m2 #2                 56.5 n 797  decoy 59.9  edge -3.5
+k10 L300 m2 #3                 60.5 n 395  decoy 62.3  edge -1.8
+k10 L300 m2 #4                 64.4 n 160  decoy 62.1  edge 2.3
+k4 L600 m3 #1                  58.6 n 1826  decoy 60.4  edge -1.8
+k4 L600 m3 #2                  56.9 n 1284  decoy 58.2  edge -1.2
+k4 L600 m3 #3                  60.7 n 913  decoy 61.6  edge -0.9
+k4 L600 m3 #4                  59.6 n 623  decoy 63.5  edge -4.0
+k8 L1000 m2 #1                 58.7 n 1823  decoy 60.4  edge -1.6
+k8 L1000 m2 #2                 57.6 n 1334  decoy 59.3  edge -1.6
+k8 L1000 m2 #3                 57.3 n 927  decoy 59.5  edge -2.3
+k8 L1000 m2 #4                 60.4 n 646  decoy 59.3  edge 1.1
+k8 L300 m2 #1                  58.1 n 1562  decoy 59.0  edge -0.9
+k8 L300 m2 #2                  57.6 n 951  decoy 60.2  edge -2.6
+k8 L300 m2 #3                  60.9 n 524  decoy 63.6  edge -2.7
+k8 L300 m2 #4                  65.1 n 258  decoy 66.7  edge -1.6
+k8 L600 m2 #1                  57.9 n 1749  decoy 59.9  edge -2.0
+k8 L600 m2 #2                  57.7 n 1213  decoy 58.4  edge -0.7
+k8 L600 m2 #3                  59.1 n 795  decoy 58.5  edge 0.6
+k8 L600 m2 #4                  60.2 n 520  decoy 60.1  edge 0.1
+zone k10 L300 str#1            56.3 n 627  decoy 60.8  edge -4.5
+zone k10 L300 str#2            59.5 n 575  decoy 58.8  edge 0.7
+zone k10 L300 str#3            57.7 n 503  decoy 56.7  edge 0.9
+zone k10 L300 str#4            62.1 n 746  decoy 59.4  edge 2.7
+zone k8 L300 str#1             57.2 n 605  decoy 64.8  edge -7.6
+zone k8 L300 str#2             57.3 n 586  decoy 57.3  edge -0.0
+zone k8 L300 str#3             61.2 n 549  decoy 63.8  edge -2.6
+zone k8 L300 str#4             60.6 n 1039  decoy 59.3  edge 1.3
+zone k8 L600 str#1             56.1 n 576  decoy 63.1  edge -7.1
+zone k8 L600 str#2             58.9 n 589  decoy 56.4  edge 2.5
+zone k8 L600 str#3             61.4 n 555  decoy 60.5  edge 0.9
+zone k8 L600 str#4             59.6 n 1357  decoy 60.3  edge -0.7
+/tmp/bt/r3600.csv H 72 E 12
+fib big5                       59.2 n 2123  decoy 60.2  edge -1.1
+fib big5 0.382                 57.1 n 562  decoy 60.7  edge -3.6
+fib big5 0.5                   57.0 n 556  decoy 59.9  edge -2.9
+fib big5 0.618                 58.6 n 522  decoy 57.5  edge 1.2
+fib big5 0.786                 64.6 n 483  decoy 65.1  edge -0.5
+fib big8                       58.4 n 1590  decoy 60.5  edge -2.1
+fib big8 0.382                 58.2 n 395  decoy 62.4  edge -4.2
+fib big8 0.5                   56.2 n 402  decoy 56.4  edge -0.1
+fib big8 0.618                 59.5 n 415  decoy 60.4  edge -0.9
+fib big8 0.786                 59.8 n 378  decoy 65.8  edge -6.0
+fib c4L600                     59.5 n 1567  decoy 59.9  edge -0.3
+fib c4L600 0.382               57.8 n 396  decoy 56.0  edge 1.8
+fib c4L600 0.5                 59.2 n 402  decoy 59.1  edge 0.1
+fib c4L600 0.618               60.4 n 391  decoy 59.7  edge 0.6
+fib c4L600 0.786               60.8 n 378  decoy 61.7  edge -0.8
+fib c6                         61.4 n 1093  decoy 62.0  edge -0.6
+fib c6 0.382                   55.1 n 263  decoy 54.1  edge 1.0
+fib c6 0.5                     63.9 n 299  decoy 63.6  edge 0.3
+fib c6 0.618                   63.8 n 287  decoy 62.7  edge 1.0
+fib c6 0.786                   62.3 n 244  decoy 63.3  edge -1.0
+fib c8                         61.7 n 567  decoy 62.2  edge -0.4
+fib c8 0.382                   58.4 n 149  decoy 54.0  edge 4.4
+fib c8 0.5                     63.6 n 162  decoy 61.9  edge 1.7
+fib c8 0.618                   62.4 n 149  decoy 65.3  edge -2.8
+fib c8 0.786                   62.6 n 107  decoy 63.0  edge -0.4
+fib cur                        59.5 n 1567  decoy 58.5  edge 1.0
+fib cur 0.382                  57.8 n 396  decoy 53.4  edge 4.4
+fib cur 0.5                    59.2 n 402  decoy 61.0  edge -1.8
+fib cur 0.618                  60.4 n 391  decoy 59.9  edge 0.4
+fib cur 0.786                  60.8 n 378  decoy 64.2  edge -3.4
+fib rng1000                    57.4 n 847  decoy 62.9  edge -5.6
+fib rng1000 0.382              53.7 n 326  decoy 59.1  edge -5.4
+fib rng1000 0.5                65.6 n 247  decoy 65.8  edge -0.3
+fib rng1000 0.618              59.8 n 164  decoy 60.7  edge -0.9
+fib rng1000 0.786              46.4 n 110  decoy 54.0  edge -7.7
+fib rng300                     59.9 n 1719  decoy 60.0  edge -0.1
+fib rng300 0.382               59.1 n 619  decoy 66.8  edge -7.7
+fib rng300 0.5                 57.8 n 474  decoy 58.2  edge -0.4
+fib rng300 0.618               63.6 n 385  decoy 57.6  edge 6.0
+fib rng300 0.786               60.2 n 241  decoy 57.9  edge 2.3
+fib rng600                     59.4 n 1302  decoy 60.3  edge -0.9
+fib rng600 0.382               56.3 n 426  decoy 58.6  edge -2.2
+fib rng600 0.5                 61.1 n 357  decoy 56.6  edge 4.5
+fib rng600 0.618               63.0 n 305  decoy 60.0  edge 3.0
+fib rng600 0.786               57.5 n 214  decoy 57.4  edge 0.0
+fib tv3                        58.4 n 3202  decoy 60.0  edge -1.6
+fib tv3 0.382                  58.1 n 780  decoy 59.9  edge -1.8
+fib tv3 0.5                    58.6 n 840  decoy 61.4  edge -2.8
+fib tv3 0.618                  58.6 n 817  decoy 60.9  edge -2.2
+fib tv3 0.786                  58.2 n 765  decoy 59.3  edge -1.1
