@@ -1327,7 +1327,9 @@ function fillPaneValues(i) {
         // a tapped tag (open) may say more than fits next to the others
         var h = ''; try { h = m.legend(i, openTag === k) || ''; } catch (e) { /* member gone */ }
         h = h || escHtml(m.name());
-        if (S('chart').paneNames === 'dot' && openTag !== k) h = '●';
+        // a thin pane (landscape, many panes) shows a dot like the '점만' option: its names lay on the lines
+        var row = b.closest && b.closest('.ptag-row'), thin = row && thinPane[row.getAttribute('data-pane')];
+        if ((S('chart').paneNames === 'dot' || thin) && openTag !== k) h = '●';
         if (b.__h !== h) { b.__h = h; b.innerHTML = h; fitSoon(); }
     });
 }
@@ -1335,7 +1337,7 @@ var fitT = 0;
 function fitSoon() { if (fitT) return; fitT = setTimeout(function () { fitT = 0; fitPaneTags(); }, 400); }
 // The tag row sits at the top of its pane like TradingView's pane legends: one line (more indicators scroll sideways).
 // It used to wrap, and the scales made room for every wrapped line, so a few merged indicators ate half of a small pane.
-var paneTagRoom = {};
+var paneTagRoom = {}, thinPane = {};
 function fitPaneTags() {
     // one name row (it no longer wraps) is kept clear above the lines when the pane is tall enough, so a yellow OI or
     // cyan CVD line does not run through the numbers; a small pane keeps its whole height and the row lies over it
@@ -1347,6 +1349,8 @@ function fitPaneTags() {
     Array.prototype.forEach.call(box.querySelectorAll('.ptag-row[data-pane]'), function (row) {
         var p = +row.getAttribute('data-pane'), el = ps[p] && ps[p].getHTMLElement && ps[p].getHTMLElement(); if (!el) return;
         var h = el.getBoundingClientRect().height; if (!(h > 0)) return;
+        var thin = h < 56 && $('chart').getBoundingClientRect().height < 500;   // landscape phone only: upright keeps the names
+        if (!!thinPane[p] !== thin) { thinPane[p] = thin; setTimeout(function () { fillPaneValues(lastLegendI); }, 0); }
         var top = h >= 70 ? clampN(24 / h, PANE_MARGINS.top, 0.3) : PANE_MARGINS.top, key = Math.round(top * 100);
         if (paneTagRoom[p] === key) return;
         paneTagRoom[p] = key;
