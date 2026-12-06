@@ -2591,6 +2591,8 @@ addLayer('top', function (ctx, w, h) {
         var left = x > w * 0.6, txt = fmtPrice(price), tx = left ? x - 22 : x + 22, ty = y + (above ? -1 : 1) * 2;
         ctx.strokeStyle = hexA(C.ink, 0.6); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + (left ? -3 : 3), ty); ctx.lineTo(tx, ty); ctx.stroke();
         ctx.font = '600 10.5px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = left ? 'right' : 'left';
+        var tw = ctx.measureText(txt).width;                             // auto analysis labels keep off it
+        claimBox(left ? x - tw - 28 : x, ty - 7, left ? x : x + tw + 28, ty + 7, 'hilo', 3);
         ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.strokeText(txt, tx + (left ? -3 : 3), ty);
         ctx.fillStyle = C.ink; ctx.fillText(txt, tx + (left ? -3 : 3), ty); ctx.textAlign = 'start';
     }
