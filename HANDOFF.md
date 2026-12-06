@@ -1,7 +1,9 @@
 # CoinFloat 인수인계서
 
-작성일: 2026-10-30 (2026-12-05 갱신) · 기준 버전: **v1.52.1** (versionCode 98)
-받는 쪽: Gemini Argon 4 (이후 버그 수정 · 기능 개선 담당)
+작성일: 2026-10-30 (2026-12-06 갱신) · 본문 기준 버전: v1.52.1, 현재 버전은 `app/build.gradle.kts` (2026-12-06: 1.64.0 / 145)
+받는 쪽: 이 레포에서 일하는 모든 AI 에이전트 (Claude Code, Gemini/Antigravity 등)
+
+**먼저 [AGENTS.md](AGENTS.md)(작업 규칙)를 읽으세요.** 1.53.0 이후 바뀐 것은 [CHANGELOG.md](CHANGELOG.md), 사용자와 정한 것은 [docs/decisions.md](docs/decisions.md)에 있습니다.
 
 이 문서는 코드에서 바로 알 수 없는 것을 적었습니다. 내용이 코드와 다르면 코드가 맞습니다. 변경 이력은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
@@ -18,7 +20,7 @@
 | 도메인 | byhyesung.com (Cloudflare Registrar). coinfloat 서브도메인은 GitHub Pages로 CNAME, 문의 메일 support@는 Cloudflare Email Routing으로 전달 |
 | 데이터 | Binance USDⓈ-M 선물(TRADIFI_PERPETUAL 주식 · 원자재 포함), Hyperliquid(주 시장 + HIP-3 시장), Variational(30초 폴링, 캔들 없음) 공개 API. 차트 합산 기능은 Bybit · OKX · Hyperliquid · Bitfinex 공개 스트림도 사용 |
 | 서버 | 자체 서버 없음. 로그인 · 설정 동기화는 Firebase(Authentication, Firestore, 프로젝트 `coin-float`)를 REST로 사용 |
-| 테스트 기기 | Galaxy S23+ (SM-S916N), Android 17 빌드. 2026-12-05 기준 1.52.0(versionCode 97) 설치됨 |
+| 테스트 기기 | Galaxy S23+ (SM-S916N), Android 17 빌드. 최신 릴리즈를 `adb install -r`로 설치해 씀 |
 | 사용자 | 개발자가 아닙니다. 설명은 한국어로, 결과 위주로 해 주세요. |
 
 ---
@@ -65,7 +67,7 @@
 | `orderflow.js` | 체결 엔진, 풋프린트, DOM, 다른 거래소 합산, 합산 CVD |
 | `pro.js` | 주문 크기별 CVD("고래 CVD"), 시장 브리핑(1.40.0) |
 | `signals.js` | SC · EXH 마커(1.42.0, 1.50.0), 주요 레벨(1.43.0), 봉 통계(1.45.0) |
-| `analysis.js` | 자동 분석: 지지 · 저항, 추세선, FVG를 캔들에서 찾아 그림(위쪽 막대 버튼). 백테스트는 `tools/backtest/autoan.js` |
+| `analysis.js`, `patterns.js` | 자동 분석: 지지 · 저항, 추세선, FVG, 오더블록, 피보나치, 채널 · 삼각형 · 웨지, 하모닉을 닫힌 캔들 500개에서 찾아 그림(위쪽 막대 버튼). 규칙은 docs/decisions.md, 공정 비교는 `tools/backtest/fair.js` |
 | `options.js` | 옵션 만기 표시, 옵션 시트, 옵션 레벨. Deribit · OKX · Bybit 공개 API, BTC · ETH만(1.48.0) |
 | `pine.js`, `pine_lib.js`, `pinets_src.js` | Pine 실행기(Web Worker, 최근 캔들 5,000개, 1.49.0)와 지표 라이브러리. `pinets_src.js`는 외부 코드 |
 | `alerts.js`, `help.js`, `guide.txt`, `sync.js` | 알람 화면, 도움말, 설명서, 설정 파일 백업 |
