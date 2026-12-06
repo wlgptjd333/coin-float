@@ -119,6 +119,7 @@ CF.defineSettings('auto', {
     fields: [
         { t: 'sec', label: '그릴 것' },
         { k: 'sr', t: 'bool', label: '지지 · 저항', def: true },
+        { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)에서 찾은 것', def: true },
         { k: 'tl', t: 'bool', label: '추세선', def: true },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
         { k: 'fib', t: 'bool', label: '피보나치 되돌림', def: true },
@@ -126,8 +127,9 @@ CF.defineSettings('auto', {
         { k: 'ob', t: 'bool', label: '오더블록 (OB)', def: true },
         { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', def: true },
         { k: 'more', t: 'bool', label: '한 단계 먼 것까지', def: false },
-        { t: 'note', label: '지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 띠의 폭이 그 범위입니다.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 깨지지 않은 가장 최근 선. 점선은 앞으로 이어 그린 부분입니다.\nFVG: 가격이 너무 빨리 지나가 거래가 비어 있는 구간. 가격이 다시 지나가면 지워집니다.\n작은 점: 선을 만든 고점 · 저점입니다. 봉이 마감할 때마다 다시 찾습니다.\n채널: 최근 고점 둘과 저점 둘을 이은 두 선. 나란하면 채널, 좁아지면 삼각수렴 · 쐐기입니다. 채널이 있으면 따로 그리는 추세선은 숨깁니다.\n하모닉: X · A · B · C 파동의 비율이 가틀리 · 배트 · 나비에 맞을 때, D가 끝날 것으로 보는 구간(PRZ)을 상자로 그립니다.\n피보나치: 마지막 큰 파동(점선)의 0.382 · 0.5 · 0.618 · 0.786 되돌림. 되돌림이 시작점을 넘으면 지웁니다.\nOB(오더블록): 고점(저점)을 뚫은 움직임이 시작된 마지막 반대색 봉. 가격이 아직 돌아오지 않은 가장 가까운 것만 그립니다.' },
-        { t: 'note', label: '백테스트(BTC 2년, 15분 · 1시간 · 4시간봉): 처음 닿았을 때 선에서 튕긴 비율이 58~63%로, 같은 모양의 무작위 선(45~53%)보다 높았습니다. 추세선이 가장 약했습니다.\n패턴(BTC 2018~2026, 15분 · 1시간봉): 하모닉 구간에서 ATR 2배 반등이 57~69%(무작위 위치 38~45%), 삼각수렴 · 쐐기 선은 +5~15%p, 채널 선은 +3~8%p. 피보나치 되돌림 선은 ATR 2배 반등 59~63%(무작위 27~33%), OB는 59~62%(37~43%).\n쌍봉 · 헤드앤숄더 · 확장형 · 크랩, BOS · CHoCH 신호, 유동성 스윕은 무작위와 차이가 없어 넣지 않았습니다. 지나간 기록이며 예측 · 매매 조언이 아닙니다.' }
+        { t: 'custom', build: function () { return pinRow(); } },
+        { t: 'note', label: '지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 띠의 폭이 그 범위입니다.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 깨지지 않은 가장 최근 선. 점선은 앞으로 이어 그린 부분입니다.\nFVG: 가격이 너무 빨리 지나가 거래가 비어 있는 구간. 가격이 다시 지나가면 지워집니다.\n작은 점: 선을 만든 고점 · 저점입니다. 봉이 마감할 때마다 다시 찾습니다.\n채널: 최근 고점 둘과 저점 둘을 이은 두 선. 나란하면 채널, 좁아지면 삼각수렴 · 쐐기입니다. 채널이 있으면 따로 그리는 추세선은 숨깁니다.\n하모닉: X · A · B · C 파동의 비율이 가틀리 · 배트 · 나비에 맞을 때, D가 끝날 것으로 보는 구간(PRZ)을 상자로 그립니다.\n큰 흐름: 지금 봉보다 한 단계 큰 봉의 지지 · 저항 하나씩(회색 선). 지금 봉의 선과 겹치면 그 선을 굵게만 합니다.\n선은 지금 보는 봉의 최근 300개로 찾아 봉이 마감할 때마다 다시 그립니다. 4시간봉이면 약 50일, 일봉이면 약 300일 범위입니다. 계속 둘 선은 \'지금 선 고정\'으로 그림으로 옮기세요.\n피보나치: 마지막 큰 파동(점선)의 0.382 · 0.5 · 0.618 · 0.786 되돌림. 되돌림이 시작점을 넘으면 지웁니다.\nOB(오더블록): 고점(저점)을 뚫은 움직임이 시작된 마지막 반대색 봉. 가격이 아직 돌아오지 않은 가장 가까운 것만 그립니다.' },
+        { t: 'note', label: '백테스트(BTC 2년, 15분 · 1시간 · 4시간봉): 처음 닿았을 때 선에서 튕긴 비율이 58~63%로, 같은 모양의 무작위 선(45~53%)보다 높았습니다. 추세선이 가장 약했습니다.\n패턴(BTC 2018~2026, 15분 · 1시간봉): 하모닉 구간에서 ATR 2배 반등이 57~69%(무작위 위치 38~45%), 삼각수렴 · 쐐기 선은 +5~15%p, 채널 선은 +3~8%p. 큰 흐름 지지 · 저항은 지금 봉에서 +4~16%p(큰 봉의 추세선 · 피보나치는 지금 봉에서 무작위와 차이가 없어 넣지 않음).\n피보나치 되돌림 선은 ATR 2배 반등 59~63%(무작위 27~33%), OB는 59~62%(37~43%).\n쌍봉 · 헤드앤숄더 · 확장형 · 크랩, BOS · CHoCH 신호, 유동성 스윕은 무작위와 차이가 없어 넣지 않았습니다. 지나간 기록이며 예측 · 매매 조언이 아닙니다.' }
     ]
 });
 var st = { key: '', r: null, p: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
@@ -144,6 +146,18 @@ function pick() {
         var y = L.a.p + L.slope * (n - 1 - L.a.i);
         if (Math.abs(y - px) < reach && (L.up ? y <= px + A * 0.3 : y >= px - A * 0.3)) out.lines.push(L);
     });
+    out.big = [];
+    if (c.htf && big.r && big.iv === UP_TF[CF.interval()]) {
+        var BL = big.r.levels, BR = big.r.atr * 6;
+        var bs = BL.filter(function (l) { return l.hi < px && px - l.price < BR; }).sort(function (a, b) { return b.price - a.price; })[0];
+        var bres = BL.filter(function (l) { return l.lo > px && l.price - px < BR; }).sort(function (a, b) { return a.price - b.price; })[0];
+        [[bs, true], [bres, false]].forEach(function (q) {
+            if (!q[0]) return;
+            // the same price as a line of this timeframe: that line is drawn bolder instead of a second line
+            var same = (q[1] ? out.sup : out.res).filter(function (l) { return Math.abs(l.price - q[0].price) < A; })[0];
+            if (same) same.big = true; else out.big.push({ price: q[0].price, sup: q[1] });
+        });
+    }
     var P = st.p, ch = P && c.ch ? P.channel : null;
     if (ch && ch.kind !== 'broad') { out.ch = ch; out.lines = []; }     // the channel's sides already are the trend lines
     if (P && c.harm) {
@@ -172,7 +186,26 @@ function pick() {
     out.obs = out.obs.filter(function (o) { return !busy.some(function (b) { return o.bot < b[1] && o.top > b[0]; }); });
     return out;
 }
+// ---- 큰 흐름: support / resistance from one timeframe up ------------------------------------------------------------------
+var UP_TF = { '1m': '1h', '3m': '1h', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '1d', '2h': '1d', '4h': '1w', '6h': '1w', '8h': '1w', '12h': '1w', '1d': '1w', '3d': '1M', '1w': '1M' };
+var TF_NAME = { '1h': '1시간', '4h': '4시간', '1d': '일봉', '1w': '주봉', '1M': '월봉' };
+var big = { key: '', at: 0, r: null, iv: '', busy: false };
+function bigFetch() {
+    var iv = UP_TF[CF.interval()], key = CF.symbol() + '|' + iv;
+    if (!iv || !CF.klines || !CF.S('auto').htf) { big.r = null; return; }
+    if (big.busy || (key === big.key && Date.now() - big.at < 5 * 60000)) return;
+    if (key !== big.key) big.r = null;
+    big.busy = true; big.key = key;
+    CF.klines(iv, 500).then(function (cs) {
+        big.busy = false; big.at = Date.now();
+        if (big.key !== CF.symbol() + '|' + UP_TF[CF.interval()]) return;   // switched while loading
+        if (cs.length > 1) cs = cs.slice(0, -1);                        // the big candle still forming moves its swings
+        big.r = cs.length > 60 ? analyze(cs, cs.length - 1) : null; big.iv = iv;
+        st.show = pick(); CF.redrawNow();
+    }, function () { big.busy = false; big.at = Date.now(); });
+}
 function compute() {
+    bigFetch();
     var cs = CF.candles(), n = cs.length;
     var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval();
     if (key === st.key && st.r) { st.show = pick(); return; }
@@ -260,11 +293,18 @@ function paintTop(ctx, w, h) {
         g[0].forEach(function (l, k) {
             var y = CF.yOf(l.price), x = Math.max(0, xi(l.first) || 0); if (y == null) return;
             y = Math.round(y) + 0.5;
-            ctx.strokeStyle = CF.hexA(g[1], k ? 0.45 : 0.85); ctx.lineWidth = 1.25; ctx.setLineDash([]);
+            ctx.strokeStyle = CF.hexA(g[1], k ? 0.45 : 0.85); ctx.lineWidth = l.big ? 2.5 : 1.25; ctx.setLineDash([]);
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke();
             dots(ctx, l.pts, CF.hexA(g[1], k ? 0.5 : 0.9));
             if (!k) tag(g[2], y, CF.hexA(g[1], 0.95));
         });
+    });
+    s.big.forEach(function (b) {                                         // 큰 흐름: a grey line across, named by its timeframe
+        var y = CF.yOf(b.price); if (y == null) return;
+        y = Math.round(y) + 0.5;
+        ctx.strokeStyle = CF.hexA(CF.C.inkDim, 0.7); ctx.lineWidth = 2; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        tag((TF_NAME[big.iv] || '') + ' ' + (b.sup ? '지지' : '저항'), y, CF.hexA(CF.C.inkDim, 0.95));
     });
     s.lines.forEach(function (L) {
         var col = L.up ? CF.C.up : CF.C.down, f = function (i) { return L.a.p + L.slope * (i - L.a.i); };
@@ -335,7 +375,8 @@ function paintTop(ctx, w, h) {
 function axis() {
     var s = st.show; if (!s) return [];
     return s.sup.slice(0, 1).map(function (l) { return { price: l.price, text: CF.fmtPrice(l.price), bg: CF.C.up }; })
-        .concat(s.res.slice(0, 1).map(function (l) { return { price: l.price, text: CF.fmtPrice(l.price), bg: CF.C.down }; }));
+        .concat(s.res.slice(0, 1).map(function (l) { return { price: l.price, text: CF.fmtPrice(l.price), bg: CF.C.down }; }))
+        .concat(s.big.map(function (b) { return { price: b.price, text: CF.fmtPrice(b.price), bg: CF.C.inkDim }; }));
 }
 
 // ---- legend: one line, the gist ---------------------------------------------------------------------------------------
@@ -353,6 +394,30 @@ function legend() {
     return parts.join(' ' + span(CF.C.muted, '·') + ' ');
 }
 
+// ---- 지금 선 고정: the lines on screen become ordinary drawings, and the auto analysis goes off ----------------------------
+function pinRow() {
+    var b = document.createElement('button'); b.className = 'row-opt';
+    b.innerHTML = '<span>지금 선 고정<small>보이는 선을 그림으로 옮기고 자동 분석은 꺼요</small></span>';
+    b.onclick = function () {
+        var s = st.show, cs = CF.candles(), n = cs.length, out = [], T = function (i) { return cs[Math.max(0, Math.min(n - 1, i))].time; };
+        if (!CF.ind.auto || !s || !n || !CF.addDrawings) { CF.toast('자동 분석을 켜면 그 선을 고정할 수 있어요'); return; }
+        var P = CF.patterns, last = T(n - 1);
+        s.sup.concat(s.res).forEach(function (l) { out.push({ type: 'hline', a: { time: last, price: l.price }, col: s.sup.indexOf(l) >= 0 ? CF.C.up : CF.C.down }); });
+        s.big.forEach(function (l) { out.push({ type: 'hline', a: { time: last, price: l.price }, col: CF.C.inkDim, w: 2 }); });
+        s.lines.forEach(function (L) {
+            out.push({ type: 'trend', a: { time: T(L.a.i), price: L.a.p }, b: { time: last, price: L.a.p + L.slope * (n - 1 - L.a.i) }, ext: 'right', col: L.up ? CF.C.up : CF.C.down });
+        });
+        if (s.ch) [s.ch.up, s.ch.dn].forEach(function (ln) {
+            out.push({ type: 'trend', a: { time: T(s.ch.start), price: P.at(ln, s.ch.start) }, b: { time: last, price: P.at(ln, n - 1) }, ext: 'right', col: CF.C.accent });
+        });
+        if (s.fib) out.push({ type: 'fib', a: { time: T(s.fib.a.i), price: s.fib.a.p }, b: { time: T(s.fib.b.i), price: s.fib.b.p } });
+        if (!out.length) { CF.toast('고정할 선이 없어요'); return; }
+        CF.addDrawings(out); CF.setInd('auto', false); sync(false); CF.closeSheet && CF.closeSheet();
+        CF.toast('선 ' + out.length + '개를 그림으로 고정했어요');
+    };
+    return b;
+}
+
 // ---- wiring ----------------------------------------------------------------------------------------------------------
 var btn = document.getElementById('ana_btn');
 function sync(animate) {
@@ -367,7 +432,7 @@ function sync(animate) {
 if (btn) btn.onclick = function () {
     var on = !CF.ind.auto;
     CF.setInd('auto', on); sync(on);
-    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length && !st.show.ch && !st.show.harm && !st.show.fib && !st.show.obs.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
+    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length && !st.show.ch && !st.show.harm && !st.show.fib && !st.show.obs.length && !st.show.big.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
 };
 CF.onData(function (kind) { if (kind === 'last') return; sync(false); });
 CF.legendItems(function () {
@@ -376,5 +441,5 @@ CF.legendItems(function () {
     if (CF.ind.auto && !st.off) sync(true);
     return [CF.builtinItem('auto', '<b>자동 분석</b>' + (CF.ind.auto ? ' ' + legend() : ''))];
 });
-window.__auto = { analyze: analyze, st: st };
+window.__auto = { analyze: analyze, st: st, big: big };
 })();
