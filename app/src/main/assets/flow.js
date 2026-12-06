@@ -134,7 +134,7 @@ CF.defineSettings('heat', {
         { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', '열화상'], ['ice', '아이스'], ['mono', '흑백']] },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 70, min: 20, max: 100, step: 1, unit: '%' },
-        { k: 'extend', t: 'bool', label: '현재 호가를 좌우로 연장해 표시', def: true },
+        { k: 'extend', t: 'bool', label: '지금 호가를 오른쪽 빈 곳에 이어 그리기', def: true },
         { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. 띠가 끊기면 주문이 빠진 것입니다. 거래소가 지난 호가를 주지 않아 차트를 켜 둔 동안만 기록됩니다. 현재가에서 멀수록 거래소가 주는 호가가 적어 비어 보일 수 있습니다.' }
     ]
 });
@@ -1184,7 +1184,10 @@ CF.registerFeature('depth', {
 // Each ~1.5 s the resting liquidity per price cell is sampled into one pixel column of an off-screen canvas. The canvas
 // is stretched over the chart (time → x, price → y), so panning/zooming is a single drawImage call. Raw intensities are
 // kept per column, so palette/sensitivity changes recolor the whole history, and a price re-centering keeps it too.
-var Heat = { COLS: 1200, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 1.5, cols: 0, med: 0, timer: null, off: null, buf: [] };
+// One column every 10 s whatever the candle interval, kept per coin (not per interval) for 12 hours: it used to take a
+// column every interval/30 (2 min on 1h) and start over on every interval switch, so a 1h chart showed only a sliver
+// next to the last candle. Binance has no order-book history: the map exists only for the time the chart was open.
+var Heat = { COLS: 4320, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 1.5, cols: 0, med: 0, timer: null, off: null, buf: [] };
 var HEAT_PAL = {
     fire: [[0.04, 20, 40, 110, 70], [0.25, 30, 100, 210, 130], [0.5, 0, 200, 200, 170], [0.75, 250, 215, 0, 200], [1, 255, 90, 50, 235]],
     ice: [[0.04, 10, 25, 70, 60], [0.3, 25, 80, 190, 130], [0.6, 0, 185, 230, 180], [1, 235, 250, 255, 235]],
@@ -1211,7 +1214,7 @@ function heatDeep() { var c = CF.S('heat'); return !!Heat.timer && c.deep && c.r
 function heatRegrid() {
     heatSave();
     Heat.cv = null; Heat.cols = 0; Heat.buf = []; Heat.savedCols = null;
-    Heat.key = CF.symbol() + '|' + Heat.dt + '|' + CF.S('heat').range;
+    Heat.key = heatKey();
     Heat.last = 0;
 }
 function heatSpan(gain) { return 2.3 - 0.17 * gain; }
@@ -1279,7 +1282,6 @@ function paintHeat(ctx, w, h) {
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
     ctx.imageSmoothingEnabled = false;
     if (cfg.extend) {                                                        // no recorded history here yet: carry the nearest column outward
-        if (x0 > 0) { ctx.globalAlpha = a * 0.4; ctx.drawImage(Heat.cv, 0, 0, 1, Heat.ROWS, 0, y0, x0, y1 - y0); }
         if (x1 < w) { ctx.globalAlpha = a * 0.6; ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1, y0, w - x1, y1 - y0); }
     }
     ctx.globalAlpha = a;
@@ -1293,7 +1295,8 @@ function paintHeat(ctx, w, h) {
 // per 1.5-20 s). Now the columns are kept on the device (IndexedDB) per coin and interval: the 6 most recent maps, up to
 // 6 hours old. On return the stored map is drawn at once and the time away is filled with empty columns, then live
 // columns continue. ≤ 384 KB per map (1200 columns × 320 rows, one byte per cell).
-var HEAT_KEEP_MS = 6 * 3600 * 1000, HEAT_MAX_MAPS = 6, HEAT_IDX = 'heatIdx', heatDbP = null;
+function heatKey() { return CF.symbol() + '|10|' + CF.S('heat').range; }
+var HEAT_KEEP_MS = 12 * 3600 * 1000, HEAT_MAX_MAPS = 6, HEAT_IDX = 'heatIdx', heatDbP = null;
 function heatDb() {
     if (!heatDbP) heatDbP = new Promise(function (res, rej) {
         if (!window.indexedDB) { rej(new Error('no indexedDB')); return; }
@@ -1349,11 +1352,11 @@ function heatRestore(rec) {
     return true;
 }
 CF.registerFeature('heat', {
-    byInterval: true,                                                          // sampling step follows the candle interval
+    byInterval: true,                                                          // restarts on a switch: the stored map (same key) comes back
     start: function () {
-        Heat.dt = clamp(CF.secs() / 30, 1.5, 20);
+        Heat.dt = 10;
         Book.start(); Heat.cv = null; Heat.cols = 0; Heat.buf = [];
-        Heat.key = CF.symbol() + '|' + Heat.dt + '|' + CF.S('heat').range; Heat.savedCols = null; Heat.loading = true;
+        Heat.key = heatKey(); Heat.savedCols = null; Heat.loading = true;
         Heat.off = CF.layer('bottom', paintHeat);
         Heat.last = 0; Heat.startedAt = Date.now();                            // first column as soon as the book is ready, then every dt
         setTimeout(function () { CF.redraw(); }, 8100);                          // repaint once to clear the color key

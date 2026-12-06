@@ -10,7 +10,7 @@
 - Android: Kotlin + Jetpack Compose (`app/src/main/java/com/coinfloat/app/`).
 - 차트: 빌드 단계 없는 ES5 JavaScript (`app/src/main/assets/`). **앱과 웹이 같은 파일**을 씀. 웹 껍데기는 `web/`.
 - 자체 서버 없음. 거래소 공개 API(Binance 선물 중심, Bybit · OKX · Hyperliquid · Bitfinex 등)와 Firebase(로그인 · 설정 동기화, REST).
-- 현재 버전: `app/build.gradle.kts`의 `versionName` / `versionCode`를 보세요 (2026-12-06 기준 1.64.2 / 147).
+- 현재 버전: `app/build.gradle.kts`의 `versionName` / `versionCode`를 보세요 (2026-12-06 기준 1.64.3 / 148).
 
 ## 사용자와 일하는 방식 (모든 에이전트 공통)
 
