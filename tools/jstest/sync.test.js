@@ -11,7 +11,7 @@ var SYNCED = ['alertFast139', 'alertProfileInitV129', 'alertProfiles', 'alertsDe
     'curIndProfile', 'dr.', 'drHidden', 'drTpl', 'ind', 'indHidden', 'indProfileInitV129', 'indSets', 'ivFav', 'ma6', 'magnet',
     'paneLay', 'pine', 'type', 'watch', 'web.fav'];
 var DEVICE = ['barSpacing', 'domShut', 'domTab', 'heatIdx', 'indPrev', 'interval', 'legendOpen', 'liq.', 'liq.m.', 'noSpot',
-    'ofBin', 'rail', 'railCur', 'web.last', 'web.sort'];
+    'ofBin', 'rail', 'railCur', 'sheetH', 'web.last', 'web.sort'];
 
 function J(v) { return JSON.stringify(v); }
 
