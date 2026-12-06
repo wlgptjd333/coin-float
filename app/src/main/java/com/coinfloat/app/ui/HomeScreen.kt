@@ -494,7 +494,8 @@ fun OverlayPreview(
         (if (lum > 0.5f) Color.Black else Color.White).copy(alpha = text.alpha)
     }
     val strokePx = with(androidx.compose.ui.platform.LocalDensity.current) { (settings.fontSizeSp.sp.toPx() * 0.18f).coerceIn(2f, 8f) }
-    val stroke = parse(settings.backgroundColorHex, (settings.backgroundOpacity.coerceIn(0f, 1f) * 1.5f).coerceIn(0.2f, 0.85f), Color.Gray)
+    val bgOpacity = settings.backgroundOpacity.coerceIn(0f, 1f)
+    val stroke = parse(settings.backgroundColorHex, if (bgOpacity <= 0.005f) 0f else (bgOpacity * 1.5f).coerceIn(0.2f, 0.85f), Color.Gray)
 
     Box(
         modifier = modifier

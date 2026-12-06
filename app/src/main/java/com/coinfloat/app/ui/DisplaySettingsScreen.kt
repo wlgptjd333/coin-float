@@ -159,8 +159,9 @@ fun SettingsContent(
                 onCheckedChange = onPriceColorByChangeChange
             )
             GroupDivider()
-            ControlBlock("글자 색") {
-                ColorRow(TEXT_COLORS, settings.textColorHex, "글자 색", onTextColorChange)
+            val colorLabel = if (settings.priceColorByChange) "종목 이름 색" else "글자 색"
+            ControlBlock(colorLabel, if (settings.priceColorByChange) "가격은 오르내림 색" else null) {
+                ColorRow(TEXT_COLORS, settings.textColorHex, colorLabel, onTextColorChange)
             }
             GroupDivider()
             ControlBlock("글자 진하기", "${(settings.textOpacity * 100).toInt()}%") {
