@@ -127,13 +127,13 @@ CF.defineSettings('depth', {
     ]
 });
 CF.defineSettings('heat', {
-    title: '호가 히트맵 설정', onChange: function (c, k) { if (k === 'range' && Heat.timer) heatRegrid(); if (k === 'deep') XB.sync(); heatRecolor(); redraw(); },
+    title: '호가 히트맵 설정', onChange: function (c, k) { if (k === 'range' && Heat.timer) heatRegrid(); if (k === 'deep' || k === 'range') XB.sync(); heatRecolor(); redraw(); },
     fields: [
-        { k: 'range', t: 'sel', label: '가격 범위', def: '5', opts: [['2', '현재가 ±2% (촘촘하게)'], ['5', '±5%'], ['10', '±10% (넓게)']] },
-        { k: 'deep', t: 'bool', label: '먼 호가까지 채우기 (OKX 깊은 호가)', def: true },
+        { k: 'range', t: 'sel', label: '가격 범위', def: '3', opts: [['3', '현재가 ±3%'], ['5', '±5%'], ['10', '±10%']] },
+        { k: 'deep', t: 'bool', label: '먼 호가까지 채우기 (OKX 깊은 호가)', def: true, showIf: function (c) { return c.range !== '3'; } },
         { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', '열화상'], ['ice', '아이스'], ['mono', '흑백']] },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
-        { k: 'opacity', t: 'range', label: '전체 진하기', def: 100, min: 20, max: 100, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '전체 진하기', def: 70, min: 20, max: 100, step: 1, unit: '%' },
         { k: 'extend', t: 'bool', label: '현재 호가를 좌우로 연장해 표시', def: true },
         { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. 띠가 끊기면 주문이 빠진 것입니다. 거래소가 지난 호가를 주지 않아 차트를 켜 둔 동안만 기록됩니다. 현재가에서 멀수록 거래소가 주는 호가가 적어 비어 보일 수 있습니다.' }
     ]
@@ -159,12 +159,13 @@ CF.defineSettings('bidask', {
 CF.defineSettings('liqmap', {
     title: '예상 청산맵 설정', onChange: redraw,
     fields: [
-        { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
+        { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
+        { k: 'mode', t: 'sel', label: '보이기', def: 'top', opts: [['top', '큰 구간만'], ['all', '전체 분포']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#FF9F43' },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 40, min: 15, max: 90, step: 1, unit: '%' },
-        { k: 'labels', t: 'bool', label: '큰 청산 구간 금액 표시', def: true },
-        { k: 'count', t: 'range', label: '표시할 개수', def: 3, min: 1, max: 8, step: 1, showIf: function (c) { return c.labels; } },
+        { k: 'labels', t: 'bool', label: '금액 표시', def: true },
+        { k: 'count', t: 'range', label: '큰 구간 개수', def: 3, min: 1, max: 8, step: 1 },
         { t: 'note', label: 'OI 변화와 레버리지 구간으로 계산한 추정 모델입니다. 거래소가 공개한 실제 청산 주문 데이터가 아닙니다.' }
     ]
 });
@@ -910,11 +911,11 @@ XB_FEEDS.okd = function (sym) {
     return { close: function () { dead = true; clearTimeout(timer); } };
 };
 XB.sync = function () {
-    var want = Book.users > 0 && (!!CF.S('depth').xex || (!!Heat.timer && !!CF.S('heat').deep)), sym = CF.symbol();
+    var want = Book.users > 0 && (!!CF.S('depth').xex || heatDeep()), sym = CF.symbol();
     if (!want || XB.sym !== sym) XB.stop();
     if (!want) return;
     XB.sym = sym;
-    var feeds = { by: !!CF.S('depth').xex, ok: !!CF.S('depth').xex, okd: !!Heat.timer && !!CF.S('heat').deep };
+    var feeds = { by: !!CF.S('depth').xex, ok: !!CF.S('depth').xex, okd: heatDeep() };
     Object.keys(XB.conns).forEach(function (id) { if (!feeds[id]) { try { XB.conns[id].close(); } catch (e) { /* ignore */ } delete XB.conns[id]; delete XB.books[id]; delete XB.st[id]; XB.ver++; } });
     Object.keys(XB_FEEDS).forEach(function (id) {
         if (!feeds[id]) return;
@@ -1204,7 +1205,8 @@ function heatInit(mid) {
 }
 // q: cell liquidity relative to the book's 90th-percentile cell, ×64 (0..255). Only cells well above that (real walls)
 // get warm colors; the dense band right around the price no longer saturates the whole map.
-function heatRange() { return (+CF.S('heat').range || 5) / 100; }
+function heatRange() { return (+CF.S('heat').range || 3) / 100; }
+function heatDeep() { var c = CF.S('heat'); return !!Heat.timer && c.deep && c.range !== '3'; }
 // another price range: the old columns are on another grid, so the map starts over (and is stored under its own key)
 function heatRegrid() {
     heatSave();
@@ -1418,9 +1420,17 @@ function paintLiqMap(ctx, w, h) {
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
     var last = lastPrice(), max = 1;
     lmap.levels.forEach(function (c) { if (c.price <= pTop && c.price >= pBot) max = Math.max(max, c.L + c.S); });
-    var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right';
+    var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right', only = null;
+    if (cfg.mode !== 'all') {                // just the biggest few clusters (12 px apart): a whole distribution next to another bar overlay was messy
+        var cand = lmap.levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; }).sort(function (a, b) { return (b.L + b.S) - (a.L + a.S); }), ys = [];
+        only = new Set();
+        for (var j = 0; j < cand.length && only.size < cfg.count; j++) {
+            var yy = CF.yOf(cand[j].price); if (yy == null || ys.some(function (y) { return Math.abs(y - yy) < 12; })) continue;
+            ys.push(yy); only.add(cand[j]);
+        }
+    }
     lmap.levels.forEach(function (c) {
-        if (c.price > pTop || c.price < pBot) return;
+        if (c.price > pTop || c.price < pBot || (only && !only.has(c))) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
         // one amber colour (not green/red like the order-book and volume bars), thin strips: below the price = longs
         var bw = Math.max(1, v / max * maxW), col = cfg.color || LIQ_COL;
