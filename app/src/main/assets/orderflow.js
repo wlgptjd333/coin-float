@@ -551,10 +551,10 @@ function fpInspect(param) {
 function onRange() { fpSync(false); }
 CF.registerFeature('fp', {
     legend: function () {
-        var bf = E.bf, parts = '풋프린트';
-        if (bf.total) parts += ' · 체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%';
-        else if (!fp.active) parts += ' · 확대하면 표시';
-        else parts += ' · 칸 ' + CF.fmtPrice(fp.k * E.tick);
+        var bf = E.bf, parts = '';
+        if (bf.total) parts = '체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%';
+        else if (!fp.active) parts = '확대하면 표시';
+        else parts = '칸 ' + CF.fmtPrice(fp.k * E.tick);
         return '<span style="color:' + CF.C.inkDim + '">' + parts + '</span>';
     },
     start: function () {
@@ -1071,7 +1071,7 @@ function xLegend() {
         var st = X.status[id], txt = st.state === 'live' ? '✓' : st.state === 'none' ? '없음' : st.state === 'mismatch' ? '제외' : '연결 중';
         parts.push(XNAME[id] + ' ' + txt);
     });
-    return parts.length ? '<span style="color:' + CF.C.inkDim + '">합산: ' + parts.join(' · ') + '</span>' : '';
+    return parts.length ? '<span style="color:' + CF.C.inkDim + '">' + parts.join(' · ') + '</span>' : '';
 }
 CF.registerFeature('xex', {
     legend: xLegend,

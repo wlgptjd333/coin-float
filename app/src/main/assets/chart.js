@@ -418,6 +418,8 @@ function themeOf(c) { return c.theme === 'custom' ? customTheme(c.tBg, c.tAccent
 function rgbOf(h) { var n = parseInt(h.slice(1), 16); return (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255); }
 // On a light theme a white line (the default EMA 200, a white drawing) would vanish: draw it in the theme's text colour
 function ink(c) { return C.light && typeof c === 'string' && /^#(fff|ffffff|e7eaee)$/i.test(c) ? C.ink : c; }
+// darken bright accent colours on light themes so small chart tags stay legible over cream / white
+function legCol(c) { return C.light && hexOk(c) && lum(c) > 0.42 ? mixHex(c, '#000000', 0.28) : c; }
 // text on a coloured tag: dark on light colours, white on dark ones
 function fgOn(c) { return hexOk(c) && lum(c) < 0.33 ? '#FFFFFF' : '#1a1a1a'; }
 // matches lightweight-charts' price-axis badge contrast (0.199*R + 0.687*G + 0.114*B > 160 -> black, else white)
@@ -937,7 +939,7 @@ function syncPaneScales() {
         b.sc.forEach(function (x) { var a = x[1], s = a.to - a.from; try { x[0].setVisibleRange({ from: a.from + lo * s, to: a.from + hi * s }); } catch (e) { /* gone */ } });
     }
 }
-function activeKeys() { return Object.keys(SUBS).filter(function (k) { return ind[k]; }).concat(Object.keys(pineMembers)); }
+function activeKeys() { return Object.keys(SUBS).filter(function (k) { return ind[k] && (!SUBS[k].paneOn || SUBS[k].paneOn()); }).concat(Object.keys(pineMembers)); }
 function placeOf(k) {                                   // { main: true } | { gi: index in paneLay.groups } | null
     if (paneLay.main.indexOf(k) >= 0) return { main: true };
     for (var gi = 0; gi < paneLay.groups.length; gi++) if (paneLay.groups[gi].indexOf(k) >= 0) return { gi: gi };
@@ -3464,6 +3466,7 @@ function openSheet(title, rows, footer) {
     rows.forEach(function (r) { s.appendChild(r); });
     if (footer) s.appendChild(footer);
     $('sheet_bg').classList.remove('live', 'find', 'cfg'); $('sheet_bg').classList.add('show');
+    document.body.classList.add('sheet-open');
     backState();
 }
 // the sheet's height is the user's: drag the grey bar; the last height is kept for the next sheet
@@ -3493,6 +3496,7 @@ function openSheet(title, rows, footer) {
 var sheetOnClose = null;
 function closeSheet() {
     $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
+    document.body.classList.remove('sheet-open');
     var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
     backState();
 }
@@ -4259,7 +4263,8 @@ function legendItems(i) {
     // order-flow features drawn on the price chart (footprint, bid/ask, big trades, heatmap ...), with their own values
     // where they have them; the ones in a pane of their own are handled by that pane's tag
     Object.keys(features).forEach(function (k) {
-        var f = features[k]; if (SUBS[k] || !(k in ind)) return;
+        var f = features[k]; if (!(k in ind)) return;
+        if (SUBS[k] && (!SUBS[k].paneOn || SUBS[k].paneOn())) return;
         if (!ind[k] && !hiddenInd[k]) return;
         var h = ind[k] && f.running && f.legend ? f.legend(i, candles[i]) : '';
         out.push(builtinItem(k, '<b>' + escHtml(FEAT_NAME[k] || k) + '</b>' + (h ? ' ' + h : '')));
@@ -4270,6 +4275,10 @@ function legendItems(i) {
         var v = ''; try { v = m.legend(i, false) || ''; } catch (e) { /* gone */ }
         var nm = m.name(), plain = v.replace(/<[^>]*>/g, '');
         if (plain.indexOf(nm) === 0) v = v.replace(new RegExp('^((?:<[^>]*>)*)' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '$1');   // the name is not said twice
+        else {
+            var tail = nm.indexOf(' ') >= 0 ? nm.slice(nm.lastIndexOf(' ') + 1) : '';
+            if (tail && plain.indexOf(tail + ' ') === 0) v = v.replace(new RegExp('^((?:<[^>]*>)*)' + tail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*'), '$1');
+        }
         out.push({ k: k, html: '<b style="color:' + m.color() + '">' + escHtml(nm) + '</b>' + (v ? ' ' + v : ''), hidden: false,
             settings: SCHEMA[k] || !SUBS[k] ? function () { m.settings(); } : null, close: function () { m.close(); },
             down: function () { paneAct(k, 'split'); } });
@@ -5176,9 +5185,9 @@ window.CF = {
     compactFormat: COMPACT,
     mainBand: mainBand,
     refreshSub: function (key) { if (subLive[key]) SUBS[key].setData(subLive[key]); scheduleLegend(); },
-    scheduleLegend: scheduleLegend, hexA: hexA,
+    scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
-    styleSubs: function () { Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); }); foldLabels(); scheduleLegend(); },
+    styleSubs: function () { applySubs(); scheduleLegend(); },
     // for pine.js
     onData: function (fn) { dataHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
     legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
