@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.64.2] - 2026-12-06
+
+### Changed
+- 예상 청산맵을 예전처럼 전체 분포로 자세히 보여줘요(1.64.1의 '큰 구간 3개만'은 너무 적었어요). 자리는 왼쪽 매물대와 같이. ⚙ › 보이기에서 '큰 구간만'도 고를 수 있어요.
+
 ## [1.64.1] - 2026-12-06
 
 ### Changed
