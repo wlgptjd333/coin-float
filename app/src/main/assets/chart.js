@@ -3801,7 +3801,7 @@ function openSettings(key, back) {
 $('cfg_btn').onclick = function () { openSettings('chart'); };
 
 // Indicator profiles, like TradingView's indicator templates: which indicators are on, each indicator's detailed settings,
-// active Pine scripts, and how the panes are arranged, saved under a name and switched in one tap. Five come built in.
+// active Pine scripts, and how the panes are arranged, saved under a name and switched in one tap.
 var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [];
 var BUILTIN_SETS = [
     {
@@ -3856,6 +3856,46 @@ var BUILTIN_SETS = [
         },
         lay: { groups: [['cvd'], ['oi', 'liq']], main: [], h: { cvd: 0.28, oi: 0.26, liq: 0.26 }, col: {}, mainH: 1 },
         pine: []
+    },
+    {
+        n: '오더플로우 · 스윙 (깔끔)',
+        d: '1H·4H 분석 · 좌(매물대+청산맵 점선) · 우(호가벽) · CVD+현물+OI(보라) · RSI·피셔',
+        ind: { vol: true, ema: true, vp: true, liqmap: true, depth: true, levels: true, exh: true, optlv: true, auto: true, fp: true, xex: true, dom: true, cvd: true, oi: true, rsi: true },
+        cfg: {
+            vol: { maOn: true, maLen: 20, opacity: 32, height: 14 },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1.5, t: 'ema', on: true }] },
+            vp: { range: 'visible', rows: 48, side: 'left', width: 16, opacity: 26, split: false, va: true, poc: true, trades: false },
+            liqmap: { side: 'left', mode: 'all', color: '#FF9F43', barW: 16, opacity: 40, labels: true, count: 4, lines: 'full' },
+            depth: { xex: true, summary: true, bars: true, side: 'right', barW: 14, opacity: 30, walls: 4, labels: true, lines: 'off' },
+            levels: { day: true, week: true, dopen: true, wopen: false, labels: true, lpos: 'left' },
+            exh: { sc: true, low: true, high: false, tags: true, auto: true, len: 20 },
+            auto: { nSR: '2', nTL: '1', nFVG: '1', nOB: '1', pos: 'center', srStyle: 'dashed', srW: 1, srA: 40, srBand: false, htf: true, fib: true, ch: true, harm: true },
+            cvd: { color: '#00BCD4', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#F0B90B', xex: true },
+            oi: { mode: 'line', color: '#7C3AED', width: 2, unit: 'usd' },
+            rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false }
+        },
+        lay: { groups: [['cvd', 'oi'], ['rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.16 }, col: {}, mainH: 1 },
+        pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
+    },
+    {
+        n: '오더플로우 · 진입 확인 (히트맵·버블)',
+        d: '5m·15m 타점 · 보라 히트맵(필터 40%) · 체결(○)·청산(◇) · 봉 통계(35%) · 피셔',
+        ind: { vol: true, ema: true, vp: true, liqmap: true, depth: true, heat: true, trades: true, liq: true, fp: true, xex: true, dom: true, cvd: true, oi: true, bstat: true },
+        cfg: {
+            vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1.5, t: 'ema', on: true }] },
+            vp: { range: 'visible', rows: 48, side: 'left', width: 14, opacity: 24, split: false, va: true, poc: true, trades: false },
+            liqmap: { side: 'left', mode: 'top', color: '#FF9F43', barW: 16, opacity: 45, labels: true, count: 4, lines: 'full' },
+            depth: { xex: true, summary: true, bars: true, side: 'right', barW: 14, opacity: 32, walls: 5, labels: true, lines: 'off' },
+            heat: { range: '5', deep: true, palette: 'violet', gain: 5, cut: 40, opacity: 65, extend: true, skipDepth: true },
+            trades: { mode: 'auto', floor: 30000, group: 'candle', maxN: 20, size: 0.8, maxR: 18, ring: false, opacity: 14, lineA: 65, labelN: 4, font: 10 },
+            liq: { xex: true, bars: false, bubbles: true, shape: 'diamond', ttl: 'auto', minUsd: 50000, maxN: 20, size: 0.9, maxR: 16, opacity: 14, lineA: 75, labelN: 4, font: 10 },
+            cvd: { color: '#00BCD4', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#F0B90B', xex: true },
+            oi: { mode: 'line', color: '#7C3AED', width: 2, unit: 'usd' },
+            bstat: { gain: 5, opacity: 35, labels: true }
+        },
+        lay: { groups: [['cvd', 'oi'], ['bstat']], main: [], h: { cvd: 0.22, oi: 0.22, bstat: 0.2 }, col: {}, mainH: 1 },
+        pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
     },
     {
         n: '타점 정밀 (풋프린트·DOM)',
