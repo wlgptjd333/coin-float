@@ -3887,7 +3887,7 @@ var BUILTIN_SETS = [
             vp: { range: 'visible', rows: 48, side: 'left', width: 14, opacity: 24, split: false, va: true, poc: true, trades: false },
             liqmap: { side: 'left', mode: 'top', color: '#FF9F43', barW: 16, opacity: 45, labels: true, count: 4, lines: 'full' },
             depth: { xex: true, summary: true, bars: true, side: 'right', barW: 14, opacity: 32, walls: 5, labels: true, lines: 'off' },
-            heat: { range: '5', deep: true, palette: 'violet', gain: 5, cut: 40, opacity: 65, extend: true, skipDepth: true },
+            heat: { range: '5', deep: true, palette: 'violet', gain: 5, cut: 40, opacity: 65, ext: 'short' },
             trades: { mode: 'auto', floor: 30000, group: 'candle', maxN: 20, size: 0.8, maxR: 18, ring: false, opacity: 14, lineA: 65, labelN: 4, font: 10 },
             liq: { xex: true, bars: false, bubbles: true, shape: 'diamond', ttl: 'auto', minUsd: 50000, maxN: 20, size: 0.9, maxR: 16, opacity: 14, lineA: 75, labelN: 4, font: 10 },
             cvd: { color: '#00BCD4', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#F0B90B', xex: true },
