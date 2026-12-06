@@ -505,11 +505,8 @@ CF.registerSub('bstat', {
         if ((cfg.delta || cfg.dpct) && r.delta != null) parts.push(span(col(r.delta), '델타 ' + usdS(r.delta) + ' (' + pctS(r.dpct, 0) + ')'));
         if (cfg.vol && r.vol != null) parts.push(span(BS_VOL, '거래대금 $' + CF.fmtVol(r.vol)));
         if (cfg.cnt && r.cnt != null) parts.push(span(BS_CNT, '체결 ' + fmtCnt(r.cnt)));
-        // Binance has no liquidation history to download: the row fills from the moment the chart is open
-        // (first, short: at the end of the line it was always cut off on a phone)
-        if (cfg.liq && CF.venue() === 'bn' && !bs.liqAny) parts.unshift(muted('청산 수집 중'));
-        else if (cfg.liq && (r.liqL || r.liqS)) parts.unshift(muted('청산') + ' ' + span(CF.C.down, '롱 $' + CF.fmtVol(r.liqL)) + ' ' + span(CF.C.up, '숏 $' + CF.fmtVol(r.liqS)));
-        else if (cfg.liq && CF.venue() === 'bn') parts.unshift(muted('청산 0'));          // collecting, none in this candle (silence read as "broken")
+        // liquidations: the 청산 row of cells shows them (Binance: filled from the moment the chart is open); no words on the
+        // name line, which only pushed the numbers off the edge
         if (cfg.oi && r.oi != null) parts.push(span(col(r.oi), 'OI ' + pctS(r.oi)));
         var h = span(CF.C.muted, '봉 통계') + (parts.length ? ' ' + parts.join(' ') : '');
         if (open) h += ' ' + muted('· 칸이 진할수록 이 코인 · 봉 주기에서 큰 값' + (CF.venue() !== 'bn' ? ' · 이 거래소는 매수 · 매도 구분과 청산 · OI 기록이 없어 거래대금 · 체결 수만' : ''));
