@@ -1,0 +1,175 @@
+// Chart patterns for the auto analysis (analysis.js draws them): pure detection on candles, no drawing here.
+//  - zigzag: swings of at least k x ATR, the skeleton every pattern below is read from
+//  - channel: the last two swing highs and two swing lows as two lines; parallel = channel, closing in = triangle or
+//    wedge, opening up = broadening. Price must have stayed inside since the first of the four swings.
+//  - harmonic: X-A-B-C swings whose ratios fit Gartley, Bat, Butterfly or Crab; the zone where D should end (PRZ) is
+//    where a turn is expected
+//  - double top / bottom and head and shoulders: equal highs (lows) with a neckline between them. Not shown: in the
+//    backtest their measured targets were hit no more often than from random candles.
+// Measured on Bitstamp BTC/USD 2018-2026 by tools/backtest/patterns.js; analysis.js only shows the kinds that beat their
+// decoys there (see the note at the top of analysis.js).
+(function () {
+'use strict';
+var CF = window.CF || (window.CF = {});
+
+function atrAt(cs, from, to, n) {
+    var s = 0, i, tr, k = 0;
+    for (i = Math.max(1, from); i <= to; i++, k++) {
+        tr = Math.max(cs[i].high - cs[i].low, Math.abs(cs[i].high - cs[i - 1].close), Math.abs(cs[i].low - cs[i - 1].close));
+        s = k < n ? (s * k + tr) / (k + 1) : (s * (n - 1) + tr) / n;
+    }
+    return s;
+}
+// swings of at least `dev` (a price distance); the last one is still running (live) and may move
+function zigzag(cs, from, to, dev) {
+    var pts = [], dir = 0, ext = null, i, c;
+    for (i = from; i <= to; i++) {
+        c = cs[i];
+        if (!ext) { ext = { i: i, hi: c.high, lo: c.low, hiI: i, loI: i }; continue; }
+        if (dir === 0) {
+            if (c.high > ext.hi) { ext.hi = c.high; ext.hiI = i; }
+            if (c.low < ext.lo) { ext.lo = c.low; ext.loI = i; }
+            if (ext.hi - ext.lo >= dev) {
+                if (ext.hiI > ext.loI) { pts.push({ i: ext.loI, p: ext.lo, hi: false }); dir = 1; ext = { i: ext.hiI, p: ext.hi }; }
+                else { pts.push({ i: ext.hiI, p: ext.hi, hi: true }); dir = -1; ext = { i: ext.loI, p: ext.lo }; }
+            }
+            continue;
+        }
+        if (dir > 0) {
+            if (c.high >= ext.p) ext = { i: i, p: c.high };
+            else if (ext.p - c.low >= dev) { pts.push({ i: ext.i, p: ext.p, hi: true }); dir = -1; ext = { i: i, p: c.low }; }
+        } else {
+            if (c.low <= ext.p) ext = { i: i, p: c.low };
+            else if (c.high - ext.p >= dev) { pts.push({ i: ext.i, p: ext.p, hi: false }); dir = 1; ext = { i: i, p: c.high }; }
+        }
+    }
+    return { pts: pts, live: dir ? { i: ext.i, p: ext.p, hi: dir > 0 } : null };
+}
+
+// ---- channels, triangles, wedges --------------------------------------------------------------------------------------
+// line through two points as {a, s}: price at index i = a + s * i
+function lineOf(p, q) { var s = (q.p - p.p) / (q.i - p.i); return { a: p.p - s * p.i, s: s }; }
+function at(L, i) { return L.a + L.s * i; }
+function channel(cs, z, last, A) {
+    var P = z.pts, n = P.length, tol = A * 0.35;
+    if (n < 4) return null;
+    var four = P.slice(n - 4), H = four.filter(function (p) { return p.hi; }), Lo = four.filter(function (p) { return !p.hi; });
+    if (H.length !== 2 || Lo.length !== 2) return null;
+    var up = lineOf(H[0], H[1]), dn = lineOf(Lo[0], Lo[1]), start = four[0].i;
+    var w0 = at(up, start) - at(dn, start), w1 = at(up, last) - at(dn, last);
+    if (w0 < A * 2 || w1 < A * 1.2) return null;                         // too thin to mean anything (or already crossed)
+    var r = w1 / w0, kind;
+    if (r > 0.8 && r < 1.25) {                                          // parallel: one slope, lines through the outermost swings
+        var s = (up.s + dn.s) / 2, hiA = -Infinity, loA = Infinity;
+        H.forEach(function (p) { hiA = Math.max(hiA, p.p - s * p.i); });
+        Lo.forEach(function (p) { loA = Math.min(loA, p.p - s * p.i); });
+        up = { a: hiA, s: s }; dn = { a: loA, s: s };
+        var drift = s * (last - start) / (hiA - loA);                    // how far it climbs, in channel widths
+        kind = drift > 0.35 ? 'chup' : drift < -0.35 ? 'chdn' : 'range';
+    } else if (r <= 0.8) {
+        var flat = A * 0.02;                                            // per candle
+        if (up.s < -flat && dn.s > flat) kind = 'tri';
+        else if (Math.abs(up.s) <= flat && dn.s > flat) kind = 'tri';
+        else if (up.s < -flat && Math.abs(dn.s) <= flat) kind = 'tri';
+        else if (up.s > 0 && dn.s > 0) kind = 'wedgeup';
+        else if (up.s < 0 && dn.s < 0) kind = 'wedgedn';
+        else return null;
+        // lines that meet within the swings, or before the price gets there, are not a pattern any more
+        var apex = (dn.a - up.a) / (up.s - dn.s);
+        if (!(apex > last + 3)) return null;
+    } else kind = 'broad';
+    // every close since the first swing inside the lines (a little slack)
+    var inside = function (a, b) { for (var i = a; i <= b; i++) if (cs[i].close > at(up, i) + tol || cs[i].close < at(dn, i) - tol) return false; return true; };
+    if (!inside(start, last)) return null;
+    // older swings on the same lines (price inside since) make it a firmer pattern
+    var pts = four.slice();
+    for (var k = n - 5; k >= 0; k--) {
+        var q = P[k], L = q.hi ? up : dn;
+        if (Math.abs(q.p - at(L, q.i)) > A * 0.5 || !inside(q.i, start)) break;
+        pts.unshift(q); start = q.i;
+    }
+    return { kind: kind, up: up, dn: dn, start: start, pts: pts, touches: pts.length, w: at(up, last) - at(dn, last) };
+}
+
+// ---- harmonic patterns --------------------------------------------------------------------------------------------------
+// ratios after Scott Carney: AB / XA, BC / AB, CD / BC and where D ends as a share of XA
+var HARM = [
+    { k: 'gartley', name: '가틀리', ab: [0.55, 0.68], bc: [0.382, 0.886], cd: [1.13, 1.618], xd: 0.786 },
+    { k: 'bat', name: '배트', ab: [0.35, 0.52], bc: [0.382, 0.886], cd: [1.618, 2.618], xd: 0.886 },
+    { k: 'butterfly', name: '나비', ab: [0.74, 0.82], bc: [0.382, 0.886], cd: [1.618, 2.618], xd: 1.272 }
+    // Crab (AB 0.382-0.618, CD 2.24-3.618, D at 1.618 XA) was tried and dropped: its zone did no better than decoys
+];
+function inR(v, r) { return v >= r[0] && v <= r[1]; }
+// X A B C from the last four finished swings; D is still to come. Returns the zone D should end in.
+// done = true: the four swings before the last one, and the last swing (D) ended inside the zone
+function harmonic(z, last, A, done) {
+    var P = z.pts, n = P.length - (done ? 1 : 0), out = [];
+    if (n < 4) return out;
+    var X = P[n - 4], Aa = P[n - 3], B = P[n - 2], C = P[n - 1], bull = !X.hi;      // bullish: X low, A high, B low, C high, D low
+    var XA = Math.abs(Aa.p - X.p), AB = Math.abs(Aa.p - B.p), BC = Math.abs(C.p - B.p);
+    if (!XA || !AB) return out;
+    var ab = AB / XA, bc = BC / AB;
+    HARM.forEach(function (h) {
+        if (!inR(ab, h.ab) || !inR(bc, h.bc)) return;
+        var sg = bull ? -1 : 1;                                         // D lies below A for bull, above for bear
+        var dX = Aa.p + sg * h.xd * XA;                                 // D from the XA retracement
+        var cd1 = C.p + sg * h.cd[0] * BC, cd2 = C.p + sg * h.cd[1] * BC; // D from the BC extension
+        var lo = Math.min(cd1, cd2), hi = Math.max(cd1, cd2);
+        if (dX < lo - A * 0.5 || dX > hi + A * 0.5) return;            // the two ways of reaching D do not meet
+        // zone: the XA level and the nearest end of the BC extension, at least half an ATR wide
+        var near = bull ? Math.min(hi, Math.max(lo, dX)) : Math.max(lo, Math.min(hi, dX));
+        var z1 = Math.min(dX, near) - A * 0.25, z2 = Math.max(dX, near) + A * 0.25;
+        var D = done ? P[n] : null;
+        if (D && (D.p < z1 - A * 0.5 || D.p > z2 + A * 0.5)) return;
+        out.push({ k: h.k, name: h.name, bull: bull, X: X, A: Aa, B: B, C: C, D: D, d: dX, lo: z1, hi: z2 });
+    });
+    return out;
+}
+
+// ---- double top / bottom, head and shoulders ------------------------------------------------------------------------------
+// From finished swings; `brk` is the first close through the neckline after the last swing (or -1 while waiting).
+function classic(cs, z, last, A) {
+    var P = z.pts, n = P.length, out = [];
+    var brkAfter = function (from, neck, top) {
+        for (var i = from + 1; i <= last; i++) if (top ? cs[i].close < neck(i) : cs[i].close > neck(i)) return i;
+        return -1;
+    };
+    // double top: high, low, high; the highs within 0.6 ATR, the dip between at least 2 ATR deep
+    if (n >= 3) {
+        var a = P[n - 3], m = P[n - 2], b = P[n - 1];
+        if (a.hi === b.hi && Math.abs(a.p - b.p) <= A * 0.6 && Math.abs(a.p - m.p) >= A * 2 && b.i - a.i >= 6) {
+            var top = a.hi, neckP = m.p, h = Math.abs((a.p + b.p) / 2 - neckP);
+            var nf = function () { return neckP; };
+            var bi = brkAfter(b.i, nf, top);
+            // still valid: no swing beyond the peaks since, and the break (if any) recent
+            var ok = true;
+            for (var i = b.i + 1; i <= last; i++) if (top ? cs[i].high > Math.max(a.p, b.p) : cs[i].low < Math.min(a.p, b.p)) { ok = false; break; }
+            if (ok) out.push({ k: top ? 'dtop' : 'dbot', top: top, pts: [a, m, b], neck: { a: neckP, s: 0 }, from: a.i, h: h, brk: bi,
+                target: top ? neckP - h : neckP + h, stop: top ? Math.max(a.p, b.p) : Math.min(a.p, b.p) });
+        }
+    }
+    // head and shoulders: S1 N1 H N2 S2, head beyond both shoulders by 1 ATR, shoulders within 1.5 ATR of each other
+    if (n >= 5) {
+        var s1 = P[n - 5], n1 = P[n - 4], hd = P[n - 3], n2 = P[n - 2], s2 = P[n - 1], tp = hd.hi, sg = tp ? 1 : -1;
+        if (s1.hi === tp && s2.hi === tp && sg * (hd.p - s1.p) >= A && sg * (hd.p - s2.p) >= A && Math.abs(s1.p - s2.p) <= A * 1.5) {
+            var neck = lineOf(n1, n2), hh = Math.abs(hd.p - at(neck, hd.i));
+            if (Math.abs(neck.s) * (s2.i - s1.i) <= hh * 0.6) {           // a neckline that is not steeper than the pattern
+                var ok2 = true;
+                for (var j = s2.i + 1; j <= last; j++) if (tp ? cs[j].high > hd.p : cs[j].low < hd.p) { ok2 = false; break; }
+                var bj = brkAfter(s2.i, function (i) { return at(neck, i); }, tp);
+                if (ok2) out.push({ k: tp ? 'hs' : 'ihs', top: tp, pts: [s1, n1, hd, n2, s2], neck: neck, from: s1.i, h: hh, brk: bj,
+                    target: bj >= 0 ? at(neck, bj) - sg * hh : null, stop: tp ? s2.p : s2.p });
+            }
+        }
+    }
+    return out;
+}
+
+var ZZ = 2.5;                                                           // swing size, in ATRs
+function find(cs, last, look) {
+    var from = Math.max(1, last - (look || 300)), A = atrAt(cs, Math.max(1, last - 100), last, 14);
+    var z = zigzag(cs, from, last, A * ZZ);
+    return { atr: A, zz: z, channel: channel(cs, z, last, A), harmonic: harmonic(z, last, A), done: harmonic(z, last, A, true), classic: classic(cs, z, last, A) };
+}
+CF.patterns = { find: find, zigzag: zigzag, channel: channel, harmonic: harmonic, classic: classic, atrAt: atrAt, at: at, HARM: HARM, setZZ: function (v) { ZZ = v; } };
+})();
