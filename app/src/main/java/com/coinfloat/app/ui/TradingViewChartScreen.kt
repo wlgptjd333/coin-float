@@ -359,7 +359,7 @@ private fun LiveChartHeader(
     val livePriceFloat = currentPrice?.toFloat() ?: 0f
 
     var prevPrice by remember(symbol) { mutableFloatStateOf(0f) }
-    var priceColor by remember(symbol) { mutableStateOf(StrongText) }
+    var priceColor by remember(symbol, StrongText) { mutableStateOf(StrongText) }
     LaunchedEffect(livePriceFloat) {
         if (livePriceFloat > 0f) {
             if (prevPrice > 0f) {

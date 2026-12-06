@@ -69,8 +69,10 @@ CF.defineSettings('liq', {
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', def: true },
+        { k: 'bars', t: 'bool', label: '하단 막대 그래프 표시', def: true },
         { t: 'sec', label: '버블' },
         { k: 'bubbles', t: 'bool', label: '차트에 청산 버블 표시', def: true },
+        { k: 'shape', t: 'sel', label: '모양', def: 'diamond', opts: [['diamond', '다이아몬드 ◇'], ['circle', '원 ○']], showIf: function (c) { return c.bubbles; } },
         { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.bubbles; } },
         { k: 'minUsd', t: 'num', label: '최소 금액 ($)', def: 50000, min: 0, max: 5000000, step: 1000, showIf: function (c) { return c.bubbles; } },
         { k: 'maxN', t: 'range', label: '최대 개수 (큰 것부터)', def: 25, min: 5, max: 100, step: 5, showIf: function (c) { return c.bubbles; } },
@@ -79,7 +81,8 @@ CF.defineSettings('liq', {
         { k: 'opacity', t: 'range', label: '채우기 진하기', def: 18, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
         { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 4, min: 0, max: 20, step: 1, showIf: function (c) { return c.bubbles; } },
-        { t: 'note', label: '빨강 = 롱 청산, 초록 = 숏 청산. 거래소가 지난 청산 기록을 주지 않아 차트를 켜 둔 동안 받은 것만 쌓입니다(3일 보관).' }
+        { k: 'font', t: 'range', label: '금액 글자 크기', def: 10, min: 7, max: 16, step: 1, unit: 'px', showIf: function (c) { return c.bubbles && c.labelN > 0; } },
+        { t: 'note', label: '빨강 = 롱 청산, 초록 = 숏 청산. 다이아몬드(◇) 모양으로 원형 대형 체결 버블과 구분됩니다. 거래소가 지난 청산 기록을 주지 않아 차트를 켜 둔 동안 받은 것만 쌓입니다(3일 보관).' }
     ]
 });
 CF.defineSettings('trades', {
@@ -99,6 +102,7 @@ CF.defineSettings('trades', {
         { k: 'opacity', t: 'range', label: '채우기 진하기', def: 16, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return !c.ring; } },
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%' },
         { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 4, min: 0, max: 20, step: 1 },
+        { k: 'font', t: 'range', label: '금액 글자 크기', def: 10, min: 7, max: 16, step: 1, unit: 'px', showIf: function (c) { return c.labelN > 0; } },
         { t: 'note', label: '초록 = 시장가 매수, 빨강 = 시장가 매도. 버블은 캔들 뒤에 그려지고, 작을수록 연합니다.' }
     ]
 });
@@ -131,11 +135,12 @@ CF.defineSettings('heat', {
     fields: [
         { k: 'range', t: 'sel', label: '가격 범위', def: '3', opts: [['3', '현재가 ±3%'], ['5', '±5%'], ['10', '±10%']] },
         { k: 'deep', t: 'bool', label: '먼 호가까지 채우기 (OKX 깊은 호가)', def: true, showIf: function (c) { return c.range !== '3'; } },
-        { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', '열화상'], ['ice', '아이스'], ['mono', '흑백']] },
+        { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', '열화상'], ['violet', '보라·자홍'], ['ice', '아이스'], ['mono', '흑백']] },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
+        { k: 'cut', t: 'range', label: '약한 구간 숨기기 (필터)', def: 0, min: 0, max: 80, step: 5, unit: '%' },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 70, min: 20, max: 100, step: 1, unit: '%' },
-        { k: 'extend', t: 'bool', label: '지금 호가를 오른쪽 빈 곳에 이어 그리기', def: true },
-        { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. 띠가 끊기면 주문이 빠진 것입니다. 거래소가 지난 호가를 주지 않아 차트를 켜 둔 동안만 기록됩니다. 현재가에서 멀수록 거래소가 주는 호가가 적어 비어 보일 수 있습니다.' }
+        { k: 'ext', t: 'sel', label: '오른쪽 이어 그리기', def: 'short', opts: [['short', '짧게'], ['clear', '벽 앞까지'], ['full', '끝까지'], ['off', '끔']] },
+        { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. "짧게"는 마지막 캔들 옆에만 은은하게 이어 그려 1시간봉에서도 잘 보이고 오른쪽 호가 벽과 겹치지 않습니다. "약한 구간 숨기기"를 높이면 잔잔한 배경 띠가 사라집니다.' }
     ]
 });
 CF.defineSettings('bidask', {
@@ -166,6 +171,7 @@ CF.defineSettings('liqmap', {
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 40, min: 15, max: 90, step: 1, unit: '%' },
         { k: 'labels', t: 'bool', label: '금액 표시', def: true },
         { k: 'count', t: 'range', label: '큰 구간 개수', def: 3, min: 1, max: 8, step: 1 },
+        { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
         { t: 'note', label: 'OI 변화와 레버리지 구간으로 계산한 추정 모델입니다. 거래소가 공개한 실제 청산 주문 데이터가 아닙니다.' }
     ]
 });
@@ -265,7 +271,7 @@ CF.registerSub('oi', {
         var c = CF.candles()[i], r = c && oiAt(c.time);
         if (!r) return '';
         var cur = oiVal(r.cur), prev = r.prev ? oiVal(r.prev) : 0, chg = prev ? (cur - prev) / prev * 100 : 0;
-        return '<span style="color:' + CF.S('oi').color + '">OI ' + (r.cur.est ? '≈' : '') + CF.fmtVol(cur) + '</span> <span class="' + (chg >= 0 ? 'up' : 'down') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</span>' +
+        return '<span style="color:' + (CF.legCol ? CF.legCol(CF.S('oi').color) : CF.S('oi').color) + '">OI ' + (r.cur.est ? '≈' : '') + CF.fmtVol(cur) + '</span> <span class="' + (chg >= 0 ? 'up' : 'down') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</span>' +
             (r.cur.est ? ' <span style="color:' + CF.C.inkDim + '">바이비트 기록 환산</span>' : '');
     }
 });
@@ -377,6 +383,7 @@ function liqSrcText() {
     return on.join('+');
 }
 CF.registerSub('liq', {
+    paneOn: function () { return !!CF.S('liq').bars; },
     create: function (pane, sid) {
         var opt = Object.assign({ priceLineVisible: false, lastValueVisible: false, priceFormat: CF.compactFormat }, sid ? { priceScaleId: sid } : {});
         var o = { L: chart.addSeries(LW.HistogramSeries, opt, pane) };
@@ -421,27 +428,36 @@ function bubbleSet(items, cfg, lim, rOf, w, h, noTtl) {
     out.forEach(function (b, k) { b.rank = k; });
     return out;
 }
-function bubbleLabel(ctx, x, y, r, t, fade) {
-    var tw = ctx.measureText(t).width, x0 = x - tw / 2 - 1, x1 = x + tw / 2 + 1;
-    if (CF.legendHit && CF.legendHit(x0, y - 6, x1, y + 6)) return;
-    if (CF.claimBox && !CF.claimBox(x0, y - 6, x1, y + 6, 'bubble', 1)) return;
+function bubbleLabel(ctx, x, y, r, t, fade, fs, col) {
+    var tw = ctx.measureText(t).width, x0 = x - tw / 2 - 1, x1 = x + tw / 2 + 1, hh = Math.ceil((fs || 10) * 0.65);
+    if (CF.legendHit && CF.legendHit(x0, y - hh, x1, y + hh)) return;
+    if (CF.claimBox && !CF.claimBox(x0, y - hh, x1, y + hh, 'bubble', 1)) return;
     ctx.lineWidth = 3; ctx.strokeStyle = CF.hexA(CF.C.bg, (0.8 * fade).toFixed(2)); ctx.strokeText(t, x, y);
-    ctx.fillStyle = CF.hexA(CF.C.inkHi, (0.4 + 0.6 * fade).toFixed(2)); ctx.fillText(t, x, y);
+    ctx.fillStyle = CF.hexA(col || CF.C.inkHi, (0.4 + 0.6 * fade).toFixed(2)); ctx.fillText(t, x, y);
 }
 // bubbles behind the candles, amounts on top (outlined), like the large-trade bubbles
 function paintLiq(ctx, w, h) {
     if (!liq.list.length || !CF.S('liq').bubbles) return;
     liqItems(w, h, function (e, x, y, r, fade, cfg) {
         var col = e.side === 'L' ? DOWN() : UP();
-        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.beginPath();
+        if (cfg.shape !== 'circle') {
+            var d = r * 1.18;
+            ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.closePath();
+        } else {
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+        }
         if (cfg.opacity) { ctx.fillStyle = CF.hexA(col, cfg.opacity / 100 * fade); ctx.fill(); }
         if (cfg.lineA) { ctx.lineWidth = 1.5; ctx.strokeStyle = CF.hexA(col, cfg.lineA / 100 * (0.35 + 0.65 * fade)); ctx.stroke(); }
     });
 }
 function paintLiqLabels(ctx, w, h) {
     var c = CF.S('liq'); if (!liq.list.length || !c.bubbles || !(c.labelN > 0)) return;
-    ctx.font = '700 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-    liqItems(w, h, function (e, x, y, r, fade, cfg, rank) { if (rank < cfg.labelN) bubbleLabel(ctx, x, y, r, fmtAmt(e.usd), fade); });
+    var fs = c.font || 10;
+    ctx.font = '700 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    liqItems(w, h, function (e, x, y, r, fade, cfg, rank) {
+        if (rank < cfg.labelN) bubbleLabel(ctx, x, y, r, '◇' + fmtAmt(e.usd), fade, fs, CF.legCol(e.side === 'L' ? DOWN() : UP()));
+    });
     ctx.textAlign = 'start';
 }
 // ---- other exchanges ---------------------------------------------------------------------------------------------------
@@ -564,6 +580,12 @@ function liqClose() {
     liq.list = []; liq.min = {}; liq.ver++; liq.cache = null; liq.sym = null; liq.key = null;
 }
 CF.registerFeature('liq', {
+    legend: function (i) {
+        var cs = CF.candles(), c = cs[i], b = c && liqBuckets()[c.time];
+        if (b && (b.L || b.S)) return '<span style="color:' + DOWN() + '">롱 ' + fmtUsd(b.L) + '</span> <span style="color:' + UP() + '">숏 ' + fmtUsd(b.S) + '</span>';
+        var h1 = liqSum(3600);
+        return (h1.L || h1.S) ? '<span style="color:' + CF.C.muted + '">1시간</span> <span style="color:' + DOWN() + '">롱 ' + fmtUsd(h1.L) + '</span> <span style="color:' + UP() + '">숏 ' + fmtUsd(h1.S) + '</span>' : '<span style="color:' + CF.C.muted + '">없음</span>';
+    },
     start: function () {
         liqCollect('liq', true);
         var offLb = CF.layer('bottom', paintLiq), offLl = CF.layer('top', paintLiqLabels);
@@ -624,9 +646,10 @@ function paintBig(ctx, w, h) {
     });
 }
 function paintBigLabels(ctx, w, h) {
-    if (!big.list.length || !(CF.S('trades').labelN > 0)) return;
-    ctx.font = '700 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-    bigItems(w, h, function (e, x, y, r, fade, cfg, rank) { if (rank < cfg.labelN) bubbleLabel(ctx, x, y, r, fmtAmt(e.usd), fade); });
+    var c = CF.S('trades'); if (!big.list.length || !(c.labelN > 0)) return;
+    var fs = c.font || 10;
+    ctx.font = '700 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    bigItems(w, h, function (e, x, y, r, fade, cfg, rank) { if (rank < cfg.labelN) bubbleLabel(ctx, x, y, r, fmtAmt(e.usd), fade, fs); });
     ctx.textAlign = 'start';
 }
 CF.registerFeature('trades', {
@@ -1190,12 +1213,14 @@ CF.registerFeature('depth', {
 var Heat = { COLS: 4320, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 1.5, cols: 0, med: 0, timer: null, off: null, buf: [] };
 var HEAT_PAL = {
     fire: [[0.04, 20, 40, 110, 70], [0.25, 30, 100, 210, 130], [0.5, 0, 200, 200, 170], [0.75, 250, 215, 0, 200], [1, 255, 90, 50, 235]],
+    violet: [[0.04, 48, 35, 115, 65], [0.3, 98, 52, 185, 130], [0.65, 178, 58, 225, 185], [1, 245, 155, 255, 235]],
     ice: [[0.04, 10, 25, 70, 60], [0.3, 25, 80, 190, 130], [0.6, 0, 185, 230, 180], [1, 235, 250, 255, 235]],
     mono: [[0.04, 255, 255, 255, 20], [1, 255, 255, 255, 215]]
 };
 // on a light background the palettes that end in white would hide the thickest orders: they end in a deep colour instead
 var HEAT_PAL_LIGHT = {
     fire: [[0.04, 70, 110, 200, 60], [0.25, 40, 110, 220, 120], [0.5, 0, 165, 165, 165], [0.75, 235, 160, 0, 200], [1, 220, 40, 30, 235]],
+    violet: [[0.04, 130, 125, 215, 55], [0.3, 108, 72, 195, 125], [0.65, 145, 38, 175, 185], [1, 120, 10, 110, 235]],
     ice: [[0.04, 140, 185, 235, 60], [0.3, 60, 130, 220, 130], [0.6, 20, 85, 195, 180], [1, 10, 35, 110, 235]],
     mono: [[0.04, 30, 32, 45, 20], [1, 30, 32, 45, 215]]
 };
@@ -1218,8 +1243,9 @@ function heatRegrid() {
     Heat.last = 0;
 }
 function heatSpan(gain) { return 2.3 - 0.17 * gain; }
-function heatPixel(q, pal, span, out, o) {
-    var t = clamp((q / 64 - 0.35) / span, 0, 1);
+function heatPixel(q, pal, span, cut, out, o) {
+    var floor = 0.35 + ((cut || 0) / 100) * 1.45;
+    var t = clamp((q / 64 - floor) / span, 0, 1);
     if (t < 0.06) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; return; }
     for (var i = 1; i < pal.length; i++) {
         if (t <= pal[i][0]) {
@@ -1232,9 +1258,9 @@ function heatPixel(q, pal, span, out, o) {
 }
 function heatRecolor() {
     if (!Heat.cx || !Heat.buf.length) return;
-    var cfg = CF.S('heat'), pal = heatPal(cfg), span = heatSpan(cfg.gain), rows = Heat.ROWS, n = Heat.buf.length;
+    var cfg = CF.S('heat'), pal = heatPal(cfg), span = heatSpan(cfg.gain), cut = cfg.cut || 0, rows = Heat.ROWS, n = Heat.buf.length;
     var img = Heat.cx.createImageData(n, rows), c, r;
-    for (c = 0; c < n; c++) for (r = 0; r < rows; r++) heatPixel(Heat.buf[c][rows - 1 - r], pal, span, img.data, (r * n + c) * 4);   // canvas row 0 = highest price
+    for (c = 0; c < n; c++) for (r = 0; r < rows; r++) heatPixel(Heat.buf[c][rows - 1 - r], pal, span, cut, img.data, (r * n + c) * 4);   // canvas row 0 = highest price
     Heat.cx.clearRect(0, 0, Heat.COLS, rows);
     Heat.cx.putImageData(img, 0, 0);
 }
@@ -1263,8 +1289,8 @@ function heatSample() {
     if (nz.length) { nz.sort(function (a, b) { return a - b; }); var ref = nz[Math.floor(nz.length * 0.9)]; Heat.med = Heat.med ? Heat.med * 0.85 + ref * 0.15 : ref; }
     var base = Math.max(Heat.med || 1, 1), col = new Uint8Array(rows);
     for (i = 0; i < rows; i++) col[i] = Math.min(255, Math.round(vals[i] / base * 64));
-    var cfg = CF.S('heat'), pal = heatPal(cfg), span = heatSpan(cfg.gain), img = Heat.cx.createImageData(1, rows);
-    for (var r = 0; r < rows; r++) heatPixel(col[rows - 1 - r], pal, span, img.data, r * 4);
+    var cfg = CF.S('heat'), pal = heatPal(cfg), span = heatSpan(cfg.gain), cut = cfg.cut || 0, img = Heat.cx.createImageData(1, rows);
+    for (var r = 0; r < rows; r++) heatPixel(col[rows - 1 - r], pal, span, cut, img.data, r * 4);
     if (Heat.cols >= Heat.COLS) { Heat.cx.drawImage(Heat.cv, -1, 0); Heat.t0 += Heat.dt; Heat.buf.shift(); }       // scroll left by one column
     else { if (Heat.cols === 0) Heat.t0 = Date.now() / 1000; Heat.cols++; }
     Heat.buf.push(col);
@@ -1281,8 +1307,27 @@ function paintHeat(ctx, w, h) {
     var a = cfg.opacity / 100;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
     ctx.imageSmoothingEnabled = false;
-    if (cfg.extend) {                                                        // no recorded history here yet: carry the nearest column outward
-        if (x1 < w) { ctx.globalAlpha = a * 0.6; ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1, y0, w - x1, y1 - y0); }
+    var ext = cfg.ext || (cfg.extend === false ? 'off' : 'short');
+    if (ext !== 'off' && x1 < w) {
+        var rightW = 0;
+        if (CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') rightW = Math.max(rightW, w * CF.S('depth').barW / 100 + 8);
+        if (CF.ind.liqmap && CF.S('liqmap').side === 'right') rightW = Math.max(rightW, w * CF.S('liqmap').barW / 100 + 8);
+        if (CF.ind.vp && CF.S('vp').side === 'right') rightW = Math.max(rightW, w * CF.S('vp').width / 100 + 8);
+        var avail = ext === 'full' ? w - x1 : Math.max(0, w - rightW - x1);
+        var extW = ext === 'short' ? Math.min(avail, Math.max(32, Math.min(64, (CF.barSpacing ? CF.barSpacing() : 8) * 5))) : avail;
+        if (extW > 1) {
+            if (ext === 'short') {
+                // soft fading ribbon beside the last candle: readable even on 1h charts without touching right-side bars
+                var steps = 5, sw = extW / steps, fa = [0.68, 0.52, 0.36, 0.21, 0.09];
+                for (var si = 0; si < steps; si++) {
+                    ctx.globalAlpha = a * fa[si];
+                    ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1 + sw * si, y0, sw + 0.5, y1 - y0);
+                }
+            } else {
+                ctx.globalAlpha = a * 0.6;
+                ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1, y0, extW, y1 - y0);
+            }
+        }
     }
     ctx.globalAlpha = a;
     ctx.drawImage(Heat.cv, 0, 0, Heat.cols, Heat.ROWS, x0, y0, x1 - x0, y1 - y0);
@@ -1421,35 +1466,51 @@ var LIQ_COL = '#FF9F43';
 function paintLiqMap(ctx, w, h) {
     if (!lmap.levels.length) return;
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
-    var last = lastPrice(), max = 1;
+    var max = 1;
     lmap.levels.forEach(function (c) { if (c.price <= pTop && c.price >= pBot) max = Math.max(max, c.L + c.S); });
-    var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right', only = null;
-    if (cfg.mode !== 'all') {                // just the biggest few clusters (12 px apart): a whole distribution next to another bar overlay was messy
-        var cand = lmap.levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; }).sort(function (a, b) { return (b.L + b.S) - (a.L + a.S); }), ys = [];
-        only = new Set();
-        for (var j = 0; j < cand.length && only.size < cfg.count; j++) {
-            var yy = CF.yOf(cand[j].price); if (yy == null || ys.some(function (y) { return Math.abs(y - yy) < 12; })) continue;
-            ys.push(yy); only.add(cand[j]);
-        }
+    var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right';
+    // top N prominent visible clusters (>= 12 px apart) stand out visually and receive labels / optional guide lines
+    var cand = lmap.levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; }).sort(function (a, b) { return (b.L + b.S) - (a.L + a.S); }), ys = [];
+    var hot = new Set();
+    for (var j = 0; j < cand.length && hot.size < cfg.count; j++) {
+        var yy = CF.yOf(cand[j].price); if (yy == null || ys.some(function (y) { return Math.abs(y - yy) < 12; })) continue;
+        ys.push(yy); hot.add(cand[j]);
     }
+    var only = cfg.mode !== 'all' ? hot : null;
     lmap.levels.forEach(function (c) {
         if (c.price > pTop || c.price < pBot || (only && !only.has(c))) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
         // one amber colour (not green/red like the order-book and volume bars), thin strips: below the price = longs
-        var bw = Math.max(1, v / max * maxW), col = cfg.color || LIQ_COL;
-        var x0 = R ? w - bw : 0, al = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(x0, y - 2, x0 + bw, y + 2) ? 0.25 : 1);
+        var isHot = hot.has(c), bw = Math.max(1, v / max * maxW), col = cfg.color || LIQ_COL;
+        var x0 = R ? w - bw : 0, baseAl = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(x0, y - 2, x0 + bw, y + 2) ? 0.25 : 1);
+        var al = isHot ? Math.min(0.95, baseAl * 1.45) : baseAl * 0.72, bh = isHot ? 4.5 : 2.5;
         ctx.fillStyle = CF.hexA(col, al);
-        ctx.fillRect(x0, y - 1.5, bw, 3);
-        tops.push({ y: y, v: v, col: col, bw: bw });
+        ctx.fillRect(x0, y - bh / 2, bw, bh);
+        if (isHot) tops.push({ y: y, v: v, col: col, bw: bw });
     });
-    if (cfg.labels) {
-        tops.sort(function (a, b) { return b.v - a.v; });
-        var used = [];
-        tops.slice(0, cfg.count * 2).forEach(function (t) {
-            if (used.length >= cfg.count || used.some(function (y) { return Math.abs(y - t.y) < 12; })) return;
-            used.push(t.y); tag(ctx, fmtAmt(t.v), R ? w - t.bw - 5 : t.bw + 5, t.y, t.col, R ? 'right' : 'left');   // the amount only: the orange strips already say what it is   // just past the end of its bar
-        });
-    }
+    var tagCol = CF.legCol ? CF.legCol(cfg.color || LIQ_COL) : (cfg.color || LIQ_COL);
+    var depthW = (!R && CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') ? w * CF.S('depth').barW / 100 : 0;
+    tops.sort(function (a, b) { return b.v - a.v; });
+    tops.forEach(function (t) {
+        var lx = R ? w - t.bw - 5 : t.bw + 5, endX = lx;
+        if (cfg.labels) {
+            tag(ctx, fmtAmt(t.v), lx, t.y, tagCol, R ? 'right' : 'left');
+            ctx.font = '600 10px -apple-system, Roboto, sans-serif';
+            var tw = ctx.measureText(fmtAmt(t.v)).width;
+            endX = R ? lx - tw - 6 : lx + tw + 6;
+        }
+        if (cfg.lines && cfg.lines !== 'off') {
+            var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : 0.16);
+            var toX = R ? Math.max(0, endX - span) : Math.min(cfg.lines === 'full' ? Math.max(endX, w - depthW - 4) : w, endX + span);
+            if (R ? endX > 8 : toX > endX + 4) {
+                ctx.strokeStyle = CF.hexA(tagCol, 0.55); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+                ctx.beginPath(); ctx.moveTo(endX, t.y); ctx.lineTo(toX, t.y); ctx.stroke(); ctx.setLineDash([]);
+                if (!R && cfg.lines === 'full' && cfg.labels && w > 520 && toX - endX > 120) {
+                    tag(ctx, fmtAmt(t.v), toX - 4, t.y - 6, tagCol, 'right');
+                }
+            }
+        }
+    });
     // (the "model, not data" caption that sat here covered the volume bars: the legend row says 예상 청산맵 instead)
 }
 function loadLiqMap() {

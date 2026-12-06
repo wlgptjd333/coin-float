@@ -418,8 +418,16 @@ function themeOf(c) { return c.theme === 'custom' ? customTheme(c.tBg, c.tAccent
 function rgbOf(h) { var n = parseInt(h.slice(1), 16); return (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255); }
 // On a light theme a white line (the default EMA 200, a white drawing) would vanish: draw it in the theme's text colour
 function ink(c) { return C.light && typeof c === 'string' && /^#(fff|ffffff|e7eaee)$/i.test(c) ? C.ink : c; }
+// darken bright accent colours on light themes so small chart tags stay legible over cream / white
+function legCol(c) { return C.light && hexOk(c) && lum(c) > 0.42 ? mixHex(c, '#000000', 0.28) : c; }
 // text on a coloured tag: dark on light colours, white on dark ones
 function fgOn(c) { return hexOk(c) && lum(c) < 0.33 ? '#FFFFFF' : '#1a1a1a'; }
+// matches lightweight-charts' price-axis badge contrast (0.199*R + 0.687*G + 0.114*B > 160 -> black, else white)
+function contrastFg(c) {
+    if (!hexOk(c)) return '#FFFFFF';
+    var n = parseInt(c.slice(1), 16), y = 0.199 * (n >> 16 & 255) + 0.687 * (n >> 8 & 255) + 0.114 * (n & 255);
+    return y > 160 ? '#000000' : '#FFFFFF';
+}
 function computeColors() {
     var c = S('chart'), th = themeOf(c), light = !!th.light;
     C.up = c.palette === 'kr' ? '#F6465D' : c.palette === 'custom' ? c.up : c.palette === 'theme' ? th.up : '#0ECB81';
@@ -492,6 +500,16 @@ function applyAxisW(c, live) {
     try { chart.panes().forEach(function (p, i) { chart.priceScale('right', i).applyOptions({ minimumWidth: T }); }); } catch (e) { /* older engine */ }
     requestAnimationFrame(placeAxisGrip);
 }
+function syncRightInset() {
+    try {
+        var aw = chart.priceScale('right', 0).width();
+        if (aw > 0) {
+            var box = $('pane_tags'); if (box) box.style.right = (aw + 2) + 'px';
+            var lg = $('legend'); if (lg) lg.style.right = (aw + 4) + 'px';
+            var tl = $('to_latest'); if (tl) tl.style.right = (aw + 8) + 'px';
+        }
+    } catch (e) { /* older engine */ }
+}
 // a grip on the axis's left edge: drag it (mouse or finger) like the order book panel's edge
 var axGrip = null;
 function placeAxisGrip() {
@@ -506,6 +524,7 @@ function placeAxisGrip() {
     try {
         var pw = chart.paneSize(0).width, th = chart.timeScale().height(), H = $('chart').getBoundingClientRect().height;
         axGrip.style.left = (pw - 5) + 'px'; axGrip.style.height = Math.max(0, H - th) + 'px';
+        syncRightInset();
     } catch (e) { /* not laid out yet */ }
 }
 window.setUpDown = function (k) { if ((k === 'gr' || k === 'kr') && S('chart').palette !== k) setCfg('chart', 'palette', k); };
@@ -920,7 +939,7 @@ function syncPaneScales() {
         b.sc.forEach(function (x) { var a = x[1], s = a.to - a.from; try { x[0].setVisibleRange({ from: a.from + lo * s, to: a.from + hi * s }); } catch (e) { /* gone */ } });
     }
 }
-function activeKeys() { return Object.keys(SUBS).filter(function (k) { return ind[k]; }).concat(Object.keys(pineMembers)); }
+function activeKeys() { return Object.keys(SUBS).filter(function (k) { return ind[k] && (!SUBS[k].paneOn || SUBS[k].paneOn()); }).concat(Object.keys(pineMembers)); }
 function placeOf(k) {                                   // { main: true } | { gi: index in paneLay.groups } | null
     if (paneLay.main.indexOf(k) >= 0) return { main: true };
     for (var gi = 0; gi < paneLay.groups.length; gi++) if (paneLay.groups[gi].indexOf(k) >= 0) return { gi: gi };
@@ -1237,8 +1256,8 @@ SUBS.cvd = {
     },
     legend: function (i) {
         if (D.cvd[i] == null) return '';
-        var h = '<span style="color:' + S('cvd').color + '">CVD ' + signedVol(D.cvd[i]) + '</span>' + (D.cvdX[i] ? ' <span style="color:' + C.inkDim + '">합산</span>' : '');
-        if (spotOn()) h += spot.none ? ' <span style="color:' + C.muted + '">현물 없음</span>' : spot.vals && spot.vals[i] != null ? ' <span style="color:' + S('cvd').spotColor + '">현물 ' + signedVol(spot.vals[i]) + '</span>' : '';
+        var h = '<span style="color:' + legCol(S('cvd').color) + '">CVD ' + signedVol(D.cvd[i]) + '</span>' + (D.cvdX[i] ? ' <span style="color:' + C.inkDim + '">합산</span>' : '');
+        if (spotOn()) h += spot.none ? ' <span style="color:' + C.muted + '">현물 없음</span>' : spot.vals && spot.vals[i] != null ? ' <span style="color:' + legCol(S('cvd').spotColor) + '">현물 ' + signedVol(spot.vals[i]) + '</span>' : '';
         return h + ' <span class="' + (D.delta[i] >= 0 ? 'up' : 'down') + '">Δ ' + signedVol(D.delta[i]) + '</span>';
     }
 };
@@ -1364,7 +1383,7 @@ function layoutPaneTags() {
     var box = $('pane_tags'), ps = chart.panes(), html = '';
     if (!box) return;
     // the rows end where the price axis starts (it is wider than 60 px for values like -4.65B or 0.00001234)
-    try { var aw = chart.priceScale('right', 0).width(); if (aw > 0) { box.style.right = (aw + 2) + 'px'; $('legend').style.right = (aw + 4) + 'px'; } } catch (e) { /* older engine */ }   // the legend too: wide axes (47,000.00, -5.00B) ran under it
+    syncRightInset();
     var base = chartEl.getBoundingClientRect().top;
     // name (replaced by the live values), and on tap: settings, pane menu, off
     function tagHtml(k) {
@@ -1797,13 +1816,17 @@ var drSaveHooks = [], drAlertHook = null;
 var layers = { bottom: [], top: [] };
 var layerPrims = [], layerSeries = null, layerErr = false;
 function makeLayerPrimitive(z) {
+    var cachedAx = [];
+    var lastPriceAxisView = { zOrder: function () { return 'top'; }, renderer: function () { return lastPriceAxisRenderer; } };
+    var lastPriceAxisRenderer = { draw: function (target) { drawLastPriceAxis(target); } };
     var prim = {
         _req: null,
         attached: function (p) { prim._req = p.requestUpdate; },
         detached: function () { prim._req = null; },
-        updateAllViews: function () {},
+        updateAllViews: function () { if (z === 'top') cachedAx = axisViews(); },
         paneViews: function () { return [view]; },
-        priceAxisViews: function () { return z === 'top' ? axisViews() : []; },
+        priceAxisViews: function () { return z === 'top' ? cachedAx : []; },
+        priceAxisPaneViews: function () { return z === 'top' ? [lastPriceAxisView] : []; },
         timeAxisViews: function () { return z === 'top' ? futureTimeViews() : []; }
     };
     var view = { zOrder: function () { return z; }, renderer: function () { return renderer; } };
@@ -1864,12 +1887,77 @@ function axisViews() {
         ls.forEach(function (l) {
             out.push({
                 coordinate: function () { var y = l.y != null ? l.y : layerSeries ? layerSeries.priceToCoordinate(l.price) : null; return y == null ? -999 : y; },
-                text: function () { return l.text; }, textColor: function () { return l.fg || '#FFFFFF'; }, backColor: function () { return l.bg; },
+                text: function () { return l.text; }, textColor: function () { return l.fg || contrastFg(l.bg); }, backColor: function () { return l.bg; },
                 visible: function () { return true; }, tickVisible: function () { return false; }
             });
         });
     });
     return out;
+}
+// Paint the main series' last-price badge on the price axis's top pane layer so it stays above all indicator axis labels
+// (MA, auto-analysis S/R, bid/ask, etc.) while remaining below the crosshair badge.
+function drawLastPriceAxis(target) {
+    if (!S('chart').lastLine || !candles.length) return;
+    var ms = mainSeries(); if (!ms || ms !== layerSeries) return;
+    var src = chartType === 'ha' && haBars.length ? haBars : candles, n = src.length; if (!n) return;
+    var vr = chart.timeScale().getVisibleLogicalRange();
+    var idx = vr ? Math.min(n - 1, Math.floor(vr.to)) : n - 1;
+    if (idx < 0) return;
+    var bar = src[idx]; if (!bar) return;
+    var y = ms.priceToCoordinate(bar.close); if (y == null || !isFinite(y)) return;
+    var txt;
+    if (S('chart').scale === 'pct') {
+        var i0 = vr ? Math.max(0, Math.min(n - 1, Math.ceil(vr.from))) : 0, base = src[i0] && src[i0].close;
+        if (!base) return;
+        txt = ((bar.close - base) / Math.abs(base) * 100).toFixed(2) + '%';
+    } else {
+        txt = fmtPrice(bar.close);
+    }
+    var plc = ms.options && ms.options().priceLineColor;
+    var bg = plc || (chartType === 'line' || chartType === 'area' ? C.accent : chartType === 'baseline' ? (bar.close >= (baseLevel || 0) ? C.up : C.down) : (bar.close >= bar.open ? C.up : C.down));
+    var fg = contrastFg(bg);
+    var P = (chart.options().layout && chart.options().layout.fontSize) || 11;
+    var font = P + 'px ' + AX_FONT;
+    var padV = 2.5 / 12 * P, padH = 5 / 12 * P, tickSp = 5;
+    var boxH = P + padV * 2, half = Math.floor(boxH / 2);
+    axisCtx = axisCtx || document.createElement('canvas').getContext('2d');
+    axisCtx.font = font;
+    var tw = Math.ceil(axisCtx.measureText(txt).width);
+    var drawn = false, topPx = 0, shPx = 0, vrUsed = 1;
+    target.useBitmapCoordinateSpace(function (sc) {
+        var ctx = sc.context, hr = sc.horizontalPixelRatio, vr2 = sc.verticalPixelRatio;
+        var mh = sc.mediaSize.height, mw = sc.mediaSize.width;
+        if (y <= -half || y >= mh + half) return;
+        var cy = y < half ? half : y > mh - half ? mh - half : y;
+        var b = Math.max(1, Math.floor(vr2));
+        var sh = Math.round(boxH * vr2); if (sh % 2 !== b % 2) sh += 1;
+        var ky = Math.round(cy * vr2) - Math.floor(0.5 * vr2);
+        topPx = Math.floor(ky + b / 2 - sh / 2);
+        shPx = sh;
+        vrUsed = vr2;
+        var boxW = Math.min(mw, Math.ceil(1 + tickSp + padH * 2 + tw));
+        var bw = Math.min(sc.bitmapSize.width, Math.round(boxW * hr));
+        var rad = 2 * hr;
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(0, topPx, bw, sh, [0, rad, rad, 0]);
+        else {
+            ctx.moveTo(0, topPx); ctx.lineTo(bw - rad, topPx);
+            ctx.quadraticCurveTo(bw, topPx, bw, topPx + rad);
+            ctx.lineTo(bw, topPx + sh - rad);
+            ctx.quadraticCurveTo(bw, topPx + sh, bw - rad, topPx + sh);
+            ctx.lineTo(0, topPx + sh); ctx.closePath();
+        }
+        ctx.fill();
+        drawn = true;
+    });
+    if (drawn) {
+        target.useMediaCoordinateSpace(function (sc) {
+            var ctx = sc.context;
+            ctx.font = font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = fg;
+            ctx.fillText(txt, tickSp + padH, (topPx + shPx / 2) / vrUsed);
+        });
+    }
 }
 function attachLayers(series) {
     if (layerSeries === series) return;
@@ -3378,6 +3466,7 @@ function openSheet(title, rows, footer) {
     rows.forEach(function (r) { s.appendChild(r); });
     if (footer) s.appendChild(footer);
     $('sheet_bg').classList.remove('live', 'find', 'cfg'); $('sheet_bg').classList.add('show');
+    document.body.classList.add('sheet-open');
     backState();
 }
 // the sheet's height is the user's: drag the grey bar; the last height is kept for the next sheet
@@ -3407,6 +3496,7 @@ function openSheet(title, rows, footer) {
 var sheetOnClose = null;
 function closeSheet() {
     $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
+    document.body.classList.remove('sheet-open');
     var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
     backState();
 }
@@ -3711,7 +3801,7 @@ function openSettings(key, back) {
 $('cfg_btn').onclick = function () { openSettings('chart'); };
 
 // Indicator profiles, like TradingView's indicator templates: which indicators are on, each indicator's detailed settings,
-// active Pine scripts, and how the panes are arranged, saved under a name and switched in one tap. Five come built in.
+// active Pine scripts, and how the panes are arranged, saved under a name and switched in one tap.
 var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [];
 var BUILTIN_SETS = [
     {
@@ -3766,6 +3856,46 @@ var BUILTIN_SETS = [
         },
         lay: { groups: [['cvd'], ['oi', 'liq']], main: [], h: { cvd: 0.28, oi: 0.26, liq: 0.26 }, col: {}, mainH: 1 },
         pine: []
+    },
+    {
+        n: '오더플로우 · 스윙 (깔끔)',
+        d: '1H·4H 분석 · 좌(매물대+청산맵 점선) · 우(호가벽) · CVD+현물+OI(보라) · RSI·피셔',
+        ind: { vol: true, ema: true, vp: true, liqmap: true, depth: true, levels: true, exh: true, optlv: true, auto: true, fp: true, xex: true, dom: true, cvd: true, oi: true, rsi: true },
+        cfg: {
+            vol: { maOn: true, maLen: 20, opacity: 32, height: 14 },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1.5, t: 'ema', on: true }] },
+            vp: { range: 'visible', rows: 48, side: 'left', width: 16, opacity: 26, split: false, va: true, poc: true, trades: false },
+            liqmap: { side: 'left', mode: 'all', color: '#FF9F43', barW: 16, opacity: 40, labels: true, count: 4, lines: 'full' },
+            depth: { xex: true, summary: true, bars: true, side: 'right', barW: 14, opacity: 30, walls: 4, labels: true, lines: 'off' },
+            levels: { day: true, week: true, dopen: true, wopen: false, labels: true, lpos: 'left' },
+            exh: { sc: true, low: true, high: false, tags: true, auto: true, len: 20 },
+            auto: { nSR: '2', nTL: '1', nFVG: '1', nOB: '1', pos: 'center', srStyle: 'dashed', srW: 1, srA: 40, srBand: false, htf: true, fib: true, ch: true, harm: true },
+            cvd: { color: '#00BCD4', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#F0B90B', xex: true },
+            oi: { mode: 'line', color: '#7C3AED', width: 2, unit: 'usd' },
+            rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false }
+        },
+        lay: { groups: [['cvd', 'oi'], ['rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.16 }, col: {}, mainH: 1 },
+        pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
+    },
+    {
+        n: '오더플로우 · 진입 확인 (히트맵·버블)',
+        d: '5m·15m 타점 · 보라 히트맵(필터 40%) · 체결(○)·청산(◇) · 봉 통계(35%) · 피셔',
+        ind: { vol: true, ema: true, vp: true, liqmap: true, depth: true, heat: true, trades: true, liq: true, fp: true, xex: true, dom: true, cvd: true, oi: true, bstat: true },
+        cfg: {
+            vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1.5, t: 'ema', on: true }] },
+            vp: { range: 'visible', rows: 48, side: 'left', width: 14, opacity: 24, split: false, va: true, poc: true, trades: false },
+            liqmap: { side: 'left', mode: 'top', color: '#FF9F43', barW: 16, opacity: 45, labels: true, count: 4, lines: 'full' },
+            depth: { xex: true, summary: true, bars: true, side: 'right', barW: 14, opacity: 32, walls: 5, labels: true, lines: 'off' },
+            heat: { range: '5', deep: true, palette: 'violet', gain: 5, cut: 40, opacity: 65, ext: 'short' },
+            trades: { mode: 'auto', floor: 30000, group: 'candle', maxN: 20, size: 0.8, maxR: 18, ring: false, opacity: 14, lineA: 65, labelN: 4, font: 10 },
+            liq: { xex: true, bars: false, bubbles: true, shape: 'diamond', ttl: 'auto', minUsd: 50000, maxN: 20, size: 0.9, maxR: 16, opacity: 14, lineA: 75, labelN: 4, font: 10 },
+            cvd: { color: '#00BCD4', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#F0B90B', xex: true },
+            oi: { mode: 'line', color: '#7C3AED', width: 2, unit: 'usd' },
+            bstat: { gain: 5, opacity: 35, labels: true }
+        },
+        lay: { groups: [['cvd', 'oi'], ['bstat']], main: [], h: { cvd: 0.22, oi: 0.22, bstat: 0.2 }, col: {}, mainH: 1 },
+        pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
     },
     {
         n: '타점 정밀 (풋프린트·DOM)',
@@ -4156,16 +4286,16 @@ function legendItems(i) {
         if (ind[k]) {
             if (k === 'ma' || k === 'ema') {
                 // each period in its line's colour: which line is which can be read even with the values folded
-                name = '<b>' + (k === 'ma' ? 'MA' : 'EMA') + ' ' + S(k).lines.filter(function (m) { return m.on; }).map(function (m) { return '<span style="color:' + m.c + '">' + m.p + '</span>'; }).join(' ') + '</b>';
-                v = S(k).lines.map(function (m, j) { if (!m.on) return ''; var x = val((k === 'ma' ? D.ma : D.ema)[j], i); return x ? '<span style="color:' + m.c + '">' + x + '</span>' : ''; }).filter(Boolean).join(' ');
+                name = '<b>' + (k === 'ma' ? 'MA' : 'EMA') + ' ' + S(k).lines.filter(function (m) { return m.on; }).map(function (m) { return '<span style="color:' + ink(m.c) + '">' + m.p + '</span>'; }).join(' ') + '</b>';
+                v = S(k).lines.map(function (m, j) { if (!m.on) return ''; var x = val((k === 'ma' ? D.ma : D.ema)[j], i); return x ? '<span style="color:' + ink(m.c) + '">' + x + '</span>' : ''; }).filter(Boolean).join(' ');
             } else if (k === 'boll' && D.bMid[i] != null) {
-                var bc = S('boll'); name = '<b><span style="color:' + bc.cMid + '">BOLL</span> ' + bc.period + ' ' + bc.mult + '</b>';
+                var bc = S('boll'); name = '<b><span style="color:' + bc.cMid + '">BB</span> ' + bc.period + ' ' + bc.mult + '</b>';
                 v = '<span style="color:' + bc.cMid + '">' + fmtPrice(D.bMid[i]) + '</span> <span style="color:' + bc.cBand + '">' + fmtPrice(D.bUp[i]) + ' ' + fmtPrice(D.bLo[i]) + '</span>';
             } else if (k === 'vwap' && D.vw[i] != null) { name = '<b><span style="color:' + S('vwap').color + '">VWAP</span></b>'; v = '<span style="color:' + S('vwap').color + '">' + fmtPrice(D.vw[i]) + '</span>'; }
             else if (k === 'st' && D.stDir[i] != null) v = '<span style="color:' + (D.stDir[i] === 1 ? S('st').up : S('st').down) + '">' + fmtPrice(D.stDir[i] === 1 ? D.stUp[i] : D.stDn[i]) + (D.stDir[i] === 1 ? ' ▲' : ' ▼') + '</span>';
             else if (k === 'vp' && vpCache.res) {
                 var vr = vpCache.res;
-                v = '<span style="color:#F0B90B">POC ' + fmtPrice(vr.lo + (vr.poc + 0.5) * vr.step) + '</span> <span style="color:' + C.inkDim + '">VA ' + fmtPrice(vr.lo + vr.vaLo * vr.step) + ' – ' + fmtPrice(vr.lo + (vr.vaHi + 1) * vr.step) + '</span>';
+                v = '<span style="color:' + C.goldInk + '">POC ' + fmtPrice(vr.lo + (vr.poc + 0.5) * vr.step) + '</span> <span style="color:' + C.inkDim + '">VA ' + fmtPrice(vr.lo + vr.vaLo * vr.step) + ' – ' + fmtPrice(vr.lo + (vr.vaHi + 1) * vr.step) + '</span>';
             }
         }
         out.push(builtinItem(k, name + (v ? ' ' + v : '')));
@@ -4173,7 +4303,8 @@ function legendItems(i) {
     // order-flow features drawn on the price chart (footprint, bid/ask, big trades, heatmap ...), with their own values
     // where they have them; the ones in a pane of their own are handled by that pane's tag
     Object.keys(features).forEach(function (k) {
-        var f = features[k]; if (SUBS[k] || !(k in ind)) return;
+        var f = features[k]; if (!(k in ind)) return;
+        if (SUBS[k] && (!SUBS[k].paneOn || SUBS[k].paneOn())) return;
         if (!ind[k] && !hiddenInd[k]) return;
         var h = ind[k] && f.running && f.legend ? f.legend(i, candles[i]) : '';
         out.push(builtinItem(k, '<b>' + escHtml(FEAT_NAME[k] || k) + '</b>' + (h ? ' ' + h : '')));
@@ -4184,6 +4315,10 @@ function legendItems(i) {
         var v = ''; try { v = m.legend(i, false) || ''; } catch (e) { /* gone */ }
         var nm = m.name(), plain = v.replace(/<[^>]*>/g, '');
         if (plain.indexOf(nm) === 0) v = v.replace(new RegExp('^((?:<[^>]*>)*)' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '$1');   // the name is not said twice
+        else {
+            var tail = nm.indexOf(' ') >= 0 ? nm.slice(nm.lastIndexOf(' ') + 1) : '';
+            if (tail && plain.indexOf(tail + ' ') === 0) v = v.replace(new RegExp('^((?:<[^>]*>)*)' + tail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*'), '$1');
+        }
         out.push({ k: k, html: '<b style="color:' + m.color() + '">' + escHtml(nm) + '</b>' + (v ? ' ' + v : ''), hidden: false,
             settings: SCHEMA[k] || !SUBS[k] ? function () { m.settings(); } : null, close: function () { m.close(); },
             down: function () { paneAct(k, 'split'); } });
@@ -5090,9 +5225,9 @@ window.CF = {
     compactFormat: COMPACT,
     mainBand: mainBand,
     refreshSub: function (key) { if (subLive[key]) SUBS[key].setData(subLive[key]); scheduleLegend(); },
-    scheduleLegend: scheduleLegend, hexA: hexA,
+    scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
-    styleSubs: function () { Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); }); foldLabels(); scheduleLegend(); },
+    styleSubs: function () { applySubs(); scheduleLegend(); },
     // for pine.js
     onData: function (fn) { dataHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
     legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
