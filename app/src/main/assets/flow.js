@@ -140,6 +140,7 @@ CF.defineSettings('heat', {
         { k: 'cut', t: 'range', label: '약한 구간 숨기기 (필터)', def: 0, min: 0, max: 80, step: 5, unit: '%' },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 70, min: 20, max: 100, step: 1, unit: '%' },
         { k: 'extend', t: 'bool', label: '지금 호가를 오른쪽 빈 곳에 이어 그리기', def: true },
+        { k: 'skipDepth', t: 'bool', label: '호가 벽 켜면 오른쪽 이어 그리기 숨기기', def: true, showIf: function (c) { return c.extend; } },
         { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. "약한 구간 숨기기"를 높이면 잔잔한 배경 띠가 사라져 큰 벽만 남고, "보라·자홍" 색상은 빨강·초록·주황 지표와 겹쳐도 구분됩니다. 거래소가 지난 호가를 주지 않아 차트를 켜 둔 동안만 기록됩니다.' }
     ]
 });
@@ -1307,7 +1308,8 @@ function paintHeat(ctx, w, h) {
     var a = cfg.opacity / 100;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
     ctx.imageSmoothingEnabled = false;
-    if (cfg.extend) {                                                        // no recorded history here yet: carry the nearest column outward
+    var ext = cfg.extend && !(cfg.skipDepth !== false && CF.ind.depth && CF.S('depth').bars);
+    if (ext) {                                                        // no recorded history here yet: carry the nearest column outward
         if (x1 < w) { ctx.globalAlpha = a * 0.6; ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1, y0, w - x1, y1 - y0); }
     }
     ctx.globalAlpha = a;
@@ -1470,6 +1472,7 @@ function paintLiqMap(ctx, w, h) {
         if (isHot) tops.push({ y: y, v: v, col: col, bw: bw });
     });
     var tagCol = CF.legCol ? CF.legCol(cfg.color || LIQ_COL) : (cfg.color || LIQ_COL);
+    var depthW = (!R && CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') ? w * CF.S('depth').barW / 100 : 0;
     tops.sort(function (a, b) { return b.v - a.v; });
     tops.forEach(function (t) {
         var lx = R ? w - t.bw - 5 : t.bw + 5, endX = lx;
@@ -1479,10 +1482,16 @@ function paintLiqMap(ctx, w, h) {
             var tw = ctx.measureText(fmtAmt(t.v)).width;
             endX = R ? lx - tw - 6 : lx + tw + 6;
         }
-        if (cfg.lines && cfg.lines !== 'off' && (R ? endX > 8 : endX < w - 8)) {
+        if (cfg.lines && cfg.lines !== 'off') {
             var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : 0.16);
-            ctx.strokeStyle = CF.hexA(tagCol, 0.55); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-            ctx.beginPath(); ctx.moveTo(endX, t.y); ctx.lineTo(R ? Math.max(0, endX - span) : Math.min(w, endX + span), t.y); ctx.stroke(); ctx.setLineDash([]);
+            var toX = R ? Math.max(0, endX - span) : Math.min(cfg.lines === 'full' ? Math.max(endX, w - depthW - 4) : w, endX + span);
+            if (R ? endX > 8 : toX > endX + 4) {
+                ctx.strokeStyle = CF.hexA(tagCol, 0.55); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+                ctx.beginPath(); ctx.moveTo(endX, t.y); ctx.lineTo(toX, t.y); ctx.stroke(); ctx.setLineDash([]);
+                if (!R && cfg.lines === 'full' && cfg.labels && w > 520 && toX - endX > 120) {
+                    tag(ctx, fmtAmt(t.v), toX - 4, t.y - 6, tagCol, 'right');
+                }
+            }
         }
     });
     // (the "model, not data" caption that sat here covered the volume bars: the legend row says 예상 청산맵 instead)
