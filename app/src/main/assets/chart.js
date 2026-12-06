@@ -107,6 +107,7 @@ defineSettings('chart', {
         { k: 'top', t: 'range', label: '위쪽 여백', def: 8, min: 0, max: 40, step: 1, unit: '%' },
         { k: 'bottom', t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
+        { k: 'axisW', t: 'sel', label: '가격 축 폭', def: 'narrow', opts: [['narrow', '좁게'], ['normal', '보통'], ['wide', '넓게']] },
         { t: 'sec', label: '화면' },
         { k: 'theme', t: 'themes', label: '테마', def: 'dark', opts: [['dark', '기본'], ['black', '블랙'], ['mocha', 'Catppuccin Mocha'], ['tokyo', 'Tokyo Night'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['kanagawa', 'Kanagawa'], ['everforest', 'Everforest'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['latte', 'Catppuccin Latte'], ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
@@ -175,10 +176,11 @@ defineSettings('vp', {
     fields: [
         { k: 'range', t: 'sel', label: '계산 구간', def: 'visible', opts: [['visible', '화면에 보이는 봉'], ['all', '불러온 전체 봉']] },
         { k: 'rows', t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
-        { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽 (호가 막대와 겹침)']] },
+        { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'width', t: 'range', label: '막대 최대 길이', def: 16, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '진하기', def: 24, min: 10, max: 80, step: 1, unit: '%' },
         { k: 'split', t: 'bool', label: '매수 · 매도 체결 나눠 보기 (초록 · 빨강)', def: false },
+        { k: 'color', t: 'color', label: '막대 색', def: '#848E9C', showIf: function (c) { return !c.split; } },
         { k: 'va', t: 'bool', label: '가치 영역(거래량 70%) 강조', def: true },
         { k: 'poc', t: 'bool', label: 'POC (최대 거래 가격) 선', def: true },
         { k: 'trades', t: 'bool', label: '실제 체결 가격 사용', def: true },
@@ -444,6 +446,24 @@ window.openChartSettingsAt = function (what) {
 };
 // the app's 설정 › 상승 · 하락 색 (home, floating window) and this page's candle colours are one choice: the app sends
 // its pick here, and this page reports its own in themeColors (pal) so the app follows a change made in the chart
+// The price axis is as wide as its widest number: smaller digits, and ticks with only the decimals their step needs
+// (97,600 not 97,600.00; the live price label keeps its full precision)
+var lastAxisW = '';
+function tickNums(ps) {
+    if (!ps.length) return ps;
+    var m = 0, st = Infinity;
+    for (var i = 0; i < ps.length; i++) { m = Math.max(m, Math.abs(ps[i])); if (i) { var d = Math.abs(ps[i] - ps[i - 1]); if (d > 0) st = Math.min(st, d); } }
+    if (m >= 1e6) return ps.map(function (v) { return (v < 0 ? '-' : '') + fmtVol(Math.abs(v)); });
+    var dec = isFinite(st) ? Math.max(0, Math.min(8, Math.ceil(-Math.log10(st) - 1e-9))) : precision;
+    var f = new Intl.NumberFormat('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    return ps.map(function (v) { return f.format(v); });
+}
+function applyAxisW(c) {
+    var k = c.axisW || 'narrow';
+    if (k === lastAxisW) return; lastAxisW = k;
+    var fs = c.axisW === 'wide' ? 12 : c.axisW === 'normal' ? 11 : 10;
+    chart.applyOptions({ layout: { fontSize: fs }, localization: { tickmarksPriceFormatter: tickNums } });   // (the percentage scale has its own)
+}
 window.setUpDown = function (k) { if ((k === 'gr' || k === 'kr') && S('chart').palette !== k) setCfg('chart', 'palette', k); };
 computeColors();
 var chart = LW.createChart($('chart'), {
@@ -781,6 +801,11 @@ var paneLay = (function () {
 })();
 function savePaneLay() { LS.set('paneLay', paneLay); }
 function subMember(key) {
+    var sb = SUBS[key];
+    if (sb && !sb.__band) {
+        sb.__band = true;
+        ['setData', 'style'].forEach(function (fn) { var f = sb[fn]; if (f) sb[fn] = function (o) { var r = f.apply(this, arguments); if (subLive[key] === o) bandMain(key); return r; }; });
+    }
     return subMembers[key] || (subMembers[key] = {
         name: function () { return SUBS[key].name || PANE_NAME[key] || key; },
         color: function () { return SUBS[key].color ? SUBS[key].color() : paneTagColor(key); },
@@ -789,15 +814,23 @@ function subMember(key) {
         close: function () { ind[key] = false; LS.set('ind', ind); applyIndicators(); },
         mount: function (pane, sid) {
             var o = subLive[key] = SUBS[key].create(pane, sid);
-            if (sid) eachSeries(o, function (se) { try { se.priceScale().applyOptions({ scaleMargins: pane ? PANE_MARGINS : MAIN_OVERLAY_MARGINS }); } catch (e) { /* ignore */ } });
+            if (sid && pane) eachSeries(o, function (se) { try { se.priceScale().applyOptions({ scaleMargins: PANE_MARGINS }); } catch (e) { /* ignore */ } });
             if (SUBS[key].style) SUBS[key].style(o);
             if (candles.length) SUBS[key].setData(o);
+            bandMain(key);
         },
         unmount: function () { if (subLive[key]) { removeSubSeries(subLive[key]); delete subLive[key]; } }
     });
 }
 function memberOf(k) { return SUBS[k] ? subMember(k) : pineMembers[k]; }
-var PANE_MARGINS = { top: 0.12, bottom: 0.1 }, MAIN_OVERLAY_MARGINS = { top: 0.62, bottom: 0.04 };
+var PANE_MARGINS = { top: 0.12, bottom: 0.1 };
+// an indicator laid over the price chart (RSI, CVD ...) takes the volume's strip at the bottom, small like the volume,
+// not a third of the chart over the candles
+function mainBand() { var h = Math.max(8, Math.min(50, +S('vol').height || 18)) / 100; return { top: 1 - h, bottom: 0.01 }; }
+function bandMain(key) {
+    if (paneLay.main.indexOf(key) < 0 || !subLive[key]) return;
+    eachSeries(subLive[key], function (se) { try { se.priceScale().applyOptions({ scaleMargins: mainBand() }); } catch (e) { /* gone */ } });
+}
 // ---- 3b. indicators merged into a pane follow its axis: drag the pane's price axis and every indicator in it stretches
 // the same way; back to auto-fit (A, or a double tap on the axis) and they all are
 function memberSeries(k) {
@@ -913,9 +946,12 @@ function readPaneHeights() {                            // the heights the user 
             if (!moved) return;
             paneLay.auto = false;
         }
-        if (ps[0] && ps[0].getStretchFactor) paneLay.mainH = ps[0].getStretchFactor();
+        // only what was dragged: a height the app set itself (a pane's minimum, worked out for a short landscape screen)
+        // must not be saved as the user's, or bar stats came back huge after turning the phone back upright
+        var ch = function (j) { var a = appliedH[j], f = ps[j].getStretchFactor(); return !(a > 0) || Math.abs(f - a) / a > 0.03; };
+        if (ps[0] && ps[0].getStretchFactor && ch(0)) paneLay.mainH = ps[0].getStretchFactor();
         visGroups.forEach(function (v) {
-            var p = ps[v.pane]; if (!p || isCol(v.g)) return;
+            var p = ps[v.pane]; if (!p || isCol(v.g) || !ch(v.pane)) return;
             var f = p.getStretchFactor(); v.g.forEach(function (k) { paneLay.h[k] = f; });
         });
     } catch (e) { /* older engine */ }
@@ -1296,11 +1332,6 @@ function layoutPaneTags() {
     // a maximized pane hides the others: their tags and the chart legend go too
     var maxed = visGroups.some(function (v) { return isMax(v.g); });
     document.body.classList.toggle('pane-max', maxed);
-    var onMain = paneLay.main.filter(function (k) { return mounted.indexOf(k) >= 0; });
-    if (onMain.length && !maxed && ps[0] && ps[0].getHTMLElement) {
-        var r0 = ps[0].getHTMLElement().getBoundingClientRect();
-        html += '<div class="ptag-row" style="top:' + (r0.bottom - base - 24).toFixed(0) + 'px">' + onMain.map(tagHtml).join('') + '</div>';
-    }
     visGroups.forEach(function (v) {
         var el = ps[v.pane] && ps[v.pane].getHTMLElement && ps[v.pane].getHTMLElement(), id = v.g[0];
         if (!el || (maxed && !isMax(v.g))) return;
@@ -1450,6 +1481,7 @@ function applyChartCfg() {
         crosshair: { mode: c.cross === 'magnet' ? LW.CrosshairMode.Magnet : LW.CrosshairMode.Normal, vertLine: { labelBackgroundColor: C.crossBg }, horzLine: { labelBackgroundColor: C.crossBg } },
         handleScroll: { vertTouchDrag: c.vdrag }
     });
+    applyAxisW(c);
     if (visGroups) foldLabels();                                       // the panes' own label color follows the theme
     chart.priceScale('right', 0).applyOptions({
         mode: c.scale === 'log' ? LW.PriceScaleMode.Logarithmic : c.scale === 'pct' ? LW.PriceScaleMode.Percentage : LW.PriceScaleMode.Normal,
@@ -1985,7 +2017,7 @@ addLayer('bottom', function (ctx, w, h) {
             ctx.fillStyle = hexA(C.up, al); ctx.fillRect(right ? w - len : 0, yTop, lb, hh);
             ctx.fillStyle = hexA(C.down, al); ctx.fillRect(right ? w - len + lb : lb, yTop, len - lb, hh);
         } else {
-            ctx.fillStyle = hexA(C.inkDim, al.toFixed(3)); ctx.fillRect(right ? w - len : 0, yTop, len, hh);
+            ctx.fillStyle = hexA(c.color || C.inkDim, al.toFixed(3)); ctx.fillRect(right ? w - len : 0, yTop, len, hh);
         }
     }
     if (c.poc) {
@@ -4057,6 +4089,16 @@ function legendItems(i) {
         var h = ind[k] && f.running && f.legend ? f.legend(i, candles[i]) : '';
         out.push(builtinItem(k, '<b>' + escHtml(FEAT_NAME[k] || k) + '</b>' + (h ? ' ' + h : '')));
     });
+    // lower-pane indicators laid over the chart: listed here like the others, with a way back down to a pane of their own
+    paneLay.main.forEach(function (k) {
+        var m = memberOf(k); if (!m || mounted.indexOf(k) < 0) return;
+        var v = ''; try { v = m.legend(i, false) || ''; } catch (e) { /* gone */ }
+        var nm = m.name(), plain = v.replace(/<[^>]*>/g, '');
+        if (plain.indexOf(nm) === 0) v = v.replace(new RegExp('^((?:<[^>]*>)*)' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '$1');   // the name is not said twice
+        out.push({ k: k, html: '<b style="color:' + m.color() + '">' + escHtml(nm) + '</b>' + (v ? ' ' + v : ''), hidden: false,
+            settings: SCHEMA[k] || !SUBS[k] ? function () { m.settings(); } : null, close: function () { m.close(); },
+            down: function () { paneAct(k, 'split'); } });
+    });
     legendItemHooks.forEach(function (fn) { try { out = out.concat(fn(i) || []); } catch (e) { console.error(e); } });
     return out;
 }
@@ -4069,7 +4111,7 @@ function legendRows(i, open) {
         return {
             body: open || sel ? it.html : (it.html.match(/^<b>.*?<\/b>/) || [it.html])[0],
             shell: '<div class="row li' + (sel ? ' sel' : '') + (it.hidden ? ' off' : '') + '"><button class="li-n" data-k="' + k + '" data-a="sel"></button>' +
-                '<span class="li-b"><button data-k="' + k + '" data-a="eye" aria-label="' + (it.hidden ? '보이기' : '숨기기') + '">' + (it.hidden ? EYE_OFF : EYE) + '</button>' +
+                '<span class="li-b">' + (it.down ? '<button data-k="' + k + '" data-a="down" aria-label="아래 창으로 내리기">⤓</button>' : '<button data-k="' + k + '" data-a="eye" aria-label="' + (it.hidden ? '보이기' : '숨기기') + '">' + (it.hidden ? EYE_OFF : EYE) + '</button>') +
                 (it.settings ? '<button data-k="' + k + '" data-a="cfg" aria-label="설정">⚙</button>' : '') +
                 '<button data-k="' + k + '" data-a="x" aria-label="삭제">✕</button></span></div>'
         };
@@ -4093,6 +4135,7 @@ $('legend').addEventListener('click', function (e) {
         if (a === 'eye') { it.hide(!it.hidden); legendSel = k; legendSelT = setTimeout(function () { legendSel = null; renderLegend(); }, 6000); }
         else if (a === 'cfg' && it.settings) it.settings();
         else if (a === 'x') it.close();
+        else if (a === 'down' && it.down) it.down();
     }
     renderLegend();
 });
@@ -4956,6 +4999,7 @@ window.CF = {
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
     subSeries: function (key) { return subLive[key]; },
     compactFormat: COMPACT,
+    mainBand: mainBand,
     refreshSub: function (key) { if (subLive[key]) SUBS[key].setData(subLive[key]); scheduleLegend(); },
     scheduleLegend: scheduleLegend, hexA: hexA,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
