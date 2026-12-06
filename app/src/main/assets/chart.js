@@ -1256,8 +1256,8 @@ SUBS.cvd = {
     },
     legend: function (i) {
         if (D.cvd[i] == null) return '';
-        var h = '<span style="color:' + S('cvd').color + '">CVD ' + signedVol(D.cvd[i]) + '</span>' + (D.cvdX[i] ? ' <span style="color:' + C.inkDim + '">합산</span>' : '');
-        if (spotOn()) h += spot.none ? ' <span style="color:' + C.muted + '">현물 없음</span>' : spot.vals && spot.vals[i] != null ? ' <span style="color:' + S('cvd').spotColor + '">현물 ' + signedVol(spot.vals[i]) + '</span>' : '';
+        var h = '<span style="color:' + legCol(S('cvd').color) + '">CVD ' + signedVol(D.cvd[i]) + '</span>' + (D.cvdX[i] ? ' <span style="color:' + C.inkDim + '">합산</span>' : '');
+        if (spotOn()) h += spot.none ? ' <span style="color:' + C.muted + '">현물 없음</span>' : spot.vals && spot.vals[i] != null ? ' <span style="color:' + legCol(S('cvd').spotColor) + '">현물 ' + signedVol(spot.vals[i]) + '</span>' : '';
         return h + ' <span class="' + (D.delta[i] >= 0 ? 'up' : 'down') + '">Δ ' + signedVol(D.delta[i]) + '</span>';
     }
 };

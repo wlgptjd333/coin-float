@@ -324,6 +324,7 @@ CF.defineSettings('bstat', {
     fields: [{ t: 'sec', label: '보일 줄 (위에서부터)' }].concat(BS_ROWS.map(function (r) { return { k: r.k, t: 'bool', label: r.label, def: r.def }; })).concat([
         { t: 'sec', label: '표시' },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 값도 진하게)', def: 5, min: 1, max: 10, step: 1 },
+        { k: 'opacity', t: 'range', label: '칸 진하기', def: 85, min: 15, max: 100, step: 5, unit: '%' },
         { k: 'labels', t: 'bool', label: '줄 이름 표시', def: true },
         { t: 'note', label: '봉마다 한 칸씩, 값이 클수록 진하게 칠합니다. 진하기는 같은 줄의 다른 봉들과 비교한 크기라, 가장 진한 칸 = 이 코인 · 이 봉 주기에서 큰 편입니다.\n색: 매수 · 매도는 초록 · 빨강, 델타 · 델타% · OI는 늘면 초록 줄면 빨강, 청산은 숏청산이 많으면 초록 롱청산이 많으면 빨강입니다.\n읽는 법: 급락 끝의 봉에서 매도 · 청산이 진하고 OI가 빨갛게(포지션 정리) 겹치면 강제 정리가 몰린 자리입니다. 가격은 새 저점인데 델타 칸이 앞선 저점보다 옅으면 파는 힘이 줄었다는 뜻입니다. 방향을 알려 주는 신호는 아닙니다.' },
         { t: 'note', label: '데이터: 매수 · 매도 · 체결 수는 거래소 봉 데이터, OI는 바이낸스 기록(1분 · 3분봉은 5분마다 한 칸)입니다. 하이퍼리퀴드 코인은 매수 · 매도 구분과 청산 · OI 기록이 없어 그 줄을 빼고 보여 줍니다. 청산은 바이낸스가 지난 기록을 주지 않아 차트를 켜 둔 동안 모은 것만 있습니다(최근 3일).' }
@@ -424,7 +425,8 @@ function bsData() {
 function bsCell(rk, row) {
     var v = rk === 'liq' ? (row.liqL + row.liqS) : row[rk], ref = bs.ref[rk];
     if (v == null || v === 0 || !(ref > 0)) return null;
-    var a = 0.05 + 0.9 * Math.min(1, Math.abs(v) / ref), c;
+    var op = (CF.S('bstat').opacity != null ? CF.S('bstat').opacity : 85) / 100;
+    var a = (0.05 + 0.9 * Math.min(1, Math.abs(v) / ref)) * op, c;
     if (rk === 'buy') c = CF.C.up;
     else if (rk === 'sell') c = CF.C.down;
     else if (rk === 'vol') c = BS_VOL;
@@ -473,7 +475,7 @@ function bsDraw(ctx, w, h) {
 function bsPrimitive() {
     var prim = { _req: null, attached: function (p) { prim._req = p.requestUpdate; }, detached: function () { prim._req = null; }, updateAllViews: function () {},
         paneViews: function () { return [view]; } };
-    var view = { zOrder: function () { return 'top'; }, renderer: function () { return renderer; } };
+    var view = { zOrder: function () { return 'bottom'; }, renderer: function () { return renderer; } };
     var renderer = { draw: function (target) {
         target.useMediaCoordinateSpace(function (sc) { try { bsDraw(sc.context, sc.mediaSize.width, sc.mediaSize.height); } catch (e) { console.error(e); } });
     } };
@@ -504,8 +506,8 @@ CF.registerSub('bstat', {
         if (cfg.buy && r.buy != null) parts.push(span(CF.C.up, '매수 $' + CF.fmtVol(r.buy)));
         if (cfg.sell && r.sell != null) parts.push(span(CF.C.down, '매도 $' + CF.fmtVol(r.sell)));
         if ((cfg.delta || cfg.dpct) && r.delta != null) parts.push(span(col(r.delta), '델타 ' + usdS(r.delta) + ' (' + pctS(r.dpct, 0) + ')'));
-        if (cfg.vol && r.vol != null) parts.push(span(BS_VOL, '거래대금 $' + CF.fmtVol(r.vol)));
-        if (cfg.cnt && r.cnt != null) parts.push(span(BS_CNT, '체결 ' + fmtCnt(r.cnt)));
+        if (cfg.vol && r.vol != null) parts.push(span(CF.legCol ? CF.legCol(BS_VOL) : BS_VOL, '거래대금 $' + CF.fmtVol(r.vol)));
+        if (cfg.cnt && r.cnt != null) parts.push(span(CF.legCol ? CF.legCol(BS_CNT) : BS_CNT, '체결 ' + fmtCnt(r.cnt)));
         // liquidations: the 청산 row of cells shows them (Binance: filled from the moment the chart is open); no words on the
         // name line, which only pushed the numbers off the edge
         if (cfg.oi && r.oi != null) parts.push(span(col(r.oi), 'OI ' + pctS(r.oi)));
