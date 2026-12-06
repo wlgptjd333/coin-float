@@ -1988,8 +1988,8 @@ addLayer('bottom', function (ctx, w, h) {
             ctx.font = '600 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle';
             ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.textAlign = right ? 'right' : 'left';
             var tx = right ? w - maxW - 6 : maxW + 6;
-            claimBox(right ? tx - 64 : tx, py - 14, right ? tx : tx + 64, py - 2);   // other labels keep off it
-            if (!legendHit(right ? tx - 64 : tx, py - 14, right ? tx : tx + 64, py - 2)) { ctx.strokeText('매물대 POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('매물대 POC', tx, py - 8); }   // names the bars too; never on the legend ctx.textAlign = 'start';
+            claimBox(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2);   // other labels keep off it
+            if (!legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend ctx.textAlign = 'start';
             CF.pocY = py - 8;
         }
     }

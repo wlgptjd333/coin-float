@@ -1054,10 +1054,6 @@ function paintDepth(ctx, w, h) {
             len = Math.max(1.5, Math.min(1, ask[k] / ref) * maxW);
             ctx.fillRect(w - len, ya, len, Math.max(1, yb - ya - 0.6));
         }
-        // what these bars are, in one faint word at their foot (left = 매물대, right = 호가)
-        ctx.font = '600 9px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'right';
-        var ga0 = ctx.globalAlpha; ctx.globalAlpha = 0.7; ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText('호가', w - 4, h - 3);
-        ctx.fillStyle = CF.C.muted || CF.C.text; ctx.fillText('호가', w - 4, h - 3); ctx.globalAlpha = ga0; ctx.textAlign = 'start';
     }
     var last = lastPrice();
     var list = visibleWalls(cfg, pBot, pTop).sort(function (a, b) { return CF.yOf(a.p) - CF.yOf(b.p); }), lastLabelY = -99;
@@ -1376,7 +1372,7 @@ function paintLiqMap(ctx, w, h) {
         var used = [];
         tops.slice(0, cfg.count * 2).forEach(function (t) {
             if (used.length >= cfg.count || used.some(function (y) { return Math.abs(y - t.y) < 12; })) return;
-            used.push(t.y); tag(ctx, '청산 ' + fmtAmt(t.v), t.bw + 5, t.y, t.col, 'left');   // just past the end of its bar
+            used.push(t.y); tag(ctx, fmtAmt(t.v), t.bw + 5, t.y, t.col, 'left');   // the amount only: the orange strips already say what it is   // just past the end of its bar
         });
     }
     // (the "model, not data" caption that sat here covered the volume bars: the legend row says 청산맵(추정) instead)
