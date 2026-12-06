@@ -1289,9 +1289,9 @@ function layoutPaneTags() {
         var vi = -1; visGroups.forEach(function (v, i) { if (v.g.indexOf(k) >= 0) vi = i; });
         var mv = vi < 0 ? '' : (vi > 0 ? '<button class="pbtn mv" data-k="' + k + '" data-a="up" aria-label="창 위로">▲</button>' : '') +
             (vi < visGroups.length - 1 ? '<button class="pbtn mv" data-k="' + k + '" data-a="down" aria-label="창 아래로">▼</button>' : '');
-        return '<span class="ptag' + (openTag === k ? ' open' : '') + '" style="color:' + m.color() + '"><button class="pname" data-k="' + k + '" data-a="name">' + escHtml(m.name()) + '</button>' + mv +
+        return '<span class="ptag' + (openTag === k ? ' open' : '') + '" style="color:' + m.color() + '"><button class="pname" data-k="' + k + '" data-a="name">' + escHtml(m.name()) + '</button><span class="pbtns">' + mv +
             '<button class="pbtn" data-k="' + k + '" data-a="cfg" aria-label="설정">⚙</button><button class="pbtn" data-k="' + k + '" data-a="menu" aria-label="창 메뉴">⋯</button>' +
-            '<button class="pbtn" data-k="' + k + '" data-a="x" aria-label="끄기">✕</button></span>';
+            '<button class="pbtn" data-k="' + k + '" data-a="x" aria-label="끄기">✕</button></span></span>';
     }
     // a maximized pane hides the others: their tags and the chart legend go too
     var maxed = visGroups.some(function (v) { return isMax(v.g); });
