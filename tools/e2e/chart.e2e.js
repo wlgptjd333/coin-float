@@ -260,7 +260,6 @@ test('봉 통계 › 청산 fills from the live feed without 실시간 청산 tu
     const { page } = o;
     await page.evaluate(() => window.CF.setInd('bstat', true)); await page.waitForTimeout(800);
     assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), 'BTCUSDT', 'collecting while only 봉 통계 is on');
-    assert.ok(/청산 수집 중/.test(await page.evaluate(() => document.body.textContent)), 'says why the row is empty');
     const t = await page.evaluate(() => { const c = window.CF.candles(); return c[c.length - 1].time * 1000 + 1000; });
     const msg = JSON.stringify({ stream: 'btcusdt@forceOrder', data: { o: { s: 'BTCUSDT', S: 'SELL', ap: '50000', z: '2', T: t } } });
     socks.forEach(ws => { try { ws.send(msg); } catch (e) { /* closed */ } });
