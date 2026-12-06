@@ -2066,7 +2066,7 @@ addLayer('bottom', function (ctx, w, h) {
             ctx.font = '600 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle';
             ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.textAlign = right ? 'right' : 'left';
             var tx = right ? w - maxW - 6 : maxW + 6;
-            claimBox(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2);   // other labels keep off it
+            claimBox(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2, 'vp');   // other labels keep off it
             if (!legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend ctx.textAlign = 'start';
             CF.pocY = py - 8;
         }
@@ -4039,11 +4039,21 @@ function legendBox() {
 var lgHitAt = 0, lgRects = [];
 // Text marks drawn on the chart (wall amounts, level names, signal tags) claim their box for the current paint; a mark whose
 // box is already taken is left out, so labels never pile on each other at the right edge. Boxes reset with each new paint.
-var claimed = [], claimPending = false;
-function claimBox(x0, y0, x1, y1) {
-    if (!claimPending) { claimPending = true; Promise.resolve().then(function () { claimed = []; claimPending = false; }); }
-    for (var i = 0; i < claimed.length; i++) { var b = claimed[i]; if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) return false; }
-    claimed.push([x0, y0, x1, y1]); return true;
+// Labels from different layers keep off each other. Each layer's boxes last until that layer paints again (layers paint
+// at different times: clearing every box after each paint let the order-book amounts and the level names take turns,
+// which flickered), and a quieter label (prio 1: order-book and liquidation amounts) never pushes a fixed one away.
+var claims = {}, claimGen = 0, claimPending = false;
+function claimBox(x0, y0, x1, y1, owner, prio) {
+    if (!claimPending) { claimPending = true; claimGen++; Promise.resolve().then(function () { claimPending = false; }); }
+    owner = owner || 'misc'; prio = prio || 2;
+    var now = Date.now(), me = claims[owner];
+    if (!me || me.gen !== claimGen) me = claims[owner] = { gen: claimGen, t: now, prio: prio, boxes: [] };
+    for (var k in claims) {
+        var o = claims[k];
+        if (o !== me && (now - o.t > 3000 || o.prio < prio)) continue;          // stale, or quieter than this one
+        for (var i = 0; i < o.boxes.length; i++) { var b = o.boxes[i]; if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) return false; }
+    }
+    me.boxes.push([x0, y0, x1, y1]); return true;
 }
 function legendHit(x0, y0, x1, y1) {
     var now = Date.now();
