@@ -3858,46 +3858,6 @@ var BUILTIN_SETS = [
         pine: []
     },
     {
-        n: '오더플로우 · 스윙 (깔끔)',
-        d: '1H·4H 분석 · 좌(매물대+청산맵 점선) · 우(호가벽) · CVD+현물+OI(보라) · RSI·피셔',
-        ind: { vol: true, ema: true, vp: true, liqmap: true, depth: true, levels: true, exh: true, optlv: true, auto: true, fp: true, xex: true, dom: true, cvd: true, oi: true, rsi: true },
-        cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 32, height: 14 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1.5, t: 'ema', on: true }] },
-            vp: { range: 'visible', rows: 48, side: 'left', width: 16, opacity: 26, split: false, va: true, poc: true, trades: false },
-            liqmap: { side: 'left', mode: 'all', color: '#FF9F43', barW: 16, opacity: 40, labels: true, count: 4, lines: 'full' },
-            depth: { xex: true, summary: true, bars: true, side: 'right', barW: 14, opacity: 30, walls: 4, labels: true, lines: 'off' },
-            levels: { day: true, week: true, dopen: true, wopen: false, labels: true, lpos: 'left' },
-            exh: { sc: true, low: true, high: false, tags: true, auto: true, len: 20 },
-            auto: { nSR: '2', nTL: '1', nFVG: '1', nOB: '1', pos: 'center', srStyle: 'dashed', srW: 1, srA: 40, srBand: false, htf: true, fib: true, ch: true, harm: true },
-            cvd: { color: '#00BCD4', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#F0B90B', xex: true },
-            oi: { mode: 'line', color: '#7C3AED', width: 2, unit: 'usd' },
-            rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false }
-        },
-        lay: { groups: [['cvd', 'oi'], ['rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.16 }, col: {}, mainH: 1 },
-        pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
-    },
-    {
-        n: '오더플로우 · 진입 확인 (히트맵·버블)',
-        d: '5m·15m 타점 · 보라 히트맵(필터 40%) · 체결(○)·청산(◇) · 봉 통계(35%) · 피셔',
-        ind: { vol: true, ema: true, vp: true, liqmap: true, depth: true, heat: true, trades: true, liq: true, fp: true, xex: true, dom: true, cvd: true, oi: true, bstat: true },
-        cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1.5, t: 'ema', on: true }] },
-            vp: { range: 'visible', rows: 48, side: 'left', width: 14, opacity: 24, split: false, va: true, poc: true, trades: false },
-            liqmap: { side: 'left', mode: 'top', color: '#FF9F43', barW: 16, opacity: 45, labels: true, count: 4, lines: 'full' },
-            depth: { xex: true, summary: true, bars: true, side: 'right', barW: 14, opacity: 32, walls: 5, labels: true, lines: 'off' },
-            heat: { range: '5', deep: true, palette: 'violet', gain: 5, cut: 40, opacity: 65, ext: 'short' },
-            trades: { mode: 'auto', floor: 30000, group: 'candle', maxN: 20, size: 0.8, maxR: 18, ring: false, opacity: 14, lineA: 65, labelN: 4, font: 10 },
-            liq: { xex: true, bars: false, bubbles: true, shape: 'diamond', ttl: 'auto', minUsd: 50000, maxN: 20, size: 0.9, maxR: 16, opacity: 14, lineA: 75, labelN: 4, font: 10 },
-            cvd: { color: '#00BCD4', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#F0B90B', xex: true },
-            oi: { mode: 'line', color: '#7C3AED', width: 2, unit: 'usd' },
-            bstat: { gain: 5, opacity: 35, labels: true }
-        },
-        lay: { groups: [['cvd', 'oi'], ['bstat']], main: [], h: { cvd: 0.22, oi: 0.22, bstat: 0.2 }, col: {}, mainH: 1 },
-        pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
-    },
-    {
         n: '타점 정밀 (풋프린트·DOM)',
         d: '단타 진입용 · 풋프린트(거래소 합산) · 호가 · 체결 패널 · 대형 체결 · 실시간 청산',
         ind: { vol: true, vwap: true, bidask: true, trades: true, liq: true, fp: true, dom: true, xex: true },
@@ -4177,13 +4137,14 @@ var legendOpen = LS.get('legendOpen', false), legendHtml = '', legendRowsSig = '
 function legendBox() {
     if (!lgBox) {
         $('legend').innerHTML = '<div class="row" id="lg_r1"><span id="lg_ohlc"></span><button class="lg-t" id="lg_t" aria-label="지표 값 펼치기"></button></div><div id="lg_l2"></div><div id="lg_rows"></div>';
-        lgBox = { r1: $('lg_r1'), ohlc: $('lg_ohlc'), t: $('lg_t'), l2: $('lg_l2'), rows: $('lg_rows') };
+        lgBox = { r1: $('lg_r1'), ohlc: $('lg_ohlc'), t: $('lg_t'), l2: $('lg_l2'), rows: $('lg_rows'), rowBtns: [], lastR1: '', lastL2: '', lastPaneH: -1, lastMaxH: '', lastL1Len: 0 };
     }
     return lgBox;
 }
-// The legend's rows in pane coordinates (cached for a frame): labels drawn at the chart's left edge skip or move off it,
-// so max pain, wall sizes and level names no longer pile up on the O H L C line
-var lgHitAt = 0, lgRects = [];
+// The legend's rows in pane coordinates (cached until legend layout or window size changes): labels drawn at the chart's
+// left edge skip or move off it, so max pain, wall sizes and level names no longer pile up on the O H L C line
+var lgHitAt = 0, lgRects = [], lgDirty = true;
+window.addEventListener('resize', function () { lgDirty = true; if (lgBox) lgBox.lastPaneH = -1; });
 // Text marks drawn on the chart (wall amounts, level names, signal tags) claim their box for the current paint; a mark whose
 // box is already taken is left out, so labels never pile on each other at the right edge. Boxes reset with each new paint.
 // Labels from different layers keep off each other. Each layer's boxes last until that layer paints again (layers paint
@@ -4204,8 +4165,8 @@ function claimBox(x0, y0, x1, y1, owner, prio) {
 }
 function legendHit(x0, y0, x1, y1) {
     var now = Date.now();
-    if (now - lgHitAt > 120) {
-        lgHitAt = now; lgRects = [];
+    if (lgDirty && now - lgHitAt > 120) {
+        lgDirty = false; lgHitAt = now; lgRects = [];
         var base = $('chart').getBoundingClientRect();
         Array.prototype.forEach.call(document.querySelectorAll('#legend .row'), function (el) {
             if (el.offsetParent === null) return;
@@ -4218,20 +4179,26 @@ function legendHit(x0, y0, x1, y1) {
 }
 function setText(el, html) { if (el.__h !== html) { el.__h = html; el.innerHTML = html; } }
 function setLegend(ohlc, toggle, l2, rows) {
-    var bx = legendBox();
-    bx.r1.style.display = ohlc ? '' : 'none';
+    var bx = legendBox(), r1Disp = ohlc ? '' : 'none', l2s = l2 || '', l1Len = (ohlc || '').length;
+    bx.r1.style.display = r1Disp;
     setText(bx.ohlc, ohlc || '');
     bx.t.style.display = toggle ? '' : 'none'; if (toggle) setText(bx.t, toggle);
-    setText(bx.l2, l2 || '');
+    setText(bx.l2, l2s);
     rows = rows || [];
     var sig = rows.map(function (r) { return r.shell; }).join('');
-    if (sig !== legendRowsSig) { legendRowsSig = sig; bx.rows.innerHTML = sig; }
-    var bs = bx.rows.querySelectorAll('.li-n');
-    rows.forEach(function (r, j) { if (bs[j]) setText(bs[j], r.body); });
+    var shellChanged = sig !== legendRowsSig;
+    if (shellChanged) { legendRowsSig = sig; bx.rows.innerHTML = sig; bx.rowBtns = bx.rows.querySelectorAll('.li-n'); }
+    for (var j = 0; j < rows.length; j++) if (bx.rowBtns[j]) setText(bx.rowBtns[j], rows[j].body);
     // never past the price chart into the panes below (landscape left only a sliver of candles): the rows scroll instead
     try {
-        var room = chart.paneSize(0).height - bx.rows.offsetTop - 6;
-        bx.rows.style.maxHeight = rows.length && room > 0 ? Math.max(30, Math.round(room)) + 'px' : '';
+        var paneH = chart.paneSize(0).height;
+        if (shellChanged || bx.lastL2 !== l2s || bx.lastR1 !== r1Disp || bx.lastPaneH !== paneH || Math.abs(l1Len - bx.lastL1Len) > 4) {
+            bx.lastL2 = l2s; bx.lastR1 = r1Disp; bx.lastPaneH = paneH; bx.lastL1Len = l1Len;
+            lgDirty = true;
+            var room = paneH - bx.rows.offsetTop - 6;
+            var mh = rows.length && room > 0 ? Math.max(30, Math.round(room)) + 'px' : '';
+            if (bx.lastMaxH !== mh) { bx.lastMaxH = mh; bx.rows.style.maxHeight = mh; }
+        }
     } catch (e) { /* not laid out yet */ }
 }
 function renderLegend() {

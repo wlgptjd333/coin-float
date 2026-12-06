@@ -404,9 +404,14 @@ CF.registerSub('liq', {
         return h;
     }
 });
+var bCache = { liq: null, big: null, clearP: false };
+function bubbleFrame(slot, items, cfg, lim, rOf, w, h, noTtl) {
+    if (!bCache.clearP) { bCache.clearP = true; Promise.resolve().then(function () { bCache.liq = null; bCache.big = null; bCache.clearP = false; }); }
+    return bCache[slot] || (bCache[slot] = bubbleSet(items, cfg, lim, rOf, w, h, noTtl));
+}
 function liqItems(w, h, fn) {
     var cfg = CF.S('liq');
-    bubbleSet(liq.list, cfg, cfg.minUsd, function (e) { return (3 + Math.sqrt(e.usd) / 30) * cfg.size; }, w, h).forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank); });
+    bubbleFrame('liq', liq.list, cfg, cfg.minUsd, function (e) { return (3 + Math.sqrt(e.usd) / 30) * cfg.size; }, w, h).forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank); });
 }
 // Both bubble kinds (large trades, liquidations) follow what order-flow tools do (Bookmap, Tensorcharts, LuxAlgo volume
 // bubbles): area grows with size, the radius is capped (also by the chart's height, so a phone chart is not covered),
@@ -633,7 +638,7 @@ function groupBig(lim) {
 // outlined so they read on any background. Each bubble is one taker order (see the stream handler).
 function bigItems(w, h, fn) {
     var cfg = CF.S('trades'), lim = bigLimit(cfg), grouped = cfg.group === 'candle';
-    bubbleSet(grouped ? groupBig(lim) : big.list, cfg, lim, function (e) { return (3.5 + Math.sqrt(e.usd / lim) * 5) * cfg.size; }, w, h, grouped)
+    bubbleFrame('big', grouped ? groupBig(lim) : big.list, cfg, lim, function (e) { return (3.5 + Math.sqrt(e.usd / lim) * 5) * cfg.size; }, w, h, grouped)
         .forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank); });
 }
 function paintBig(ctx, w, h) {
@@ -1228,6 +1233,7 @@ function heatPal(cfg) { var set = CF.C.light ? HEAT_PAL_LIGHT : HEAT_PAL; return
 function heatInit(mid) {
     Heat.cv = document.createElement('canvas'); Heat.cv.width = Heat.COLS; Heat.cv.height = Heat.ROWS;
     Heat.cx = Heat.cv.getContext('2d', { willReadFrequently: true });
+    Heat.colImg = null;
     Heat.step = mid * heatRange() * 2 / Heat.ROWS; Heat.low = mid - Heat.step * Heat.ROWS / 2; Heat.high = Heat.low + Heat.step * Heat.ROWS;
     Heat.cols = 0; Heat.t0 = 0; Heat.med = 0; Heat.buf = [];
 }
@@ -1256,11 +1262,31 @@ function heatPixel(q, pal, span, cut, out, o) {
     }
     var l = pal[pal.length - 1]; out[o] = l[1]; out[o + 1] = l[2]; out[o + 2] = l[3]; out[o + 3] = l[4] * 0.72;      // never opaque: candles stay readable
 }
+var heatLutCache = { k: '', rgba: null };
+function heatLut(cfg) {
+    var cut = cfg.cut || 0, palKey = cfg.palette || 'fire', light = CF.C.light ? 1 : 0;
+    var key = light + '|' + palKey + '|' + cfg.gain + '|' + cut;
+    if (heatLutCache.k === key && heatLutCache.rgba) return heatLutCache.rgba;
+    var pal = heatPal(cfg), span = heatSpan(cfg.gain), rgba = new Uint8ClampedArray(1024), px = [0, 0, 0, 0];
+    for (var q = 0; q < 256; q++) {
+        heatPixel(q, pal, span, cut, px, 0);
+        var o = q << 2;
+        rgba[o] = px[0]; rgba[o + 1] = px[1]; rgba[o + 2] = px[2]; rgba[o + 3] = px[3];
+    }
+    heatLutCache = { k: key, rgba: rgba };
+    return rgba;
+}
 function heatRecolor() {
     if (!Heat.cx || !Heat.buf.length) return;
-    var cfg = CF.S('heat'), pal = heatPal(cfg), span = heatSpan(cfg.gain), cut = cfg.cut || 0, rows = Heat.ROWS, n = Heat.buf.length;
-    var img = Heat.cx.createImageData(n, rows), c, r;
-    for (c = 0; c < n; c++) for (r = 0; r < rows; r++) heatPixel(Heat.buf[c][rows - 1 - r], pal, span, cut, img.data, (r * n + c) * 4);   // canvas row 0 = highest price
+    var cfg = CF.S('heat'), lut = heatLut(cfg), rows = Heat.ROWS, n = Heat.buf.length;
+    var img = Heat.cx.createImageData(n, rows), d = img.data, c, r;
+    for (c = 0; c < n; c++) {
+        var col = Heat.buf[c];
+        for (r = 0; r < rows; r++) {
+            var k = col[rows - 1 - r] << 2, o = (r * n + c) << 2;
+            d[o] = lut[k]; d[o + 1] = lut[k + 1]; d[o + 2] = lut[k + 2]; d[o + 3] = lut[k + 3];
+        }
+    }
     Heat.cx.clearRect(0, 0, Heat.COLS, rows);
     Heat.cx.putImageData(img, 0, 0);
 }
@@ -1289,8 +1315,11 @@ function heatSample() {
     if (nz.length) { nz.sort(function (a, b) { return a - b; }); var ref = nz[Math.floor(nz.length * 0.9)]; Heat.med = Heat.med ? Heat.med * 0.85 + ref * 0.15 : ref; }
     var base = Math.max(Heat.med || 1, 1), col = new Uint8Array(rows);
     for (i = 0; i < rows; i++) col[i] = Math.min(255, Math.round(vals[i] / base * 64));
-    var cfg = CF.S('heat'), pal = heatPal(cfg), span = heatSpan(cfg.gain), cut = cfg.cut || 0, img = Heat.cx.createImageData(1, rows);
-    for (var r = 0; r < rows; r++) heatPixel(col[rows - 1 - r], pal, span, cut, img.data, r * 4);
+    var lut = heatLut(CF.S('heat')), img = Heat.colImg || (Heat.colImg = Heat.cx.createImageData(1, rows)), d = img.data;
+    for (var r = 0; r < rows; r++) {
+        var k = col[rows - 1 - r] << 2, o = r << 2;
+        d[o] = lut[k]; d[o + 1] = lut[k + 1]; d[o + 2] = lut[k + 2]; d[o + 3] = lut[k + 3];
+    }
     if (Heat.cols >= Heat.COLS) { Heat.cx.drawImage(Heat.cv, -1, 0); Heat.t0 += Heat.dt; Heat.buf.shift(); }       // scroll left by one column
     else { if (Heat.cols === 0) Heat.t0 = Date.now() / 1000; Heat.cols++; }
     Heat.buf.push(col);
@@ -1390,6 +1419,7 @@ function heatRestore(rec) {
     var drop = Math.max(0, buf.length - Heat.COLS);
     Heat.cv = document.createElement('canvas'); Heat.cv.width = Heat.COLS; Heat.cv.height = Heat.ROWS;
     Heat.cx = Heat.cv.getContext('2d', { willReadFrequently: true });
+    Heat.colImg = null;
     Heat.buf = buf.slice(drop); Heat.cols = Heat.buf.length; Heat.t0 = rec.t0 + drop * rec.dt;
     Heat.low = rec.low; Heat.step = rec.step; Heat.high = Heat.low + Heat.step * Heat.ROWS; Heat.med = rec.med;
     heatRecolor();
@@ -1400,11 +1430,10 @@ CF.registerFeature('heat', {
     byInterval: true,                                                          // restarts on a switch: the stored map (same key) comes back
     start: function () {
         Heat.dt = 10;
-        Book.start(); Heat.cv = null; Heat.cols = 0; Heat.buf = [];
+        Book.start(); Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = [];
         Heat.key = heatKey(); Heat.savedCols = null; Heat.loading = true;
         Heat.off = CF.layer('bottom', paintHeat);
-        Heat.last = 0; Heat.startedAt = Date.now();                            // first column as soon as the book is ready, then every dt
-        setTimeout(function () { CF.redraw(); }, 8100);                          // repaint once to clear the color key
+        Heat.last = 0;                                                         // first column as soon as the book is ready, then every dt
         var key = Heat.key;
         heatLoad(key).then(function (rec) {
             if (Heat.key !== key || !Heat.timer) return;                         // stopped or switched meanwhile
@@ -1423,7 +1452,7 @@ CF.registerFeature('heat', {
         clearInterval(Heat.timer); Heat.timer = null;
         heatSave();
         if (Heat.off) { Heat.off(); Heat.off = null; }
-        Heat.cv = null; Heat.cols = 0; Heat.buf = []; Heat.key = null; Book.stop(); XB.sync();
+        Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = []; Heat.key = null; Book.stop(); XB.sync();
     }
 });
 
