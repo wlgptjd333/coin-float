@@ -57,3 +57,23 @@ test('harmonic: ratios that fit nothing give no pattern', function () {
     var z = P.zigzag(cs, 0, last, 1.5);
     assert.strictEqual(P.harmonic(z, last, 1).length, 0);
 });
+
+test('fib: retracement levels of the last big swing that price is still inside', function () {
+    var P = load(), cs = walk([100, 130, 120], 10), last = cs.length - 1;
+    var z = P.zigzag(cs, 0, last, 4), f = P.fib(cs, z, last, 1);
+    assert.ok(f && f.up, 'found an up swing');
+    var l618 = f.levels.filter(function (l) { return l.r === 0.618; })[0];
+    assert.ok(Math.abs(l618.p - (130.3 - 0.618 * 30.6)) < 0.01);
+    var cs2 = walk([100, 130, 95], 10), z2 = P.zigzag(cs2, 0, cs2.length - 1, 4);
+    var f2 = P.fib(cs2, z2, cs2.length - 1, 1);
+    assert.ok(!f2 || !f2.up, 'a pullback past the start ends the up swing');
+});
+
+test('smc: a close above the last swing high is a break up with an order block at the low before it', function () {
+    var P = load(), cs = walk([100, 110, 104, 116], 10), last = cs.length - 1;
+    var z = P.zigzag(cs, 0, last, 4), s = P.smc(cs, z, 0, last, 1);
+    var up = s.events.filter(function (e) { return e.up; });
+    assert.ok(up.length >= 1, 'break up found');
+    var ob = s.obs.filter(function (o) { return o.up; })[0];
+    assert.ok(ob && ob.bot < 104.5 && ob.top > 103.5, 'order block at the pullback low: ' + JSON.stringify(ob));
+});
