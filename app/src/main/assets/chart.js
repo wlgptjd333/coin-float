@@ -1285,7 +1285,11 @@ function layoutPaneTags() {
     // name (replaced by the live values), and on tap: settings, pane menu, off
     function tagHtml(k) {
         var m = memberOf(k); if (!m) return '';
-        return '<span class="ptag' + (openTag === k ? ' open' : '') + '" style="color:' + m.color() + '"><button class="pname" data-k="' + k + '" data-a="name">' + escHtml(m.name()) + '</button>' +
+        // small ▲ ▼ move the whole pane one place up / down (no trip through the ⋯ menu)
+        var vi = -1; visGroups.forEach(function (v, i) { if (v.g.indexOf(k) >= 0) vi = i; });
+        var mv = vi < 0 ? '' : (vi > 0 ? '<button class="pbtn mv" data-k="' + k + '" data-a="up" aria-label="창 위로">▲</button>' : '') +
+            (vi < visGroups.length - 1 ? '<button class="pbtn mv" data-k="' + k + '" data-a="down" aria-label="창 아래로">▼</button>' : '');
+        return '<span class="ptag' + (openTag === k ? ' open' : '') + '" style="color:' + m.color() + '"><button class="pname" data-k="' + k + '" data-a="name">' + escHtml(m.name()) + '</button>' + mv +
             '<button class="pbtn" data-k="' + k + '" data-a="cfg" aria-label="설정">⚙</button><button class="pbtn" data-k="' + k + '" data-a="menu" aria-label="창 메뉴">⋯</button>' +
             '<button class="pbtn" data-k="' + k + '" data-a="x" aria-label="끄기">✕</button></span>';
     }
@@ -1366,6 +1370,10 @@ $('pane_tags').addEventListener('click', function (e) {
         openTag = openTag === k ? null : k; clearTimeout(openTagT);
         if (openTag) openTagT = setTimeout(function () { openTag = null; layoutPaneTags(); }, 5000);
         layoutPaneTags(); return;
+    }
+    if (act === 'up' || act === 'down') {              // stays open so it can be pressed again
+        clearTimeout(openTagT); openTagT = setTimeout(function () { openTag = null; layoutPaneTags(); }, 5000);
+        paneAct(k, act); return;
     }
     openTag = null;
     if (!m) return;
