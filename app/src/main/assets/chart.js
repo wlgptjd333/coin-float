@@ -1125,7 +1125,7 @@ SUBS.macd = {
 SUBS.cvd = {
     create: function (pane, sid) {
         return {
-            delta: chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceScaleId: sid ? sid + '_d' : '' }, pane),
+            delta: chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: COMPACT, priceScaleId: sid ? sid + '_d' : '' }, pane),
             spot: chart.addSeries(LW.LineSeries, Object.assign({ color: '#F0B90B', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT }, sidOpt(sid)), pane),
             line: chart.addSeries(LW.LineSeries, Object.assign({ color: '#00BCD4', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT }, sidOpt(sid)), pane),
             sid: sid || ''
@@ -1280,7 +1280,7 @@ function layoutPaneTags() {
     var box = $('pane_tags'), ps = chart.panes(), html = '';
     if (!box) return;
     // the rows end where the price axis starts (it is wider than 60 px for values like -4.65B or 0.00001234)
-    try { var aw = chart.priceScale('right', 0).width(); if (aw > 0) box.style.right = (aw + 2) + 'px'; } catch (e) { /* older engine */ }
+    try { var aw = chart.priceScale('right', 0).width(); if (aw > 0) { box.style.right = (aw + 2) + 'px'; $('legend').style.right = (aw + 4) + 'px'; } } catch (e) { /* older engine */ }   // the legend too: wide axes (47,000.00, -5.00B) ran under it
     var base = chartEl.getBoundingClientRect().top;
     // name (replaced by the live values), and on tap: settings, pane menu, off
     function tagHtml(k) {
