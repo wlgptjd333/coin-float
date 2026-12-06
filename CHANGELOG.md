@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.58.25] - 2026-12-06
+
+### Added
+- 마지막 봉 오른쪽(또는 첫 봉 왼쪽) 빈 곳에 십자선을 올려도 시간 축에 그 자리의 시간이 떠요 (TradingView처럼).
+
 ## [1.58.24] - 2026-12-06
 
 ### Changed
