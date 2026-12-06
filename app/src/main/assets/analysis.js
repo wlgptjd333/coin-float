@@ -7,13 +7,10 @@
 //    trend lines), and a forming harmonic pattern (Gartley, Bat, Butterfly) with the zone where D should end
 // Swing points are fractals (a high with 4 lower highs each side), drawn as small dots only where they make a line, so the
 // reason for each line is visible without a marker on every swing.
-// Backtest (2026-12-05, Bitstamp BTC/USD 2025-01 ~ 2026-12, 15m · 1h · 4h, tools/backtest/autoan.js): on the first touch,
-// price moved 1 ATR away from the line before closing 1 ATR through it 58-63 % of the time, against 45-53 % for decoy lines
-// of the same shape at a random distance. Trend lines were the weakest of the three (+3 to +10 points).
-// Patterns (2026-12-06, Bitstamp BTC/USD 2018-01 ~ 2026-12, tools/backtest/patterns.js): price came back 2 ATR from the
-// harmonic D zone 57-69 % of the time against 38-45 % for decoys; triangle and wedge sides +5 to +15 points, channel sides
-// +3 to +8. Left out because they did no better than chance: double tops / bottoms, head and shoulders, broadening
-// formations, the Crab.
+// Which lines: always the last 500 finished candles of the chart's timeframe (see LOOK), nearest first, as many as set.
+// Backtest: tools/backtest/fair.js (2026-12-06) compared each line with a decoy at the same distance from the price and found
+// no difference in how often price bounced (both about 60 %). The earlier figures (58-69 % against 27-53 %) came from decoys
+// placed unevenly and are withdrawn. The lines are a map of where swings piled up, not a forecast.
 (function () {
 'use strict';
 var CF = window.CF;
@@ -55,13 +52,12 @@ function levels(pv, tol, min) {
         return { price: s / c.pts.length, lo: c.lo, hi: c.hi, touches: c.pts.length, first: first, pts: c.pts };
     });
 }
-// the latest line through two swing lows (up) or highs (down) with no close beyond it by more than `tol` since, touched by
-// at least `min` swing points
-function trendline(cs, pv, tol, last, up, min) {
-    var ps = pv.filter(function (p) { return p.hi !== up; }), best = null, a, b, i, j;
-    if (ps.length > 24) ps = ps.slice(ps.length - 24);
-    for (b = ps.length - 1; b >= Math.max(1, ps.length - 8); b--) {
-        if (best && best.end > ps[b].i) break;
+// lines through two swing lows (up) or highs (down) with no close beyond them by more than `tol` since, touched by at least
+// `min` swing points; newest first. Two lines sharing a swing point are one line drawn twice: only the newer is kept.
+function trendlines(cs, pv, tol, last, up, min) {
+    var ps = pv.filter(function (p) { return p.hi !== up; }), all = [], a, b, i, j;
+    if (ps.length > 30) ps = ps.slice(ps.length - 30);
+    for (b = ps.length - 1; b >= 1; b--) {
         for (a = b - 1; a >= 0; a--) {
             var A = ps[a], B = ps[b];
             if (B.i - A.i < 6 || (up ? B.p <= A.p : B.p >= A.p)) continue;
@@ -74,11 +70,16 @@ function trendline(cs, pv, tol, last, up, min) {
             var t = [];
             for (i = 0; i < ps.length; i++) if (ps[i].i >= A.i && Math.abs(ps[i].p - (A.p + sl * (ps[i].i - A.i))) <= tol) t.push(ps[i]);
             if (t.length < min) continue;
-            var c = { a: A, slope: sl, touches: t.length, pts: t, up: up, end: t[t.length - 1].i };
-            if (!best || c.end > best.end || (c.end === best.end && c.touches > best.touches)) best = c;
+            all.push({ a: A, slope: sl, touches: t.length, pts: t, up: up, end: t[t.length - 1].i });
         }
     }
-    return best;
+    all.sort(function (x, y) { return y.end - x.end || y.touches - x.touches; });
+    var out = [];
+    all.forEach(function (c) {
+        if (out.some(function (o) { return o.pts.some(function (p) { return c.pts.indexOf(p) >= 0; }); })) return;
+        out.push(c);
+    });
+    return out;
 }
 // open gaps: candle i-2 and candle i do not overlap; a gap shrinks as price trades into it and ends once it is crossed
 function gaps(cs, from, last, minSize) {
@@ -102,49 +103,54 @@ function structure(pv) {
     var hh = H[H.length - 1].p > H[H.length - 2].p, hl = L[L.length - 1].p > L[L.length - 2].p;
     return hh && hl ? 1 : !hh && !hl ? -1 : 0;
 }
-var LOOK = 300;
+// Always the same 500 finished candles of the chart's timeframe, whatever the screen shows or how much history is loaded:
+// the same coin and timeframe give the same lines on the phone and the PC until the next candle closes.
+var LOOK = 500;
 function analyze(cs, last) {
     var from = Math.max(0, last - LOOK), a = atr(cs.slice(Math.max(0, last - 100), last + 1), 14);
-    var pv = pivots(cs, 4, from, last);
+    var pv = pivots(cs, 4, from, last), ups = trendlines(cs, pv, a * 0.3, last, true, 3), downs = trendlines(cs, pv, a * 0.3, last, false, 3);
     return {
-        atr: a, pivots: pv, levels: levels(pv, a * 0.5, 3),
-        up: trendline(cs, pv, a * 0.3, last, true, 3), down: trendline(cs, pv, a * 0.3, last, false, 3),
+        atr: a, pivots: pv, levels: levels(pv, a * 0.5, 3), last: last,
+        up: ups[0] || null, down: downs[0] || null, ups: ups, downs: downs,
         gaps: gaps(cs, Math.max(2, last - 150), last, a * 0.3), trend: structure(pv)
     };
 }
 
 // ---- what is shown: the nearest of each kind, within reach of the price ---------------------------------------------
+var CNT = [['0', '끔'], ['1', '1'], ['2', '2'], ['3', '3'], ['5', '5']];
 CF.defineSettings('auto', {
     title: '자동 분석', onChange: function () { st.key = ''; compute(); CF.redrawNow(); CF.scheduleLegend(); },
     fields: [
+        { t: 'sec', label: '개수 (위 · 아래 각각)' },
+        { k: 'nSR', t: 'sel', label: '지지 · 저항', def: '2', opts: CNT },
+        { k: 'nTL', t: 'sel', label: '추세선', def: '1', opts: CNT.slice(0, 4) },
+        { k: 'nFVG', t: 'sel', label: 'FVG (빈 구간)', def: '1', opts: CNT.slice(0, 4) },
+        { k: 'nOB', t: 'sel', label: '오더블록 (OB)', def: '1', opts: CNT.slice(0, 4) },
         { t: 'sec', label: '그릴 것' },
-        { k: 'sr', t: 'bool', label: '지지 · 저항', def: true },
-        { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)에서 찾은 것', def: true },
-        { k: 'tl', t: 'bool', label: '추세선', def: true },
+        { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)', def: true },
+        { k: 'fib', t: 'bool', label: '피보나치 되돌림', sub: '최근 500봉 안의 큰 파동', def: true },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
-        { k: 'fib', t: 'bool', label: '피보나치 되돌림', def: true },
-        { k: 'fvg', t: 'bool', label: 'FVG (빈 구간)', def: true },
-        { k: 'ob', t: 'bool', label: '오더블록 (OB)', def: true },
         { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', def: true },
-        { k: 'more', t: 'bool', label: '한 단계 먼 것까지', def: false },
         { t: 'custom', build: function () { return pinRow(); } },
-        { t: 'note', label: '지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 띠의 폭이 그 범위입니다.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 깨지지 않은 가장 최근 선. 점선은 앞으로 이어 그린 부분입니다.\nFVG: 가격이 너무 빨리 지나가 거래가 비어 있는 구간. 가격이 다시 지나가면 지워집니다.\n작은 점: 선을 만든 고점 · 저점입니다. 봉이 마감할 때마다 다시 찾습니다.\n채널: 최근 고점 둘과 저점 둘을 이은 두 선. 나란하면 채널, 좁아지면 삼각수렴 · 쐐기입니다. 채널이 있으면 따로 그리는 추세선은 숨깁니다.\n하모닉: X · A · B · C 파동의 비율이 가틀리 · 배트 · 나비에 맞을 때, D가 끝날 것으로 보는 구간(PRZ)을 상자로 그립니다.\n큰 흐름: 지금 봉보다 한 단계 큰 봉의 지지 · 저항 하나씩(회색 선). 지금 봉의 선과 겹치면 그 선을 굵게만 합니다.\n선은 지금 보는 봉의 최근 300개로 찾아 봉이 마감할 때마다 다시 그립니다. 4시간봉이면 약 50일, 일봉이면 약 300일 범위입니다. 계속 둘 선은 \'지금 선 고정\'으로 그림으로 옮기세요.\n피보나치: 마지막 큰 파동(점선)의 0.382 · 0.5 · 0.618 · 0.786 되돌림. 되돌림이 시작점을 넘으면 지웁니다.\nOB(오더블록): 고점(저점)을 뚫은 움직임이 시작된 마지막 반대색 봉. 가격이 아직 돌아오지 않은 가장 가까운 것만 그립니다.' },
-        { t: 'note', label: '백테스트(BTC 2년, 15분 · 1시간 · 4시간봉): 처음 닿았을 때 선에서 튕긴 비율이 58~63%로, 같은 모양의 무작위 선(45~53%)보다 높았습니다. 추세선이 가장 약했습니다.\n패턴(BTC 2018~2026, 15분 · 1시간봉): 하모닉 구간에서 ATR 2배 반등이 57~69%(무작위 위치 38~45%), 삼각수렴 · 쐐기 선은 +5~15%p, 채널 선은 +3~8%p. 큰 흐름 지지 · 저항은 지금 봉에서 +4~16%p(큰 봉의 추세선 · 피보나치는 지금 봉에서 무작위와 차이가 없어 넣지 않음).\n피보나치 되돌림 선은 ATR 2배 반등 59~63%(무작위 27~33%), OB는 59~62%(37~43%).\n쌍봉 · 헤드앤숄더 · 확장형 · 크랩, BOS · CHoCH 신호, 유동성 스윕은 무작위와 차이가 없어 넣지 않았습니다. 지나간 기록이며 예측 · 매매 조언이 아닙니다.' }
+        { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.' },
+        { t: 'note', label: '백테스트(BTC 2025~2026 15분 · 1시간, 2018~2026 4시간): 같은 거리의 무작위 가격과 비교하면 지지 · 저항, 추세 · 피보나치 선 모두 튕기는 비율이 비슷했습니다(둘 다 약 60%). 선은 많은 사람이 보는 자리를 보여주는 지도이고, 맞는다는 보장이 아닙니다.' }
     ]
 });
 var st = { key: '', r: null, p: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
+function num(v) { return +v || 0; }
 function pick() {
     var c = CF.S('auto'), r = st.r, cs = CF.candles(), n = cs.length;
     if (!r || !n) return null;
-    var px = cs[n - 1].close, A = r.atr, reach = A * 10, cnt = c.more ? 2 : 1, out = { sup: [], res: [], lines: [], gaps: [], obs: [] };
-    if (c.sr) {
-        out.sup = r.levels.filter(function (l) { return l.hi < px && px - l.price < reach; }).sort(function (a, b) { return b.price - a.price; }).slice(0, cnt);
-        out.res = r.levels.filter(function (l) { return l.lo > px && l.price - px < reach; }).sort(function (a, b) { return a.price - b.price; }).slice(0, cnt);
-    }
-    if (c.tl) [r.up, r.down].forEach(function (L) {
-        if (!L) return;
-        var y = L.a.p + L.slope * (n - 1 - L.a.i);
-        if (Math.abs(y - px) < reach && (L.up ? y <= px + A * 0.3 : y >= px - A * 0.3)) out.lines.push(L);
+    // measured from the last finished candle, so every device picks the same lines until the next close
+    var px = cs[r.last].close, A = r.atr, reach = A * 15, out = { sup: [], res: [], lines: [], gaps: [], obs: [] };
+    var nSR = num(c.nSR), nTL = num(c.nTL), nFVG = num(c.nFVG), nOB = num(c.nOB);
+    out.sup = r.levels.filter(function (l) { return l.hi < px && px - l.price < reach; }).sort(function (a, b) { return b.price - a.price; }).slice(0, nSR);
+    out.res = r.levels.filter(function (l) { return l.lo > px && l.price - px < reach; }).sort(function (a, b) { return a.price - b.price; }).slice(0, nSR);
+    [r.ups, r.downs].forEach(function (list) {
+        list.filter(function (L) {
+            var y = L.a.p + L.slope * (r.last - L.a.i);
+            return Math.abs(y - px) < reach && (L.up ? y <= px + A * 0.3 : y >= px - A * 0.3);
+        }).slice(0, nTL).forEach(function (L) { out.lines.push(L); });
     });
     out.big = [];
     if (c.htf && big.r && big.iv === UP_TF[CF.interval()]) {
@@ -159,25 +165,22 @@ function pick() {
         });
     }
     var P = st.p, ch = P && c.ch ? P.channel : null;
-    if (ch && ch.kind !== 'broad') { out.ch = ch; out.lines = []; }     // the channel's sides already are the trend lines
+    if (ch && ch.kind !== 'broad') { out.ch = ch; out.lines = out.lines.slice(nTL > 1 ? 0 : out.lines.length); }   // its sides already are the nearest trend lines
     if (P && c.harm) {
         var h = P.harmonic[0], live = P.zz.live;
         // forming: price has not run through the zone (by more than an ATR) yet
         if (h && !(live && (h.bull ? live.p < h.lo - A : live.p > h.hi + A)) && (h.bull ? px > h.lo - A : px < h.hi + A)) out.harm = h;
-        else if (P.done[0] && n - 1 - P.done[0].D.i <= 40) out.harm = P.done[0];
+        else if (P.done[0] && r.last - P.done[0].D.i <= 40) out.harm = P.done[0];
     }
-    if (P && c.fib && P.fib) {
-        var F = P.fib, fl = F.levels.filter(function (l) { return Math.abs(l.p - px) < reach; });
-        if (fl.length) out.fib = { a: F.a, b: F.b, up: F.up, levels: fl };
+    if (c.fib && st.fib) out.fib = st.fib;
+    if (P && nOB) {
+        var from = r.last - LOOK, ob = P.smc.obs.filter(function (o) { return o.touched < 0 && o.i >= from; });
+        out.obs = ob.filter(function (o) { return o.up && o.top < px && px - o.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, nOB)
+            .concat(ob.filter(function (o) { return !o.up && o.bot > px && o.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, nOB));
     }
-    if (P && c.ob) {
-        var from = n - 1 - LOOK, ob = P.smc.obs.filter(function (o) { return o.touched < 0 && o.i >= from; });
-        out.obs = ob.filter(function (o) { return o.up && o.top < px && px - o.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, cnt)
-            .concat(ob.filter(function (o) { return !o.up && o.bot > px && o.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, cnt));
-    }
-    if (c.fvg) {
-        var below = r.gaps.filter(function (g) { return g.top <= px && px - g.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, cnt);
-        var above = r.gaps.filter(function (g) { return g.bot >= px && g.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, cnt);
+    if (nFVG) {
+        var below = r.gaps.filter(function (g) { return g.top <= px && px - g.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, nFVG);
+        var above = r.gaps.filter(function (g) { return g.bot >= px && g.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, nFVG);
         out.gaps = below.concat(above);
     }
     // an order block on top of a support / resistance band or a gap says the same thing twice: keep the other one
@@ -185,6 +188,26 @@ function pick() {
         .concat(out.gaps.map(function (g) { return [g.bot, g.top]; }));
     out.obs = out.obs.filter(function (o) { return !busy.some(function (b) { return o.bot < b[1] && o.top > b[0]; }); });
     return out;
+}
+// Fibonacci on the big swing: within the 500 candles, the latest zigzag swing of at least 8 ATR that every close since has
+// stayed inside; with none, the window's own highest high and lowest low (the later of the two is where the move ended).
+var FIB_R = [0.236, 0.382, 0.5, 0.618, 0.786];
+function bigFib(cs, last, A) {
+    var from = Math.max(1, last - LOOK), P = CF.patterns ? CF.patterns.zigzag(cs, from, last, A * 2.5).pts : [], k, j, a = null, b = null;
+    for (k = P.length - 1; k >= 1 && !a; k--) {
+        var p = P[k - 1], q = P[k], lo = Math.min(p.p, q.p), hi = Math.max(p.p, q.p), inside = true;
+        if (hi - lo < A * 8) continue;
+        for (j = q.i + 1; j <= last && inside; j++) if (cs[j].close < lo || cs[j].close > hi) inside = false;
+        if (inside) { a = p; b = q; }
+    }
+    if (!a) {
+        var H = { i: from, p: -Infinity }, L = { i: from, p: Infinity };
+        for (j = from; j <= last; j++) { if (cs[j].high > H.p) H = { i: j, p: cs[j].high }; if (cs[j].low < L.p) L = { i: j, p: cs[j].low }; }
+        if (H.i > L.i) { a = L; b = H; } else { a = H; b = L; }
+    }
+    var up = b.p > a.p, size = Math.abs(b.p - a.p);
+    if (size < A * 3) return null;
+    return { a: a, b: b, up: up, levels: FIB_R.map(function (r) { return { r: r, p: b.p + (up ? -1 : 1) * r * size }; }) };
 }
 // ---- 큰 흐름: support / resistance from one timeframe up ------------------------------------------------------------------
 var UP_TF = { '1m': '1h', '3m': '1h', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '1d', '2h': '1d', '4h': '1w', '6h': '1w', '8h': '1w', '12h': '1w', '1d': '1w', '3d': '1M', '1w': '1M' };
@@ -206,11 +229,13 @@ function bigFetch() {
 }
 function compute() {
     bigFetch();
-    var cs = CF.candles(), n = cs.length;
-    var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval();
+    // the last candle is still forming: it is left out, so the lines only change when a candle closes
+    var cs = CF.candles(), n = cs.length, last = n - 2;
+    var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + CF.symbol();
     if (key === st.key && st.r) { st.show = pick(); return; }
-    st.key = key; st.r = n > 30 ? analyze(cs, n - 1) : null;
-    st.p = n > 60 && CF.patterns ? CF.patterns.find(cs, n - 1, LOOK) : null; st.show = pick();
+    st.key = key; st.r = last > 30 ? analyze(cs, last) : null;
+    st.p = last > 60 && CF.patterns ? CF.patterns.find(cs, last, LOOK) : null;
+    st.fib = st.r ? bigFib(cs, last, st.r.atr) : null; st.show = pick();
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------
@@ -374,8 +399,8 @@ function paintTop(ctx, w, h) {
 }
 function axis() {
     var s = st.show; if (!s) return [];
-    return s.sup.slice(0, 1).map(function (l) { return { price: l.price, text: CF.fmtPrice(l.price), bg: CF.C.up }; })
-        .concat(s.res.slice(0, 1).map(function (l) { return { price: l.price, text: CF.fmtPrice(l.price), bg: CF.C.down }; }))
+    return s.sup.map(function (l) { return { price: l.price, text: CF.fmtPrice(l.price), bg: CF.C.up }; })
+        .concat(s.res.map(function (l) { return { price: l.price, text: CF.fmtPrice(l.price), bg: CF.C.down }; }))
         .concat(s.big.map(function (b) { return { price: b.price, text: CF.fmtPrice(b.price), bg: CF.C.inkDim }; }));
 }
 
