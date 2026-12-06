@@ -3829,7 +3829,7 @@ function openIndicators() {
         // the app has the guide on its 설정 tab: a second door here was a duplicate there (the web has no such tab)
         window.AndroidBridge ? null : navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openIndicators, 'profiles'); }),
         sectionTitle('기본'),
-        switchRow('자동 분석', '지지 · 저항 · 추세선 · FVG', 'auto', true),
+        switchRow('자동 분석', '선 · 채널 · 피보나치 · OB · FVG · 하모닉', 'auto', true),
         switchRow('거래량', '', 'vol', true),
         switchRow('이동평균선', maLines, 'ma', true),
         switchRow('지수이동평균', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema', true),
