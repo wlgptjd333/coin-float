@@ -217,6 +217,7 @@ CF.defineSettings('levels', {
         { k: 'dopen', t: 'bool', label: '오늘 시가', def: true },
         { k: 'wopen', t: 'bool', label: '이번 주 시가', def: false },
         { k: 'labels', t: 'bool', label: '선 위에 이름 표시', def: true },
+        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
         { k: 'cDay', t: 'color', label: '전일 색', def: '#9598A1' },
         { k: 'cWeek', t: 'color', label: '전주 색', def: '#E0B04A' },
         { t: 'note', label: '하루는 UTC 0시(한국 오전 9시), 한 주는 월요일 UTC 0시에 바뀝니다. 거래소의 일봉 · 주봉 값을 그대로 씁니다.' }
@@ -273,13 +274,13 @@ function lvPaint(ctx, w, h) {
         // above the line, or below it when that spot is taken; with a dark halo so it stays readable over the profile,
         // walls and heatmap at the right edge; left out when both spots are taken (the legend still lists it)
         ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif';
-        var nw = ctx.measureText(l.n).width;
-        var free = function (yy) { return clear(yy) && !(CF.legendHit && CF.legendHit(w - 7 - nw, yy - 6, w - 5, yy + 6)) && (!CF.claimBox || CF.claimBox(w - 7 - nw, yy - 6, w - 5, yy + 6, 'levels')); };
+        var nw = ctx.measureText(l.n).width, L = c.lpos === 'left', x0 = L ? 5 : w - 7 - nw, x1 = L ? 7 + nw : w - 5, tx = L ? 6 : w - 6;
+        var free = function (yy) { return clear(yy) && !(CF.legendHit && CF.legendHit(x0, yy - 6, x1, yy + 6)) && (!CF.claimBox || CF.claimBox(x0, yy - 6, x1, yy + 6, 'levels')); };
         var ty = free(y - 7) ? y - 7 : free(y + 8) ? y + 8 : null;
         if (ty == null) return;
-        used.push(ty); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-        ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(l.n, w - 6, ty);
-        ctx.fillStyle = CF.hexA(l.col, 0.95); ctx.fillText(l.n, w - 6, ty);
+        used.push(ty); ctx.textAlign = L ? 'left' : 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(l.n, tx, ty);
+        ctx.fillStyle = CF.hexA(l.col, 0.95); ctx.fillText(l.n, tx, ty);
         ctx.textAlign = 'start';
     });
 }
