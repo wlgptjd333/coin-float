@@ -44,6 +44,13 @@ function pad2(n) { return (n < 10 ? '0' : '') + n; }
 // sheet from it, and only values the user changed are persisted.
 // =====================================================================================================
 var CFGS = LS.get('cfg', {}); if (!CFGS || typeof CFGS !== 'object') CFGS = {};
+// 1.64.0: the side bars split by role, once (later choices in each ⚙ stay): left = 매물대 (what already traded),
+// right by the price axis = 호가 벽 + 예상 청산맵 (what price runs into next). Bubble sizes from before the new caps reset.
+if (!LS.get('sideMig1', false)) {
+    [['vp', 'left'], ['depth', 'right'], ['liqmap', 'right']].forEach(function (x) { if (CFGS[x[0]]) CFGS[x[0]].side = x[1]; });
+    ['trades', 'liq'].forEach(function (k) { var o = CFGS[k]; if (o) { delete o.maxR; delete o.ttl; delete o.opacity; delete o.lineA; } });
+    LS.set('cfg', CFGS); LS.set('sideMig1', true);
+}
 var SCHEMA = {}, cfgCache = {}, cfgSaveT = null, HEX = /^#[0-9a-fA-F]{6}$/;
 (function migrate() {                                           // 1.4.0 stored only period/on per average
     var old = LS.get('ma6', null);
@@ -145,7 +152,7 @@ defineSettings('vol', {
     ]
 });
 defineSettings('ma', {
-    title: '이동평균선 설정', onChange: calcChanged,
+    title: '이동평균선 (MA) 설정', onChange: calcChanged,
     fields: [
         { k: 'lines', t: 'lines', def: lineDef(MA_DEFAULT, 'sma'), types: true },
         { k: 'labels', t: 'bool', label: '가격 축에 현재 값 표시', def: false },
@@ -153,7 +160,7 @@ defineSettings('ma', {
     ]
 });
 defineSettings('ema', {
-    title: '지수이동평균(EMA) 설정', onChange: calcChanged,
+    title: '지수이동평균선 (EMA) 설정', onChange: calcChanged,
     fields: [{ k: 'lines', t: 'lines', def: lineDef(EMA_DEFAULT, 'ema'), types: false }]
 });
 defineSettings('boll', {
@@ -172,7 +179,7 @@ defineSettings('boll', {
     ]
 });
 defineSettings('vp', {
-    title: '볼륨 프로파일 (매물대) 설정', onChange: function () { vpCache.key = ''; DR.redraw(); scheduleLegend(); },
+    title: '매물대 설정', onChange: function () { vpCache.key = ''; DR.redraw(); scheduleLegend(); },
     fields: [
         { k: 'range', t: 'sel', label: '계산 구간', def: 'visible', opts: [['visible', '화면에 보이는 봉'], ['all', '불러온 전체 봉']] },
         { k: 'rows', t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
@@ -1332,7 +1339,7 @@ function applyType() {
     setAllData();
 }
 // Each lower pane gets a small tag row (name, ⚙, ✕) like pro charting apps; merged indicators share one row.
-var PANE_NAME = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', oi: 'OI', liq: '청산' };
+var PANE_NAME = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', oi: 'OI', liq: '실시간 청산' };
 function paneTagColor(key) {
     try {
         if (key === 'rsi') return S('rsi').color;
@@ -3436,11 +3443,11 @@ window.addEventListener('resize', queueFitSegs);
 // extra words the indicator search matches (English names and common abbreviations)
 var IND_KW = {
     vol: 'volume 볼륨', ma: 'sma moving average 이평 이동평균', ema: 'exponential moving average 이평', boll: 'bollinger bands bb 볼밴',
-    vwap: 'volume weighted average price', st: 'supertrend 슈퍼트랜드', vp: 'volume profile poc 매물대 vpvr', rsi: 'relative strength index',
+    vwap: 'volume weighted average price', st: 'supertrend 슈퍼트랜드', vp: 'volume profile poc 매물대 볼륨 프로파일 vpvr', rsi: 'relative strength index',
     macd: 'moving average convergence divergence', cvd: 'cumulative volume delta 델타', oi: 'open interest 미결제', fund: 'funding rate 펀딩',
-    lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', liq: 'liquidation 청산', trades: 'large trades whale 고래 체결', fp: 'footprint 풋프린트',
+    lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', liq: 'liquidation 청산', trades: 'large trades whale 고래 대량 대형 체결 버블', fp: 'footprint 풋프린트',
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
-    liqmap: 'liquidation map heatmap 청산맵', bidask: 'bid ask spread 호가', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
+    liqmap: 'liquidation map heatmap 청산맵 추정', bidask: 'bid ask spread 호가 최우선', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
     exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제',
     auto: 'auto analysis support resistance trendline trend line fvg fair value gap imbalance fractal swing 자동 분석 지지 저항 추세선 빈 구간 프랙탈',
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
@@ -3722,7 +3729,7 @@ var BUILTIN_SETS = [
         // fast oscillator (Fisher) for the turn. The 2026-12-01 Pine backtest (tools/backtest/PineBt.java) found no oscillator
         // with an edge after fees; KST, Vortex and BOP did worse than a random entry as reversal signals, so they are left out.
         n: '🔄 역추세 · 변곡 확인',
-        d: '저점 잡기 근거 모음 · SC · EXH 마커 · 전일/전주 레벨 · 옵션 만기 · RSI · 피셔',
+        d: '저점 잡기 근거 모음 · 소진 마커 · 전일/전주 레벨 · 옵션 만기 · RSI · 피셔',
         ind: { vol: true, ema: true, vwap: true, exh: true, levels: true, optexp: true, rsi: true, liq: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
@@ -3754,7 +3761,7 @@ var BUILTIN_SETS = [
     },
     {
         n: '타점 정밀 (풋프린트·DOM)',
-        d: '단타 진입용 · 풋프린트(거래소 합산) · 호가창(DOM) · 대량체결 · 청산',
+        d: '단타 진입용 · 풋프린트(거래소 합산) · 호가 · 체결 패널 · 대형 체결 · 실시간 청산',
         ind: { vol: true, vwap: true, bidask: true, trades: true, liq: true, fp: true, dom: true, xex: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
@@ -3927,17 +3934,17 @@ function openIndicators() {
         sectionTitle('기본'),
         switchRow('자동 분석', '선 · 채널 · 피보나치 · OB · FVG · 하모닉', 'auto', true),
         switchRow('거래량', '', 'vol', true),
-        switchRow('이동평균선', maLines, 'ma', true),
-        switchRow('지수이동평균', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema', true),
+        switchRow('이동평균선 (MA)', maLines, 'ma', true),
+        switchRow('지수이동평균선 (EMA)', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema', true),
         switchRow('볼린저 밴드', b.period + ', ' + b.mult, 'boll', true),
         switchRow('VWAP', ({ day: '매일', week: '매주', month: '매월' })[S('vwap').anchor], 'vwap', true),
         switchRow('슈퍼트렌드', S('st').period + ', ' + S('st').factor, 'st', true),
         switchRow('주요 레벨', '', 'levels', true),
-        switchRow('볼륨 프로파일', '', 'vp', true),
+        switchRow('매물대', '가격대별 거래량', 'vp', true),
         switchRow('RSI', String(r.period), 'rsi', true),
         switchRow('MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd', true),
         sectionTitle('반전 · 흐름'),
-        switchRow('SC · EXH 마커', '', 'exh', true),
+        switchRow('소진 마커', 'SC · EXH', 'exh', true),
         switchRow('봉 통계', '', 'bstat', true),
         sectionTitle('옵션'),
         switchRow('옵션 만기', 'BTC · ETH', 'optexp', true),
@@ -3945,20 +3952,20 @@ function openIndicators() {
         sectionTitle('오더플로우'),
         switchRow('CVD · 델타', '', 'cvd', true),
         switchRow('고래 CVD', '', 'whale', true),
-        switchRow('미결제약정', '', 'oi', true),
+        switchRow('미결제약정 (OI)', '', 'oi', true),
         switchRow('펀딩비', '', 'fund', true),
-        switchRow('롱 · 숏 비율', '', 'lsr', true),
-        switchRow('비트파이넥스 롱 · 숏', '', 'bfx', true),
-        switchRow('실시간 청산', '', 'liq', true),
-        switchRow('대량 체결', '', 'trades', true),
+        switchRow('롱숏 비율', '', 'lsr', true),
+        switchRow('비트파이넥스 롱숏', '', 'bfx', true),
+        switchRow('대형 체결', '큰 시장가 주문 버블', 'trades', true),
         switchRow('풋프린트', '', 'fp', true),
         switchRow('호가 · 체결 패널', '', 'dom', true),
-        switchRow('다른 거래소 체결 합산', '', 'xex', true),
-        sectionTitle('호가창 · 청산맵'),
-        switchRow('호가 벽', '', 'depth', true),
-        switchRow('호가 히트맵', '', 'heat', true),
-        switchRow('추정 청산맵', '', 'liqmap', true),
-        switchRow('Bid / Ask 라인', '', 'bidask', true),
+        switchRow('거래소 합산', 'Bybit · OKX · HL 체결 더하기', 'xex', true),
+        sectionTitle('호가 · 청산'),
+        switchRow('호가 벽', '지금 걸린 큰 주문', 'depth', true),
+        switchRow('호가 히트맵', '지난 호가 기록 (배경 색)', 'heat', true),
+        switchRow('최우선 호가선', '지금 매수 · 매도 1호가', 'bidask', true),
+        switchRow('실시간 청산', '실제 청산 버블', 'liq', true),
+        switchRow('예상 청산맵', 'OI로 계산한 추정', 'liqmap', true),
     // (merging the lower panes lives in 차트 설정 › 하단 지표 창 only: it was in both sheets)
     ].concat(indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, [])).filter(Boolean));
 }
@@ -4120,9 +4127,9 @@ function renderLegend() {
 // ---- indicator rows on the chart, TradingView-style: one row per indicator laid over the price (name + values at the
 // crosshair candle); a tap on a row shows hide (eye), settings and remove. A hidden indicator keeps its row, dimmed.
 var legendSel = null, legendSelT = 0, legendItemHooks = [];
-var LEG_NAME = { ma: 'MA', ema: 'EMA', boll: 'BOLL', vwap: 'VWAP', st: 'Supertrend', vp: '매물대' };
-var FEAT_NAME = { fp: '풋프린트', bidask: 'Bid/Ask', trades: '대량 체결', depth: '호가 벽', heat: '호가 히트맵', liqmap: '청산맵(추정)', dom: 'DOM',
-    xex: '거래소 합산', liq: '청산', fund: '펀딩비', lsr: '롱숏 비율', bfx: '비트파이넥스', oi: 'OI', cvd: 'CVD' };
+var LEG_NAME = { ma: 'MA', ema: 'EMA', boll: 'BB', vwap: 'VWAP', st: '슈퍼트렌드', vp: '매물대' };
+var FEAT_NAME = { fp: '풋프린트', bidask: '최우선 호가', trades: '대형 체결', depth: '호가 벽', heat: '호가 히트맵', liqmap: '예상 청산맵', dom: '호가 · 체결',
+    xex: '거래소 합산', liq: '실시간 청산', fund: '펀딩비', lsr: '롱숏 비율', bfx: '비트파이넥스 롱숏', oi: 'OI', cvd: 'CVD' };
 var EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 var EYE_OFF = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>';
 function builtinItem(k, html) {
