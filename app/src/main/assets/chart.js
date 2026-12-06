@@ -887,7 +887,7 @@ function snapPaneScales() {
     var n = chart.panes().length;
     for (var p = 0; p < n; p++) {
         var rs = chart.priceScale('right', p);
-        if (!rs.options().autoScale) continue;                       // keep the auto-fit range from before the first drag
+        if (!p || !rs.options().autoScale) continue;                 // keep the auto-fit range from before the first drag (main-chart strip: never)
         var r = rs.getVisibleRange(); if (!r) continue;
         scaleBase[p] = { axis: r, sc: memberScales(p).map(function (sc) { return [sc, sc.getVisibleRange()]; }).filter(function (x) { return x[1]; }) };
     }
@@ -896,6 +896,8 @@ function syncPaneScales() {
     var n = chart.panes().length;
     for (var p = 0; p < n; p++) {
         var rs = chart.priceScale('right', p), b = scaleBase[p];
+        // indicators laid over the price chart sit in their own strip like the volume: a zoom of the price leaves them be
+        if (p === 0) { memberScales(0).forEach(function (sc) { if (!sc.options().autoScale) sc.setAutoScale(true); try { sc.applyOptions({ scaleMargins: mainBand() }); } catch (e) { /* gone */ } }); continue; }
         if (rs.options().autoScale) { memberScales(p).forEach(function (sc) { if (!sc.options().autoScale) sc.setAutoScale(true); }); continue; }
         var r = rs.getVisibleRange(); if (!b || !r) continue;
         var span = b.axis.to - b.axis.from; if (!(span > 0)) continue;

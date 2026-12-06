@@ -156,3 +156,4 @@ test('pane ▲▼ move, main-chart overlay is listed in the legend and ⤓ bring
     assert.ok(await page.evaluate(() => window.__cf.paneLay.main.indexOf('rsi') < 0 && window.__cf.paneLay.groups.some(g => g.indexOf('rsi') >= 0)), 'back in a pane');
   } finally { await o.browser.close(); }
 });
+
