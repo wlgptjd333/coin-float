@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.58.23] - 2026-12-06
+
+### Changed
+- 가로 화면에서 하단 지표 칸이 얇으면 이름 대신 색 점(●)만 보여 줘서 선을 가리지 않아요. 점을 누르면 이름과 값이 잠깐 보여요. 세로 화면은 그대로 이름이 보여요.
+
 ## [1.58.22] - 2026-12-05
 
 ### Fixed
