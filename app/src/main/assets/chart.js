@@ -498,6 +498,16 @@ function applyAxisW(c, live) {
     try { chart.panes().forEach(function (p, i) { chart.priceScale('right', i).applyOptions({ minimumWidth: T }); }); } catch (e) { /* older engine */ }
     requestAnimationFrame(placeAxisGrip);
 }
+function syncRightInset() {
+    try {
+        var aw = chart.priceScale('right', 0).width();
+        if (aw > 0) {
+            var box = $('pane_tags'); if (box) box.style.right = (aw + 2) + 'px';
+            var lg = $('legend'); if (lg) lg.style.right = (aw + 4) + 'px';
+            var tl = $('to_latest'); if (tl) tl.style.right = (aw + 8) + 'px';
+        }
+    } catch (e) { /* older engine */ }
+}
 // a grip on the axis's left edge: drag it (mouse or finger) like the order book panel's edge
 var axGrip = null;
 function placeAxisGrip() {
@@ -512,6 +522,7 @@ function placeAxisGrip() {
     try {
         var pw = chart.paneSize(0).width, th = chart.timeScale().height(), H = $('chart').getBoundingClientRect().height;
         axGrip.style.left = (pw - 5) + 'px'; axGrip.style.height = Math.max(0, H - th) + 'px';
+        syncRightInset();
     } catch (e) { /* not laid out yet */ }
 }
 window.setUpDown = function (k) { if ((k === 'gr' || k === 'kr') && S('chart').palette !== k) setCfg('chart', 'palette', k); };
@@ -1370,7 +1381,7 @@ function layoutPaneTags() {
     var box = $('pane_tags'), ps = chart.panes(), html = '';
     if (!box) return;
     // the rows end where the price axis starts (it is wider than 60 px for values like -4.65B or 0.00001234)
-    try { var aw = chart.priceScale('right', 0).width(); if (aw > 0) { box.style.right = (aw + 2) + 'px'; $('legend').style.right = (aw + 4) + 'px'; } } catch (e) { /* older engine */ }   // the legend too: wide axes (47,000.00, -5.00B) ran under it
+    syncRightInset();
     var base = chartEl.getBoundingClientRect().top;
     // name (replaced by the live values), and on tap: settings, pane menu, off
     function tagHtml(k) {
@@ -4231,16 +4242,16 @@ function legendItems(i) {
         if (ind[k]) {
             if (k === 'ma' || k === 'ema') {
                 // each period in its line's colour: which line is which can be read even with the values folded
-                name = '<b>' + (k === 'ma' ? 'MA' : 'EMA') + ' ' + S(k).lines.filter(function (m) { return m.on; }).map(function (m) { return '<span style="color:' + m.c + '">' + m.p + '</span>'; }).join(' ') + '</b>';
-                v = S(k).lines.map(function (m, j) { if (!m.on) return ''; var x = val((k === 'ma' ? D.ma : D.ema)[j], i); return x ? '<span style="color:' + m.c + '">' + x + '</span>' : ''; }).filter(Boolean).join(' ');
+                name = '<b>' + (k === 'ma' ? 'MA' : 'EMA') + ' ' + S(k).lines.filter(function (m) { return m.on; }).map(function (m) { return '<span style="color:' + ink(m.c) + '">' + m.p + '</span>'; }).join(' ') + '</b>';
+                v = S(k).lines.map(function (m, j) { if (!m.on) return ''; var x = val((k === 'ma' ? D.ma : D.ema)[j], i); return x ? '<span style="color:' + ink(m.c) + '">' + x + '</span>' : ''; }).filter(Boolean).join(' ');
             } else if (k === 'boll' && D.bMid[i] != null) {
-                var bc = S('boll'); name = '<b><span style="color:' + bc.cMid + '">BOLL</span> ' + bc.period + ' ' + bc.mult + '</b>';
+                var bc = S('boll'); name = '<b><span style="color:' + bc.cMid + '">BB</span> ' + bc.period + ' ' + bc.mult + '</b>';
                 v = '<span style="color:' + bc.cMid + '">' + fmtPrice(D.bMid[i]) + '</span> <span style="color:' + bc.cBand + '">' + fmtPrice(D.bUp[i]) + ' ' + fmtPrice(D.bLo[i]) + '</span>';
             } else if (k === 'vwap' && D.vw[i] != null) { name = '<b><span style="color:' + S('vwap').color + '">VWAP</span></b>'; v = '<span style="color:' + S('vwap').color + '">' + fmtPrice(D.vw[i]) + '</span>'; }
             else if (k === 'st' && D.stDir[i] != null) v = '<span style="color:' + (D.stDir[i] === 1 ? S('st').up : S('st').down) + '">' + fmtPrice(D.stDir[i] === 1 ? D.stUp[i] : D.stDn[i]) + (D.stDir[i] === 1 ? ' ▲' : ' ▼') + '</span>';
             else if (k === 'vp' && vpCache.res) {
                 var vr = vpCache.res;
-                v = '<span style="color:#F0B90B">POC ' + fmtPrice(vr.lo + (vr.poc + 0.5) * vr.step) + '</span> <span style="color:' + C.inkDim + '">VA ' + fmtPrice(vr.lo + vr.vaLo * vr.step) + ' – ' + fmtPrice(vr.lo + (vr.vaHi + 1) * vr.step) + '</span>';
+                v = '<span style="color:' + C.goldInk + '">POC ' + fmtPrice(vr.lo + (vr.poc + 0.5) * vr.step) + '</span> <span style="color:' + C.inkDim + '">VA ' + fmtPrice(vr.lo + vr.vaLo * vr.step) + ' – ' + fmtPrice(vr.lo + (vr.vaHi + 1) * vr.step) + '</span>';
             }
         }
         out.push(builtinItem(k, name + (v ? ' ' + v : '')));

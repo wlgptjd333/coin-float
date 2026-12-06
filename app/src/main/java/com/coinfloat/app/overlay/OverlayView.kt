@@ -97,7 +97,8 @@ class OverlayView(context: Context) : LinearLayout(context) {
             6f,
             resources.displayMetrics
         )
-        val strokeAlpha = ((opacity.coerceIn(0f, 1f) * 1.5f).coerceIn(0.2f, 0.85f) * 255).toInt()
+        val clampedOpacity = opacity.coerceIn(0f, 1f)
+        val strokeAlpha = if (clampedOpacity <= 0.005f) 0 else ((clampedOpacity * 1.5f).coerceIn(0.2f, 0.85f) * 255).toInt()
         val strokeColor = Color.argb(
             strokeAlpha,
             Color.red(baseColor),
