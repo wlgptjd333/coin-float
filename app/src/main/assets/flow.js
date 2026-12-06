@@ -271,7 +271,7 @@ CF.registerSub('oi', {
         var c = CF.candles()[i], r = c && oiAt(c.time);
         if (!r) return '';
         var cur = oiVal(r.cur), prev = r.prev ? oiVal(r.prev) : 0, chg = prev ? (cur - prev) / prev * 100 : 0;
-        return '<span style="color:' + CF.S('oi').color + '">OI ' + (r.cur.est ? '≈' : '') + CF.fmtVol(cur) + '</span> <span class="' + (chg >= 0 ? 'up' : 'down') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</span>' +
+        return '<span style="color:' + (CF.legCol ? CF.legCol(CF.S('oi').color) : CF.S('oi').color) + '">OI ' + (r.cur.est ? '≈' : '') + CF.fmtVol(cur) + '</span> <span class="' + (chg >= 0 ? 'up' : 'down') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</span>' +
             (r.cur.est ? ' <span style="color:' + CF.C.inkDim + '">바이비트 기록 환산</span>' : '');
     }
 });
