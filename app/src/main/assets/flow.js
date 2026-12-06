@@ -139,9 +139,8 @@ CF.defineSettings('heat', {
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
         { k: 'cut', t: 'range', label: '약한 구간 숨기기 (필터)', def: 0, min: 0, max: 80, step: 5, unit: '%' },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 70, min: 20, max: 100, step: 1, unit: '%' },
-        { k: 'extend', t: 'bool', label: '지금 호가를 오른쪽 빈 곳에 이어 그리기', def: true },
-        { k: 'skipDepth', t: 'bool', label: '호가 벽 켜면 오른쪽 이어 그리기 숨기기', def: true, showIf: function (c) { return c.extend; } },
-        { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. "약한 구간 숨기기"를 높이면 잔잔한 배경 띠가 사라져 큰 벽만 남고, "보라·자홍" 색상은 빨강·초록·주황 지표와 겹쳐도 구분됩니다. 거래소가 지난 호가를 주지 않아 차트를 켜 둔 동안만 기록됩니다.' }
+        { k: 'ext', t: 'sel', label: '오른쪽 이어 그리기', def: 'short', opts: [['short', '짧게'], ['clear', '벽 앞까지'], ['full', '끝까지'], ['off', '끔']] },
+        { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. "짧게"는 마지막 캔들 옆에만 은은하게 이어 그려 1시간봉에서도 잘 보이고 오른쪽 호가 벽과 겹치지 않습니다. "약한 구간 숨기기"를 높이면 잔잔한 배경 띠가 사라집니다.' }
     ]
 });
 CF.defineSettings('bidask', {
@@ -1308,9 +1307,27 @@ function paintHeat(ctx, w, h) {
     var a = cfg.opacity / 100;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
     ctx.imageSmoothingEnabled = false;
-    var ext = cfg.extend && !(cfg.skipDepth !== false && CF.ind.depth && CF.S('depth').bars);
-    if (ext) {                                                        // no recorded history here yet: carry the nearest column outward
-        if (x1 < w) { ctx.globalAlpha = a * 0.6; ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1, y0, w - x1, y1 - y0); }
+    var ext = cfg.ext || (cfg.extend === false ? 'off' : 'short');
+    if (ext !== 'off' && x1 < w) {
+        var rightW = 0;
+        if (CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') rightW = Math.max(rightW, w * CF.S('depth').barW / 100 + 8);
+        if (CF.ind.liqmap && CF.S('liqmap').side === 'right') rightW = Math.max(rightW, w * CF.S('liqmap').barW / 100 + 8);
+        if (CF.ind.vp && CF.S('vp').side === 'right') rightW = Math.max(rightW, w * CF.S('vp').width / 100 + 8);
+        var avail = ext === 'full' ? w - x1 : Math.max(0, w - rightW - x1);
+        var extW = ext === 'short' ? Math.min(avail, Math.max(32, Math.min(64, (CF.barSpacing ? CF.barSpacing() : 8) * 5))) : avail;
+        if (extW > 1) {
+            if (ext === 'short') {
+                // soft fading ribbon beside the last candle: readable even on 1h charts without touching right-side bars
+                var steps = 5, sw = extW / steps, fa = [0.68, 0.52, 0.36, 0.21, 0.09];
+                for (var si = 0; si < steps; si++) {
+                    ctx.globalAlpha = a * fa[si];
+                    ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1 + sw * si, y0, sw + 0.5, y1 - y0);
+                }
+            } else {
+                ctx.globalAlpha = a * 0.6;
+                ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1, y0, extW, y1 - y0);
+            }
+        }
     }
     ctx.globalAlpha = a;
     ctx.drawImage(Heat.cv, 0, 0, Heat.cols, Heat.ROWS, x0, y0, x1 - x0, y1 - y0);
