@@ -205,6 +205,9 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #flowpanel .tp-empty { padding: 12px 8px; color: var(--muted); font-family: inherit; }
 #chart { position: absolute; inset: 0; }
 
+#ax_grip { position: absolute; top: 0; width: 10px; z-index: 4; cursor: col-resize; touch-action: none; }
+#ax_grip::after { content: ''; position: absolute; left: 3px; top: 50%; width: 4px; height: 36px; margin-top: -18px; border-radius: 2px; background: var(--muted); opacity: .45; }
+#ax_grip:hover::after, #ax_grip:active::after { opacity: .9; background: var(--accent); }
 #fut_lbl { position: absolute; z-index: 4; pointer-events: none; padding: 0 7px; display: flex; align-items: center; color: #fff; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #legend {
     position: absolute; top: 4px; left: 8px; right: 60px; z-index: 5; pointer-events: none;   /* clear of the price axis, like the pane tags */
@@ -273,11 +276,18 @@ body.pane-max #legend { display: none; }
 #toast button { background: var(--accent); color: #fff; border-radius: 10px; padding: 3px 9px; font-size: 11.5px; }
 
 /* ---- bottom sheet -------------------------------------------------------------------------------- */
-#sheet_bg { position: absolute; inset: 0; z-index: 40; background: rgba(0, 0, 0, .45); display: none; align-items: flex-end; justify-content: center; }
+#sheet_bg { position: absolute; inset: 0; z-index: 40; background: rgba(0, 0, 0, .45); display: none; flex-direction: column; align-items: center; justify-content: flex-end; }
 #sheet_bg.show { display: flex; }
 #sheet_bg.live { background: transparent; }
-#sheet_bg.cfg { pointer-events: none; }   /* settings: the chart above stays usable, the sheet stays open */
-#sheet_bg.cfg #sheet { pointer-events: auto; }
+/* settings: the sheet stays open (a tap above it does nothing), and nothing behind it can be dragged or resized */
+#sheet_bg.cfg #sheet, #sheet_bg.cfg #sheet_grip { pointer-events: auto; }
+/* the grey bar on top is a real handle: drag it to make the sheet taller or shorter, far down to close */
+#sheet_grip { flex: 0 0 auto; width: 100%; max-width: 440px; height: 20px; background: var(--sheet, var(--panel)); border-radius: 20px 20px 0 0; touch-action: none; cursor: ns-resize; position: relative; animation: sheet-up .2s ease-out; }
+#sheet_grip::after { content: ''; position: absolute; left: 50%; top: 8px; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgba(var(--fg-rgb, 255,255,255), .25); }
+#sheet_grip:hover::after, #sheet_grip.drag::after { background: var(--accent); }
+#sheet_bg.find #sheet_grip { display: none; }
+#sheet_bg:not(.find) #sheet { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
+#sheet_bg:not(.find) #sheet::before { display: none !important; }
 #sheet { width: 100%; max-width: 440px; max-height: 88%; overflow-y: auto; background: var(--panel); border-radius: 14px 14px 0 0; padding: 6px 0 12px; box-shadow: 0 -4px 18px rgba(0,0,0,.35); -webkit-overflow-scrolling: touch; }
 #sheet_bg.live #sheet { max-height: 52%; }
 .gbtn { padding: 8px 16px 12px; min-height: 44px; }
@@ -556,6 +566,9 @@ html.light .seg:has(> button.on) > button.on { background: #fff; }
     background: linear-gradient(rgba(var(--fg-rgb), .2), rgba(var(--fg-rgb), .2)) center 6px / 36px 5px no-repeat, var(--sheet); }
 #sheet h3 { top: 13px; }
 .dtabs { top: calc(13px + var(--h3h, 50px)); }
+/* the grabber is now the separate #sheet_grip above the sheet: the title sits at the very top */
+#sheet_bg:not(.find) #sheet h3 { top: 0; }
+#sheet_bg:not(.find) .dtabs { top: var(--h3h, 50px); }
 </style>
 <script src="lightweight-charts.js"></script>
 </head>
@@ -601,7 +614,7 @@ html.light .seg:has(> button.on) > button.on { background: #fff; }
         </div>
         <div id="wside"></div>
     </div>
-    <div id="sheet_bg"><div id="sheet"></div></div>
+    <div id="sheet_bg"><div id="sheet_grip" aria-label="창 높이 조절"></div><div id="sheet"></div></div>
 </div>
 
 <script src="chart.js"></script>
