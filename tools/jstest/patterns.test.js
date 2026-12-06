@@ -1,0 +1,59 @@
+// Chart patterns (patterns.js): zigzag, channels / triangles, harmonic zones on hand-made candles.
+'use strict';
+var test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
+
+function load() {
+    var ctx = { window: {}, Math: Math };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'patterns.js'), 'utf8'), ctx);
+    return ctx.window.CF.patterns;
+}
+// candles walking straight between the given swing prices, `len` candles per leg, wicks 0.3 each side
+function walk(swings, len) {
+    var cs = [], t = 0;
+    for (var k = 0; k < swings.length - 1; k++) {
+        for (var i = 0; i < len; i++) {
+            var a = swings[k] + (swings[k + 1] - swings[k]) * i / len, b = swings[k] + (swings[k + 1] - swings[k]) * (i + 1) / len;
+            cs.push({ time: t++, open: a, close: b, high: Math.max(a, b) + 0.3, low: Math.min(a, b) - 0.3, volume: 1 });
+        }
+    }
+    return cs;
+}
+
+test('zigzag: swings bigger than the threshold, alternating high and low', function () {
+    var P = load(), cs = walk([100, 110, 104, 114, 108], 10), z = P.zigzag(cs, 0, cs.length - 1, 4);
+    assert.strictEqual(JSON.stringify(z.pts.map(function (p) { return p.hi; })), '[false,true,false,true]');
+    assert.ok(Math.abs(z.pts[1].p - 110.3) < 0.01);
+    assert.ok(z.live && !z.live.hi);
+});
+
+test('channel: highs and lows climbing in step make a rising channel', function () {
+    var P = load(), cs = walk([100, 110, 104, 114, 108, 118, 112, 117], 10), last = cs.length - 1;
+    var z = P.zigzag(cs, 0, last, 4), ch = P.channel(cs, z, last, 1.5);
+    assert.ok(ch, 'found');
+    assert.strictEqual(ch.kind, 'chup');
+    assert.ok(Math.abs(ch.up.s - ch.dn.s) < 1e-9, 'parallel sides');
+});
+
+test('channel: lower highs and higher lows make a triangle', function () {
+    var P = load(), cs = walk([100, 120, 104, 117, 107, 114, 111], 10), last = cs.length - 1;
+    var z = P.zigzag(cs, 0, last, 2), ch = P.channel(cs, z, last, 1);
+    assert.ok(ch, 'found');
+    assert.strictEqual(ch.kind, 'tri');
+});
+
+test('harmonic: X-A-B-C in Gartley ratios gives a zone near the 0.786 retracement', function () {
+    // X 100, A 120 (XA 20), B 120 - 0.618 x 20 = 107.64, C 107.64 + 0.618 x 12.36 = 115.28; D expected at 120 - 0.786 x 20 = 104.28
+    var P = load(), cs = walk([100, 120, 107.64, 115.28, 110], 12), last = cs.length - 1;
+    var z = P.zigzag(cs, 0, last, 4), hs = P.harmonic(z, last, 1);
+    var g = hs.filter(function (h) { return h.k === 'gartley'; })[0];
+    assert.ok(g, 'gartley found: ' + JSON.stringify(hs.map(function (h) { return h.k; })));
+    assert.ok(g.bull);
+    assert.ok(g.lo <= 104.6 && g.hi >= 104, 'zone covers D: ' + g.lo + '-' + g.hi);
+});
+
+test('harmonic: ratios that fit nothing give no pattern', function () {
+    var P = load(), cs = walk([100, 120, 118, 130, 125], 12), last = cs.length - 1;
+    var z = P.zigzag(cs, 0, last, 1.5);
+    assert.strictEqual(P.harmonic(z, last, 1).length, 0);
+});

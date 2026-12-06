@@ -3,11 +3,17 @@
 //  - a trend line: the latest line through swing lows (or highs) that price has kept to since, touched three times or more
 //  - open fair value gaps (FVG): a candle that left a gap between the one before and the one after, not yet traded back
 //  - the swing structure (higher highs and lows, or lower), said in one word in the legend
+//  - from patterns.js: a channel / triangle / wedge (the last two swing highs and lows as two lines; it replaces the separate
+//    trend lines), and a forming harmonic pattern (Gartley, Bat, Butterfly) with the zone where D should end
 // Swing points are fractals (a high with 4 lower highs each side), drawn as small dots only where they make a line, so the
 // reason for each line is visible without a marker on every swing.
 // Backtest (2026-12-05, Bitstamp BTC/USD 2025-01 ~ 2026-12, 15m · 1h · 4h, tools/backtest/autoan.js): on the first touch,
 // price moved 1 ATR away from the line before closing 1 ATR through it 58-63 % of the time, against 45-53 % for decoy lines
 // of the same shape at a random distance. Trend lines were the weakest of the three (+3 to +10 points).
+// Patterns (2026-12-06, Bitstamp BTC/USD 2018-01 ~ 2026-12, tools/backtest/patterns.js): price came back 2 ATR from the
+// harmonic D zone 57-69 % of the time against 38-45 % for decoys; triangle and wedge sides +5 to +15 points, channel sides
+// +3 to +8. Left out because they did no better than chance: double tops / bottoms, head and shoulders, broadening
+// formations, the Crab.
 (function () {
 'use strict';
 var CF = window.CF;
@@ -115,12 +121,14 @@ CF.defineSettings('auto', {
         { k: 'sr', t: 'bool', label: '지지 · 저항', def: true },
         { k: 'tl', t: 'bool', label: '추세선', def: true },
         { k: 'fvg', t: 'bool', label: 'FVG (빈 구간)', def: true },
+        { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
+        { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', def: true },
         { k: 'more', t: 'bool', label: '한 단계 먼 것까지', def: false },
-        { t: 'note', label: '지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 띠의 폭이 그 범위입니다.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 깨지지 않은 가장 최근 선. 점선은 앞으로 이어 그린 부분입니다.\nFVG: 가격이 너무 빨리 지나가 거래가 비어 있는 구간. 가격이 다시 지나가면 지워집니다.\n작은 점: 선을 만든 고점 · 저점입니다. 봉이 마감할 때마다 다시 찾습니다.' },
-        { t: 'note', label: '백테스트(BTC 2년, 15분 · 1시간 · 4시간봉): 처음 닿았을 때 선에서 튕긴 비율이 58~63%로, 같은 모양의 무작위 선(45~53%)보다 높았습니다. 추세선이 가장 약했습니다. 지나간 기록이며 예측 · 매매 조언이 아닙니다.' }
+        { t: 'note', label: '지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 띠의 폭이 그 범위입니다.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 깨지지 않은 가장 최근 선. 점선은 앞으로 이어 그린 부분입니다.\nFVG: 가격이 너무 빨리 지나가 거래가 비어 있는 구간. 가격이 다시 지나가면 지워집니다.\n작은 점: 선을 만든 고점 · 저점입니다. 봉이 마감할 때마다 다시 찾습니다.\n채널: 최근 고점 둘과 저점 둘을 이은 두 선. 나란하면 채널, 좁아지면 삼각수렴 · 쐐기입니다. 채널이 있으면 따로 그리는 추세선은 숨깁니다.\n하모닉: X · A · B · C 파동의 비율이 가틀리 · 배트 · 나비에 맞을 때, D가 끝날 것으로 보는 구간(PRZ)을 상자로 그립니다.' },
+        { t: 'note', label: '백테스트(BTC 2년, 15분 · 1시간 · 4시간봉): 처음 닿았을 때 선에서 튕긴 비율이 58~63%로, 같은 모양의 무작위 선(45~53%)보다 높았습니다. 추세선이 가장 약했습니다.\n패턴(BTC 2018~2026, 15분 · 1시간봉): 하모닉 구간에서 ATR 2배 반등이 57~69%(무작위 위치 38~45%), 삼각수렴 · 쐐기 선은 +5~15%p, 채널 선은 +3~8%p. 쌍봉 · 헤드앤숄더 · 확장형 · 크랩은 무작위와 차이가 없어 넣지 않았습니다. 지나간 기록이며 예측 · 매매 조언이 아닙니다.' }
     ]
 });
-var st = { key: '', r: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
+var st = { key: '', r: null, p: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
 function pick() {
     var c = CF.S('auto'), r = st.r, cs = CF.candles(), n = cs.length;
     if (!r || !n) return null;
@@ -134,6 +142,14 @@ function pick() {
         var y = L.a.p + L.slope * (n - 1 - L.a.i);
         if (Math.abs(y - px) < reach && (L.up ? y <= px + A * 0.3 : y >= px - A * 0.3)) out.lines.push(L);
     });
+    var P = st.p, ch = P && c.ch ? P.channel : null;
+    if (ch && ch.kind !== 'broad') { out.ch = ch; out.lines = []; }     // the channel's sides already are the trend lines
+    if (P && c.harm) {
+        var h = P.harmonic[0], live = P.zz.live;
+        // forming: price has not run through the zone (by more than an ATR) yet
+        if (h && !(live && (h.bull ? live.p < h.lo - A : live.p > h.hi + A)) && (h.bull ? px > h.lo - A : px < h.hi + A)) out.harm = h;
+        else if (P.done[0] && n - 1 - P.done[0].D.i <= 40) out.harm = P.done[0];
+    }
     if (c.fvg) {
         var below = r.gaps.filter(function (g) { return g.top <= px && px - g.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, cnt);
         var above = r.gaps.filter(function (g) { return g.bot >= px && g.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, cnt);
@@ -145,11 +161,13 @@ function compute() {
     var cs = CF.candles(), n = cs.length;
     var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval();
     if (key === st.key && st.r) { st.show = pick(); return; }
-    st.key = key; st.r = n > 30 ? analyze(cs, n - 1) : null; st.show = pick();
+    st.key = key; st.r = n > 30 ? analyze(cs, n - 1) : null;
+    st.p = n > 60 && CF.patterns ? CF.patterns.find(cs, n - 1, LOOK) : null; st.show = pick();
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------
 function xi(i) { return CF.xOfLogical(i); }
+var CH_NAME = { chup: '상승 채널', chdn: '하락 채널', range: '박스권', tri: '삼각수렴', wedgeup: '상승 쐐기', wedgedn: '하락 쐐기' };
 function ease(t) { return 1 - Math.pow(1 - t, 3); }
 function dots(ctx, pts, col) {
     ctx.fillStyle = col;
@@ -168,7 +186,7 @@ function clip(ctx, w, h) {
 }
 function paintBottom(ctx, w, h) {
     var s = st.show; if (!s) return;
-    var A = st.r.atr;
+    var A = st.r.atr, n = CF.candles().length;
     ctx.save(); clip(ctx, w, h);
     // gaps: a faint box from the gap candle to the right edge
     s.gaps.forEach(function (g) {
@@ -176,6 +194,26 @@ function paintBottom(ctx, w, h) {
         var col = g.up ? CF.C.up : CF.C.down;
         ctx.fillStyle = CF.hexA(col, 0.13); ctx.fillRect(x, Math.min(y1, y2), w - x, Math.max(1, Math.abs(y2 - y1)));
     });
+    if (s.ch) {                                                          // a faint fill between the channel's sides
+        var L = s.ch, xa = xi(L.start), xb = xi(n - 1), P = CF.patterns;
+        if (xa != null && xb != null) {
+            ctx.fillStyle = CF.hexA(CF.C.accent, 0.05); ctx.beginPath();
+            ctx.moveTo(xa, CF.yOf(P.at(L.up, L.start))); ctx.lineTo(xb, CF.yOf(P.at(L.up, n - 1)));
+            ctx.lineTo(xb, CF.yOf(P.at(L.dn, n - 1))); ctx.lineTo(xa, CF.yOf(P.at(L.dn, L.start))); ctx.closePath(); ctx.fill();
+        }
+    }
+    if (s.harm) {                                                        // the two triangles of the pattern, and the D zone
+        var hm = s.harm, hc = hm.bull ? CF.C.up : CF.C.down, tri = function (a, b, c) {
+            var pts = [a, b, c].map(function (p) { return [xi(p.i), CF.yOf(p.p)]; });
+            if (pts.some(function (q) { return q[0] == null || q[1] == null; })) return;
+            ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); ctx.lineTo(pts[2][0], pts[2][1]); ctx.closePath(); ctx.fill();
+        };
+        ctx.fillStyle = CF.hexA(hc, 0.06); tri(hm.X, hm.A, hm.B); if (hm.D) tri(hm.B, hm.C, hm.D);
+        if (!hm.D) {
+            var zx = xi(hm.C.i), zx2 = xi(n - 1 + 18), zy1 = CF.yOf(hm.hi), zy2 = CF.yOf(hm.lo);
+            if (zx != null && zy1 != null && zy2 != null) { ctx.fillStyle = CF.hexA(hc, 0.12); ctx.fillRect(zx, zy1, (zx2 == null ? w : zx2) - zx, Math.max(2, zy2 - zy1)); }
+        }
+    }
     // levels: a band as wide as the swing points that make it, from the first of them to the right edge
     [[s.sup, CF.C.up], [s.res, CF.C.down]].forEach(function (g) {
         g[0].forEach(function (l, k) {
@@ -214,6 +252,39 @@ function paintTop(ctx, w, h) {
         if (x3 != null && y3 != null) { ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(col, 0.55); ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x3, y3); ctx.stroke(); ctx.setLineDash([]); }
         dots(ctx, L.pts, CF.hexA(col, 0.9));
     });
+    if (s.ch) {
+        var L = s.ch, P = CF.patterns, ac = CF.C.accent;
+        [L.up, L.dn].forEach(function (ln, k) {
+            var x1 = xi(L.start), x2 = xi(n - 1), x3 = xi(n - 1 + 20), y1 = CF.yOf(P.at(ln, L.start)), y2 = CF.yOf(P.at(ln, n - 1)), y3 = CF.yOf(P.at(ln, n - 1 + 20));
+            if (x1 == null || x2 == null || y1 == null || y2 == null) return;
+            ctx.strokeStyle = CF.hexA(ac, 0.8); ctx.lineWidth = 1.25; ctx.setLineDash([]);
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            if (x3 != null && y3 != null) { ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, 0.45); ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x3, y3); ctx.stroke(); ctx.setLineDash([]); }
+            // the name sits just right of the last candle, above the top side, where there are no candles to cover
+            var xn = xi(n - 1 + 2), yn = CF.yOf(P.at(ln, n - 1 + 2));
+            if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.min(xn, w - 52), yn - 10, CF.hexA(ac, 0.95), 'left');
+        });
+        dots(ctx, L.pts, CF.hexA(ac, 0.9));
+    }
+    if (s.harm) {
+        var hm = s.harm, hc = hm.bull ? CF.C.up : CF.C.down, seq = hm.D ? [hm.X, hm.A, hm.B, hm.C, hm.D] : [hm.X, hm.A, hm.B, hm.C];
+        ctx.strokeStyle = CF.hexA(hc, hm.D ? 0.55 : 0.8); ctx.lineWidth = 1.25; ctx.setLineDash([]); ctx.beginPath();
+        var ok = true;
+        seq.forEach(function (p, k) { var x = xi(p.i), y = CF.yOf(p.p); if (x == null || y == null) { ok = false; return; } if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+        if (ok) ctx.stroke();
+        if (!hm.D) {                                                     // where D is expected: dashed from C to the zone
+            var cx = xi(hm.C.i), cy = CF.yOf(hm.C.p), dx = xi(n - 1 + 8), dy = CF.yOf((hm.lo + hm.hi) / 2);
+            if (cx != null && cy != null && dx != null && dy != null) { ctx.setLineDash([3, 4]); ctx.strokeStyle = CF.hexA(hc, 0.5); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(dx, dy); ctx.stroke(); ctx.setLineDash([]); }
+        }
+        'XABCD'.split('').forEach(function (ch, k) {
+            var p = seq[k]; if (!p) return;
+            var x = xi(p.i), y = CF.yOf(p.p); if (x == null || y == null) return;
+            word(ctx, ch, x, y + (p.hi ? -9 : 9), CF.hexA(hc, 0.9), 'center');
+        });
+        var zx = xi(n - 1 + 18), zy = CF.yOf(hm.bull ? hm.lo : hm.hi);
+        if (!hm.D && zx != null && zy != null && zy > 10 && zy < h - 10) word(ctx, hm.name, Math.min(zx, w - 6), zy + (hm.bull ? 9 : -9), CF.hexA(hc, 0.95), 'right');
+        else if (hm.D) { var x5 = xi(hm.D.i), y5 = CF.yOf(hm.D.p); if (x5 != null && y5 != null) word(ctx, hm.name, x5 + 8, y5 + (hm.D.hi ? -9 : 9), CF.hexA(hc, 0.85), 'left'); }
+    }
     s.gaps.forEach(function (g) {
         var x = xi(g.i), y = CF.yOf(g.top); if (x == null || y == null) return;
         word(ctx, 'FVG', x + 4, y + 7, CF.hexA(g.up ? CF.C.up : CF.C.down, 0.8), 'left');
@@ -236,6 +307,8 @@ function legend() {
     // the prices are on the axis already: the legend says how far away they are
     if (s.sup[0]) parts.push(span(CF.C.up, '지지') + ' ' + pct(s.sup[0].price));
     if (s.res[0]) parts.push(span(CF.C.down, '저항') + ' ' + pct(s.res[0].price));
+    if (s.ch) parts.push(span(CF.C.accent, CH_NAME[s.ch.kind]));
+    if (s.harm && !s.harm.D) parts.push(span(s.harm.bull ? CF.C.up : CF.C.down, s.harm.name) + ' ' + pct(s.harm.bull ? s.harm.hi : s.harm.lo));
     return parts.join(' ' + span(CF.C.muted, '·') + ' ');
 }
 
@@ -253,7 +326,7 @@ function sync(animate) {
 if (btn) btn.onclick = function () {
     var on = !CF.ind.auto;
     CF.setInd('auto', on); sync(on);
-    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
+    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length && !st.show.ch && !st.show.harm) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
 };
 CF.onData(function (kind) { if (kind === 'last') return; sync(false); });
 CF.legendItems(function () {
