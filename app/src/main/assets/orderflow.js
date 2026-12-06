@@ -837,7 +837,7 @@ CF.registerFeature('dom', {
 // Binance contract's price and size units, added to the engine as their own sources (footprint, tape, ladder volume).
 // =====================================================================================================
 CF.defineSettings('xex', {
-    title: '다른 거래소 체결 합산', onChange: function () { if (X.want) { xStop(); xStart(); } CF.redraw(); xcChanged(); },
+    title: '거래소 합산 설정', onChange: function () { if (X.want) { xStop(); xStart(); } CF.redraw(); xcChanged(); },
     fields: [
         { k: 'by', t: 'bool', label: 'Bybit', def: true },
         { k: 'ok', t: 'bool', label: 'OKX', def: true },

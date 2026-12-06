@@ -27,7 +27,7 @@ function hName(k) { var s = CF.secs(); return s <= 3600 ? (k ? '4h' : '1h') : (k
 var EXH_AUTO = { '3m': { mult: 2, range: 1.2, wick: 0.4 }, '5m': { mult: 3, range: 0.8, wick: 0.5 } };
 var EXH_15 = { mult: 3, range: 0.8, wick: 0.4 };
 CF.defineSettings('exh', {
-    title: 'SC · EXH 마커 설정', onChange: function () { exh.key = ''; sc.key = ''; exhSync(); },
+    title: '소진 마커 설정', onChange: function () { exh.key = ''; sc.key = ''; exhSync(); },
     fields: [
         { t: 'sec', label: '보일 마커' },
         { k: 'sc', t: 'bool', label: 'SC (Sell Climax)', def: true },
@@ -533,7 +533,7 @@ CF.onData(function (kind) {
 });
 CF.legendItems(function (i) {
     var out = [];
-    [['levels', '레벨', lvLegend], ['exh', 'SC · EXH', exhLegend]].forEach(function (x) {
+    [['levels', '레벨', lvLegend], ['exh', '소진 마커', exhLegend]].forEach(function (x) {
         var k = x[0];
         if (!CF.ind[k] && !CF.isHidden(k)) return;
         var v = CF.ind[k] ? x[2](i) : '';
