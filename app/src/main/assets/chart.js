@@ -51,6 +51,13 @@ if (!LS.get('sideMig1', false)) {
     ['trades', 'liq'].forEach(function (k) { var o = CFGS[k]; if (o) { delete o.maxR; delete o.ttl; delete o.opacity; delete o.lineA; } });
     LS.set('cfg', CFGS); LS.set('sideMig1', true);
 }
+// 1.64.1: two bar overlays on one side looked messy; 예상 청산맵 goes back to the left (where it was before 1.64.0) and
+// shows only its biggest clusters there, so the left holds grey 매물대 bars + a few amber marks, the right only 호가 벽
+if (!LS.get('sideMig2', false)) {
+    if (CFGS.liqmap) CFGS.liqmap.side = 'left';
+    if (CFGS.heat) { delete CFGS.heat.range; delete CFGS.heat.opacity; }
+    LS.set('cfg', CFGS); LS.set('sideMig2', true);
+}
 var SCHEMA = {}, cfgCache = {}, cfgSaveT = null, HEX = /^#[0-9a-fA-F]{6}$/;
 (function migrate() {                                           // 1.4.0 stored only period/on per average
     var old = LS.get('ma6', null);
