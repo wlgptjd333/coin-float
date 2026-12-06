@@ -39,7 +39,7 @@ function tag(ctx, text, x, y, color, align, size) {
     if (CF.legendHit) {                                  // a tag on the legend's lines is left out (it said nothing readable there)
         var tw = ctx.measureText(text).width, tx0 = align === 'right' ? x - tw : align === 'center' ? x - tw / 2 : x;
         if (CF.legendHit(tx0, y - 7, tx0 + tw, y + 7)) return;
-        if (CF.claimBox && !CF.claimBox(tx0 - 1, y - 6, tx0 + tw + 1, y + 6)) return;   // another label is already there
+        if (CF.claimBox && !CF.claimBox(tx0 - 1, y - 6, tx0 + tw + 1, y + 6, 'flow', 1)) return;   // another label is already there
     }
     var ga = ctx.globalAlpha; ctx.globalAlpha = ga * markA();          // one setting makes every number on the chart quieter
     ctx.textAlign = align === 'right' ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -118,7 +118,7 @@ CF.defineSettings('depth', {
         { k: 'group', t: 'sel', label: '벽을 묶는 가격 폭', def: 'auto', opts: [['fine', '좁게 (가격의 0.02%)'], ['auto', '보통 (0.05%, BTC 약 $50)'], ['wide', '넓게 (0.1%)'], ['tick', '묶지 않음 (호가 한 칸)']] },
         { k: 'minWall', t: 'num', label: '벽으로 볼 최소 금액 ($)', def: 60000, min: 5000, max: 50000000, step: 10000 },
         { k: 'labels', t: 'bool', label: '벽 금액 표시', def: true },
-        { k: 'lpos', t: 'sel', label: '금액 위치', def: 'edge', opts: [['edge', '화면 끝 (막대 위)'], ['beside', '막대 옆']], showIf: function (c) { return c.labels; } },
+        { k: 'lpos', t: 'sel', label: '금액 위치', def: 'edge', opts: [['edge', '진한 막대 끝'], ['beside', '연한 막대 바깥']], showIf: function (c) { return c.labels; } },
         { k: 'lstyle', t: 'sel', label: '표시 내용', def: 'amt', opts: [['amt', '금액만 (14.9M)'], ['dist', '금액 + 거리 (14.9M -1.6%)'], ['full', '자세히 (매수벽 · 가격 · 거리)']], showIf: function (c) { return c.labels; } },
         { k: 'font', t: 'range', label: '글자 크기', def: 10, min: 8, max: 15, step: 1, unit: 'px', showIf: function (c) { return c.labels; } },
         { k: 'lines', t: 'sel', label: '벽 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
@@ -1076,8 +1076,8 @@ function paintDepth(ctx, w, h) {
                 var bv = Math.max(bid[k], ask[k]); if (bv > 0) near = Math.max(near, Math.min(1, bv / ref) * maxW);
             }
         }
-        // by default the amount sits at the screen edge over its own bar, so it covers no candles
-        var edge = cfg.lpos !== 'beside', xr = edge ? (L ? 4 : w - 4) : L ? near + 5 : w - near - 5, xl = edge ? (L ? near + 4 : w - near - 4) : xr;
+        // by default the amount sits right at the inner end of its own (dark) wall bar; mirrored when the bars are on the left
+        var atWall = cfg.lpos !== 'beside', reach = atWall ? len : near, xr = L ? reach + 4 : w - reach - 4, xl = xr;
         if (cfg.labels && Math.abs(y - lastLabelY) >= size + 3) {                        // label sits left of the bar: it never covers it
             // the color already says buy or sell and the axis gives the price: by default just the size, quietly
             var dist = last ? (wl.p / last - 1) * 100 : 0, amt = fmtAmt(wl.v), pct = (dist >= 0 ? '+' : '') + dist.toFixed(1) + '%';
@@ -1089,7 +1089,7 @@ function paintDepth(ctx, w, h) {
             tag(ctx, text, xr, y, col, L ? 'left' : 'right', wl.top ? size : Math.max(8, size - 1));
             ctx.globalAlpha = 1;
             lastLabelY = y;
-            xl = L ? Math.max(xl, xr + tw + 6) : Math.min(xl, xr - tw - 6);
+            xl = L ? xr + tw + 6 : xr - tw - 6;
         }
         if (cfg.lines !== 'off' && (L ? xl < w - 8 : xl > 8)) {
             var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : 0.14);
