@@ -4088,7 +4088,29 @@ $('legend').addEventListener('click', function (e) {
     }
     renderLegend();
 });
-chart.subscribeCrosshairMove(function (param) { crossTime = param && param.time ? param.time : null; scheduleLegend(); });
+chart.subscribeCrosshairMove(function (param) { crossTime = param && param.time ? param.time : null; scheduleLegend(); futureLabel(param); });
+// Past the newest candle (or before the oldest) the library draws no time under the crosshair: work it out from the bar
+// spacing and show it in the same kind of label on the time axis, like TradingView.
+var futLbl = null;
+function futureLabel(param) {
+    var show = param && !param.time && param.point && param.logical != null && candles.length;
+    if (!show) { if (futLbl) futLbl.style.display = 'none'; return; }
+    var n = candles.length, li = Math.round(param.logical), t;
+    if (li > n - 1) {
+        t = candles[n - 1].time; var k = li - (n - 1);
+        if (interval === '1M') { var d = new Date(t * 1000); d.setUTCMonth(d.getUTCMonth() + k); t = Math.floor(d.getTime() / 1000); }
+        else t += k * curSec();
+    } else if (li < 0) t = candles[0].time + li * curSec();
+    else { if (futLbl) futLbl.style.display = 'none'; return; }
+    if (!futLbl) { futLbl = document.createElement('div'); futLbl.id = 'fut_lbl'; $('chart').appendChild(futLbl); }
+    var ch = $('chart').getBoundingClientRect().height, th = 0; try { th = chart.timeScale().height(); } catch (e) { th = 26; }
+    futLbl.textContent = crosshairTimeFmt(t);
+    futLbl.style.background = C.crossBg;
+    futLbl.style.display = '';
+    futLbl.style.top = (ch - th) + 'px'; futLbl.style.height = th + 'px';
+    var w = futLbl.offsetWidth, pw = chart.paneSize(0).width;
+    futLbl.style.left = Math.max(0, Math.min(pw - w, Math.round(param.point.x - w / 2))) + 'px';
+}
 
 // Time left in the forming candle. It used to sit under the last-price label on the price axis, where it covered the
 // axis prices; like exchange apps it is now shown next to the price at the top: by the app's header (told the close
