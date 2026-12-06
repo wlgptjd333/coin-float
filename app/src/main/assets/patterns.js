@@ -30,17 +30,17 @@ function zigzag(cs, from, to, dev) {
             if (c.high > ext.hi) { ext.hi = c.high; ext.hiI = i; }
             if (c.low < ext.lo) { ext.lo = c.low; ext.loI = i; }
             if (ext.hi - ext.lo >= dev) {
-                if (ext.hiI > ext.loI) { pts.push({ i: ext.loI, p: ext.lo, hi: false }); dir = 1; ext = { i: ext.hiI, p: ext.hi }; }
-                else { pts.push({ i: ext.hiI, p: ext.hi, hi: true }); dir = -1; ext = { i: ext.loI, p: ext.lo }; }
+                if (ext.hiI > ext.loI) { pts.push({ i: ext.loI, p: ext.lo, hi: false, c: i }); dir = 1; ext = { i: ext.hiI, p: ext.hi }; }
+                else { pts.push({ i: ext.hiI, p: ext.hi, hi: true, c: i }); dir = -1; ext = { i: ext.loI, p: ext.lo }; }
             }
             continue;
         }
         if (dir > 0) {
             if (c.high >= ext.p) ext = { i: i, p: c.high };
-            else if (ext.p - c.low >= dev) { pts.push({ i: ext.i, p: ext.p, hi: true }); dir = -1; ext = { i: i, p: c.low }; }
+            else if (ext.p - c.low >= dev) { pts.push({ i: ext.i, p: ext.p, hi: true, c: i }); dir = -1; ext = { i: i, p: c.low }; }
         } else {
             if (c.low <= ext.p) ext = { i: i, p: c.low };
-            else if (c.high - ext.p >= dev) { pts.push({ i: ext.i, p: ext.p, hi: false }); dir = 1; ext = { i: i, p: c.high }; }
+            else if (c.high - ext.p >= dev) { pts.push({ i: ext.i, p: ext.p, hi: false, c: i }); dir = 1; ext = { i: i, p: c.high }; }
         }
     }
     return { pts: pts, live: dir ? { i: ext.i, p: ext.p, hi: dir > 0 } : null };
@@ -165,11 +165,67 @@ function classic(cs, z, last, A) {
     return out;
 }
 
+// ---- auto Fibonacci: the last finished swing, and how far the move since has pulled back into it ---------------------------
+var FIB = [0.382, 0.5, 0.618, 0.786];
+function fib(cs, z, last, A) {
+    // the latest swing of at least 4 ATR that price has stayed inside since (a newer, smaller swing inside it does not count)
+    var P = z.pts, k, j;
+    for (k = P.length - 1; k >= 1; k--) {
+        var a = P[k - 1], b = P[k], up = b.p > a.p, size = Math.abs(b.p - a.p), lo = Math.min(a.p, b.p) - A * 0.1, hi = Math.max(a.p, b.p) + A * 0.1;
+        var inside = true;
+        for (j = b.i + 1; j <= last && inside; j++) if (cs[j].low < lo || cs[j].high > hi) inside = false;
+        if (!inside) return null;                                       // price has left it: older swings are left too
+        if (size < A * 4) continue;
+        return { a: a, b: b, up: up, levels: FIB.map(function (r) { return { r: r, p: b.p + (up ? -1 : 1) * r * size }; }) };
+    }
+    return null;
+}
+
+// ---- market structure (BOS / CHoCH), order blocks, liquidity sweeps -------------------------------------------------------
+// Walks the candles once. A swing counts from the candle that confirmed it. A close beyond the last unbroken swing high is a
+// break up: BOS if the structure was already up, CHoCH (change of character) if it was down. The order block of a break is
+// the last opposite candle at the low (high) of the move that broke it. A sweep is a wick beyond a swing that closes back.
+function smc(cs, z, from, last, A) {
+    var P = z.pts, k = 0, trend = 0, H = null, L = null, ev = [], obs = [], sw = [], i, c, j;
+    while (k < P.length && P[k].c < from) k++;
+    for (i = from; i <= last; i++) {
+        while (k < P.length && P[k].c <= i) { if (P[k].hi) H = P[k]; else L = P[k]; k++; }
+        c = cs[i];
+        if (H && c.close > H.p) {
+            ev.push({ i: i, up: true, kind: trend < 0 ? 'choch' : 'bos', p: H.p, from: H.i });
+            var m = H.i; for (j = H.i; j <= i; j++) if (cs[j].low < cs[m].low) m = j;
+            for (j = m; j >= Math.max(H.i, m - 3); j--) if (cs[j].close < cs[j].open) { m = j; break; }
+            obs.push({ i: m, at: i, up: true, top: cs[m].high, bot: cs[m].low });
+            trend = 1; H = null;
+        } else if (H && c.high > H.p && c.close < H.p && i > H.c) {
+            sw.push({ i: i, up: false, p: H.p, from: H.i });           // swept the highs, closed back under: bearish
+        }
+        if (L && c.close < L.p) {
+            ev.push({ i: i, up: false, kind: trend > 0 ? 'choch' : 'bos', p: L.p, from: L.i });
+            var m2 = L.i; for (j = L.i; j <= i; j++) if (cs[j].high > cs[m2].high) m2 = j;
+            for (j = m2; j >= Math.max(L.i, m2 - 3); j--) if (cs[j].close > cs[j].open) { m2 = j; break; }
+            obs.push({ i: m2, at: i, up: false, top: cs[m2].high, bot: cs[m2].low });
+            trend = -1; L = null;
+        } else if (L && c.low < L.p && c.close > L.p && i > L.c) {
+            sw.push({ i: i, up: true, p: L.p, from: L.i });
+        }
+    }
+    // an order block stays until price comes back into it (then it is "used"); one closed through it is gone
+    obs.forEach(function (o) {
+        o.touched = -1;
+        for (var q = o.at + 1; q <= last; q++) {
+            if (o.up ? cs[q].low <= o.top : cs[q].high >= o.bot) { o.touched = q; break; }
+        }
+    });
+    return { events: ev, obs: obs, sweeps: sw, trend: trend };
+}
+
 var ZZ = 2.5;                                                           // swing size, in ATRs
 function find(cs, last, look) {
     var from = Math.max(1, last - (look || 300)), A = atrAt(cs, Math.max(1, last - 100), last, 14);
     var z = zigzag(cs, from, last, A * ZZ);
-    return { atr: A, zz: z, channel: channel(cs, z, last, A), harmonic: harmonic(z, last, A), done: harmonic(z, last, A, true), classic: classic(cs, z, last, A) };
+    return { atr: A, zz: z, channel: channel(cs, z, last, A), harmonic: harmonic(z, last, A), done: harmonic(z, last, A, true), classic: classic(cs, z, last, A),
+        fib: fib(cs, z, last, A), smc: smc(cs, z, from, last, A) };
 }
-CF.patterns = { find: find, zigzag: zigzag, channel: channel, harmonic: harmonic, classic: classic, atrAt: atrAt, at: at, HARM: HARM, setZZ: function (v) { ZZ = v; } };
+CF.patterns = { find: find, fib: fib, smc: smc, zigzag: zigzag, channel: channel, harmonic: harmonic, classic: classic, atrAt: atrAt, at: at, HARM: HARM, setZZ: function (v) { ZZ = v; } };
 })();
