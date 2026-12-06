@@ -721,7 +721,15 @@ function domDraw(force) {
         tmax = Math.max(tmax, tBuy[idx] + tSell[idx]);
     });
     var up = CF.C.up, dn = CF.C.down, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), TW = cfg.traded ? (W < 120 ? 8 : 16) : 2;
-    var FS = W < 100 ? 9 : W < 130 ? 10 : 11;                           // narrow panel: smaller digits so price and size never meet
+    // price and size must never touch: shrink the digits until the widest price and size fit with a gap, and in a very
+    // narrow panel drop the price's leading digits (the middle row keeps the full price)
+    var pxW = function (px, f) { ctx.font = '700 ' + f + 'px ui-monospace, monospace'; return ctx.measureText(px).width; };
+    var hiP = (a0 + n) * step, pfull = function (v) { return v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }); };
+    var cut = 0, FS = W < 100 ? 9 : W < 130 ? 10 : 11;
+    var fits = function () { return TW + 2 + pxW(ptxt(hiP), FS) + 6 + pxW('9.99K', FS) + 4 <= W; };
+    function ptxt(v) { var t = pfull(v); if (!cut) return t; t = t.replace(/,/g, ''); var ip = t.split('.')[0]; return ip.length > cut ? t.slice(ip.length - cut) : t; }
+    while (!fits() && FS > 8) FS--;
+    if (!fits()) { var il = String(Math.floor(hiP)).length; for (cut = il; cut > 2 && !fits(); cut--) { /* fewer leading digits */ } }
     ctx.textBaseline = 'middle';
     dom.geo = [];
     function row(y, price, qty, single, isAsk, idx) {
@@ -734,7 +742,7 @@ function domDraw(force) {
             ctx.fillStyle = CF.hexA(dn, 0.85); ctx.fillRect(2, y + 4 + (rowH - 7) / 2, tSell[idx] / tmax * (TW - 4), (rowH - 7) / 2);
         }
         ctx.textAlign = 'left'; ctx.fillStyle = isAsk ? dn : up; ctx.font = (big ? '700 ' : '') + FS + 'px ui-monospace, monospace';
-        ctx.fillText(price.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }), TW + 2, y + rowH / 2);
+        ctx.fillText(ptxt(price), TW + 2, y + rowH / 2);
         ctx.textAlign = 'right'; ctx.fillStyle = big ? CF.C.inkHi : CF.hexA(CF.C.ink, 0.85);
         if (qty > 0) ctx.fillText(fmtQ(qty), W - 4, y + rowH / 2);
         if (!ref || !cfg.chg) return;
@@ -760,8 +768,10 @@ function domDraw(force) {
     // middle: last trade price and the row step
     var last = dom.orders[0] || dom.pend, lp = last ? (last.p || last.pq / last.q) : (q.bid + q.ask) / 2;
     ctx.fillStyle = CF.hexA(CF.C.ink, 0.06); ctx.fillRect(0, top, W, midH);
-    ctx.textAlign = 'left'; ctx.font = '700 ' + (FS + 3) + 'px ui-monospace, monospace'; ctx.fillStyle = last ? (last.buy ? up : dn) : CF.C.ink;
-    ctx.fillText(CF.fmtPrice(lp), 4, top + midH / 2);
+    var mf = FS + 3, mt = CF.fmtPrice(lp);
+    while (mf > 8 && pxW(mt, mf) > W - 6) mf--;                          // the full last price always fits the panel
+    ctx.textAlign = 'left'; ctx.font = '700 ' + mf + 'px ui-monospace, monospace'; ctx.fillStyle = last ? (last.buy ? up : dn) : CF.C.ink;
+    ctx.fillText(mt, 4, top + midH / 2);
     if (W >= 130) { ctx.textAlign = 'right'; ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = CF.hexA(CF.C.inkDim, 0.9); ctx.fillText('±' + CF.fmtPrice(step), W - 4, top + midH / 2); }
     if (!dom.snaps.length || nowMs - dom.snaps[dom.snaps.length - 1].t >= 700) {
         dom.snaps.push({ t: nowMs, step: step, m: cur });
