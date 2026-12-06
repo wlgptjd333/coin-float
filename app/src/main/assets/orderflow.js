@@ -593,7 +593,7 @@ CF.vpTrades(function (i) {
 CF.defineSettings('dom', {
     title: '호가 · 체결 패널 설정', onChange: function (c, k) { if (k === 'fast' && dom.on) domFast(); domLayout(); domDraw(true); },
     fields: [
-        { k: 'width', t: 'range', label: '패널 너비', def: 38, min: 15, max: 60, step: 1, unit: '%' },
+        { k: 'width', t: 'range', label: '패널 너비', sub: '패널 왼쪽 가장자리를 끌어도 돼요', def: 38, min: 5, max: 60, step: 1, unit: '%' },
         { t: 'sec', label: '호가' },
         { k: 'step', t: 'sel', label: '가격 묶음', def: 'auto', opts: [['auto', '자동'], ['1', '최소'], ['5', '×5'], ['10', '×10'], ['50', '×50'], ['100', '×100']] },
         { k: 'cum', t: 'bool', label: '누적 잔량으로 막대 표시', def: false },
@@ -620,7 +620,7 @@ function domBuild() {
     var p = document.createElement('div'); p.id = 'flowpanel';
     p.innerHTML = '<div class="fp-head"><button class="fp-shut" aria-label="패널 접기">▸</button><button class="fp-tab" data-t="book">호가</button><button class="fp-tab" data-t="tape">체결</button>' +
         '<button class="fp-cfg" aria-label="설정">⚙</button></div><div class="fp-body"><canvas></canvas><div class="fp-tape"></div></div>';
-    wrap.appendChild(p);
+    wrap.appendChild(p); domGrip(p);
     dom.el = p; dom.cv = p.querySelector('canvas'); dom.list = p.querySelector('.fp-tape');
     p.querySelector('.fp-shut').onclick = function () { dom.shut = !dom.shut; LS.set('domShut', dom.shut); domLayout(); domFast(); domDraw(true); };
     p.querySelector('.fp-cfg').onclick = function () { CF.openSettings('dom'); };
@@ -630,9 +630,29 @@ function domBuild() {
     });
     domLayout();
 }
+// the panel's width in px for a setting in %: no fixed upper cap (15 % of a wide screen was still too wide for some), and
+// never narrower than the narrow layout can show
+function domWidthPx(pct) { return Math.round(Math.max(64, Math.min(window.innerWidth * 0.6, window.innerWidth * pct / 100))); }
+// drag the panel's left edge to resize it (mouse or finger); the width is saved like the setting
+function domGrip(p) {
+    var g = document.createElement('div'); g.className = 'fp-grip'; p.appendChild(g);
+    var x0 = 0, w0 = 0, on = false;
+    g.addEventListener('pointerdown', function (e) { if (dom.shut) return; on = true; x0 = e.clientX; w0 = p.getBoundingClientRect().width; try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
+    g.addEventListener('pointermove', function (e) {
+        if (!on) return;
+        var px = Math.max(64, Math.min(window.innerWidth * 0.6, w0 + (x0 - e.clientX)));
+        p.style.width = Math.round(px) + 'px'; p.classList.toggle('narrow', px < 130); domDraw(true);
+    });
+    function end() {
+        if (!on) return; on = false;
+        var pct = Math.max(5, Math.min(60, Math.round(p.getBoundingClientRect().width / window.innerWidth * 100)));
+        CF.setCfg('dom', 'width', pct);
+    }
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+}
 function domLayout() {
     if (!dom.el) return;
-    var land = window.innerWidth > window.innerHeight, w = dom.shut ? 26 : Math.round(Math.max(76, Math.min(land ? 300 : 260, window.innerWidth * CF.S('dom').width / 100)));
+    var w = dom.shut ? 26 : domWidthPx(CF.S('dom').width);
     dom.el.style.width = w + 'px';
     dom.el.classList.toggle('shut', dom.shut);
     dom.el.classList.toggle('narrow', !dom.shut && w < 130);
