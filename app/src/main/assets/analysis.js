@@ -127,6 +127,11 @@ CF.defineSettings('auto', {
         { k: 'nFVG', t: 'sel', label: 'FVG (빈 구간)', def: '1', opts: CNT.slice(0, 4) },
         { k: 'nOB', t: 'sel', label: '오더블록 (OB)', def: '1', opts: CNT.slice(0, 4) },
         { k: 'pos', t: 'sel', label: '선 이름 · 숫자 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] },
+        { t: 'sec', label: '지지 · 저항 스타일' },
+        { k: 'srStyle', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['solid', '실선'], ['dotted', '점']], showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
+        { k: 'srW', t: 'range', label: '선 두께', def: 1, min: 0.5, max: 3, step: 0.5, unit: 'px', showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
+        { k: 'srA', t: 'range', label: '선 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
+        { k: 'srBand', t: 'bool', label: '구간 배경 채우기', def: true, showIf: function (c) { return (+c.nSR || 0) > 0; } },
         { t: 'sec', label: '그릴 것' },
         { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)', def: true },
         { k: 'fib', t: 'bool', label: '피보나치 되돌림', sub: '최근 500봉 안의 큰 파동', def: true },
@@ -243,9 +248,10 @@ function compute() {
 function xi(i) { return CF.xOfLogical(i); }
 var CH_NAME = { chup: '상승 채널', chdn: '하락 채널', range: '박스권', tri: '삼각수렴', wedgeup: '상승 쐐기', wedgedn: '하락 쐐기' };
 function ease(t) { return 1 - Math.pow(1 - t, 3); }
-function dots(ctx, pts, col) {
+function dots(ctx, pts, col, r) {
+    var rad = r || 2.6;
     ctx.fillStyle = col;
-    pts.forEach(function (p) { var x = xi(p.i), y = CF.yOf(p.p); if (x == null || y == null) return; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill(); });
+    pts.forEach(function (p) { var x = xi(p.i), y = CF.yOf(p.p); if (x == null || y == null) return; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill(); });
 }
 // Does the box [x0, x1] x [y0, y1] cover any candle (body or wick, with 2 px to spare)?
 function onCandle(x0, x1, y0, y1) {
@@ -325,12 +331,13 @@ function paintBottom(ctx, w, h) {
         ctx.strokeStyle = CF.hexA(col, 0.45); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x) + 0.5, Math.round(y1) + 0.5, Math.round(w - x), Math.max(2, Math.round(y2 - y1)));
     });
     // levels: a band as wide as the swing points that make it, from the first of them to the right edge
-    [[s.sup, CF.C.up], [s.res, CF.C.down]].forEach(function (g) {
+    var c = CF.S('auto'), srA = (c.srA != null ? c.srA : 50) / 100;
+    if (c.srBand !== false) [[s.sup, CF.C.up], [s.res, CF.C.down]].forEach(function (g) {
         g[0].forEach(function (l, k) {
             // (capped at ±0.3 ATR so a loose cluster does not paint a wide slab over the candles)
             var x = Math.max(0, xi(l.first) || 0), lo = Math.max(Math.min(l.lo, l.price - A * 0.08), l.price - A * 0.3), hi = Math.min(Math.max(l.hi, l.price + A * 0.08), l.price + A * 0.3);
             var y1 = CF.yOf(hi), y2 = CF.yOf(lo); if (y1 == null || y2 == null) return;
-            ctx.fillStyle = CF.hexA(g[1], k ? 0.06 : 0.1); ctx.fillRect(x, y1, w - x, Math.max(2, y2 - y1));
+            ctx.fillStyle = CF.hexA(g[1], (k ? 0.06 : 0.1) * srA); ctx.fillRect(x, y1, w - x, Math.max(2, y2 - y1));
         });
     });
     ctx.restore();
@@ -339,7 +346,9 @@ function paintTop(ctx, w, h) {
     var s = st.show; if (!s) return;
     var n = CF.candles().length, used = [];
     ctx.save(); clip(ctx, w, h);
-    var pos = CF.S('auto').pos || 'center';
+    var c = CF.S('auto'), pos = c.pos || 'center', srW = +c.srW || 1, srA = (c.srA != null ? c.srA : 50) / 100;
+    var srDash = c.srStyle === 'solid' ? [] : c.srStyle === 'dotted' ? [2, 3] : [6, 4];
+    var srDotR = Math.max(1.8, Math.min(2.6, 1.4 + srW * 0.6));
     var tag = function (text, y, col, x) {
         var ty = used.every(function (u) { return Math.abs(u - (y - 8)) >= 12; }) ? y - 8 : y + 9;
         used.push(ty); word(ctx, text, w - 6, ty, col, 'right', [x || 0, w, pos]);
@@ -348,18 +357,19 @@ function paintTop(ctx, w, h) {
         g[0].forEach(function (l, k) {
             var y = CF.yOf(l.price), x = Math.max(0, xi(l.first) || 0); if (y == null) return;
             y = Math.round(y) + 0.5;
-            ctx.strokeStyle = CF.hexA(g[1], k ? 0.45 : 0.85); ctx.lineWidth = l.big ? 2.5 : 1.25; ctx.setLineDash([]);
-            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke();
-            dots(ctx, l.pts, CF.hexA(g[1], k ? 0.5 : 0.9));
-            if (!k) tag(g[2], y, CF.hexA(g[1], 0.95), x);
+            var al = k ? srA * 0.55 : srA;
+            ctx.strokeStyle = CF.hexA(g[1], al); ctx.lineWidth = l.big ? Math.min(3, srW + 0.5) : srW; ctx.setLineDash(srDash);
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+            dots(ctx, l.pts, CF.hexA(g[1], Math.min(0.9, al * 1.15)), srDotR);
+            if (!k) tag(g[2], y, CF.hexA(g[1], Math.min(0.95, Math.max(0.55, srA * 1.25))), x);
         });
     });
     s.big.forEach(function (b) {                                         // 큰 흐름: a grey line across, named by its timeframe
         var y = CF.yOf(b.price); if (y == null) return;
         y = Math.round(y) + 0.5;
-        ctx.strokeStyle = CF.hexA(CF.C.inkDim, 0.7); ctx.lineWidth = 2; ctx.setLineDash([]);
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-        tag((TF_NAME[big.iv] || '') + ' ' + (b.sup ? '지지' : '저항'), y, CF.hexA(CF.C.inkDim, 0.95));
+        ctx.strokeStyle = CF.hexA(CF.C.inkDim, Math.min(0.85, srA * 1.1)); ctx.lineWidth = Math.min(3, srW + 0.5); ctx.setLineDash(srDash);
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+        tag((TF_NAME[big.iv] || '') + ' ' + (b.sup ? '지지' : '저항'), y, CF.hexA(CF.C.inkDim, Math.min(0.95, Math.max(0.55, srA * 1.25))));
     });
     s.lines.forEach(function (L) {
         var col = L.up ? CF.C.up : CF.C.down, f = function (i) { return L.a.p + L.slope * (i - L.a.i); };
