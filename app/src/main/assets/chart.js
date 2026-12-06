@@ -107,7 +107,7 @@ defineSettings('chart', {
         { k: 'top', t: 'range', label: '위쪽 여백', def: 8, min: 0, max: 40, step: 1, unit: '%' },
         { k: 'bottom', t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
-        { k: 'axisW', t: 'sel', label: '가격 축 폭', def: 'narrow', opts: [['narrow', '좁게'], ['normal', '보통'], ['wide', '넓게']] },
+        { k: 'axisPx', t: 'range', label: '가격 축 폭 (축 왼쪽 가장자리를 끌어도 돼요)', def: 62, min: 40, max: 160, step: 2, unit: 'px' },
         { t: 'sec', label: '화면' },
         { k: 'theme', t: 'themes', label: '테마', def: 'dark', opts: [['dark', '기본'], ['black', '블랙'], ['mocha', 'Catppuccin Mocha'], ['tokyo', 'Tokyo Night'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['kanagawa', 'Kanagawa'], ['everforest', 'Everforest'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['latte', 'Catppuccin Latte'], ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
@@ -458,11 +458,40 @@ function tickNums(ps) {
     var f = new Intl.NumberFormat('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     return ps.map(function (v) { return f.format(v); });
 }
-function applyAxisW(c) {
-    var k = c.axisW || 'narrow';
+// The width is the user's (setting or a drag on the axis edge): the digits get as big as fit it (8-12 px); narrower than
+// the price at 8 px is not possible, wider just leaves room
+var axisCtx = null, AX_FONT = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif";
+function axisNeed(f) {
+    axisCtx = axisCtx || document.createElement('canvas').getContext('2d');
+    var t = candles && candles.length ? fmtPrice(candles[candles.length - 1].close) : '00,000.00';
+    axisCtx.font = f + 'px ' + AX_FONT;
+    return Math.ceil(axisCtx.measureText(t).width + f * 0.9 + 9);
+}
+function applyAxisW(c, live) {
+    var T = +(live || (c || S('chart')).axisPx) || 62, f = 12;
+    while (f > 8 && axisNeed(f) > T) f--;
+    T = Math.max(T, axisNeed(f));
+    var k = f + '|' + T;
     if (k === lastAxisW) return; lastAxisW = k;
-    var fs = c.axisW === 'wide' ? 12 : c.axisW === 'normal' ? 11 : 10;
-    chart.applyOptions({ layout: { fontSize: fs }, localization: { tickmarksPriceFormatter: tickNums } });   // (the percentage scale has its own)
+    chart.applyOptions({ layout: { fontSize: f }, localization: { tickmarksPriceFormatter: tickNums } });   // (the percentage scale has its own)
+    try { chart.panes().forEach(function (p, i) { chart.priceScale('right', i).applyOptions({ minimumWidth: T }); }); } catch (e) { /* older engine */ }
+    requestAnimationFrame(placeAxisGrip);
+}
+// a grip on the axis's left edge: drag it (mouse or finger) like the order book panel's edge
+var axGrip = null;
+function placeAxisGrip() {
+    if (!axGrip) {
+        axGrip = document.createElement('div'); axGrip.id = 'ax_grip'; $('chart').appendChild(axGrip);
+        var x0 = 0, w0 = 0, on = false, cur = 0;
+        axGrip.addEventListener('pointerdown', function (e) { on = true; x0 = e.clientX; try { w0 = chart.priceScale('right', 0).width(); } catch (er) { w0 = 62; } cur = w0; try { axGrip.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); e.stopPropagation(); });
+        axGrip.addEventListener('pointermove', function (e) { if (!on) return; cur = Math.max(40, Math.min(160, Math.round(w0 + (x0 - e.clientX)))); applyAxisW(null, cur); });
+        var end = function () { if (!on) return; on = false; setCfg('chart', 'axisPx', Math.max(40, Math.min(160, Math.round(cur / 2) * 2))); };
+        axGrip.addEventListener('pointerup', end); axGrip.addEventListener('pointercancel', end);
+    }
+    try {
+        var pw = chart.paneSize(0).width, th = chart.timeScale().height(), H = $('chart').getBoundingClientRect().height;
+        axGrip.style.left = (pw - 5) + 'px'; axGrip.style.height = Math.max(0, H - th) + 'px';
+    } catch (e) { /* not laid out yet */ }
 }
 window.setUpDown = function (k) { if ((k === 'gr' || k === 'kr') && S('chart').palette !== k) setCfg('chart', 'palette', k); };
 computeColors();
@@ -687,6 +716,7 @@ function setBarTint(owner, map, key) {
 
 // push the complete data set into every series (initial load, type/indicator change, older history)
 function setAllData() {
+    lastAxisW = ''; setTimeout(function () { applyAxisW(); }, 0);   // another coin: another price width
     candleSeries.setData(chartType === 'candle' || chartType === 'ha' ? mainData() : []);
     lineSeries.setData(chartType === 'line' ? mainData() : []);
     areaSeries.setData(chartType === 'area' ? mainData() : []);
@@ -857,7 +887,7 @@ function snapPaneScales() {
     var n = chart.panes().length;
     for (var p = 0; p < n; p++) {
         var rs = chart.priceScale('right', p);
-        if (!rs.options().autoScale) continue;                       // keep the auto-fit range from before the first drag
+        if (!p || !rs.options().autoScale) continue;                 // keep the auto-fit range from before the first drag (main-chart strip: never)
         var r = rs.getVisibleRange(); if (!r) continue;
         scaleBase[p] = { axis: r, sc: memberScales(p).map(function (sc) { return [sc, sc.getVisibleRange()]; }).filter(function (x) { return x[1]; }) };
     }
@@ -866,6 +896,8 @@ function syncPaneScales() {
     var n = chart.panes().length;
     for (var p = 0; p < n; p++) {
         var rs = chart.priceScale('right', p), b = scaleBase[p];
+        // indicators laid over the price chart sit in their own strip like the volume: a zoom of the price leaves them be
+        if (p === 0) { memberScales(0).forEach(function (sc) { if (!sc.options().autoScale) sc.setAutoScale(true); try { sc.applyOptions({ scaleMargins: mainBand() }); } catch (e) { /* gone */ } }); continue; }
         if (rs.options().autoScale) { memberScales(p).forEach(function (sc) { if (!sc.options().autoScale) sc.setAutoScale(true); }); continue; }
         var r = rs.getVisibleRange(); if (!b || !r) continue;
         var span = b.axis.to - b.axis.from; if (!(span > 0)) continue;
@@ -1011,6 +1043,7 @@ function relayout(keepHeights) {
     }
     scaleBase = {}; paneTagRoom = {};
     savePaneLay(); scheduleTags(); scheduleLegend(); redrawLayers();
+    lastAxisW = ''; applyAxisW();                       // new panes take the same axis width
 }
 function applySubs() {
     if (activeKeys().sort().join() !== mounted.slice().sort().join()) { relayout(); return; }
@@ -1340,9 +1373,13 @@ function layoutPaneTags() {
         html += '<div class="ptag-row"' + (state ? '' : ' data-pane="' + v.pane + '"') + ' style="top:' + top.toFixed(0) + 'px">' + v.keys.map(tagHtml).join('') +
             (state ? '<span class="ptag"><button class="pname" data-k="' + v.keys[0] + '" data-a="' + state[0] + '">' + state[1] + '</button></span>' : '') + '</div>';
     });
-    box.innerHTML = html;
+    // a name line the user scrolled sideways stays where they left it (it was rebuilt on every tick and jumped back)
+    var keep = {};
+    Array.prototype.forEach.call(box.querySelectorAll('.ptag-row'), function (r) { var t = r.querySelector('.pname'); if (t && r.scrollLeft) keep[t.getAttribute('data-k')] = r.scrollLeft; });
+    if (box.__html !== html) { box.innerHTML = html; box.__html = html; }
     fillPaneValues(lastLegendI);
     fitPaneTags();
+    Array.prototype.forEach.call(box.querySelectorAll('.ptag-row'), function (r) { var t = r.querySelector('.pname'), k = t && t.getAttribute('data-k'); if (k && keep[k] && !r.scrollLeft) r.scrollLeft = keep[k]; });
 }
 // each pane shows its indicators' values at the crosshair candle (or the newest), like TradingView's pane legends
 var lastLegendI = -1;
@@ -1417,6 +1454,7 @@ $('pane_tags').addEventListener('click', function (e) {
 // a turn of the phone changes the height: auto heights and folded strips are worked out again for it
 var resizeHT = 0;
 if (window.ResizeObserver) new ResizeObserver(function () {
+    requestAnimationFrame(placeAxisGrip);
     scheduleTags();
     clearTimeout(resizeHT); resizeHT = setTimeout(function () { if (visGroups.length) { readPaneHeights(); applyPaneHeights(); scheduleTags(); } setTimeout(scheduleLegend, 60); }, 250);   // the legend's height cap follows the new price pane
 }).observe($('chart'));
@@ -3325,6 +3363,30 @@ function openSheet(title, rows, footer) {
     $('sheet_bg').classList.remove('live', 'find', 'cfg'); $('sheet_bg').classList.add('show');
     backState();
 }
+// the sheet's height is the user's: drag the grey bar; the last height is kept for the next sheet
+(function () {
+    var g = $('sheet_grip'), sh = $('sheet'), bg = $('sheet_bg'); if (!g) return;
+    function applyH() {
+        var f = LS.get('sheetH', 0);
+        if (bg.classList.contains('find') || !(f > 0)) { sh.style.height = ''; sh.style.maxHeight = ''; return; }
+        sh.style.maxHeight = 'none'; sh.style.height = Math.round(f * bg.clientHeight) + 'px';
+    }
+    new MutationObserver(function () { if (bg.classList.contains('show')) applyH(); }).observe(bg, { attributes: true, attributeFilter: ['class'] });
+    var y0 = 0, h0 = 0, on = false, cur = 0;
+    g.addEventListener('pointerdown', function (e) { on = true; y0 = e.clientY; h0 = sh.getBoundingClientRect().height; cur = h0; g.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
+    g.addEventListener('pointermove', function (e) {
+        if (!on) return;
+        var H = bg.clientHeight; cur = Math.max(40, Math.min(H - 30, h0 + (y0 - e.clientY)));
+        sh.style.maxHeight = 'none'; sh.style.height = Math.round(cur) + 'px';
+    });
+    function end() {
+        if (!on) return; on = false; g.classList.remove('drag');
+        if (cur < 110 && cur < h0) { applyH(); closeSheet(); return; }    // pulled almost all the way down: closed, size kept
+        LS.set('sheetH', Math.round(cur / bg.clientHeight * 1000) / 1000);
+    }
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+    g.addEventListener('click', function (e) { e.stopPropagation(); });   // a tap on the bar never closes the sheet behind it
+})();
 var sheetOnClose = null;
 function closeSheet() {
     $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
