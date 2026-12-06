@@ -9,7 +9,7 @@ var load = require('./load');
 // DEVICE_KEYS in sync.js if it changes often or belongs to one device.
 var SYNCED = ['alertFast139', 'alertProfileInitV129', 'alertProfiles', 'alertsDev', 'cfg', 'cfgTpl', 'compare', 'curAlertProfile',
     'curIndProfile', 'dr.', 'drHidden', 'drTpl', 'ind', 'indHidden', 'indProfileInitV129', 'indSets', 'ivFav', 'ma6', 'magnet',
-    'paneLay', 'pine', 'type', 'watch', 'web.fav'];
+    'paneLay', 'pine', 'sideMig1', 'type', 'watch', 'web.fav'];
 var DEVICE = ['barSpacing', 'domShut', 'domTab', 'heatIdx', 'indPrev', 'interval', 'legendOpen', 'liq.', 'liq.m.', 'noSpot',
     'ofBin', 'rail', 'railCur', 'sheetH', 'web.last', 'web.sort'];
 

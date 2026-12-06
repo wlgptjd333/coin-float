@@ -55,7 +55,7 @@ function lastPrice() { var c = CF.candles(); return c.length ? c[c.length - 1].c
 // =====================================================================================================
 function redraw() { CF.redraw(); }
 CF.defineSettings('oi', {
-    title: '미결제약정(OI) 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('oi'); },
+    title: '미결제약정 (OI) 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('oi'); },
     fields: [
         { k: 'mode', t: 'sel', label: '표시', def: 'line', opts: [['line', 'OI 선'], ['delta', '봉마다 OI 증감 막대'], ['both', '선 + 증감 막대']] },
         { k: 'color', t: 'color', label: '선 색', def: '#FFB300' },
@@ -71,19 +71,19 @@ CF.defineSettings('liq', {
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', def: true },
         { t: 'sec', label: '버블' },
         { k: 'bubbles', t: 'bool', label: '차트에 청산 버블 표시', def: true },
-        { k: 'ttl', t: 'sel', label: '버블 유지 시간 (지나면 서서히 사라짐)', def: '900', opts: [['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.bubbles; } },
-        { k: 'minUsd', t: 'num', label: '표시 최소 금액 ($)', def: 50000, min: 0, max: 5000000, step: 1000, showIf: function (c) { return c.bubbles; } },
-        { k: 'size', t: 'range', label: '버블 크기', def: 0.9, min: 0.2, max: 2.5, step: 0.1, unit: '×', showIf: function (c) { return c.bubbles; } },
-        { k: 'maxR', t: 'range', label: '버블 최대 크기', def: 24, min: 6, max: 40, step: 1, unit: 'px', showIf: function (c) { return c.bubbles; } },
-        { k: 'opacity', t: 'range', label: '채우기 진하기', def: 22, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
-        { k: 'lineA', t: 'range', label: '테두리 진하기', def: 70, min: 0, max: 100, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
-        { k: 'labels', t: 'bool', label: '금액 숫자 표시', def: true, showIf: function (c) { return c.bubbles; } },
-        { k: 'labelMin', t: 'num', label: '숫자 표시 최소 금액 ($)', def: 150000, min: 0, max: 5000000, step: 10000, showIf: function (c) { return c.bubbles && c.labels; } },
-        { t: 'note', label: '롱청산 = 빨강(아래 막대), 숏청산 = 초록(위 막대). 거래소들이 과거 청산 기록을 공개하지 않아서, 이 차트를 켜 둔 동안 받은 것만 쌓입니다(분 단위로 3일 보관). 차트를 안 보던 시간의 봉은 비어 있는 게 정상입니다. 막대 금액은 청산 체결 시각의 봉에 들어갑니다.' }
+        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.bubbles; } },
+        { k: 'minUsd', t: 'num', label: '최소 금액 ($)', def: 50000, min: 0, max: 5000000, step: 1000, showIf: function (c) { return c.bubbles; } },
+        { k: 'maxN', t: 'range', label: '최대 개수 (큰 것부터)', def: 25, min: 5, max: 100, step: 5, showIf: function (c) { return c.bubbles; } },
+        { k: 'size', t: 'range', label: '크기', def: 0.9, min: 0.2, max: 2.5, step: 0.1, unit: '×', showIf: function (c) { return c.bubbles; } },
+        { k: 'maxR', t: 'range', label: '최대 크기', def: 16, min: 6, max: 40, step: 1, unit: 'px', showIf: function (c) { return c.bubbles; } },
+        { k: 'opacity', t: 'range', label: '채우기 진하기', def: 18, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
+        { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
+        { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 4, min: 0, max: 20, step: 1, showIf: function (c) { return c.bubbles; } },
+        { t: 'note', label: '빨강 = 롱 청산, 초록 = 숏 청산. 거래소가 지난 청산 기록을 주지 않아 차트를 켜 둔 동안 받은 것만 쌓입니다(3일 보관).' }
     ]
 });
 CF.defineSettings('trades', {
-    title: '대량 체결 설정', onChange: redraw,
+    title: '대형 체결 설정', onChange: redraw,
     fields: [
         { t: 'sec', label: '어떤 체결을 보일까' },
         { k: 'mode', t: 'sel', label: '기준', def: 'auto', opts: [['auto', '자동 (상위 0.5%)'], ['fixed', '직접 지정']] },
@@ -91,14 +91,15 @@ CF.defineSettings('trades', {
         { k: 'fixed', t: 'num', label: '표시 기준 금액 ($)', def: 100000, min: 1000, max: 20000000, step: 10000, showIf: function (c) { return c.mode === 'fixed'; } },
         { t: 'sec', label: '어떻게 보일까' },
         { k: 'group', t: 'sel', label: '묶기', def: 'candle', opts: [['off', '개별 체결'], ['candle', '봉마다 합산 (매수·매도 각 1개)']] },
-        { k: 'ttl', t: 'sel', label: '버블 유지 시간 (지나면 서서히 사라짐)', def: '900', opts: [['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.group === 'off'; } },
-        { k: 'size', t: 'range', label: '버블 크기', def: 0.8, min: 0.2, max: 2.5, step: 0.1, unit: '×' },
-        { k: 'maxR', t: 'range', label: '버블 최대 크기', def: 24, min: 6, max: 40, step: 1, unit: 'px' },
-        { k: 'ring', t: 'bool', label: '테두리만 표시 (속 비우기)', def: false },
-        { k: 'opacity', t: 'range', label: '채우기 진하기', def: 20, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return !c.ring; } },
-        { k: 'lineA', t: 'range', label: '테두리 진하기', def: 70, min: 0, max: 100, step: 1, unit: '%' },
-        { k: 'labels', t: 'bool', label: '금액 숫자 표시', def: true },
-        { t: 'note', label: '초록 = 공격적 매수 체결, 빨강 = 공격적 매도 체결. 버블이 차트를 가리면 크기·진하기를 낮추거나 유지 시간을 줄이거나 "봉마다 합산"을 쓰세요.' }
+        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.group === 'off'; } },
+        { k: 'maxN', t: 'range', label: '최대 개수 (큰 것부터)', def: 30, min: 5, max: 100, step: 5 },
+        { k: 'size', t: 'range', label: '크기', def: 0.8, min: 0.2, max: 2.5, step: 0.1, unit: '×' },
+        { k: 'maxR', t: 'range', label: '최대 크기', def: 14, min: 6, max: 40, step: 1, unit: 'px' },
+        { k: 'ring', t: 'bool', label: '테두리만 (속 비우기)', def: false },
+        { k: 'opacity', t: 'range', label: '채우기 진하기', def: 16, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return !c.ring; } },
+        { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%' },
+        { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 4, min: 0, max: 20, step: 1 },
+        { t: 'note', label: '초록 = 시장가 매수, 빨강 = 시장가 매도. 버블은 캔들 뒤에 그려지고, 작을수록 연합니다.' }
     ]
 });
 CF.defineSettings('depth', {
@@ -126,17 +127,19 @@ CF.defineSettings('depth', {
     ]
 });
 CF.defineSettings('heat', {
-    title: '호가 히트맵 설정', onChange: function () { heatRecolor(); redraw(); },
+    title: '호가 히트맵 설정', onChange: function (c, k) { if (k === 'range' && Heat.timer) heatRegrid(); if (k === 'deep') XB.sync(); heatRecolor(); redraw(); },
     fields: [
+        { k: 'range', t: 'sel', label: '가격 범위', def: '5', opts: [['2', '현재가 ±2% (촘촘하게)'], ['5', '±5%'], ['10', '±10% (넓게)']] },
+        { k: 'deep', t: 'bool', label: '먼 호가까지 채우기 (OKX 깊은 호가)', def: true },
         { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', '열화상'], ['ice', '아이스'], ['mono', '흑백']] },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 100, min: 20, max: 100, step: 1, unit: '%' },
         { k: 'extend', t: 'bool', label: '현재 호가를 좌우로 연장해 표시', def: true },
-        { t: 'note', label: '호가창에 쌓여 있는 대기 주문 물량을 색으로 보여줍니다. 밝고 뜨거운 색일수록 대기 물량이 많아 지지·저항이 되기 쉬운 가격대입니다. 앱을 켜 둔 동안 기록이 쌓이며, 봉 주기에 맞춰 기록 간격이 자동 조절됩니다.' }
+        { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. 띠가 끊기면 주문이 빠진 것입니다. 거래소가 지난 호가를 주지 않아 차트를 켜 둔 동안만 기록됩니다. 현재가에서 멀수록 거래소가 주는 호가가 적어 비어 보일 수 있습니다.' }
     ]
 });
 CF.defineSettings('bidask', {
-    title: 'Bid / Ask 설정', onChange: function () { redraw(); CF.scheduleLegend(); },
+    title: '최우선 호가선 설정', onChange: function () { redraw(); CF.scheduleLegend(); },
     fields: [
         { t: 'sec', label: '가격 라벨' },
         { k: 'label', t: 'sel', label: '위치', def: 'axis', opts: [['axis', '가격 축'], ['left', '차트 왼쪽'], ['right', '차트 오른쪽'], ['off', '숨김']] },
@@ -154,9 +157,9 @@ CF.defineSettings('bidask', {
     ]
 });
 CF.defineSettings('liqmap', {
-    title: '추정 청산맵 설정', onChange: redraw,
+    title: '예상 청산맵 설정', onChange: redraw,
     fields: [
-        { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
+        { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#FF9F43' },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 40, min: 15, max: 90, step: 1, unit: '%' },
@@ -394,16 +397,35 @@ CF.registerSub('liq', {
     }
 });
 function liqItems(w, h, fn) {
-    var cfg = CF.S('liq'), ttl = +cfg.ttl, now = Date.now() / 1000;
-    for (var i = 0; i < liq.list.length; i++) {
-        var e = liq.list[i];
-        if (e.usd < cfg.minUsd) continue;
-        var age = now - e.t; if (ttl && age > ttl) continue;                              // expired: gone
-        var fade = ttl ? 1 - 0.85 * age / ttl : 1;                                         // older → fainter
+    var cfg = CF.S('liq');
+    bubbleSet(liq.list, cfg, cfg.minUsd, function (e) { return (3 + Math.sqrt(e.usd) / 30) * cfg.size; }, w, h).forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank); });
+}
+// Both bubble kinds (large trades, liquidations) follow what order-flow tools do (Bookmap, Tensorcharts, LuxAlgo volume
+// bubbles): area grows with size, the radius is capped (also by the chart's height, so a phone chart is not covered),
+// only the biggest N in view are drawn, smaller bubbles are fainter, and old ones fade out. 'auto' lifetime = 30 candles
+// (5 min .. 1 day), so a 1h chart does not lose its bubbles after 15 minutes and a 1m chart does not fill up.
+function bubbleTtl(v) { return v === 'auto' ? clamp(CF.secs() * 30, 300, 86400) : +v || 0; }
+function bubbleSet(items, cfg, lim, rOf, w, h, noTtl) {
+    var ttl = noTtl ? 0 : bubbleTtl(cfg.ttl), now = Date.now() / 1000, cap = Math.max(5, Math.min(cfg.maxR, h * 0.045)), out = [];
+    for (var i = 0; i < items.length; i++) {
+        var e = items[i]; if (e.usd < lim) continue;
+        var age = now - e.t; if (ttl && age > ttl) continue;
         var x = CF.xOf(e.t), y = CF.yOf(e.price);
         if (x == null || y == null || x < -30 || x > w + 30 || y < -30 || y > h + 30) continue;
-        fn(e, x, y, clamp((3 + Math.sqrt(e.usd) / 30) * cfg.size, 2, cfg.maxR), fade, cfg);
+        var r = clamp(rOf(e), 2, cap);
+        out.push({ e: e, x: x, y: y, r: r, fade: (ttl ? 1 - 0.85 * age / ttl : 1) * (0.5 + 0.5 * r / cap) });
     }
+    out.sort(function (a, b) { return b.e.usd - a.e.usd; });
+    if (cfg.maxN > 0 && out.length > cfg.maxN) out.length = cfg.maxN;
+    out.forEach(function (b, k) { b.rank = k; });
+    return out;
+}
+function bubbleLabel(ctx, x, y, r, t, fade) {
+    var tw = ctx.measureText(t).width, x0 = x - tw / 2 - 1, x1 = x + tw / 2 + 1;
+    if (CF.legendHit && CF.legendHit(x0, y - 6, x1, y + 6)) return;
+    if (CF.claimBox && !CF.claimBox(x0, y - 6, x1, y + 6, 'bubble', 1)) return;
+    ctx.lineWidth = 3; ctx.strokeStyle = CF.hexA(CF.C.bg, (0.8 * fade).toFixed(2)); ctx.strokeText(t, x, y);
+    ctx.fillStyle = CF.hexA(CF.C.inkHi, (0.4 + 0.6 * fade).toFixed(2)); ctx.fillText(t, x, y);
 }
 // bubbles behind the candles, amounts on top (outlined), like the large-trade bubbles
 function paintLiq(ctx, w, h) {
@@ -416,14 +438,9 @@ function paintLiq(ctx, w, h) {
     });
 }
 function paintLiqLabels(ctx, w, h) {
-    var c = CF.S('liq'); if (!liq.list.length || !c.bubbles || !c.labels) return;
+    var c = CF.S('liq'); if (!liq.list.length || !c.bubbles || !(c.labelN > 0)) return;
     ctx.font = '700 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-    liqItems(w, h, function (e, x, y, r, fade, cfg) {
-        if (e.usd < cfg.labelMin) return;
-        var t = fmtAmt(e.usd);
-        ctx.lineWidth = 3; ctx.strokeStyle = CF.hexA(CF.C.bg, (0.8 * fade).toFixed(2)); ctx.strokeText(t, x, y);
-        ctx.fillStyle = CF.hexA(CF.C.inkHi, (0.35 + 0.65 * fade).toFixed(2)); ctx.fillText(t, x, y);
-    });
+    liqItems(w, h, function (e, x, y, r, fade, cfg, rank) { if (rank < cfg.labelN) bubbleLabel(ctx, x, y, r, fmtAmt(e.usd), fade); });
     ctx.textAlign = 'start';
 }
 // ---- other exchanges ---------------------------------------------------------------------------------------------------
@@ -550,7 +567,7 @@ CF.registerFeature('liq', {
         liqCollect('liq', true);
         var offLb = CF.layer('bottom', paintLiq), offLl = CF.layer('top', paintLiqLabels);
         liq.off = function () { offLb(); offLl(); };
-        liq.fade = setInterval(function () { if (liq.list.length && +CF.S('liq').ttl) CF.redraw(); }, 4000);     // let bubbles fade out
+        liq.fade = setInterval(function () { if (liq.list.length && bubbleTtl(CF.S('liq').ttl)) CF.redraw(); }, 4000);     // let bubbles fade out
         // a liquidation can arrive a moment before its candle exists on the chart: redo the bars when a candle opens
         liq.onNew = function (kind) { if (kind === 'new' && CF.ind.liq) { liq.cache = null; liqRefreshSoon(); } };
         CF.refreshSub('liq');
@@ -592,17 +609,9 @@ function groupBig(lim) {
 // Bubbles are painted behind the candles (the candle under a big print stays readable) and their amounts on top,
 // outlined so they read on any background. Each bubble is one taker order (see the stream handler).
 function bigItems(w, h, fn) {
-    var cfg = CF.S('trades'), lim = bigLimit(cfg), grouped = cfg.group === 'candle', ttl = grouped ? 0 : +cfg.ttl, now = Date.now() / 1000;
-    var items = grouped ? groupBig(lim) : big.list;
-    for (var i = 0; i < items.length; i++) {
-        var e = items[i];
-        if (e.usd < lim) continue;
-        var age = now - e.t; if (ttl && age > ttl) continue;
-        var fade = ttl ? 1 - 0.8 * age / ttl : 1;
-        var x = CF.xOf(e.t), y = CF.yOf(e.price);
-        if (x == null || y == null || x < -30 || x > w + 30 || y < -30 || y > h + 30) continue;
-        fn(e, x, y, clamp((3.5 + Math.sqrt(e.usd / lim) * 5) * cfg.size, 2, cfg.maxR), fade, cfg);
-    }
+    var cfg = CF.S('trades'), lim = bigLimit(cfg), grouped = cfg.group === 'candle';
+    bubbleSet(grouped ? groupBig(lim) : big.list, cfg, lim, function (e) { return (3.5 + Math.sqrt(e.usd / lim) * 5) * cfg.size; }, w, h, grouped)
+        .forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank); });
 }
 function paintBig(ctx, w, h) {
     if (!big.list.length) return;
@@ -614,14 +623,9 @@ function paintBig(ctx, w, h) {
     });
 }
 function paintBigLabels(ctx, w, h) {
-    if (!big.list.length || !CF.S('trades').labels) return;
+    if (!big.list.length || !(CF.S('trades').labelN > 0)) return;
     ctx.font = '700 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-    bigItems(w, h, function (e, x, y, r, fade) {
-        if (r < 9) return;
-        var t = fmtAmt(e.usd);
-        ctx.lineWidth = 3; ctx.strokeStyle = CF.hexA(CF.C.bg, (0.8 * fade).toFixed(2)); ctx.strokeText(t, x, y);
-        ctx.fillStyle = CF.hexA(CF.C.inkHi, (0.45 + 0.55 * fade).toFixed(2)); ctx.fillText(t, x, y);
-    });
+    bigItems(w, h, function (e, x, y, r, fade, cfg, rank) { if (rank < cfg.labelN) bubbleLabel(ctx, x, y, r, fmtAmt(e.usd), fade); });
     ctx.textAlign = 'start';
 }
 CF.registerFeature('trades', {
@@ -631,7 +635,7 @@ CF.registerFeature('trades', {
         big.list = []; big.filled = 0; big.pos = 0; big.n = 0; big.thr = 15000; big.thrReady = false;
         var offB = CF.layer('bottom', paintBig), offL = CF.layer('top', paintBigLabels);
         big.off = function () { offB(); offL(); };
-        big.fade = setInterval(function () { var c = CF.S('trades'); if (big.list.length && c.group === 'off' && +c.ttl) CF.redraw(); }, 4000);
+        big.fade = setInterval(function () { var c = CF.S('trades'); if (big.list.length && c.group === 'off' && bubbleTtl(c.ttl)) CF.redraw(); }, 4000);
         // One market order that sweeps several price levels arrives as several aggTrades with the same time and side;
         // they are merged back into the order (volume-weighted price), so a bubble is the size of what someone did.
         var pend = null, pendT = 0, seeding = true, buffered = [], lastId = 0, gen = big.gen = (big.gen || 0) + 1;
@@ -643,7 +647,7 @@ CF.registerFeature('trades', {
             var cfg = CF.S('trades');
             if (o.usd < bigLimit(cfg) || (cfg.mode !== 'fixed' && !big.thrReady)) return false;
             big.list.push({ t: Math.floor(o.T / 1000), price: o.pu / o.usd, usd: o.usd, buy: o.buy });
-            var ttl = +cfg.ttl, nowS = Date.now() / 1000;
+            var ttl = bubbleTtl(cfg.ttl), nowS = Date.now() / 1000;
             while (big.list.length && ((ttl && cfg.group === 'off' && nowS - big.list[0].t > ttl) || big.list.length > 400)) big.list.shift();
             return true;
         }
@@ -800,8 +804,8 @@ var Book = {
         return (this.best = isFinite(b) && isFinite(a) ? { bid: b, ask: a } : null);
     },
     mid: function () { var q = this.quotes(); return q ? (q.bid + q.ask) / 2 : 0; },
-    prune: function () {                                                       // keep the book bounded: ±8 % around the mid price
-        var m = this.mid(); if (!m) return; var lo = m * 0.92, hi = m * 1.08, self = this;
+    prune: function () {                                                       // keep the book bounded: ±12 % around the mid price (the heatmap reaches ±10 %)
+        var m = this.mid(); if (!m) return; var lo = m * 0.88, hi = m * 1.12, self = this;
         this.bids.forEach(function (q, p) { if (p < lo) self.bids.delete(p); });
         this.asks.forEach(function (q, p) { if (p > hi) self.asks.delete(p); });
         XB.prune(lo, hi);
@@ -880,12 +884,40 @@ var XB_FEEDS = {
         return { close: function () { dead = true; if (s) s.close(); } };
     }
 };
+// OKX's full book (up to 5000 levels a side, REST every 20 s) for the heatmap's far prices: Binance and the live books
+// above give only the nearest 1000 / 400 levels, so a wide heatmap was empty away from the price. Only levels outside
+// the live OKX book are used (see eachLevel), so nothing is counted twice.
+XB_FEEDS.okd = function (sym) {
+    var sp = liqSplit(sym); if (!sp) return null;
+    var inst = sp.base + '-USDT-SWAP', b = xbBook('okd'), dead = false, timer = 0, ct = 0;
+    function poll() {
+        if (dead) return;
+        getJson('https://www.okx.com/api/v5/market/books-full?instId=' + inst + '&sz=5000').then(function (j) {
+            var r = j && j.data && j.data[0]; if (dead || !r) return;
+            b.bids = new Map(); b.asks = new Map();
+            xbApply(b.bids, r.bids, sp.mult, ct / sp.mult); xbApply(b.asks, r.asks, sp.mult, ct / sp.mult);
+            b.ok = true; XB.st.okd = 'live';
+            if (xbSane('okd', b)) xbChanged();
+        }).catch(function () { /* next poll */ });
+        timer = setTimeout(poll, 20000);
+    }
+    getJson('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + inst).then(function (j) {
+        var d = j && j.data && j.data[0]; if (dead) return;
+        ct = d ? (+d.ctVal || 0) * (+d.ctMult || 1) : 0;
+        if (!(ct > 0)) { XB.st.okd = 'none'; return; }
+        poll();
+    }).catch(function () { if (!dead) XB.st.okd = 'none'; });
+    return { close: function () { dead = true; clearTimeout(timer); } };
+};
 XB.sync = function () {
-    var want = Book.users > 0 && !!CF.S('depth').xex, sym = CF.symbol();
+    var want = Book.users > 0 && (!!CF.S('depth').xex || (!!Heat.timer && !!CF.S('heat').deep)), sym = CF.symbol();
     if (!want || XB.sym !== sym) XB.stop();
     if (!want) return;
     XB.sym = sym;
+    var feeds = { by: !!CF.S('depth').xex, ok: !!CF.S('depth').xex, okd: !!Heat.timer && !!CF.S('heat').deep };
+    Object.keys(XB.conns).forEach(function (id) { if (!feeds[id]) { try { XB.conns[id].close(); } catch (e) { /* ignore */ } delete XB.conns[id]; delete XB.books[id]; delete XB.st[id]; XB.ver++; } });
     Object.keys(XB_FEEDS).forEach(function (id) {
+        if (!feeds[id]) return;
         if (XB.conns[id] || XB.st[id] === 'none' || XB.st[id] === 'mismatch') return;
         XB.st[id] = 'wait'; var c = XB_FEEDS[id](sym);
         if (c) { if (!XB.conns[id]) XB.conns[id] = c; } else XB.st[id] = 'none';
@@ -904,15 +936,29 @@ XB.prune = function (lo, hi) {
 };
 XB.names = function () {
     var out = ['Binance'];
-    Object.keys(XB.books).forEach(function (id) { if (XB.books[id].ok) out.push(id === 'by' ? 'Bybit' : 'OKX'); });
+    Object.keys(XB.books).forEach(function (id) { if (XB.books[id].ok && id !== 'okd') out.push(id === 'by' ? 'Bybit' : 'OKX'); });
     return out.join('+');
 };
 // every resting level: Binance's book plus the other exchanges' when they are on. fn(price, qty, isBid)
+// the deep OKX book only adds prices beyond every live book (Binance's own, and OKX's when it is on)
+function bookSpan() {
+    var v = bookVer(); if (XB.span && XB.span.v === v) return XB.span;
+    var lo = Infinity, hi = -Infinity, ok = XB.books.ok;
+    Book.bids.forEach(function (q, p) { if (p < lo) lo = p; }); Book.asks.forEach(function (q, p) { if (p > hi) hi = p; });
+    if (ok && ok.ok) { ok.bids.forEach(function (q, p) { if (p < lo) lo = p; }); ok.asks.forEach(function (q, p) { if (p > hi) hi = p; }); }
+    return (XB.span = { v: v, lo: lo, hi: hi });
+}
 function eachLevel(fn) {
     Book.bids.forEach(function (q, p) { fn(p, q, true); });
     Book.asks.forEach(function (q, p) { fn(p, q, false); });
-    Object.keys(XB.books).forEach(function (id) {
+    var ids = Object.keys(XB.books), sp = XB.books.okd ? bookSpan() : null, lo = sp ? sp.lo : 0, hi = sp ? sp.hi : 0;
+    ids.forEach(function (id) {
         var b = XB.books[id]; if (!b.ok) return;
+        if (id === 'okd') {
+            b.bids.forEach(function (q, p) { if (p < lo) fn(p, q, true); });
+            b.asks.forEach(function (q, p) { if (p > hi) fn(p, q, false); });
+            return;
+        }
         b.bids.forEach(function (q, p) { fn(p, q, true); });
         b.asks.forEach(function (q, p) { fn(p, q, false); });
     });
@@ -1153,11 +1199,19 @@ function heatPal(cfg) { var set = CF.C.light ? HEAT_PAL_LIGHT : HEAT_PAL; return
 function heatInit(mid) {
     Heat.cv = document.createElement('canvas'); Heat.cv.width = Heat.COLS; Heat.cv.height = Heat.ROWS;
     Heat.cx = Heat.cv.getContext('2d', { willReadFrequently: true });
-    Heat.step = mid * 0.00018; Heat.low = mid - Heat.step * Heat.ROWS / 2; Heat.high = Heat.low + Heat.step * Heat.ROWS;
+    Heat.step = mid * heatRange() * 2 / Heat.ROWS; Heat.low = mid - Heat.step * Heat.ROWS / 2; Heat.high = Heat.low + Heat.step * Heat.ROWS;
     Heat.cols = 0; Heat.t0 = 0; Heat.med = 0; Heat.buf = [];
 }
 // q: cell liquidity relative to the book's 90th-percentile cell, ×64 (0..255). Only cells well above that (real walls)
 // get warm colors; the dense band right around the price no longer saturates the whole map.
+function heatRange() { return (+CF.S('heat').range || 5) / 100; }
+// another price range: the old columns are on another grid, so the map starts over (and is stored under its own key)
+function heatRegrid() {
+    heatSave();
+    Heat.cv = null; Heat.cols = 0; Heat.buf = []; Heat.savedCols = null;
+    Heat.key = CF.symbol() + '|' + Heat.dt + '|' + CF.S('heat').range;
+    Heat.last = 0;
+}
 function heatSpan(gain) { return 2.3 - 0.17 * gain; }
 function heatPixel(q, pal, span, out, o) {
     var t = clamp((q / 64 - 0.35) / span, 0, 1);
@@ -1297,7 +1351,7 @@ CF.registerFeature('heat', {
     start: function () {
         Heat.dt = clamp(CF.secs() / 30, 1.5, 20);
         Book.start(); Heat.cv = null; Heat.cols = 0; Heat.buf = [];
-        Heat.key = CF.symbol() + '|' + Heat.dt; Heat.savedCols = null; Heat.loading = true;
+        Heat.key = CF.symbol() + '|' + Heat.dt + '|' + CF.S('heat').range; Heat.savedCols = null; Heat.loading = true;
         Heat.off = CF.layer('bottom', paintHeat);
         Heat.last = 0; Heat.startedAt = Date.now();                            // first column as soon as the book is ready, then every dt
         setTimeout(function () { CF.redraw(); }, 8100);                          // repaint once to clear the color key
@@ -1313,12 +1367,13 @@ CF.registerFeature('heat', {
             if ((Heat.cols === 0 || n - Heat.last >= Heat.dt * 1000 - 100) && heatSample()) Heat.last = n;
             if (n - (Heat.savedAt || 0) > 60000) { Heat.savedAt = n; heatSave(); }  // the app can be killed without a stop
         }, 1000);
+        XB.sync();                                                             // the deep book for far prices
     },
     stop: function () {
         clearInterval(Heat.timer); Heat.timer = null;
         heatSave();
         if (Heat.off) { Heat.off(); Heat.off = null; }
-        Heat.cv = null; Heat.cols = 0; Heat.buf = []; Heat.key = null; Book.stop();
+        Heat.cv = null; Heat.cols = 0; Heat.buf = []; Heat.key = null; Book.stop(); XB.sync();
     }
 });
 
@@ -1382,7 +1437,7 @@ function paintLiqMap(ctx, w, h) {
             used.push(t.y); tag(ctx, fmtAmt(t.v), R ? w - t.bw - 5 : t.bw + 5, t.y, t.col, R ? 'right' : 'left');   // the amount only: the orange strips already say what it is   // just past the end of its bar
         });
     }
-    // (the "model, not data" caption that sat here covered the volume bars: the legend row says 청산맵(추정) instead)
+    // (the "model, not data" caption that sat here covered the volume bars: the legend row says 예상 청산맵 instead)
 }
 function loadLiqMap() {
     var sym = CF.symbol(), seq = ++lmap.seq;
@@ -1401,7 +1456,7 @@ function loadLiqMap() {
             oiRows.push({ t: t, usd: +r.sumOpenInterestValue }); kl.push(k); ls.push(lsMap[t] != null ? lsMap[t] : null);
         });
         lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true; CF.redraw();
-    }).catch(function () { CF.toast('청산맵 데이터를 불러오지 못했어요'); });
+    }).catch(function () { CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
 CF.registerFeature('liqmap', {
     start: function () { lmap.off = CF.layer('top', paintLiqMap); loadLiqMap(); lmap.timer = setInterval(loadLiqMap, 5 * 60 * 1000); },
@@ -1558,7 +1613,7 @@ CF.registerFeature('fund', {
 // Long / short ratios: all accounts, top traders' positions, takers' buy / sell volume (Binance, last 30 days)
 // =====================================================================================================
 CF.defineSettings('lsr', {
-    title: '롱 · 숏 비율 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('lsr'); },
+    title: '롱숏 비율 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('lsr'); },
     fields: [
         { k: 'acc', t: 'bool', label: '전체 계정 롱숏 비율', def: true },
         { k: 'top', t: 'bool', label: '상위 트레이더 포지션 롱숏 비율', def: true },
@@ -1615,7 +1670,7 @@ CF.registerFeature('lsr', {
 // a whale gauge. Its REST API sends no CORS headers: the app fetches it (AndroidBridge.bfxGet).
 // =====================================================================================================
 CF.defineSettings('bfx', {
-    title: '비트파이넥스 롱 · 숏 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('bfx'); },
+    title: '비트파이넥스 롱숏 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('bfx'); },
     help: '비트파이넥스 마진 거래에서 열려 있는 롱 · 숏 포지션의 총 수량(코인 단위)입니다.\n\n' +
         '왜 보나: 비트파이넥스는 큰 보유자(고래)와 차익거래 업체가 많이 쓰는 거래소라, 이 수치가 "큰손의 방향"으로 자주 인용됩니다. 롱이 99% 이상이라 롱숏 "비율"은 거의 늘 100%에 붙어 있어서, 비율보다 수량의 변화를 봅니다.\n\n' +
         '읽는 법\n• 롱이 빠르게 늘며 가격이 오름: 고래가 추세에 올라타는 중. 다만 급증은 과열 신호이기도 합니다.\n• 롱이 급감: 롱 청산 · 이익 실현. 가격이 버티면 매수세 약화, 떨어지면 하락 가속의 흔적입니다.\n• 숏이 급증(원래 매우 적음): 큰 하락 베팅 또는 헤지. 가격이 오르면 숏 스퀴즈 연료가 됩니다.\n• 숏이 급감하며 가격 급등: 숏 커버링(숏 스퀴즈)입니다.\n\n' +
@@ -1672,7 +1727,7 @@ function bfxLoad() {
         if (seq !== bfx.seq) return;
         bfx.long = m[0]; bfx.short = m[1];
         bfx.state = Object.keys(m[0]).length ? 'ok' : 'none';
-        if (bfx.state === 'none') CF.toast('비트파이넥스에 이 코인의 마진 롱 · 숏 자료가 없어요');
+        if (bfx.state === 'none') CF.toast('비트파이넥스에 이 코인의 마진 롱숏 자료가 없어요');
         CF.refreshSub('bfx');
     });
 }
