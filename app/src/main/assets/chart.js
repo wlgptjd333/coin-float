@@ -124,8 +124,8 @@ defineSettings('chart', {
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
         { k: 'axisPx', t: 'range', label: '가격 축 폭 (축 왼쪽 가장자리를 끌어도 돼요)', def: 62, min: 40, max: 160, step: 2, unit: 'px' },
         { t: 'sec', label: '화면' },
-        { k: 'theme', t: 'themes', label: '테마', def: 'dark', opts: [['dark', '기본'], ['black', '블랙'], ['mocha', 'Catppuccin Mocha'], ['tokyo', 'Tokyo Night'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['kanagawa', 'Kanagawa'], ['everforest', 'Everforest'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
-            ['latte', 'Catppuccin Latte'], ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
+        { k: 'theme', t: 'themes', label: '테마', def: 'dark', opts: [['dark', '기본'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', '블랙'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
+            ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
         { k: 'tBg', t: 'color', label: '배경 색', def: '#16161E', showIf: function (c) { return c.theme === 'custom'; } },
         { k: 'tAccent', t: 'color', label: '강조 색 (선 차트 · 선택 표시)', def: '#7AA2F7', showIf: function (c) { return c.theme === 'custom'; } },
         { t: 'note', label: '테마를 누르면 캔들 색도 그 테마의 상승 · 하락 색으로 바뀝니다(캔들 색이 빨강 / 파랑이면 그대로). 직접 지정은 배경 · 강조 색만 고르면 나머지(창 · 선 · 글자 색)는 맞춰 만들어지고, 상승 · 하락 색은 위 "상승 / 하락 색"에서 정합니다. 밝은 배경 색을 고르면 라이트 테마(어두운 글자), 어두운 색을 고르면 다크 테마로 만들어져요.' },
@@ -5366,6 +5366,7 @@ function boot() {
         LS.set('indProfileInitV129', true);
         LS.set('indDefaultsV165', true);
         LS.set('bubbleTidyV165', true);
+        LS.set('styleTidyV165', true);
         applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
         // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
@@ -5380,6 +5381,7 @@ function boot() {
         }
         LS.set('indDefaultsV165', true);
         LS.set('bubbleTidyV165', true);
+        LS.set('styleTidyV165', true);
         applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
@@ -5390,6 +5392,15 @@ function boot() {
             LS.set('ind', ind);
             CFGS.liq = Object.assign({}, CFGS.liq || {}, { bubbles: true, shape: 'diamond', minUsd: 300000, lpos: 'hover' });
             delete cfgCache.liq;
+            LS.set('cfg', CFGS);
+            CF.markSyncDirty();
+        }
+        if (!LS.get('styleTidyV165', false)) {
+            // 1.65.5: distinct line hierarchy (solid S/R vs dash-dot levels), centered level labels, and ice-cyan liqmap
+            LS.set('styleTidyV165', true);
+            if (CFGS.levels) { CFGS.levels.lpos = 'center'; CFGS.levels.style = 'dashdot'; delete cfgCache.levels; }
+            if (CFGS.auto) { CFGS.auto.srStyle = 'solid'; delete cfgCache.auto; }
+            if (CFGS.liqmap) { CFGS.liqmap.palette = 'cyan'; delete cfgCache.liqmap; }
             LS.set('cfg', CFGS);
             CF.markSyncDirty();
         }

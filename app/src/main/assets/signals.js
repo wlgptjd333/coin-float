@@ -218,8 +218,9 @@ CF.defineSettings('levels', {
         { k: 'week', t: 'bool', label: '전주 고가 · 저가', def: true },
         { k: 'dopen', t: 'bool', label: '오늘 시가', def: true },
         { k: 'wopen', t: 'bool', label: '이번 주 시가', def: false },
+        { k: 'style', t: 'sel', label: '선 모양', def: 'dashdot', opts: [['dashdot', '일점쇄선'], ['dashed', '점선'], ['solid', '실선'], ['dotted', '점']] },
         { k: 'labels', t: 'bool', label: '선 위에 이름 표시', def: true },
-        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
+        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']], showIf: function (c) { return c.labels; } },
         { k: 'cDay', t: 'color', label: '전일 색', def: '#9598A1' },
         { k: 'cWeek', t: 'color', label: '전주 색', def: '#E0B04A' },
         { t: 'note', label: '하루는 UTC 0시(한국 오전 9시), 한 주는 월요일 UTC 0시에 바뀝니다. 거래소의 일봉 · 주봉 값을 그대로 씁니다.' }
@@ -262,25 +263,50 @@ function lvList() {
     if (lv.w && c.wopen) out.push({ p: lv.w.cur.o, n: '주 시가', col: c.cWeek, dot: true });
     return out;
 }
+function lvOnCandle(x0, x1, y0, y1) {
+    var cs = CF.candles(), n = cs.length, bs = CF.barSpacing ? CF.barSpacing() : 6, xl = CF.xOfLogical(n - 1);
+    if (!n || xl == null || !(bs > 0)) return false;
+    var i0 = Math.max(0, Math.floor(n - 1 + (x0 - 2 - xl) / bs - 0.5)), i1 = Math.min(n - 1, Math.ceil(n - 1 + (x1 + 2 - xl) / bs + 0.5));
+    for (var i = i0; i <= i1; i++) {
+        var yh = CF.yOf(cs[i].high), yl = CF.yOf(cs[i].low);
+        if (yh != null && yl != null && yh - 2 < y1 && yl + 2 > y0) return true;
+    }
+    return false;
+}
+function lvSpot(tw, y, pos, w, clear) {
+    var a = 6, b = w - 6; if (b - a < tw) return null;
+    var want = pos === 'left' ? a : pos === 'right' ? b - tw : (a + b - tw) / 2, step = Math.max(8, tw / 2), k, x;
+    var ok = function (px) {
+        return !lvOnCandle(px, px + tw, y - 6, y + 6) &&
+            !(CF.legendHit && CF.legendHit(px - 1, y - 6, px + tw + 1, y + 6)) &&
+            (!CF.claimBox || CF.claimBox(px - 1, y - 6, px + tw + 1, y + 6, 'levels'));
+    };
+    if (!clear(y)) return null;
+    for (k = 0; k * step <= b - a; k++) {
+        x = want + k * step; if (x + tw <= b && ok(x)) return x;
+        x = want - k * step; if (k && x >= a && ok(x)) return x;
+    }
+    return null;
+}
 function lvPaint(ctx, w, h) {
     var c = CF.S('levels'), list = lvList();
     if (!list.length) return;
     var used = CF.pocY != null ? [CF.pocY] : [];                       // centres of the tags already on screen
     var clear = function (ty) { return used.every(function (u) { return Math.abs(u - ty) >= 12; }); };
+    var dash = c.style === 'solid' ? [] : c.style === 'dashed' ? [6, 4] : c.style === 'dotted' ? [1.5, 4] : [10, 4, 2, 4];
+    var pos = c.lpos || 'center';
     list.forEach(function (l) {
         var y = CF.yOf(l.p); if (y == null || y < -2 || y > h + 2) return;
         y = Math.round(y) + 0.5;
-        ctx.strokeStyle = CF.hexA(l.col, 0.75); ctx.lineWidth = 1; ctx.setLineDash(l.dot ? [1, 3] : [6, 4]);
+        ctx.strokeStyle = CF.hexA(l.col, l.dot ? 0.58 : 0.62); ctx.lineWidth = 1; ctx.setLineDash(l.dot ? [1.5, 4] : dash);
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
         if (!c.labels) return;
-        // above the line, or below it when that spot is taken; with a dark halo so it stays readable over the profile,
-        // walls and heatmap at the right edge; left out when both spots are taken (the legend still lists it)
+        // default to center & slide sideways away from candles, walls and other labels (like auto-analysis tags)
         ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif';
-        var nw = ctx.measureText(l.n).width, L = c.lpos === 'left', x0 = L ? 5 : w - 7 - nw, x1 = L ? 7 + nw : w - 5, tx = L ? 6 : w - 6;
-        var free = function (yy) { return clear(yy) && !(CF.legendHit && CF.legendHit(x0, yy - 6, x1, yy + 6)) && (!CF.claimBox || CF.claimBox(x0, yy - 6, x1, yy + 6, 'levels')); };
-        var ty = free(y - 7) ? y - 7 : free(y + 8) ? y + 8 : null;
-        if (ty == null) return;
-        used.push(ty); ctx.textAlign = L ? 'left' : 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        var nw = ctx.measureText(l.n).width, ty = y - 7, tx = lvSpot(nw, ty, pos, w, clear);
+        if (tx == null) { ty = y + 8; tx = lvSpot(nw, ty, pos, w, clear); }
+        if (tx == null) return;
+        used.push(ty); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(l.n, tx, ty);
         ctx.fillStyle = CF.hexA(l.col, 0.95); ctx.fillText(l.n, tx, ty);
         ctx.textAlign = 'start';
