@@ -171,7 +171,8 @@ CF.defineSettings('liqmap', {
     fields: [
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'mode', t: 'sel', label: '보이기', def: 'all', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
-        { k: 'color', t: 'color', label: '막대 색', def: '#FF9F43' },
+        { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'cyan', opts: [['cyan', '아이스 시안'], ['dual', '방향 2색 (시안·앰버)'], ['amber', '주황'], ['custom', '직접 지정']] },
+        { k: 'color', t: 'color', label: '막대 색', def: '#38BDF8', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 40, min: 15, max: 90, step: 1, unit: '%' },
         { k: 'labels', t: 'bool', label: '금액 표시', def: true },
@@ -1553,7 +1554,14 @@ function modelLiq(oiRows, kl, lsRows) {
     return out.sort(function (a, b) { return a.price - b.price; });
 }
 var lmap = { levels: [], seq: 0, timer: null, off: null, ready: false };
-var LIQ_COL = '#FF9F43';
+var LIQ_COL = '#38BDF8';
+function lmBarCol(cfg, c) {
+    var pal = cfg.palette || 'cyan';
+    if (pal === 'dual') return c.S >= c.L ? '#38BDF8' : '#F59E0B';
+    if (pal === 'amber') return '#FF9F43';
+    if (pal === 'custom') return cfg.color || LIQ_COL;
+    return LIQ_COL;
+}
 function paintLiqMap(ctx, w, h) {
     if (!lmap.levels.length) return;
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
@@ -1571,18 +1579,18 @@ function paintLiqMap(ctx, w, h) {
     lmap.levels.forEach(function (c) {
         if (c.price > pTop || c.price < pBot || (only && !only.has(c))) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
-        // one amber colour (not green/red like the order-book and volume bars), thin strips: below the price = longs
-        var isHot = hot.has(c), bw = Math.max(1, v / max * maxW), col = cfg.color || LIQ_COL;
+        // Ice-cyan / dual-tone palette avoids clashing with EMA 20 orange, gold levels, and order-book green/red
+        var isHot = hot.has(c), bw = Math.max(1, v / max * maxW), col = lmBarCol(cfg, c);
         var x0 = R ? w - bw : 0, baseAl = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(x0, y - 2, x0 + bw, y + 2) ? 0.25 : 1);
         var al = isHot ? Math.min(0.95, baseAl * 1.45) : baseAl * 0.72, bh = isHot ? 4.5 : 2.5;
         ctx.fillStyle = CF.hexA(col, al);
         ctx.fillRect(x0, y - bh / 2, bw, bh);
         if (isHot) tops.push({ y: y, v: v, col: col, bw: bw });
     });
-    var tagCol = CF.legCol ? CF.legCol(cfg.color || LIQ_COL) : (cfg.color || LIQ_COL);
     var depthW = (!R && CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') ? w * CF.S('depth').barW / 100 : 0;
     tops.sort(function (a, b) { return b.v - a.v; });
     tops.forEach(function (t) {
+        var tagCol = CF.legCol ? CF.legCol(t.col) : t.col;
         var lx = R ? w - t.bw - 5 : t.bw + 5, endX = lx;
         if (cfg.labels) {
             tag(ctx, fmtAmt(t.v), lx, t.y, tagCol, R ? 'right' : 'left');
@@ -1594,7 +1602,7 @@ function paintLiqMap(ctx, w, h) {
             var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : 0.16);
             var toX = R ? Math.max(0, endX - span) : Math.min(cfg.lines === 'full' ? Math.max(endX, w - depthW - 4) : w, endX + span);
             if (R ? endX > 8 : toX > endX + 4) {
-                ctx.strokeStyle = CF.hexA(tagCol, 0.55); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+                ctx.strokeStyle = CF.hexA(tagCol, 0.45); ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
                 ctx.beginPath(); ctx.moveTo(endX, t.y); ctx.lineTo(toX, t.y); ctx.stroke(); ctx.setLineDash([]);
                 if (!R && cfg.lines === 'full' && cfg.labels && w > 520 && toX - endX > 120) {
                     tag(ctx, fmtAmt(t.v), toX - 4, t.y - 6, tagCol, 'right');
