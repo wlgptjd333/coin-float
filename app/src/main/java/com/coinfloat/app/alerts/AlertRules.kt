@@ -30,6 +30,7 @@ data class AlertRule(
     val right: Int = 3,
     val volMult: Double = 0.0,
     val t1: Long = 0, val p1: Double = 0.0, val t2: Long = 0, val p2: Double = 0.0,
+    val log: Boolean = false,
     val label: String = "",
     val drawing: String = "",
     // "ind": an indicator condition (cond: rsi | pma | mama | macd | macd0 | bb)
@@ -51,7 +52,7 @@ data class AlertRule(
         put("id", id); put("symbol", symbol); put("interval", interval); put("kind", kind); put("on", on); put("once", once)
         put("mult", mult); put("src", src); put("reg", reg); put("hid", hid); put("up", up); put("down", down)
         put("len", len); put("right", right); put("volMult", volMult)
-        put("t1", t1); put("p1", p1); put("t2", t2); put("p2", p2); put("label", label); put("drawing", drawing)
+        put("t1", t1); put("p1", p1); put("t2", t2); put("p2", p2); put("log", log); put("label", label); put("drawing", drawing)
         put("cond", cond); put("lvl", lvl); put("len2", len2); put("ma", ma); put("bbm", bbm)
         put("vlen", vlen); put("minBody", minBody); put("live", live)
         put("range", range); put("wick", wick)
@@ -83,6 +84,7 @@ data class AlertRule(
                 len = o.optInt("len", 20).coerceIn(2, 400), right = o.optInt("right", 3).coerceIn(1, 10),
                 volMult = o.optDouble("volMult", 0.0).coerceIn(0.0, 20.0),
                 t1 = o.optLong("t1", 0), p1 = p1, t2 = o.optLong("t2", 0), p2 = p2,
+                log = o.optBoolean("log", false) && kind == "line",
                 label = o.optString("label").take(40), drawing = o.optString("drawing").take(40),
                 cond = o.optString("cond", "rsi").takeIf { it in CONDS } ?: "rsi",
                 lvl = o.optDouble("lvl", 70.0).let { if (it.isFinite()) it.coerceIn(0.0, 100.0) else 70.0 },

@@ -77,3 +77,22 @@ test('smc: a close above the last swing high is a break up with an order block a
     var ob = s.obs.filter(function (o) { return o.up; })[0];
     assert.ok(ob && ob.bot < 104.5 && ob.top > 103.5, 'order block at the pullback low: ' + JSON.stringify(ob));
 });
+
+test('log mode: exponentially parallel highs and lows make a log channel and geometric fib', function () {
+    var P = load();
+    // Alternating swings climbing by 1.4x every 20 bars: lows 140 -> 196, highs 280 -> 392
+    var cs = walk([100, 200, 140, 280, 196, 392, 340], 10), last = cs.length - 1;
+    var z = P.zigzag(cs, 0, last, 20);
+    var ch = P.channel(cs, z, last, 20, true);
+    assert.ok(ch, 'log channel found');
+    assert.strictEqual(ch.kind, 'chup');
+    assert.strictEqual(ch.up.log, true);
+    assert.ok(Math.abs(ch.up.s - ch.dn.s) < 1e-3, 'parallel slopes in log space');
+
+    var csFib = walk([100, 400, 250], 10), lastF = csFib.length - 1;
+    var zF = P.zigzag(csFib, 0, lastF, 20);
+    var fLog = P.fib(csFib, zF, lastF, 5, true);
+    assert.ok(fLog && fLog.log, 'log fib found');
+    var m50 = fLog.levels.filter(function (l) { return l.r === 0.5; })[0].p;
+    assert.ok(Math.abs(m50 - 200) < 3, 'log 0.5 level near 200, got ' + m50);
+});

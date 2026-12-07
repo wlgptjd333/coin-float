@@ -455,8 +455,10 @@ function renderForm() {
         rows.push(toggle('저점 이탈 (직전 최저가 아래로 마감)', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
         rows.push(toggle('거래량이 평균의 1.5배 이상일 때만', r.volMult > 0, function (v) { r.volMult = v ? 1.5 : 0; rr(); }, '거래량 없는 가짜 돌파를 거릅니다'));
     } else if (r.kind === 'line') {
-        if (fromLine) rows.push(CF.noteRow((r.t1 === r.t2 || r.p1 === r.p2 ? '수평선 ' + CF.fmtPrice(r.p1) : '추세선 (오른쪽으로 연장)') + ' · 선을 옮기면 알람도 따라갑니다'));
+        var sloped = !(r.t1 === r.t2 || r.p1 === r.p2);
+        if (fromLine) rows.push(CF.noteRow((sloped ? '추세선 (' + (r.log ? '로그 스케일' : '일반 스케일') + ' · 오른쪽 연장)' : '수평선 ' + CF.fmtPrice(r.p1)) + ' · 선을 옮기면 알람도 따라갑니다'));
         else rows.push(numField('가격', r.p1, function (n) { r.p1 = r.p2 = n; r.label = ''; }));
+        if (sloped) rows.push(toggle('로그 스케일 기준', !!r.log, function (v) { r.log = v; rr(); }, '로그 차트(L)에서 그린 추세선이면 켜세요'));
         rows.push(toggle('위로 돌파 (선 위에서 마감)', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
         rows.push(toggle('아래로 이탈 (선 아래에서 마감)', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
     }
@@ -487,6 +489,7 @@ function lineOf(d) {
     var a = d.a, b = d.b || d.a;
     var horiz = d.type === 'hline' || d.type === 'hray';
     return { t1: horiz ? 0 : Math.round(a.time * 1000), p1: a.price, t2: horiz ? 0 : Math.round(b.time * 1000), p2: horiz ? a.price : b.price,
+        log: !horiz && !!(CF.S && CF.S('chart') && CF.S('chart').scale === 'log'),
         label: horiz ? (d.type === 'hray' ? '수평 레이 ' : '수평선 ') + CF.fmtPrice(a.price) : (d.type === 'ray' ? '연장선' : '추세선') };
 }
 CF.onDrawingAlert(function (d) {
@@ -502,7 +505,10 @@ CF.onDrawingsSaved(function (sym, list) {
         var d = list.filter(function (x) { return String(x.id) === r.drawing; })[0];
         if (!d) { changed = true; return false; }
         var l = lineOf(d);
-        if (l.t1 !== r.t1 || l.p1 !== r.p1 || l.t2 !== r.t2 || l.p2 !== r.p2) { Object.assign(r, l); changed = true; }
+        if (l.t1 !== r.t1 || l.p1 !== r.p1 || l.t2 !== r.t2 || l.p2 !== r.p2) {
+            r.t1 = l.t1; r.p1 = l.p1; r.t2 = l.t2; r.p2 = l.p2; r.label = l.label;
+            changed = true;
+        }
         return true;
     });
     if (changed) store();
