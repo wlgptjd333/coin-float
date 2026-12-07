@@ -273,4 +273,34 @@ class AlertEngineTest {
     fun liveDetailTalksAboutThePriceNow() {
         assertEquals("상단 101 위에서 거래 중", com.coinfloat.app.alerts.LiveAlertMonitor.liveDetail("상단 101 위에서 마감"))
     }
+
+    @Test
+    fun breakoutAndLineCrossRespectEma200Filter() {
+        // Long-term downtrend dropping from 200 to ~100 so EMA(200) is well above current prices (~140 > 105)
+        val downTrend = List(220) { 200.0 - it * 0.45 }
+        val brkBars = bars(downTrend + listOf(102.0, 102.0, 106.0))
+        // Without emaFilter: 20-bar breakout fires; with emaFilter: blocked because 106 < EMA200
+        assertNotNull(AlertEngine.breakout(brkBars, 20, up = true, down = false, emaFilter = false))
+        assertNull(AlertEngine.breakout(brkBars, 20, up = true, down = false, emaFilter = true))
+
+        // Horizontal line cross up at 103 in same downtrend: blocked by emaFilter, allowed without
+        assertNotNull(AlertEngine.lineCross(brkBars, 0L, 103.0, 0L, 103.0, 60_000L, up = true, down = false, label = "선", emaFilter = false))
+        assertNull(AlertEngine.lineCross(brkBars, 0L, 103.0, 0L, 103.0, 60_000L, up = true, down = false, label = "선", emaFilter = true))
+    }
+
+    @Test
+    fun bbsqDetectsSqueezeBreakoutWithVolumeAndRoundTripsEmaFilter() {
+        // Wide volatility first 100 bars, then tight squeeze near 100, then high-volume breakout above upper BB
+        val head = List(90) { 100.0 + if (it % 2 == 0) 5.0 else -5.0 }
+        val tight = List(40) { 100.0 + if (it % 2 == 0) 0.1 else -0.1 }
+        val baseBars = bars(head + tight, vol = 10.0)
+        val pop = Bar(baseBars.size * 60_000L, 100.0, 103.5, 100.0, 103.0, 25.0, 15.0)
+        val sig = AlertEngine.indicatorCross(baseBars + pop, "bbsq", up = true, down = false, len = 20, bbm = 2.0)
+        assertNotNull(sig)
+        assertEquals(1, sig!!.dir)
+
+        val rule = AlertRule.fromJson(JSONObject("""{"id":"r1","symbol":"BTCUSDT","interval":"4h","kind":"brk","len":50,"emaFilter":true}"""))!!
+        assertTrue(rule.emaFilter)
+        assertTrue(AlertRule.fromJson(rule.toJson())!!.emaFilter)
+    }
 }
