@@ -417,7 +417,7 @@ function bubbleFrame(slot, items, cfg, lim, rOf, w, h, noTtl) {
 }
 function liqItems(w, h, fn) {
     var cfg = CF.S('liq');
-    bubbleFrame('liq', liq.list, cfg, cfg.minUsd, function (e) { return (3 + Math.sqrt(e.usd) / 30) * cfg.size; }, w, h).forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank); });
+    bubbleFrame('liq', liq.list, cfg, cfg.minUsd, function (e) { return (3 + Math.sqrt(e.usd) / 30) * cfg.size; }, w, h).forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank, b.bar); });
 }
 // Both bubble kinds (large trades, liquidations) follow what order-flow tools do (Bookmap, Tensorcharts, LuxAlgo volume
 // bubbles): area grows with size, the radius is capped (also by the chart's height, so a phone chart is not covered),
@@ -429,10 +429,12 @@ function bubbleSet(items, cfg, lim, rOf, w, h, noTtl) {
     for (var i = 0; i < items.length; i++) {
         var e = items[i]; if (e.usd < lim) continue;
         var age = now - e.t; if (ttl && age > ttl) continue;
-        var x = CF.xOf(e.t), y = CF.yOf(e.price);
+        var bar = candleAt(e.t);
+        var x = CF.xOf(bar ? bar.time : e.t);
+        var y = CF.yOf(bar ? clamp(e.price, bar.low, bar.high) : e.price);
         if (x == null || y == null || x < -30 || x > w + 30 || y < -30 || y > h + 30) continue;
         var r = clamp(rOf(e), 2, cap);
-        out.push({ e: e, x: x, y: y, r: r, fade: (ttl ? 1 - 0.85 * age / ttl : 1) * (0.5 + 0.5 * r / cap) });
+        out.push({ e: e, x: x, y: y, r: r, fade: (ttl ? 1 - 0.85 * age / ttl : 1) * (0.5 + 0.5 * r / cap), bar: bar });
     }
     out.sort(function (a, b) { return b.e.usd - a.e.usd; });
     if (cfg.maxN > 0 && out.length > cfg.maxN) out.length = cfg.maxN;
@@ -449,12 +451,13 @@ function bubbleLabel(ctx, x, y, r, t, fade, fs, col, opts) {
     if (mode === 'center' && !hov) {
         cands = [y];
     } else {
-        var bar = opts && opts.tSec != null ? candleAt(opts.tSec) : null;
+        var bar = (opts && opts.bar) || (opts && opts.tSec != null ? candleAt(opts.tSec) : null);
         var yHi = bar ? CF.yOf(bar.high) : null, yLo = bar ? CF.yOf(bar.low) : null;
         var yAbove = Math.min(y - r - hh - 4, yHi != null ? yHi - hh - 7 : y - r - hh - 4);
         var yBelow = Math.max(y + r + hh + 4, yLo != null ? yLo + hh + 7 : y + r + hh + 4);
         var upSide = !(opts && opts.upSide === false), maxH = (opts && opts.h) || 400;
-        var raw = upSide ? [yAbove, yBelow] : [yBelow, yAbove];
+        var step = hh * 2 + 3;
+        var raw = upSide ? [yAbove, yAbove - step, yAbove - step * 2, yBelow] : [yBelow, yBelow + step, yBelow + step * 2, yAbove];
         cands = raw.filter(function (cy) { return cy >= hh + 4 && cy <= maxH - hh - 4; });
         if (!cands.length && hov) cands = [clamp(raw[0], hh + 4, maxH - hh - 4)];
     }
@@ -493,12 +496,12 @@ function paintLiqLabels(ctx, w, h) {
     if (!liq.list.length || !c.bubbles || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
     var fs = c.font || 9, hovShown = 0;
     ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-    liqItems(w, h, function (e, x, y, r, fade, cfg, rank) {
+    liqItems(w, h, function (e, x, y, r, fade, cfg, rank, bar) {
         var hov = ct != null && candleStartOf(e.t) === ct;
         if (hov) hovShown++;
         if ((cfg.lpos !== 'hover' && rank < cfg.labelN) || (hov && hovShown <= 2)) {
             bubbleLabel(ctx, x, y, r, '◇' + fmtAmt(e.usd), fade, fs, CF.legCol(e.side === 'L' ? DOWN() : UP()),
-                { cfg: cfg, tSec: e.t, upSide: e.side !== 'L', h: h, hovered: hov });
+                { cfg: cfg, tSec: e.t, bar: bar, upSide: e.side !== 'L', h: h, hovered: hov });
         }
     });
     ctx.textAlign = 'start';
@@ -674,7 +677,7 @@ function groupBig(lim) {
         var k = t0 + (e.buy ? 'b' : 's'), a = acc[k] || (acc[k] = { t0: t0, buy: e.buy, usd: 0, pu: 0, n: 0 });
         a.usd += e.usd; a.pu += e.price * e.usd; a.n++;
     });
-    big.gItems = Object.keys(acc).map(function (k) { var a = acc[k]; return { t: a.t0 + CF.secs() / 2, price: a.pu / a.usd, usd: a.usd, buy: a.buy, n: a.n }; });
+    big.gItems = Object.keys(acc).map(function (k) { var a = acc[k]; return { t: a.t0, price: a.pu / a.usd, usd: a.usd, buy: a.buy, n: a.n }; });
     big.gKey = key;
     return big.gItems;
 }
@@ -683,7 +686,7 @@ function groupBig(lim) {
 function bigItems(w, h, fn) {
     var cfg = CF.S('trades'), lim = bigLimit(cfg), grouped = cfg.group === 'candle';
     bubbleFrame('big', grouped ? groupBig(lim) : big.list, cfg, lim, function (e) { return (3.5 + Math.sqrt(e.usd / lim) * 5) * cfg.size; }, w, h, grouped)
-        .forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank); });
+        .forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank, b.bar); });
 }
 function paintBig(ctx, w, h) {
     if (!big.list.length) return;
@@ -699,12 +702,12 @@ function paintBigLabels(ctx, w, h) {
     if (!big.list.length || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
     var fs = c.font || 9, hovShown = 0;
     ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-    bigItems(w, h, function (e, x, y, r, fade, cfg, rank) {
+    bigItems(w, h, function (e, x, y, r, fade, cfg, rank, bar) {
         var hov = ct != null && candleStartOf(e.t) === ct;
         if (hov) hovShown++;
         if ((cfg.lpos !== 'hover' && rank < cfg.labelN) || (hov && hovShown <= 2)) {
             bubbleLabel(ctx, x, y, r, fmtAmt(e.usd), fade, fs, CF.legCol(e.buy ? UP() : DOWN()),
-                { cfg: cfg, tSec: e.t, upSide: !!e.buy, h: h, hovered: hov });
+                { cfg: cfg, tSec: e.t, bar: bar, upSide: !!e.buy, h: h, hovered: hov });
         }
     });
     ctx.textAlign = 'start';
