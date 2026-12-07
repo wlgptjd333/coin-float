@@ -282,7 +282,7 @@ object LiveAlertMonitor {
     private fun appendClosed(f: Feed, bar: Bar) {
         val c = f.closed
         if (c.isEmpty() || bar.openTime <= c.last().openTime) return
-        f.closed = (if (c.size >= 300) c.drop(c.size - 299) else c) + bar
+        f.closed = (if (c.size >= 500) c.drop(c.size - 499) else c) + bar
     }
 
     private fun evaluate(f: Feed, bars: List<Bar>) {
