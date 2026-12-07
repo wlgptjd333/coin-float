@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -358,35 +359,47 @@ private fun OneLine(text: String, onClick: () -> Unit) {
 /** A price line; with [fill] a soft wash under it fading down. */
 @Composable
 fun Sparkline(values: List<Float>, color: Color, modifier: Modifier = Modifier, fill: Boolean = false) {
-    androidx.compose.foundation.Canvas(modifier) {
-        if (values.size < 2) return@Canvas
-        val lo = values.min(); val hi = values.max()
-        val span = (hi - lo).takeIf { it > 0f } ?: 1f
-        val pad = 2.dp.toPx()
-        val stepX = size.width / (values.size - 1)
-        fun y(v: Float) = pad + (size.height - pad * 2) * (1f - (v - lo) / span)
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(0f, y(values[0]))
-            for (i in 1 until values.size) lineTo(i * stepX, y(values[i]))
-        }
-        if (fill) {
-            val area = androidx.compose.ui.graphics.Path().apply {
-                addPath(path)
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
+    // Cache Path, Gradient Brush, and Stroke across 4Hz price-tick recompositions until data/size/color changes.
+    Spacer(
+        modifier.drawWithCache {
+            if (values.size < 2) return@drawWithCache onDrawBehind {}
+            var lo = values[0]
+            var hi = values[0]
+            for (i in 1 until values.size) {
+                val v = values[i]
+                if (v < lo) lo = v
+                if (v > hi) hi = v
             }
-            drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), color.copy(alpha = 0f))))
-        }
-        drawPath(
-            path, color,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
+            val span = (hi - lo).takeIf { it > 0f } ?: 1f
+            val pad = 2.dp.toPx()
+            val stepX = size.width / (values.size - 1)
+            val usableH = size.height - pad * 2
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, pad + usableH * (1f - (values[0] - lo) / span))
+                for (i in 1 until values.size) {
+                    lineTo(i * stepX, pad + usableH * (1f - (values[i] - lo) / span))
+                }
+            }
+            val area = if (fill) {
+                androidx.compose.ui.graphics.Path().apply {
+                    addPath(path)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+            } else null
+            val fillBrush = if (fill) Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), color.copy(alpha = 0f))) else null
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
                 width = 1.8.dp.toPx(),
                 cap = androidx.compose.ui.graphics.StrokeCap.Round,
                 join = androidx.compose.ui.graphics.StrokeJoin.Round
             )
-        )
-    }
+            onDrawBehind {
+                if (area != null && fillBrush != null) drawPath(area, fillBrush)
+                drawPath(path, color, style = stroke)
+            }
+        }
+    )
 }
 
 @Composable
