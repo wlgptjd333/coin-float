@@ -290,7 +290,7 @@ var interval = normInterval(LS.get('interval', '15m'));
 var chartType = LS.get('type', 'candle');                       // candle | ha | line | area
 var DEFAULT_IND = {
     vol: true, ma: false, ema: true, boll: false, rsi: true, macd: false,
-    cvd: true, oi: false, liq: true, trades: true, depth: false, heat: false, liqmap: false, bidask: false, vp: false,
+    cvd: true, oi: false, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: false,
     vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false,
     exh: true, levels: false, bstat: false, optexp: false, optlv: false, auto: false
 };
@@ -3885,18 +3885,17 @@ $('cfg_btn').onclick = function () { openSettings('chart'); };
 var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [];
 var BUILTIN_SETS = [
     {
-        // Unified default: candles stay center-stage; non-occluding outer-wick orderflow bubbles, low-only exhaustion
-        // triangles, EMAs (20/50/200) + line-only VWAP, compact RSI pane, and a folded 1-tap CVD+Liq strip
+        // Unified default: candles stay center-stage; only major ($300K+) diamond liquidation bombs show hover labels,
+        // EMAs (20/50/200) + line-only VWAP, low-only exhaustion triangles, compact RSI pane, and folded CVD+Liq strip
         n: '🎯 기본 통합 · 캔들 중심 (단타+스윙)',
-        d: '기본값 · 캔들 시인성 최우선 · EMA(20·50·200) · VWAP(선만) · 거래량 · 저점 소진 · 대형체결·청산(봉 바깥 연하게) · RSI · 접힌 CVD/청산',
-        ind: { vol: true, ema: true, vwap: true, exh: true, trades: true, liq: true, rsi: true, cvd: true },
+        d: '기본값 · 캔들 시인성 최우선 · EMA(20·50·200) · VWAP(선만) · 거래량 · 저점 소진 · 대형 청산($30만↑ · 십자선만) · RSI · 접힌 CVD/청산',
+        ind: { vol: true, ema: true, vwap: true, exh: true, liq: true, rsi: true, cvd: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 2, t: 'ema', on: true }] },
             vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            trades: { mode: 'auto', floor: 50000, group: 'candle', labelN: 3, lpos: 'out', font: 9, labelA: 50 },
-            liq: { bubbles: true, ttl: '900', minUsd: 100000, labelN: 3, lpos: 'out', font: 9, labelA: 50 },
+            liq: { bubbles: true, shape: 'diamond', ttl: 'auto', minUsd: 300000, lpos: 'hover', labelN: 3, font: 9, labelA: 50 },
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
             cvd: { delta: true, unit: 'usd', reset: 'none', spot: true }
         },
@@ -5366,6 +5365,7 @@ function boot() {
         }
         LS.set('indProfileInitV129', true);
         LS.set('indDefaultsV165', true);
+        LS.set('bubbleTidyV165', true);
         applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
         // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
@@ -5379,9 +5379,20 @@ function boot() {
             LS.set('indSets', IND_SETS);
         }
         LS.set('indDefaultsV165', true);
+        LS.set('bubbleTidyV165', true);
         applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
+        if (!LS.get('bubbleTidyV165', false)) {
+            // 1.65.4: keep every active indicator intact, only turn off large-trade bubbles & keep major ($300K+) hover-only liquidation diamonds
+            LS.set('bubbleTidyV165', true);
+            ind.trades = false;
+            LS.set('ind', ind);
+            CFGS.liq = Object.assign({}, CFGS.liq || {}, { bubbles: true, shape: 'diamond', minUsd: 300000, lpos: 'hover' });
+            delete cfgCache.liq;
+            LS.set('cfg', CFGS);
+            CF.markSyncDirty();
+        }
         applyChartCfg();
         applyType(); applyIndicators();
     }
