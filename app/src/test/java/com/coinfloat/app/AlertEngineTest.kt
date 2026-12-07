@@ -276,10 +276,10 @@ class AlertEngineTest {
 
     @Test
     fun breakoutAndLineCrossRespectEma200Filter() {
-        // Long-term downtrend dropping from 200 to ~100 so EMA(200) is well above current prices (~140 > 105)
+        // Long-term downtrend dropping from 200 to ~101 so EMA(200) is well above ~149 while 115 clears 20-bar high (~109.7)
         val downTrend = List(220) { 200.0 - it * 0.45 }
-        val brkBars = bars(downTrend + listOf(102.0, 102.0, 106.0))
-        // Without emaFilter: 20-bar breakout fires; with emaFilter: blocked because 106 < EMA200
+        val brkBars = bars(downTrend + listOf(102.0, 102.0, 115.0))
+        // Without emaFilter: 20-bar breakout fires; with emaFilter: blocked because 115 < EMA200
         assertNotNull(AlertEngine.breakout(brkBars, 20, up = true, down = false, emaFilter = false))
         assertNull(AlertEngine.breakout(brkBars, 20, up = true, down = false, emaFilter = true))
 
@@ -290,10 +290,10 @@ class AlertEngineTest {
 
     @Test
     fun bbsqDetectsSqueezeBreakoutWithVolumeAndRoundTripsEmaFilter() {
-        // Wide volatility first 100 bars, then tight squeeze near 100, then high-volume breakout above upper BB
+        // Wide volatility first 90 bars, then tight squeeze near 100 (bottom <= 15% BB width), then high-volume breakout
         val head = List(90) { 100.0 + if (it % 2 == 0) 5.0 else -5.0 }
-        val tight = List(40) { 100.0 + if (it % 2 == 0) 0.1 else -0.1 }
-        val baseBars = bars(head + tight, vol = 10.0)
+        val tight = List(30) { 100.0 + if (it % 2 == 0) 0.1 else -0.1 }
+        val baseBars = bars(head + tight)
         val pop = Bar(baseBars.size * 60_000L, 100.0, 103.5, 100.0, 103.0, 25.0, 15.0)
         val sig = AlertEngine.indicatorCross(baseBars + pop, "bbsq", up = true, down = false, len = 20, bbm = 2.0)
         assertNotNull(sig)
