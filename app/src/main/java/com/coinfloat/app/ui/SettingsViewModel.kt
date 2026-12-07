@@ -20,6 +20,9 @@ import com.coinfloat.app.settings.RefreshRateProfile
 import com.coinfloat.app.settings.SettingsRepository
 import com.coinfloat.app.settings.SymbolDisplayMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -135,11 +138,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun refreshSparklines() {
         val symbols = settings.value.selectedSymbols.map { it.uppercase() }
         viewModelScope.launch {
-            val out = _sparklines.value.filterKeys { it in symbols }.toMutableMap()
-            symbols.forEach { s ->
-                val closes = runCatching { marketDataRepository.fetchKlines(s, "5m", 289) }.getOrNull()?.map { it.close }
-                if (closes != null && closes.size >= 2) out[s] = closes
+            val fetched = coroutineScope {
+                symbols.map { s ->
+                    async {
+                        val closes = runCatching { marketDataRepository.fetchKlines(s, "5m", 289) }
+                            .getOrNull()?.map { it.close }
+                        if (closes != null && closes.size >= 2) s to closes else null
+                    }
+                }.awaitAll().filterNotNull()
             }
+            val out = _sparklines.value.filterKeys { it in symbols }.toMutableMap()
+            for ((s, closes) in fetched) out[s] = closes
             _sparklines.value = out
         }
     }

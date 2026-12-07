@@ -34,6 +34,8 @@ class MiniChartView(
 
     private val tvSymbol: TextView
     private val tvPrice: TextView
+    private val btnExpand: TextView
+    private val btnClose: TextView
     private val scrollContainer: HorizontalScrollView
     private val intervalButtons = mutableMapOf<String, TextView>()
     private val chartView: CandleStickChartView
@@ -45,6 +47,7 @@ class MiniChartView(
     private var lastColor: Int = UP
     private var shownSymbol: String? = null
     private var shownPrice: String? = null
+    private var isLightBg: Boolean? = null
 
     // Moving window callbacks
     var onMoveStart: (() -> Unit)? = null
@@ -161,23 +164,32 @@ class MiniChartView(
         headerLayout.addView(scrollContainer)
 
         // Expand button (⛶)
-        val btnExpand = TextView(context).apply {
+        val btnMinSize = (32 * density).toInt()
+        val btnPadH = (8 * density).toInt()
+        val btnPadV = (6 * density).toInt()
+        btnExpand = TextView(context).apply {
             text = "⛶"
             textSize = 13f
+            contentDescription = "전체 차트 열기"
             setTextColor(Color.parseColor("#848E9C"))
             gravity = Gravity.CENTER
-            setPadding((5 * density).toInt(), 0, (5 * density).toInt(), 0)
+            minWidth = btnMinSize
+            minHeight = btnMinSize
+            setPadding(btnPadH, btnPadV, btnPadH, btnPadV)
             setOnClickListener { onExpandClicked() }
         }
         headerLayout.addView(btnExpand)
 
         // Close button (✕)
-        val btnClose = TextView(context).apply {
+        btnClose = TextView(context).apply {
             text = "✕"
             textSize = 13f
+            contentDescription = "미니 차트 닫기"
             setTextColor(Color.parseColor("#848E9C"))
             gravity = Gravity.CENTER
-            setPadding((5 * density).toInt(), 0, (2 * density).toInt(), 0)
+            minWidth = btnMinSize
+            minHeight = btnMinSize
+            setPadding(btnPadH, btnPadV, (4 * density).toInt(), btnPadV)
             setOnClickListener { onCloseClicked() }
         }
         headerLayout.addView(btnClose)
@@ -204,6 +216,8 @@ class MiniChartView(
         resizeGripView = TextView(context).apply {
             text = "⇲"
             textSize = 14f
+            contentDescription = "크기 조절"
+            alpha = 0.5f
             setTextColor(Color.parseColor("#F0B90B")) // Binance Gold accent
             gravity = Gravity.BOTTOM or Gravity.END
             setPadding(0, 0, (6 * density).toInt(), (4 * density).toInt())
@@ -273,6 +287,7 @@ class MiniChartView(
                 MotionEvent.ACTION_DOWN -> {
                     startX = event.rawX
                     startY = event.rawY
+                    view.alpha = 1f
                     // Visual feedback: gold highlight border during resize
                     bgDrawable.setStroke((2 * density).toInt().coerceAtLeast(2), Color.parseColor("#F0B90B"))
                     onResizeStart?.invoke()
@@ -285,8 +300,9 @@ class MiniChartView(
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.alpha = 0.5f
                     // Restore normal border
-                    bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), Color.argb(180, 0x43, 0x4A, 0x54))
+                    bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())
                     onResizeEnd?.invoke()
                     true
                 }
@@ -336,20 +352,23 @@ class MiniChartView(
     }
 
     private fun updateTabStyles() {
+        val light = isLightBg == true
         val activeBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 4f * density
-            setColor(Color.parseColor("#2B313A"))
+            setColor(Color.parseColor(if (light) "#DCE0E6" else "#2B313A"))
         }
+        val activeText = Color.parseColor(if (light) "#B58100" else "#F0B90B")
+        val idleText = Color.parseColor(if (light) "#525B68" else "#848E9C")
 
         for ((interval, btn) in intervalButtons) {
             if (interval == currentInterval) {
                 btn.background = activeBg
-                btn.setTextColor(Color.parseColor("#F0B90B")) // Binance Gold / Yellow
+                btn.setTextColor(activeText)
                 btn.typeface = Typeface.DEFAULT_BOLD
             } else {
                 btn.background = null
-                btn.setTextColor(Color.parseColor("#848E9C"))
+                btn.setTextColor(idleText)
                 btn.typeface = Typeface.DEFAULT
             }
         }
@@ -386,6 +405,9 @@ class MiniChartView(
         chartView.updateLastPrice(price)
     }
 
+    private fun normalBorderColor(): Int =
+        if (isLightBg == true) Color.parseColor("#B8C0CC") else Color.argb(180, 0x43, 0x4A, 0x54)
+
     fun applyBackgroundStyle(colorHex: String?, opacity: Float) {
         val baseColor = try {
             Color.parseColor(colorHex ?: "#1E2024")
@@ -397,6 +419,21 @@ class MiniChartView(
         val alpha = (opacity.coerceIn(0f, 1.0f) * 255).toInt().coerceIn(0, 255)
         val bgWithAlpha = Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
         bgDrawable.setColor(bgWithAlpha)
+
+        val lum = (0.299 * Color.red(baseColor) + 0.587 * Color.green(baseColor) + 0.114 * Color.blue(baseColor)) / 255.0
+        val light = lum > 0.55 && opacity > 0.45f
+        val changed = isLightBg != light
+        isLightBg = light
+        bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())
+        if (changed) {
+            tvSymbol.setTextColor(if (light) Color.parseColor("#181A20") else Color.WHITE)
+            val iconColor = Color.parseColor(if (light) "#4E5663" else "#848E9C")
+            btnExpand.setTextColor(iconColor)
+            btnClose.setTextColor(iconColor)
+            resizeGripView.setTextColor(Color.parseColor(if (light) "#B58100" else "#F0B90B"))
+            updateTabStyles()
+            chartView.setLightBackground(light)
+        }
     }
 
     private companion object {

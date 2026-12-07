@@ -45,7 +45,12 @@ class OverlayView(context: Context) : LinearLayout(context) {
     fun applySettings(settings: OverlaySettings, infoMap: Map<String, SymbolInfo>) {
         this.currentSettings = settings
         this.symbolInfoMap = infoMap
+        val (up, down) = com.coinfloat.app.ui.UpDown.colors(context, settings)
+        val alpha = (settings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
+        cachedUpColor = Color.argb(alpha, Color.red(up), Color.green(up), Color.blue(up))
+        cachedDownColor = Color.argb(alpha, Color.red(down), Color.green(down), Color.blue(down))
         rendered.clear()          // display options may have changed: every row is redrawn once
+        lastDisplayed.clear()
 
         // Set padding scaling directly with paddingDp for fine box size control
         val hPadPx = TypedValue.applyDimension(
@@ -201,7 +206,10 @@ class OverlayView(context: Context) : LinearLayout(context) {
 
     // What each row last showed. Prices tick far more often than they change per symbol, and the same MarketPrice
     // instance is reused for unchanged symbols, so identical input skips the formatting and layout work entirely.
+    private var cachedUpColor: Int = Color.parseColor("#0ECB81")
+    private var cachedDownColor: Int = Color.parseColor("#F6465D")
     private val rendered = HashMap<String, Triple<MarketPrice?, SymbolInfo?, SymbolDisplayMode>>()
+    private val lastDisplayed = HashMap<String, Pair<String, Int?>>()
 
     /** Symbol of the row at [y] (view coordinates), so a tap opens the mini chart of the coin that was tapped. */
     fun symbolAt(y: Float): String? {
@@ -215,12 +223,7 @@ class OverlayView(context: Context) : LinearLayout(context) {
         return best
     }
 
-    private fun changeColor(change: Float): Int {
-        val alpha = (currentSettings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
-        val (up, down) = com.coinfloat.app.ui.UpDown.colors(context, currentSettings)
-        val c = if (change >= 0f) up else down
-        return Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))
-    }
+    private fun changeColor(change: Float): Int = if (change >= 0f) cachedUpColor else cachedDownColor
 
     private fun renderPrices() {
         for (symbol in currentSettings.selectedSymbols) {
@@ -258,7 +261,9 @@ class OverlayView(context: Context) : LinearLayout(context) {
                 setSpan(ForegroundColorSpan(changeColor(change)), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
 
-            if (tv.text.toString() != text.toString()) {
+            val displayKey = text.toString() to tint
+            if (lastDisplayed[symbol] != displayKey) {
+                lastDisplayed[symbol] = displayKey
                 tv.text = text
             }
         }
