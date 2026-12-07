@@ -160,9 +160,16 @@ function upload(doc, text, hash, keepalive) {
 function syncDoc(doc) {
     var text = doc.get(), hash = hashOf(text), st = state.docs[doc.name];
     if (st && st.settle) {             // the page just came back from applying the cloud copy: what it holds now is "in sync"
-        state.docs[doc.name] = { rev: st.rev, hash: hash }; saveState();
-        lastDone = Date.now(); lastError = '';
-        return Promise.resolve();
+        if (doc.name === 'chart' && CF._syncDirty) {
+            // Local v1.65+ default upgrade replaced a pulled pre-v1.65 cloud setup: upload it instead of settling old data
+            CF._syncDirty = false;
+            st = state.docs[doc.name] = { rev: st.rev, hash: '' };
+            saveState();
+        } else {
+            state.docs[doc.name] = { rev: st.rev, hash: hash }; saveState();
+            lastDone = Date.now(); lastError = '';
+            return Promise.resolve();
+        }
     }
     return readDoc(doc.name, true).then(function (meta) {
         if (!st) {                     // a kind of settings this device has not synced yet (added by an update)

@@ -33,7 +33,7 @@ class AlertStore(context: Context) {
 
     fun rules(): List<AlertRule> {
         if (prefs.contains("rules")) return AlertRule.listFromJson(prefs.getString("rules", "[]"))
-        // First run: start from the recommended set (the chart's "🎯 역추세" alert profile, backtested) on BTC and ETH
+        // First run: start from the unified 8-rule proven combination (scalping + 7y swing) on BTC and ETH
         return (defaultRules("BTCUSDT") + defaultRules("ETHUSDT")).also(::saveRules)
     }
 
@@ -47,8 +47,16 @@ class AlertStore(context: Context) {
             AlertRule(id = "$id-exh3m", symbol = s, interval = "3m", kind = "exh", mult = 2.0, vlen = 20, range = 1.2, wick = 0.4, up = false, down = true),
             // bounce candidate: 15m low flush absorbed at close
             AlertRule(id = "$id-exh15m", symbol = s, interval = "15m", kind = "exh", mult = 3.0, vlen = 20, range = 0.8, wick = 0.4, up = false, down = true),
-            // trend anchor: 4h 50-bar breakout confirmed by volume + EMA200 direction (top 7-year performer)
-            AlertRule(id = "$id-brk4h", symbol = s, interval = "4h", kind = "brk", len = 50, volMult = 1.5, up = true, down = true, emaFilter = true)
+            // S-tier #1: 4h 50-bar breakout confirmed by volume + EMA200 direction
+            AlertRule(id = "$id-brk4h", symbol = s, interval = "4h", kind = "brk", len = 50, volMult = 1.5, up = true, down = true, emaFilter = true),
+            // A-tier (majors): 4h Bollinger squeeze breakout
+            AlertRule(id = "$id-bbsq4h", symbol = s, interval = "4h", kind = "ind", cond = "bbsq", len = 20, bbm = 2.0, up = true, down = true),
+            // S-tier: 4h 4x volume continuation
+            AlertRule(id = "$id-vol4h", symbol = s, interval = "4h", kind = "vol", mult = 4.0, vlen = 20, minBody = 0.2, up = true, down = true),
+            // S-tier: 1d 20-bar breakout + EMA200 direction
+            AlertRule(id = "$id-brk1d", symbol = s, interval = "1d", kind = "brk", len = 20, volMult = 0.0, up = true, down = true, emaFilter = true),
+            // S-tier: 1d RSI hidden divergence (trend continuation)
+            AlertRule(id = "$id-hdiv1d", symbol = s, interval = "1d", kind = "div", src = "rsi", reg = false, hid = true, right = 3, up = true, down = true)
         )
     }
     fun saveRules(list: List<AlertRule>) {
