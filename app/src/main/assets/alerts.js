@@ -506,7 +506,8 @@ CF.onDrawingsSaved(function (sym, list) {
         if (!d) { changed = true; return false; }
         var l = lineOf(d);
         if (l.t1 !== r.t1 || l.p1 !== r.p1 || l.t2 !== r.t2 || l.p2 !== r.p2) {
-            r.t1 = l.t1; r.p1 = l.p1; r.t2 = l.t2; r.p2 = l.p2; r.label = l.label;
+            r.t1 = l.t1; r.p1 = l.p1; r.t2 = l.t2; r.p2 = l.p2;
+            if (!r.label || /^(수평선 |수평 레이 |추세선$|연장선$)/.test(r.label)) r.label = l.label;
             changed = true;
         }
         return true;

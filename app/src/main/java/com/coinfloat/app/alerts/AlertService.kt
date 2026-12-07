@@ -134,7 +134,7 @@ class AlertReceiver : BroadcastReceiver() {
 
 object AlertRunner {
     private val http = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).build()
-    private const val BARS = 300
+    private const val BARS = 500
     private const val MAX_CATCHUP = 6
 
     /** Closed candles only (the forming one is dropped). */

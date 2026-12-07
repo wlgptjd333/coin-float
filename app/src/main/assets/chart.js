@@ -4201,7 +4201,7 @@ function toast(msg, btnText, action) {
 // =====================================================================================================
 // Legend, price header, countdown
 // =====================================================================================================
-var legendPending = false, crossTime = null, lastTickDir = 0;
+var legendPending = false, crossTime = null, prevCrossTime = null, lastTickDir = 0;
 function scheduleLegend() { if (legendPending) return; legendPending = true; requestAnimationFrame(function () { legendPending = false; renderLegend(); }); }
 function indexOfTime(t) {
     var lo = 0, hi = candles.length - 1;
@@ -4408,7 +4408,14 @@ $('legend').addEventListener('click', function (e) {
     }
     renderLegend();
 });
-chart.subscribeCrosshairMove(function (param) { crossTime = param && param.time ? param.time : null; scheduleLegend(); futureLabel(param); });
+chart.subscribeCrosshairMove(function (param) {
+    crossTime = param && param.time ? param.time : null;
+    if (crossTime !== prevCrossTime) {
+        prevCrossTime = crossTime;
+        if (ind.liq || ind.trades) redrawLayers();
+    }
+    scheduleLegend(); futureLabel(param);
+});
 // Past the newest candle (or before the oldest) the library draws no time under the crosshair: work it out from the bar
 // spacing and show it in the same kind of label on the time axis, like TradingView.
 var futLbl = null;
@@ -5266,7 +5273,7 @@ document.addEventListener('visibilitychange', function () { window.setActive(!do
 // =====================================================================================================
 window.CF = {
     LW: LW, chart: chart, C: C, ind: ind, streams: streams, D: function () { return D; },
-    candles: function () { return candles; }, symbol: function () { return symbol; }, interval: function () { return interval; },
+    candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
     legendHit: legendHit, claimBox: claimBox, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,

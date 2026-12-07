@@ -28,11 +28,12 @@ function fmtAmt(v) {
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 // open time (seconds) of the loaded candle that contains t; null when t is outside the loaded candles.
 // (Binance weekly candles start on Mondays, so plain floor(t / interval) would not line up.)
-function candleStartOf(t) {
+function candleAt(t) {
     var a = CF.candles(), lo = 0, hi = a.length - 1, best = -1;
     while (lo <= hi) { var m = (lo + hi) >> 1; if (a[m].time <= t) { best = m; lo = m + 1; } else hi = m - 1; }
-    return best >= 0 && t < (best + 1 < a.length ? a[best + 1].time : CF.nextOpen(a[best].time)) ? a[best].time : null;
+    return best >= 0 && t < (best + 1 < a.length ? a[best + 1].time : CF.nextOpen(a[best].time)) ? a[best] : null;
 }
+function candleStartOf(t) { var c = candleAt(t); return c ? c.time : null; }
 // small text with a halo in the background colour instead of a filled pill, so labels never hide the bars they describe
 function tag(ctx, text, x, y, color, align, size) {
     ctx.font = '600 ' + (size || 10) + 'px -apple-system, Roboto, sans-serif';
@@ -80,8 +81,10 @@ CF.defineSettings('liq', {
         { k: 'maxR', t: 'range', label: '최대 크기', def: 16, min: 6, max: 40, step: 1, unit: 'px', showIf: function (c) { return c.bubbles; } },
         { k: 'opacity', t: 'range', label: '채우기 진하기', def: 18, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
-        { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 4, min: 0, max: 20, step: 1, showIf: function (c) { return c.bubbles; } },
-        { k: 'font', t: 'range', label: '금액 글자 크기', def: 10, min: 7, max: 16, step: 1, unit: 'px', showIf: function (c) { return c.bubbles && c.labelN > 0; } },
+        { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 3, min: 0, max: 20, step: 1, showIf: function (c) { return c.bubbles; } },
+        { k: 'lpos', t: 'sel', label: '금액 위치', def: 'out', opts: [['out', '봉 바깥'], ['hover', '십자선만'], ['center', '버블 안']], showIf: function (c) { return c.bubbles && c.labelN > 0; } },
+        { k: 'font', t: 'range', label: '금액 글자 크기', def: 9, min: 7, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bubbles && c.labelN > 0; } },
+        { k: 'labelA', t: 'range', label: '금액 글자 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return c.bubbles && c.labelN > 0 && c.lpos !== 'hover'; } },
         { t: 'note', label: '빨강 = 롱 청산, 초록 = 숏 청산. 다이아몬드(◇) 모양으로 원형 대형 체결 버블과 구분됩니다. 거래소가 지난 청산 기록을 주지 않아 차트를 켜 둔 동안 받은 것만 쌓입니다(3일 보관).' }
     ]
 });
@@ -101,8 +104,10 @@ CF.defineSettings('trades', {
         { k: 'ring', t: 'bool', label: '테두리만 (속 비우기)', def: false },
         { k: 'opacity', t: 'range', label: '채우기 진하기', def: 16, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return !c.ring; } },
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%' },
-        { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 4, min: 0, max: 20, step: 1 },
-        { k: 'font', t: 'range', label: '금액 글자 크기', def: 10, min: 7, max: 16, step: 1, unit: 'px', showIf: function (c) { return c.labelN > 0; } },
+        { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 3, min: 0, max: 20, step: 1 },
+        { k: 'lpos', t: 'sel', label: '금액 위치', def: 'out', opts: [['out', '봉 바깥'], ['hover', '십자선만'], ['center', '버블 안']], showIf: function (c) { return c.labelN > 0; } },
+        { k: 'font', t: 'range', label: '금액 글자 크기', def: 9, min: 7, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.labelN > 0; } },
+        { k: 'labelA', t: 'range', label: '금액 글자 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return c.labelN > 0 && c.lpos !== 'hover'; } },
         { t: 'note', label: '초록 = 시장가 매수, 빨강 = 시장가 매도. 버블은 캔들 뒤에 그려지고, 작을수록 연합니다.' }
     ]
 });
@@ -434,12 +439,38 @@ function bubbleSet(items, cfg, lim, rOf, w, h, noTtl) {
     out.forEach(function (b, k) { b.rank = k; });
     return out;
 }
-function bubbleLabel(ctx, x, y, r, t, fade, fs, col) {
-    var tw = ctx.measureText(t).width, x0 = x - tw / 2 - 1, x1 = x + tw / 2 + 1, hh = Math.ceil((fs || 10) * 0.65);
-    if (CF.legendHit && CF.legendHit(x0, y - hh, x1, y + hh)) return;
-    if (CF.claimBox && !CF.claimBox(x0, y - hh, x1, y + hh, 'bubble', 1)) return;
-    ctx.lineWidth = 3; ctx.strokeStyle = CF.hexA(CF.C.bg, (0.8 * fade).toFixed(2)); ctx.strokeText(t, x, y);
-    ctx.fillStyle = CF.hexA(col || CF.C.inkHi, (0.4 + 0.6 * fade).toFixed(2)); ctx.fillText(t, x, y);
+// Bubble numbers keep out of the candles by default: placed above/below the candle wicks, subtle & translucent at rest,
+// and brought to full clarity only when the crosshair rests on that candle (or hidden until hover if lpos === 'hover').
+function bubbleLabel(ctx, x, y, r, t, fade, fs, col, opts) {
+    var cfg = opts && opts.cfg, mode = (cfg && cfg.lpos) || 'out', hov = !!(opts && opts.hovered);
+    if (mode === 'hover' && !hov) return;
+    var tw = ctx.measureText(t).width, hh = Math.ceil((fs || 9) * 0.62);
+    var cands;
+    if (mode === 'center' && !hov) {
+        cands = [y];
+    } else {
+        var bar = opts && opts.tSec != null ? candleAt(opts.tSec) : null;
+        var yHi = bar ? CF.yOf(bar.high) : null, yLo = bar ? CF.yOf(bar.low) : null;
+        var yAbove = Math.min(y - r - hh - 4, yHi != null ? yHi - hh - 7 : y - r - hh - 4);
+        var yBelow = Math.max(y + r + hh + 4, yLo != null ? yLo + hh + 7 : y + r + hh + 4);
+        var upSide = !(opts && opts.upSide === false), maxH = (opts && opts.h) || 400;
+        var raw = upSide ? [yAbove, yBelow] : [yBelow, yAbove];
+        cands = raw.filter(function (cy) { return cy >= hh + 4 && cy <= maxH - hh - 4; });
+        if (!cands.length && hov) cands = [clamp(raw[0], hh + 4, maxH - hh - 4)];
+    }
+    var ly = null;
+    for (var i = 0; i < cands.length; i++) {
+        var cy = cands[i], x0 = x - tw / 2 - 2, x1 = x + tw / 2 + 2;
+        if (CF.legendHit && CF.legendHit(x0, cy - hh, x1, cy + hh)) continue;
+        if (CF.claimBox && !CF.claimBox(x0, cy - hh, x1, cy + hh, 'bubble', hov ? 3 : 1)) continue;
+        ly = cy; break;
+    }
+    if (ly == null) return;
+    var alpha = hov ? 0.94 : clamp(((cfg && cfg.labelA != null ? +cfg.labelA : 50) / 100) * (0.48 + 0.52 * fade) * Math.min(1, markA() / 0.6), 0.14, 0.92);
+    if (hov) ctx.font = '600 ' + (fs || 9) + 'px -apple-system, Roboto, sans-serif';
+    ctx.lineWidth = 2; ctx.strokeStyle = CF.hexA(CF.C.bg, (alpha * 0.65).toFixed(2)); ctx.strokeText(t, x, ly);
+    ctx.fillStyle = CF.hexA(col || CF.C.inkHi, alpha.toFixed(2)); ctx.fillText(t, x, ly);
+    if (hov) ctx.font = '500 ' + (fs || 9) + 'px -apple-system, Roboto, sans-serif';
 }
 // bubbles behind the candles, amounts on top (outlined), like the large-trade bubbles
 function paintLiq(ctx, w, h) {
@@ -458,11 +489,17 @@ function paintLiq(ctx, w, h) {
     });
 }
 function paintLiqLabels(ctx, w, h) {
-    var c = CF.S('liq'); if (!liq.list.length || !c.bubbles || !(c.labelN > 0)) return;
-    var fs = c.font || 10;
-    ctx.font = '700 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    var c = CF.S('liq'), ct = CF.crossTime ? CF.crossTime() : null;
+    if (!liq.list.length || !c.bubbles || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
+    var fs = c.font || 9, hovShown = 0;
+    ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     liqItems(w, h, function (e, x, y, r, fade, cfg, rank) {
-        if (rank < cfg.labelN) bubbleLabel(ctx, x, y, r, '◇' + fmtAmt(e.usd), fade, fs, CF.legCol(e.side === 'L' ? DOWN() : UP()));
+        var hov = ct != null && candleStartOf(e.t) === ct;
+        if (hov) hovShown++;
+        if ((cfg.lpos !== 'hover' && rank < cfg.labelN) || (hov && hovShown <= 2)) {
+            bubbleLabel(ctx, x, y, r, '◇' + fmtAmt(e.usd), fade, fs, CF.legCol(e.side === 'L' ? DOWN() : UP()),
+                { cfg: cfg, tSec: e.t, upSide: e.side !== 'L', h: h, hovered: hov });
+        }
     });
     ctx.textAlign = 'start';
 }
@@ -658,10 +695,18 @@ function paintBig(ctx, w, h) {
     });
 }
 function paintBigLabels(ctx, w, h) {
-    var c = CF.S('trades'); if (!big.list.length || !(c.labelN > 0)) return;
-    var fs = c.font || 10;
-    ctx.font = '700 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-    bigItems(w, h, function (e, x, y, r, fade, cfg, rank) { if (rank < cfg.labelN) bubbleLabel(ctx, x, y, r, fmtAmt(e.usd), fade, fs); });
+    var c = CF.S('trades'), ct = CF.crossTime ? CF.crossTime() : null;
+    if (!big.list.length || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
+    var fs = c.font || 9, hovShown = 0;
+    ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    bigItems(w, h, function (e, x, y, r, fade, cfg, rank) {
+        var hov = ct != null && candleStartOf(e.t) === ct;
+        if (hov) hovShown++;
+        if ((cfg.lpos !== 'hover' && rank < cfg.labelN) || (hov && hovShown <= 2)) {
+            bubbleLabel(ctx, x, y, r, fmtAmt(e.usd), fade, fs, CF.legCol(e.buy ? UP() : DOWN()),
+                { cfg: cfg, tSec: e.t, upSide: !!e.buy, h: h, hovered: hov });
+        }
+    });
     ctx.textAlign = 'start';
 }
 CF.registerFeature('trades', {
