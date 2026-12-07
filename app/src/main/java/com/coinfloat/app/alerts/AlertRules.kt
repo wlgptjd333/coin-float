@@ -112,10 +112,7 @@ data class AlertEvent(
     val ruleId: String, val symbol: String, val interval: String, val candleTime: Long, val at: Long,
     val title: String, val detail: String, val marker: String, val dir: Int = 0,
     // fired on the forming candle (real-time), before it closed
-    val live: Boolean = false,
-    // "exh": smallest candle height (percent of the open) and how far back off the extreme it has to close (share of the range)
-    val range: Double = 0.4,
-    val wick: Double = 0.4
+    val live: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("ruleId", ruleId); put("symbol", symbol); put("interval", interval); put("t", candleTime); put("at", at)
