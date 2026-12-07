@@ -64,6 +64,11 @@ class CandleStickChartView @JvmOverloads constructor(
         textSize = 8.5f * density
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
+    private val crosshairBadgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 8.5f * density
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
     private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#848E9C")
         strokeWidth = 1f * density
@@ -89,6 +94,22 @@ class CandleStickChartView @JvmOverloads constructor(
     private var currentLivePrice: Float? = null
     private var isPriceUp: Boolean = true
     private var intervalMs = 15 * 60_000L
+    private var isLightBg = false
+
+    /** Adapts grid, axis, crosshair, and readout palette when the mini chart uses a light backdrop. */
+    fun setLightBackground(light: Boolean) {
+        if (light == isLightBg) return
+        isLightBg = light
+        gridPaint.color = Color.parseColor(if (light) "#D5DBE3" else "#2B313A")
+        textPaint.color = Color.parseColor(if (light) "#525B68" else "#848E9C")
+        statusPaint.color = Color.parseColor(if (light) "#525B68" else "#9E9E9E")
+        crosshairPaint.color = Color.parseColor(if (light) "#6B7482" else "#848E9C")
+        crosshairBadgePaint.color = Color.parseColor(if (light) "#E3E7ED" else "#2A2E39")
+        crosshairBadgeTextPaint.color = if (light) Color.parseColor("#181A20") else Color.WHITE
+        readoutBgPaint.color = if (light) Color.argb(235, 0xF5, 0xF7, 0xFA) else Color.argb(225, 0x16, 0x1A, 0x21)
+        readoutPaint.color = Color.parseColor(if (light) "#181A20" else "#D1D4DC")
+        invalidate()
+    }
 
     // Touch inspection: index into [klines] of the candle under the finger
     private var touchedCandleIndex: Int? = null
@@ -290,7 +311,7 @@ class CandleStickChartView @JvmOverloads constructor(
             val cy = y(c.close)
             canvas.drawLine(cx, padTop, cx, padTop + fullH, crosshairPaint)
             canvas.drawLine(padLeft, cy, padLeft + cw, cy, crosshairPaint)
-            drawBadge(canvas, formatLabelPrice(c.close), cy, cw, crosshairBadgePaint)
+            drawBadge(canvas, formatLabelPrice(c.close), cy, cw, crosshairBadgePaint, crosshairBadgeTextPaint)
             drawReadout(canvas, c, cw)
         } else {
             val live = currentLivePrice ?: klines.last().close
@@ -300,13 +321,13 @@ class CandleStickChartView @JvmOverloads constructor(
         }
     }
 
-    private fun drawBadge(canvas: Canvas, text: String, cy: Float, cw: Float, paint: Paint) {
+    private fun drawBadge(canvas: Canvas, text: String, cy: Float, cw: Float, paint: Paint, txtPaint: Paint = badgeTextPaint) {
         val bw = padRight - 4f * density
         val bh = 14f * density
         val left = padLeft + cw + 2f * density
         badgeRect.set(left, cy - bh / 2f, left + bw, cy + bh / 2f)
         canvas.drawRoundRect(badgeRect, 3f * density, 3f * density, paint)
-        canvas.drawText(text, left + 3f * density, cy + 3.5f * density, badgeTextPaint)
+        canvas.drawText(text, left + 3f * density, cy + 3.5f * density, txtPaint)
     }
 
     // time + OHLC of the touched candle, in a small box at the top-left of the chart

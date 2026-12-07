@@ -22,20 +22,43 @@ function syncUrl() {
 }
 
 // ---- live price in the tab title ("BTC 80,512.3 +0.52%"), to glance at from other tabs -----------------------------
-// The chart closes its sockets while the tab is hidden, so the title has its own feed: the coin's 24h mini ticker, one
-// small message a second, kept open in the background too (browsers keep delivering socket messages to hidden tabs).
+// While the tab is visible, reuse the chart's own top-bar readout (#top_price / #top_chg) so zero extra WebSocket is kept
+// open. Only when the tab is hidden (chart sockets close) do we open the lightweight mini-ticker stream after a 2s delay.
 var WS_URL = 'wss://fstream.binance.com/market/stream';
-var tf = { sym: null, ws: null, delay: 1000, timer: 0, ping: 0, shown: '' };
+var tf = { sym: null, ws: null, delay: 1000, timer: 0, bgTimer: 0, ping: 0, shown: '', obs: null };
 function setTitle(text) { if (text !== tf.shown) { tf.shown = text; document.title = text; } }
-function titleFeed(sym) {
-    if (sym === tf.sym && tf.ws) return;
-    tf.sym = sym;
+function closeTitleWs() {
     if (tf.ws) { tf.ws.onclose = null; try { tf.ws.close(); } catch (e) { /* closing */ } tf.ws = null; }
-    clearInterval(tf.ping);
-    clearTimeout(tf.timer);
+    clearInterval(tf.ping); tf.ping = 0;
+    clearTimeout(tf.timer); tf.timer = 0;
+    clearTimeout(tf.bgTimer); tf.bgTimer = 0;
+}
+function syncTitleFromDom() {
+    if (!tf.sym) return;
+    var pe = document.getElementById('top_price'), ce = document.getElementById('top_chg');
+    var p = pe ? pe.textContent.trim() : '', c = ce ? ce.textContent.trim() : '';
+    if (p && p !== '—') setTitle(shortName(tf.sym) + ' ' + p + (c && c !== '—' ? ' ' + c : ''));
+}
+function ensureDomTitleObserver() {
+    if (tf.obs || typeof MutationObserver !== 'function') return;
+    var pe = document.getElementById('top_price'), ce = document.getElementById('top_chg');
+    if (!pe && !ce) return;
+    tf.obs = new MutationObserver(function () { if (!document.hidden) syncTitleFromDom(); });
+    var opts = { childList: true, characterData: true, subtree: true };
+    if (pe) tf.obs.observe(pe, opts);
+    if (ce) tf.obs.observe(ce, opts);
+}
+function titleFeed(sym) {
+    ensureDomTitleObserver();
+    if (sym === tf.sym && (!document.hidden || tf.ws)) {
+        if (!document.hidden) syncTitleFromDom();
+        return;
+    }
+    tf.sym = sym;
+    closeTitleWs();
     setTitle(shortName(sym) + ' · CoinFloat');
-    if (/^VAR-/.test(sym)) return;                       // Variational: no public stream
-    connectTitle();
+    if (!document.hidden) { syncTitleFromDom(); return; }
+    if (!/^VAR-/.test(sym)) connectTitle();                // Variational: no public stream
 }
 function connectTitle() {
     var sym = tf.sym, hl = /^HL-/.test(sym), name = sym.toLowerCase() + '@miniTicker', coin = hlNames[sym] || hlGuess(sym), ws;
@@ -59,13 +82,26 @@ function connectTitle() {
         var pct = open > 0 ? (close - open) / open * 100 : null;
         setTitle(shortName(sym) + ' ' + price + (pct == null ? '' : ' ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%'));
     };
-    ws.onclose = function () { clearInterval(tf.ping); if (tf.ws === ws) { tf.ws = null; retryTitle(); } };
+    ws.onclose = function () { clearInterval(tf.ping); tf.ping = 0; if (tf.ws === ws) { tf.ws = null; retryTitle(); } };
 }
 function retryTitle() {
     clearTimeout(tf.timer);
-    tf.timer = setTimeout(function () { if (!tf.ws && tf.sym) connectTitle(); }, tf.delay);
+    if (!document.hidden || !tf.sym || /^VAR-/.test(tf.sym)) return;
+    tf.timer = setTimeout(function () { if (document.hidden && !tf.ws && tf.sym) connectTitle(); }, tf.delay);
     tf.delay = Math.min(tf.delay * 2, 30000);
 }
+document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+        clearTimeout(tf.bgTimer);
+        tf.bgTimer = setTimeout(function () {
+            if (document.hidden && tf.sym && !/^VAR-/.test(tf.sym) && !tf.ws) connectTitle();
+        }, 2000);
+    } else {
+        closeTitleWs();
+        ensureDomTitleObserver();
+        syncTitleFromDom();
+    }
+});
 
 // ---- coin search: Binance USDT perpetuals (coins, stocks, commodities) and Hyperliquid's markets, by 24h volume ---
 var HL_INFO = 'https://api.hyperliquid.xyz/info', HL_WS = 'wss://api.hyperliquid.xyz/ws', hlNames = {};

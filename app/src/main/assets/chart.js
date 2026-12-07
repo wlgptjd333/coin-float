@@ -471,13 +471,14 @@ window.openChartSettingsAt = function (what) {
 // its pick here, and this page reports its own in themeColors (pal) so the app follows a change made in the chart
 // The price axis is as wide as its widest number: smaller digits, and ticks with only the decimals their step needs
 // (97,600 not 97,600.00; the live price label keeps its full precision)
-var lastAxisW = '';
+var lastAxisW = '', axisHighW = 0, appliedAxisT = 0, lastUserAxisPx = 0, axDragging = false;
+var lastGripLeft = '', lastGripH = '', lastInsetAw = 0;
 function tickNums(ps) {
     if (!ps.length) return ps;
     var m = 0, st = Infinity;
     for (var i = 0; i < ps.length; i++) { m = Math.max(m, Math.abs(ps[i])); if (i) { var d = Math.abs(ps[i] - ps[i - 1]); if (d > 0) st = Math.min(st, d); } }
     if (m >= 1e6) return ps.map(function (v) { return (v < 0 ? '-' : '') + fmtVol(Math.abs(v)); });
-    var dec = isFinite(st) ? Math.max(0, Math.min(8, Math.ceil(-Math.log10(st) - 1e-9))) : precision;
+    var dec = isFinite(st) ? Math.max(0, Math.min(8, Math.ceil(-Math.log10(st) - 1e-6))) : precision;
     var f = new Intl.NumberFormat('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     return ps.map(function (v) { return f.format(v); });
 }
@@ -487,23 +488,39 @@ var axisCtx = null, AX_FONT = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS'
 function axisNeed(f) {
     axisCtx = axisCtx || document.createElement('canvas').getContext('2d');
     var t = candles && candles.length ? fmtPrice(candles[candles.length - 1].close) : '00,000.00';
+    // Measure worst-case digit width ('8') plus a small cushion so proportional digit flicker cannot resize the axis
+    var sample = t.replace(/\d/g, '8');
     axisCtx.font = f + 'px ' + AX_FONT;
-    return Math.ceil(axisCtx.measureText(t).width + f * 0.9 + 9);
+    return Math.ceil(axisCtx.measureText(sample).width + f * 0.9 + 12);
 }
 function applyAxisW(c, live) {
-    var T = +(live || (c || S('chart')).axisPx) || 62, f = 12;
-    while (f > 8 && axisNeed(f) > T) f--;
-    T = Math.max(T, axisNeed(f));
+    var cfgPx = +(live || (c || S('chart')).axisPx) || 62, f = 12;
+    if (!live && cfgPx !== lastUserAxisPx) { axisHighW = 0; lastUserAxisPx = cfgPx; }
+    while (f > 8 && axisNeed(f) > cfgPx) f--;
+    var T = Math.max(cfgPx, axisNeed(f), live ? 0 : axisHighW);
     var k = f + '|' + T;
-    if (k === lastAxisW) return; lastAxisW = k;
+    if (k === lastAxisW) return; lastAxisW = k; appliedAxisT = T;
     chart.applyOptions({ layout: { fontSize: f }, localization: { tickmarksPriceFormatter: tickNums } });   // (the percentage scale has its own)
     try { chart.panes().forEach(function (p, i) { chart.priceScale('right', i).applyOptions({ minimumWidth: T }); }); } catch (e) { /* older engine */ }
     requestAnimationFrame(placeAxisGrip);
 }
-function syncRightInset() {
+// Ratchet minimumWidth up monotonically if any pane briefly demands a wider axis, preventing 60Hz width/range oscillation
+function guardAxisWidth() {
+    if (axDragging) return;
     try {
         var aw = chart.priceScale('right', 0).width();
-        if (aw > 0) {
+        if (aw > 0 && aw > appliedAxisT) {
+            var next = Math.min(180, Math.ceil(aw / 4) * 4);
+            if (next > axisHighW) { axisHighW = next; applyAxisW(); }
+        }
+    } catch (e) { /* older engine */ }
+}
+function syncRightInset() {
+    try {
+        guardAxisWidth();
+        var aw = chart.priceScale('right', 0).width();
+        if (aw > 0 && aw !== lastInsetAw) {
+            lastInsetAw = aw;
             var box = $('pane_tags'); if (box) box.style.right = (aw + 2) + 'px';
             var lg = $('legend'); if (lg) lg.style.right = (aw + 4) + 'px';
             var tl = $('to_latest'); if (tl) tl.style.right = (aw + 8) + 'px';
@@ -516,14 +533,16 @@ function placeAxisGrip() {
     if (!axGrip) {
         axGrip = document.createElement('div'); axGrip.id = 'ax_grip'; $('chart').appendChild(axGrip);
         var x0 = 0, w0 = 0, on = false, cur = 0;
-        axGrip.addEventListener('pointerdown', function (e) { on = true; x0 = e.clientX; try { w0 = chart.priceScale('right', 0).width(); } catch (er) { w0 = 62; } cur = w0; try { axGrip.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); e.stopPropagation(); });
+        axGrip.addEventListener('pointerdown', function (e) { on = true; axDragging = true; axisHighW = 0; x0 = e.clientX; try { w0 = chart.priceScale('right', 0).width(); } catch (er) { w0 = 62; } cur = w0; try { axGrip.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); e.stopPropagation(); });
         axGrip.addEventListener('pointermove', function (e) { if (!on) return; cur = Math.max(40, Math.min(160, Math.round(w0 + (x0 - e.clientX)))); applyAxisW(null, cur); });
-        var end = function () { if (!on) return; on = false; setCfg('chart', 'axisPx', Math.max(40, Math.min(160, Math.round(cur / 2) * 2))); };
+        var end = function () { if (!on) return; on = false; axDragging = false; setCfg('chart', 'axisPx', Math.max(40, Math.min(160, Math.round(cur / 2) * 2))); };
         axGrip.addEventListener('pointerup', end); axGrip.addEventListener('pointercancel', end);
     }
     try {
         var pw = chart.paneSize(0).width, th = chart.timeScale().height(), H = $('chart').getBoundingClientRect().height;
-        axGrip.style.left = (pw - 5) + 'px'; axGrip.style.height = Math.max(0, H - th) + 'px';
+        var leftVal = (pw - 5) + 'px', hVal = Math.max(0, H - th) + 'px';
+        if (leftVal !== lastGripLeft) { lastGripLeft = leftVal; axGrip.style.left = leftVal; }
+        if (hVal !== lastGripH) { lastGripH = hVal; axGrip.style.height = hVal; }
         syncRightInset();
     } catch (e) { /* not laid out yet */ }
 }
@@ -1077,7 +1096,7 @@ function relayout(keepHeights) {
     }
     scaleBase = {}; paneTagRoom = {};
     savePaneLay(); scheduleTags(); scheduleLegend(); redrawLayers();
-    lastAxisW = ''; applyAxisW();                       // new panes take the same axis width
+    axisHighW = 0; lastAxisW = ''; lastInsetAw = 0; applyAxisW();   // new panes take a fresh axis width
 }
 function applySubs() {
     if (activeKeys().sort().join() !== mounted.slice().sort().join()) { relayout(); return; }
@@ -3138,6 +3157,23 @@ window.cfBack = function () {
     backState();
     return true;
 };
+// Desktop keyboard shortcuts: Escape closes active sheet/tool/selection; '/' opens symbol search
+document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var el = document.activeElement, tag = el && el.tagName;
+    if (e.key === 'Escape') {
+        if ($('sheet_bg').classList.contains('show') || DR.tool || DR.sel != null) {
+            window.cfBack();
+            e.preventDefault();
+        }
+        return;
+    }
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el && el.isContentEditable)) return;
+    if (e.key === '/' && !$('sheet_bg').classList.contains('show') && window.AndroidBridge && typeof window.AndroidBridge.openSymbolSearch === 'function') {
+        window.AndroidBridge.openSymbolSearch();
+        e.preventDefault();
+    }
+});
 // floating style bar for the selected drawing: color, thickness, dash, delete
 var DR_COLORS = ['#2962FF', '#F0B90B', '#F6465D', '#0ECB81', '#FFFFFF', '#B388FF'];
 function refreshDrBar() {
@@ -4435,15 +4471,21 @@ function checkConn() {
 function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); }, 1000); }
 function stopTimers() { if (cdTimer) { clearInterval(cdTimer); cdTimer = null; } }
 
+var lastPriceTxt = '', lastPriceCol = '';
 function showPrice(p, dir) {
     var el = $('top_price'); if (!el) return;
-    el.textContent = fmtPrice(p);
-    if (dir) el.style.color = dir > 0 ? C.up : C.down;
+    var txt = fmtPrice(p);
+    if (txt !== lastPriceTxt) { lastPriceTxt = txt; el.textContent = txt; }
+    if (dir) {
+        var col = dir > 0 ? C.up : C.down;
+        if (col !== lastPriceCol) { lastPriceCol = col; el.style.color = col; }
+    }
 }
 
 // "jump to latest" button
 chart.timeScale().subscribeVisibleLogicalRangeChange(function (r) {
     if (!r || !candles.length) return;
+    guardAxisWidth();
     $('to_latest').classList.toggle('show', r.to < candles.length - 4);
     saveZoom();
     if (needOlder(r)) loadOlder();
@@ -4606,6 +4648,7 @@ function reload(symbolChanged) {
             showLoadError('');
             var res = parseRows(raw);
             candles = res.rows; setPrecision(res.dec); loadedKey = symbol + '|' + interval;
+            axisHighW = 0; lastInsetAw = 0;
             D = newD();
             computeAllInd(); if (chartType === 'ha') toHA();
             setAllData();
