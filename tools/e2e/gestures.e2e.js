@@ -54,7 +54,7 @@ test('settings sheet: the grey bar resizes it, the height is kept, a pull to the
 
 test('with a settings sheet open nothing behind it can be dragged: pane borders, panel edge, axis edge', async () => {
   const t = ticker();
-  const o = await open({ viewport: PHONE, app: true, ws: t.ws, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ rsi: true, cvd: true, dom: true }) } });
+  const o = await open({ viewport: PHONE, app: true, ws: t.ws, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, cvd: true, dom: true }) } });
   const stop = t.start(o.page);
   try {
     const { page } = o;
@@ -73,7 +73,7 @@ test('with a settings sheet open nothing behind it can be dragged: pane borders,
 test('a pane name line scrolled sideways stays there while prices tick and tags rebuild', async () => {
   const t = ticker();
   const lay = JSON.stringify({ groups: [['rsi', 'macd', 'cvd', 'oi']], main: [], h: {}, col: {}, mainH: 1, auto: true });
-  const o = await open({ viewport: PHONE, app: true, ws: t.ws, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ rsi: true, macd: true, cvd: true, oi: true }), 'cf.paneLay': lay } });
+  const o = await open({ viewport: PHONE, app: true, ws: t.ws, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, macd: true, cvd: true, oi: true }), 'cf.paneLay': lay } });
   const stop = t.start(o.page);
   try {
     const { page } = o;
@@ -94,7 +94,7 @@ test('a pane name line scrolled sideways stays there while prices tick and tags 
 });
 
 test('order book edge and price axis edge drag to resize, and the widths are saved', async () => {
-  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ dom: true }) } });
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ dom: true }) } });
   try {
     const { page } = o;
     await page.waitForTimeout(600);
@@ -119,7 +119,7 @@ test('order book edge and price axis edge drag to resize, and the widths are sav
 
 test('turning the phone and back keeps every pane height, bar stats included', async () => {
   for (const lay of [null, { groups: [['cvd'], ['bstat']], main: [], h: { cvd: 0.25, bstat: 0.3 }, col: {}, mainH: 1, auto: false }]) {
-    const st = { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ cvd: true, bstat: true }) }; if (lay) st['cf.paneLay'] = JSON.stringify(lay);
+    const st = { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ cvd: true, bstat: true }) }; if (lay) st['cf.paneLay'] = JSON.stringify(lay);
     const o = await open({ viewport: PHONE, app: true, storage: st });
     try {
       const { page } = o;
@@ -136,7 +136,7 @@ test('turning the phone and back keeps every pane height, bar stats included', a
 });
 
 test('pane ▲▼ move, main-chart overlay is listed in the legend and ⤓ brings it back', async () => {
-  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ rsi: true, cvd: true }) } });
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, cvd: true }) } });
   try {
     const { page } = o;
     await page.waitForTimeout(500);
