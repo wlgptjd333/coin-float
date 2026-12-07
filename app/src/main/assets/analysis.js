@@ -135,9 +135,9 @@ CF.defineSettings('auto', {
         { k: 'nOB', t: 'sel', label: '오더블록 (OB)', def: '1', opts: CNT.slice(0, 4) },
         { k: 'pos', t: 'sel', label: '선 이름 · 숫자 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] },
         { t: 'sec', label: '지지 · 저항 스타일' },
-        { k: 'srStyle', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['solid', '실선'], ['dotted', '점']], showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
+        { k: 'srStyle', t: 'sel', label: '선 모양', def: 'solid', opts: [['solid', '실선'], ['dashed', '점선'], ['dotted', '점']], showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
         { k: 'srW', t: 'range', label: '선 두께', def: 1, min: 0.5, max: 3, step: 0.5, unit: 'px', showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
-        { k: 'srA', t: 'range', label: '선 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
+        { k: 'srA', t: 'range', label: '선 진하기', def: 45, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
         { k: 'srBand', t: 'bool', label: '구간 배경 채우기', def: true, showIf: function (c) { return (+c.nSR || 0) > 0; } },
         { t: 'sec', label: '그릴 것' },
         { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)', def: true },
@@ -435,7 +435,7 @@ function paintTop(ctx, w, h) {
         F.levels.forEach(function (l) {
             var y = CF.yOf(l.p), x = fb == null ? 0 : Math.max(0, fb); if (y == null) return;
             y = Math.round(y) + 0.5;
-            ctx.strokeStyle = CF.hexA(gold, l.r === 0.618 ? 0.75 : 0.5); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.618 ? [] : [5, 4]);
+            ctx.strokeStyle = CF.hexA(gold, l.r === 0.618 ? 0.62 : 0.42); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.618 ? [] : [1.5, 4]);
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
             word(ctx, String(l.r), x + 4, y - 6, CF.hexA(gold, 0.9), 'left', [x, w, pos]);
         });
