@@ -75,6 +75,7 @@ function apply(o, keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'alertDefaultsV165', 'true');
         localStorage.setItem(PREFIX + 'indDefaultsV165', 'true');
         localStorage.setItem(PREFIX + 'bubbleTidyV165', 'true');
+        localStorage.setItem(PREFIX + 'styleTidyV165', 'true');
     }
     location.reload();
 }
