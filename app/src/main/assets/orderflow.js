@@ -417,13 +417,13 @@ function fpTints() {
     return map;
 }
 function fpSync(force) {
-    var act = fp.on && fpIsActive();
-    if (act !== fp.active || force) {
+    var act = fp.on && fpIsActive(), changed = act !== fp.active;
+    if (changed || force) {
         fp.active = act;
         fp.lastVer = -1;
         CF.candleOverride(act ? { borderVisible: true, borderUpColor: UP(), borderDownColor: DOWN() } : null);
     }
-    if (!force && !act) return;
+    if (!force && !act && !changed && !fp.tintKey) return;
     if (act && !force) {
         var cs = CF.candles(), vis = visibleIdx(), vk = vis ? vis.a + ':' + vis.z + ':' + cs.length + ':' + (cs.length ? cs[cs.length - 1].time : 0) + ':' + CF.symbol() + ':' + CF.interval() : '';
         if (E.ver === fp.lastVer && vk === fp.lastVis) { lastLabel(); return; }

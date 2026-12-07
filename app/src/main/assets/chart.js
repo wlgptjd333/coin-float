@@ -761,10 +761,12 @@ function setBarTint(owner, map, key) {
     owners.forEach(function (o) { if (barTints[o].key === key) Object.assign(merged, barTints[o].map); });
     barTint = owners.length ? { map: merged, key: key } : null;
     if (chartType !== 'candle' && chartType !== 'ha' && chartType !== 'bar') return;
-    // a live run usually changes only the forming candle: update it instead of resending every candle
-    var last = candles.length ? candles[candles.length - 1].time : null, other = false;
+    // a live run usually changes only the forming candle: update it instead of resending every candle;
+    // when any tint is removed (e.g. zooming out of footprint), rebuild so clear per-bar colors do not linger
+    var last = candles.length ? candles[candles.length - 1].time : null, other = false, removed = false;
+    Object.keys(prev).forEach(function (t) { if (!(t in merged)) removed = true; });
     Object.keys(prev).concat(Object.keys(merged)).some(function (t) { if (JSON.stringify(prev[t]) !== JSON.stringify(merged[t]) && +t !== last) other = true; return other; });
-    if (other) mainSeries().setData(mainData()); else if (last != null) mainSeries().update(mainBar(candles.length - 1));
+    if (other || removed) mainSeries().setData(mainData()); else if (last != null) mainSeries().update(mainBar(candles.length - 1));
 }
 
 // push the complete data set into every series (initial load, type/indicator change, older history)
