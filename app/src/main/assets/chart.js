@@ -289,10 +289,10 @@ var symbol = 'BTCUSDT';
 var interval = normInterval(LS.get('interval', '15m'));
 var chartType = LS.get('type', 'candle');                       // candle | ha | line | area
 var DEFAULT_IND = {
-    vol: true, ma: false, ema: true, boll: false, rsi: false, macd: false,
-    cvd: true, oi: true, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: true,
+    vol: true, ma: false, ema: true, boll: false, rsi: true, macd: false,
+    cvd: true, oi: false, liq: true, trades: true, depth: false, heat: false, liqmap: false, bidask: false, vp: false,
     vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false,
-    exh: false, levels: false, bstat: false, optexp: true, optlv: false, auto: false
+    exh: true, levels: false, bstat: false, optexp: false, optlv: false, auto: false
 };
 var ind = Object.assign({}, DEFAULT_IND, LS.get('ind', {}));
 // indicators hidden with the eye in their chart legend row: off, but their row stays (dimmed) to bring them back
@@ -873,7 +873,7 @@ function sidOpt(sid) { return sid ? { priceScaleId: sid } : {}; }
 // Panes can be reordered, merged, split, maximized or collapsed, and the layout (order, grouping, heights) is kept.
 // A member that is switched off keeps its place, so switching it back on puts it where it was.
 var pineMembers = {}, subMembers = {}, mounted = [], visGroups = [];
-var DEFAULT_PANE_LAY = { groups: [['cvd'], ['oi', 'liq']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true };
+var DEFAULT_PANE_LAY = { groups: [['rsi'], ['cvd', 'liq']], main: [], h: { rsi: 0.18, cvd: 0.16, liq: 0.16 }, col: { cvd: true, liq: true }, mainH: 1, max: null, auto: true };
 var paneLay = (function () {
     var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string'; }) : []; };
     return { groups: (Array.isArray(l.groups) ? l.groups : []).map(arr).filter(function (g) { return g.length; }), main: arr(l.main),
@@ -3883,20 +3883,22 @@ $('cfg_btn').onclick = function () { openSettings('chart'); };
 var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [];
 var BUILTIN_SETS = [
     {
-        // what the counter-trend alerts are about and nothing else: the candle and its volume (the climax), how stretched the
-        // price is (RSI), who was forced out (liquidations), and where it reverts to (VWAP, the EMAs)
-        n: '🎯 역추세 단타 (깔끔)',
-        d: '기본 추천 · 캔들이 주인공 · EMA(20·50·200) · VWAP(선만) · 거래량 · RSI · 청산 막대',
-        ind: { vol: true, ema: true, vwap: true, rsi: true, liq: true },
+        // Unified default: candles stay center-stage; non-occluding outer-wick orderflow bubbles, low-only exhaustion
+        // triangles, EMAs (20/50/200) + line-only VWAP, compact RSI pane, and a folded 1-tap CVD+Liq strip
+        n: '🎯 기본 통합 · 캔들 중심 (단타+스윙)',
+        d: '기본값 · 캔들 시인성 최우선 · EMA(20·50·200) · VWAP(선만) · 거래량 · 저점 소진 · 대형체결·청산(봉 바깥 연하게) · RSI · 접힌 CVD/청산',
+        ind: { vol: true, ema: true, vwap: true, exh: true, trades: true, liq: true, rsi: true, cvd: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1, t: 'ema', on: true }] },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 2, t: 'ema', on: true }] },
             vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
+            exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
+            trades: { mode: 'auto', floor: 50000, group: 'candle', labelN: 3, lpos: 'out', font: 9, labelA: 50 },
+            liq: { bubbles: true, ttl: '900', minUsd: 100000, labelN: 3, lpos: 'out', font: 9, labelA: 50 },
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
-            liq: { bubbles: true, ttl: '900', minUsd: 100000, labels: false }
+            cvd: { delta: true, unit: 'usd', reset: 'none', spot: true }
         },
-        // liquidations start empty (exchanges publish no history): the pane is folded to its one line of numbers until wanted
-        lay: { groups: [['rsi'], ['liq']], main: [], h: { rsi: 0.2, liq: 0.15 }, col: { liq: true }, mainH: 1 },
+        lay: { groups: [['rsi'], ['cvd', 'liq']], main: [], h: { rsi: 0.18, cvd: 0.16, liq: 0.16 }, col: { cvd: true, liq: true }, mainH: 1 },
         pine: []
     },
     {
@@ -3995,7 +3997,7 @@ var BUILTIN_SETS = [
     }
 ];
 var setsOpen = false;
-var curIndProfile = LS.get('curIndProfile', '실전 메인 (구조·수급)');       // installs from before profiles had names: the old default
+var curIndProfile = LS.get('curIndProfile', BUILTIN_SETS[0].n);       // unified default when none saved yet
 // the setup as it is now (indicators, their settings, Pine scripts, pane layout), in the shape of a saved profile
 function snapshotSet(name) {
     readPaneHeights();
@@ -5316,7 +5318,9 @@ window.CF = {
     // a pane member from an add-on (Pine script drawn in its own pane); null removes it, forget drops its place
     paneMember: function (key, m) { if (m) pineMembers[key] = m; else if (pineMembers[key]) delete pineMembers[key]; else return; relayout(); },
     paneForget: function (key) { forgetPaneKey(key); },
-    axisLabels: function (fn) { axisHooks.push(fn); return function () { var i = axisHooks.indexOf(fn); if (i >= 0) axisHooks.splice(i, 1); redrawLayers(); }; }
+    axisLabels: function (fn) { axisHooks.push(fn); return function () { var i = axisHooks.indexOf(fn); if (i >= 0) axisHooks.splice(i, 1); redrawLayers(); }; },
+    _syncDirty: false,
+    markSyncDirty: function () { CF._syncDirty = true; }
 };
 
 // =====================================================================================================
@@ -5343,7 +5347,22 @@ function boot() {
             }
         }
         LS.set('indProfileInitV129', true);
+        LS.set('indDefaultsV165', true);
         applyIndSet(BUILTIN_SETS[0], true);
+    } else if (!LS.get('indDefaultsV165', false)) {
+        // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
+        var prevV165 = snapshotSet(PREV_NAME); prevV165.was = curIndProfile; LS.set('indPrev', prevV165);
+        if (!IND_SETS.some(function (x) { return x.n === '이전 내 프로필 (v1.65 백업)'; })) {
+            IND_SETS.unshift({
+                n: '이전 내 프로필 (v1.65 백업)',
+                d: 'v1.65.1 업데이트 전 사용하던 지표 · 설정 · 창 배치',
+                ind: prevV165.ind, cfg: prevV165.cfg, pine: prevV165.pine, lay: prevV165.lay
+            });
+            LS.set('indSets', IND_SETS);
+        }
+        LS.set('indDefaultsV165', true);
+        applyIndSet(BUILTIN_SETS[0], true);
+        CF.markSyncDirty();
     } else {
         applyChartCfg();
         applyType(); applyIndicators();

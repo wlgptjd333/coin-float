@@ -31,32 +31,28 @@ var data = { rules: [], history: [], exact: true, notif: true };
 var ALERT_PROFILES = LS.get('alertProfiles', []); if (!Array.isArray(ALERT_PROFILES)) ALERT_PROFILES = [];
 var BUILTIN_ALERT_PROFILES = [
     {
-        n: '⚡ 단타 · 급변 호출 & 저점 소진 (기본)',
-        d: '단타 최적화 · ① 5m 거래량 4배 ⚡실시간(급변 경고, 진입 금지) ② 3m·15m 저점 소진(꼬리 되돌림 반등 후보, 메이저 유리) ③ 4h 50봉 돌파+EMA200(큰 추세 방향 확인)',
+        n: '⚡ 기본 통합 · 단타 + 고신뢰 스윙 (8개)',
+        d: '기본값(BTC·ETH) · 단타(5m 거래량 4배 ⚡실시간 · 3m/15m 저점 소진) + 7년 검증 4h·1d 5종(4h 50봉 돌파+EMA200 · 볼린저 스퀴즈 · 4h 거래량 4배 · 1d 20봉 돌파+EMA200 · 1d RSI 히든 다이버전스). 4h·1d 5종은 모두 합쳐 주 1~2회만 울려 소음이 적어요',
         rules: [
             { interval: '5m', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, live: true },
             { interval: '3m', kind: 'exh', mult: 2, vlen: 20, range: 1.2, wick: 0.4, up: false, down: true },
             { interval: '15m', kind: 'exh', mult: 3, vlen: 20, range: 0.8, wick: 0.4, up: false, down: true },
-            { interval: '4h', kind: 'brk', len: 50, volMult: 1.5, up: true, down: true, emaFilter: true }
-        ]
-    },
-    {
-        n: '🏆 고신뢰 추세 · 스윙 (7년 검증 TOP)',
-        d: '신뢰도 최상 · BTC·ETH 7년 검증에서 전·후반기 모두 수수료를 이긴 규칙만 모음 · 4h 50봉 돌파+EMA200 · 4h 볼린저 스퀴즈 돌파 · 4h 거래량 4배 · 1d RSI 히든 다이버전스 (월 ~10회)',
-        rules: [
             { interval: '4h', kind: 'brk', len: 50, volMult: 1.5, up: true, down: true, emaFilter: true },
             { interval: '4h', kind: 'ind', cond: 'bbsq', len: 20, bbm: 2, up: true, down: true },
             { interval: '4h', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true },
+            { interval: '1d', kind: 'brk', len: 20, volMult: 0, up: true, down: true, emaFilter: true },
             { interval: '1d', kind: 'div', src: 'rsi', reg: false, hid: true, right: 3, up: true, down: true }
         ]
     },
     {
-        n: '🎯 초저빈도 · 핵심 자리만 (하루 0~1회)',
-        d: '피로도 최소 · 4h 50봉 돌파+EMA200 · 1d 20봉 돌파+EMA200(+5.99% / 24일) · 1d 가격 × EMA200',
+        n: '🎯 초저빈도 · 스윙 큰 자리만 (5개)',
+        d: '단타 제외 · 7년 검증 4h·1d S·A등급 5종만 남겨 하루 0~1회(주 1~2회) 조용히 확인',
         rules: [
             { interval: '4h', kind: 'brk', len: 50, volMult: 1.5, up: true, down: true, emaFilter: true },
+            { interval: '4h', kind: 'ind', cond: 'bbsq', len: 20, bbm: 2, up: true, down: true },
+            { interval: '4h', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true },
             { interval: '1d', kind: 'brk', len: 20, volMult: 0, up: true, down: true, emaFilter: true },
-            { interval: '1d', kind: 'ind', cond: 'pma', ma: 'ema', len: 200, up: true, down: true }
+            { interval: '1d', kind: 'div', src: 'rsi', reg: false, hid: true, right: 3, up: true, down: true }
         ]
     }
 ];
@@ -110,7 +106,8 @@ function load() {
             if (!syms.length) syms = [CF.symbol() || 'BTCUSDT'];
             if (!isAlreadyDefault) applyAlertProfile(BUILTIN_ALERT_PROFILES[0], syms, true);
         } else {
-            applyAlertProfile(BUILTIN_ALERT_PROFILES[0], [CF.symbol() || 'BTCUSDT'], true);
+            applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT', 'ETHUSDT'], true);
+            LS.set('alertDefaultsV165', true);
         }
     }
     // 1.39.0: the counter-trend profile gained the fast (3m) exhaustion rule. Coins that still carry that profile's two
@@ -127,6 +124,32 @@ function load() {
             if (head && exh && !fast && data.rules.length < 100) { data.rules.push(makeRule(s, fastTpl)); fastAdded++; }
         });
         if (fastAdded) { store(); setTimeout(function () { CF.toast('🎯 역추세 알람에 3분봉 급소진이 추가됐어요 (🔔에서 끌 수 있어요)'); }, 2500); }
+    }
+    // 1.65.1: replace previous alert set with the unified 8-rule proven combination on BTC & ETH (preserving drawn lines + backup)
+    if (!LS.get('alertDefaultsV165', false)) {
+        LS.set('alertDefaultsV165', true);
+        var hasMajorsV165 = ['BTCUSDT', 'ETHUSDT'].every(function (sym) {
+            return data.rules.some(function (r) { return r.symbol === sym && r.kind === 'ind' && r.cond === 'bbsq'; }) &&
+                data.rules.some(function (r) { return r.symbol === sym && r.interval === '1d' && r.kind === 'brk' && !!r.emaFilter; });
+        });
+        if (!hasMajorsV165) {
+            var pureDef = data.rules.length > 0 && data.rules.every(function (r) { return String(r.id || '').indexOf('def-') === 0; });
+            if (data.rules.length && !pureDef && !ALERT_PROFILES.some(function (p) { return p.n === '이전 내 알람 (v1.65 전 백업)'; })) {
+                ALERT_PROFILES.unshift({
+                    n: '이전 내 알람 (v1.65 전 백업)',
+                    d: 'v1.65.1 업데이트 전 알람 (' + data.rules.length + '개 · 전체 코인 복원)',
+                    allCoins: true,
+                    rules: JSON.parse(JSON.stringify(data.rules))
+                });
+                LS.set('alertProfiles', ALERT_PROFILES);
+            }
+            // Keep drawn-line alerts across every coin, and apply the unified 8-rule defaults to BTC & ETH
+            var hadNonDef = data.rules.length > 0;
+            data.rules = data.rules.filter(function (r) { return !!r.drawing; });
+            applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT', 'ETHUSDT'], true);
+            if (CF.markSyncDirty) CF.markSyncDirty();
+            if (hadNonDef) setTimeout(function () { CF.toast('⚡ BTC · ETH 기본 알람을 검증된 8개 통합 조합으로 교체했어요 (이전 알람 백업됨)'); }, 2200);
+        }
     }
     refreshBadge(); refreshMarkers();
 }
