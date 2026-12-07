@@ -144,10 +144,12 @@ function tagText(ctx, text, x, y, color) {
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
     ctx.globalAlpha = ga;
 }
+function goldCol() { return CF.C.goldInk || GOLD; }
+function purpleCol() { return CF.C.light ? '#7E57C2' : PURPLE; }
 function exhPaint(ctx, w, h) {
     if (!exh.list.length && !sc.list.length) return;
     var bs = CF.barSpacing ? CF.barSpacing() : 8, s = Math.max(4, Math.min(7, bs * 0.45)), tags = CF.S('exh').tags && bs >= 7;
-    var cs = CF.candles();
+    var cs = CF.candles(), gCol = goldCol(), pCol = purpleCol();
     exh.list.forEach(function (m) {
         var x = CF.xOf(m.time); if (x == null || x < -10 || x > w + 10) return;
         var c = cs[m.i]; if (!c || c.time !== m.time) return;
@@ -157,8 +159,8 @@ function exhPaint(ctx, w, h) {
         if (m.dir > 0) { ctx.moveTo(x, y0); ctx.lineTo(x - s, y0 + s * 1.5); ctx.lineTo(x + s, y0 + s * 1.5); }
         else { ctx.moveTo(x, y0); ctx.lineTo(x - s, y0 - s * 1.5); ctx.lineTo(x + s, y0 - s * 1.5); }
         ctx.closePath();
-        ctx.fillStyle = GOLD; ctx.fill();
-        if (tags) tagText(ctx, 'EXH', x, m.dir > 0 ? y0 + s * 1.5 + 2 : y0 - s * 1.5 - 13, GOLD);
+        ctx.fillStyle = gCol; ctx.fill();
+        if (tags) tagText(ctx, 'EXH', x, m.dir > 0 ? y0 + s * 1.5 + 2 : y0 - s * 1.5 - 13, gCol);
     });
     sc.list.forEach(function (m) {
         var x = CF.xOf(m.time); if (x == null || x < -10 || x > w + 10) return;
@@ -167,21 +169,21 @@ function exhPaint(ctx, w, h) {
         var below = exh.byTime[m.time] && exh.byTime[m.time].dir > 0 ? s * 1.5 + (tags ? 15 : 4) : 0;   // under an EXH on the same candle
         var r = Math.max(3, Math.min(5, bs * 0.35)), cy = y + 8 + below + r;
         ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2);
-        ctx.fillStyle = PURPLE; ctx.fill();
+        ctx.fillStyle = pCol; ctx.fill();
         ctx.lineWidth = 1.5; ctx.strokeStyle = CF.C.halo; ctx.stroke();
-        if (tags) tagText(ctx, 'SC', x, cy + r + 2, PURPLE);
+        if (tags) tagText(ctx, 'SC', x, cy + r + 2, pCol);
     });
 }
 function scLegend(i) {
     var c = CF.candles()[i], m = c && sc.byTime[c.time];
     if (!m) return '';
-    return span(PURPLE, 'SC Sell Climax · Δ ' + (m.dp * 100).toFixed(0) + '% · Vol ' + m.vr.toFixed(1) + '× · $' + CF.fmtVol(m.usd)) + ' ' + muted('(1시간봉 기준)');
+    return span(purpleCol(), 'SC Sell Climax · Δ ' + (m.dp * 100).toFixed(0) + '% · Vol ' + m.vr.toFixed(1) + '× · $' + CF.fmtVol(m.usd)) + ' ' + muted('(1시간봉 기준)');
 }
 function exhLegend(i) {
     var cs = CF.candles(), c = cs[i], m = c && exh.byTime[c.time], hz = horizons(), scH = scLegend(i);
     if (scH && !m) return scH;
     if (m) {
-        var h = (scH ? scH + ' ' : '') + span(GOLD, (m.dir > 0 ? 'EXH 저점 소진' : 'EXH 고점 소진') + ' · 거래량 ' + m.ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(m.back * 100) + '%');
+        var h = (scH ? scH + ' ' : '') + span(goldCol(), (m.dir > 0 ? 'EXH 저점 소진' : 'EXH 고점 소진') + ' · 거래량 ' + m.ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(m.back * 100) + '%');
         [0, 1].forEach(function (k) { if (m.ret[k] != null) h += ' ' + muted(hName(k) + ' 뒤') + ' ' + span(col(m.ret[k]), pctS(m.ret[k])); });
         if (m.broken != null) h += ' ' + muted(m.broken ? '꼬리 끝 다시 깨짐' : '꼬리 끝 지킴');
         else if (m.ret[1] == null) h += ' ' + muted(hName(1) + ' 지나는 중');

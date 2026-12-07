@@ -491,7 +491,7 @@ function drawTop(rt, target) {
             if (b.extend === 'l' || b.extend === 'both' || b.extend === 'b') x1 = 0;
             if (colorOk(b.bgcolor)) { ctx.fillStyle = b.bgcolor; ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)); }
             if (colorOk(b.border_color) && b.border_width !== 0) { ctx.setLineDash(dashFor(b.border_style)); ctx.lineWidth = b.border_width || 1; ctx.strokeStyle = b.border_color; ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)); ctx.setLineDash([]); }
-            if (b.text) { ctx.fillStyle = colorOk(b.text_color) ? b.text_color : '#fff'; ctx.font = (FONT[b.text_size] || 11) + 'px -apple-system, Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.text, (x1 + x2) / 2, (y1 + y2) / 2); ctx.textAlign = 'start'; }
+            if (b.text) { ctx.fillStyle = colorOk(b.text_color) ? b.text_color : CF.C.inkHi; ctx.font = (FONT[b.text_size] || 11) + 'px -apple-system, Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.text, (x1 + x2) / 2, (y1 + y2) / 2); ctx.textAlign = 'start'; }
         });
         dr.lines.forEach(function (l) {
             var x1 = xOfDraw(rt, l.x1, l.xloc), x2 = xOfDraw(rt, l.x2, l.xloc), y1 = y(l.y1), y2 = y(l.y2);
@@ -509,7 +509,7 @@ function drawTop(rt, target) {
             if (style.indexOf('label_up') >= 0) by = yy + 6; else if (style.indexOf('none') >= 0) by = yy - th / 2; else by = yy - th - 6;
             if (style.indexOf('label_left') >= 0) { bx = x + 6; by = yy - th / 2; } else if (style.indexOf('label_right') >= 0) { bx = x - tw - 6; by = yy - th / 2; }
             if (style.indexOf('none') < 0 && colorOk(lb.color)) { ctx.fillStyle = lb.color; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, tw, th, 4); else ctx.rect(bx, by, tw, th); ctx.fill(); }
-            ctx.fillStyle = colorOk(lb.textcolor) ? lb.textcolor : '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(lb.text, bx + 5, by + th / 2);
+            ctx.fillStyle = colorOk(lb.textcolor) ? lb.textcolor : (style.indexOf('none') >= 0 || !colorOk(lb.color) ? CF.C.inkHi : '#fff'); ctx.textBaseline = 'middle'; ctx.fillText(lb.text, bx + 5, by + th / 2);
         });
     });
 }
