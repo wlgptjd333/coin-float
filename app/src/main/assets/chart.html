@@ -204,7 +204,14 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .fpi-h span:not(:first-child) { text-align: right; }
 #flowpanel .tp-empty { padding: 12px 8px; color: var(--muted); font-family: inherit; }
 #chart { position: absolute; inset: 0; isolation: isolate; z-index: 0; }
-body.sheet-open #chart { pointer-events: none; }
+body.sheet-open #chart,
+body.sheet-open #ax_grip,
+body.sheet-open #flowpanel .fp-grip,
+body.sheet-open #pane_tags,
+#app:has(#sheet_bg.show) #chart,
+#app:has(#sheet_bg.show) #ax_grip,
+#app:has(#sheet_bg.show) #flowpanel .fp-grip,
+#app:has(#sheet_bg.show) #pane_tags { pointer-events: none !important; }
 
 #ax_grip { position: absolute; top: 0; width: 10px; z-index: 4; cursor: col-resize; touch-action: none; }
 #ax_grip::after { content: ''; position: absolute; left: 3px; top: 50%; width: 4px; height: 36px; margin-top: -18px; border-radius: 2px; background: var(--muted); opacity: .45; }

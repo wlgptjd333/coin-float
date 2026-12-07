@@ -3203,6 +3203,7 @@ function openDrawingSettings(d, tab) {
     sheet.appendChild(drFooter(d));
     sheetOnClose = function () { DR.save(); drEdit = null; refreshDrBar(); DR.redraw(); };
     $('sheet_bg').classList.remove('cfg'); $('sheet_bg').classList.add('show', 'live');
+    syncSheetOpen();
     sheet.scrollTop = keep;
     backState();
 }
@@ -3493,24 +3494,31 @@ function changeInterval(i) {
 }
 
 // ---- sheets ---------------------------------------------------------------------------------------------------------
+function syncSheetOpen() {
+    var open = $('sheet_bg').classList.contains('show');
+    document.body.classList.toggle('sheet-open', open);
+    $('chart').style.pointerEvents = open ? 'none' : '';
+    if (axGrip) axGrip.style.pointerEvents = open ? 'none' : '';
+}
 function openSheet(title, rows, footer) {
     var s = $('sheet'); s.innerHTML = '<h3><span>' + title + '</span><button class="x" aria-label="닫기">✕</button></h3>';
     s.querySelector('.x').onclick = closeSheet;
     rows.forEach(function (r) { s.appendChild(r); });
     if (footer) s.appendChild(footer);
     $('sheet_bg').classList.remove('live', 'find', 'cfg'); $('sheet_bg').classList.add('show');
-    document.body.classList.add('sheet-open');
+    syncSheetOpen();
     backState();
 }
 // the sheet's height is the user's: drag the grey bar; the last height is kept for the next sheet
 (function () {
     var g = $('sheet_grip'), sh = $('sheet'), bg = $('sheet_bg'); if (!g) return;
+    $('chart').style.isolation = 'isolate'; $('chart').style.zIndex = '0'; bg.style.zIndex = '100';
     function applyH() {
         var f = LS.get('sheetH', 0);
         if (bg.classList.contains('find') || !(f > 0)) { sh.style.height = ''; sh.style.maxHeight = ''; return; }
         sh.style.maxHeight = 'none'; sh.style.height = Math.round(f * bg.clientHeight) + 'px';
     }
-    new MutationObserver(function () { if (bg.classList.contains('show')) applyH(); }).observe(bg, { attributes: true, attributeFilter: ['class'] });
+    if (window.MutationObserver) new MutationObserver(function () { syncSheetOpen(); if (bg.classList.contains('show')) applyH(); }).observe(bg, { attributes: true, attributeFilter: ['class'] });
     var y0 = 0, h0 = 0, on = false, cur = 0;
     g.addEventListener('pointerdown', function (e) { on = true; y0 = e.clientY; h0 = sh.getBoundingClientRect().height; cur = h0; g.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
     g.addEventListener('pointermove', function (e) {
@@ -3529,7 +3537,7 @@ function openSheet(title, rows, footer) {
 var sheetOnClose = null;
 function closeSheet() {
     $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
-    document.body.classList.remove('sheet-open');
+    syncSheetOpen();
     var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
     backState();
 }
@@ -3812,7 +3820,7 @@ function openSettings(key, back) {
             tabs.appendChild(b);
         });
         sheet.appendChild(tabs);
-        if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.add('show', 'live', 'cfg'); sheet.scrollTop = 0; backState(); return; }
+        if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.add('show', 'live', 'cfg'); syncSheetOpen(); sheet.scrollTop = 0; backState(); return; }
     }
     // in the app the guide and the account live on its 설정 tab: listing them here as well only doubled them
     var inApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
@@ -3828,6 +3836,7 @@ function openSettings(key, back) {
     def.fields.forEach(function (f) { if (f.t === 'note') return; var r = buildField(key, f, rerender); if (r) sheet.appendChild(r); });
     sheet.appendChild(templateBox(key, rerender));
     $('sheet_bg').classList.add('show', 'live', 'cfg');
+    syncSheetOpen();
     sheet.scrollTop = keep;
     backState();
 }
@@ -4423,7 +4432,7 @@ function checkConn() {
     pill.textContent = navigator.onLine === false ? '오프라인 · 네트워크를 확인하세요' : '실시간 연결 끊김 · 재연결 중…';
     pill.className = 'show';
 }
-function startTimers() { stopTimers(); cdTimer = setInterval(function () { updateCountdown(); checkConn(); stripClock(); }, 1000); }
+function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); }, 1000); }
 function stopTimers() { if (cdTimer) { clearInterval(cdTimer); cdTimer = null; } }
 
 function showPrice(p, dir) {

@@ -63,7 +63,7 @@ function dmy(s) { var m = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(s); return m && MO
 function ymd(s) { var m = /^(\d{2})(\d{2})(\d{2})$/.exec(s); return m ? Date.UTC(2000 + +m[1], +m[2] - 1, +m[3]) + 8 * H : null; }
 function load(cur, force) {
     var o = OPT[cur];
-    if (busy[cur] || (o && !force && Date.now() - o.at < 300000) || Date.now() - (failAt[cur] || 0) < 60000) return busy[cur] || Promise.resolve(o);
+    if (busy[cur] || (o && !force && Date.now() - o.at < 300000) || (!force && Date.now() - (failAt[cur] || 0) < 60000)) return busy[cur] || Promise.resolve(o);
     var exps = {}, src = { Deribit: 0, OKX: 0, Bybit: 0 }, spot = null;
     function add(t, k, side, oi, from) {
         if (!(t > Date.now() - H) || !(k > 0) || !(oi > 0)) return;
