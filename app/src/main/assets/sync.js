@@ -68,8 +68,13 @@ function apply(o, keepDeviceKeys) {
         var cur = CF.LS.get('alertsDev', { rules: [], history: [] }) || {};
         CF.LS.set('alertsDev', { rules: rules, history: Array.isArray(cur.history) ? cur.history : [] });
     }
-    // the alert profiles' one-time migration must not run again on top of imported rules
+    // the alert profiles' one-time migration must not run again on top of manually imported rules;
+    // when pulling from cloud (keepDeviceKeys), legacy v1.64 exports without *DefaultsV165 still upgrade once and push back
     localStorage.setItem(PREFIX + 'alertProfileInitV129', 'true');
+    if (!keepDeviceKeys) {
+        localStorage.setItem(PREFIX + 'alertDefaultsV165', 'true');
+        localStorage.setItem(PREFIX + 'indDefaultsV165', 'true');
+    }
     location.reload();
 }
 
