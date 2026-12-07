@@ -294,6 +294,7 @@ CF.registerFeature('oi', {
             }
         }).catch(function () { CF.toast('미결제약정 데이터를 불러오지 못했어요'); });
         oi.timer = setInterval(function () {
+            if (document.hidden || !CF.active()) return;
             getJson(FAPI + '/fapi/v1/openInterest?symbol=' + sym).then(function (r) {
                 if (seq !== oi.seq || !oi.pts.length) return;
                 var t = candleStartOf(Date.now() / 1000), coin = +r.openInterest, usd = coin * lastPrice(), last = oi.lv[oi.lv.length - 1];
@@ -595,7 +596,13 @@ CF.registerFeature('liq', {
         liqCollect('liq', true);
         var offLb = CF.layer('bottom', paintLiq), offLl = CF.layer('top', paintLiqLabels);
         liq.off = function () { offLb(); offLl(); };
-        liq.fade = setInterval(function () { if (liq.list.length && bubbleTtl(CF.S('liq').ttl)) CF.redraw(); }, 4000);     // let bubbles fade out
+        liq.fade = setInterval(function () {
+            if (document.hidden || !CF.active()) return;
+            var ttl = bubbleTtl(CF.S('liq').ttl);
+            if (!ttl || !liq.list.length) return;
+            var cut = Date.now() / 1000 - ttl - 5;
+            for (var i = liq.list.length - 1; i >= 0; i--) if (liq.list[i].t >= cut) { CF.redraw(); return; }
+        }, 4000);     // let bubbles fade out
         // a liquidation can arrive a moment before its candle exists on the chart: redo the bars when a candle opens
         liq.onNew = function (kind) { if (kind === 'new' && CF.ind.liq) { liq.cache = null; liqRefreshSoon(); } };
         CF.refreshSub('liq');
@@ -664,7 +671,13 @@ CF.registerFeature('trades', {
         big.list = []; big.filled = 0; big.pos = 0; big.n = 0; big.thr = 15000; big.thrReady = false;
         var offB = CF.layer('bottom', paintBig), offL = CF.layer('top', paintBigLabels);
         big.off = function () { offB(); offL(); };
-        big.fade = setInterval(function () { var c = CF.S('trades'); if (big.list.length && c.group === 'off' && bubbleTtl(c.ttl)) CF.redraw(); }, 4000);
+        big.fade = setInterval(function () {
+            if (document.hidden || !CF.active()) return;
+            var c = CF.S('trades'), ttl = c.group === 'off' ? bubbleTtl(c.ttl) : 0;
+            if (!ttl || !big.list.length) return;
+            var cut = Date.now() / 1000 - ttl - 5;
+            for (var i = big.list.length - 1; i >= 0; i--) if (big.list[i].t >= cut) { CF.redraw(); return; }
+        }, 4000);
         // One market order that sweeps several price levels arrives as several aggTrades with the same time and side;
         // they are merged back into the order (volume-weighted price), so a bubble is the size of what someone did.
         var pend = null, pendT = 0, seeding = true, buffered = [], lastId = 0, gen = big.gen = (big.gen || 0) + 1;
@@ -1441,6 +1454,7 @@ CF.registerFeature('heat', {
             Heat.loading = false;
         });
         Heat.timer = setInterval(function () {
+            if (document.hidden || !CF.active()) return;
             var n = Date.now();
             if (Heat.loading) return;                                          // a stored map may be on its way
             if ((Heat.cols === 0 || n - Heat.last >= Heat.dt * 1000 - 100) && heatSample()) Heat.last = n;

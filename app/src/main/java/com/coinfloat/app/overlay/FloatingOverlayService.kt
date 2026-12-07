@@ -331,9 +331,6 @@ class FloatingOverlayService : Service() {
         Log.d(TAG, "Stopping service and shutting down WebSocket connection")
         isServiceRunning = false
         _isServiceActive.value = false
-        serviceScope.launch {
-            settingsRepository.updateServiceEnabled(false)
-        }
         com.coinfloat.app.alerts.LiveAlertMonitor.stop()
         overlayController.hide()
         marketDataRepository.stop()
@@ -345,7 +342,13 @@ class FloatingOverlayService : Service() {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
-        stopSelf()
+        serviceScope.launch {
+            try {
+                settingsRepository.updateServiceEnabled(false)
+            } finally {
+                if (!isServiceRunning) stopSelf()
+            }
+        }
     }
 
     private fun showOverlay(settings: OverlaySettings) {

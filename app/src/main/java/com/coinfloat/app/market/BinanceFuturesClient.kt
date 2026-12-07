@@ -335,6 +335,8 @@ class BinanceFuturesClient(
 
     private fun closeWebSocket() {
         socketGeneration.incrementAndGet()
+        watchdogJob?.cancel()
+        watchdogJob = null
         try {
             webSocket?.close(1000, "Normal closure")
         } catch (_: Exception) {}

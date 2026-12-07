@@ -8,6 +8,7 @@ var LAST = 'cf.web.last', TICKERS = 'https://fapi.binance.com/fapi/v1/ticker/24h
 function readLast() { try { return JSON.parse(localStorage.getItem(LAST)) || {}; } catch (e) { return {}; } }
 function saveLast(s, i) { try { localStorage.setItem(LAST, JSON.stringify({ s: s, i: i })); } catch (e) { /* private mode */ } }
 function clean(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function shortName(s) { return /^HL-/.test(s) ? (hlNames[s] || hlGuess(s)) : /^VAR-/.test(s) ? s.slice(4) : s.replace(/USDT$/, ''); }
 
 // coin and interval live in the address (?s=ETHUSDT&i=1h), so a link opens the same chart
@@ -169,7 +170,7 @@ function openSearch() {
             if (q && t.symbol.indexOf(q) < 0 && t.name.toUpperCase().indexOf(q) < 0) return false;
             var chg = +t.priceChangePercent, b = document.createElement('button');
             b.className = 'row-opt';
-            b.innerHTML = '<span style="flex:1 1 auto;min-width:0"><b>' + t.name + '</b>' + (t.symbol === cur ? ' <span class="check">✓</span>' : '') + '<small>' + t.venue + ' · 거래대금 ' + fmtVol(t.quoteVolume) + '</small></span>' +
+            b.innerHTML = '<span style="flex:1 1 auto;min-width:0"><b>' + esc(t.name) + '</b>' + (t.symbol === cur ? ' <span class="check">✓</span>' : '') + '<small>' + esc(t.venue) + ' · 거래대금 ' + fmtVol(t.quoteVolume) + '</small></span>' +
                 '<span style="text-align:right">' + fmtLast(t.lastPrice) + '<small style="color:' + (chg >= 0 ? 'var(--up)' : 'var(--down)') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</small></span>';
             star(t, b);
             b.onclick = function () { CF.closeSheet(); window.loadSymbol(t.symbol); setTimeout(syncUrl, 0); };

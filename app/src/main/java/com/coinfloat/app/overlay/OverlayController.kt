@@ -253,16 +253,17 @@ class OverlayController(private val context: Context) {
             updatePosition(posX, posY)
 
             // chart turned off, or its coin was removed from the list (its price would no longer update)
+            val mp = miniChartParams
             if (isMiniChartShowing && (!settings.isChartEnabled || currentChartSymbol !in settings.selectedSymbols)) {
                 hideMiniChart()
-            } else if (isMiniChartShowing && miniChartView != null && miniChartParams != null) {
+            } else if (isMiniChartShowing && miniChartView != null && mp != null) {
                 miniChartView?.applyBackgroundStyle(settings.backgroundColorHex, settings.backgroundOpacity)
                 com.coinfloat.app.ui.UpDown.colors(context, settings).let { (u, d) -> miniChartView?.setUpDownColors(u, d) }
                 val (wDp, hDp) = settings.getChartDimensionsDp()
                 val density = context.resources.displayMetrics.density
                 val targetW = (wDp * density).toInt()
                 val targetH = (hDp * density).toInt()
-                val p = miniChartParams!!
+                val p = mp
                 if (p.width != targetW || p.height != targetH) {
                     p.width = targetW
                     p.height = targetH
@@ -439,7 +440,7 @@ class OverlayController(private val context: Context) {
             }
             chartX = chartX.coerceAtLeast((8 * density).toInt())
 
-            val overlayH = if ((overlayView?.height ?: 0) > 0) overlayView!!.height else (35 * density).toInt()
+            val overlayH = overlayView?.height?.takeIf { it > 0 } ?: (35 * density).toInt()
             var chartY = baseParams.y + overlayH + (6 * density).toInt()
             if (chartY + chartHeight > screenHeight - (16 * density).toInt()) {
                 chartY = (baseParams.y - chartHeight - (6 * density).toInt()).coerceAtLeast((8 * density).toInt())
