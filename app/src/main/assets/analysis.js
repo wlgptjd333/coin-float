@@ -52,25 +52,32 @@ function levels(pv, tol, min) {
         return { price: s / c.pts.length, lo: c.lo, hi: c.hi, touches: c.pts.length, first: first, pts: c.pts };
     });
 }
+function tlAt(L, i) { return L.log ? L.a.p * Math.exp(L.slope * (i - L.a.i)) : L.a.p + L.slope * (i - L.a.i); }
 // lines through two swing lows (up) or highs (down) with no close beyond them by more than `tol` since, touched by at least
 // `min` swing points; newest first. Two lines sharing a swing point are one line drawn twice: only the newer is kept.
-function trendlines(cs, pv, tol, last, up, min) {
-    var ps = pv.filter(function (p) { return p.hi !== up; }), all = [], a, b, i, j;
+function trendlines(cs, pv, tol, last, up, min, isLog) {
+    var ps = pv.filter(function (p) { return p.hi !== up; }), all = [], a, b, i, j, lg = !!isLog;
     if (ps.length > 30) ps = ps.slice(ps.length - 30);
     for (b = ps.length - 1; b >= 1; b--) {
         for (a = b - 1; a >= 0; a--) {
             var A = ps[a], B = ps[b];
             if (B.i - A.i < 6 || (up ? B.p <= A.p : B.p >= A.p)) continue;
-            var sl = (B.p - A.p) / (B.i - A.i), ok = true;
+            if (lg && (A.p <= 0 || B.p <= 0)) continue;
+            var sl = lg ? (Math.log(B.p) - Math.log(A.p)) / (B.i - A.i) : (B.p - A.p) / (B.i - A.i), ok = true;
             for (j = A.i + 1; j <= last && ok; j++) {
-                var y = A.p + sl * (j - A.i);
+                var y = lg ? A.p * Math.exp(sl * (j - A.i)) : A.p + sl * (j - A.i);
                 if (up ? cs[j].close < y - tol : cs[j].close > y + tol) ok = false;
             }
             if (!ok) continue;
             var t = [];
-            for (i = 0; i < ps.length; i++) if (ps[i].i >= A.i && Math.abs(ps[i].p - (A.p + sl * (ps[i].i - A.i))) <= tol) t.push(ps[i]);
+            for (i = 0; i < ps.length; i++) {
+                if (ps[i].i >= A.i) {
+                    var ty = lg ? A.p * Math.exp(sl * (ps[i].i - A.i)) : A.p + sl * (ps[i].i - A.i);
+                    if (Math.abs(ps[i].p - ty) <= tol) t.push(ps[i]);
+                }
+            }
             if (t.length < min) continue;
-            all.push({ a: A, slope: sl, touches: t.length, pts: t, up: up, end: t[t.length - 1].i });
+            all.push({ a: A, slope: sl, log: lg, touches: t.length, pts: t, up: up, end: t[t.length - 1].i });
         }
     }
     all.sort(function (x, y) { return y.end - x.end || y.touches - x.touches; });
@@ -106,9 +113,9 @@ function structure(pv) {
 // Always the same 500 finished candles of the chart's timeframe, whatever the screen shows or how much history is loaded:
 // the same coin and timeframe give the same lines on the phone and the PC until the next candle closes.
 var LOOK = 500;
-function analyze(cs, last) {
-    var from = Math.max(0, last - LOOK), a = atr(cs.slice(Math.max(0, last - 100), last + 1), 14);
-    var pv = pivots(cs, 4, from, last), ups = trendlines(cs, pv, a * 0.3, last, true, 3), downs = trendlines(cs, pv, a * 0.3, last, false, 3);
+function analyze(cs, last, isLog) {
+    var from = Math.max(0, last - LOOK), a = atr(cs.slice(Math.max(0, last - 100), last + 1), 14), lg = !!isLog;
+    var pv = pivots(cs, 4, from, last), ups = trendlines(cs, pv, a * 0.3, last, true, 3, lg), downs = trendlines(cs, pv, a * 0.3, last, false, 3, lg);
     return {
         atr: a, pivots: pv, levels: levels(pv, a * 0.5, 3), last: last,
         up: ups[0] || null, down: downs[0] || null, ups: ups, downs: downs,
@@ -154,7 +161,7 @@ function pick() {
     out.res = r.levels.filter(function (l) { return l.lo > px && l.price - px < reach; }).sort(function (a, b) { return a.price - b.price; }).slice(0, nSR);
     [r.ups, r.downs].forEach(function (list) {
         list.filter(function (L) {
-            var y = L.a.p + L.slope * (r.last - L.a.i);
+            var y = tlAt(L, r.last);
             return Math.abs(y - px) < reach && (L.up ? y <= px + A * 0.3 : y >= px - A * 0.3);
         }).slice(0, nTL).forEach(function (L) { out.lines.push(L); });
     });
@@ -198,7 +205,7 @@ function pick() {
 // Fibonacci on the big swing: within the 500 candles, the latest zigzag swing of at least 8 ATR that every close since has
 // stayed inside; with none, the window's own highest high and lowest low (the later of the two is where the move ended).
 var FIB_R = [0.236, 0.382, 0.5, 0.618, 0.786];
-function bigFib(cs, last, A) {
+function bigFib(cs, last, A, isLog) {
     var from = Math.max(1, last - LOOK), P = CF.patterns ? CF.patterns.zigzag(cs, from, last, A * 2.5).pts : [], k, j, a = null, b = null;
     for (k = P.length - 1; k >= 1 && !a; k--) {
         var p = P[k - 1], q = P[k], lo = Math.min(p.p, q.p), hi = Math.max(p.p, q.p), inside = true;
@@ -213,7 +220,10 @@ function bigFib(cs, last, A) {
     }
     var up = b.p > a.p, size = Math.abs(b.p - a.p);
     if (size < A * 3) return null;
-    return { a: a, b: b, up: up, levels: FIB_R.map(function (r) { return { r: r, p: b.p + (up ? -1 : 1) * r * size }; }) };
+    var useLog = !!isLog && a.p > 0 && b.p > 0;
+    return { a: a, b: b, up: up, log: useLog, levels: FIB_R.map(function (r) {
+        return { r: r, p: useLog ? Math.exp(Math.log(b.p) - (Math.log(b.p) - Math.log(a.p)) * r) : b.p + (up ? -1 : 1) * r * size };
+    }) };
 }
 // ---- 큰 흐름: support / resistance from one timeframe up ------------------------------------------------------------------
 var UP_TF = { '1m': '1h', '3m': '1h', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '1d', '2h': '1d', '4h': '1w', '6h': '1w', '8h': '1w', '12h': '1w', '1d': '1w', '3d': '1M', '1w': '1M' };
@@ -233,15 +243,16 @@ function bigFetch() {
         st.show = pick(); CF.redrawNow();
     }, function () { big.busy = false; big.at = Date.now(); });
 }
+function isLogScale() { return !!(CF.S && CF.S('chart') && CF.S('chart').scale === 'log'); }
 function compute() {
     bigFetch();
     // the last candle is still forming: it is left out, so the lines only change when a candle closes
-    var cs = CF.candles(), n = cs.length, last = n - 2;
-    var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + CF.symbol();
+    var cs = CF.candles(), n = cs.length, last = n - 2, lg = isLogScale();
+    var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + CF.symbol() + '|' + (lg ? 'L' : 'N');
     if (key === st.key && st.r) { st.show = pick(); return; }
-    st.key = key; st.r = last > 30 ? analyze(cs, last) : null;
-    st.p = last > 60 && CF.patterns ? CF.patterns.find(cs, last, LOOK) : null;
-    st.fib = st.r ? bigFib(cs, last, st.r.atr) : null; st.show = pick();
+    st.key = key; st.r = last > 30 ? analyze(cs, last, lg) : null;
+    st.p = last > 60 && CF.patterns ? CF.patterns.find(cs, last, LOOK, lg) : null;
+    st.fib = st.r ? bigFib(cs, last, st.r.atr, lg) : null; st.show = pick();
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------
@@ -372,8 +383,9 @@ function paintTop(ctx, w, h) {
         tag((TF_NAME[big.iv] || '') + ' ' + (b.sup ? '지지' : '저항'), y, CF.hexA(CF.C.inkDim, Math.min(0.95, Math.max(0.55, srA * 1.25))));
     });
     s.lines.forEach(function (L) {
-        var col = L.up ? CF.C.up : CF.C.down, f = function (i) { return L.a.p + L.slope * (i - L.a.i); };
-        var x1 = xi(L.a.i), x2 = xi(n - 1), x3 = xi(n - 1 + 25), y1 = CF.yOf(f(L.a.i)), y2 = CF.yOf(f(n - 1)), y3 = CF.yOf(f(n - 1 + 25));
+        var col = L.up ? CF.C.up : CF.C.down, f = function (i) { return tlAt(L, i); };
+        var p3 = f(n - 1 + 25);
+        var x1 = xi(L.a.i), x2 = xi(n - 1), x3 = xi(n - 1 + 25), y1 = CF.yOf(f(L.a.i)), y2 = CF.yOf(f(n - 1)), y3 = p3 > 0 ? CF.yOf(p3) : null;
         if (x1 == null || x2 == null || y1 == null || y2 == null) return;
         ctx.strokeStyle = CF.hexA(col, 0.9); ctx.lineWidth = 1.5; ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -383,13 +395,14 @@ function paintTop(ctx, w, h) {
     if (s.ch) {
         var L = s.ch, P = CF.patterns, ac = CF.C.accent;
         [L.up, L.dn].forEach(function (ln, k) {
-            var x1 = xi(L.start), x2 = xi(n - 1), x3 = xi(n - 1 + 20), y1 = CF.yOf(P.at(ln, L.start)), y2 = CF.yOf(P.at(ln, n - 1)), y3 = CF.yOf(P.at(ln, n - 1 + 20));
+            var p3 = P.at(ln, n - 1 + 20);
+            var x1 = xi(L.start), x2 = xi(n - 1), x3 = xi(n - 1 + 20), y1 = CF.yOf(P.at(ln, L.start)), y2 = CF.yOf(P.at(ln, n - 1)), y3 = p3 > 0 ? CF.yOf(p3) : null;
             if (x1 == null || x2 == null || y1 == null || y2 == null) return;
             ctx.strokeStyle = CF.hexA(ac, 0.8); ctx.lineWidth = 1.25; ctx.setLineDash([]);
             ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
             if (x3 != null && y3 != null) { ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, 0.45); ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x3, y3); ctx.stroke(); ctx.setLineDash([]); }
             // the name sits just right of the last candle, above the top side, where there are no candles to cover
-            var xn = xi(n - 1 + 2), yn = CF.yOf(P.at(ln, n - 1 + 2));
+            var xn = xi(n - 1 + 2), pn = P.at(ln, n - 1 + 2), yn = pn > 0 ? CF.yOf(pn) : null;
             if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.min(xn, w - 52), yn - 10, CF.hexA(ac, 0.95), 'left');
         });
         dots(ctx, L.pts, CF.hexA(ac, 0.9));
@@ -470,12 +483,14 @@ function pinRow() {
         s.sup.concat(s.res).forEach(function (l) { out.push({ type: 'hline', a: { time: last, price: l.price }, col: s.sup.indexOf(l) >= 0 ? CF.C.up : CF.C.down }); });
         s.big.forEach(function (l) { out.push({ type: 'hline', a: { time: last, price: l.price }, col: CF.C.inkDim, w: 2 }); });
         s.lines.forEach(function (L) {
-            out.push({ type: 'trend', a: { time: T(L.a.i), price: L.a.p }, b: { time: last, price: L.a.p + L.slope * (n - 1 - L.a.i) }, ext: 'right', col: L.up ? CF.C.up : CF.C.down });
+            out.push({ type: 'trend', a: { time: T(L.a.i), price: L.a.p }, b: { time: last, price: tlAt(L, n - 1) }, ext: 'right', col: L.up ? CF.C.up : CF.C.down });
         });
         if (s.ch) [s.ch.up, s.ch.dn].forEach(function (ln) {
             out.push({ type: 'trend', a: { time: T(s.ch.start), price: P.at(ln, s.ch.start) }, b: { time: last, price: P.at(ln, n - 1) }, ext: 'right', col: CF.C.accent });
         });
-        if (s.fib) out.push({ type: 'fib', a: { time: T(s.fib.a.i), price: s.fib.a.p }, b: { time: T(s.fib.b.i), price: s.fib.b.p } });
+        if (s.fib) out.push(s.fib.log
+            ? { type: 'fib', a: { time: T(s.fib.a.i), price: s.fib.a.p }, b: { time: T(s.fib.b.i), price: s.fib.b.p }, fib: { log: true } }
+            : { type: 'fib', a: { time: T(s.fib.a.i), price: s.fib.a.p }, b: { time: T(s.fib.b.i), price: s.fib.b.p } });
         if (!out.length) { CF.toast('고정할 선이 없어요'); return; }
         CF.addDrawings(out); CF.setInd('auto', false); sync(false); CF.closeSheet && CF.closeSheet();
         CF.toast('선 ' + out.length + '개를 그림으로 고정했어요');
@@ -500,11 +515,12 @@ if (btn) btn.onclick = function () {
     if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length && !st.show.ch && !st.show.harm && !st.show.fib && !st.show.obs.length && !st.show.big.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
 };
 CF.onData(function (kind) { if (kind === 'last') return; sync(false); });
+if (CF.onScale) CF.onScale(function () { if (CF.ind.auto) { st.key = ''; compute(); CF.redrawNow(); CF.scheduleLegend(); } });
 CF.legendItems(function () {
     if (!CF.ind.auto && !CF.isHidden('auto')) return [];
     if (!CF.ind.auto && st.off) sync(false);                           // switched off from the legend or the indicator list
     if (CF.ind.auto && !st.off) sync(true);
     return [CF.builtinItem('auto', '<b>자동 분석</b>' + (CF.ind.auto ? ' ' + legend() : ''))];
 });
-window.__auto = { analyze: analyze, st: st, big: big };
+window.__auto = { analyze: analyze, bigFib: bigFib, tlAt: tlAt, st: st, big: big };
 })();

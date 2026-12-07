@@ -47,27 +47,47 @@ function zigzag(cs, from, to, dev) {
 }
 
 // ---- channels, triangles, wedges --------------------------------------------------------------------------------------
-// line through two points as {a, s}: price at index i = a + s * i
-function lineOf(p, q) { var s = (q.p - p.p) / (q.i - p.i); return { a: p.p - s * p.i, s: s }; }
-function at(L, i) { return L.a + L.s * i; }
-function channel(cs, z, last, A) {
+// line through two points as {a, s, log}: price at index i = exp(a + s * i) when log, else a + s * i
+function lineOf(p, q, isLog) {
+    if (isLog && p.p > 0 && q.p > 0) {
+        var lp = Math.log(p.p), lq = Math.log(q.p), s = (lq - lp) / (q.i - p.i);
+        return { a: lp - s * p.i, s: s, log: true };
+    }
+    var sl = (q.p - p.p) / (q.i - p.i);
+    return { a: p.p - sl * p.i, s: sl, log: false };
+}
+function at(L, i) { return L.log ? Math.exp(L.a + L.s * i) : L.a + L.s * i; }
+function channel(cs, z, last, A, isLog) {
     var P = z.pts, n = P.length, tol = A * 0.35;
     if (n < 4) return null;
     var four = P.slice(n - 4), H = four.filter(function (p) { return p.hi; }), Lo = four.filter(function (p) { return !p.hi; });
     if (H.length !== 2 || Lo.length !== 2) return null;
-    var up = lineOf(H[0], H[1]), dn = lineOf(Lo[0], Lo[1]), start = four[0].i;
+    var useLog = !!isLog && four.every(function (p) { return p.p > 0; });
+    var up = lineOf(H[0], H[1], useLog), dn = lineOf(Lo[0], Lo[1], useLog), start = four[0].i;
     var w0 = at(up, start) - at(dn, start), w1 = at(up, last) - at(dn, last);
     if (w0 < A * 2 || w1 < A * 1.2) return null;                         // too thin to mean anything (or already crossed)
-    var r = w1 / w0, kind;
+    var r, kind;
+    if (useLog) {
+        var lw0 = (up.a + up.s * start) - (dn.a + dn.s * start), lw1 = (up.a + up.s * last) - (dn.a + dn.s * last);
+        r = lw1 / lw0;
+    } else {
+        r = w1 / w0;
+    }
     if (r > 0.8 && r < 1.25) {                                          // parallel: one slope, lines through the outermost swings
         var s = (up.s + dn.s) / 2, hiA = -Infinity, loA = Infinity;
-        H.forEach(function (p) { hiA = Math.max(hiA, p.p - s * p.i); });
-        Lo.forEach(function (p) { loA = Math.min(loA, p.p - s * p.i); });
-        up = { a: hiA, s: s }; dn = { a: loA, s: s };
+        if (useLog) {
+            H.forEach(function (p) { hiA = Math.max(hiA, Math.log(p.p) - s * p.i); });
+            Lo.forEach(function (p) { loA = Math.min(loA, Math.log(p.p) - s * p.i); });
+            up = { a: hiA, s: s, log: true }; dn = { a: loA, s: s, log: true };
+        } else {
+            H.forEach(function (p) { hiA = Math.max(hiA, p.p - s * p.i); });
+            Lo.forEach(function (p) { loA = Math.min(loA, p.p - s * p.i); });
+            up = { a: hiA, s: s, log: false }; dn = { a: loA, s: s, log: false };
+        }
         var drift = s * (last - start) / (hiA - loA);                    // how far it climbs, in channel widths
         kind = drift > 0.35 ? 'chup' : drift < -0.35 ? 'chdn' : 'range';
     } else if (r <= 0.8) {
-        var flat = A * 0.02;                                            // per candle
+        var flat = useLog ? (A / Math.max(1e-12, cs[last].close)) * 0.02 : A * 0.02;   // per candle
         if (up.s < -flat && dn.s > flat) kind = 'tri';
         else if (Math.abs(up.s) <= flat && dn.s > flat) kind = 'tri';
         else if (up.s < -flat && Math.abs(dn.s) <= flat) kind = 'tri';
@@ -102,18 +122,22 @@ var HARM = [
 function inR(v, r) { return v >= r[0] && v <= r[1]; }
 // X A B C from the last four finished swings; D is still to come. Returns the zone D should end in.
 // done = true: the four swings before the last one, and the last swing (D) ended inside the zone
-function harmonic(z, last, A, done) {
+function harmonic(z, last, A, done, isLog) {
     var P = z.pts, n = P.length - (done ? 1 : 0), out = [];
     if (n < 4) return out;
     var X = P[n - 4], Aa = P[n - 3], B = P[n - 2], C = P[n - 1], bull = !X.hi;      // bullish: X low, A high, B low, C high, D low
-    var XA = Math.abs(Aa.p - X.p), AB = Math.abs(Aa.p - B.p), BC = Math.abs(C.p - B.p);
+    var useLog = !!isLog && X.p > 0 && Aa.p > 0 && B.p > 0 && C.p > 0;
+    var XA = useLog ? Math.abs(Math.log(Aa.p) - Math.log(X.p)) : Math.abs(Aa.p - X.p);
+    var AB = useLog ? Math.abs(Math.log(Aa.p) - Math.log(B.p)) : Math.abs(Aa.p - B.p);
+    var BC = useLog ? Math.abs(Math.log(C.p) - Math.log(B.p)) : Math.abs(C.p - B.p);
     if (!XA || !AB) return out;
     var ab = AB / XA, bc = BC / AB;
     HARM.forEach(function (h) {
         if (!inR(ab, h.ab) || !inR(bc, h.bc)) return;
         var sg = bull ? -1 : 1;                                         // D lies below A for bull, above for bear
-        var dX = Aa.p + sg * h.xd * XA;                                 // D from the XA retracement
-        var cd1 = C.p + sg * h.cd[0] * BC, cd2 = C.p + sg * h.cd[1] * BC; // D from the BC extension
+        var dX = useLog ? Math.exp(Math.log(Aa.p) + sg * h.xd * XA) : Aa.p + sg * h.xd * XA;                                 // D from the XA retracement
+        var cd1 = useLog ? Math.exp(Math.log(C.p) + sg * h.cd[0] * BC) : C.p + sg * h.cd[0] * BC;
+        var cd2 = useLog ? Math.exp(Math.log(C.p) + sg * h.cd[1] * BC) : C.p + sg * h.cd[1] * BC; // D from the BC extension
         var lo = Math.min(cd1, cd2), hi = Math.max(cd1, cd2);
         if (dX < lo - A * 0.5 || dX > hi + A * 0.5) return;            // the two ways of reaching D do not meet
         // zone: the XA level and the nearest end of the BC extension, at least half an ATR wide
@@ -167,7 +191,7 @@ function classic(cs, z, last, A) {
 
 // ---- auto Fibonacci: the last finished swing, and how far the move since has pulled back into it ---------------------------
 var FIB = [0.382, 0.5, 0.618, 0.786];
-function fib(cs, z, last, A) {
+function fib(cs, z, last, A, isLog) {
     // the latest swing of at least 4 ATR that price has stayed inside since (a newer, smaller swing inside it does not count)
     var P = z.pts, k, j;
     for (k = P.length - 1; k >= 1; k--) {
@@ -176,7 +200,10 @@ function fib(cs, z, last, A) {
         for (j = b.i + 1; j <= last && inside; j++) if (cs[j].low < lo || cs[j].high > hi) inside = false;
         if (!inside) return null;                                       // price has left it: older swings are left too
         if (size < A * 4) continue;
-        return { a: a, b: b, up: up, levels: FIB.map(function (r) { return { r: r, p: b.p + (up ? -1 : 1) * r * size }; }) };
+        var useLog = !!isLog && a.p > 0 && b.p > 0;
+        return { a: a, b: b, up: up, log: useLog, levels: FIB.map(function (r) {
+            return { r: r, p: useLog ? Math.exp(Math.log(b.p) - (Math.log(b.p) - Math.log(a.p)) * r) : b.p + (up ? -1 : 1) * r * size };
+        }) };
     }
     return null;
 }
@@ -221,11 +248,11 @@ function smc(cs, z, from, last, A) {
 }
 
 var ZZ = 2.5;                                                           // swing size, in ATRs
-function find(cs, last, look) {
+function find(cs, last, look, isLog) {
     var from = Math.max(1, last - (look || 300)), A = atrAt(cs, Math.max(1, last - 100), last, 14);
-    var z = zigzag(cs, from, last, A * ZZ);
-    return { atr: A, zz: z, channel: channel(cs, z, last, A), harmonic: harmonic(z, last, A), done: harmonic(z, last, A, true), classic: classic(cs, z, last, A),
-        fib: fib(cs, z, last, A), smc: smc(cs, z, from, last, A) };
+    var z = zigzag(cs, from, last, A * ZZ), lg = !!isLog;
+    return { atr: A, zz: z, channel: channel(cs, z, last, A, lg), harmonic: harmonic(z, last, A, false, lg), done: harmonic(z, last, A, true, lg), classic: classic(cs, z, last, A),
+        fib: fib(cs, z, last, A, lg), smc: smc(cs, z, from, last, A) };
 }
 CF.patterns = { find: find, fib: fib, smc: smc, zigzag: zigzag, channel: channel, harmonic: harmonic, classic: classic, atrAt: atrAt, at: at, HARM: HARM, setZZ: function (v) { ZZ = v; } };
 })();

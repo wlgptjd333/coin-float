@@ -283,14 +283,19 @@ object AlertEngine {
      * A price level or a line drawn on the chart: (t1, p1) - (t2, p2), times in ms, extended both ways; a horizontal line
      * has p1 == p2. Fires when the newest close is on the other side of the line than the close before it.
      */
-    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, intervalMs: Long, up: Boolean, down: Boolean, label: String): Signal? {
+    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, intervalMs: Long, up: Boolean, down: Boolean, label: String, log: Boolean = false): Signal? {
         val n = bars.size
         if (n < 2) return null
-        fun at(t: Long): Double = if (t1 == t2 || p1 == p2) p1 else p1 + (p2 - p1) * (t - t1).toDouble() / (t2 - t1).toDouble()
+        fun at(t: Long): Double = when {
+            t1 == t2 || p1 == p2 -> p1
+            log && p1 > 0.0 && p2 > 0.0 -> p1 * Math.pow(p2 / p1, (t - t1).toDouble() / (t2 - t1).toDouble())
+            else -> p1 + (p2 - p1) * (t - t1).toDouble() / (t2 - t1).toDouble()
+        }
         val last = bars[n - 1]
         val prev = bars[n - 2]
         val lNow = at(last.openTime + intervalMs)          // the line where the candle closed
         val lPrev = at(prev.openTime + intervalMs)
+        if (!lNow.isFinite() || !lPrev.isFinite()) return null
         if (up && prev.close <= lPrev && last.close > lNow) {
             return Signal(last.openTime, "line-up-${last.openTime}", "$label 상향 돌파", "${fmtP(lNow)} 위에서 마감", "선↑", dir = 1)
         }
