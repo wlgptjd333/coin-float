@@ -4041,11 +4041,27 @@ function applyIndSet(set, silent) {
     Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
     if (!silent) toast('"' + set.n + '" 프로필을 적용했어요', '되돌리기', undoIndSet);
 }
+// Reset every indicator's visual settings to latest defaults while keeping ON/OFF flags, pane layout, chart theme and drawings
+function resetAllIndStyles() {
+    if (!window.confirm('켜 둔 지표 · 창 배치 · 차트 테마는 그대로 두고,\n모든 지표의 보이는 모습(버블·글자·선·색 등)만 최신 기본값으로 초기화할까요?\n\n(초기화 직후 "되돌리기"로 바로 복구할 수 있어요)')) return;
+    var prev = snapshotSet(PREV_NAME); prev.was = curIndProfile; LS.set('indPrev', prev);
+    clearTimeout(cfgSaveT);
+    Object.keys(CFGS).forEach(function (k) { if (k !== 'chart' && k !== 'watch') delete CFGS[k]; });
+    cfgCache = {};
+    LS.set('cfg', CFGS);
+    applyIndicators();
+    Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && k !== 'watch' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
+    redrawLayers();
+    scheduleLegend();
+    toast('모든 지표의 보이는 모습만 최신 기본값으로 초기화했어요', '되돌리기', undoIndSet);
+    if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
+}
 function setsBox() {
     var box = document.createElement('div'); box.className = 'tplbox';
     var bar = document.createElement('div'); bar.className = 'drow';
-    bar.innerHTML = '<button class="tplb">지표 프로필 · ' + escHtml(curIndProfile) + ' ' + (setsOpen ? '▴' : '▾') + '</button>';
+    bar.innerHTML = '<button class="tplb">지표 프로필 · ' + escHtml(curIndProfile) + ' ' + (setsOpen ? '▴' : '▾') + '</button><span style="flex:1"></span><button class="tplreset">모습만 초기화</button>';
     bar.querySelector('.tplb').onclick = function () { setsOpen = !setsOpen; openIndicators(); };
+    bar.querySelector('.tplreset').onclick = resetAllIndStyles;
     box.appendChild(bar);
     if (!setsOpen) return box;
     var menu = document.createElement('div'); menu.className = 'tplmenu';
