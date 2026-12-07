@@ -252,8 +252,13 @@ object AlertEngine {
         return "되돌림 구간(꼬리의 50~75%) ${fmtP(half)} ~ ${fmtP(deep)} · 꼬리 끝 ${fmtP(extreme)}"
     }
 
+    private fun ema200Trend(bars: List<Bar>): Double {
+        if (bars.size < 200) return Double.NaN
+        return ema(DoubleArray(bars.size) { bars[it].close }, 200)[bars.lastIndex]
+    }
+
     /** Close beyond the highest high (lowest low) of the `len` candles before it, when the candle before had not broken out. */
-    fun breakout(bars: List<Bar>, len: Int, up: Boolean, down: Boolean, volMult: Double = 0.0): Signal? {
+    fun breakout(bars: List<Bar>, len: Int, up: Boolean, down: Boolean, volMult: Double = 0.0, emaFilter: Boolean = false): Signal? {
         val n = bars.size
         if (n < len + 2) return null
         val last = bars[n - 1]
@@ -266,15 +271,18 @@ object AlertEngine {
             for (i in n - 1 - len until n - 1) sum += bars[i].volume
             if (last.volume < volMult * sum / len) return null
         }
+        val trend = if (emaFilter) ema200Trend(bars) else Double.NaN
         // the candle before must not have broken out already (beyond the range that came before it)
         var hiPrev = Double.NEGATIVE_INFINITY
         var loPrev = Double.POSITIVE_INFINITY
         for (i in n - 2 - len until n - 2) { if (i < 0) continue; hiPrev = max(hiPrev, bars[i].high); loPrev = min(loPrev, bars[i].low) }
-        if (up && last.close > hi && prev.close <= hiPrev) {
-            return Signal(last.openTime, "brk-up-${last.openTime}", "${len}봉 고점 돌파", "직전 ${len}봉 최고가 ${fmtP(hi)} 위에서 마감", "돌파↑", dir = 1)
+        if (up && last.close > hi && prev.close <= hiPrev && (trend.isNaN() || last.close > trend)) {
+            val extra = if (!trend.isNaN()) " · EMA200 순방향" else ""
+            return Signal(last.openTime, "brk-up-${last.openTime}", "${len}봉 고점 돌파", "직전 ${len}봉 최고가 ${fmtP(hi)} 위에서 마감$extra", "돌파↑", dir = 1)
         }
-        if (down && last.close < lo && prev.close >= loPrev) {
-            return Signal(last.openTime, "brk-dn-${last.openTime}", "${len}봉 저점 이탈", "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감", "이탈↓", dir = -1)
+        if (down && last.close < lo && prev.close >= loPrev && (trend.isNaN() || last.close < trend)) {
+            val extra = if (!trend.isNaN()) " · EMA200 순방향" else ""
+            return Signal(last.openTime, "brk-dn-${last.openTime}", "${len}봉 저점 이탈", "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감$extra", "이탈↓", dir = -1)
         }
         return null
     }
@@ -283,7 +291,7 @@ object AlertEngine {
      * A price level or a line drawn on the chart: (t1, p1) - (t2, p2), times in ms, extended both ways; a horizontal line
      * has p1 == p2. Fires when the newest close is on the other side of the line than the close before it.
      */
-    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, intervalMs: Long, up: Boolean, down: Boolean, label: String, log: Boolean = false): Signal? {
+    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, intervalMs: Long, up: Boolean, down: Boolean, label: String, log: Boolean = false, emaFilter: Boolean = false): Signal? {
         val n = bars.size
         if (n < 2) return null
         fun at(t: Long): Double = when {
@@ -296,11 +304,14 @@ object AlertEngine {
         val lNow = at(last.openTime + intervalMs)          // the line where the candle closed
         val lPrev = at(prev.openTime + intervalMs)
         if (!lNow.isFinite() || !lPrev.isFinite()) return null
-        if (up && prev.close <= lPrev && last.close > lNow) {
-            return Signal(last.openTime, "line-up-${last.openTime}", "$label 상향 돌파", "${fmtP(lNow)} 위에서 마감", "선↑", dir = 1)
+        val trend = if (emaFilter) ema200Trend(bars) else Double.NaN
+        if (up && prev.close <= lPrev && last.close > lNow && (trend.isNaN() || last.close > trend)) {
+            val extra = if (!trend.isNaN()) " · EMA200 순방향" else ""
+            return Signal(last.openTime, "line-up-${last.openTime}", "$label 상향 돌파", "${fmtP(lNow)} 위에서 마감$extra", "선↑", dir = 1)
         }
-        if (down && prev.close >= lPrev && last.close < lNow) {
-            return Signal(last.openTime, "line-dn-${last.openTime}", "$label 하향 이탈", "${fmtP(lNow)} 아래에서 마감", "선↓", dir = -1)
+        if (down && prev.close >= lPrev && last.close < lNow && (trend.isNaN() || last.close < trend)) {
+            val extra = if (!trend.isNaN()) " · EMA200 순방향" else ""
+            return Signal(last.openTime, "line-dn-${last.openTime}", "$label 하향 이탈", "${fmtP(lNow)} 아래에서 마감$extra", "선↓", dir = -1)
         }
         return null
     }
@@ -368,6 +379,28 @@ object AlertEngine {
                 val (u, l) = bollinger(close, len, bbm)
                 if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bb-up-$t", "볼린저 상단 돌파 ($len, $bbm)", "상단 ${fmtP(u[z])} 위에서 마감", "BB↑", dir = 1)
                 if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bb-dn-$t", "볼린저 하단 이탈 ($len, $bbm)", "하단 ${fmtP(l[z])} 아래에서 마감", "BB↓", dir = -1)
+            }
+            "bbsq" -> {
+                if (n < max(len, 100) + 2) return null
+                val mid = sma(close, len)
+                val (u, l) = bollinger(close, len, bbm)
+                val curW = if (!mid[a].isNaN() && mid[a] > 0) (u[a] - l[a]) / mid[a] else Double.NaN
+                if (curW.isNaN()) return null
+                var below = 0
+                var valid = 0
+                for (i in max(0, a - 99)..a) {
+                    if (!mid[i].isNaN() && mid[i] > 0 && !u[i].isNaN()) {
+                        valid++
+                        if ((u[i] - l[i]) / mid[i] <= curW) below++
+                    }
+                }
+                if (valid < 50 || below.toDouble() / valid > 0.25) return null
+                var volSum = 0.0
+                for (i in max(0, z - 20) until z) volSum += bars[i].volume
+                val avgVol = volSum / min(20, z)
+                if (avgVol <= 0 || bars[z].volume < 1.5 * avgVol) return null
+                if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bbsq-up-$t", "볼린저 스퀴즈 상단 돌파 ($len, $bbm)", "변동성 수축 후 거래량 동반 상단 ${fmtP(u[z])} 위에서 마감", "스퀴즈↑", dir = 1)
+                if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bbsq-dn-$t", "볼린저 스퀴즈 하단 이탈 ($len, $bbm)", "변동성 수축 후 거래량 동반 하단 ${fmtP(l[z])} 아래에서 마감", "스퀴즈↓", dir = -1)
             }
         }
         return null

@@ -41,12 +41,14 @@ class AlertStore(context: Context) {
         val s = symbol.uppercase()
         val id = "def-${s.lowercase()}"
         return listOf(
-            // heads-up: a 5m volume burst, the moment it happens (real-time)
+            // heads-up: a 5m volume burst, the moment it happens (real-time pager)
             AlertRule(id = "$id-vol5m", symbol = s, interval = "5m", kind = "vol", mult = 4.0, vlen = 20, minBody = 0.2, live = true),
-            // the fastest entry candidate: a violent 3m flush / blow-off that was absorbed (rare: every 4-5 days per coin)
-            AlertRule(id = "$id-exh3m", symbol = s, interval = "3m", kind = "exh", mult = 2.0, vlen = 20, range = 1.2, wick = 0.4),
-            // entry candidate: a 15m flush / blow-off that was absorbed (at the close)
-            AlertRule(id = "$id-exh15m", symbol = s, interval = "15m", kind = "exh", mult = 3.0, vlen = 20, range = 0.8, wick = 0.4)
+            // fastest bounce candidate: violent 3m low flush that was absorbed (highs omitted: no short edge)
+            AlertRule(id = "$id-exh3m", symbol = s, interval = "3m", kind = "exh", mult = 2.0, vlen = 20, range = 1.2, wick = 0.4, up = false, down = true),
+            // bounce candidate: 15m low flush absorbed at close
+            AlertRule(id = "$id-exh15m", symbol = s, interval = "15m", kind = "exh", mult = 3.0, vlen = 20, range = 0.8, wick = 0.4, up = false, down = true),
+            // trend anchor: 4h 50-bar breakout confirmed by volume + EMA200 direction (top 7-year performer)
+            AlertRule(id = "$id-brk4h", symbol = s, interval = "4h", kind = "brk", len = 50, volMult = 1.5, up = true, down = true, emaFilter = true)
         )
     }
     fun saveRules(list: List<AlertRule>) {
@@ -175,11 +177,11 @@ object AlertRunner {
             when (rule.src) { "macd" -> AlertEngine.Source.MACD; "cvd" -> AlertEngine.Source.CVD; "vol" -> AlertEngine.Source.VOLUME; else -> AlertEngine.Source.RSI },
             regular = rule.reg, hidden = rule.hid, bull = rule.up, bear = rule.down, right = rule.right
         )
-        "brk" -> AlertEngine.breakout(bars, rule.len, rule.up, rule.down, rule.volMult)
+        "brk" -> AlertEngine.breakout(bars, rule.len, rule.up, rule.down, rule.volMult, rule.emaFilter)
         "exh" -> AlertEngine.exhaustion(bars, rule.mult, rule.range, rule.wick, low = rule.down, high = rule.up, len = rule.vlen)
         "ind" -> AlertEngine.indicatorCross(bars, rule.cond, rule.up, rule.down, rule.len, rule.lvl, rule.len2, rule.ma != "sma", rule.bbm)
         "line" -> AlertEngine.lineCross(bars, rule.t1, rule.p1, rule.t2, rule.p2, AlertTime.length(rule.interval), rule.up, rule.down,
-            rule.label.ifEmpty { if (rule.p1 == rule.p2) AlertEngine.fmtP(rule.p1) else "추세선" }, rule.log)
+            rule.label.ifEmpty { if (rule.p1 == rule.p2) AlertEngine.fmtP(rule.p1) else "추세선" }, rule.log, rule.emaFilter)
         else -> null
     }
 
