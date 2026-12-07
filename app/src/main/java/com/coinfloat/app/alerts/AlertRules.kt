@@ -33,7 +33,7 @@ data class AlertRule(
     val log: Boolean = false,
     val label: String = "",
     val drawing: String = "",
-    // "ind": an indicator condition (cond: rsi | pma | mama | macd | macd0 | bb)
+    // "ind": an indicator condition (cond: rsi | pma | mama | macd | macd0 | bb | bbsq)
     val cond: String = "rsi",
     val lvl: Double = 70.0,
     val len2: Int = 50,
@@ -46,7 +46,9 @@ data class AlertRule(
     val live: Boolean = false,
     // "exh": smallest candle height (percent of the open) and how far back off the extreme it has to close (share of the range)
     val range: Double = 0.4,
-    val wick: Double = 0.4
+    val wick: Double = 0.4,
+    // "brk" / "line": filter signals to agree with EMA(200) direction
+    val emaFilter: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("symbol", symbol); put("interval", interval); put("kind", kind); put("on", on); put("once", once)
@@ -55,12 +57,12 @@ data class AlertRule(
         put("t1", t1); put("p1", p1); put("t2", t2); put("p2", p2); put("log", log); put("label", label); put("drawing", drawing)
         put("cond", cond); put("lvl", lvl); put("len2", len2); put("ma", ma); put("bbm", bbm)
         put("vlen", vlen); put("minBody", minBody); put("live", live)
-        put("range", range); put("wick", wick)
+        put("range", range); put("wick", wick); put("emaFilter", emaFilter)
     }
 
     companion object {
         val KINDS = setOf("vol", "div", "brk", "line", "ind", "exh")
-        val CONDS = setOf("rsi", "pma", "mama", "macd", "macd0", "bb")
+        val CONDS = setOf("rsi", "pma", "mama", "macd", "macd0", "bb", "bbsq")
         val SOURCES = setOf("rsi", "macd", "cvd", "vol")
         private val SYMBOL = Regex("^[A-Z0-9][A-Z0-9-]{1,39}$")
 
@@ -94,7 +96,8 @@ data class AlertRule(
                 minBody = o.optDouble("minBody", 0.0).let { if (it.isFinite()) it.coerceIn(0.0, 10.0) else 0.0 },
                 live = o.optBoolean("live", false) && kind != "div" && kind != "exh",
                 range = o.optDouble("range", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 10.0) else 0.4 },
-                wick = o.optDouble("wick", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 0.9) else 0.4 }
+                wick = o.optDouble("wick", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 0.9) else 0.4 },
+                emaFilter = o.optBoolean("emaFilter", false) && (kind == "brk" || kind == "line")
             )
         }
 
