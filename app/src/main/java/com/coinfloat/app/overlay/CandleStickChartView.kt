@@ -78,6 +78,7 @@ class CandleStickChartView @JvmOverloads constructor(
     }
 
     private val badgeRect = RectF()
+    private val readoutDate = Date()
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.US)
     private val dateFmt = SimpleDateFormat("MM/dd", Locale.US)
 
@@ -138,6 +139,8 @@ class CandleStickChartView @JvmOverloads constructor(
         if (klines.isEmpty() || isLoading || errorMessage != null) return
         val lastIndex = klines.size - 1
         val last = klines[lastIndex]
+        val now = System.currentTimeMillis()
+        if (price == currentLivePrice && (intervalMs <= 0L || now < last.openTime + intervalMs)) return
 
         val prevPrice = currentLivePrice ?: last.close
         if (price > prevPrice) isPriceUp = true else if (price < prevPrice) isPriceUp = false
@@ -146,7 +149,6 @@ class CandleStickChartView @JvmOverloads constructor(
         currentPriceLinePaint.color = activeColor
         priceBadgePaint.color = activeColor
 
-        val now = System.currentTimeMillis()
         if (intervalMs > 0 && now >= last.openTime + intervalMs) {
             // the period ended: open the next candle from the live price instead of stretching the old one
             val periods = (now - last.openTime) / intervalMs
@@ -309,7 +311,8 @@ class CandleStickChartView @JvmOverloads constructor(
 
     // time + OHLC of the touched candle, in a small box at the top-left of the chart
     private fun drawReadout(canvas: Canvas, c: KlineItem, cw: Float) {
-        val time = (if (intervalMs >= 86_400_000L) dateFmt else timeFmt).format(Date(c.openTime))
+        readoutDate.time = c.openTime
+        val time = (if (intervalMs >= 86_400_000L) dateFmt else timeFmt).format(readoutDate)
         val text = "$time  O ${formatLabelPrice(c.open)}  H ${formatLabelPrice(c.high)}  L ${formatLabelPrice(c.low)}  C ${formatLabelPrice(c.close)}"
         val tw = min(readoutPaint.measureText(text), cw - 4f * density)
         val top = 2f * density

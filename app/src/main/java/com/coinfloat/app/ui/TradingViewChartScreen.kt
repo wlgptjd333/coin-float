@@ -736,11 +736,14 @@ private fun SymbolSearchSheet(
     LaunchedEffect(query, symbolInfoCount) {
         results = if (query.isNotBlank()) onSearchSymbols(query) else emptyList()
     }
+    val lifecycleOwner = LocalLifecycleOwner.current
     val refresh by rememberUpdatedState(onRefreshMarket)
-    LaunchedEffect(Unit) {
-        while (true) {
-            refresh()
-            delay(30_000L)
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                refresh()
+                delay(30_000L)
+            }
         }
     }
 

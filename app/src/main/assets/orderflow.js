@@ -377,7 +377,7 @@ CF.defineSettings('fp', {
         { t: 'note', label: '봉을 두 번 탭하면 그 봉의 가격별 체결 내역(POC · 가치 영역 포함)을 표로 볼 수 있어요. 차트를 확대해 봉이 넓어지면 캔들이 가격 칸으로 바뀌고, 칸마다 그 가격에서 체결된 시장가 매도(왼쪽)·매수(오른쪽) 수량을 보여줍니다. 체결 기록이 없는 봉은 일반 캔들로 남습니다.' }
     ]
 });
-var fp = { on: false, active: false, k: 1, tintT: 0, tintKey: '' };
+var fp = { on: false, active: false, k: 1, tintT: 0, tintKey: '', lastVer: -1, lastVis: '' };
 function rowTicks(cfg) {
     if (cfg.row !== 'auto') return +cfg.row || 1;
     var cs = CF.candles(); if (!cs.length || !E.tick) return 1;
@@ -420,7 +420,14 @@ function fpSync(force) {
     var act = fp.on && fpIsActive();
     if (act !== fp.active || force) {
         fp.active = act;
+        fp.lastVer = -1;
         CF.candleOverride(act ? { borderVisible: true, borderUpColor: UP(), borderDownColor: DOWN() } : null);
+    }
+    if (!force && !act) return;
+    if (act && !force) {
+        var cs = CF.candles(), vis = visibleIdx(), vk = vis ? vis.a + ':' + vis.z + ':' + cs.length + ':' + (cs.length ? cs[cs.length - 1].time : 0) + ':' + CF.symbol() + ':' + CF.interval() : '';
+        if (E.ver === fp.lastVer && vk === fp.lastVis) { lastLabel(); return; }
+        fp.lastVer = E.ver; fp.lastVis = vk;
     }
     var tints = act ? fpTints() : {}, key = Object.keys(tints).join(',');
     if (key !== fp.tintKey || force) { fp.tintKey = key; CF.barTint('fp', tints, CF.symbol() + '|' + CF.interval()); }
@@ -531,10 +538,10 @@ function fpInspect(param) {
         if (upv >= dnv) { z++; acc += upv; } else { a--; acc += dnv; }
     }
     function sum(v) { return v ? v[0] + v[1] : 0; }
-    var step = k * E.tick, up = CF.C.up, dn = CF.C.down, d = cl.bq - cl.sq;
+    var step = k * E.tick, up = CF.C.up, dn = CF.C.down, d = cl.bq - cl.sq, gold = CF.C.goldInk || '#F0B90B';
     var html = '<div class="fpi-sum"><span>거래량 <b>' + fmtQ(cl.bq + cl.sq) + '</b></span><span>델타 <b style="color:' + (d >= 0 ? up : dn) + '">' + (d >= 0 ? '+' : '') + fmtQ(d) + '</b></span>' +
-        '<span>매수 <b style="color:' + up + '">' + Math.round(cl.bq / Math.max(1e-12, cl.bq + cl.sq) * 100) + '%</b></span><span>POC <b style="color:#F0B90B">' + CF.fmtPrice(poc * step) + '</b></span>' +
-        '<span>가치 영역 <b>' + CF.fmtPrice(asc[a] * step) + ' – ' + CF.fmtPrice((asc[z] + 1) * step) + '</b></span>' + (cl.cover < 0.98 ? '<span style="color:#F0B90B">일부 구간만 있음</span>' : '') + '</div>' +
+        '<span>매수 <b style="color:' + up + '">' + Math.round(cl.bq / Math.max(1e-12, cl.bq + cl.sq) * 100) + '%</b></span><span>POC <b style="color:' + gold + '">' + CF.fmtPrice(poc * step) + '</b></span>' +
+        '<span>가치 영역 <b>' + CF.fmtPrice(asc[a] * step) + ' – ' + CF.fmtPrice((asc[z] + 1) * step) + '</b></span>' + (cl.cover < 0.98 ? '<span style="color:' + gold + '">일부 구간만 있음</span>' : '') + '</div>' +
         '<div class="fpi"><div class="fpi-h"><span>가격</span><span>매도</span><span>매수</span><span>델타</span></div>';
     keys.forEach(function (j) {
         var v = bins.get(j), t = v[0] + v[1], dd = v[0] - v[1], inVa = j >= asc[a] && j <= asc[z];
@@ -563,12 +570,12 @@ CF.registerFeature('fp', {
         fpOff = function () { offA(); offB(); };
         chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
         chart.subscribeDblClick(fpInspect);
-        fpTimer = setInterval(function () { fpSync(false); }, 2500);   // new data turns more candles into footprints
+        fpTimer = setInterval(function () { if (document.hidden || !CF.active()) return; fpSync(false); }, 2500);   // new data turns more candles into footprints
         fpSync(true);
         if (!fp.active) CF.toast('풋프린트: 차트를 확대하면 가격별 체결량이 보여요');
     },
     stop: function () {
-        fp.on = false;
+        fp.on = false; fp.lastVer = -1; fp.lastVis = '';
         chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
         chart.unsubscribeDblClick(fpInspect);
         clearInterval(fpTimer); fpTimer = 0;
@@ -606,7 +613,7 @@ CF.defineSettings('dom', {
         { t: 'note', label: '바이낸스 선물의 실시간 호가와 체결입니다. 맨 위 막대는 보이는 호가의 매수·매도 잔량 비율입니다. 호가 줄을 누르면 그 가격에 수평선이나 알람을 만들 수 있어요. 보기 전용이며 주문 기능은 없습니다.' }
     ]
 });
-var dom = { on: false, el: null, cv: null, list: null, tab: LS.get('domTab', 'book'), shut: LS.get('domShut', false), recent: [], orders: [], pend: null, ver: -1, tver: 0, timer: 0, fastOn: false };
+var dom = { on: false, el: null, cv: null, list: null, tab: LS.get('domTab', 'book'), shut: LS.get('domShut', false), recent: [], orders: [], pend: null, ver: -1, tver: 0, over: 0, tapeDrawn: -1, w: 0, h: 0, sizeDirty: true, timer: 0, fastOn: false };
 var STEP_NICE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500, 5000, 10000];
 function domStep() {
     var c = CF.S('dom'), q = FL.Book.quotes(), t = E.tick || Math.pow(10, -CF.precision());
@@ -641,7 +648,7 @@ function domGrip(p) {
     g.addEventListener('pointermove', function (e) {
         if (!on) return;
         var px = Math.max(64, Math.min(window.innerWidth * 0.6, w0 + (x0 - e.clientX)));
-        p.style.width = Math.round(px) + 'px'; p.classList.toggle('narrow', px < 130); domDraw(true);
+        p.style.width = Math.round(px) + 'px'; p.classList.toggle('narrow', px < 130); dom.sizeDirty = true; domDraw(true);
     });
     function end() {
         if (!on) return; on = false;
@@ -652,6 +659,7 @@ function domGrip(p) {
 }
 function domLayout() {
     if (!dom.el) return;
+    dom.sizeDirty = true;
     var w = dom.shut ? 26 : domWidthPx(CF.S('dom').width);
     dom.el.style.width = w + 'px';
     dom.el.classList.toggle('shut', dom.shut);
@@ -669,7 +677,10 @@ function domFast() {                                    // 100 ms book only whil
 function domTrade(t) {
     var now = Date.now();
     dom.recent.push(t);
-    while (dom.recent.length && (dom.recent[0].T < now - 300000 || dom.recent.length > 20000)) dom.recent.shift();
+    var cutAt = now - 300000, drop = 0, lim = dom.recent.length - 20000;
+    if (lim > 0) drop = lim;
+    while (drop < dom.recent.length && dom.recent[drop].T < cutAt) drop++;
+    if (drop > 0) dom.recent.splice(0, drop);
     var o = dom.pend;
     if (o && o.T === t.T && o.buy === t.buy && o.src === t.src) { o.q += t.q; o.pq += t.p * t.q; }
     else {
@@ -681,6 +692,7 @@ function domTrade(t) {
 function domOrder(o) {
     o.p = o.pq / o.q; o.usd = o.pq;
     dom.orders.unshift(o); if (dom.orders.length > 400) dom.orders.length = 400;
+    dom.over++;
 }
 var XLETTER = { by: 'Y', ok: 'O', hl: 'H', bf: 'F' };
 function fmtTime(ms) { var d = new Date(ms); return CF.pad2(d.getMinutes()) + ':' + CF.pad2(d.getSeconds()); }   // mm:ss fits a narrow panel
@@ -692,7 +704,13 @@ function domDraw(force) {
     if (!B.has) return;
     if (!force && B.ver === dom.ver && dom.tver === dom.tverDrawn) return;
     dom.ver = B.ver; dom.tverDrawn = dom.tver;
-    var cv = dom.cv, r = cv.parentNode.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = Math.floor(r.width), H = Math.floor(r.height);
+    var cv = dom.cv, dpr = window.devicePixelRatio || 1;
+    if (dom.sizeDirty || !dom.w || !dom.h) {
+        var r = cv.parentNode.getBoundingClientRect();
+        dom.w = Math.floor(r.width); dom.h = Math.floor(r.height);
+        dom.sizeDirty = false;
+    }
+    var W = dom.w, H = dom.h;
     if (W < 20 || H < 40) return;
     if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
@@ -795,8 +813,8 @@ function domTap(e) {
     CF.openSheet(CF.fmtPrice(p), rows);
 }
 function tapeDraw(force) {
-    if (!force && dom.tver === dom.tapeDrawn) return;
-    dom.tapeDrawn = dom.tver;
+    if (!force && dom.over === dom.tapeDrawn) return;
+    dom.tapeDrawn = dom.over;
     var cfg = CF.S('dom'), min = +cfg.min, big = +cfg.big, html = '', shown = 0;
     for (var i = 0; i < dom.orders.length && shown < 120; i++) {
         var o = dom.orders[i]; if (o.usd < min) continue; shown++;
@@ -810,7 +828,7 @@ function tapeDraw(force) {
 var domHandler = null;
 CF.registerFeature('dom', {
     start: function () {
-        dom.on = true; dom.recent = []; dom.orders = []; dom.pend = null; dom.ver = -1;
+        dom.on = true; dom.recent = []; dom.orders = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true;
         domBuild(); dom.el.style.display = '';
         FL.Book.start(); engineUse(false);
         E.listeners.push(domHandler = domTrade);
@@ -1065,7 +1083,7 @@ function liveSources() {
 function xLegend() {
     if (!X.want) return '';
     // it adds to the CVD, the footprint and the DOM's tape; with none of them on there is nothing to add to
-    if (!E.users && !cvdUses()) return '<span style="color:#F0B90B">CVD · 풋프린트 · 호가 · 체결 패널 중 하나를 켜면 합산돼요</span>';
+    if (!E.users && !cvdUses()) return '<span style="color:' + (CF.C.goldInk || '#F0B90B') + '">CVD · 풋프린트 · 호가 · 체결 패널 중 하나를 켜면 합산돼요</span>';
     var parts = [];
     Object.keys(X.status).forEach(function (id) {
         var st = X.status[id], txt = st.state === 'live' ? '✓' : st.state === 'none' ? '없음' : st.state === 'mismatch' ? '제외' : '연결 중';
