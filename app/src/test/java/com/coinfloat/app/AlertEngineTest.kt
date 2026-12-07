@@ -242,6 +242,34 @@ class AlertEngineTest {
     }
 
     @Test
+    fun lineCrossLogUsesGeometricInterpolation() {
+        // (0, 100) -> (2 min, 400): at t = 1 min (close of bar 0, openTime=0 + 60s), linear is 250, log is 200
+        // bar[0] closes at t=1m (60_000L), bar[1] closes at t=2m (120_000L) where both linear (400) and log (400) agree
+        // So test at t=1m -> t=2m using (0, 100) -> (4 min, 1600):
+        // At t=1m: log=200, linear=475; at t=2m: log=400, linear=850
+        val bLog = bars(listOf(190.0, 410.0)) // bar[0] closes at 1m (190 <= 200), bar[1] closes at 2m (410 > 400)
+        assertNotNull(AlertEngine.lineCross(bLog, 0L, 100.0, 240_000L, 1600.0, 60_000L, up = true, down = true, label = "추세선", log = true))
+        assertNull(AlertEngine.lineCross(bLog, 0L, 100.0, 240_000L, 1600.0, 60_000L, up = true, down = true, label = "추세선", log = false))
+
+        val bLin = bars(listOf(460.0, 860.0)) // bar[0] closes at 1m (460 <= 475), bar[1] closes at 2m (860 > 850)
+        assertNotNull(AlertEngine.lineCross(bLin, 0L, 100.0, 240_000L, 1600.0, 60_000L, up = true, down = true, label = "추세선", log = false))
+        assertNull(AlertEngine.lineCross(bLin, 0L, 100.0, 240_000L, 1600.0, 60_000L, up = true, down = true, label = "추세선", log = true))
+    }
+
+    @Test
+    fun alertRuleRoundTripsLogFlag() {
+        val lineLog = AlertRule.fromJson(JSONObject("""{"id":"a","symbol":"BTCUSDT","interval":"4h","kind":"line","t1":1000,"p1":100.0,"t2":2000,"p2":200.0,"log":true}"""))!!
+        assertTrue(lineLog.log)
+        assertTrue(AlertRule.fromJson(lineLog.toJson())!!.log)
+
+        val legacy = AlertRule.fromJson(JSONObject("""{"id":"b","symbol":"BTCUSDT","interval":"4h","kind":"line","t1":1000,"p1":100.0,"t2":2000,"p2":200.0}"""))!!
+        assertTrue(!legacy.log)
+
+        val nonLine = AlertRule.fromJson(JSONObject("""{"id":"c","symbol":"BTCUSDT","interval":"4h","kind":"vol","log":true}"""))!!
+        assertTrue(!nonLine.log)
+    }
+
+    @Test
     fun liveDetailTalksAboutThePriceNow() {
         assertEquals("상단 101 위에서 거래 중", com.coinfloat.app.alerts.LiveAlertMonitor.liveDetail("상단 101 위에서 마감"))
     }

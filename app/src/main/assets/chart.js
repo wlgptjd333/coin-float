@@ -1536,7 +1536,7 @@ function scheduleRefresh(calc) {                  // slider drags fire many chan
         DR.redraw();
     });
 }
-var chartCfgRaf = 0;
+var chartCfgRaf = 0, scaleHooks = [], lastScale = null;
 function scheduleChartCfg() { if (chartCfgRaf) return; chartCfgRaf = requestAnimationFrame(function () { chartCfgRaf = 0; applyChartCfg(); }); }
 var lastMerge = null, candleOv = null;
 function applyChartCfg() {
@@ -1559,6 +1559,10 @@ function applyChartCfg() {
         mode: c.scale === 'log' ? LW.PriceScaleMode.Logarithmic : c.scale === 'pct' ? LW.PriceScaleMode.Percentage : LW.PriceScaleMode.Normal,
         scaleMargins: { top: c.top / 100, bottom: c.bottom / 100 }
     });
+    if (lastScale !== null && c.scale !== lastScale) {
+        scaleHooks.forEach(function (fn) { try { fn(c.scale); } catch (e) { console.error(e); } });
+    }
+    lastScale = c.scale;
     candleSeries.applyOptions({
         upColor: c.hollow ? 'rgba(0,0,0,0)' : C.up, downColor: C.down, borderVisible: !!c.hollow, borderUpColor: C.up, borderDownColor: C.down,
         wickUpColor: C.up, wickDownColor: C.down, priceLineVisible: c.lastLine, lastValueVisible: c.lastLine, wickVisible: true
@@ -2278,9 +2282,20 @@ function paintFrvp(ctx, d, selected) {
 
 // ---- tools added in 1.22: parallel channel, horizontal ray, arrow, text, long / short position ----------------------
 var ONE_POINT = { hline: 1, vline: 1, hray: 1, text: 1, long: 1, short: 1, avwap: 1 };
-// the channel: the base line a-b, a parallel line `off` (price) away, and the middle line; extended like a trend line
+// the channel: the base line a-b, a parallel line `off` (price) or `offR` (ratio in log mode) away, and the middle line; extended like a trend line
 function channelLines(d, w, h) {
-    var a = px(d.a), b = px(d.b), a2 = px({ time: d.a.time, price: d.a.price + d.off }), b2 = px({ time: d.b.time, price: d.b.price + d.off });
+    var isLog = S('chart').scale === 'log' && d.a.price > 0 && d.b.price > 0;
+    var pA2, pB2;
+    if (isLog) {
+        var midP = Math.sqrt(d.a.price * d.b.price);
+        var k = typeof d.offR === 'number' && d.offR > 0 ? d.offR : (midP > 0 ? Math.max(1e-6, (midP + (d.off || 0)) / midP) : 1);
+        pA2 = d.a.price * k;
+        pB2 = d.b.price * k;
+    } else {
+        pA2 = d.a.price + d.off;
+        pB2 = d.b.price + d.off;
+    }
+    var a = px(d.a), b = px(d.b), a2 = px({ time: d.a.time, price: pA2 }), b2 = px({ time: d.b.time, price: pB2 });
     if (!a || !b || !a2 || !b2) return null;
     var am = { x: (a.x + a2.x) / 2, y: (a.y + a2.y) / 2 }, bm = { x: (b.x + b2.x) / 2, y: (b.y + b2.y) / 2 };
     return { base: trendEnds(d, a, b, w, h), par: trendEnds(d, a2, b2, w, h), mid: trendEnds(d, am, bm, w, h), c: { x: (a2.x + b2.x) / 2, y: (a2.y + b2.y) / 2 } };
@@ -2341,7 +2356,15 @@ function paintPosition(ctx, d, selected, w, h) {
 function initDrawing(d) {
     var hgt = chart.paneSize(0).height, top = mainSeries().coordinateToPrice(0), bot = mainSeries().coordinateToPrice(hgt);
     var span = top != null && bot != null ? Math.abs(top - bot) : d.a.price * 0.05;
-    if (d.type === 'channel' && d.off == null) d.off = -span * 0.06;
+    if (d.type === 'channel' && d.off == null) {
+        if (S('chart').scale === 'log' && top > 0 && bot > 0) {
+            d.offR = Math.pow(bot / top, 0.06);
+            d.off = d.a.price * (d.offR - 1);
+        } else {
+            d.off = -span * 0.06;
+            if (d.a.price > 0) d.offR = Math.max(1e-6, (d.a.price + d.off) / d.a.price);
+        }
+    }
     if (d.type === 'long' || d.type === 'short') {
         var r = span * 0.05, sgn = d.type === 'long' ? 1 : -1, l = logicalOfTime(d.a.time);
         d.b = { time: timeOfLogical((l == null ? candles.length - 1 : l) + 30), price: d.a.price + sgn * 2 * r };
@@ -2873,7 +2896,17 @@ function onMove(e) {
         if (gd.type === 'hline') gd.a.price = ah.price;
         else if (gd.type === 'vline') gd.a.time = ah.time;
         else if (gd.type === 'channel' && wk === 'c') {                     // the width: price under the finger minus the base line there
-            var mt = (gd.a.time + gd.b.time) / 2, base = (gd.a.price + gd.b.price) / 2; gd.off = ah.price - base; void mt;
+            var mt = (gd.a.time + gd.b.time) / 2;
+            if (S('chart').scale === 'log' && gd.a.price > 0 && gd.b.price > 0 && ah.price > 0) {
+                var gBase = Math.sqrt(gd.a.price * gd.b.price);
+                gd.offR = ah.price / gBase;
+                gd.off = ah.price - gBase;
+            } else {
+                var base = (gd.a.price + gd.b.price) / 2;
+                gd.off = ah.price - base;
+                if (base > 0 && ah.price > 0) gd.offR = ah.price / base;
+            }
+            void mt;
         } else if ((gd.type === 'long' || gd.type === 'short') && gd.c) {
             if (wk === 'a') { var dp = ah.price - gd.a.price, dl = (logicalOfTime(ah.time) || 0) - (logicalOfTime(gd.a.time) || 0);
                 gd.b = { time: timeOfLogical((logicalOfTime(gd.b.time) || 0) + dl), price: gd.b.price + dp }; gd.c = { time: ah.time, price: gd.c.price + dp }; gd.a = ah; }
@@ -5196,7 +5229,7 @@ window.CF = {
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
     styleSubs: function () { applySubs(); scheduleLegend(); },
     // for pine.js
-    onData: function (fn) { dataHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
+    onData: function (fn) { dataHooks.push(fn); }, onScale: function (fn) { scaleHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
     legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
     noteRow: noteRow, navRow: navRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
