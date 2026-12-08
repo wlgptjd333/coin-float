@@ -476,7 +476,8 @@ function bsDraw(ctx, w, h) {
     // name made both unreadable
     // A short pane (landscape) packs the rows under a slimmer name line instead of dropping every cell; only a folded pane
     // (about the name line's own height) shows the name alone.
-    var top = h >= 24 + list.length * 5 ? 24 : 16;
+    // the pane's name line is laid over the first row (2026-12-08: no band kept for it, vertical space comes first)
+    var top = 1;
     if (h < top + list.length * 2) return;
     var rows = bsData(), rh = (h - top) / list.length, gap = rh >= 7 ? 1 : 0;
     var i0 = Math.max(0, Math.floor(vr.from) - 1), i1 = Math.min(cs.length - 1, Math.ceil(vr.to) + 1);
@@ -489,12 +490,15 @@ function bsDraw(ctx, w, h) {
             ctx.fillRect(x0, top + Math.round(r * rh), cw, Math.max(1, Math.round((r + 1) * rh) - Math.round(r * rh) - gap));
         }
     }
+    // the name line lies over the first row: the cells under it are toned down so the words stay readable
+    ctx.fillStyle = CF.hexA(CF.C.bg, 0.6); ctx.fillRect(0, 0, w, Math.min(17, rh));
     if (!CF.S('bstat').labels || rh < 9) return;
     var fs = rh >= 13 ? 10 : 9;
     // names on the left edge: the newest candles at the right stay uncovered
     ctx.font = '600 ' + fs + 'px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     list.forEach(function (r, k) {
-        var y = top + Math.round((k + 0.5) * rh);
+        // at the bottom of its row: the pane's name line lies over the top of the first one
+        var y = top + Math.round((k + 1) * rh) - Math.max(5, Math.min(rh / 2, fs * 0.7));
         ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(r.n, 5, y);
         ctx.fillStyle = CF.hexA(CF.C.ink, 0.9); ctx.fillText(r.n, 5, y);
     });
@@ -514,7 +518,7 @@ function usdS(v) { return (v < 0 ? '-$' : '+$') + CF.fmtVol(Math.abs(v)); }
 CF.registerSub('bstat', {
     name: '봉 통계',
     weight: function () { return bsActive().length > 4 ? 2 : 1; },   // many rows of cells: a taller pane when heights are auto
-    minPx: function () { return 26 + bsActive().length * 10; },   // never so short that the rows and their names vanish
+    minPx: function () { return 8 + bsActive().length * 10; },   // never so short that the rows and their names vanish
     color: function () { return BS_CNT; },
     create: function (pane, sid) {
         var o = { s: CF.chart.addSeries(CF.LW.HistogramSeries, { color: 'rgba(0,0,0,0)', priceLineVisible: false, lastValueVisible: false, priceScaleId: sid || 'bstat' }, pane) };
