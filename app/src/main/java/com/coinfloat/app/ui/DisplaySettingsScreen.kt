@@ -79,7 +79,6 @@ fun SettingsContent(
     onRefreshRateProfileChange: (RefreshRateProfile) -> Unit,
     onOpenAppInfo: () -> Unit,
     onShowStabilityHelp: () -> Unit,
-    onShowGuide: () -> Unit,
     onOpenAccount: () -> Unit,
     onShowLicenses: () -> Unit,
     onShowPrivacy: () -> Unit,
@@ -241,8 +240,7 @@ fun SettingsContent(
 
         SectionLabel("도움말 · 계정")
         Group {
-            ListRow(title = "지표 · 알람 설명서", onClick = onShowGuide, trailing = { Chevron() })
-            GroupDivider()
+            // the guide moved into the chart as a searchable wiki (차트 › 지표 › 위키), shared with the website
             ListRow(title = "시세창이 자꾸 꺼질 때", onClick = onShowStabilityHelp, trailing = { Chevron() })
             GroupDivider()
             ListRow(title = "Google 계정 · 동기화", onClick = onOpenAccount, trailing = { Chevron() })

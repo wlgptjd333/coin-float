@@ -7,7 +7,7 @@ var load = require('./load');
 // Every "cf." key the chart scripts write, sorted into what syncs and what stays on the device. A key that is in neither
 // list fails the last test: decide which it is (see HANDOFF.md, "동기화에 새 저장 키를 추가할 때") and add it here, and to
 // DEVICE_KEYS in sync.js if it changes often or belongs to one device.
-var SYNCED = ['alertDefaultsV165', 'alertFast139', 'alertProfileInitV129', 'alertProfiles', 'alertsDev', 'bubbleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'cfg', 'cfgTpl', 'compare', 'curAlertProfile',
+var SYNCED = ['alertDefaultsV165', 'alertFast139', 'alertProfileInitV129', 'alertProfiles', 'alertsDev', 'bubbleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'lvRankV169', 'cfg', 'cfgTpl', 'compare', 'curAlertProfile',
     'curIndProfile', 'dr.', 'drHidden', 'drTpl', 'ind', 'indDefaultsV165', 'indHidden', 'indProfileInitV129', 'indSets', 'ivFav', 'ma6', 'magnet',
     'paneLay', 'pine', 'sideMig1', 'sideMig2', 'styleTidyV165', 'type', 'watch', 'web.fav'];
 var DEVICE = ['barSpacing', 'domShut', 'domTab', 'heatIdx', 'indPrev', 'interval', 'legendOpen', 'liq.', 'liq.m.', 'noSpot',

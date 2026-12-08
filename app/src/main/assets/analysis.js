@@ -133,7 +133,7 @@ CF.defineSettings('auto', {
         { t: 'sec', label: '개수 (위 · 아래 각각)' },
         { k: 'nSR', t: 'sel', label: '지지 · 저항', def: '1', opts: CNT },
         { k: 'nTL', t: 'sel', label: '추세선', def: '1', opts: CNT.slice(0, 4) },
-        { k: 'nFVG', t: 'sel', label: 'FVG (빈 구간)', def: '1', opts: CNT.slice(0, 4) },
+        { k: 'nFVG', t: 'sel', label: 'FVG (빈 구간)', def: '0', opts: CNT.slice(0, 4) },
         { k: 'nOB', t: 'sel', label: '오더블록 (OB)', def: '1', opts: CNT.slice(0, 4) },
         { k: 'pos', t: 'sel', label: '선 이름 · 숫자 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] },
         { t: 'sec', label: '지지 · 저항 스타일' },
@@ -143,13 +143,13 @@ CF.defineSettings('auto', {
         { k: 'srBand', t: 'bool', label: '구간 배경 채우기', def: true, showIf: function (c) { return (+c.nSR || 0) > 0; } },
         { t: 'sec', label: '그릴 것' },
         { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)', def: true },
-        { k: 'fib', t: 'bool', label: '피보나치 되돌림', sub: '최근 500봉 안의 큰 파동', def: true },
+        { k: 'fib', t: 'bool', label: '피보나치 되돌림', sub: '최근 500봉 안의 큰 파동', def: false },
         { k: 'fibAll', t: 'bool', label: '피보나치 모든 비율', sub: '끄면 지금 가격 바로 위 · 아래 두 줄만', def: false, showIf: function (c) { return !!c.fib; } },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
         { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', sub: '드물게 나와요 · 기본 꺼짐', def: false },
         { t: 'custom', build: function () { return pinRow(); } },
         { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 로그 · 일반 축, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.\n선 이름 · 숫자는 봉을 가리지 않는 자리로 옮겨지고, 자리가 없으면 숨습니다.' },
-        { t: 'note', label: '백테스트(BTC 2025~2026 15분 · 1시간, 2018~2026 4시간): 같은 거리의 무작위 가격과 비교하면 지지 · 저항, 추세 · 피보나치 선, 하모닉 D 구간 모두 튕기는 비율이 비슷했습니다(둘 다 약 60%). 선은 많은 사람이 보는 자리를 보여주는 지도이고, 맞는다는 보장이 아닙니다.' }
+        { t: 'note', label: '백테스트(BTC 2018~2026, 15분 · 1시간 · 4시간, tools/backtest/levels.js): 같은 거리의 가짜 선과 비교하면 오더블록만 조금 나았고(+2 ~ +3%p), 지지 · 저항, 추세 · 채널, 피보나치, FVG, 하모닉은 차이가 없었습니다. 그래서 FVG와 피보나치는 기본으로 꺼 두었습니다. 선은 자리 지도이고, 맞는다는 보장이 아닙니다. 자세한 순위는 지표 › 위키 › 지지 · 저항.' }
     ]
 });
 var st = { key: '', r: null, p: null, show: null, off: null, offT: null, offAx: null, anim: 0 };

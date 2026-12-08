@@ -247,5 +247,7 @@ window.addEventListener('load', function () {
     window.setImmersive(true);
     window.loadSymbol(s, i || '15m', i);
     setTimeout(syncUrl, 0);
+    // ?wiki opens the wiki (?wiki=levels: the support / resistance ranking), so it can be linked from anywhere
+    if (p.has('wiki') && window.CF && window.CF.openGuide) setTimeout(function () { window.CF.openGuide(null, p.get('wiki') || null); }, 0);
 });
 })();
