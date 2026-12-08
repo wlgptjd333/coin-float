@@ -143,10 +143,10 @@ CF.defineSettings('auto', {
         { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)', def: true },
         { k: 'fib', t: 'bool', label: '피보나치 되돌림', sub: '최근 500봉 안의 큰 파동', def: true },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
-        { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', def: true },
+        { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', sub: '드물게 나와요 · 기본 꺼짐', def: false },
         { t: 'custom', build: function () { return pinRow(); } },
-        { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.\n선 이름 · 숫자는 봉을 가리지 않는 자리로 옮겨지고, 자리가 없으면 숨습니다.' },
-        { t: 'note', label: '백테스트(BTC 2025~2026 15분 · 1시간, 2018~2026 4시간): 같은 거리의 무작위 가격과 비교하면 지지 · 저항, 추세 · 피보나치 선 모두 튕기는 비율이 비슷했습니다(둘 다 약 60%). 선은 많은 사람이 보는 자리를 보여주는 지도이고, 맞는다는 보장이 아닙니다.' }
+        { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 로그 · 일반 축, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.\n선 이름 · 숫자는 봉을 가리지 않는 자리로 옮겨지고, 자리가 없으면 숨습니다.' },
+        { t: 'note', label: '백테스트(BTC 2025~2026 15분 · 1시간, 2018~2026 4시간): 같은 거리의 무작위 가격과 비교하면 지지 · 저항, 추세 · 피보나치 선, 하모닉 D 구간 모두 튕기는 비율이 비슷했습니다(둘 다 약 60%). 선은 많은 사람이 보는 자리를 보여주는 지도이고, 맞는다는 보장이 아닙니다.' }
     ]
 });
 var st = { key: '', r: null, p: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
@@ -243,21 +243,36 @@ function bigFetch() {
         st.show = pick(); CF.redrawNow();
     }, function () { big.busy = false; big.at = Date.now(); });
 }
-function isLogScale() { return !!(CF.S && CF.S('chart') && CF.S('chart').scale === 'log'); }
+// One fixed basis, whatever the price axis shows (L on or off), so switching the axis never changes which lines are found:
+// sloped lines (trend lines, channels) are straight in log price (a steady % rise), the way long crypto trends are drawn;
+// Fibonacci and harmonic ratios are measured in plain price, as everywhere else. Both are drawn point by point, so every
+// line passes through its swing points on either axis (straight on one, gently curved on the other).
+var TL_LOG = true;
 function compute() {
     bigFetch();
     // the last candle is still forming: it is left out, so the lines only change when a candle closes
-    var cs = CF.candles(), n = cs.length, last = n - 2, lg = isLogScale();
-    var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + CF.symbol() + '|' + (lg ? 'L' : 'N');
+    var cs = CF.candles(), n = cs.length, last = n - 2;
+    var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + CF.symbol();
     if (key === st.key && st.r) { st.show = pick(); return; }
-    st.key = key; st.r = last > 30 ? analyze(cs, last, lg) : null;
-    st.p = last > 60 && CF.patterns ? CF.patterns.find(cs, last, LOOK, lg) : null;
-    st.fib = st.r ? bigFib(cs, last, st.r.atr, lg) : null; st.show = pick();
+    st.key = key; st.r = last > 30 ? analyze(cs, last, TL_LOG) : null;
+    st.p = last > 60 && CF.patterns ? CF.patterns.find(cs, last, LOOK, TL_LOG) : null;
+    st.fib = st.r ? bigFib(cs, last, st.r.atr, false) : null; st.show = pick();
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------
 function xi(i) { return CF.xOfLogical(i); }
 var CH_NAME = { chup: '상승 채널', chdn: '하락 채널', range: '박스권', tri: '삼각수렴', wedgeup: '상승 쐐기', wedgedn: '하락 쐐기' };
+// a line given as price(i), drawn in short steps so it lands on the right prices on a log or a plain axis alike
+function trace(ctx, f, i0, i1, cont) {
+    var x0 = xi(i0), x1 = xi(i1); if (x0 == null || x1 == null) return false;
+    var k = Math.max(1, Math.min(64, Math.ceil(Math.abs(x1 - x0) / 8))), j, i, y, started = !!cont;
+    for (j = 0; j <= k; j++) {
+        i = i0 + (i1 - i0) * j / k; var p = f(i); y = p > 0 ? CF.yOf(p) : null;
+        if (y == null) continue;
+        if (started) ctx.lineTo(xi(i), y); else { ctx.moveTo(xi(i), y); started = true; }
+    }
+    return started;
+}
 function ease(t) { return 1 - Math.pow(1 - t, 3); }
 function dots(ctx, pts, col, r) {
     var rad = r || 2.6;
@@ -319,8 +334,9 @@ function paintBottom(ctx, w, h) {
         var L = s.ch, xa = xi(L.start), xb = xi(n - 1), P = CF.patterns;
         if (xa != null && xb != null) {
             ctx.fillStyle = CF.hexA(CF.C.accent, 0.05); ctx.beginPath();
-            ctx.moveTo(xa, CF.yOf(P.at(L.up, L.start))); ctx.lineTo(xb, CF.yOf(P.at(L.up, n - 1)));
-            ctx.lineTo(xb, CF.yOf(P.at(L.dn, n - 1))); ctx.lineTo(xa, CF.yOf(P.at(L.dn, L.start))); ctx.closePath(); ctx.fill();
+            trace(ctx, function (i) { return P.at(L.up, i); }, L.start, n - 1);
+            trace(ctx, function (i) { return P.at(L.dn, i); }, n - 1, L.start, true);
+            ctx.closePath(); ctx.fill();
         }
     }
     if (s.harm) {                                                        // the two triangles of the pattern, and the D zone
@@ -384,23 +400,18 @@ function paintTop(ctx, w, h) {
     });
     s.lines.forEach(function (L) {
         var col = L.up ? CF.C.up : CF.C.down, f = function (i) { return tlAt(L, i); };
-        var p3 = f(n - 1 + 25);
-        var x1 = xi(L.a.i), x2 = xi(n - 1), x3 = xi(n - 1 + 25), y1 = CF.yOf(f(L.a.i)), y2 = CF.yOf(f(n - 1)), y3 = p3 > 0 ? CF.yOf(p3) : null;
-        if (x1 == null || x2 == null || y1 == null || y2 == null) return;
         ctx.strokeStyle = CF.hexA(col, 0.9); ctx.lineWidth = 1.5; ctx.setLineDash([]);
-        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-        if (x3 != null && y3 != null) { ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(col, 0.55); ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x3, y3); ctx.stroke(); ctx.setLineDash([]); }
+        ctx.beginPath(); if (!trace(ctx, f, L.a.i, n - 1)) return; ctx.stroke();
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(col, 0.55); ctx.beginPath(); if (trace(ctx, f, n - 1, n - 1 + 25)) ctx.stroke(); ctx.setLineDash([]);
         dots(ctx, L.pts, CF.hexA(col, 0.9));
     });
     if (s.ch) {
         var L = s.ch, P = CF.patterns, ac = CF.C.accent;
         [L.up, L.dn].forEach(function (ln, k) {
-            var p3 = P.at(ln, n - 1 + 20);
-            var x1 = xi(L.start), x2 = xi(n - 1), x3 = xi(n - 1 + 20), y1 = CF.yOf(P.at(ln, L.start)), y2 = CF.yOf(P.at(ln, n - 1)), y3 = p3 > 0 ? CF.yOf(p3) : null;
-            if (x1 == null || x2 == null || y1 == null || y2 == null) return;
+            var f = function (i) { return P.at(ln, i); };
             ctx.strokeStyle = CF.hexA(ac, 0.8); ctx.lineWidth = 1.25; ctx.setLineDash([]);
-            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-            if (x3 != null && y3 != null) { ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, 0.45); ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x3, y3); ctx.stroke(); ctx.setLineDash([]); }
+            ctx.beginPath(); if (!trace(ctx, f, L.start, n - 1)) return; ctx.stroke();
+            ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, 0.45); ctx.beginPath(); if (trace(ctx, f, n - 1, n - 1 + 20)) ctx.stroke(); ctx.setLineDash([]);
             // the name sits just right of the last candle, above the top side, where there are no candles to cover
             var xn = xi(n - 1 + 2), pn = P.at(ln, n - 1 + 2), yn = pn > 0 ? CF.yOf(pn) : null;
             if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.min(xn, w - 52), yn - 10, CF.hexA(ac, 0.95), 'left');
@@ -424,6 +435,10 @@ function paintTop(ctx, w, h) {
         });
         var zx = xi(n - 1 + 18), zy = CF.yOf(hm.bull ? hm.lo : hm.hi);
         if (!hm.D && zx != null && zy != null && zy > 10 && zy < h - 10) word(ctx, hm.name, Math.min(zx, w - 6), zy + (hm.bull ? 9 : -9), CF.hexA(hc, 0.95), 'right');
+        else if (!hm.D) {                                                // the zone is off the screen: the name goes by C, so the shape has one
+            var xc = xi(hm.C.i), yc = CF.yOf(hm.C.p);
+            if (xc != null && yc != null) word(ctx, hm.name, xc + 8, yc + (hm.C.hi ? -9 : 9), CF.hexA(hc, 0.9), 'left');
+        }
         else if (hm.D) { var x5 = xi(hm.D.i), y5 = CF.yOf(hm.D.p); if (x5 != null && y5 != null) word(ctx, hm.name, x5 + 8, y5 + (hm.D.hi ? -9 : 9), CF.hexA(hc, 0.85), 'left'); }
     }
     if (s.fib) {
@@ -515,7 +530,7 @@ if (btn) btn.onclick = function () {
     if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length && !st.show.ch && !st.show.harm && !st.show.fib && !st.show.obs.length && !st.show.big.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
 };
 CF.onData(function (kind) { if (kind === 'last') return; sync(false); });
-if (CF.onScale) CF.onScale(function () { if (CF.ind.auto) { st.key = ''; compute(); CF.redrawNow(); CF.scheduleLegend(); } });
+// (L on / off changes only how the lines are drawn, not which lines: see compute)
 CF.legendItems(function () {
     if (!CF.ind.auto && !CF.isHidden('auto')) return [];
     if (!CF.ind.auto && st.off) sync(false);                           // switched off from the legend or the indicator list
