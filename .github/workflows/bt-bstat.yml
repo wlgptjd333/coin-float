@@ -1,0 +1,61 @@
+name: Backtest bar stats marks (temporary)
+# Runs tools/backtest/bstat.js on Binance futures data from data.binance.vision (not reachable from the dev container)
+# and commits the result. Removed again before the branch is merged.
+on:
+  push:
+    branches: ['claude/project-thread-g2059b']
+    paths: ['tools/backtest/bstat.js', '.github/workflows/bt-bstat.yml']
+permissions:
+  contents: write
+concurrency: { group: bt-bstat, cancel-in-progress: true }
+jobs:
+  bt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: data, key: bstat-data-v1 }
+      - name: Fetch data
+        run: |
+          set -e
+          mkdir -p data dl
+          if [ ! -f data/done ]; then
+            : > urls
+            for s in BTCUSDT ETHUSDT SOLUSDT XRPUSDT DOGEUSDT; do
+              for tf in 15m 1h 4h; do
+                for y in 2021 2022 2023 2024 2025 2026; do for m in 01 02 03 04 05 06 07 08 09 10 11 12; do
+                  [ "$y$m" \> "202611" ] && continue
+                  echo "https://data.binance.vision/data/futures/um/monthly/klines/$s/$tf/$s-$tf-$y-$m.zip $s $tf" >> urls
+                done; done
+              done
+            done
+            for s in BTCUSDT ETHUSDT SOLUSDT; do
+              d=2022-01-01
+              while [ "$d" \< "2026-12-07" ]; do echo "https://data.binance.vision/data/futures/um/daily/metrics/$s/$s-metrics-$d.zip $s oi" >> urls; d=$(date -d "$d +1 day" +%F); done
+            done
+            wc -l urls
+            cat urls | xargs -P 24 -L 1 sh -c 'f=dl/$1-$2-$(basename $0); curl -sf --retry 3 -o "$f" "$0" || echo "miss $0"' > misses.txt || true
+            wc -l misses.txt; head -5 misses.txt
+            for s in BTCUSDT ETHUSDT SOLUSDT XRPUSDT DOGEUSDT; do
+              mkdir -p data/$s
+              for tf in 15m 1h 4h oi; do
+                ls dl/$s-$tf-*.zip >/dev/null 2>&1 || continue
+                for z in $(ls dl/$s-$tf-*.zip | sort); do unzip -p "$z"; echo; done > data/$s/$tf.csv
+                wc -l data/$s/$tf.csv
+              done
+            done
+            touch data/done
+          fi
+      - name: Run
+        run: |
+          node tools/backtest/bstat.js data BTCUSDT ETHUSDT SOLUSDT XRPUSDT DOGEUSDT > out-all.txt
+          node tools/backtest/bstat.js data BTCUSDT ETHUSDT SOLUSDT > out-oi.txt
+          { echo "=== 5 coins, 2021-01 ~ 2026-11 (OI rows: only where OI data exists, 2022+ BTC ETH SOL) ==="; cat out-all.txt; echo; echo "=== BTC ETH SOL only ==="; cat out-oi.txt; } > tools/backtest/results-2026-12-08-bstat.txt
+          cat tools/backtest/results-2026-12-08-bstat.txt
+      - name: Commit result
+        run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add tools/backtest/results-2026-12-08-bstat.txt
+          git commit -m "bar stats marks backtest result [skip ci]" || exit 0
+          git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME}
