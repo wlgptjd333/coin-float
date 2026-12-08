@@ -337,12 +337,12 @@ function lvSync() {
 // bright cell means "large for this coin and interval". Money rows are in dollars (quote volume), open interest in coins,
 // so a price move alone does not change it.
 var BS_ROWS = [
-    { k: 'buy', n: '매수', label: '시장가 매수 금액', def: true },
-    { k: 'sell', n: '매도', label: '시장가 매도 금액', def: true },
+    { k: 'buy', n: '매수', label: '시장가 매수 금액', def: false },
+    { k: 'sell', n: '매도', label: '시장가 매도 금액', def: false },
     { k: 'delta', n: '델타', label: '델타 (매수 − 매도)', def: true },
-    { k: 'dpct', n: '델타%', label: '델타 비율 (델타 ÷ 거래대금)', def: true },
+    { k: 'dpct', n: '델타%', label: '델타 비율 (델타 ÷ 거래대금)', def: false },
     { k: 'vol', n: '거래대금', label: '거래대금', def: false },
-    { k: 'cnt', n: '체결 수', label: '체결 수', def: true },
+    { k: 'cnt', n: '체결 수', label: '체결 수', def: false },
     { k: 'liq', n: '청산', label: '청산 (롱 · 숏)', def: true },
     { k: 'oi', n: 'OI', label: 'OI 변화 (코인 수량 기준)', def: true }
 ];
@@ -513,7 +513,7 @@ function bsFlat() { return CF.candles().map(function (c) { return { time: c.time
 function usdS(v) { return (v < 0 ? '-$' : '+$') + CF.fmtVol(Math.abs(v)); }
 CF.registerSub('bstat', {
     name: '봉 통계',
-    weight: 2,                                          // seven rows of cells: twice a line pane's height when heights are auto
+    weight: function () { return bsActive().length > 4 ? 2 : 1; },   // many rows of cells: a taller pane when heights are auto
     minPx: function () { return 26 + bsActive().length * 10; },   // never so short that the rows and their names vanish
     color: function () { return BS_CNT; },
     create: function (pane, sid) {
