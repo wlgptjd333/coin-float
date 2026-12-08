@@ -112,7 +112,7 @@ defineSettings('chart', {
     title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
     fields: [
         { t: 'sec', label: '캔들' },
-        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'gr', opts: [['theme', '테마 색'], ['gr', '초록 / 빨강'], ['kr', '빨강 / 파랑'], ['custom', '직접 지정']] },
+        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', '테마 색'], ['gr', '초록 / 빨강'], ['kr', '빨강 / 파랑'], ['custom', '직접 지정']] },
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
@@ -124,7 +124,7 @@ defineSettings('chart', {
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
         { k: 'axisPx', t: 'range', label: '가격 축 폭 (축 왼쪽 가장자리를 끌어도 돼요)', def: 62, min: 40, max: 160, step: 2, unit: 'px' },
         { t: 'sec', label: '화면' },
-        { k: 'theme', t: 'themes', label: '테마', def: 'dark', opts: [['dark', '기본'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', '블랙'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
+        { k: 'theme', t: 'themes', label: '테마', def: 'soft', opts: [['soft', '부드러운 다크'], ['dark', '선명한 다크'], ['paper', '종이'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', '블랙'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
         { k: 'tBg', t: 'color', label: '배경 색', def: '#16161E', showIf: function (c) { return c.theme === 'custom'; } },
         { k: 'tAccent', t: 'color', label: '강조 색 (선 차트 · 선택 표시)', def: '#7AA2F7', showIf: function (c) { return c.theme === 'custom'; } },
@@ -363,6 +363,9 @@ var LW = window.LightweightCharts;
 // halo: every canvas label takes its colours from C.ink / C.inkDim / C.halo, set in computeColors().
 var THEMES = {
     dark: { bg: '#131722', panel: '#1E222D', sheet: '#1C2029', line: '#2A2E39', grid: '#1E222D', text: '#D1D4DC', muted: '#848E9C', accent: '#2962FF', up: '#0ECB81', down: '#F6465D' },
+    // softer dark for long sessions: a lifted, slightly warm slate instead of near-black, off-white text and calmer
+    // rising / falling colours (less glare than the neon defaults on deep navy)
+    soft: { bg: '#1A1E26', panel: '#232831', sheet: '#1F232B', line: '#30363F', grid: '#1F242C', text: '#C5CAD2', muted: '#848C99', accent: '#6E8FEF', up: '#3DAE8C', down: '#DE6461' },
     black: { bg: '#000000', panel: '#1E222D', sheet: '#1C2029', line: '#2A2E39', grid: '#171b24', text: '#D1D4DC', muted: '#848E9C', accent: '#2962FF', up: '#0ECB81', down: '#F6465D' },
     mocha: { bg: '#1E1E2E', panel: '#313244', sheet: '#262637', line: '#45475A', grid: '#28283A', text: '#CDD6F4', muted: '#9399B2', accent: '#89B4FA', up: '#A6E3A1', down: '#F38BA8' },
     tokyo: { bg: '#1A1B26', panel: '#24283B', sheet: '#1F2130', line: '#3B4261', grid: '#1F2232', text: '#C0CAF5', muted: '#737AA2', accent: '#7AA2F7', up: '#9ECE6A', down: '#F7768E' },
@@ -379,6 +382,8 @@ var THEMES = {
     github: { bg: '#0D1117', panel: '#161B22', sheet: '#12161D', line: '#30363D', grid: '#141920', text: '#E6EDF3', muted: '#8B949E', accent: '#58A6FF', up: '#3FB950', down: '#F85149' },
     solarized: { bg: '#002B36', panel: '#073642', sheet: '#04313C', line: '#18505E', grid: '#03303B', text: '#93A1A1', muted: '#7A9198', accent: '#268BD2', up: '#859900', down: '#DC322F' },
     monokai: { bg: '#272822', panel: '#3E3D32', sheet: '#33332A', line: '#49483E', grid: '#2E2F28', text: '#F8F8F2', muted: '#9A9785', accent: '#66D9EF', up: '#A6E22E', down: '#F92672' },
+    // light without the glare of pure white: an off-white paper tone with ink-like text
+    paper: { light: true, bg: '#F5F3EE', panel: '#ECE9E2', sheet: '#F0EDE7', line: '#D9D5CB', grid: '#EAE7E0', text: '#33373E', muted: '#6E7178', accent: '#3B6FD8', up: '#1F8A6C', down: '#CC4646' },
     latte: { light: true, bg: '#EFF1F5', panel: '#E6E9EF', sheet: '#E9ECF1', line: '#CCD0DA', grid: '#E1E4EB', text: '#4C4F69', muted: '#6C6F85', accent: '#1E66F5', up: '#40A02B', down: '#D20F39' },
     light: { light: true, bg: '#FFFFFF', panel: '#F3F4F7', sheet: '#F7F8FA', line: '#E0E3EB', grid: '#F0F3FA', text: '#131722', muted: '#6A6D78', accent: '#2962FF', up: '#089981', down: '#F23645' },
     ghlight: { light: true, bg: '#FFFFFF', panel: '#F6F8FA', sheet: '#F9FAFB', line: '#D0D7DE', grid: '#F2F4F7', text: '#1F2328', muted: '#656D76', accent: '#0969DA', up: '#1A7F37', down: '#CF222E' },
@@ -417,9 +422,10 @@ function themeLabel(k) {
 function themeOf(c) { return c.theme === 'custom' ? customTheme(c.tBg, c.tAccent) : THEMES[c.theme] || THEMES.dark; }
 function rgbOf(h) { var n = parseInt(h.slice(1), 16); return (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255); }
 // On a light theme a white line (the default EMA 200, a white drawing) would vanish: draw it in the theme's text colour
-function ink(c) { return C.light && typeof c === 'string' && /^#(fff|ffffff|e7eaee)$/i.test(c) ? C.ink : c; }
+// and on a dark one it takes the theme's off-white text colour: a pure white EMA 200 was the brightest thing on the chart
+function ink(c) { return typeof c === 'string' && /^#(fff|ffffff|e7eaee)$/i.test(c) ? C.ink : c; }
 // darken bright accent colours on light themes so small chart tags stay legible over cream / white
-function legCol(c) { return C.light && hexOk(c) && lum(c) > 0.42 ? mixHex(c, '#000000', 0.28) : c; }
+function legCol(c) { return C.light && hexOk(c) && lum(c) > 0.3 ? mixHex(c, '#000000', 0.3) : c; }
 // text on a coloured tag: dark on light colours, white on dark ones
 function fgOn(c) { return hexOk(c) && lum(c) < 0.33 ? '#FFFFFF' : '#1a1a1a'; }
 // matches lightweight-charts' price-axis badge contrast (0.199*R + 0.687*G + 0.114*B > 160 -> black, else white)
@@ -975,7 +981,7 @@ function forgetPaneKey(k) {
 // adding a fourth indicator shrinks the others instead of squeezing the candles. Dragging a pane border switches to the
 // heights the user set, kept per indicator.
 // a pane whose indicator draws several rows of its own (봉 통계: 7 rows of cells) gets a bigger share (SUBS[k].weight)
-function groupW(g) { var w = 1; g.forEach(function (k) { if (SUBS[k] && SUBS[k].weight > w) w = SUBS[k].weight; }); return w; }
+function groupW(g) { var w = 1; g.forEach(function (k) { var sw = SUBS[k] && (typeof SUBS[k].weight === 'function' ? SUBS[k].weight() : SUBS[k].weight); if (sw > w) w = sw; }); return w; }
 function autoH(g) {
     var open = visGroups.filter(function (v) { return !isCol(v.g); }), wsum = 0;
     open.forEach(function (v) { wsum += groupW(v.g); });
@@ -1071,6 +1077,14 @@ function foldLabels() {
         if (isCol(v.g) && !maxed) v.keys.forEach(function (k) { memberSeries(k).forEach(function (se) { try { se.applyOptions({ visible: false, lastValueVisible: false }); } catch (e) { /* gone */ } }); });
     });
 }
+// 봉 통계 is a grid of cells over the whole pane: a line merged into it ran across the cells and neither could be read. It
+// keeps a pane of its own; anything that was put with it moves to the pane right under it
+function soloBstat() {
+    for (var gi = 0; gi < paneLay.groups.length; gi++) {
+        var g = paneLay.groups[gi];
+        if (g.length > 1 && g.indexOf('bstat') >= 0) { paneLay.groups.splice(gi + 1, 0, g.filter(function (k) { return k !== 'bstat'; })); paneLay.groups[gi] = ['bstat']; savePaneLay(); return; }
+    }
+}
 // tear every member down and build the panes again from the layout (cheap: a handful of series)
 function relayout(keepHeights) {
     if (!keepHeights) readPaneHeights();
@@ -1078,9 +1092,10 @@ function relayout(keepHeights) {
     mounted = []; visGroups = [];
     var live = {}, fresh = [];
     activeKeys().forEach(function (k) { live[k] = true; if (!placeOf(k)) fresh.push(k); });
+    soloBstat();
     fresh.forEach(function (k) {                        // new members: their own pane, or the last pane when merging
         var host = null;
-        if (S('chart').merge) paneLay.groups.forEach(function (g) { if (g.some(function (x) { return live[x]; })) host = g; });
+        if (S('chart').merge) paneLay.groups.forEach(function (g) { if (g.indexOf('bstat') < 0 && g.some(function (x) { return live[x]; })) host = g; });
         if (host) host.push(k); else paneLay.groups.push([k]);
     });
     function mountKey(k, pane, sid) { try { memberOf(k).mount(pane, sid); mounted.push(k); } catch (e) { console.error(e); } }
@@ -1153,6 +1168,12 @@ function openPaneMenu(k) {
         items.push(['col', isCol(g) ? '창 펼치기' : '창 접기', isCol(g) ? '' : '이름과 값만 남기고 줄입니다']);
     }
     items.push(['even', '높이 자동 정렬', '창들이 같은 높이로 나눠 씁니다']);
+    // 봉 통계 always keeps a pane of its own (lines over its cells made both unreadable): no joining it or into it
+    var hasB = function (v) { return v && v.g.indexOf('bstat') >= 0; };
+    items = items.filter(function (it) {
+        if (k === 'bstat') return it[0] !== 'joinUp' && it[0] !== 'joinDown' && it[0] !== 'main';
+        return !(it[0] === 'joinUp' && hasB(visGroups[vi - 1])) && !(it[0] === 'joinDown' && hasB(visGroups[vi + 1]));
+    });
     var rows = items.map(function (it) {
         var b = document.createElement('button'); b.className = 'row-opt';
         b.innerHTML = '<span>' + it[1] + (it[2] ? '<small>' + it[2] + '</small>' : '') + '</span>';
@@ -1218,8 +1239,8 @@ SUBS.rsi = {
     update: function (o, i) { var r = ptAt(D.rsi, i); if (r) o.line.update(r); var m = S('rsi').maOn && ptAt(D.rsiMa, i); if (m) o.ma.update(m); },
     legend: function (i) {
         var c = S('rsi'); if (D.rsi[i] == null) return '';
-        return '<span style="color:' + c.color + '">RSI ' + c.period + ' ' + D.rsi[i].toFixed(1) + '</span>' +
-            (c.maOn && D.rsiMa[i] != null ? ' <span style="color:' + c.maColor + '">' + D.rsiMa[i].toFixed(1) + '</span>' : '');
+        return '<span style="color:' + legCol(c.color) + '">RSI ' + c.period + ' ' + D.rsi[i].toFixed(1) + '</span>' +
+            (c.maOn && D.rsiMa[i] != null ? ' <span style="color:' + legCol(c.maColor) + '">' + D.rsiMa[i].toFixed(1) + '</span>' : '');
     }
 };
 SUBS.macd = {
@@ -3620,13 +3641,13 @@ window.addEventListener('resize', queueFitSegs);
 // extra words the indicator search matches (English names and common abbreviations)
 var IND_KW = {
     vol: 'volume 볼륨', ma: 'sma moving average 이평 이동평균', ema: 'exponential moving average 이평', boll: 'bollinger bands bb 볼밴',
-    vwap: 'volume weighted average price', st: 'supertrend 슈퍼트랜드', vp: 'volume profile poc 매물대 볼륨 프로파일 vpvr', rsi: 'relative strength index',
+    vwap: 'volume weighted average price', st: 'supertrend 슈퍼트랜드', vp: 'volume profile poc 매물대 볼륨 프로파일 vpvr', rsi: 'relative strength index 변곡 과매수 과매도',
     macd: 'moving average convergence divergence', cvd: 'cumulative volume delta 델타', oi: 'open interest 미결제', fund: 'funding rate 펀딩',
     lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', liq: 'liquidation 청산', trades: 'large trades whale 고래 대량 대형 체결 버블', fp: 'footprint 풋프린트',
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
     liqmap: 'liquidation map heatmap 청산맵 추정', bidask: 'bid ask spread 호가 최우선', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
-    exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제',
-    auto: 'auto analysis support resistance trendline trend line fvg fair value gap imbalance fractal swing 자동 분석 지지 저항 추세선 빈 구간 프랙탈',
+    exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진 변곡 전환', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제 변곡',
+    auto: 'auto analysis support resistance trendline trend line fvg fair value gap imbalance fractal swing 자동 분석 지지 저항 추세선 빈 구간 프랙탈 피보나치 fib 변곡',
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
     optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인', optlv: 'options max pain open interest strike call put wall 옵션 맥스페인 콜 풋 행사가 벽'
 };
@@ -3887,8 +3908,8 @@ var BUILTIN_SETS = [
     {
         // Unified default: candles stay center-stage; liquidation diamonds summed per candle, only this coin's big ones,
         // EMAs (20/50/200) + line-only VWAP, low-only exhaustion triangles, compact RSI pane, and folded CVD+Liq strip
-        n: '🎯 기본 통합 · 캔들 중심 (단타+스윙)',
-        d: '기본값 · 캔들 시인성 최우선 · EMA(20·50·200) · VWAP(선만) · 거래량 · 저점 소진 · 청산 버블(봉마다 합산 · 큰 것만) · RSI · 접힌 CVD/청산',
+        n: '기본 · 캔들 중심',
+        d: 'EMA · VWAP · 거래량 · 소진 마커 · 청산 버블 · RSI · CVD',
         ind: { vol: true, ema: true, vwap: true, exh: true, liq: true, rsi: true, cvd: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
@@ -3903,28 +3924,30 @@ var BUILTIN_SETS = [
         pine: []
     },
     {
-        // the counter-trend screen with the reasons around a low: SC (the one bar stats condition that held up, as a marker
-        // instead of the hard-to-read rows) and EXH markers on the candles, the levels price tends to react at, RSI and one
-        // fast oscillator (Fisher) for the turn. The 2026-12-01 Pine backtest (tools/backtest/PineBt.java) found no oscillator
-        // with an edge after fees; KST, Vortex and BOP did worse than a random entry as reversal signals, so they are left out.
-        n: '🔄 역추세 · 변곡 확인',
-        d: '저점 잡기 근거 모음 · 소진 마커 · 전일/전주 레벨 · 옵션 만기 · RSI · 피셔',
-        ind: { vol: true, ema: true, vwap: true, exh: true, levels: true, optexp: true, rsi: true, liq: true },
+        // turning points: the user's own screen, tidied (2026-12-08). Levels price reacts at (auto lines: the nearest support
+        // and resistance, the two Fibonacci ratios around the price; yesterday's high / low), exhaustion marks at lows,
+        // real liquidations, RSI and Fisher for the turn, CVD + OI for who is pushing, and bar stats cut to the rows that
+        // change from bar to bar (delta, liquidations, OI). The 2026-12-01 Pine backtest found no oscillator with an edge
+        // after fees: Fisher shows the turn, it does not predict it.
+        n: '변곡점 찾기',
+        d: '자동 분석 · 전일 고저 · 소진 마커 · 청산 · RSI · 피셔 · CVD+OI · 봉 통계',
+        ind: { vol: true, ema: true, vwap: true, exh: true, liq: true, levels: true, auto: true, rsi: true, cvd: true, oi: true, bstat: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 1, t: 'ema', on: true }] },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#B2B5BE', w: 1, t: 'ema', on: true }] },
             vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
-            exh: { sc: true, low: true, high: false, tags: true, auto: true, len: 20 },
-            levels: { day: true, week: true, dopen: true, wopen: false, labels: true },
+            exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
+            levels: { day: true, week: false, dopen: false, wopen: false, labels: true },
+            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'out', labelN: 3, font: 9, labelA: 50, bars: false },   // bar stats has the 청산 row: no second pane for it
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
-            liq: { bubbles: true, ttl: '900', minUsd: 100000, labels: false }
+            cvd: { delta: true, unit: 'usd', reset: 'none', spot: true }
         },
-        lay: { groups: [['rsi'], ['liq']], main: [], h: { rsi: 0.2, liq: 0.15 }, col: { liq: true }, mainH: 1 },
+        lay: { groups: [['rsi'], ['cvd', 'oi'], ['bstat']], main: [], h: {}, col: {}, mainH: 1 },
         pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
     },
     {
-        n: '실전 메인 (구조·수급)',
-        d: 'EMA(20·50·200) · VWAP · 매물대 · CVD(현물비교) · OI+청산',
+        n: '수급 · 구조',
+        d: 'EMA · VWAP · 매물대 · CVD · OI · 청산',
         ind: { vol: true, ema: true, vwap: true, vp: true, cvd: true, oi: true, liq: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 38, height: 16 },
@@ -3939,8 +3962,8 @@ var BUILTIN_SETS = [
         pine: []
     },
     {
-        n: '타점 정밀 (풋프린트·DOM)',
-        d: '단타 진입용 · 풋프린트(거래소 합산) · 호가 · 체결 패널 · 대형 체결 · 실시간 청산',
+        n: '타점 정밀',
+        d: '풋프린트 · 호가 · 체결 패널 · 대형 체결 · 청산',
         ind: { vol: true, vwap: true, bidask: true, trades: true, liq: true, fp: true, dom: true, xex: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
@@ -3955,39 +3978,8 @@ var BUILTIN_SETS = [
         pine: []
     },
     {
-        n: '고래 · 스윙 (1H·4H 큰 흐름)',
-        d: '방향성 점검 · EMA(20·50·200) · 전체 매물대 · OI+펀딩비 · BFX 고래 · RSI',
-        ind: { vol: true, ema: true, vp: true, oi: true, fund: true, bfx: true, rsi: true },
-        cfg: {
-            vol: { maOn: true, maLen: 20 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 2, t: 'ema', on: true }] },
-            vp: { range: 'all', rows: 64, side: 'left', width: 26, opacity: 28, split: true, va: true, poc: true },
-            oi: { unit: 'usd', width: 2 },
-            fund: { pred: true, annual: true },
-            bfx: { mode: 'delta', span: '24', long: true, short: true },
-            rsi: { period: 14, levels: true, ob: 70, os: 30, mid: true, maOn: true, maLen: 14 }
-        },
-        lay: { groups: [['oi', 'fund'], ['bfx'], ['rsi']], main: [], h: { oi: 0.24, fund: 0.24, bfx: 0.24, rsi: 0.22 }, col: {}, mainH: 1 },
-        pine: []
-    },
-    {
-        n: '알람 복기 · 레짐 (RVOL·CHOP·다이버전스)',
-        d: '장세 판별 · EMA · 볼린저 · 상대거래량(RVOL) · 초피니스(CHOP) · RSI 다이버전스',
-        ind: { vol: false, ema: true, boll: true },
-        cfg: {
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 2, t: 'ema', on: true }] },
-            boll: { period: 20, mult: 2, midOn: false, fill: true, fillA: 8 }
-        },
-        lay: { groups: [], main: [], h: {}, col: {}, mainH: 1 },
-        pine: [
-            { lib: 'rvol', on: true, inputs: { in_0: 20, in_1: 4 } },
-            { lib: 'chop', on: true, inputs: { in_0: 14 } },
-            { lib: 'rsidiv', on: true, inputs: { in_0: 14, in_1: 5, in_2: 3 } }
-        ]
-    },
-    {
-        n: '클린 차트 (최소 구성)',
-        d: '작도 · 캔들 분석용 · EMA(20·50·200) · 거래량(MA20)',
+        n: '깨끗한 차트',
+        d: 'EMA · 거래량만',
         ind: { vol: true, ema: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 35, height: 15 },
@@ -4255,7 +4247,10 @@ function claimBox(x0, y0, x1, y1, owner, prio) {
     if (!me || me.gen !== claimGen) me = claims[owner] = { gen: claimGen, t: now, prio: prio, boxes: [] };
     for (var k in claims) {
         var o = claims[k];
-        if (o !== me && (now - o.t > 3000 || o.prio < prio)) continue;          // stale, or quieter than this one
+        // stale, or quieter than this one and from an earlier paint (it gives way when its layer paints again). A quieter
+        // label drawn earlier in this same paint is already on the canvas: going over it left two labels on top of each
+        // other, so only a hovered label (prio 3) may still do that
+        if (o !== me && (now - o.t > 3000 || (o.prio < prio && (o.gen !== claimGen || prio >= 3)))) continue;
         for (var i = 0; i < o.boxes.length; i++) { var b = o.boxes[i]; if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) return false; }
     }
     me.boxes.push([x0, y0, x1, y1]); return true;
@@ -5368,6 +5363,7 @@ function boot() {
         LS.set('bubbleTidyV165', true);
         LS.set('styleTidyV165', true);
         LS.set('bubbleV166', true);
+        LS.set('tidyV167', true);
         applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
         // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
@@ -5384,6 +5380,7 @@ function boot() {
         LS.set('bubbleTidyV165', true);
         LS.set('styleTidyV165', true);
         LS.set('bubbleV166', true);
+        LS.set('tidyV167', true);
         applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
@@ -5413,6 +5410,23 @@ function boot() {
             CFGS.liq = Object.assign({}, CFGS.liq || {}, { group: 'candle', mode: 'auto', lpos: 'out' });
             delete cfgCache.liq;
             LS.set('cfg', CFGS);
+            CF.markSyncDirty();
+        }
+        if (!LS.get('tidyV167', false)) {
+            // 1.67.0 (2026-12-08): the user's setup is saved as a profile first ("save file"), then tidied: 봉 통계 gets its
+            // own pane again (a line merged into it covered its cells), and the default dark theme becomes the softer one
+            // (the neon colours on deep navy tired the eyes)
+            LS.set('tidyV167', true);
+            soloBstat();
+            var mine = snapshotSet('내 설정 (12/8 저장)'); delete mine.was; if (mine.cfg) delete mine.cfg.chart;   // the profile keeps indicators, not the theme
+            if (!IND_SETS.some(function (x) { return x.n === mine.n; })) { IND_SETS.unshift(mine); if (IND_SETS.length > 20) IND_SETS.pop(); LS.set('indSets', IND_SETS); }
+            curIndProfile = mine.n; LS.set('curIndProfile', curIndProfile);                 // what is on screen now is that profile
+            var cc = CFGS.chart || (CFGS.chart = {});
+            if (!cc.theme || cc.theme === 'dark') {
+                cc.theme = 'soft';
+                if (cc.palette !== 'kr' && cc.palette !== 'custom') cc.palette = 'theme';
+                delete cfgCache.chart; LS.set('cfg', CFGS); computeColors();
+            }
             CF.markSyncDirty();
         }
         applyChartCfg();
