@@ -64,14 +64,35 @@ window.PINE_HELP = Object.assign(window.PINE_HELP || {}, {
 });
 
 var GUIDE_TABS = [
-    ['profiles', '프로필',
+    ['levels', '지지 · 저항', 'ob order block 오더블록 fvg 피보나치 fib poc 매물대 레벨 전일 전주 시가 하모닉 채널 청산맵 백테스트 순위',
+        '지지 · 저항, 무엇을 믿을까\n\n' +
+        'BTC 2018~2026년, 15분 · 1시간 · 4시간봉에서 차트에 그려지는 선 16종을 한 가지 방법으로 시험했습니다(2026-12-08). 선마다 지금 가격에서 같은 거리에 가짜 선을 하나 더 긋고, 처음 닿았을 때 1 ATR 튕기는 비율을 비교합니다. 차이가 0이면 아무 데나 그은 선과 같다는 뜻입니다.\n\n' +
+        '결과 (진짜 − 가짜)\n' +
+        '• 오더블록(OB): +2 ~ +3%p. 세 봉 주기 모두 조금 낫습니다. 가장 꾸준하지만 작아요.\n' +
+        '• 매물대 POC: 닿은 봉에서 멈칫 +4%p, 크게 튕기기는 −3 ~ −6%p. 벽이 아니라 가격이 머무는 자리.\n' +
+        '• 지지 · 저항(자동, 큰 흐름), 추세 · 채널, 피보나치, FVG, 하모닉: −1 ~ +1%p. 가짜 선과 차이 없음.\n' +
+        '• 전일 고 · 저, 전주 고 · 저, 오늘 시가: −3 ~ −5%p. 가짜 선보다 잘 뚫립니다. 꼬리로 쓸고(스윕) 지나가거나 돌파되는 자리.\n' +
+        '• 예상 청산맵: 과거 OI 기록이 없어 시험하지 못했습니다.\n\n' +
+        'OB vs FVG\n' +
+        '• OB가 조금 낫습니다(+3 vs 0). 그래서 자동 분석은 OB만 기본으로 켜고 FVG · 피보나치는 껐습니다(⚙에서 다시 켤 수 있어요).\n\n' +
+        '차트에서 보는 순서\n' +
+        '1) 오더블록: 첫 터치 반응을 볼 자리\n' +
+        '2) 매물대 POC · 가치 영역 끝: 가격이 멈추고 머무는 곳\n' +
+        '3) 지지 · 저항 · 채널: 어디에 스윙이 쌓였는지 보는 지도\n' +
+        '4) 전일 · 전주 고저: 버티는 선이 아니라 돌파 · 스윕 확인용\n\n' +
+        '쓰는 법\n' +
+        '• 선 하나만 보고 들어가지 마세요. 선에 닿았을 때의 반응(꼬리, CVD, 청산 버블)이 근거입니다.\n' +
+        '• 차이는 몇 %p로 작고 BTC 한 코인 결과입니다. 투자 조언이 아닙니다.\n' +
+        '• 시험 코드: tools/backtest/levels.js (예전에 적었던 높은 승률은 가짜 선을 다른 거리에 둔 탓이라 철회했습니다)'
+    ],
+    ['profiles', '프로필', '프로필 profile 저장',
         '지표 프로필\n\n' +
         '켜 둔 지표 · 세부 설정 · 창 배치를 이름을 붙여 저장해 두고 한 번에 바꿔 씁니다(세이브 파일처럼). 지표 › 지표 프로필에서 "현재 프로필 저장".\n\n' +
         '• 기본 · 캔들 중심: 처음 설치했을 때의 구성(EMA · VWAP · 거래량 · 소진 마커 · 청산 버블 / 아래: RSI, CVD). 처음부터 다시 꾸미고 싶을 때 고르세요.\n' +
         '• 프로필을 고르면 지금 설정이 바뀌지만, 바로 "되돌리기"로 돌아올 수 있어요.\n' +
         '• 같은 계열 지표를 여러 개 겹치면 캔들만 가려지고 판단은 나아지지 않습니다. 겹쳐도 서로 안 가리는 것(봉 통계 + 피셔처럼)은 한 창에 합쳐 세로 공간을 아끼세요.'
     ],
-    ['alerts', '알람 가이드',
+    ['alerts', '알람 가이드', '알람 alert 등급 신뢰도',
         '지표 알람 신뢰도 등급표 (수수료 0.1% 차감 실측)\n\n' +
         '15분봉 이하 단독 신호는 7년·10코인 백테스트에서 방향 엣지가 없었습니다. 단타라도 "4시간봉 이상 고신뢰 알람으로 큰 방향을 잡고, 3~15분봉 급변·소진 알람으로 타이밍을 잡는" 2단 구조가 가장 안전합니다.\n\n' +
         '[S등급 — 7년 전·후반기 모두 뚜렷한 플러스]\n' +
@@ -98,7 +119,7 @@ var GUIDE_TABS = [
         '2) 호출기: 5m 거래량 4배가 울리면 바로 추격하지 말고 3m·15m 저점 소진 꼬리 기다리기\n' +
         '3) 수급·연료: 아래 접힌 CVD·청산 줄을 펼쳐 현물/선물 CVD 방향 일치 + 청산 버블 폭발(클라이맥스) 확인'
     ],
-    ['combos', '지표 조합',
+    ['combos', '지표 조합', '조합 돌파 휩소 바닥 다이버전스',
         '상황별 핵심 지표 조합 공식\n\n' +
         '1. 진짜 돌파 vs 가짜 돌파(휩소) 구별법\n' +
         '• 진짜 돌파: 1시간봉 20봉 고점 돌파 + 거래량 평소 1.5~4배 이상 + 현물·선물 CVD 동반 상승 + OI 증가 + CHOP 지수 하락(61.8 아래).\n' +
@@ -114,7 +135,7 @@ var GUIDE_TABS = [
         '• 예상 청산맵 + 호가 벽 + 호가 히트맵 + 매물대 + 피보나치를 동시에 켜면 수평선이 차트를 뒤덮어 정작 중요한 가격 구조가 보이지 않습니다.\n' +
         '• 하단 창에 OI + CVD + RSI를 합쳐 놓으면 단위(달러 · 수량 · 0~100)가 달라 스케일이 왜곡됩니다. 반드시 창을 분리하세요.'
     ],
-    ['backtest', '백테스트',
+    ['backtest', '백테스트', '백테스트 backtest 승률 결과',
         '바이낸스 선물 7년 · 10개 코인 실측 요약 (수수료 0.1% 차감)\n\n' +
         'BTC · ETH 2020~2026년(~7년) 5분봉 각 72.7만 개 + 10개 코인 180일 1분봉 검증 결과입니다.\n\n' +
         '1. 추세선 돌파 (자동 3터치 기준)\n' +
@@ -137,32 +158,94 @@ var GUIDE_TABS = [
     ]
 ];
 
-var guideTab = 'profiles';
-CF.openGuide = function (backFn, initialTab) {
-    if (initialTab) guideTab = initialTab;
-    function render() {
-        var tabs = document.createElement('div');
-        tabs.className = 'dtabs';
-        GUIDE_TABS.forEach(function (t) {
-            var b = document.createElement('button');
-            b.className = guideTab === t[0] ? 'on' : '';
-            b.textContent = t[1];
-            b.onclick = function () { guideTab = t[0]; render(); };
-            tabs.appendChild(b);
+// The wiki: the guide's tabs plus every indicator's 설명 text, searchable in one box. The same file runs in the app and on
+// the website, so both show the same text. Search matches every word, in titles first.
+var guideTab = 'levels';
+function wikiEntries() {
+    var out = GUIDE_TABS.map(function (t) { return { id: 'g:' + t[0], title: t[1], kw: t[2], text: t[3], tab: t[0] }; });
+    var seen = {};
+    [H, window.PINE_HELP || {}].forEach(function (src) {
+        Object.keys(src).forEach(function (k) {
+            var text = String(src[k] || ''), title = text.split('\n')[0];
+            if (!title || seen[title]) return;
+            seen[title] = 1; out.push({ id: 'h:' + k, title: title, text: text });
         });
-        var cur = GUIDE_TABS.filter(function (t) { return t[0] === guideTab; })[0] || GUIDE_TABS[0];
-        CF.openSheet('상황별 지표 · 알람 설명서', [tabs, CF.helpBox(cur[2])]);
-        if (backFn) {
-            var h = document.querySelector('#sheet h3');
-            if (h && !h.querySelector('.back')) {
-                var bk = document.createElement('button');
-                bk.className = 'back'; bk.textContent = '‹'; bk.setAttribute('aria-label', '뒤로');
-                bk.onclick = backFn;
-                h.insertBefore(bk, h.firstChild);
-            }
+    });
+    return out;
+}
+function wikiFind(q) {
+    var w = String(q || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return [];
+    return wikiEntries().map(function (e) {
+        // a whole word of the title or the keywords counts most, then part of the title, then the text
+        var t = e.title.toLowerCase(), words = (t + ' ' + (e.kw || '')).split(/[^0-9a-z가-힣%]+/), b = e.text.toLowerCase(), sc = 0;
+        for (var i = 0; i < w.length; i++) {
+            if (words.indexOf(w[i]) >= 0) sc += 4; else if (t.indexOf(w[i]) >= 0) sc += 2; else if (b.indexOf(w[i]) >= 0) sc += 1; else return null;
         }
+        return { e: e, sc: sc };
+    }).filter(Boolean).sort(function (a, b) { return b.sc - a.sc; }).map(function (x) { return x.e; });
+}
+CF.wikiFind = wikiFind;
+CF.openGuide = function (backFn, initialTab, entryId) {
+    if (initialTab) guideTab = initialTab;
+    var query = '', open = entryId || null;
+    function addBack(fn) {
+        var h = document.querySelector('#sheet h3');
+        if (!fn || !h || h.querySelector('.back')) return;
+        var bk = document.createElement('button');
+        bk.className = 'back'; bk.textContent = '‹'; bk.setAttribute('aria-label', '뒤로');
+        bk.onclick = fn;
+        h.insertBefore(bk, h.firstChild);
+    }
+    function render() {
+        if (open) {                                                      // one article, opened from the search results
+            var e = wikiEntries().filter(function (x) { return x.id === open; })[0];
+            if (e) {
+                CF.openSheet('위키', [CF.helpBox(e.text)]);
+                addBack(function () { open = null; render(); });
+                return;
+            }
+            open = null;
+        }
+        var box = document.createElement('div'); box.className = 'isearch';
+        box.innerHTML = '<input type="search" placeholder="위키 검색 (예: OB, 피보나치, 청산)" autocomplete="off" spellcheck="false">';
+        var inp = box.querySelector('input'), body = document.createElement('div');
+        inp.value = query;
+        function fill() {
+            body.innerHTML = '';
+            if (query.trim()) {
+                var res = wikiFind(query);
+                if (!res.length) { body.appendChild(CF.noteRow('찾는 내용이 없어요')); return; }
+                res.slice(0, 30).forEach(function (e) {
+                    body.appendChild(CF.navRow(e.title, '', function () { if (e.tab) { guideTab = e.tab; query = ''; } else open = e.id; render(); }));
+                });
+                return;
+            }
+            var tabs = document.createElement('div');
+            tabs.className = 'dtabs';
+            GUIDE_TABS.forEach(function (t) {
+                var b = document.createElement('button');
+                b.className = guideTab === t[0] ? 'on' : '';
+                b.textContent = t[1];
+                b.onclick = function () { guideTab = t[0]; fill(); };
+                tabs.appendChild(b);
+            });
+            var cur = GUIDE_TABS.filter(function (t) { return t[0] === guideTab; })[0] || GUIDE_TABS[0];
+            body.appendChild(tabs); body.appendChild(CF.helpBox(cur[3]));
+        }
+        inp.oninput = function () { query = inp.value; fill(); };
+        fill();
+        CF.openSheet('위키', [box, body]);
+        addBack(backFn);
     }
     render();
 };
+// the indicator search finds wiki articles too
+if (CF.indicatorSearch) CF.indicatorSearch(function (q, add) {
+    var res = wikiFind(q).slice(0, 3);
+    if (res.length) add(res.map(function (e) {
+        return CF.navRow('위키 · ' + e.title, '', function () { CF.openGuide(function () { CF.openIndicators(); }, e.tab, e.tab ? null : e.id); });
+    }));
+});
 })();
 
