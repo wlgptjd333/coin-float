@@ -81,6 +81,7 @@ function idxAt(arr, ms) { var lo = 0, hi = arr.length - 1, r = -1; while (lo <= 
 
 // ---- outcome ------------------------------------------------------------------------------------------------------------
 function touch(t, f, sup, R, mode) {
+    if (mode === 'hit') { for (var jj = t + 1; jj <= Math.min(cs.length - 1, t + H); jj++) { var cc = cs[jj], yv = f(jj); if (sup ? cc.low <= yv : cc.high >= yv) return 1; } return t + H < cs.length ? 0 : null; }
     for (var j = t + 1; j <= Math.min(cs.length - 1, t + H); j++) {
         var y = f(j), c = cs[j];
         if (mode === 'rej') { if (!(sup ? c.low <= y : c.high >= y)) continue; return (sup ? c.close > y : c.close < y) ? 1 : 0; }
@@ -94,7 +95,7 @@ function touch(t, f, sup, R, mode) {
     }
     return null;
 }
-var S = {}, MID = 0;
+var S = {}, MID = 0, VAR = process.env.VAR === '1', MODES = ['r1', 'r2', 'rej', 'hit'];
 function add(k, r, half) { if (r === null) return; [k, k + (half ? ' @2' : ' @1')].forEach(function (q) { S[q] = S[q] || [0, 0]; S[q][0] += r; S[q][1]++; }); }
 var REAL = [];
 // f(j) = level price at candle j (flat levels: constant)
@@ -109,10 +110,10 @@ function both(name, f, t, A) {
         }
     }
     if (!D.length) return;
-    ['r1', 'r2', 'rej'].forEach(function (m) { add(name + ' |' + m, touch(t, f, sup, m === 'r2' ? 2 * A : A, m === 'rej' ? 'rej' : 'race'), half); });
+    MODES.forEach(function (m) { add(name + ' |' + m, touch(t, f, sup, m === 'r2' ? 2 * A : A, m === 'rej' || m === 'hit' ? m : 'race'), half); });
     D.forEach(function (sh) {
         var g = function (j) { return f(j) + sh; };
-        ['r1', 'r2', 'rej'].forEach(function (m) { add(name + ' |' + m + ' ~', touch(t, g, sup, m === 'r2' ? 2 * A : A, m === 'rej' ? 'rej' : 'race'), half); });
+        MODES.forEach(function (m) { add(name + ' |' + m + ' ~', touch(t, g, sup, m === 'r2' ? 2 * A : A, m === 'rej' || m === 'hit' ? m : 'race'), half); });
     });
 }
 var seen = {};
@@ -172,6 +173,40 @@ for (var t = t0; t < cs.length - H; t += E) {
         lvl('poc ' + n, 'p' + n + ':' + Math.round(v.poc / (A * 0.5)), v.poc);
         lvl('va edge ' + n, 'v' + n + ':' + Math.round(v.vah / (A * 0.5)), v.vah); lvl('va edge ' + n, 'v' + n + ':' + Math.round(v.val / (A * 0.5)), v.val);
     });
+    if (VAR) {
+        // FVG as traders use it (ICT): any size, big displacement gaps (>= 1 ATR), the 50 % line (consequent encroachment),
+        // gaps of the timeframe above, and the nearest unfilled gap of the whole 500 candles
+        var GA = gaps(w, last - 500, last, 0);
+        var pickG = function (list, nm, big) {
+            list = list.filter(function (g) { return !big || g.top - g.bot >= A; });
+            var a = list.filter(function (g) { return g.top <= px; }).sort(function (x, y) { return y.top - x.top; })[0], b = list.filter(function (g) { return g.bot >= px; }).sort(function (x, y) { return x.bot - y.bot; })[0];
+            if (a) { lvl(nm + ' edge', nm + (a.i + off), a.top); lvl(nm + ' ce', nm + (a.i + off), (a.top + a.bot) / 2); lvl(nm + ' far', nm + (a.i + off), a.bot); }
+            if (b) { lvl(nm + ' edge', nm + (b.i + off), b.bot); lvl(nm + ' ce', nm + (b.i + off), (b.top + b.bot) / 2); lvl(nm + ' far', nm + (b.i + off), b.top); }
+        };
+        pickG(GA, 'fvgV any', false); pickG(GA, 'fvgV big', true);
+        if (ui > 160) { var uw2 = up.slice(ui - 150, ui + 1), UG = gaps(uw2, 2, uw2.length - 1, 0); pickG(UG.map(function (g) { return { i: g.i + ui - 150 - off, top: g.top, bot: g.bot }; }), 'fvgV htf', false); }
+        // Fibonacci: every ratio, golden pocket (0.618-0.65, middle 0.634) and OTE 0.705, on three ways to pick the swing
+        var swings = { big: AU.bigFib(w, last, A, false) };
+        [3, 5].forEach(function (dev) {
+            var z2 = PT.zigzag(w, last - 300, last, A * dev), P2 = z2.pts;
+            if (z2.live && P2.length) { var a = P2[P2.length - 1], b = z2.live; if (Math.abs(b.p - a.p) >= 3 * A) swings['zz' + dev] = { a: a, b: b, up: b.p > a.p }; }
+        });
+        Object.keys(swings).forEach(function (k) {
+            var F2 = swings[k]; if (!F2) return; var size = Math.abs(F2.b.p - F2.a.p), upw = F2.b.p > F2.a.p;
+            [0.382, 0.5, 0.618, 0.634, 0.705, 0.786].forEach(function (r) {
+                var y = F2.b.p + (upw ? -1 : 1) * r * size;
+                if ((upw && y < px) || (!upw && y > px)) lvl('fibV ' + k + ' ' + r, 'F' + k + (F2.a.i + off) + ':' + (F2.b.i + off) + ':' + r, y);
+            });
+        });
+        // confluence: golden pocket of the big swing inside an unmitigated order block or an FVG
+        var Fb = swings.big;
+        if (Fb) {
+            var sz = Math.abs(Fb.b.p - Fb.a.p), uq = Fb.b.p > Fb.a.p, g1 = Fb.b.p + (uq ? -1 : 1) * 0.618 * sz, g2 = Fb.b.p + (uq ? -1 : 1) * 0.65 * sz, glo = Math.min(g1, g2) - 0.2 * A, ghi = Math.max(g1, g2) + 0.2 * A;
+            var inOb = ob.some(function (o) { return o.bot <= ghi && o.top >= glo; }), inG = GA.some(function (g) { return g.bot <= ghi && g.top >= glo; });
+            var gm = (g1 + g2) / 2, key = 'C' + (Fb.a.i + off) + ':' + (Fb.b.i + off);
+            if ((uq && gm < px) || (!uq && gm > px)) { lvl('fibV gp', key, gm); if (inOb) lvl('fibV gp+ob', key, gm); if (inG) lvl('fibV gp+fvg', key, gm); if (!inOb && !inG) lvl('fibV gp alone', key, gm); }
+        }
+    }
     REAL = C.map(function (c) { return c[3]; }).concat(L.map(function (l) { return l.price; }));
     C.forEach(function (c) { if (once(c[0] + '|' + c[1])) both(c[0], c[2], t, A); });
 }
