@@ -918,7 +918,8 @@ function subMember(key) {
     });
 }
 function memberOf(k) { return SUBS[k] ? subMember(k) : pineMembers[k]; }
-var PANE_MARGINS = { top: 0.12, bottom: 0.1 };
+// the pane's name line is laid over the top of the graph (no row kept for it): vertical space matters most on a phone
+var PANE_MARGINS = { top: 0.06, bottom: 0.06 };
 // an indicator laid over the price chart (RSI, CVD ...) takes the volume's strip at the bottom, small like the volume,
 // not a third of the chart over the candles
 function mainBand() { var h = Math.max(8, Math.min(50, +S('vol').height || 18)) / 100; return { top: 1 - h, bottom: 0.01 }; }
@@ -1007,7 +1008,7 @@ function autoH(g) {
 function colH() {
     var H = $('chart').getBoundingClientRect().height, sum = paneLay.auto ? 1 : paneLay.mainH || 1;
     visGroups.forEach(function (v) { if (!isCol(v.g)) sum += groupH(v.g); });
-    return H > 120 ? Math.max(0.01, 24 * sum / (H - 24 * visGroups.filter(function (v) { return isCol(v.g); }).length)) : 0.05;
+    return H > 120 ? Math.max(0.01, 18 * sum / (H - 18 * visGroups.filter(function (v) { return isCol(v.g); }).length)) : 0.05;
 }
 function groupH(g) {
     if (paneLay.auto) return autoH(g);
@@ -1451,7 +1452,7 @@ function layoutPaneTags() {
     visGroups.forEach(function (v) {
         var el = ps[v.pane] && ps[v.pane].getHTMLElement && ps[v.pane].getHTMLElement(), id = v.g[0];
         if (!el || (maxed && !isMax(v.g))) return;
-        var top = el.getBoundingClientRect().top - base + 3;
+        var top = el.getBoundingClientRect().top - base + 1;
         var state = isMax(v.g) ? ['max', '최대화 해제'] : isCol(v.g) ? ['col', '펼치기'] : null;
         html += '<div class="ptag-row"' + (state ? '' : ' data-pane="' + v.pane + '"') + ' style="top:' + top.toFixed(0) + 'px">' + v.keys.map(tagHtml).join('') +
             (state ? '<span class="ptag"><button class="pname" data-k="' + v.keys[0] + '" data-a="' + state[0] + '">' + state[1] + '</button></span>' : '') + '</div>';
@@ -1506,7 +1507,7 @@ function fitPaneTags() {
         var h = el.getBoundingClientRect().height; if (!(h > 0)) return;
         var thin = h < 56 && $('chart').getBoundingClientRect().height < 500;   // landscape phone only: upright keeps the names
         if (!!thinPane[p] !== thin) { thinPane[p] = thin; setTimeout(function () { fillPaneValues(lastLegendI); }, 0); }
-        var top = h >= 70 ? clampN(24 / h, PANE_MARGINS.top, 0.3) : PANE_MARGINS.top, key = Math.round(top * 100);
+        var top = PANE_MARGINS.top, key = Math.round(top * 100);   // names sit over the graph: no band kept free above it
         if (paneTagRoom[p] === key) return;
         paneTagRoom[p] = key;
         try { chart.priceScale('right', p).applyOptions({ scaleMargins: { top: top, bottom: PANE_MARGINS.bottom } }); } catch (e) { /* older engine */ }
