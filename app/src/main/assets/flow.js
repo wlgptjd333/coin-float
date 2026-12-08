@@ -73,19 +73,22 @@ CF.defineSettings('liq', {
         { k: 'bars', t: 'bool', label: '하단 막대 그래프 표시', def: true },
         { t: 'sec', label: '버블' },
         { k: 'bubbles', t: 'bool', label: '차트에 청산 버블 표시', def: true },
+        { k: 'group', t: 'sel', label: '묶기', def: 'candle', opts: [['candle', '봉마다 합산 (롱 · 숏 각 1개)'], ['off', '청산 한 건씩']], showIf: function (c) { return c.bubbles; } },
+        { k: 'mode', t: 'sel', label: '기준', def: 'auto', opts: [['auto', '자동 (이 코인의 큰 청산만)'], ['fixed', '직접 지정']], showIf: function (c) { return c.bubbles && c.group !== 'off'; } },
+        { k: 'minUsd', t: 'num', label: '최소 금액 ($)', def: 100000, min: 0, max: 5000000, step: 1000, showIf: function (c) { return c.bubbles && (c.group === 'off' || c.mode === 'fixed'); } },
         { k: 'shape', t: 'sel', label: '모양', def: 'diamond', opts: [['diamond', '다이아몬드 ◇'], ['circle', '원 ○']], showIf: function (c) { return c.bubbles; } },
-        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.bubbles; } },
-        { k: 'minUsd', t: 'num', label: '최소 금액 ($)', def: 300000, min: 0, max: 5000000, step: 1000, showIf: function (c) { return c.bubbles; } },
+        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.bubbles && c.group === 'off'; } },
+        { k: 'flash', t: 'bool', label: '새 청산이 들어오면 잠깐 반짝', def: true, showIf: function (c) { return c.bubbles; } },
         { k: 'maxN', t: 'range', label: '최대 개수 (큰 것부터)', def: 25, min: 5, max: 100, step: 5, showIf: function (c) { return c.bubbles; } },
         { k: 'size', t: 'range', label: '크기', def: 0.9, min: 0.2, max: 2.5, step: 0.1, unit: '×', showIf: function (c) { return c.bubbles; } },
         { k: 'maxR', t: 'range', label: '최대 크기', def: 16, min: 6, max: 40, step: 1, unit: 'px', showIf: function (c) { return c.bubbles; } },
         { k: 'opacity', t: 'range', label: '채우기 진하기', def: 18, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
         { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 3, min: 0, max: 20, step: 1, showIf: function (c) { return c.bubbles; } },
-        { k: 'lpos', t: 'sel', label: '금액 위치', def: 'hover', opts: [['out', '봉 바깥'], ['hover', '십자선만'], ['center', '버블 안']], showIf: function (c) { return c.bubbles && c.labelN > 0; } },
+        { k: 'lpos', t: 'sel', label: '금액 위치', def: 'out', opts: [['out', '봉 바깥'], ['hover', '십자선만'], ['center', '버블 안']], showIf: function (c) { return c.bubbles && c.labelN > 0; } },
         { k: 'font', t: 'range', label: '금액 글자 크기', def: 9, min: 7, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bubbles && c.labelN > 0; } },
         { k: 'labelA', t: 'range', label: '금액 글자 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return c.bubbles && c.labelN > 0 && c.lpos !== 'hover'; } },
-        { t: 'note', label: '빨강 = 롱 청산, 초록 = 숏 청산. 다이아몬드(◇) 모양으로 원형 대형 체결 버블과 구분됩니다. 거래소가 지난 청산 기록을 주지 않아 차트를 켜 둔 동안 받은 것만 쌓입니다(3일 보관).' }
+        { t: 'note', label: '빨강 = 롱 청산, 초록 = 숏 청산. 자동 기준은 화면에 있는 봉들의 청산 합계 중 위쪽 20%만 버블로 보여서 코인 · 봉 주기가 바뀌어도 알맞게 맞춰집니다. 거래소가 지난 청산 기록을 주지 않아 차트를 켜 둔 동안 받은 것만 쌓입니다(3일 보관).' }
     ]
 });
 CF.defineSettings('trades', {
@@ -102,6 +105,7 @@ CF.defineSettings('trades', {
         { k: 'size', t: 'range', label: '크기', def: 0.8, min: 0.2, max: 2.5, step: 0.1, unit: '×' },
         { k: 'maxR', t: 'range', label: '최대 크기', def: 14, min: 6, max: 40, step: 1, unit: 'px' },
         { k: 'ring', t: 'bool', label: '테두리만 (속 비우기)', def: false },
+        { k: 'flash', t: 'bool', label: '새 대형 체결이 들어오면 잠깐 반짝', def: true },
         { k: 'opacity', t: 'range', label: '채우기 진하기', def: 16, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return !c.ring; } },
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%' },
         { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 3, min: 0, max: 20, step: 1 },
@@ -337,9 +341,14 @@ function liqAdd(src, tMs, side, price, usd) {
     if (!(usd > 0) || !(price > 0)) return;
     var t = Math.floor(tMs / 1000), m = t - t % 60, b = liq.min[m] || (liq.min[m] = { L: 0, S: 0 });
     b[side] += usd;
+    b['p' + side] = (b['p' + side] || 0) + price * usd;                                // for the per-candle bubble's price
+    b['u' + side] = (b['u' + side] || 0) + usd;
     if (src !== 'bn') b.x = (b.x || 0) + usd;                                          // part from the other exchanges
     liq.ver++;
-    if (usd >= Math.min(20000, CF.S('liq').minUsd)) {
+    var lc = CF.S('liq');
+    if (lc.bubbles && lc.flash !== false) flashStart(liq, { t: t, side: side });
+    if (lc.bubbles && lc.group !== 'off') CF.redraw();                                 // the candle's bubble grows
+    if (usd >= Math.min(20000, lc.minUsd)) {
         liq.list.push({ t: t, side: side, price: price, usd: usd, src: src });
         if (liq.list.length > 800) liq.list.splice(0, liq.list.length - 800);
         CF.redraw();
@@ -353,8 +362,9 @@ function liqBuckets() {
     var m = {};
     Object.keys(liq.min).forEach(function (k) {
         var e = liq.min[k], t = candleStartOf(+k); if (t == null) return;
-        var b = m[t] || (m[t] = { L: 0, S: 0, x: 0 });
+        var b = m[t] || (m[t] = { L: 0, S: 0, x: 0, pL: 0, pS: 0, uL: 0, uS: 0 });
         b.L += e.L; b.S += e.S; b.x += e.x || 0;
+        b.pL += e.pL || 0; b.pS += e.pS || 0; b.uL += e.uL || 0; b.uS += e.uS || 0;
     });
     liq.cache = { k: ck, m: m };
     return m;
@@ -416,9 +426,63 @@ function bubbleFrame(slot, items, cfg, lim, rOf, w, h, noTtl) {
     if (!bCache.clearP) { bCache.clearP = true; Promise.resolve().then(function () { bCache.liq = null; bCache.big = null; bCache.clearP = false; }); }
     return bCache[slot] || (bCache[slot] = bubbleSet(items, cfg, lim, rOf, w, h, noTtl));
 }
+// One long and one short bubble per candle, from the same per-minute totals as the bars below (so the numbers agree),
+// at the volume-weighted price of what was liquidated (older minutes saved without prices: the candle's low for longs,
+// its high for shorts). The automatic limit is the top 20 % of the candles with liquidations among those loaded, so a
+// quiet altcoin and BTC both show only their own big ones; at least $5,000 so dust never shows.
+function liqGroups(cfg) {
+    var m = liqBuckets(), cs = CF.candles(), key = liq.ver + '|' + cs.length + '|' + (cs.length ? cs[cs.length - 1].time : '') + '|' + cfg.mode + '|' + cfg.minUsd;
+    if (liq.gKey === key) return liq.g;
+    var all = [], out = [];
+    cs.forEach(function (c) {
+        var b = m[c.time]; if (!b) return;
+        if (b.L > 0) all.push({ t: c.time, side: 'L', usd: b.L, price: b.uL ? clamp(b.pL / b.uL, c.low, c.high) : c.low });
+        if (b.S > 0) all.push({ t: c.time, side: 'S', usd: b.S, price: b.uS ? clamp(b.pS / b.uS, c.low, c.high) : c.high });
+    });
+    var lim = cfg.minUsd;
+    if (cfg.mode !== 'fixed') {
+        var v = all.map(function (e) { return e.usd; }).sort(function (a, b) { return a - b; });
+        lim = Math.max(5000, v.length >= 10 ? v[Math.floor(v.length * 0.8)] : (v.length ? v[v.length - 1] * 0.3 : 0));
+    }
+    all.forEach(function (e) { if (e.usd >= lim) out.push(e); });
+    liq.gKey = key; liq.g = { items: out, lim: lim || 1 };
+    return liq.g;
+}
 function liqItems(w, h, fn) {
     var cfg = CF.S('liq');
+    if (cfg.group !== 'off') {
+        var g = liqGroups(cfg);
+        bubbleFrame('liq', g.items, cfg, g.lim, function (e) { return (3.5 + Math.sqrt(e.usd / g.lim) * 5) * cfg.size; }, w, h, true)
+            .forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank, b.bar); });
+        return;
+    }
     bubbleFrame('liq', liq.list, cfg, cfg.minUsd, function (e) { return (3 + Math.sqrt(e.usd) / 30) * cfg.size; }, w, h).forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank, b.bar); });
+}
+// A new liquidation / large trade makes its bubble ring once (an expanding outline for 1.2 s), so a cascade catches the
+// eye the moment it happens, while the bars below only grow. One short animation loop, only while a ring is showing.
+var FLASH_MS = 1200;
+// The event is only recorded here; the loop starts when a paint finds a drawn bubble for it (an event under the limit
+// or off screen costs nothing), and stops when no ring is left.
+function flashStart(o, f) { f.ms = Date.now(); o.flash = f; }
+function flashKick() {
+    if (flashLoop.on || document.hidden) return;
+    flashLoop.on = true; requestAnimationFrame(flashLoop);
+}
+function flashLoop() {
+    var now = Date.now(), any = [liq, big].some(function (o) { return o.flash && o.flash.seen && now - o.flash.ms < FLASH_MS + 50; });
+    CF.redrawNow();
+    if (any && !document.hidden) requestAnimationFrame(flashLoop); else flashLoop.on = false;
+}
+// the ring around bubble (x, y, r) when it is the one the newest event went into
+function flashRing(ctx, o, match, x, y, r, col, diamond) {
+    var f = o.flash; if (!f || !match(f)) return;
+    var k = (Date.now() - f.ms) / FLASH_MS; if (k < 0 || k >= 1) return;
+    f.seen = true; flashKick();
+    var rr = r + 3 + k * 14;
+    ctx.beginPath();
+    if (diamond) { var d = rr * 1.18; ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.closePath(); }
+    else ctx.arc(x, y, rr, 0, Math.PI * 2);
+    ctx.lineWidth = 2; ctx.strokeStyle = CF.hexA(col, (0.85 * (1 - k)).toFixed(2)); ctx.stroke();
 }
 // Both bubble kinds (large trades, liquidations) follow what order-flow tools do (Bookmap, Tensorcharts, LuxAlgo volume
 // bubbles): area grows with size, the radius is capped (also by the chart's height, so a phone chart is not covered),
@@ -478,7 +542,7 @@ function bubbleLabel(ctx, x, y, r, t, fade, fs, col, opts) {
 }
 // bubbles behind the candles, amounts on top (outlined), like the large-trade bubbles
 function paintLiq(ctx, w, h) {
-    if (!liq.list.length || !CF.S('liq').bubbles) return;
+    if (!CF.S('liq').bubbles || !(liq.list.length || Object.keys(liq.min).length)) return;
     liqItems(w, h, function (e, x, y, r, fade, cfg) {
         var col = e.side === 'L' ? DOWN() : UP();
         ctx.beginPath();
@@ -490,11 +554,12 @@ function paintLiq(ctx, w, h) {
         }
         if (cfg.opacity) { ctx.fillStyle = CF.hexA(col, cfg.opacity / 100 * fade); ctx.fill(); }
         if (cfg.lineA) { ctx.lineWidth = 1.5; ctx.strokeStyle = CF.hexA(col, cfg.lineA / 100 * (0.35 + 0.65 * fade)); ctx.stroke(); }
+        if (cfg.flash !== false) flashRing(ctx, liq, function (f) { return f.side === e.side && (cfg.group === 'off' ? f.t === e.t : candleStartOf(f.t) === e.t); }, x, y, r, col, cfg.shape !== 'circle');
     });
 }
 function paintLiqLabels(ctx, w, h) {
     var c = CF.S('liq'), ct = CF.crossTime ? CF.crossTime() : null;
-    if (!liq.list.length || !c.bubbles || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
+    if (!c.bubbles || !(liq.list.length || Object.keys(liq.min).length) || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
     var fs = c.font || 9, hovShown = 0;
     ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     liqItems(w, h, function (e, x, y, r, fade, cfg, rank, bar) {
@@ -696,6 +761,7 @@ function paintBig(ctx, w, h) {
         ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
         if (!cfg.ring && cfg.opacity) { ctx.fillStyle = CF.hexA(col, cfg.opacity / 100 * fade); ctx.fill(); }
         if (cfg.lineA) { ctx.lineWidth = 1.5; ctx.strokeStyle = CF.hexA(col, cfg.lineA / 100 * (0.35 + 0.65 * fade)); ctx.stroke(); }
+        if (cfg.flash !== false) flashRing(ctx, big, function (f) { return f.buy === e.buy && (cfg.group === 'candle' ? candleStartOf(f.t) === e.t : f.t === e.t); }, x, y, r, col, false);
     });
 }
 function paintBigLabels(ctx, w, h) {
@@ -738,6 +804,7 @@ CF.registerFeature('trades', {
             var cfg = CF.S('trades');
             if (o.usd < bigLimit(cfg) || (cfg.mode !== 'fixed' && !big.thrReady)) return false;
             big.list.push({ t: Math.floor(o.T / 1000), price: o.pu / o.usd, usd: o.usd, buy: o.buy });
+            if (!seeding && cfg.flash !== false) flashStart(big, { t: Math.floor(o.T / 1000), buy: o.buy });
             var ttl = bubbleTtl(cfg.ttl), nowS = Date.now() / 1000;
             while (big.list.length && ((ttl && cfg.group === 'off' && nowS - big.list[0].t > ttl) || big.list.length > 400)) big.list.shift();
             return true;
@@ -1978,5 +2045,5 @@ CF.registerFeature('bfx', {
     stop: function () { bfx.seq++; clearInterval(bfx.timer); bfx.timer = 0; bfx.long = {}; bfx.short = {}; bfx.state = 'idle'; }
 });
 
-window.__flow = { liqCollect: liqCollect, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands };
+window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands };
 })();

@@ -3885,17 +3885,17 @@ $('cfg_btn').onclick = function () { openSettings('chart'); };
 var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [];
 var BUILTIN_SETS = [
     {
-        // Unified default: candles stay center-stage; only major ($300K+) diamond liquidation bombs show hover labels,
+        // Unified default: candles stay center-stage; liquidation diamonds summed per candle, only this coin's big ones,
         // EMAs (20/50/200) + line-only VWAP, low-only exhaustion triangles, compact RSI pane, and folded CVD+Liq strip
         n: '🎯 기본 통합 · 캔들 중심 (단타+스윙)',
-        d: '기본값 · 캔들 시인성 최우선 · EMA(20·50·200) · VWAP(선만) · 거래량 · 저점 소진 · 대형 청산($30만↑ · 십자선만) · RSI · 접힌 CVD/청산',
+        d: '기본값 · 캔들 시인성 최우선 · EMA(20·50·200) · VWAP(선만) · 거래량 · 저점 소진 · 청산 버블(봉마다 합산 · 큰 것만) · RSI · 접힌 CVD/청산',
         ind: { vol: true, ema: true, vwap: true, exh: true, liq: true, rsi: true, cvd: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 2, t: 'ema', on: true }] },
             vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            liq: { bubbles: true, shape: 'diamond', ttl: 'auto', minUsd: 300000, lpos: 'hover', labelN: 3, font: 9, labelA: 50 },
+            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'out', labelN: 3, font: 9, labelA: 50 },
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
             cvd: { delta: true, unit: 'usd', reset: 'none', spot: true }
         },
@@ -5367,6 +5367,7 @@ function boot() {
         LS.set('indDefaultsV165', true);
         LS.set('bubbleTidyV165', true);
         LS.set('styleTidyV165', true);
+        LS.set('bubbleV166', true);
         applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
         // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
@@ -5382,6 +5383,7 @@ function boot() {
         LS.set('indDefaultsV165', true);
         LS.set('bubbleTidyV165', true);
         LS.set('styleTidyV165', true);
+        LS.set('bubbleV166', true);
         applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
@@ -5401,6 +5403,15 @@ function boot() {
             if (CFGS.levels) { CFGS.levels.lpos = 'center'; CFGS.levels.style = 'dashdot'; delete cfgCache.levels; }
             if (CFGS.auto) { CFGS.auto.srStyle = 'solid'; delete cfgCache.auto; }
             if (CFGS.liqmap) { CFGS.liqmap.palette = 'cyan'; delete cfgCache.liqmap; }
+            LS.set('cfg', CFGS);
+            CF.markSyncDirty();
+        }
+        if (!LS.get('bubbleV166', false)) {
+            // 1.66.0: liquidation bubbles summed per candle with a per-coin automatic limit (a single $300K liquidation
+            // almost never happened, so the diamonds hardly ever showed), amounts beside the wick again
+            LS.set('bubbleV166', true);
+            CFGS.liq = Object.assign({}, CFGS.liq || {}, { group: 'candle', mode: 'auto', lpos: 'out' });
+            delete cfgCache.liq;
             LS.set('cfg', CFGS);
             CF.markSyncDirty();
         }
