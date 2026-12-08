@@ -26,7 +26,7 @@ data class ChartPalette(
     /** The chart's up / down candle colours (차트 설정 › 상승 / 하락 색): home and the floating window use the same. */
     val up: Color? = null,
     val down: Color? = null,
-    /** That setting's name as the chart shows it ("테마 색", "빨강 / 파랑"). */
+    /** That setting's name as the chart shows it ("Theme", "Red / Blue"). */
     val upDownName: String = ""
 ) {
     /** The tab bar: between the background and the panels, like the page's own toolbars. */
