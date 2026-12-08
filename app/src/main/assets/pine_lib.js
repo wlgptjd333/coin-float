@@ -493,7 +493,7 @@ c = ta.wma(ta.roc(close, longRoc) + ta.roc(close, shortRoc), wmaLen)
 plot(c, "Coppock", style=plot.style_columns, color = c >= 0 ? color.new(#0ECB81, 30) : color.new(#F6465D, 30))
 hline(0, "0", color=#787B86)
 ` },
-{ id: 'fisher', cat: '모멘텀', name: '피셔 변환', desc: '가격을 정규분포로 바꿔 전환점을 날카롭게', src: `//@version=5
+{ id: 'fisher', cat: '모멘텀', name: '피셔 변환', desc: '가격을 정규분포로 바꿔 전환점(변곡)을 날카롭게', src: `//@version=5
 indicator("피셔 변환", shorttitle="Fisher", overlay=false)
 len = input.int(9, "기간", minval=1)
 hi = ta.highest(hl2, len)
