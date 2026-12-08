@@ -274,3 +274,29 @@ test('봉 통계 › 청산 fills from the live feed without 실시간 청산 tu
     assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), null, 'stops when nothing needs it');
   } finally { await o.browser.close(); }
 });
+
+test('실시간 청산 bubbles: one per candle and side, same sum as the bars, own limit per coin, ring on a new one', async () => {
+  const socks = [];
+  const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); } });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.CF.setInd('liq', true)); await page.waitForTimeout(800);
+    const ts = await page.evaluate(() => window.CF.candles().slice(-12).map(c => c.time * 1000));
+    const send = (S, usd, T) => { const msg = JSON.stringify({ stream: 'btcusdt@forceOrder', data: { o: { s: 'BTCUSDT', S, ap: '50000', z: String(usd / 50000), T } } }); socks.forEach(ws => { try { ws.send(msg); } catch (e) { /* closed */ } }); };
+    // small ones on 10 candles, a cascade (three liquidations) on one
+    ts.slice(0, 10).forEach((t, i) => send(i % 2 ? 'SELL' : 'BUY', 8000 + i * 1000, t + 1000));
+    [1000, 2000, 3000].forEach(d => send('SELL', 150000, ts[11] + d));
+    await page.waitForTimeout(1200);
+    const g = await page.evaluate(() => window.__flow.liqGroups(window.CF.S('liq')));
+    assert.strictEqual(g.items.length >= 1 && g.items.length <= 3, true, 'only the big candles: ' + JSON.stringify(g));
+    const top = g.items.find(e => e.t * 1000 === ts[11] && e.side === 'L');
+    assert.ok(top && Math.abs(top.usd - 450000) < 1, 'the cascade is one bubble with its sum: ' + JSON.stringify(g.items));
+    assert.ok(g.lim >= 5000 && g.lim < 450000, 'limit from this coin: ' + g.lim);
+    assert.ok(await page.evaluate(() => !!(window.__flow.liq.flash && window.__flow.liq.flash.seen)), 'the new bubble rang');
+    await page.screenshot({ path: '/tmp/liq-bubbles.png' });
+    // back to one bubble per liquidation: the 150K ones show on their own
+    await page.evaluate(() => window.CF.setCfg('liq', 'group', 'off')); await page.waitForTimeout(400);
+    assert.strictEqual(await page.evaluate(() => window.__flow.liq.list.filter(e => e.usd >= 100000).length), 3);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
