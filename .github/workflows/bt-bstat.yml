@@ -53,9 +53,13 @@ jobs:
           node tools/backtest/bstat.js data BTCUSDT ETHUSDT SOLUSDT > out-oi.txt
           { echo "=== 5 coins, 2021-01 ~ 2026-11 (OI rows: only where OI data exists, 2022+ BTC ETH SOL) ==="; cat out-all.txt; echo; echo "=== BTC ETH SOL only ==="; cat out-oi.txt; } > tools/backtest/results-2026-12-08-bstat.txt
           cat tools/backtest/results-2026-12-08-bstat.txt
+          # a real sample for the chart preview (removed before merge): last 2000 BTC 1h candles + hourly OI
+          mkdir -p tmp-sample; tail -n 2000 data/BTCUSDT/1h.csv | grep -v '^$' > tmp-sample/btc-1h.csv
+          awk -F, 'NF>3 && $1 ~ /:00:00$/' data/BTCUSDT/oi.csv | tail -n 2100 > tmp-sample/btc-oi.csv
+          wc -l tmp-sample/*
       - name: Commit result
         run: |
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add tools/backtest/results-2026-12-08-bstat.txt
+          git add tools/backtest/results-2026-12-08-bstat.txt tmp-sample
           git commit -m "bar stats marks backtest result [skip ci]" || exit 0
           git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME}

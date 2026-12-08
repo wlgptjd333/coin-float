@@ -354,6 +354,9 @@ CF.defineSettings('bstat', {
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 값도 진하게)', def: 5, min: 1, max: 10, step: 1 },
         { k: 'opacity', t: 'range', label: '칸 진하기', def: 85, min: 15, max: 100, step: 5, unit: '%' },
         { k: 'labels', t: 'bool', label: '줄 이름 표시', def: true },
+        { t: 'sec', label: '삼각형' },
+        { k: 'marks', t: 'bool', label: '진한 칸 묶음을 삼각형으로', def: true },
+        { t: 'note', label: '진한 칸(같은 줄 큰 값의 70% 이상)이 여러 봉 · 여러 줄에 몰린 구간을 큰 삼각형으로 묶습니다. ▲ 그 구간이 최근 20봉 저점을 만든 경우(바닥 쪽), ▽ 고점을 만든 경우(꼭대기 쪽), 그 밖에는 델타 합이 매수면 ▲ 매도면 ▽. 삼각형 안의 봉을 누르면 봉 수 · 칸 수 · 델타 합이 나옵니다. 마감한 봉만 봅니다.', showIf: function (c) { return c.marks; } },
         { t: 'note', label: '봉마다 한 칸씩, 값이 클수록 진하게 칠합니다. 진하기는 같은 줄의 다른 봉들과 비교한 크기라, 가장 진한 칸 = 이 코인 · 이 봉 주기에서 큰 편입니다.\n색: 매수 · 매도는 초록 · 빨강, 델타 · 델타% · OI는 늘면 초록 줄면 빨강, 청산은 숏청산이 많으면 초록 롱청산이 많으면 빨강입니다.\n읽는 법: 급락 끝의 봉에서 매도 · 청산이 진하고 OI가 빨갛게(포지션 정리) 겹치면 강제 정리가 몰린 자리입니다. 가격은 새 저점인데 델타 칸이 앞선 저점보다 옅으면 파는 힘이 줄었다는 뜻입니다. 방향을 알려 주는 신호는 아닙니다.' },
         { t: 'note', label: '데이터: 매수 · 매도 · 체결 수는 거래소 봉 데이터, OI는 바이낸스 기록(1분 · 3분봉은 5분마다 한 칸)입니다. 하이퍼리퀴드 코인은 매수 · 매도 구분과 청산 · OI 기록이 없어 그 줄을 빼고 보여 줍니다. 청산은 바이낸스가 지난 기록을 주지 않아 차트를 켜 둔 동안 모은 것만 있습니다(최근 3일).' }
     ])
@@ -449,6 +452,76 @@ function bsData() {
     bs.key = key; bs.rows = rows; bs.ref = ref;
     return rows;
 }
+// ---- 삼각형: clusters of dark cells ------------------------------------------------------------------------------------
+// Orderflow traders outline, by hand, the places where dark cells pile up over several candles and rows (a flush: heavy
+// selling, liquidations and open interest leaving together) with a large triangle. This finds those piles on closed
+// candles: a cell is "dark" at 70 % of its row's reference size or more, a candle is hot with two dark cells (or one at
+// full strength), and hot candles at most one apart form a pile of at least two candles and four dark cells. The
+// triangle spans the pile's candles and rows: ▲ when the pile holds the lowest low of the last 20 candles (a bottom
+// forming), ▽ when it holds the highest high, else by the pile's net delta (buying ▲, selling ▽).
+var BC_DARK = 0.7;
+function bsStrength(rk, row) {
+    var v = rk === 'liq' ? (row.liqL + row.liqS) : row[rk], ref = bs.ref[rk];
+    return v == null || v === 0 || !(ref > 0) ? 0 : Math.abs(v) / ref;
+}
+function bsClusters(list) {
+    var cs = CF.candles(), rows = bsData(), n = cs.length, key = bs.key + '|' + list.map(function (r) { return r.k; }).join();
+    if (bs.cl && bs.clKey === key) return bs.cl;
+    var out = [], cur = null, i, r;
+    function close() {
+        if (cur && cur.b > cur.a && cur.cells >= 4) {
+            var lo = Infinity, hi = -Infinity, j, net = 0;
+            for (j = Math.max(0, cur.a - 20); j <= cur.b; j++) { if (cs[j].low < lo) lo = cs[j].low; if (cs[j].high > hi) hi = cs[j].high; }
+            var pLo = Infinity, pHi = -Infinity;
+            for (j = cur.a; j <= cur.b; j++) { pLo = Math.min(pLo, cs[j].low); pHi = Math.max(pHi, cs[j].high); if (rows[j].delta != null) net += rows[j].delta; }
+            cur.up = pLo <= lo && !(pHi >= hi) ? true : pHi >= hi && !(pLo <= lo) ? false : net >= 0;
+            cur.net = net;
+            out.push(cur);
+        }
+        cur = null;
+    }
+    for (i = 0; i < n - 1; i++) {                                     // closed candles only
+        var dark = 0, full = false, r0 = -1, r1 = -1;
+        for (r = 0; r < list.length; r++) {
+            var st = bsStrength(list[r].k, rows[i]);
+            if (st >= BC_DARK) { dark++; if (st >= 1) full = true; if (r0 < 0) r0 = r; r1 = r; }
+        }
+        var hot = dark >= 2 || full;
+        if (hot) {
+            if (cur && i - cur.b <= 2) { cur.b = i; cur.cells += dark; cur.r0 = Math.min(cur.r0, r0); cur.r1 = Math.max(cur.r1, r1); }
+            else { close(); cur = { a: i, b: i, cells: dark, r0: r0, r1: r1 }; }
+        }
+    }
+    close();
+    bs.cl = out; bs.clKey = key;
+    return out;
+}
+window.__bstat = { clusters: function () { return bsClusters(bsActive()); } };   // for the browser tests
+// the pile under candle i, if any
+function bsClusterAt(i) {
+    var cl = bsClusters(bsActive());
+    for (var k = 0; k < cl.length; k++) if (i >= cl[k].a && i <= cl[k].b) return cl[k];
+    return null;
+}
+function bsClusterDraw(ctx, list, rh, top, ts, sp, w) {
+    var cl = bsClusters(list); if (!cl.length) return;
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    cl.forEach(function (c) {
+        var xa = ts.logicalToCoordinate(c.a), xb = ts.logicalToCoordinate(c.b);
+        if (xa == null || xb == null || xb < -20 || xa > w + 20) return;
+        // a little wider than the pile, from the top of its first dark row to the bottom of its last
+        var x0 = xa - sp * 0.9, x1 = xb + sp * 0.9, y0 = top + c.r0 * rh + 1, y1 = top + (c.r1 + 1) * rh - 1;
+        if (y1 - y0 < 8) { y0 -= 4; y1 += 4; }
+        ctx.beginPath();
+        if (c.up) { ctx.moveTo((x0 + x1) / 2, y0); ctx.lineTo(x1, y1); ctx.lineTo(x0, y1); }
+        else { ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.lineTo((x0 + x1) / 2, y1); }
+        ctx.closePath();
+        ctx.lineWidth = 3; ctx.strokeStyle = CF.hexA(CF.C.bg, 0.55); ctx.stroke();      // a soft rim: readable on any cell colour
+        ctx.lineWidth = 1.3; ctx.strokeStyle = CF.hexA(CF.C.ink, 0.85); ctx.stroke();
+    });
+    ctx.restore();
+}
 // the colour of one cell, or null for an empty one
 function bsCell(rk, row) {
     var v = rk === 'liq' ? (row.liqL + row.liqS) : row[rk], ref = bs.ref[rk];
@@ -492,6 +565,7 @@ function bsDraw(ctx, w, h) {
     }
     // the name line lies over the first row: the cells under it are toned down so the words stay readable
     ctx.fillStyle = CF.hexA(CF.C.bg, 0.6); ctx.fillRect(0, 0, w, Math.min(17, rh));
+    if (CF.S('bstat').marks) bsClusterDraw(ctx, list, rh, top, ts, sp, w);
     if (!CF.S('bstat').labels || rh < 9) return;
     var fs = rh >= 13 ? 10 : 9;
     // names on the left edge: the newest candles at the right stay uncovered
@@ -543,6 +617,8 @@ CF.registerSub('bstat', {
         // liquidations: the 청산 row of cells shows them (Binance: filled from the moment the chart is open); no words on the
         // name line, which only pushed the numbers off the edge
         if (cfg.oi && r.oi != null) parts.push(span(col(r.oi), 'OI ' + pctS(r.oi)));
+        var cl = cfg.marks && i < rows.length - 1 ? bsClusterAt(i) : null;
+        if (cl) parts.unshift(span(CF.C.ink, (cl.up ? '▲' : '▽') + ' 진한 칸 묶음 · ' + (cl.b - cl.a + 1) + '봉 · 칸 ' + cl.cells + '개 · 델타 합 ' + usdS(cl.net)));
         var h = span(CF.C.muted, '봉 통계') + (parts.length ? ' ' + parts.join(' ') : '');
         if (open) h += ' ' + muted('· 칸이 진할수록 이 코인 · 봉 주기에서 큰 값' + (CF.venue() !== 'bn' ? ' · 이 거래소는 매수 · 매도 구분과 청산 · OI 기록이 없어 거래대금 · 체결 수만' : ''));
         return h;

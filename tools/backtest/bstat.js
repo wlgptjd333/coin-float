@@ -93,6 +93,32 @@ function run(sym, tf) {
     // flip only (no OI): a mark followed within 3 bars by a delta flip — testable on every coin and period
     var flip = new Int8Array(n);
     for (i = LB + 3; i < n - 1; i++) for (var m2 = i - 3; m2 < i; m2++) { var s2 = exh[m2] || abs[m2]; if (s2 && d[i] * s2 > 0 && d[i - 1] * s2 < 0) { flip[i] = s2; break; } }
+    // 삼각형 (1.70.0): piles of dark cells over the 델타 and OI rows (liquidations have no history). A cell is dark at 70 % of
+    // its row's reference (95th percentile of the last 500 bars), a bar is hot with both rows dark or one at full strength,
+    // hot bars at most one apart pile up; the signal is the bar where a pile first reaches two bars and four... cells (with two
+    // rows: 3 dark cells), pointing ▲ if the pile holds the 20-bar low, ▽ if the high, else by its net delta.
+    var tri = new Int8Array(n), triX = new Int8Array(n), ref95 = new Array(n), oref = new Array(n), aoc = oc.map(function (v) { return v == null ? null : Math.abs(v); });
+    var pile = null;
+    for (i = LB + 1; i < n - 1; i++) {
+        ref95[i] = i % 20 === 0 || ref95[i - 1] == null ? rollQ(ad, i, 500, 0.95) : ref95[i - 1];
+        oref[i] = oi.length ? (i % 20 === 0 || oref[i - 1] == null ? rollQ(aoc, i, 500, 0.95) : oref[i - 1]) : null;
+        var sd = ref95[i] ? ad[i] / ref95[i] : 0, so = oref[i] && aoc[i] != null ? aoc[i] / oref[i] : 0;
+        var dark = (sd >= 0.7 ? 1 : 0) + (so >= 0.7 ? 1 : 0), hot = dark >= 2 || sd >= 1 || so >= 1;
+        if (!hot) { if (pile && i - pile.b > 2) pile = null; continue; }
+        if (pile && i - pile.b <= 2) { pile.b = i; pile.cells += dark; pile.net += d[i]; }
+        else pile = { a: i, b: i, cells: dark, net: d[i], fired: false };
+        if (!pile.fired && pile.b > pile.a && pile.cells >= 3) {
+            pile.fired = true;
+            var lo2 = Infinity, hi2 = -Infinity, pl = Infinity, ph = -Infinity;
+            for (j = Math.max(0, pile.a - 20); j <= i; j++) { lo2 = Math.min(lo2, k[j].l); hi2 = Math.max(hi2, k[j].h); }
+            for (j = pile.a; j <= i; j++) { pl = Math.min(pl, k[j].l); ph = Math.max(ph, k[j].h); }
+            var hasLo = pl <= lo2, hasHi = ph >= hi2;
+            tri[i] = hasLo && !hasHi ? 1 : hasHi && !hasLo ? -1 : pile.net >= 0 ? 1 : -1;
+            triX[i] = hasLo !== hasHi ? 1 : 0;                         // at an extreme
+        }
+    }
+    var triExt = new Int8Array(n), triMid = new Int8Array(n);
+    for (i = 0; i < n; i++) { if (tri[i] && triX[i]) triExt[i] = tri[i]; else if (tri[i]) triMid[i] = tri[i]; }
     var H4 = 4, H16 = 16, half = k[Math.floor(n / 2)].t;
     function out(i, s) {
         if (i + H16 >= n) return null;
@@ -104,10 +130,10 @@ function run(sym, tf) {
         return { r4: (k[i + H4].c - c) / c * 100 * s, r16: (k[i + H16].c - c) / c * 100 * s, race: race, half: k[i].t >= half };
     }
     function bucket(x) { var a = Math.abs(x); return (x >= 0 ? 1 : -1) * (a < 0.25 ? 0 : a < 0.75 ? 1 : a < 1.5 ? 2 : 3) + (x >= 0 ? 0.5 : -0.5); }
-    var sig = { '소진': exh, '흡수': abs, '찐반 (OI 급감 + 델타 반전)': cnf, '소진·흡수 뒤 델타 반전': flip };
-    var any = new Int8Array(n); for (i = 0; i < n; i++) any[i] = exh[i] || abs[i] || cnf[i] || flip[i] ? 1 : 0;
+    var sig = { '소진': exh, '흡수': abs, '찐반 (OI 급감 + 델타 반전)': cnf, '소진·흡수 뒤 델타 반전': flip, '삼각형 (델타+OI 진한 칸 묶음)': tri, '삼각형 · 극값에서': triExt, '삼각형 · 극값 아님': triMid };
+    var any = new Int8Array(n); for (i = 0; i < n; i++) any[i] = exh[i] || abs[i] || cnf[i] || flip[i] || tri[i] ? 1 : 0;
     Object.keys(sig).forEach(function (name) {
-        var a = sig[name], hasOi = name.indexOf('OI') >= 0;
+        var a = sig[name], hasOi = name.indexOf('OI') >= 0 || name.indexOf('삼각형') === 0;
         for (i = LB + 1; i < n - 1; i++) {
             if (!a[i]) continue;
             var s = a[i], o = out(i, s); if (!o) continue;
@@ -117,7 +143,7 @@ function run(sym, tf) {
             for (var tries = 0; tries < 200; tries++) {
                 var q = i + Math.round((rnd() * 2 - 1) * 1000); if (q <= LB || q >= n - H16 - 1 || any[q]) continue;
                 if (bucket(dist[q]) !== b) continue;
-                if (name === '소진' && ext[q] !== s) continue;                  // 소진 vs other new extremes on that side
+                if ((name === '소진' || name === '삼각형 · 극값에서') && ext[q] !== s) continue;                  // 소진 vs other new extremes on that side
                 if (hasOi && oc[q] == null) continue;
                 dec = out(q, s); break;
             }

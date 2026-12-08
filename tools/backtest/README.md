@@ -68,6 +68,20 @@ Trade counts, liquidations and open interest have no long history here, so they 
 Read the results as descriptions of that period, not as a forecast: one 180-day window, seven coins, many rules tried.
 The last-third rows and the neighbouring settings are the guard against picking a lucky combination.
 
+## Bar stats reversal marks (`bstat.js`, 2026-12-08)
+
+The 봉 통계 triangles (소진 / 흡수 / 찐반, signals.js `bsMarks`) against decoys of the same coin and interval, same side, same
+distance in ATR from the 20-bar extreme, within +-1000 bars. Binance USD-M futures klines (taker buy) and 5-minute open
+interest from data.binance.vision, which the dev container cannot reach: it was run once by a temporary GitHub workflow.
+
+```
+node tools/backtest/bstat.js DATA_DIR BTCUSDT ETHUSDT ...      # DATA_DIR/<SYM>/{15m,1h,4h,oi}.csv
+```
+
+`results-2026-12-08-bstat.txt` (5 coins 2021-01 ~ 2026-11; OI from 2022, BTC ETH SOL): "+1 ATR before -1 ATR" within 16
+bars, mark vs decoy: 소진 +0.6 / +1.2 points, 찐반 -1.0 / +0.6, 흡수 rare (224 lows, 145 highs in six years) and unstable
+between the halves. No edge; the marks ship off by default as a reading aid.
+
 ## Options expiry check (`OptFetch.java`, `OptBt.java`)
 
 Is Deribit options data (Friday 08:00 UTC expiries, max pain, the biggest call / put strikes) useful for counter-trend
