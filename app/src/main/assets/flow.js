@@ -531,6 +531,7 @@ function bubbleLabel(ctx, x, y, r, t, fade, fs, col, opts) {
     for (var i = 0; i < cands.length; i++) {
         var cy = cands[i], x0 = x - tw / 2 - 2, x1 = x + tw / 2 + 2;
         if (CF.legendHit && CF.legendHit(x0, cy - hh, x1, cy + hh)) continue;
+        if (!hov && mode !== 'center' && CF.onCandle && CF.onCandle(x0, x1, cy - hh, cy + hh)) continue;   // never on a neighbouring candle
         if (CF.claimBox && !CF.claimBox(x0, cy - hh, x1, cy + hh, 'bubble', hov ? 3 : 1)) continue;
         ly = cy; break;
     }
