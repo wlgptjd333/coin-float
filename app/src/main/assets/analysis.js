@@ -14,6 +14,8 @@
 (function () {
 'use strict';
 var CF = window.CF;
+// one visual hierarchy for everything drawn over the candles (chart.js TIER): key lines, context lines, their labels
+var T = (CF && CF.TIER) || { key: 0.72, ctx: 0.42, label: 0.82 };
 if (!CF) return;
 
 // ---- detection (pure, also run by tools/backtest/autoan.js) ----------------------------------------------------------
@@ -356,7 +358,7 @@ function paintBottom(ctx, w, h) {
         var x = xi(o.i), y1 = CF.yOf(o.top), y2 = CF.yOf(o.bot); if (x == null || y1 == null || y2 == null) return;
         var col = o.up ? CF.C.up : CF.C.down;
         ctx.fillStyle = CF.hexA(col, 0.08); ctx.fillRect(x, y1, w - x, Math.max(2, y2 - y1));
-        ctx.strokeStyle = CF.hexA(col, 0.45); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x) + 0.5, Math.round(y1) + 0.5, Math.round(w - x), Math.max(2, Math.round(y2 - y1)));
+        ctx.strokeStyle = CF.hexA(col, T.ctx * 0.8); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x) + 0.5, Math.round(y1) + 0.5, Math.round(w - x), Math.max(2, Math.round(y2 - y1)));
     });
     // levels: a band as wide as the swing points that make it, from the first of them to the right edge
     var c = CF.S('auto'), srA = (c.srA != null ? c.srA : 50) / 100;
@@ -389,7 +391,7 @@ function paintTop(ctx, w, h) {
             ctx.strokeStyle = CF.hexA(g[1], al); ctx.lineWidth = l.big ? Math.min(3, srW + 0.5) : srW; ctx.setLineDash(srDash);
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
             dots(ctx, l.pts, CF.hexA(g[1], Math.min(0.9, al * 1.15)), srDotR);
-            if (!k) tag(g[2], y, CF.hexA(g[1], Math.min(0.95, Math.max(0.55, srA * 1.25))), x);
+            if (!k) tag(g[2], y, CF.hexA(g[1], Math.min(T.label, Math.max(0.55, srA * 1.25))), x);
         });
     });
     s.big.forEach(function (b) {                                         // 큰 흐름: a grey line across, named by its timeframe
@@ -401,23 +403,23 @@ function paintTop(ctx, w, h) {
     });
     s.lines.forEach(function (L) {
         var col = L.up ? CF.C.up : CF.C.down, f = function (i) { return tlAt(L, i); };
-        ctx.strokeStyle = CF.hexA(col, 0.9); ctx.lineWidth = 1.5; ctx.setLineDash([]);
+        ctx.strokeStyle = CF.hexA(col, T.key); ctx.lineWidth = 1.25; ctx.setLineDash([]);
         ctx.beginPath(); if (!trace(ctx, f, L.a.i, n - 1)) return; ctx.stroke();
-        ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(col, 0.55); ctx.beginPath(); if (trace(ctx, f, n - 1, n - 1 + 25)) ctx.stroke(); ctx.setLineDash([]);
-        dots(ctx, L.pts, CF.hexA(col, 0.9));
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(col, T.ctx); ctx.beginPath(); if (trace(ctx, f, n - 1, n - 1 + 25)) ctx.stroke(); ctx.setLineDash([]);
+        dots(ctx, L.pts, CF.hexA(col, T.key));
     });
     if (s.ch) {
         var L = s.ch, P = CF.patterns, ac = CF.C.accent;
         [L.up, L.dn].forEach(function (ln, k) {
             var f = function (i) { return P.at(ln, i); };
-            ctx.strokeStyle = CF.hexA(ac, 0.8); ctx.lineWidth = 1.25; ctx.setLineDash([]);
+            ctx.strokeStyle = CF.hexA(ac, T.key); ctx.lineWidth = 1.25; ctx.setLineDash([]);
             ctx.beginPath(); if (!trace(ctx, f, L.start, n - 1)) return; ctx.stroke();
-            ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, 0.45); ctx.beginPath(); if (trace(ctx, f, n - 1, n - 1 + 20)) ctx.stroke(); ctx.setLineDash([]);
+            ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, T.ctx); ctx.beginPath(); if (trace(ctx, f, n - 1, n - 1 + 20)) ctx.stroke(); ctx.setLineDash([]);
             // the name sits just right of the last candle, above the top side, where there are no candles to cover
             var xn = xi(n - 1 + 2), pn = P.at(ln, n - 1 + 2), yn = pn > 0 ? CF.yOf(pn) : null;
-            if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.min(xn, w - 52), yn - 10, CF.hexA(ac, 0.95), 'left');
+            if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.min(xn, w - 52), yn - 10, CF.hexA(ac, T.label), 'left');
         });
-        dots(ctx, L.pts, CF.hexA(ac, 0.9));
+        dots(ctx, L.pts, CF.hexA(ac, T.key));
     }
     if (s.harm) {
         var hm = s.harm, hc = hm.bull ? CF.C.up : CF.C.down, seq = hm.D ? [hm.X, hm.A, hm.B, hm.C, hm.D] : [hm.X, hm.A, hm.B, hm.C];
@@ -443,7 +445,8 @@ function paintTop(ctx, w, h) {
         else if (hm.D) { var x5 = xi(hm.D.i), y5 = CF.yOf(hm.D.p); if (x5 != null && y5 != null) word(ctx, hm.name, x5 + 8, y5 + (hm.D.hi ? -9 : 9), CF.hexA(hc, 0.85), 'left'); }
     }
     if (s.fib) {
-        var F = s.fib, gold = CF.C.goldInk || '#F0B90B', fa = xi(F.a.i), fb = xi(F.b.i), ya = CF.yOf(F.a.p), yb = CF.yOf(F.b.p);
+        var F = s.fib, gold = CF.C.inkDim,   // neutral: gold already means POC, orange EMA 20 and the weekly levels
+             fa = xi(F.a.i), fb = xi(F.b.i), ya = CF.yOf(F.a.p), yb = CF.yOf(F.b.p);
         if (fa != null && fb != null && ya != null && yb != null) {      // the swing it is measured on
             ctx.setLineDash([2, 4]); ctx.strokeStyle = CF.hexA(gold, 0.5); ctx.lineWidth = 1;
             ctx.beginPath(); ctx.moveTo(fa, ya); ctx.lineTo(fb, yb); ctx.stroke(); ctx.setLineDash([]);
@@ -461,18 +464,18 @@ function paintTop(ctx, w, h) {
         fl.forEach(function (l) {
             var y = CF.yOf(l.p), x = fb == null ? 0 : Math.max(0, fb); if (y == null) return;
             y = Math.round(y) + 0.5;
-            ctx.strokeStyle = CF.hexA(gold, l.r === 0.618 ? 0.62 : 0.42); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.618 ? [] : [1.5, 4]);
+            ctx.strokeStyle = CF.hexA(gold, l.r === 0.618 ? T.ctx + 0.12 : T.ctx); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.618 ? [] : [1.5, 4]);
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
-            word(ctx, String(l.r), x + 4, y - 6, CF.hexA(gold, 0.9), 'left', [x, w, pos]);
+            word(ctx, String(l.r), x + 4, y - 6, CF.hexA(gold, T.label), 'left', [x, w, pos]);
         });
     }
     s.obs.forEach(function (o) {
         var x = xi(o.i), y = CF.yOf(o.up ? o.bot : o.top); if (x == null || y == null) return;
-        word(ctx, 'OB', Math.max(4, x + 4), y + (o.up ? 7 : -7), CF.hexA(o.up ? CF.C.up : CF.C.down, 0.8), 'left', [x, w, 'left']);
+        word(ctx, 'OB', Math.max(4, x + 4), y + (o.up ? 7 : -7), CF.hexA(o.up ? CF.C.up : CF.C.down, T.label * 0.85), 'left', [x, w, 'left']);
     });
     s.gaps.forEach(function (g) {
         var x = xi(g.i), y = CF.yOf(g.top); if (x == null || y == null) return;
-        word(ctx, 'FVG', x + 4, y + 7, CF.hexA(g.up ? CF.C.up : CF.C.down, 0.8), 'left', [x, w, 'left']);
+        word(ctx, 'FVG', x + 4, y + 7, CF.hexA(g.up ? CF.C.up : CF.C.down, T.label * 0.85), 'left', [x, w, 'left']);
     });
     ctx.restore();
 }
