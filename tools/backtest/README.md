@@ -68,19 +68,22 @@ Trade counts, liquidations and open interest have no long history here, so they 
 Read the results as descriptions of that period, not as a forecast: one 180-day window, seven coins, many rules tried.
 The last-third rows and the neighbouring settings are the guard against picking a lucky combination.
 
-## Bar stats reversal marks (`bstat.js`, 2026-12-08)
+## Bar stats triangles (`bstat.js`, 2026-12-08)
 
-The 봉 통계 triangles (소진 / 흡수 / 찐반, signals.js `bsMarks`) against decoys of the same coin and interval, same side, same
-distance in ATR from the 20-bar extreme, within +-1000 bars. Binance USD-M futures klines (taker buy) and 5-minute open
-interest from data.binance.vision, which the dev container cannot reach: it was run once by a temporary GitHub workflow.
+The 봉 통계 triangles (signals.js `bsClusters`: piles of dark cells over several candles and rows) and the per-candle
+reading of the same idea (소진: new extreme on weaker delta, 흡수: big delta on a small candle, 찐반: OI drop then a delta
+flip), each against decoys of the same coin and interval, same side, same distance in ATR from the 20-bar extreme, within
++-1000 bars. Binance USD-M futures klines (taker buy) and 5-minute open interest from data.binance.vision, which the dev
+container cannot reach: it was run by a temporary GitHub workflow. Liquidations have no history, so the triangles are
+tested on the 델타 and OI rows.
 
 ```
 node tools/backtest/bstat.js DATA_DIR BTCUSDT ETHUSDT ...      # DATA_DIR/<SYM>/{15m,1h,4h,oi}.csv
 ```
 
 `results-2026-12-08-bstat.txt` (5 coins 2021-01 ~ 2026-11; OI from 2022, BTC ETH SOL): "+1 ATR before -1 ATR" within 16
-bars, mark vs decoy: 소진 +0.6 / +1.2 points, 찐반 -1.0 / +0.6, 흡수 rare (224 lows, 145 highs in six years) and unstable
-between the halves. No edge; the marks ship off by default as a reading aid.
+bars, mark vs decoy: triangles +0.7 / +0.8 points overall, uneven across intervals (4h tops +5.5, 4h bottoms -2.2); 소진 / 찐반 within +-1; 흡수 is rare (a few hundred in six years) and flips between the halves.
+No edge: the triangles ship off by default as a reading aid.
 
 ## Options expiry check (`OptFetch.java`, `OptBt.java`)
 

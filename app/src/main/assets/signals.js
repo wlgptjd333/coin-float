@@ -355,8 +355,9 @@ CF.defineSettings('bstat', {
         { k: 'opacity', t: 'range', label: '칸 진하기', def: 85, min: 15, max: 100, step: 5, unit: '%' },
         { k: 'labels', t: 'bool', label: '줄 이름 표시', def: true },
         { t: 'sec', label: '삼각형' },
-        { k: 'marks', t: 'bool', label: '진한 칸 묶음을 삼각형으로', def: true },
-        { t: 'note', label: '진한 칸(같은 줄 큰 값의 70% 이상)이 여러 봉 · 여러 줄에 몰린 구간을 큰 삼각형으로 묶습니다. ▲ 그 구간이 최근 20봉 저점을 만든 경우(바닥 쪽), ▽ 고점을 만든 경우(꼭대기 쪽), 그 밖에는 델타 합이 매수면 ▲ 매도면 ▽. 삼각형 안의 봉을 누르면 봉 수 · 칸 수 · 델타 합이 나옵니다. 마감한 봉만 봅니다.', showIf: function (c) { return c.marks; } },
+        { k: 'marks', t: 'bool', label: '진한 칸 묶음을 삼각형으로', def: false },
+        { t: 'note', label: '진한 칸(같은 줄 큰 값의 55% 이상)이 3봉 넘게 · 두 줄 이상에 6칸 넘게 몰린 구간을 큰 삼각형으로 묶습니다. 몇 봉 차이로 붙은 같은 방향 묶음은 하나로 합칩니다. 민감도를 올리면 더 자주 그려집니다. ▲ 그 구간이 최근 20봉 저점을 만든 경우(바닥 쪽), ▽ 고점을 만든 경우(꼭대기 쪽), 그 밖에는 델타 합이 매수면 ▲ 매도면 ▽. 삼각형 안의 봉을 누르면 봉 수 · 칸 수 · 델타 합이 나옵니다. 마감한 봉만 봅니다.', showIf: function (c) { return c.marks; } },
+        { t: 'note', label: '백테스트(2026-12-08, tools/backtest/bstat.js): 바이낸스 선물 5개 코인 2021~2026, 15분 · 1시간 · 4시간봉, 델타 + OI 묶음(청산은 지난 기록이 없음). 같은 자리의 표시 없는 봉과 비교해 "1 ATR 반등이 먼저 나온 비율"이 평균 +1점이고 봉 주기 · 방향마다 들쭉날쭉: 방향을 알려 주는 신호는 아니고 읽기 도우미입니다. 그래서 기본은 꺼져 있습니다.', showIf: function (c) { return c.marks; } },
         { t: 'note', label: '봉마다 한 칸씩, 값이 클수록 진하게 칠합니다. 진하기는 같은 줄의 다른 봉들과 비교한 크기라, 가장 진한 칸 = 이 코인 · 이 봉 주기에서 큰 편입니다.\n색: 매수 · 매도는 초록 · 빨강, 델타 · 델타% · OI는 늘면 초록 줄면 빨강, 청산은 숏청산이 많으면 초록 롱청산이 많으면 빨강입니다.\n읽는 법: 급락 끝의 봉에서 매도 · 청산이 진하고 OI가 빨갛게(포지션 정리) 겹치면 강제 정리가 몰린 자리입니다. 가격은 새 저점인데 델타 칸이 앞선 저점보다 옅으면 파는 힘이 줄었다는 뜻입니다. 방향을 알려 주는 신호는 아닙니다.' },
         { t: 'note', label: '데이터: 매수 · 매도 · 체결 수는 거래소 봉 데이터, OI는 바이낸스 기록(1분 · 3분봉은 5분마다 한 칸)입니다. 하이퍼리퀴드 코인은 매수 · 매도 구분과 청산 · OI 기록이 없어 그 줄을 빼고 보여 줍니다. 청산은 바이낸스가 지난 기록을 주지 않아 차트를 켜 둔 동안 모은 것만 있습니다(최근 3일).' }
     ])
@@ -455,8 +456,8 @@ function bsData() {
 // ---- 삼각형: clusters of dark cells ------------------------------------------------------------------------------------
 // Orderflow traders outline, by hand, the places where dark cells pile up over several candles and rows (a flush: heavy
 // selling, liquidations and open interest leaving together) with a large triangle. This finds those piles on closed
-// candles: a cell is "dark" at 70 % of its row's reference size or more, a candle is hot with two dark cells (or one at
-// full strength), and hot candles at most one apart form a pile of at least two candles and four dark cells. The
+// candles: a cell is "dark" at BC.dark of its row's reference size or more, a candle is hot with BC.hot dark cells, hot
+// candles at most BC.gap apart form a pile of at least BC.bars candles, BC.cells dark cells and two rows. The
 // triangle spans the pile's candles and rows: ▲ when the pile holds the lowest low of the last 20 candles (a bottom
 // forming), ▽ when it holds the highest high, else by the pile's net delta (buying ▲, selling ▽).
 var BC = { dark: 0.55, hot: 1, bars: 3, cells: 6, gap: 3 };

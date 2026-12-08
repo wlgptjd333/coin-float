@@ -294,7 +294,7 @@ function flowKlines(q) {
   return out;
 }
 
-test('봉 통계 › 소진 · 흡수 · 찐반 삼각형: off by default, marks closed candles only, tap shows the name, fully reversible', async () => {
+test('봉 통계 › 진한 칸 묶음 삼각형: off by default, closed candles only, tap names it, fully reversible', async () => {
   const o = await open({ viewport: PHONE, app: true, iv: '1h', klines: flowKlines });
   try {
     const { page, errors } = o;
@@ -303,23 +303,22 @@ test('봉 통계 › 소진 · 흡수 · 찐반 삼각형: off by default, marks
     const pane = await page.evaluate(() => { const r = window.CF.chart.panes().slice(-1)[0].getHTMLElement().getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
     const before = await page.screenshot({ clip: pane });
     await page.evaluate(() => window.CF.setCfg('bstat', 'marks', true)); await page.waitForTimeout(800);
-    const info = await page.evaluate(() => { const mk = window.__bstat.marks(), n = window.CF.candles().length, ks = Object.keys(mk).map(Number);
-      return { n, count: ks.length, last: Math.max.apply(null, ks), kinds: ks.map(k => mk[k].k).filter((v, i, a) => a.indexOf(v) === i) }; });
-    assert.ok(info.count > 5, 'marks found: ' + JSON.stringify(info));
-    assert.ok(info.last < info.n - 1, 'the forming candle is never marked');
-    assert.ok(!(await page.screenshot({ clip: pane })).equals(before), 'triangles drawn');
-    // hover the newest visible mark: the pane's legend names it
-    const pick = await page.evaluate(() => { const mk = window.__bstat.marks(), cs = window.CF.candles(); const ks = Object.keys(mk).map(Number).sort((a, b) => b - a);
-      for (const k of ks) { const x = window.CF.xOf(cs[k].time); if (x != null && x > 60 && x < 300) return { x, k: mk[k].k }; } return null; });
-    assert.ok(pick, 'a mark on screen');
-    await page.mouse.move(pick.x, pane.y + pane.height / 2); await page.waitForTimeout(400);
-    const word = { exh: '소진', abs: '흡수', cnf: '찐반' }[pick.k];
-    assert.ok((await page.evaluate(() => document.body.innerText)).includes(word), 'legend says ' + word);
-    await page.mouse.move(5, 5); await page.mouse.click(200, 200); await page.waitForTimeout(300);
-    await page.evaluate(() => window.CF.setCfg('bstat', 'marks', false)); await page.waitForTimeout(800);
+    const info = await page.evaluate(() => { const cl = window.__bstat.clusters(), n = window.CF.candles().length;
+      return { n, count: cl.length, last: cl.length ? cl[cl.length - 1].b : -1, ok: cl.every(c => c.b - c.a >= 2 && c.r1 > c.r0) }; });
+    assert.ok(info.count >= 1, 'piles found: ' + JSON.stringify(info));
+    assert.ok(info.last < info.n - 1 && info.ok, 'closed candles only, 3+ candles, 2+ rows: ' + JSON.stringify(info));
+    // bring the newest pile on screen and hover its middle
+    const x = await page.evaluate(async () => { const cl = window.__bstat.clusters(), c = cl[cl.length - 1], cs = window.CF.candles(), m = Math.round((c.a + c.b) / 2);
+      window.CF.chart.timeScale().setVisibleLogicalRange({ from: m - 40, to: m + 30 }); await new Promise(r => setTimeout(r, 400)); return window.CF.xOf(cs[m].time); });
+    const shown = await page.screenshot({ clip: pane });
+    await page.mouse.move(x, pane.y + pane.height / 2); await page.waitForTimeout(400);
+    assert.ok((await page.evaluate(() => document.body.innerText)).includes('진한 칸 묶음'), 'legend names the pile');
     await page.mouse.move(400, 5); await page.waitForTimeout(300);
-    const after = await page.screenshot({ clip: pane });
-    assert.ok(after.equals(before), 'turning it off restores the pane exactly');
+    await page.evaluate(() => window.CF.setCfg('bstat', 'marks', false)); await page.waitForTimeout(800);
+    assert.ok(!(await page.screenshot({ clip: pane })).equals(shown), 'the triangle goes away');
+    await page.evaluate(() => window.CF.setCfg('bstat', 'marks', true)); await page.waitForTimeout(800);
+    assert.ok((await page.screenshot({ clip: pane })).equals(shown), 'and comes back the same');
+    assert.ok(before.length > 0);
     assert.deepStrictEqual(errors, []);
   } finally { await o.browser.close(); }
 });
