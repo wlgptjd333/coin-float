@@ -111,3 +111,19 @@ two or more agreeing). `results-2026-12-04-divergence.txt` is the run behind 1.5
 ```powershell
 & $java -Xmx4g DivBt.java data BTCUSDT ETHUSDT SOLUSDT HYPEUSDT XRPUSDT DOGEUSDT BNBUSDT ADAUSDT LINKUSDT SUIUSDT
 ```
+
+## Every level kind, one fair test (`levels.js`, 2026-12-08)
+
+All the levels the chart draws, tested the same way so they can be ranked: auto support / resistance, FVG, order blocks,
+Fibonacci, channel sides, one-timeframe-up S/R, previous day / week high and low, day / week open, 매물대 POC and value-area
+edges. Each level is counted once (first sighting, closed candles only) and paired with decoys at the same distance from the
+price, same side, clear of every real level; a level with no room for a decoy is skipped on both sides.
+
+```
+node tools/backtest/levels.js btc_15m.csv btc_4h.csv btc_1d.csv btc_1w.csv 72 6 2018   # chart TF, one TF up, day, week
+```
+
+`results-2026-12-08-levels.txt` (BTC 2018-2026, 15m / 1h / 4h): order blocks +2 to +3 points (all three TFs, z about 3);
+POC pauses price on the touch (+4) but bounces less (-3 to -6); S/R, FVG, Fibonacci, channels and one-TF-up S/R within
+±1; previous day / week high-low and the day open -3 to -5 (broken or swept more often than decoys). An earlier version of
+this script let real levels count when no decoy could be placed, which inflated S/R to +6: pairing removed it.

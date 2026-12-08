@@ -235,7 +235,6 @@ fun SettingsScreen(
                             onRefreshRateProfileChange = viewModel::updateRefreshRateProfile,
                             onOpenAppInfo = ::openAppInfo,
                             onShowStabilityHelp = { infoSheet = InfoSheet.STABILITY },
-                            onShowGuide = { infoSheet = InfoSheet.GUIDE },
                             onOpenAccount = {
                                 viewModel.selectTab(SettingsViewModel.TAB_CHART)
                                 chartWeb.openAccount()
