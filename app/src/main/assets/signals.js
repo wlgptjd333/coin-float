@@ -298,7 +298,7 @@ function lvPaint(ctx, w, h) {
     list.forEach(function (l) {
         var y = CF.yOf(l.p); if (y == null || y < -2 || y > h + 2) return;
         y = Math.round(y) + 0.5;
-        ctx.strokeStyle = CF.hexA(l.col, l.dot ? 0.58 : 0.62); ctx.lineWidth = 1; ctx.setLineDash(l.dot ? [1.5, 4] : dash);
+        ctx.strokeStyle = CF.hexA(l.col, CF.TIER ? CF.TIER.ctx + 0.08 : 0.5); ctx.lineWidth = 1; ctx.setLineDash(l.dot ? [1.5, 4] : dash);
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
         if (!c.labels) return;
         // default to center & slide sideways away from candles, walls and other labels (like auto-analysis tags)
@@ -308,7 +308,7 @@ function lvPaint(ctx, w, h) {
         if (tx == null) return;
         used.push(ty); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(l.n, tx, ty);
-        ctx.fillStyle = CF.hexA(l.col, 0.95); ctx.fillText(l.n, tx, ty);
+        ctx.fillStyle = CF.hexA(l.col, CF.TIER ? CF.TIER.label : 0.85); ctx.fillText(l.n, tx, ty);
         ctx.textAlign = 'start';
     });
 }

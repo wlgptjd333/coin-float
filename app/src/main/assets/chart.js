@@ -241,10 +241,10 @@ defineSettings('vwap', {
     title: 'VWAP 설정', onChange: calcChanged,
     fields: [
         { k: 'anchor', t: 'sel', label: '초기화 기준', def: 'day', opts: [['day', '매일 (UTC 0시)'], ['week', '매주 (월요일)'], ['month', '매월']] },
-        { k: 'color', t: 'color', label: '선 색', def: '#2962FF' },
-        { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
+        { k: 'color', t: 'color', label: '선 색', def: '#00BCD4' },          // cyan: blue is EMA 50
+        { k: 'width', t: 'range', label: '선 두께', def: 1, min: 1, max: 4, step: 1, unit: 'px' },
         { t: 'sec', label: '표준편차 밴드' },
-        { k: 'b1', t: 'bool', label: '밴드 1', def: true },
+        { k: 'b1', t: 'bool', label: '밴드 1', def: false },
         { k: 'm1', t: 'num', label: '밴드 1 배수', def: 1, min: 0.1, max: 5, step: 0.1, showIf: function (c) { return c.b1; } },
         { k: 'b2', t: 'bool', label: '밴드 2', def: false },
         { k: 'm2', t: 'num', label: '밴드 2 배수', def: 2, min: 0.1, max: 5, step: 0.1, showIf: function (c) { return c.b2; } },
@@ -357,6 +357,10 @@ function crosshairTimeFmt(time) {
 // Chart
 // =====================================================================================================
 var LW = window.LightweightCharts;
+// One visual hierarchy for everything drawn over the candles, so no indicator shouts louder than another: the candles
+// at full strength, key lines near the price (trend lines, channels) a step back, context lines (levels, Fibonacci,
+// POC, boxes) two steps back, and every label on them one size (600 10px) at one strength.
+var TIER = { key: 0.72, ctx: 0.42, label: 0.82 };
 // Themes: the page's own dark look plus dark themes built from well-known open palettes (Catppuccin, Tokyo Night, Nord,
 // One Dark, Gruvbox, Dracula, Night Owl, Ayu, Rosé Pine, Kanagawa, Everforest, GitHub, Solarized, Monokai: open palettes). Each sets the chart, the panels and sheets (CSS variables) and offers its
 // own rising / falling colours. Light themes (light: true) turn the labels drawn on the chart into dark text with a light
@@ -2224,7 +2228,7 @@ addLayer('bottom', function (ctx, w, h) {
     if (c.poc) {
         var py = yOf(vp.lo + (vp.poc + 0.5) * vp.step);
         if (py != null && py >= 0 && py <= h) {
-            ctx.strokeStyle = 'rgba(240,185,11,.85)'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = hexA(C.goldInk, TIER.ctx + 0.1); ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
             ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke(); ctx.setLineDash([]);
             ctx.font = '600 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle';
             ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.textAlign = right ? 'right' : 'left';
@@ -5237,7 +5241,7 @@ window.CF = {
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    legendHit: legendHit, claimBox: claimBox, onCandle: onCandle, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    legendHit: legendHit, claimBox: claimBox, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast, label: label,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
