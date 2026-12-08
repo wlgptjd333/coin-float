@@ -5286,6 +5286,26 @@ window.CF = {
 };
 
 // =====================================================================================================
+// When a default changes, it changes everywhere: in the settings on screen and in every saved profile (the user asked never to
+// reset profiles one by one). A stored value equal to the OLD default is taken as "never chosen" and removed, so the new
+// default applies; any other value was the user's own choice and stays. One line per change: [flag, settings key, field, old].
+var DEFAULT_CHANGES = [
+    ['defaultsV1691', 'auto', 'nFVG', '1']       // 1.69.1: FVG off (no edge in any form, tools/backtest/levels.js)
+];
+function applyDefaultChanges() {
+    var todo = DEFAULT_CHANGES.filter(function (d) { return !LS.get(d[0], false); });
+    if (!todo.length) return;
+    var fix = function (cfg) {
+        var hit = false;
+        todo.forEach(function (d) { var o = cfg && cfg[d[1]]; if (o && o[d[2]] === d[3]) { delete o[d[2]]; hit = true; } });
+        return hit;
+    };
+    if (fix(CFGS)) { cfgCache = {}; LS.set('cfg', CFGS); }
+    var any = false; IND_SETS.forEach(function (x) { if (fix(x.cfg)) any = true; }); if (any) LS.set('indSets', IND_SETS);
+    var prev = LS.get('indPrev', null); if (prev && fix(prev.cfg)) LS.set('indPrev', prev);
+    todo.forEach(function (d) { LS.set(d[0], true); });
+    CF.markSyncDirty();
+}
 // Boot
 // =====================================================================================================
 function boot() {
@@ -5316,6 +5336,7 @@ function boot() {
         LS.set('tidyV167', true);
         LS.set('bstatJoinV1671', true);
         LS.set('lvRankV169', true);
+        DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
         // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
@@ -5335,6 +5356,7 @@ function boot() {
         LS.set('tidyV167', true);
         LS.set('bstatJoinV1671', true);
         LS.set('lvRankV169', true);
+        DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
@@ -5383,17 +5405,8 @@ function boot() {
             CF.markSyncDirty();
         }
         if (!LS.get('bstatJoinV1671', false)) { LS.set('bstatJoinV1671', true); rejoinBstat(); }
-        if (!LS.get('lvRankV169', false)) {
-            // 1.69.0: FVG and Fibonacci are off by default in 자동 분석 (tools/backtest/levels.js: no edge over decoys); a chart
-            // that already shows them keeps them, so nothing disappears from the user's screen
-            LS.set('lvRankV169', true);
-            if (ind.auto) {
-                var au = CFGS.auto || (CFGS.auto = {});
-                if (au.nFVG === undefined) au.nFVG = '1';
-                if (au.fib === undefined) au.fib = true;
-                delete cfgCache.auto; LS.set('cfg', CFGS); CF.markSyncDirty();
-            }
-        }
+        LS.set('lvRankV169', true);
+        applyDefaultChanges();
         applyChartCfg();
         applyType(); applyIndicators();
     }

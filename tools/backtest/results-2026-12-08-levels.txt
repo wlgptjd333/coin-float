@@ -413,3 +413,769 @@ va edge 500 |rej        39.6     48   44.2   -4.6  -0.5   -4.5   -2.9    104
 week open |r1           64.0     75   60.7    3.3   0.5    5.8    1.0    140
 week open |r2           67.6     68   65.4    2.2   0.3    5.8   -1.0    133
 week open |rej          52.1     71   47.8    4.3   0.6   11.1   -3.0    138
+
+######## 2026-12-08 VAR=1 (FVG / Fibonacci variants), H=72, pooled
+hit  fibV zz3 0.705   real  45.0 n  10978 decoy  36.7 edge  +8.3 z +14.2   15m.txt:+8.3 1h.txt:+8.8 4h.txt:+8.2
+hit  fibV zz3 0.786   real  46.5 n  18378 decoy  39.1 edge  +7.3 z +16.2   15m.txt:+7.4 1h.txt:+7.0 4h.txt:+5.5
+hit  ob mid           real  40.2 n   6614 decoy  32.9 edge  +7.3 z  +9.9   15m.txt:+7.0 1h.txt:+8.1 4h.txt:+8.8
+hit  fibV zz5 0.705   real  33.1 n  16499 decoy  25.9 edge  +7.2 z +16.3   15m.txt:+7.1 1h.txt:+8.4 4h.txt:+4.8
+hit  fvgV big far     real  41.1 n   1865 decoy  34.8 edge  +6.3 z  +4.5   15m.txt:+6.4 1h.txt:+6.2 4h.txt:+5.0
+hit  fibV zz5 0.786   real  33.0 n  22287 decoy  26.8 edge  +6.2 z +16.2   15m.txt:+6.1 1h.txt:+6.9 4h.txt:+4.7
+hit  fibV big 0.786   real  22.8 n   8838 decoy  18.5 edge  +4.3 z  +8.0   15m.txt:+4.2 1h.txt:+4.9 4h.txt:+1.9
+hit  fvgV any far     real  66.2 n   3225 decoy  62.2 edge  +3.9 z  +3.8   15m.txt:+3.6 1h.txt:+5.6 4h.txt:+3.3
+hit  va edge 150      real  47.5 n   3009 decoy  43.6 edge  +3.9 z  +3.5   15m.txt:+3.8 1h.txt:+3.7 4h.txt:+5.5
+hit  ob edge          real  38.9 n   3894 decoy  35.0 edge  +3.8 z  +4.0   15m.txt:+3.7 1h.txt:+3.9 4h.txt:+7.7
+hit  poc 150          real  47.4 n   1260 decoy  43.8 edge  +3.6 z  +2.1   15m.txt:+3.2 1h.txt:+5.0 4h.txt:+2.7
+hit  fibV big 0.705   real  18.2 n   7734 decoy  15.8 edge  +2.4 z  +4.6   15m.txt:+2.4 1h.txt:+3.0 4h.txt:+0.4
+hit  htf sr           real  32.8 n    903 decoy  30.4 edge  +2.3 z  +1.2   15m.txt:+3.0 1h.txt:-0.3 4h.txt:+7.1
+hit  prev day hi/lo   real  43.6 n   9282 decoy  41.6 edge  +2.1 z  +3.3   15m.txt:+1.6 1h.txt:+2.8 4h.txt:+0.4
+hit  fibV zz5 0.634   real  27.1 n   8930 decoy  25.2 edge  +1.9 z  +3.2   15m.txt:+1.4 1h.txt:+4.0 4h.txt:+0.9
+hit  poc 500          real  35.8 n   1964 decoy  33.9 edge  +1.8 z  +1.4   15m.txt:+2.1 1h.txt:+2.6 4h.txt:-2.3
+hit  prev week hi/lo  real  32.1 n   2275 decoy  30.4 edge  +1.7 z  +1.4   15m.txt:-0.2 1h.txt:+2.0 4h.txt:+3.1
+hit  channel          real  52.4 n   4001 decoy  50.9 edge  +1.4 z  +1.5   15m.txt:+1.5 1h.txt:+1.6 4h.txt:+1.5
+hit  fvgV htf far     real  29.4 n   1564 decoy  28.0 edge  +1.4 z  +1.0   15m.txt:+1.3 1h.txt:+2.2 4h.txt:-0.6
+hit  va edge 500      real  36.4 n   3471 decoy  35.5 edge  +0.9 z  +0.9   15m.txt:+0.9 1h.txt:+2.1 4h.txt:-1.8
+hit  fibV gp+ob       real  14.7 n   2281 decoy  13.8 edge  +0.9 z  +1.0   15m.txt:+0.5 1h.txt:+1.9 4h.txt:+3.4
+hit  fib              real  61.4 n   4999 decoy  61.0 edge  +0.4 z  +0.5   15m.txt:+0.3 1h.txt:+1.1 4h.txt:-0.7
+hit  fibV big 0.5     real  24.5 n   7690 decoy  24.4 edge  +0.1 z  +0.2   15m.txt:-0.1 1h.txt:+1.0 4h.txt:-0.6
+hit  fvgV big ce      real  45.8 n   1468 decoy  46.1 edge  -0.3 z  -0.2   15m.txt:-0.1 1h.txt:-0.9 4h.txt:-1.0
+hit  fibV gp          real  17.7 n   7341 decoy  18.0 edge  -0.3 z  -0.6   15m.txt:-0.6 1h.txt:+0.8 4h.txt:-1.0
+hit  sr               real  70.5 n   1127 decoy  71.0 edge  -0.5 z  -0.3   15m.txt:-0.4 1h.txt:-0.2 4h.txt:-0.8
+hit  fibV gp+fvg      real  15.6 n   5156 decoy  16.2 edge  -0.6 z  -1.0   15m.txt:-0.7 1h.txt:+0.5 4h.txt:-1.9
+hit  fibV big 0.634   real  17.5 n   7317 decoy  18.2 edge  -0.7 z  -1.3   15m.txt:-1.0 1h.txt:+0.6 4h.txt:-1.4
+hit  fibV zz5 0.5     real  35.6 n   6667 decoy  36.4 edge  -0.8 z  -1.0   15m.txt:-0.5 1h.txt:-1.1 4h.txt:-2.8
+hit  fibV zz5 0.618   real  26.5 n   7732 decoy  27.3 edge  -0.8 z  -1.3   15m.txt:-1.1 1h.txt:+1.0 4h.txt:-1.9
+hit  fvgV htf ce      real  36.8 n   1295 decoy  37.7 edge  -0.9 z  -0.5   15m.txt:-2.3 1h.txt:+4.3 4h.txt:-0.6
+hit  fibV zz3 0.634   real  31.2 n   4064 decoy  32.1 edge  -0.9 z  -1.0   15m.txt:-1.1 1h.txt:-0.0 4h.txt:-2.1
+hit  fibV big 0.618   real  18.5 n   7440 decoy  19.5 edge  -0.9 z  -1.7   15m.txt:-0.9 1h.txt:-0.5 4h.txt:-1.7
+hit  fibV big 0.382   real  29.9 n   6582 decoy  31.0 edge  -1.1 z  -1.5   15m.txt:-1.1 1h.txt:-0.7 4h.txt:-1.2
+hit  week open        real  72.7 n    158 decoy  74.6 edge  -1.8 z  -0.4   15m.txt:+3.7 1h.txt:-4.1 4h.txt:-5.8
+hit  fibV gp alone    real  27.0 n   1621 decoy  28.9 edge  -2.0 z  -1.4   15m.txt:-1.9 1h.txt:-2.6 4h.txt:-0.8
+hit  day open         real  71.0 n    623 decoy  72.9 edge  -2.0 z  -0.9   15m.txt:-1.0 1h.txt:-1.4 4h.txt:-9.7
+hit  fvgV any ce      real  68.2 n   2434 decoy  70.7 edge  -2.5 z  -2.1   15m.txt:-2.8 1h.txt:-1.3 4h.txt:-2.3
+hit  fibV zz5 0.382   real  49.4 n   6524 decoy  52.2 edge  -2.7 z  -3.5   15m.txt:-3.0 1h.txt:-2.3 4h.txt:-0.6
+hit  fvg mid          real  60.6 n   1709 decoy  63.4 edge  -2.8 z  -1.9   15m.txt:-3.3 1h.txt:-0.7 4h.txt:-2.7
+hit  fibV zz3 0.5     real  41.6 n   3710 decoy  44.6 edge  -3.0 z  -3.0   15m.txt:-2.9 1h.txt:-3.2 4h.txt:-3.8
+hit  fvgV htf edge    real  49.3 n   1189 decoy  53.4 edge  -4.1 z  -2.3   15m.txt:-4.7 1h.txt:-2.5 4h.txt:-1.3
+hit  fvgV big edge    real  53.3 n   1590 decoy  57.6 edge  -4.2 z  -2.7   15m.txt:-4.0 1h.txt:-4.7 4h.txt:-6.1
+hit  fibV zz3 0.382   real  63.0 n   6172 decoy  67.9 edge  -4.9 z  -6.5   15m.txt:-5.0 1h.txt:-4.3 4h.txt:-6.6
+hit  fibV zz3 0.618   real  28.9 n   3409 decoy  33.8 edge  -4.9 z  -4.9   15m.txt:-5.1 1h.txt:-5.0 4h.txt:-1.8
+hit  fvgV any edge    real  74.7 n   3404 decoy  80.1 edge  -5.4 z  -6.0   15m.txt:-5.1 1h.txt:-6.6 4h.txt:-6.8
+hit  fvg edge         real  69.5 n   2418 decoy  75.7 edge  -6.2 z  -5.4   15m.txt:-5.7 1h.txt:-6.8 4h.txt:-15.2
+r1   fibV zz3 0.786   real  66.1 n   8720 decoy  61.0 edge  +5.0 z  +7.7   15m.txt:+5.7 1h.txt:+3.1 4h.txt:+1.1
+r1   fibV zz5 0.786   real  67.1 n   7538 decoy  62.4 edge  +4.8 z  +6.8   15m.txt:+4.7 1h.txt:+5.3 4h.txt:+3.2
+r1   ob mid           real  64.4 n   2703 decoy  61.1 edge  +3.3 z  +2.8   15m.txt:+2.6 1h.txt:+5.3 4h.txt:+6.6
+r1   va edge 500      real  61.3 n   1283 decoy  58.2 edge  +3.1 z  +1.9   15m.txt:+3.3 1h.txt:+8.6 4h.txt:-18.2
+r1   sr               real  60.2 n    808 decoy  57.1 edge  +3.1 z  +1.4   15m.txt:+2.4 1h.txt:+2.0 4h.txt:+14.2
+r1   fibV zz3 0.705   real  66.5 n   5045 decoy  63.5 edge  +3.0 z  +3.5   15m.txt:+3.4 1h.txt:-0.1 4h.txt:+7.5
+r1   htf sr           real  59.1 n    298 decoy  56.2 edge  +2.9 z  +0.8   15m.txt:+5.5 1h.txt:-4.4 4h.txt:-48.1
+r1   fvgV big far     real  66.9 n    785 decoy  64.0 edge  +2.9 z  +1.3   15m.txt:+3.2 1h.txt:+0.6 4h.txt:+6.6
+r1   fibV big 0.705   real  65.2 n   1438 decoy  62.8 edge  +2.4 z  +1.5   15m.txt:+2.3 1h.txt:+1.4 4h.txt:+5.6
+r1   va edge 150      real  60.6 n   1449 decoy  58.2 edge  +2.3 z  +1.5   15m.txt:+1.1 1h.txt:+4.5 4h.txt:+8.3
+r1   fibV gp+ob       real  66.1 n    342 decoy  64.4 edge  +1.8 z  +0.5   15m.txt:+3.3 1h.txt:-4.4 4h.txt:+0.0
+r1   fibV zz5 0.705   real  66.6 n   5570 decoy  64.9 edge  +1.7 z  +2.1   15m.txt:+1.6 1h.txt:+1.3 4h.txt:+4.0
+r1   fibV big 0.786   real  66.2 n   2050 decoy  64.5 edge  +1.7 z  +1.3   15m.txt:+1.7 1h.txt:+1.3 4h.txt:+1.0
+r1   ob edge          real  63.1 n   1534 decoy  61.8 edge  +1.3 z  +0.9   15m.txt:-0.1 1h.txt:+6.4 4h.txt:+6.6
+r1   fibV gp alone    real  66.5 n    445 decoy  65.6 edge  +0.9 z  +0.3   15m.txt:+1.7 1h.txt:-4.5 4h.txt:+14.9
+r1   fibV big 0.634   real  64.2 n   1307 decoy  63.4 edge  +0.8 z  +0.5   15m.txt:+1.1 1h.txt:-2.7 4h.txt:+13.9
+r1   fibV zz5 0.634   real  65.7 n   2471 decoy  64.9 edge  +0.8 z  +0.6   15m.txt:-0.9 1h.txt:+8.5 4h.txt:-6.0
+r1   fibV gp          real  64.7 n   1327 decoy  64.0 edge  +0.7 z  +0.4   15m.txt:+0.6 1h.txt:-1.9 4h.txt:+13.1
+r1   fibV gp+fvg      real  63.5 n    824 decoy  62.8 edge  +0.7 z  +0.3   15m.txt:-0.2 1h.txt:+2.1 4h.txt:+8.1
+r1   fvgV htf far     real  63.1 n    469 decoy  62.6 edge  +0.5 z  +0.2   15m.txt:-0.2 1h.txt:+4.1 4h.txt:+3.7
+r1   fibV zz5 0.382   real  65.0 n   3304 decoy  64.6 edge  +0.3 z  +0.3   15m.txt:+1.1 1h.txt:-1.0 4h.txt:-9.0
+r1   channel          real  59.2 n   2127 decoy  59.0 edge  +0.2 z  +0.1   15m.txt:-0.0 1h.txt:+0.3 4h.txt:+3.4
+r1   fvgV any far     real  65.7 n   2180 decoy  65.5 edge  +0.2 z  +0.1   15m.txt:+0.6 1h.txt:-1.0 4h.txt:-3.7
+r1   fibV zz3 0.382   real  65.0 n   3982 decoy  64.8 edge  +0.2 z  +0.2   15m.txt:+0.9 1h.txt:-1.3 4h.txt:-7.6
+r1   prev week hi/lo  real  59.2 n    746 decoy  59.1 edge  +0.1 z  +0.1   15m.txt:-3.6 1h.txt:-2.8 4h.txt:+4.8
+r1   fvgV big edge    real  67.8 n    871 decoy  68.1 edge  -0.3 z  -0.2   15m.txt:-0.8 1h.txt:+1.8 4h.txt:-0.5
+r1   fibV big 0.618   real  63.9 n   1416 decoy  64.2 edge  -0.3 z  -0.2   15m.txt:+0.1 1h.txt:-2.2 4h.txt:+2.6
+r1   fibV zz5 0.618   real  64.7 n   2101 decoy  65.1 edge  -0.4 z  -0.3   15m.txt:-1.3 1h.txt:+4.4 4h.txt:-7.0
+r1   fib              real  62.9 n   3114 decoy  63.3 edge  -0.4 z  -0.4   15m.txt:-0.7 1h.txt:-0.5 4h.txt:+3.3
+r1   fibV zz3 0.618   real  66.2 n   1016 decoy  66.8 edge  -0.5 z  -0.3   15m.txt:-1.5 1h.txt:+2.7 4h.txt:+1.2
+r1   fvgV htf ce      real  60.7 n    483 decoy  61.3 edge  -0.6 z  -0.2   15m.txt:-1.1 1h.txt:+0.4 4h.txt:+8.3
+r1   fibV zz3 0.634   real  65.2 n   1292 decoy  66.1 edge  -1.0 z  -0.6   15m.txt:-3.1 1h.txt:+6.4 4h.txt:+1.4
+r1   fvgV any edge    real  64.5 n   2586 decoy  65.6 edge  -1.1 z  -1.0   15m.txt:-0.8 1h.txt:-1.8 4h.txt:-5.1
+r1   fibV big 0.5     real  64.9 n   1931 decoy  66.1 edge  -1.2 z  -0.9   15m.txt:-1.1 1h.txt:-0.9 4h.txt:-4.1
+r1   fibV big 0.382   real  64.9 n   2021 decoy  66.1 edge  -1.2 z  -0.9   15m.txt:-1.4 1h.txt:-0.0 4h.txt:-3.0
+r1   fvg mid          real  64.1 n   1050 decoy  65.8 edge  -1.7 z  -0.9   15m.txt:-0.4 1h.txt:-6.1 4h.txt:-3.6
+r1   fvgV any ce      real  63.1 n   1684 decoy  65.0 edge  -2.0 z  -1.4   15m.txt:-1.5 1h.txt:-3.0 4h.txt:-6.9
+r1   fvg edge         real  65.2 n   1718 decoy  67.2 edge  -2.0 z  -1.5   15m.txt:-1.9 1h.txt:-2.9 4h.txt:-2.5
+r1   fibV zz5 0.5     real  62.5 n   2421 decoy  64.8 edge  -2.3 z  -1.9   15m.txt:-1.0 1h.txt:-5.8 4h.txt:-8.8
+r1   day open         real  55.1 n    448 decoy  57.4 edge  -2.3 z  -0.8   15m.txt:+1.8 1h.txt:-6.3 4h.txt:-3.6
+r1   fvgV big ce      real  62.9 n    683 decoy  65.4 edge  -2.5 z  -1.1   15m.txt:-2.5 1h.txt:-1.0 4h.txt:-6.4
+r1   poc 150          real  62.2 n    604 decoy  64.8 edge  -2.5 z  -1.0   15m.txt:-5.5 1h.txt:+6.4 4h.txt:-0.7
+r1   week open        real  54.7 n    117 decoy  57.5 edge  -2.8 z  -0.5   15m.txt:-2.7 1h.txt:-6.1 4h.txt:+2.9
+r1   fibV zz3 0.5     real  63.0 n   1571 decoy  66.2 edge  -3.2 z  -2.1   15m.txt:-1.2 1h.txt:-7.6 4h.txt:-14.2
+r1   prev day hi/lo   real  57.8 n   4143 decoy  61.4 edge  -3.6 z  -3.8   15m.txt:-4.1 1h.txt:-2.7 4h.txt:-4.3
+r1   fvgV htf edge    real  61.7 n    598 decoy  65.5 edge  -3.8 z  -1.6   15m.txt:-4.4 1h.txt:+0.8 4h.txt:-10.5
+r1   poc 500          real  60.3 n    719 decoy  66.0 edge  -5.6 z  -2.5   15m.txt:-4.1 1h.txt:-8.4 4h.txt:-9.3
+r2   fvgV big far     real  65.0 n    800 decoy  61.2 edge  +3.8 z  +1.8   15m.txt:+3.6 1h.txt:+3.6 4h.txt:+7.6
+r2   fibV zz5 0.786   real  62.3 n   7652 decoy  59.6 edge  +2.7 z  +3.8   15m.txt:+2.7 1h.txt:+3.7 4h.txt:-1.6
+r2   va edge 150      real  61.9 n   1475 decoy  59.2 edge  +2.7 z  +1.7   15m.txt:+1.6 1h.txt:+4.5 4h.txt:+8.0
+r2   fibV zz5 0.705   real  63.7 n   5665 decoy  61.1 edge  +2.6 z  +3.1   15m.txt:+1.6 1h.txt:+6.2 4h.txt:+3.3
+r2   htf sr           real  58.9 n    304 decoy  56.4 edge  +2.5 z  +0.7   15m.txt:+3.9 1h.txt:-4.9 4h.txt:-1.3
+r2   fibV big 0.786   real  63.3 n   2088 decoy  60.8 edge  +2.4 z  +1.8   15m.txt:+2.9 1h.txt:+0.1 4h.txt:+3.8
+r2   fibV gp          real  64.2 n   1341 decoy  62.1 edge  +2.1 z  +1.3   15m.txt:+0.7 1h.txt:+7.8 4h.txt:-0.6
+r2   fibV zz3 0.786   real  61.5 n   8835 decoy  59.9 edge  +1.6 z  +2.4   15m.txt:+1.8 1h.txt:-0.4 4h.txt:+4.7
+r2   fibV gp+fvg      real  63.2 n    832 decoy  61.7 edge  +1.5 z  +0.7   15m.txt:-0.9 1h.txt:+9.2 4h.txt:+3.5
+r2   fibV big 0.634   real  63.8 n   1323 decoy  62.5 edge  +1.3 z  +0.8   15m.txt:+0.3 1h.txt:+4.4 4h.txt:+2.1
+r2   fibV big 0.705   real  63.6 n   1459 decoy  62.3 edge  +1.3 z  +0.8   15m.txt:+1.2 1h.txt:+2.8 4h.txt:-4.1
+r2   va edge 500      real  58.8 n   1298 decoy  57.6 edge  +1.3 z  +0.8   15m.txt:+0.6 1h.txt:+7.4 4h.txt:-13.8
+r2   fibV zz3 0.705   real  62.3 n   5111 decoy  61.1 edge  +1.2 z  +1.4   15m.txt:+1.4 1h.txt:+1.2 4h.txt:-1.2
+r2   fibV zz3 0.618   real  64.4 n   1036 decoy  63.5 edge  +0.9 z  +0.5   15m.txt:+0.1 1h.txt:+7.1 4h.txt:-11.1
+r2   ob mid           real  61.5 n   2754 decoy  60.7 edge  +0.7 z  +0.6   15m.txt:-0.7 1h.txt:+4.5 4h.txt:+10.6
+r2   week open        real  59.3 n    118 decoy  58.6 edge  +0.7 z  +0.1   15m.txt:+3.3 1h.txt:-4.8 4h.txt:+5.9
+r2   fvgV any edge    real  64.2 n   2587 decoy  63.7 edge  +0.5 z  +0.5   15m.txt:+0.7 1h.txt:+0.0 4h.txt:-0.3
+r2   fvgV htf far     real  61.3 n    476 decoy  61.0 edge  +0.3 z  +0.1   15m.txt:-1.2 1h.txt:+5.8 4h.txt:+9.5
+r2   poc 150          real  62.2 n    613 decoy  62.1 edge  +0.1 z  +0.1   15m.txt:-0.3 1h.txt:-0.7 4h.txt:+5.5
+r2   ob edge          real  60.7 n   1544 decoy  60.7 edge  +0.0 z  +0.0   15m.txt:-1.3 1h.txt:+4.8 4h.txt:+3.8
+r2   fvgV any far     real  63.8 n   2191 decoy  63.8 edge  -0.0 z  -0.0   15m.txt:+0.3 1h.txt:-0.7 4h.txt:-3.5
+r2   fibV zz5 0.634   real  63.4 n   2510 decoy  63.5 edge  -0.1 z  -0.1   15m.txt:-1.3 1h.txt:+7.4 4h.txt:-11.6
+r2   fibV gp alone    real  65.6 n    451 decoy  65.7 edge  -0.1 z  -0.0   15m.txt:+0.4 1h.txt:+0.2 4h.txt:-10.6
+r2   fibV zz5 0.618   real  63.6 n   2132 decoy  63.8 edge  -0.2 z  -0.1   15m.txt:-0.8 1h.txt:+4.2 4h.txt:-8.0
+r2   fibV gp+ob       real  62.4 n    348 decoy  62.8 edge  -0.4 z  -0.1   15m.txt:-1.5 1h.txt:+4.2 4h.txt:+0.0
+r2   sr               real  57.7 n    817 decoy  58.3 edge  -0.6 z  -0.3   15m.txt:-0.4 1h.txt:-0.9 4h.txt:-2.2
+r2   fibV zz3 0.634   real  62.3 n   1306 decoy  63.0 edge  -0.7 z  -0.4   15m.txt:-2.2 1h.txt:+6.5 4h.txt:-4.2
+r2   fvg edge         real  64.9 n   1712 decoy  65.6 edge  -0.7 z  -0.5   15m.txt:-1.1 1h.txt:+0.7 4h.txt:+1.5
+r2   fibV zz3 0.382   real  62.5 n   3994 decoy  63.8 edge  -1.2 z  -1.3   15m.txt:-1.6 1h.txt:+0.3 4h.txt:-1.6
+r2   fvgV big edge    real  64.2 n    871 decoy  65.5 edge  -1.4 z  -0.7   15m.txt:-0.3 1h.txt:-2.9 4h.txt:-12.7
+r2   channel          real  56.8 n   2165 decoy  58.4 edge  -1.6 z  -1.2   15m.txt:-0.8 1h.txt:-3.0 4h.txt:-8.6
+r2   fvg mid          real  63.3 n   1050 decoy  65.0 edge  -1.7 z  -0.9   15m.txt:-1.0 1h.txt:-4.7 4h.txt:-0.4
+r2   fvgV any ce      real  62.4 n   1680 decoy  64.1 edge  -1.7 z  -1.2   15m.txt:-1.2 1h.txt:-3.8 4h.txt:-1.8
+r2   fibV big 0.618   real  61.5 n   1424 decoy  63.3 edge  -1.8 z  -1.2   15m.txt:-2.1 1h.txt:-0.9 4h.txt:-2.4
+r2   fibV zz5 0.382   real  62.5 n   3335 decoy  64.4 edge  -1.9 z  -1.8   15m.txt:-2.0 1h.txt:-2.2 4h.txt:+1.2
+r2   prev week hi/lo  real  55.5 n    752 decoy  57.5 edge  -2.0 z  -0.9   15m.txt:-7.8 1h.txt:-1.4 4h.txt:+0.4
+r2   fib              real  60.8 n   3135 decoy  62.8 edge  -2.1 z  -1.9   15m.txt:-2.6 1h.txt:-1.3 4h.txt:+3.7
+r2   prev day hi/lo   real  56.9 n   4200 decoy  59.0 edge  -2.1 z  -2.2   15m.txt:-3.2 1h.txt:-0.6 4h.txt:-2.3
+r2   fvgV big ce      real  61.3 n    682 decoy  63.5 edge  -2.2 z  -1.0   15m.txt:-1.7 1h.txt:-3.8 4h.txt:-4.7
+r2   fibV zz3 0.5     real  61.7 n   1606 decoy  64.0 edge  -2.3 z  -1.6   15m.txt:-1.4 1h.txt:-3.5 4h.txt:-11.3
+r2   fibV big 0.382   real  63.3 n   2024 decoy  65.9 edge  -2.5 z  -1.9   15m.txt:-3.3 1h.txt:-1.2 4h.txt:+3.2
+r2   fibV zz5 0.5     real  61.7 n   2442 decoy  64.3 edge  -2.6 z  -2.1   15m.txt:-2.4 1h.txt:-3.4 4h.txt:-2.2
+r2   fibV big 0.5     real  62.5 n   1940 decoy  65.1 edge  -2.6 z  -1.9   15m.txt:-3.0 1h.txt:-1.2 4h.txt:-1.6
+r2   fvgV htf ce      real  60.0 n    480 decoy  62.8 edge  -2.8 z  -1.0   15m.txt:-2.9 1h.txt:+0.6 4h.txt:-13.2
+r2   day open         real  56.8 n    452 decoy  59.8 edge  -2.9 z  -1.0   15m.txt:-4.2 1h.txt:-1.2 4h.txt:-3.2
+r2   poc 500          real  59.3 n    730 decoy  63.1 edge  -3.8 z  -1.7   15m.txt:-3.2 1h.txt:-6.7 4h.txt:+2.1
+r2   fvgV htf edge    real  61.9 n    597 decoy  66.4 edge  -4.5 z  -1.8   15m.txt:-4.9 1h.txt:+0.7 4h.txt:-16.4
+rej  htf sr           real  51.0 n    296 decoy  43.8 edge  +7.1 z  +2.0   15m.txt:+10.3 1h.txt:-8.1 4h.txt:-12.9
+rej  ob mid           real  54.8 n   2654 decoy  50.3 edge  +4.5 z  +3.6   15m.txt:+3.7 1h.txt:+6.5 4h.txt:+11.9
+rej  poc 500          real  55.4 n    703 decoy  52.0 edge  +3.4 z  +1.5   15m.txt:+2.6 1h.txt:+1.5 4h.txt:+18.5
+rej  fvgV big ce      real  55.4 n    672 decoy  52.3 edge  +3.1 z  +1.3   15m.txt:+2.0 1h.txt:+6.2 4h.txt:+6.9
+rej  poc 150          real  56.1 n    597 decoy  53.0 edge  +3.1 z  +1.2   15m.txt:-3.9 1h.txt:+23.5 4h.txt:+7.7
+rej  fibV zz3 0.786   real  55.6 n   8536 decoy  52.7 edge  +2.8 z  +4.1   15m.txt:+4.5 1h.txt:-4.3 4h.txt:-2.7
+rej  sr               real  46.8 n    795 decoy  44.2 edge  +2.6 z  +1.2   15m.txt:+3.8 1h.txt:-1.2 4h.txt:+0.7
+rej  fvgV big far     real  55.7 n    767 decoy  53.2 edge  +2.5 z  +1.1   15m.txt:+3.2 1h.txt:+2.9 4h.txt:-9.4
+rej  va edge 150      real  50.8 n   1431 decoy  48.3 edge  +2.5 z  +1.5   15m.txt:+0.8 1h.txt:+2.8 4h.txt:+16.8
+rej  fvgV any ce      real  52.7 n   1660 decoy  50.6 edge  +2.1 z  +1.4   15m.txt:+1.0 1h.txt:+4.8 4h.txt:+10.0
+rej  fibV zz5 0.786   real  55.8 n   7359 decoy  54.1 edge  +1.7 z  +2.3   15m.txt:+2.0 1h.txt:+0.6 4h.txt:+0.8
+rej  fvg mid          real  53.1 n   1035 decoy  51.7 edge  +1.4 z  +0.7   15m.txt:-0.2 1h.txt:+5.9 4h.txt:+9.3
+rej  fibV zz3 0.382   real  53.2 n   3889 decoy  52.2 edge  +1.0 z  +1.0   15m.txt:+1.1 1h.txt:+0.9 4h.txt:-0.4
+rej  fvgV any far     real  52.8 n   2135 decoy  51.8 edge  +1.0 z  +0.7   15m.txt:-0.3 1h.txt:+6.6 4h.txt:-0.7
+rej  ob edge          real  52.5 n   1514 decoy  51.7 edge  +0.9 z  +0.5   15m.txt:+0.7 1h.txt:-0.2 4h.txt:+10.5
+rej  fibV big 0.786   real  55.4 n   2014 decoy  54.6 edge  +0.8 z  +0.6   15m.txt:+1.6 1h.txt:-5.9 4h.txt:+12.8
+rej  fibV big 0.705   real  56.1 n   1411 decoy  55.4 edge  +0.7 z  +0.4   15m.txt:-0.3 1h.txt:+2.5 4h.txt:+9.0
+rej  fibV zz3 0.705   real  55.8 n   4944 decoy  55.3 edge  +0.5 z  +0.6   15m.txt:+1.3 1h.txt:-5.0 4h.txt:+6.8
+rej  fibV zz5 0.618   real  54.2 n   2050 decoy  53.8 edge  +0.3 z  +0.2   15m.txt:-0.8 1h.txt:+5.4 4h.txt:-3.8
+rej  fibV gp+ob       real  56.6 n    334 decoy  56.3 edge  +0.3 z  +0.1   15m.txt:+1.8 1h.txt:-4.0 4h.txt:-11.7
+rej  fibV zz5 0.705   real  56.8 n   5463 decoy  56.6 edge  +0.2 z  +0.2   15m.txt:-0.0 1h.txt:+0.0 4h.txt:+3.6
+rej  fibV gp+fvg      real  55.0 n    807 decoy  55.0 edge  -0.0 z  -0.0   15m.txt:+1.6 1h.txt:-10.4 4h.txt:+21.4
+rej  fibV gp          real  55.9 n   1299 decoy  56.2 edge  -0.2 z  -0.1   15m.txt:+2.1 1h.txt:-12.4 4h.txt:+16.7
+rej  fibV zz5 0.634   real  54.1 n   2418 decoy  54.5 edge  -0.4 z  -0.3   15m.txt:-1.7 1h.txt:+4.8 4h.txt:-3.3
+rej  channel          real  50.1 n   2097 decoy  50.7 edge  -0.6 z  -0.5   15m.txt:-0.2 1h.txt:-2.4 4h.txt:-3.1
+rej  fibV zz5 0.382   real  52.6 n   3227 decoy  53.2 edge  -0.6 z  -0.6   15m.txt:-0.3 1h.txt:-0.8 4h.txt:-4.5
+rej  week open        real  49.5 n    115 decoy  50.2 edge  -0.7 z  -0.1   15m.txt:-17.3 1h.txt:+2.8 4h.txt:+15.7
+rej  fvgV any edge    real  51.0 n   2543 decoy  52.0 edge  -1.0 z  -0.8   15m.txt:-1.7 1h.txt:+1.5 4h.txt:+2.0
+rej  fibV big 0.5     real  53.3 n   1887 decoy  54.8 edge  -1.5 z  -1.0   15m.txt:-1.6 1h.txt:-1.9 4h.txt:+1.6
+rej  fibV big 0.618   real  54.3 n   1381 decoy  56.0 edge  -1.7 z  -1.0   15m.txt:-1.4 1h.txt:-2.4 4h.txt:-3.7
+rej  fibV big 0.634   real  54.9 n   1279 decoy  56.7 edge  -1.8 z  -1.1   15m.txt:+0.1 1h.txt:-14.4 4h.txt:+25.3
+rej  fvg edge         real  51.7 n   1680 decoy  53.5 edge  -1.9 z  -1.3   15m.txt:-2.4 1h.txt:+1.9 4h.txt:-7.6
+rej  fibV gp alone    real  56.3 n    437 decoy  58.4 edge  -2.1 z  -0.7   15m.txt:-0.9 1h.txt:-10.2 4h.txt:+14.7
+rej  fib              real  50.7 n   3068 decoy  52.9 edge  -2.1 z  -1.9   15m.txt:-2.0 1h.txt:-1.0 4h.txt:-8.0
+rej  fvgV htf far     real  53.7 n    460 decoy  56.0 edge  -2.2 z  -0.8   15m.txt:-2.9 1h.txt:+8.9 4h.txt:-35.3
+rej  fibV zz5 0.5     real  51.6 n   2374 decoy  53.9 edge  -2.3 z  -1.8   15m.txt:-1.4 1h.txt:-3.6 4h.txt:-11.0
+rej  fibV zz3 0.5     real  51.3 n   1542 decoy  53.7 edge  -2.4 z  -1.5   15m.txt:-1.8 1h.txt:-3.3 4h.txt:-8.1
+rej  fibV big 0.382   real  53.8 n   1968 decoy  56.9 edge  -3.1 z  -2.2   15m.txt:-3.3 1h.txt:-2.9 4h.txt:-0.5
+rej  fibV zz3 0.634   real  52.7 n   1267 decoy  55.8 edge  -3.1 z  -1.7   15m.txt:-4.2 1h.txt:-0.3 4h.txt:+1.9
+rej  day open         real  47.1 n    442 decoy  50.2 edge  -3.1 z  -1.0   15m.txt:-2.8 1h.txt:-4.5 4h.txt:+2.7
+rej  fibV zz3 0.618   real  52.0 n    985 decoy  55.2 edge  -3.1 z  -1.6   15m.txt:-4.2 1h.txt:+0.5 4h.txt:-4.7
+rej  fvgV htf ce      real  52.4 n    477 decoy  55.8 edge  -3.3 z  -1.2   15m.txt:-4.4 1h.txt:+1.0 4h.txt:+5.6
+rej  va edge 500      real  51.2 n   1265 decoy  54.5 edge  -3.3 z  -1.9   15m.txt:-4.8 1h.txt:+1.6 4h.txt:-5.7
+rej  fvgV big edge    real  51.6 n    848 decoy  55.6 edge  -4.0 z  -1.9   15m.txt:-4.3 1h.txt:-0.3 4h.txt:-12.2
+rej  prev day hi/lo   real  47.3 n   4052 decoy  52.1 edge  -4.8 z  -5.0   15m.txt:-5.4 1h.txt:-5.7 4h.txt:-1.8
+rej  prev week hi/lo  real  46.9 n    730 decoy  52.2 edge  -5.3 z  -2.3   15m.txt:-7.5 1h.txt:-8.2 4h.txt:-1.7
+rej  fvgV htf edge    real  50.7 n    586 decoy  57.2 edge  -6.5 z  -2.6   15m.txt:-8.1 1h.txt:-1.8 4h.txt:+7.9
+
+## 15m VAR=1
+btc_15m.csv H 72 E 6 from 2018-01-01
+kind |test           real   n      decoy  edge   z     half1  half2  dn
+channel |hit            52.7   3085   51.3    1.5   1.3    0.9    2.0   5890
+channel |r1             59.0   1652   59.0   -0.0  -0.0    1.1   -0.9   3073
+channel |r2             57.9   1686   58.8   -0.8  -0.5    0.9   -2.2   3097
+channel |rej            50.0   1627   50.1   -0.2  -0.1    4.8   -4.2   3019
+day open |hit           69.8    305   70.8   -1.0  -0.3   -4.4    1.7    555
+day open |r1            52.8    216   51.0    1.8   0.4    3.2    0.5    400
+day open |r2            53.2    216   57.5   -4.2  -1.0   -9.1   -0.3    402
+day open |rej           42.3    213   45.0   -2.8  -0.7   -1.3   -3.7    393
+fib |hit                61.9   3786   61.6    0.3   0.3    0.3    0.4   7071
+fib |r1                 63.1   2379   63.7   -0.7  -0.6    0.4   -1.6   4442
+fib |r2                 61.0   2391   63.6   -2.6  -2.1   -3.4   -2.0   4475
+fib |rej                50.1   2345   52.1   -2.0  -1.6   -2.9   -1.3   4356
+fibV big 0.382 |hit     31.0   4676   32.2   -1.1  -1.4   -1.3   -1.0   8788
+fibV big 0.382 |r1      64.7   1489   66.1   -1.4  -0.9    1.2   -3.6   2908
+fibV big 0.382 |r2      63.3   1490   66.6   -3.3  -2.1   -2.6   -3.7   2915
+fibV big 0.382 |rej     51.4   1450   54.7   -3.3  -2.0   -4.5   -2.1   2826
+fibV big 0.5 |hit       25.2   5533   25.3   -0.1  -0.2   -0.1   -0.2  10432
+fibV big 0.5 |r1        63.9   1431   65.0   -1.1  -0.7   -3.0    0.4   2706
+fibV big 0.5 |r2        61.5   1437   64.6   -3.0  -1.9   -2.3   -3.6   2737
+fibV big 0.5 |rej       52.1   1396   53.7   -1.6  -1.0   -1.6   -1.6   2644
+fibV big 0.618 |hit     19.2   5427   20.2   -0.9  -1.4   -0.5   -1.3  10216
+fibV big 0.618 |r1      63.0   1071   63.0    0.1   0.0   -0.8    0.7   2101
+fibV big 0.618 |r2      61.4   1080   63.4   -2.1  -1.1   -3.2   -1.2   2120
+fibV big 0.618 |rej     52.7   1044   54.1   -1.4  -0.8    1.6   -3.7   2059
+fibV big 0.634 |hit     17.7   5341   18.7   -1.0  -1.5   -0.8   -1.2  10054
+fibV big 0.634 |r1      63.1    968   62.1    1.1   0.6   -1.5    2.9   1924
+fibV big 0.634 |r2      62.9    980   62.5    0.3   0.2   -3.5    3.1   1945
+fibV big 0.634 |rej     54.8    945   54.7    0.1   0.0   -0.9    0.8   1878
+fibV big 0.705 |hit     18.5   5723   16.1    2.4   3.9    1.9    3.0  10866
+fibV big 0.705 |r1      63.9   1079   61.5    2.3   1.2    2.6    2.2   1776
+fibV big 0.705 |r2      62.9   1093   61.7    1.2   0.7    2.3    0.4   1787
+fibV big 0.705 |rej     53.9   1061   54.3   -0.3  -0.2   -2.6    1.3   1749
+fibV big 0.786 |hit     23.5   6668   19.2    4.2   6.8    3.6    4.8  12784
+fibV big 0.786 |r1      65.0   1590   63.2    1.7   1.1    1.7    1.7   2510
+fibV big 0.786 |r2      63.0   1617   60.1    2.9   1.9    3.2    2.7   2541
+fibV big 0.786 |rej     54.9   1564   53.2    1.6   1.0   -1.5    3.8   2458
+fibV gp alone |hit      27.9   1211   29.8   -1.9  -1.2   -0.4   -3.7   2263
+fibV gp alone |r1       65.1    344   63.5    1.7   0.5    0.6    2.3    684
+fibV gp alone |r2       64.9    348   64.5    0.4   0.1   -2.0    2.3    690
+fibV gp alone |rej      55.6    338   56.5   -0.9  -0.3   -1.2   -1.0    674
+fibV gp |hit            17.9   5374   18.5   -0.6  -1.0   -0.2   -1.1  10091
+fibV gp |r1             64.0    985   63.3    0.6   0.3   -2.2    2.6   1906
+fibV gp |r2             63.6    995   62.9    0.7   0.4   -3.1    3.3   1919
+fibV gp |rej            56.0    961   53.9    2.1   1.0    2.4    1.8   1869
+fibV gp+fvg |hit        15.9   3732   16.7   -0.7  -1.0   -0.6   -0.9   7032
+fibV gp+fvg |r1         63.0    610   63.1   -0.2  -0.1   -3.8    2.3   1206
+fibV gp+fvg |r2         61.7    616   62.6   -0.9  -0.4   -4.1    1.2   1220
+fibV gp+fvg |rej        55.5    595   53.9    1.6   0.6   -1.7    3.8   1173
+fibV gp+ob |hit         15.0   1719   14.5    0.5   0.5   -0.1    1.0   3283
+fibV gp+ob |r1          67.2    265   63.9    3.3   0.9   -3.5    7.4    487
+fibV gp+ob |r2          61.5    270   63.0   -1.5  -0.4   -5.2    0.4    503
+fibV gp+ob |rej         57.2    257   55.4    1.8   0.5   -0.2    3.1    475
+fibV zz3 0.382 |hit     63.9   4736   68.8   -5.0  -5.8   -6.3   -4.0   8741
+fibV zz3 0.382 |r1      65.0   3097   64.1    0.9   0.9    0.7    1.1   6118
+fibV zz3 0.382 |r2      61.9   3096   63.5   -1.6  -1.5   -1.2   -1.9   6112
+fibV zz3 0.382 |rej     52.3   3026   51.2    1.1   0.9    1.8    0.7   6018
+fibV zz3 0.5 |hit       42.2   2771   45.1   -2.9  -2.5   -2.1   -3.4   4817
+fibV zz3 0.5 |r1        63.9   1187   65.2   -1.2  -0.7   -2.5   -0.6   2226
+fibV zz3 0.5 |r2        62.6   1214   64.0   -1.4  -0.8   -2.4   -0.9   2249
+fibV zz3 0.5 |rej       50.8   1169   52.6   -1.8  -1.0   -1.6   -2.0   2173
+fibV zz3 0.618 |hit     29.0   2545   34.1   -5.1  -4.4   -5.1   -5.0   4274
+fibV zz3 0.618 |r1      65.1    765   66.6   -1.5  -0.7   -0.9   -1.7   1494
+fibV zz3 0.618 |r2      64.3    784   64.2    0.1   0.0   -0.1    0.1   1498
+fibV zz3 0.618 |rej     51.2    739   55.3   -4.2  -1.8   -0.0   -6.0   1459
+fibV zz3 0.634 |hit     31.1   3059   32.2   -1.1  -1.0   -0.5   -1.5   5159
+fibV zz3 0.634 |r1      62.9    968   66.0   -3.1  -1.6   -1.6   -3.9   1709
+fibV zz3 0.634 |r2      60.8    980   63.1   -2.2  -1.1   -3.1   -1.8   1724
+fibV zz3 0.634 |rej     52.4    951   56.5   -4.2  -2.1   -0.7   -6.1   1661
+fibV zz3 0.705 |hit     45.3   8525   37.1    8.3  12.4    9.8    7.1  15357
+fibV zz3 0.705 |r1      66.2   3946   62.8    3.4   3.5    5.1    2.0   5835
+fibV zz3 0.705 |r2      61.9   3992   60.5    1.4   1.4    2.3    0.7   5926
+fibV zz3 0.705 |rej     55.5   3865   54.2    1.3   1.3    5.1   -1.6   5692
+fibV zz3 0.786 |hit     47.0  14550   39.5    7.4  14.5    7.9    7.0  26873
+fibV zz3 0.786 |r1      65.9   6973   60.3    5.7   7.7    5.8    5.5  10849
+fibV zz3 0.786 |r2      61.3   7062   59.5    1.8   2.4    0.6    2.6  11029
+fibV zz3 0.786 |rej     55.5   6833   51.0    4.5   5.8    6.2    3.1  10628
+fibV zz5 0.382 |hit     50.6   4921   53.6   -3.0  -3.4   -3.0   -3.0   8968
+fibV zz5 0.382 |r1      65.0   2551   63.8    1.1   1.0   -1.0    2.6   4924
+fibV zz5 0.382 |r2      62.0   2568   64.0   -2.0  -1.7   -2.9   -1.3   4924
+fibV zz5 0.382 |rej     51.5   2491   51.9   -0.3  -0.3    0.4   -0.8   4811
+fibV zz5 0.5 |hit       36.7   4986   37.2   -0.5  -0.6   -1.0   -0.1   8832
+fibV zz5 0.5 |r1        63.3   1859   64.3   -1.0  -0.7   -1.4   -0.7   3356
+fibV zz5 0.5 |r2        62.8   1877   65.2   -2.4  -1.7   -1.4   -3.0   3389
+fibV zz5 0.5 |rej       51.7   1829   53.1   -1.4  -1.0   -2.6   -0.6   3286
+fibV zz5 0.618 |hit     26.7   5750   27.9   -1.1  -1.6   -1.7   -0.7   9981
+fibV zz5 0.618 |r1      63.3   1577   64.6   -1.3  -0.8   -1.7   -1.0   2849
+fibV zz5 0.618 |r2      63.8   1601   64.7   -0.8  -0.5   -1.4   -0.5   2869
+fibV zz5 0.618 |rej     52.9   1536   53.7   -0.8  -0.5   -0.2   -1.0   2781
+fibV zz5 0.634 |hit     27.0   6662   25.6    1.4   2.1    1.2    1.6  11643
+fibV zz5 0.634 |r1      64.1   1842   65.0   -0.9  -0.6    0.0   -1.5   3053
+fibV zz5 0.634 |r2      62.8   1875   64.1   -1.3  -0.9   -1.7   -1.0   3084
+fibV zz5 0.634 |rej     52.9   1800   54.6   -1.7  -1.1   -4.0   -0.4   2983
+fibV zz5 0.705 |hit     33.2  12461   26.1    7.1  13.9    7.7    6.7  22964
+fibV zz5 0.705 |r1      66.3   4218   64.7    1.6   1.7    3.8   -0.0   6146
+fibV zz5 0.705 |r2      63.0   4282   61.4    1.6   1.7    2.5    1.0   6243
+fibV zz5 0.705 |rej     55.5   4133   55.5   -0.0  -0.0    1.0   -1.0   5984
+fibV zz5 0.786 |hit     33.1  16977   27.0    6.1  14.0    6.2    6.0  32045
+fibV zz5 0.786 |r1      66.5   5759   61.8    4.7   5.8    4.2    5.0   8859
+fibV zz5 0.786 |r2      62.2   5856   59.5    2.7   3.3    2.6    2.7   9027
+fibV zz5 0.786 |rej     54.9   5621   52.9    2.0   2.3    2.0    1.7   8650
+fvg edge |hit           70.1   1915   75.7   -5.7  -4.5   -6.1   -5.4   3536
+fvg edge |r1            64.7   1367   66.5   -1.9  -1.2    0.9   -3.6   2720
+fvg edge |r2            64.4   1355   65.5   -1.1  -0.7    2.3   -3.2   2718
+fvg edge |rej           50.3   1342   52.7   -2.4  -1.4   -3.7   -1.6   2678
+fvg mid |hit            60.3   1309   63.6   -3.3  -2.0   -4.4   -2.6   2387
+fvg mid |r1             63.7    802   64.2   -0.4  -0.2    3.3   -2.6   1546
+fvg mid |r2             63.0    803   64.0   -1.0  -0.5   -0.3   -1.4   1536
+fvg mid |rej            50.8    789   51.0   -0.2  -0.1   -0.4    0.1   1518
+fvgV any ce |hit        68.3   1896   71.1   -2.8  -2.1   -4.0   -1.9   3439
+fvgV any ce |r1         62.6   1316   64.1   -1.5  -0.9    2.2   -3.8   2494
+fvgV any ce |r2         62.9   1308   64.1   -1.2  -0.7   -0.2   -1.8   2491
+fvgV any ce |rej        50.7   1295   49.6    1.0   0.6   -0.4    2.0   2445
+fvgV any edge |hit      75.5   2701   80.6   -5.1  -5.1   -5.5   -4.8   4980
+fvgV any edge |r1       64.4   2069   65.2   -0.8  -0.6    2.5   -2.9   4069
+fvgV any edge |r2       64.1   2062   63.4    0.7   0.5    2.2   -0.3   4038
+fvgV any edge |rej      49.4   2039   51.0   -1.7  -1.2   -3.9   -0.2   4012
+fvgV any far |hit       66.9   2483   63.3    3.6   3.1    4.4    3.2   4541
+fvgV any far |r1        65.3   1695   64.7    0.6   0.4    3.3   -1.0   2940
+fvgV any far |r2        63.9   1699   63.6    0.3   0.2   -0.3    0.5   2948
+fvgV any far |rej       51.1   1662   51.3   -0.3  -0.2   -1.6    0.3   2875
+fvgV big ce |hit        44.8   1121   44.9   -0.1  -0.0   -0.1   -0.0   2084
+fvgV big ce |r1         62.9    510   65.5   -2.5  -1.0   -3.1   -2.3    964
+fvgV big ce |r2         62.2    510   63.8   -1.7  -0.6   -6.2    0.7    959
+fvgV big ce |rej        54.4    502   52.4    2.0   0.7    1.8    2.0    935
+fvgV big edge |hit      53.2   1237   57.2   -4.0  -2.3   -4.2   -3.9   2338
+fvgV big edge |r1       67.4    671   68.2   -0.8  -0.4   -0.6   -0.9   1361
+fvgV big edge |r2       64.4    669   64.7   -0.3  -0.1   -1.1    0.2   1362
+fvgV big edge |rej      50.3    658   54.6   -4.3  -1.8   -5.2   -3.8   1338
+fvgV big far |hit       40.6   1424   34.2    6.4   4.0    7.0    6.0   2622
+fvgV big far |r1        66.8    587   63.6    3.2   1.3    4.6    2.5    922
+fvgV big far |r2        64.9    598   61.3    3.6   1.4   -2.7    6.6    938
+fvgV big far |rej       56.1    578   52.8    3.2   1.2    5.3    2.1    897
+fvgV htf ce |hit        38.8    973   41.1   -2.3  -1.1   -3.9   -0.9   1725
+fvgV htf ce |r1         61.2    384   62.3   -1.1  -0.4   -9.9    5.9    727
+fvgV htf ce |r2         60.7    384   63.6   -2.9  -1.0   -4.7   -1.4    739
+fvgV htf ce |rej        51.9    378   56.3   -4.4  -1.4   -8.2   -1.3    709
+fvgV htf edge |hit      52.4    907   57.1   -4.7  -2.3   -5.7   -3.9   1646
+fvgV htf edge |r1       63.1    485   67.5   -4.4  -1.7   -6.3   -2.8    958
+fvgV htf edge |r2       63.4    484   68.4   -4.9  -1.9   -6.9   -3.4    967
+fvgV htf edge |rej      49.1    475   57.1   -8.1  -2.9   -9.6   -6.7    940
+fvgV htf far |hit       30.7   1188   29.4    1.3   0.8    1.7    1.0   2096
+fvgV htf far |r1        63.8    370   64.0   -0.2  -0.1    0.7   -0.8    636
+fvgV htf far |r2        62.0    379   63.2   -1.2  -0.4    4.0   -4.4    652
+fvgV htf far |rej       52.1    365   54.9   -2.9  -0.9   -6.4   -0.8    617
+htf sr |hit             36.1    681   33.2    3.0   1.3    3.1    2.5   1333
+htf sr |r1              61.4    246   55.9    5.5   1.4    6.5    1.9    449
+htf sr |r2              60.2    251   56.3    3.9   1.0    6.2   -4.6    455
+htf sr |rej             52.8    246   42.5   10.3   2.6    9.4   13.7    442
+ob edge |hit            39.2   2999   35.6    3.7   3.3    3.3    4.0   5505
+ob edge |r1             61.6   1190   61.7   -0.1  -0.0   -0.0   -0.1   1999
+ob edge |r2             59.7   1195   61.0   -1.3  -0.7   -1.3   -1.3   2003
+ob edge |rej            51.7   1177   51.0    0.7   0.4   -0.4    1.4   1958
+ob mid |hit             40.5   5107   33.5    7.0   8.3    7.9    6.3   9525
+ob mid |r1              63.3   2100   60.7    2.6   1.9    2.5    2.6   3250
+ob mid |r2              60.6   2141   61.3   -0.7  -0.5   -1.4   -0.2   3286
+ob mid |rej             53.5   2066   49.9    3.7   2.6    3.1    3.8   3188
+poc 150 |hit            48.3    862   45.1    3.2   1.5    0.1    6.6   1602
+poc 150 |r1             58.9    421   64.4   -5.5  -1.9   -6.0   -5.4    734
+poc 150 |r2             61.9    430   62.2   -0.3  -0.1    2.1   -2.5    733
+poc 150 |rej            49.0    416   52.9   -3.9  -1.3   -5.9   -2.3    722
+poc 500 |hit            36.5   1284   34.4    2.1   1.3    2.6    1.6   2439
+poc 500 |r1             60.0    478   64.1   -4.1  -1.5   -4.3   -3.8    859
+poc 500 |r2             59.4    485   62.6   -3.2  -1.2   -2.0   -4.2    879
+poc 500 |rej            53.9    469   51.3    2.6   0.9   -0.2    5.2    840
+prev day hi/lo |hit     34.2   5335   32.6    1.6   2.0    1.5    1.7  10423
+prev day hi/lo |r1      55.7   1859   59.8   -4.1  -2.9   -5.9   -2.6   3454
+prev day hi/lo |r2      55.2   1884   58.4   -3.2  -2.2   -3.3   -3.1   3488
+prev day hi/lo |rej     44.9   1826   50.3   -5.4  -3.7   -4.5   -6.2   3402
+prev week hi/lo |hit    20.1    783   20.3   -0.2  -0.1   -0.4   -0.0   1564
+prev week hi/lo |r1     57.5    160   61.1   -3.6  -0.8  -10.8    2.7    324
+prev week hi/lo |r2     51.9    162   59.6   -7.8  -1.6  -10.7   -5.3    327
+prev week hi/lo |rej    45.2    157   52.7   -7.5  -1.5   -9.8   -5.4    317
+sr |hit                 71.7    807   72.2   -0.4  -0.2   -2.1    0.7   1532
+sr |r1                  58.1    589   55.6    2.4   1.0    4.8    0.8   1116
+sr |r2                  56.7    593   57.1   -0.4  -0.2   -0.6   -0.4   1119
+sr |rej                 45.4    579   41.6    3.8   1.5    4.3    3.5   1106
+va edge 150 |hit        47.3   2098   43.5    3.8   2.9    5.3    2.8   4045
+va edge 150 |r1         62.0   1009   61.0    1.1   0.6    2.2    0.2   1791
+va edge 150 |r2         64.9   1027   63.3    1.6   0.9    2.1    1.0   1817
+va edge 150 |rej        50.5    993   49.7    0.8   0.4    3.9   -1.4   1759
+va edge 500 |hit        37.6   2354   36.7    0.9   0.8    0.9    0.9   4614
+va edge 500 |r1         65.1    896   61.7    3.3   1.7    4.5    1.9   1717
+va edge 500 |r2         62.6    904   62.0    0.6   0.3    0.7    0.3   1739
+va edge 500 |rej        50.8    886   55.5   -4.8  -2.3   -4.4   -5.2   1694
+week open |hit          71.9     57   68.3    3.7   0.5   -2.6    7.1    104
+week open |r1           43.9     41   46.6   -2.7  -0.3  -10.4    0.9     73
+week open |r2           51.2     41   47.9    3.3   0.3   -2.7    6.0     73
+week open |rej          39.0     41   56.3  -17.3  -1.8  -14.7  -18.5     71
+
+## 1h VAR=1
+btc_1h.csv H 72 E 6 from 2018-01-01
+kind |test           real   n      decoy  edge   z     half1  half2  dn
+channel |hit            52.9    722   51.3    1.6   0.7    2.0    1.2   1367
+channel |r1             60.3    385   60.0    0.3   0.1   -1.7    2.4    712
+channel |r2             53.4    388   56.3   -3.0  -1.0   -4.9   -0.9    717
+channel |rej            52.1    382   54.5   -2.4  -0.8   -4.4   -0.3    701
+day open |hit           73.3    258   74.6   -1.4  -0.4   -2.0   -0.8    477
+day open |r1            56.3    190   62.6   -6.3  -1.4   -7.3   -5.2    366
+day open |r2            59.3    194   60.5   -1.2  -0.3   -3.5    1.0    367
+day open |rej           50.3    189   54.8   -4.5  -1.0   -7.9   -1.1    356
+fib |hit                60.6    941   59.5    1.1   0.5    0.5    1.7   1756
+fib |r1                 61.7    575   62.2   -0.5  -0.2   -2.5    1.6   1069
+fib |r2                 60.2    581   61.5   -1.3  -0.5   -0.7   -2.0   1071
+fib |rej                53.5    570   54.5   -1.0  -0.4   -4.3    2.3   1045
+fibV big 0.382 |hit     28.7   1484   29.4   -0.7  -0.4   -2.0    0.7   2810
+fibV big 0.382 |r1      67.0    437   67.1   -0.0  -0.0   -2.3    2.9    838
+fibV big 0.382 |r2      62.7    437   63.9   -1.2  -0.4   -2.0    0.4    833
+fibV big 0.382 |rej     61.3    426   64.1   -2.9  -1.0   -2.9   -2.4    825
+fibV big 0.5 |hit       24.1   1645   23.1    1.0   0.7    0.7    1.3   3106
+fibV big 0.5 |r1        68.9    402   69.8   -0.9  -0.3   -2.1   -0.0    731
+fibV big 0.5 |r2        65.7    405   66.8   -1.2  -0.4   -4.3    1.1    733
+fibV big 0.5 |rej       57.8    396   59.7   -1.9  -0.6   -2.5   -1.5    718
+fibV big 0.618 |hit     18.1   1542   18.6   -0.5  -0.4   -1.1   -0.0   2904
+fibV big 0.618 |r1      66.1    286   68.3   -2.2  -0.6   -2.5   -1.7    549
+fibV big 0.618 |r2      62.2    286   63.2   -0.9  -0.3   -3.8    0.9    546
+fibV big 0.618 |rej     60.2    279   62.6   -2.4  -0.7   -4.5   -0.6    540
+fibV big 0.634 |hit     18.5   1516   17.9    0.6   0.5    0.5    0.7   2851
+fibV big 0.634 |r1      65.6    285   68.3   -2.7  -0.8   -2.4   -2.8    517
+fibV big 0.634 |r2      67.2    290   62.9    4.4   1.3    2.2    5.6    520
+fibV big 0.634 |rej     52.0    281   66.3  -14.4  -4.0  -16.6  -13.1    511
+fibV big 0.705 |hit     18.8   1550   15.7    3.0   2.5    1.9    4.1   2934
+fibV big 0.705 |r1      69.5    298   68.1    1.4   0.4   -0.2    2.4    470
+fibV big 0.705 |r2      67.0    303   64.2    2.8   0.8   -0.3    4.8    477
+fibV big 0.705 |rej     63.6    291   61.0    2.5   0.7    1.1    3.6    462
+fibV big 0.786 |hit     22.0   1690   17.1    4.9   4.1    4.3    5.5   3254
+fibV big 0.786 |r1      70.1    381   68.8    1.3   0.4    1.1    1.4    574
+fibV big 0.786 |r2      64.1    390   64.0    0.1   0.0    0.4   -0.1    589
+fibV big 0.786 |rej     55.6    372   61.5   -5.9  -1.8   -5.9   -5.8    556
+fibV gp alone |hit      24.6    334   27.1   -2.6  -0.9   -1.0   -5.1    623
+fibV gp alone |r1       69.9     83   74.4   -4.5  -0.8  -11.4    0.6    172
+fibV gp alone |r2       67.1     85   66.9    0.2   0.0   -1.0    0.5    172
+fibV gp alone |rej      56.1     82   66.3  -10.2  -1.5   -9.7  -10.7    169
+fibV gp |hit            18.7   1504   17.8    0.8   0.7    0.5    1.1   2841
+fibV gp |r1             65.1    284   67.1   -1.9  -0.5    0.1   -3.1    513
+fibV gp |r2             66.4    289   58.7    7.8   2.2    9.5    6.7    508
+fibV gp |rej            52.7    281   65.1  -12.4  -3.4  -14.8  -10.8    507
+fibV gp+fvg |hit        16.7   1060   16.2    0.5   0.3    0.4    0.5   2001
+fibV gp+fvg |r1         64.2    179   62.2    2.1   0.5    4.5    0.5    328
+fibV gp+fvg |r2         69.2    182   60.1    9.2   2.1    6.9   10.5    328
+fibV gp+fvg |rej        51.4    177   61.8  -10.4  -2.3  -17.3   -6.1    325
+fibV gp+ob |hit         14.3    434   12.4    1.9   0.9    0.5    2.9    821
+fibV gp+ob |r1          62.9     62   67.3   -4.4  -0.6    6.8   -6.7    104
+fibV gp+ob |r2          66.7     63   62.5    4.2   0.5   -3.0    6.6    104
+fibV gp+ob |rej         54.8     62   58.8   -4.0  -0.5    2.9   -5.2    102
+fibV zz3 0.382 |hit     61.3   1164   65.7   -4.3  -2.5   -5.1   -3.6   2106
+fibV zz3 0.382 |r1      65.3    733   66.7   -1.3  -0.6   -1.1   -1.5   1404
+fibV zz3 0.382 |r2      64.8    741   64.5    0.3   0.1   -0.9    1.5   1423
+fibV zz3 0.382 |rej     55.9    714   55.0    0.9   0.4   -2.6    4.3   1383
+fibV zz3 0.5 |hit       40.4    750   43.6   -3.2  -1.4   -5.3   -1.7   1306
+fibV zz3 0.5 |r1        60.2    309   67.8   -7.6  -2.2   -2.6  -10.3    577
+fibV zz3 0.5 |r2        58.6    314   62.1   -3.5  -1.0   -5.0   -1.9    575
+fibV zz3 0.5 |rej       52.5    303   55.8   -3.3  -0.9   -0.4   -4.4    570
+fibV zz3 0.618 |hit     28.3    685   33.3   -5.0  -2.2   -9.8   -1.1   1142
+fibV zz3 0.618 |r1      68.2    198   65.5    2.7   0.7    9.0   -0.9    388
+fibV zz3 0.618 |r2      67.2    198   60.1    7.1   1.7    4.1    9.5    386
+fibV zz3 0.618 |rej     52.1    194   51.6    0.5   0.1   -0.2    2.1    380
+fibV zz3 0.634 |hit     31.6    792   31.6   -0.0  -0.0   -2.4    1.9   1332
+fibV zz3 0.634 |r1      71.0    255   64.6    6.4   1.7    6.6    6.9    432
+fibV zz3 0.634 |r2      68.4    256   61.8    6.5   1.8    4.3    8.2    435
+fibV zz3 0.634 |rej     51.2    250   51.5   -0.3  -0.1   -4.9    3.0    421
+fibV zz3 0.705 |hit     43.2   1952   34.4    8.8   6.4    8.3    9.4   3468
+fibV zz3 0.705 |r1      66.3    861   66.4   -0.1  -0.0    3.9   -3.0   1221
+fibV zz3 0.705 |r2      64.1    881   63.0    1.2   0.6    2.3    0.3   1242
+fibV zz3 0.705 |rej     55.6    843   60.7   -5.0  -2.3    1.9   -9.9   1192
+fibV zz3 0.786 |hit     44.0   3008   36.9    7.0   6.3    7.5    6.7   5457
+fibV zz3 0.786 |r1      67.6   1354   64.4    3.1   1.9    5.5    1.4   2058
+fibV zz3 0.786 |r2      62.0   1367   62.4   -0.4  -0.2    2.3   -2.4   2082
+fibV zz3 0.786 |rej     55.8   1323   60.1   -4.3  -2.5   -0.1   -7.8   2016
+fibV zz5 0.382 |hit     47.5   1240   49.8   -2.3  -1.3   -4.3   -0.5   2285
+fibV zz5 0.382 |r1      64.3    600   65.3   -1.0  -0.4   -3.3    1.2   1167
+fibV zz5 0.382 |r2      61.6    610   63.9   -2.2  -0.9   -5.3    0.5   1182
+fibV zz5 0.382 |rej     54.3    589   55.1   -0.8  -0.3   -6.6    4.2   1137
+fibV zz5 0.5 |hit       34.7   1290   35.9   -1.1  -0.7   -0.7   -1.5   2287
+fibV zz5 0.5 |r1        58.9    457   64.7   -5.8  -2.0   -2.7   -8.2    835
+fibV zz5 0.5 |r2        57.1    457   60.5   -3.4  -1.2   -5.3   -2.0    844
+fibV zz5 0.5 |rej       50.4    448   54.0   -3.6  -1.2   -2.2   -4.8    820
+fibV zz5 0.618 |hit     27.4   1538   26.5    1.0   0.7   -0.6    2.3   2658
+fibV zz5 0.618 |r1      70.8    428   66.4    4.4   1.6    6.4    3.2    720
+fibV zz5 0.618 |r2      66.0    432   61.7    4.2   1.5    6.4    2.9    729
+fibV zz5 0.618 |rej     58.5    422   53.1    5.4   1.8    2.6    8.0    704
+fibV zz5 0.634 |hit     28.5   1763   24.5    4.0   3.0    3.4    4.6   3062
+fibV zz5 0.634 |r1      72.8    511   64.3    8.5   3.2   11.7    5.8    762
+fibV zz5 0.634 |r2      68.4    512   61.0    7.4   2.7    9.6    5.4    782
+fibV zz5 0.634 |rej     58.0    502   53.1    4.8   1.7    4.7    5.1    749
+fibV zz5 0.705 |hit     33.7   3183   25.3    8.4   8.3    9.3    7.7   5849
+fibV zz5 0.705 |r1      67.9   1092   66.5    1.3   0.7    9.2   -5.1   1517
+fibV zz5 0.705 |r2      67.5   1118   61.3    6.2   3.3    9.5    3.6   1538
+fibV zz5 0.705 |rej     61.1   1073   61.1    0.0   0.0    6.7   -5.4   1478
+fibV zz5 0.786 |hit     33.4   4193   26.5    6.9   7.8    7.3    6.6   7866
+fibV zz5 0.786 |r1      69.8   1440   64.5    5.3   3.3    9.3    2.1   2133
+fibV zz5 0.786 |r2      63.8   1450   60.1    3.7   2.2    7.0    1.0   2155
+fibV zz5 0.786 |rej     58.9   1402   58.4    0.6   0.3    6.8   -4.5   2087
+fvg edge |hit           69.3    411   76.1   -6.8  -2.5   -4.7   -8.3    767
+fvg edge |r1            67.3    294   70.3   -2.9  -0.9   -8.9    1.6    595
+fvg edge |r2            68.1    298   67.4    0.7   0.2   -0.5    1.6    596
+fvg edge |rej           58.2    285   56.3    1.9   0.5   -0.7    3.7    584
+fvg mid |hit            63.1    309   63.8   -0.7  -0.2   -1.8   -0.0    577
+fvg mid |r1             67.0    197   73.1   -6.1  -1.5   -3.3   -7.7    383
+fvg mid |r2             64.8    196   69.5   -4.7  -1.1   -4.4   -4.6    383
+fvg mid |rej            61.0    195   55.2    5.9   1.3   -1.8   10.5    368
+fvgV any ce |hit        68.6    437   69.9   -1.3  -0.5   -1.6   -1.0    805
+fvgV any ce |r1         66.0    303   69.0   -3.0  -0.9   -0.4   -5.0    575
+fvgV any ce |r2         61.4    306   65.2   -3.8  -1.1   -6.0   -2.3    575
+fvgV any ce |rej        59.7    300   54.9    4.8   1.4    3.1    6.0    563
+fvgV any edge |hit      72.9    591   79.5   -6.6  -3.0   -6.5   -6.7   1099
+fvgV any edge |r1       66.0    441   67.8   -1.8  -0.6   -0.8   -2.5    887
+fvgV any edge |r2       66.2    447   66.2    0.0   0.0    1.5   -1.1    882
+fvgV any edge |rej      57.8    431   56.3    1.5   0.5    7.5   -3.2    874
+fvgV any far |hit       63.7    587   58.1    5.6   2.3    6.1    5.2   1057
+fvgV any far |r1        67.7    384   68.7   -1.0  -0.3    1.3   -2.8    627
+fvgV any far |r2        64.8    392   65.5   -0.7  -0.2   -3.2    1.2    631
+fvgV any far |rej       60.2    374   53.6    6.6   2.0    4.5    8.0    614
+fvgV big ce |hit        49.8    263   50.7   -0.9  -0.2   -0.2   -1.3    491
+fvgV big ce |r1         62.4    133   63.4   -1.0  -0.2   -2.6   -0.0    257
+fvgV big ce |r2         56.8    132   60.6   -3.8  -0.7   -1.7   -5.3    259
+fvgV big ce |rej        57.3    131   51.0    6.2   1.2    6.9    5.5    249
+fvgV big edge |hit      56.1    269   60.8   -4.7  -1.3   -4.2   -5.0    505
+fvgV big edge |r1       70.3    158   68.5    1.8   0.4   -8.7    8.9    317
+fvgV big edge |r2       65.6    160   68.5   -2.9  -0.6   -4.5   -1.9    321
+fvgV big edge |rej      58.9    151   59.3   -0.3  -0.1   -2.1    0.7    307
+fvgV big far |hit       43.5    338   37.3    6.2   1.9    9.7    3.9    601
+fvgV big far |r1        66.2    154   65.7    0.6   0.1   -8.4    5.1    230
+fvgV big far |r2        65.2    158   61.6    3.6   0.7    8.7   -0.4    232
+fvgV big far |rej       55.1    147   52.2    2.9   0.5    9.1   -1.0    224
+fvgV htf ce |hit        32.9    246   28.7    4.3   1.2   -0.4    7.9    443
+fvgV htf ce |r1         56.8     81   56.4    0.4   0.1   -2.6    3.5    133
+fvgV htf ce |r2         59.0     78   58.4    0.6   0.1    3.9    0.0    137
+fvgV htf ce |rej        50.6     81   49.6    1.0   0.1    2.2    2.2    127
+fvgV htf edge |hit      41.8    220   44.4   -2.5  -0.6   -3.7   -1.5    399
+fvgV htf edge |r1       58.5     94   57.7    0.8   0.1    2.7   -0.6    182
+fvgV htf edge |r2       58.9     95   58.3    0.7   0.1    8.7   -6.1    187
+fvgV htf edge |rej      58.7     92   60.5   -1.8  -0.3   -3.8    0.2    177
+fvgV htf far |hit       26.6    293   24.4    2.2   0.7   -0.2    4.3    516
+fvgV htf far |r1        58.0     81   54.0    4.1   0.6    5.5    3.4    126
+fvgV htf far |r2        57.0     79   51.1    5.8   0.8   -1.5   13.3    131
+fvgV htf far |rej       62.8     78   54.0    8.9   1.3    9.1    9.7    126
+htf sr |hit             22.1    195   22.4   -0.3  -0.1   -0.3   -0.9    384
+htf sr |r1              48.9     45   53.3   -4.4  -0.5   -4.5   -4.2     90
+htf sr |r2              50.0     46   54.9   -4.9  -0.5   -8.2    4.2     91
+htf sr |rej             39.5     43   47.7   -8.1  -0.9   -3.2  -20.8     86
+ob edge |hit            38.6    708   34.7    3.9   1.7    2.8    4.7   1303
+ob edge |r1             69.3    280   62.9    6.4   1.8    7.4    5.7    472
+ob edge |r2             64.2    285   59.4    4.8   1.3    0.0    7.9    473
+ob edge |rej            56.4    273   56.6   -0.2  -0.1    3.1   -2.5    452
+ob mid |hit             38.7   1195   30.6    8.1   4.7    8.9    7.4   2244
+ob mid |r1              67.7    473   62.3    5.3   1.9    9.6    2.4    701
+ob mid |r2              64.6    483   60.1    4.5   1.6    5.5    4.1    706
+ob mid |rej             58.4    462   51.9    6.5   2.2   10.0    3.9    686
+poc 150 |hit            45.3    285   40.2    5.0   1.4    4.8    5.3    522
+poc 150 |r1             72.1    129   65.7    6.4   1.2   -2.6   20.5    216
+poc 150 |r2             59.7    129   60.4   -0.7  -0.1   -2.2    2.4    217
+poc 150 |rej            78.3    129   54.8   23.5   4.7   25.7   20.2    210
+poc 500 |hit            37.6    503   35.0    2.6   1.0    1.5    4.6    958
+poc 500 |r1             60.5    195   68.9   -8.4  -2.0   -3.2  -14.2    338
+poc 500 |r2             58.6    198   65.3   -6.7  -1.5  -13.5    0.5    340
+poc 500 |rej            58.2    189   56.7    1.5   0.3    8.2   -5.9    335
+prev day hi/lo |hit     53.0   2849   50.2    2.8   2.4    3.0    2.6   5346
+prev day hi/lo |r1      58.9   1544   61.7   -2.7  -1.8   -2.9   -2.6   2732
+prev day hi/lo |r2      58.2   1565   58.8   -0.6  -0.4   -0.7   -0.5   2761
+prev day hi/lo |rej     48.4   1510   54.1   -5.7  -3.5   -7.2   -4.3   2686
+prev week hi/lo |hit    31.5    839   29.5    2.0   1.0    1.4    2.7   1657
+prev week hi/lo |r1     57.9    271   60.8   -2.8  -0.8   -6.0   -0.0    502
+prev week hi/lo |r2     57.5    275   58.8   -1.4  -0.4   -2.7   -0.2    505
+prev week hi/lo |rej    45.5    264   53.7   -8.2  -2.2  -10.1   -6.5    488
+sr |hit                 69.9    246   70.1   -0.2  -0.1   -0.1   -0.1    455
+sr |r1                  65.7    175   63.7    2.0   0.5   10.8  -11.6    322
+sr |r2                  61.6    177   62.5   -0.9  -0.2    1.3   -4.2    325
+sr |rej                 51.2    172   52.4   -1.2  -0.3    3.6   -8.2    319
+va edge 150 |hit        49.5    666   45.8    3.7   1.6    5.5    1.4   1276
+va edge 150 |r1         56.2    331   51.7    4.5   1.3    1.6    7.9    596
+va edge 150 |r2         54.6    335   50.2    4.5   1.3    1.4    8.3    604
+va edge 150 |rej        47.9    330   45.1    2.8   0.8    4.3    0.5    585
+va edge 500 |hit        36.8    799   34.7    2.1   1.0    2.6    0.9   1560
+va edge 500 |r1         57.8    301   49.2    8.6   2.4    6.8   11.2    549
+va edge 500 |r2         57.5    306   50.1    7.4   2.1    5.3   10.9    555
+va edge 500 |rej        53.1    294   51.5    1.6   0.4    3.8   -1.4    542
+week open |hit          69.8     63   73.9   -4.1  -0.6   -1.4   -6.3    115
+week open |r1           61.4     44   67.4   -6.1  -0.7  -11.0   -2.0     86
+week open |r2           62.2     45   67.1   -4.8  -0.5   -7.1   -2.0     85
+week open |rej          54.5     44   51.8    2.8   0.3    8.2   -1.1     85
+
+## 4h VAR=1
+btc_4h.csv H 72 E 6 from 2018-01-01
+kind |test           real   n      decoy  edge   z     half1  half2  dn
+channel |hit            45.4    194   43.9    1.5   0.3    0.2    2.7    369
+channel |r1             58.9     90   55.5    3.4   0.5    4.2    2.0    164
+channel |r2             51.6     91   60.2   -8.6  -1.3  -18.0    0.3    166
+channel |rej            43.2     88   46.3   -3.1  -0.5  -11.3    4.6    162
+day open |hit           66.7     60   76.4   -9.7  -1.3   -7.0  -13.0    110
+day open |r1            61.9     42   65.5   -3.6  -0.4   -4.3   -2.6     84
+day open |r2            64.3     42   67.4   -3.2  -0.4    5.3  -13.2     86
+day open |rej           57.5     40   54.8    2.7   0.3    4.3   -0.3     84
+fib |hit                56.3    272   56.9   -0.7  -0.2   -1.4    0.1    506
+fib |r1                 63.7    160   60.4    3.3   0.7    6.5    0.1    288
+fib |r2                 59.5    163   55.8    3.7   0.8    3.5    4.2    292
+fib |rej                50.3    153   58.3   -8.0  -1.6   -6.5   -9.5    288
+fibV big 0.382 |hit     21.8    422   23.0   -1.2  -0.5   -2.4   -0.1    809
+fibV big 0.382 |r1      58.9     95   62.0   -3.0  -0.5   -7.5    2.7    192
+fibV big 0.382 |r2      67.0     97   63.8    3.2   0.6    0.5    6.7    196
+fibV big 0.382 |rej     57.6     92   58.1   -0.5  -0.1   -2.8    2.9    186
+fibV big 0.5 |hit       18.6    512   19.2   -0.6  -0.3   -2.0    0.8    980
+fibV big 0.5 |r1        63.3     98   67.3   -4.1  -0.7    3.7   -6.0    199
+fibV big 0.5 |r2        64.3     98   65.9   -1.6  -0.3   -2.8    1.4    205
+fibV big 0.5 |rej       52.6     95   51.1    1.6   0.2    5.4    0.9    188
+fibV big 0.618 |hit     12.3    471   14.0   -1.7  -0.9   -2.2   -1.0    887
+fibV big 0.618 |r1      69.5     59   66.9    2.6   0.4    5.9    0.9    127
+fibV big 0.618 |r2      60.3     58   62.8   -2.4  -0.3   -1.3   -1.4    129
+fibV big 0.618 |rej     55.2     58   58.9   -3.7  -0.5  -12.0    3.6    124
+fibV big 0.634 |hit     11.5    460   12.9   -1.4  -0.7   -1.8   -0.9    868
+fibV big 0.634 |r1      75.9     54   62.1   13.9   1.9   24.2    8.8    116
+fibV big 0.634 |r2      62.3     53   60.2    2.1   0.3    0.0    4.5    118
+fibV big 0.634 |rej     71.7     53   46.4   25.3   3.2    8.5   36.8    112
+fibV big 0.705 |hit     12.8    461   12.4    0.4   0.2    1.7   -1.0    893
+fibV big 0.705 |r1      67.2     61   61.6    5.6   0.7    2.0    7.2    112
+fibV big 0.705 |r2      60.3     63   64.4   -4.1  -0.5  -10.0   -1.5    118
+fibV big 0.705 |rej     57.6     59   48.6    9.0   1.1    3.9   11.8    111
+fibV big 0.786 |hit     16.3    480   14.3    1.9   0.9    3.0    0.9    929
+fibV big 0.786 |r1      70.9     79   69.9    1.0   0.2    4.1   -2.0    136
+fibV big 0.786 |r2      64.2     81   60.4    3.8   0.6    8.2    0.3    139
+fibV big 0.786 |rej     65.4     78   52.6   12.8   1.8   23.2    3.5    133
+fibV gp alone |hit      22.4     76   23.1   -0.8  -0.1   -0.7   -0.8    147
+fibV gp alone |r1       77.8     18   62.9   14.9   1.2   13.1   16.7     35
+fibV gp alone |r2       72.2     18   82.9  -10.6  -0.9   -4.6  -16.7     35
+fibV gp alone |rej      70.6     17   55.9   14.7   1.1   25.0    5.6     34
+fibV gp |hit            12.3    463   13.3   -1.0  -0.5   -0.7   -1.3    871
+fibV gp |r1             74.1     58   61.0   13.1   1.8   20.8    7.6    118
+fibV gp |r2             63.2     57   63.7   -0.6  -0.1    0.0   -1.0    124
+fibV gp |rej            70.2     57   53.4   16.7   2.2    4.3   24.8    116
+fibV gp+fvg |hit         9.6    364   11.5   -1.9  -0.9   -2.1   -1.4    689
+fibV gp+fvg |r1         68.6     35   60.5    8.1   0.8   21.7    5.8     81
+fibV gp+fvg |r2         58.8     34   55.3    3.5   0.4   -5.0    8.8     85
+fibV gp+fvg |rej        65.7     35   44.3   21.4   2.2   -5.7   31.6     79
+fibV gp+ob |hit         11.7    128    8.4    3.4   1.0    6.5   -0.6    239
+fibV gp+ob |r1          60.0     15   60.0    0.0   0.0   10.0  -20.0     20
+fibV gp+ob |r2          60.0     15   60.0    0.0   0.0    0.0  -10.0     20
+fibV gp+ob |rej         53.3     15   65.0  -11.7  -0.7  -10.0  -20.0     20
+fibV zz3 0.382 |hit     54.8    272   61.3   -6.6  -1.8   -6.6   -6.6    494
+fibV zz3 0.382 |r1      62.5    152   70.1   -7.6  -1.6   -9.2   -5.7    318
+fibV zz3 0.382 |r2      64.3    157   65.9   -1.6  -0.3   -2.5   -0.3    323
+fibV zz3 0.382 |rej     57.7    149   58.1   -0.4  -0.1   -3.8    3.9    303
+fibV zz3 0.5 |hit       37.0    189   40.8   -3.8  -0.8   -7.7   -0.3    326
+fibV zz3 0.5 |r1        60.0     75   74.2  -14.2  -2.1   -8.0  -21.1    151
+fibV zz3 0.5 |r2        60.3     78   71.5  -11.3  -1.7  -11.5   -9.8    158
+fibV zz3 0.5 |rej       54.3     70   62.4   -8.1  -1.1    0.0  -16.5    133
+fibV zz3 0.618 |hit     29.1    179   30.9   -1.8  -0.4  -11.5    5.3    285
+fibV zz3 0.618 |r1      75.5     53   74.2    1.2   0.2    2.6    3.6     97
+fibV zz3 0.618 |r2      55.6     54   66.7  -11.1  -1.4  -13.6   -7.1    105
+fibV zz3 0.618 |rej     63.5     52   68.2   -4.7  -0.6    0.2   -4.2     88
+fibV zz3 0.634 |hit     31.0    213   33.0   -2.1  -0.5   -9.5    4.0    348
+fibV zz3 0.634 |r1      75.4     69   73.9    1.4   0.2   -3.0    9.5    119
+fibV zz3 0.634 |r2      61.4     70   65.6   -4.2  -0.6   -1.9   -4.4    128
+fibV zz3 0.634 |rej     63.6     66   61.7    1.9   0.3   -8.1   15.0    115
+fibV zz3 0.705 |hit     47.1    501   38.9    8.2   3.0    8.6    7.9    889
+fibV zz3 0.705 |r1      72.7    238   65.2    7.5   2.0   -2.6   16.4    356
+fibV zz3 0.705 |r2      63.4    238   64.6   -1.2  -0.3    3.8   -5.5    362
+fibV zz3 0.705 |rej     62.3    236   55.5    6.8   1.6    8.1    5.4    346
+fibV zz3 0.786 |hit     46.3    820   40.8    5.5   2.6    4.7    6.3   1492
+fibV zz3 0.786 |r1      64.1    393   63.0    1.1   0.4    3.4   -1.0    619
+fibV zz3 0.786 |r2      64.0    406   59.4    4.7   1.5   10.8   -0.4    620
+fibV zz3 0.786 |rej     56.1    380   58.8   -2.7  -0.8   -3.2   -2.4    609
+fibV zz5 0.382 |hit     40.5    363   41.1   -0.6  -0.2   -2.2    0.9    671
+fibV zz5 0.382 |r1      66.7    153   75.7   -9.0  -2.0  -13.1   -2.8    292
+fibV zz5 0.382 |r2      73.9    157   72.7    1.2   0.3   -0.9    4.9    300
+fibV zz5 0.382 |rej     63.9    147   68.5   -4.5  -0.9  -10.3    3.0    276
+fibV zz5 0.5 |hit       24.8    391   27.6   -2.8  -1.0   -7.0    1.5    706
+fibV zz5 0.5 |r1        63.8    105   72.6   -8.8  -1.6  -11.5   -2.5    208
+fibV zz5 0.5 |r2        62.0    108   64.2   -2.2  -0.4    2.2   -3.7    218
+fibV zz5 0.5 |rej       55.7     97   66.7  -11.0  -1.8  -15.0   -5.1    195
+fibV zz5 0.618 |hit     20.7    444   22.6   -1.9  -0.8   -8.0    4.1    770
+fibV zz5 0.618 |r1      60.4     96   67.4   -7.0  -1.1  -13.4   -0.2    181
+fibV zz5 0.618 |r2      50.5     99   58.5   -8.0  -1.3  -14.4   -2.0    188
+fibV zz5 0.618 |rej     55.4     92   59.2   -3.8  -0.6   -8.8    3.6    174
+fibV zz5 0.634 |hit     23.0    505   22.1    0.9   0.4   -2.7    4.7    882
+fibV zz5 0.634 |r1      60.2    118   66.2   -6.0  -1.1   -4.4   -5.4    207
+fibV zz5 0.634 |r2      52.0    123   63.6  -11.6  -2.1  -15.4   -8.4    217
+fibV zz5 0.634 |rej     55.2    116   58.5   -3.3  -0.6  -12.2    4.6    195
+fibV zz5 0.705 |hit     30.1    855   25.3    4.8   2.5    3.9    5.7   1573
+fibV zz5 0.705 |r1      65.8    260   61.8    4.0   1.1   -0.6    7.8    400
+fibV zz5 0.705 |r2      60.0    265   56.7    3.3   0.9    6.5    0.7    404
+fibV zz5 0.705 |rej     59.1    257   55.5    3.6   0.9    4.4    3.0    398
+fibV zz5 0.786 |hit     30.1   1117   25.4    4.7   2.8    4.4    5.0   2096
+fibV zz5 0.786 |r1      66.1    339   62.9    3.2   1.0    6.2    0.8    539
+fibV zz5 0.786 |r2      58.1    346   59.7   -1.6  -0.5    2.2   -4.5    546
+fibV zz5 0.786 |rej     57.7    336   57.0    0.8   0.2    3.8   -1.6    532
+fvg edge |hit           57.6     92   72.8  -15.2  -2.5  -19.6  -10.5    169
+fvg edge |r1            64.9     57   67.5   -2.5  -0.3   -5.1   -0.5    126
+fvg edge |r2            61.0     59   59.5    1.5   0.2    1.0    2.5    126
+fvg edge |rej           50.9     53   58.5   -7.6  -0.9  -12.4   -0.5    123
+fvg mid |hit            56.0     91   58.8   -2.7  -0.4   -6.3    1.1    165
+fvg mid |r1             58.8     51   62.4   -3.6  -0.4   -9.0    3.2    101
+fvg mid |r2             62.7     51   63.1   -0.4  -0.0   -8.0    9.5    103
+fvg mid |rej            58.8     51   49.5    9.3   1.1  -14.1   36.7     97
+fvgV any ce |hit        64.4    101   66.7   -2.3  -0.4   -4.6    0.3    186
+fvgV any ce |r1         58.5     65   65.4   -6.9  -0.9   -9.8   -3.3    127
+fvgV any ce |r2         57.6     66   59.4   -1.8  -0.2   -7.6    6.2    128
+fvgV any ce |rej        60.0     65   50.0   10.0   1.3    0.0   22.4    124
+fvgV any edge |hit      65.2    112   72.0   -6.8  -1.2   -9.1   -4.8    200
+fvgV any edge |r1       57.9     76   63.0   -5.1  -0.7   -8.1   -2.1    146
+fvgV any edge |r2       56.4     78   56.8   -0.3  -0.0   -6.4    6.1    148
+fvgV any edge |rej      56.2     73   54.2    2.0   0.3   -1.4    5.3    144
+fvgV any far |hit       63.9    155   60.6    3.3   0.7    3.9    2.9    274
+fvgV any far |r1        64.4    101   68.0   -3.7  -0.6   -2.1   -5.2    172
+fvgV any far |r2        58.0    100   61.5   -3.5  -0.6   -4.5   -1.6    174
+fvgV any far |rej       53.5     99   54.2   -0.7  -0.1    4.4   -6.8    166
+fvgV big ce |hit        46.4     84   47.5   -1.0  -0.2   -4.8    1.5    158
+fvgV big ce |r1         65.0     40   71.4   -6.4  -0.7  -10.9   -2.8     77
+fvgV big ce |r2         65.0     40   69.7   -4.7  -0.5   -7.5   -2.8     76
+fvgV big ce |rej        61.5     39   54.7    6.9   0.7   -5.0   19.8     75
+fvgV big edge |hit      46.4     84   52.5   -6.1  -0.9   -6.6   -5.4    160
+fvgV big edge |r1       64.3     42   64.8   -0.5  -0.1   -3.4    2.5     88
+fvgV big edge |r2       54.8     42   67.4  -12.7  -1.4  -18.4   -8.3     89
+fvgV big edge |rej      46.2     39   58.3  -12.2  -1.3  -16.8   -7.4     84
+fvgV big far |hit       40.8    103   35.8    5.0   0.8    5.3    4.8    190
+fvgV big far |r1        70.5     44   63.9    6.6   0.7   10.7    4.3     72
+fvgV big far |r2        65.9     44   58.3    7.6   0.8    7.1    8.4     72
+fvgV big far |rej       52.4     42   61.8   -9.4  -1.0   -6.6  -11.6     68
+fvgV htf ce |hit        23.7     76   24.3   -0.6  -0.1   -8.9    7.9    148
+fvgV htf ce |r1         66.7     18   58.3    8.3   0.6    6.9   22.2     36
+fvgV htf ce |r2         50.0     18   63.2  -13.2  -0.9  -38.7   20.5     38
+fvgV htf ce |rej        72.2     18   66.7    5.6   0.4   -1.4   25.0     36
+fvgV htf edge |hit      30.6     62   31.9   -1.3  -0.2   -3.9    2.0    119
+fvgV htf edge |r1       42.1     19   52.6  -10.5  -0.8  -10.0  -11.8     38
+fvgV htf edge |r2       38.9     18   55.3  -16.4  -1.2  -22.2  -10.0     38
+fvgV htf edge |rej      52.6     19   44.7    7.9   0.6  -10.0   29.2     38
+fvgV htf far |hit       20.5     83   21.1   -0.6  -0.1   -0.1   -1.5    161
+fvgV htf far |r1        72.2     18   68.6    3.7   0.3    8.9  -10.0     35
+fvgV htf far |r2        66.7     18   57.1    9.5   0.7    9.5   10.0     35
+fvgV htf far |rej       47.1     17   82.4  -35.3  -2.6  -37.8  -27.8     34
+htf sr |hit             25.9     27   18.9    7.1   0.7      -    7.1     53
+htf sr |r1              42.9      7   90.9  -48.1  -2.3      -  -48.1     11
+htf sr |r2              71.4      7   72.7   -1.3  -0.1      -   -1.3     11
+htf sr |rej             57.1      7   70.0  -12.9  -0.5      -  -12.9     10
+ob edge |hit            34.2    187   26.5    7.7   1.8    4.5   11.2    339
+ob edge |r1             64.1     64   57.4    6.6   0.8   17.6   -1.9     94
+ob edge |r2             64.1     64   60.2    3.8   0.5   10.4   -2.3     93
+ob edge |rej            51.6     64   41.1   10.5   1.3   -2.4   21.5     90
+ob mid |hit             40.4    312   31.6    8.8   2.6    8.1    9.6    573
+ob mid |r1              69.2    130   62.6    6.6   1.2   21.8   -6.1    182
+ob mid |r2              63.8    130   53.3   10.6   1.9   23.6   -0.3    184
+ob mid |rej             62.7    126   50.8   11.9   2.1    9.9   13.4    181
+poc 150 |hit            46.0    113   43.3    2.7   0.5    3.9   -0.7    208
+poc 150 |r1             64.8     54   65.6   -0.7  -0.1   -1.6    1.3     90
+poc 150 |r2             70.4     54   64.8    5.5   0.7    1.7   13.3     91
+poc 150 |rej            57.7     52   50.0    7.7   0.9    2.9   16.9     90
+poc 500 |hit            25.4    177   27.7   -2.3  -0.6   -4.0    2.1    339
+poc 500 |r1             63.0     46   72.3   -9.3  -1.1  -17.2   -0.6     94
+poc 500 |r2             61.7     47   59.6    2.1   0.2   -6.8   13.9     94
+poc 500 |rej            60.0     45   41.5   18.5   2.1   11.2   28.9     94
+prev day hi/lo |hit     65.2   1098   64.8    0.4   0.2   -0.2    0.9   2034
+prev day hi/lo |r1      60.8    740   65.1   -4.3  -2.0   -4.6   -4.0   1351
+prev day hi/lo |r2      58.7    751   61.0   -2.3  -1.0   -2.0   -2.5   1369
+prev day hi/lo |rej     51.0    716   52.8   -1.8  -0.8   -4.1    0.5   1319
+prev week hi/lo |hit    47.3    653   44.2    3.1   1.3    1.0    5.2   1263
+prev week hi/lo |r1     61.3    315   56.5    4.8   1.4    6.9    2.9    565
+prev week hi/lo |r2     55.6    315   55.2    0.4   0.1   -1.1    1.5    578
+prev week hi/lo |rej    48.9    309   50.5   -1.7  -0.5   -5.1    1.5    558
+sr |hit                 59.5     74   60.3   -0.8  -0.1    2.3  -11.7    141
+sr |r1                  65.9     44   51.7   14.2   1.6   18.4    1.7     87
+sr |r2                  55.3     47   57.5   -2.2  -0.2   -1.2   -3.0     87
+sr |rej                 47.7     44   47.1    0.7   0.1    8.1  -20.9     85
+va edge 150 |hit        44.1    245   38.6    5.5   1.4    5.9    4.1    459
+va edge 150 |r1         60.6    109   52.2    8.3   1.4    8.5    7.6    180
+va edge 150 |r2         56.6    113   48.6    8.0   1.3    9.5    3.4    181
+va edge 150 |rej        62.0    108   45.2   16.8   2.8   11.9   26.3    177
+va edge 500 |hit        26.7    318   28.5   -1.8  -0.6   -2.3    0.4    631
+va edge 500 |r1         33.7     86   51.9  -18.2  -2.9  -22.8   -8.6    185
+va edge 500 |r2         25.0     88   38.8  -13.8  -2.4  -20.4   -0.6    188
+va edge 500 |rej        48.2     85   53.9   -5.7  -0.9  -11.0    6.2    180
+week open |hit          78.9     38   84.7   -5.8  -0.7   -6.6   -5.3     72
+week open |r1           59.4     32   56.5    2.9   0.3   -7.9   12.0     62
+week open |r2           65.6     32   59.7    5.9   0.6    3.8    9.2     62
+week open |rej          56.7     30   41.0   15.7   1.4   32.3   -1.6     61

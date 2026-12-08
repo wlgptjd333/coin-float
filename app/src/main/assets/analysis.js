@@ -143,13 +143,14 @@ CF.defineSettings('auto', {
         { k: 'srBand', t: 'bool', label: '구간 배경 채우기', def: true, showIf: function (c) { return (+c.nSR || 0) > 0; } },
         { t: 'sec', label: '그릴 것' },
         { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)', def: true },
-        { k: 'fib', t: 'bool', label: '피보나치 되돌림', sub: '최근 500봉 안의 큰 파동', def: false },
-        { k: 'fibAll', t: 'bool', label: '피보나치 모든 비율', sub: '끄면 지금 가격 바로 위 · 아래 두 줄만', def: false, showIf: function (c) { return !!c.fib; } },
+        { k: 'fib', t: 'bool', label: '피보나치 되돌림', def: true },
+        { k: 'fibBase', t: 'sel', label: '피보나치 기준 파동', def: 'now', opts: [['now', '지금 파동 (0.705 · 0.786)'], ['big', '큰 파동']], showIf: function (c) { return !!c.fib; } },
+        { k: 'fibAll', t: 'bool', label: '피보나치 모든 비율', sub: '끄면 지금 파동은 0.705 · 0.786, 큰 파동은 가격 위 · 아래 두 줄만', def: false, showIf: function (c) { return !!c.fib; } },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
         { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', sub: '드물게 나와요 · 기본 꺼짐', def: false },
         { t: 'custom', build: function () { return pinRow(); } },
         { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 로그 · 일반 축, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.\n선 이름 · 숫자는 봉을 가리지 않는 자리로 옮겨지고, 자리가 없으면 숨습니다.' },
-        { t: 'note', label: '백테스트(BTC 2018~2026, 15분 · 1시간 · 4시간, tools/backtest/levels.js): 같은 거리의 가짜 선과 비교하면 오더블록만 조금 나았고(+2 ~ +3%p), 지지 · 저항, 추세 · 채널, 피보나치, FVG, 하모닉은 차이가 없었습니다. 그래서 FVG와 피보나치는 기본으로 꺼 두었습니다. 선은 자리 지도이고, 맞는다는 보장이 아닙니다. 자세한 순위는 지표 › 위키 › 지지 · 저항.' }
+        { t: 'note', label: '백테스트(BTC 2018~2026, 15분 · 1시간 · 4시간, tools/backtest/levels.js): 같은 거리의 가짜 선과 비교하면 오더블록(+2 ~ +3%p)과 지금 파동의 깊은 피보나치 0.705 · 0.786(+2 ~ +5%p)만 조금 나았고, 지지 · 저항, 추세 · 채널, 골든 포켓(0.618 ~ 0.65), FVG(50% 선 · 큰 갭 · 큰 봉 갭 포함), 하모닉은 차이가 없었습니다. 그래서 FVG는 기본으로 꺼 두었습니다. 선은 자리 지도이고, 맞는다는 보장이 아닙니다. 자세한 순위는 지표 › 위키 › 지지 · 저항.' }
     ]
 });
 var st = { key: '', r: null, p: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
@@ -207,7 +208,7 @@ function pick() {
 }
 // Fibonacci on the big swing: within the 500 candles, the latest zigzag swing of at least 8 ATR that every close since has
 // stayed inside; with none, the window's own highest high and lowest low (the later of the two is where the move ended).
-var FIB_R = [0.236, 0.382, 0.5, 0.618, 0.786];
+var FIB_R = [0.236, 0.382, 0.5, 0.618, 0.705, 0.786];
 function bigFib(cs, last, A, isLog) {
     var from = Math.max(1, last - LOOK), P = CF.patterns ? CF.patterns.zigzag(cs, from, last, A * 2.5).pts : [], k, j, a = null, b = null;
     for (k = P.length - 1; k >= 1 && !a; k--) {
@@ -227,6 +228,18 @@ function bigFib(cs, last, A, isLog) {
     return { a: a, b: b, up: up, log: useLog, levels: FIB_R.map(function (r) {
         return { r: r, p: useLog ? Math.exp(Math.log(b.p) - (Math.log(b.p) - Math.log(a.p)) * r) : b.p + (up ? -1 : 1) * r * size };
     }) };
+}
+// Fibonacci on the swing running now (the default): the last finished zigzag swing point of 5 ATR to the furthest price
+// since, as TradingView's auto Fibonacci does. tools/backtest/levels.js (BTC 2018-2026): on this swing the deep ratios held
+// better than decoys at the same distance (0.786 +3 to +6 points on 15m / 1h / 4h, 0.705 +2 to +3), the golden pocket
+// (0.618-0.65) and 0.5 did not; on the big swing none did. So 0.705 and 0.786 are the two lines shown by default.
+function nowFib(cs, last, A) {
+    if (!CF.patterns) return null;
+    var z = CF.patterns.zigzag(cs, Math.max(1, last - 300), last, A * 5), P = z.pts;
+    if (!P.length || !z.live) return null;
+    var a = P[P.length - 1], b = z.live, up = b.p > a.p, size = Math.abs(b.p - a.p);
+    if (size < A * 3) return null;
+    return { a: a, b: b, up: up, log: false, now: true, levels: FIB_R.map(function (r) { return { r: r, p: b.p + (up ? -1 : 1) * r * size }; }) };
 }
 // ---- 큰 흐름: support / resistance from one timeframe up ------------------------------------------------------------------
 var UP_TF = { '1m': '1h', '3m': '1h', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '1d', '2h': '1d', '4h': '1w', '6h': '1w', '8h': '1w', '12h': '1w', '1d': '1w', '3d': '1M', '1w': '1M' };
@@ -259,7 +272,7 @@ function compute() {
     if (key === st.key && st.r) { st.show = pick(); return; }
     st.key = key; st.r = last > 30 ? analyze(cs, last, TL_LOG) : null;
     st.p = last > 60 && CF.patterns ? CF.patterns.find(cs, last, LOOK, TL_LOG) : null;
-    st.fib = st.r ? bigFib(cs, last, st.r.atr, false) : null; st.show = pick();
+    st.fib = !st.r ? null : CF.S('auto').fibBase === 'big' ? bigFib(cs, last, st.r.atr, false) : nowFib(cs, last, st.r.atr); st.show = pick();
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------
@@ -451,9 +464,11 @@ function paintTop(ctx, w, h) {
             ctx.setLineDash([2, 4]); ctx.strokeStyle = CF.hexA(gold, 0.5); ctx.lineWidth = 1;
             ctx.beginPath(); ctx.moveTo(fa, ya); ctx.lineTo(fb, yb); ctx.stroke(); ctx.setLineDash([]);
         }
-        // by default only the two ratios around the price: the whole ladder was five more lines across the candles
+        // by default two lines: on the swing running now 0.705 and 0.786 (the ratios that tested better), on the big swing
+        // the two ratios around the price. The whole ladder was five more lines across the candles.
         var fl = F.levels;
-        if (!c.fibAll) {
+        if (!c.fibAll && F.now) fl = fl.filter(function (l) { return l.r === 0.705 || l.r === 0.786; });
+        else if (!c.fibAll) {
             var cs0 = CF.candles(), px0 = cs0.length ? cs0[cs0.length - 1].close : null, above = null, below = null;
             if (px0 != null) fl.forEach(function (l) {
                 if (l.p >= px0 && (!above || l.p < above.p)) above = l;
@@ -464,7 +479,7 @@ function paintTop(ctx, w, h) {
         fl.forEach(function (l) {
             var y = CF.yOf(l.p), x = fb == null ? 0 : Math.max(0, fb); if (y == null) return;
             y = Math.round(y) + 0.5;
-            ctx.strokeStyle = CF.hexA(gold, l.r === 0.618 ? T.ctx + 0.12 : T.ctx); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.618 ? [] : [1.5, 4]);
+            ctx.strokeStyle = CF.hexA(gold, l.r === 0.786 ? T.ctx + 0.12 : T.ctx); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.786 ? [] : [1.5, 4]);
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
             word(ctx, String(l.r), x + 4, y - 6, CF.hexA(gold, T.label), 'left', [x, w, pos]);
         });
@@ -551,5 +566,5 @@ CF.legendItems(function () {
     if (CF.ind.auto && !st.off) sync(true);
     return [CF.builtinItem('auto', '<b>자동 분석</b>' + (CF.ind.auto ? ' ' + legend() : ''))];
 });
-window.__auto = { analyze: analyze, bigFib: bigFib, tlAt: tlAt, st: st, big: big };
+window.__auto = { analyze: analyze, bigFib: bigFib, nowFib: nowFib, tlAt: tlAt, st: st, big: big };
 })();

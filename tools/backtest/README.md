@@ -127,3 +127,10 @@ node tools/backtest/levels.js btc_15m.csv btc_4h.csv btc_1d.csv btc_1w.csv 72 6 
 POC pauses price on the touch (+4) but bounces less (-3 to -6); S/R, FVG, Fibonacci, channels and one-TF-up S/R within
 ±1; previous day / week high-low and the day open -3 to -5 (broken or swept more often than decoys). An earlier version of
 this script let real levels count when no decoy could be placed, which inflated S/R to +6: pairing removed it.
+
+`VAR=1` adds the forms traders use (1.69.1): FVG of any size, displacement gaps (≥ 1 ATR), the 50 % line (CE), the far
+edge, gaps of the timeframe above; Fibonacci on the big swing and on the swing running now (zigzag 3 / 5 ATR, last swing
+point to the live extreme, as TradingView's auto fib) at 0.382-0.786 incl. 0.634 (golden pocket) and 0.705 (OTE), the
+golden pocket alone or inside an OB / FVG; and `hit` (is the level reached at all: the "gap fill" idea). Result: on the
+swing running now 0.786 held +3 to +6 points (15m / 1h / 4h, both halves) and 0.705 +2 to +3; the golden pocket, 0.5, the
+big swing and the overlaps showed nothing; no FVG form moved beyond ±2, and FVG edges were reached less often than decoys.
