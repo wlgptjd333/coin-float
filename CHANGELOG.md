@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.67.2] - 2026-12-08
+
+### Fixed
+- **청산 버블(◇) 금액이 옆 캔들 위에 겹치던 문제**: 금액은 캔들에 닿지 않는 자리(위 · 아래)로만 가고, 자리가 없으면 숨어요. 십자선을 올리면 그대로 보여요.
+
 ## [1.67.1] - 2026-12-08
 
 ### Changed
