@@ -459,7 +459,7 @@ function bsData() {
 // full strength), and hot candles at most one apart form a pile of at least two candles and four dark cells. The
 // triangle spans the pile's candles and rows: ▲ when the pile holds the lowest low of the last 20 candles (a bottom
 // forming), ▽ when it holds the highest high, else by the pile's net delta (buying ▲, selling ▽).
-var BC_DARK = 0.7;
+var BC = { dark: 0.55, hot: 1, bars: 3, cells: 6, gap: 3 };
 function bsStrength(rk, row) {
     var v = rk === 'liq' ? (row.liqL + row.liqS) : row[rk], ref = bs.ref[rk];
     return v == null || v === 0 || !(ref > 0) ? 0 : Math.abs(v) / ref;
@@ -469,14 +469,17 @@ function bsClusters(list) {
     if (bs.cl && bs.clKey === key) return bs.cl;
     var out = [], cur = null, i, r;
     function close() {
-        if (cur && cur.b > cur.a && cur.cells >= 4) {
+        if (cur && cur.b - cur.a + 1 >= BC.bars && cur.cells >= BC.cells && cur.r1 > cur.r0) {
             var lo = Infinity, hi = -Infinity, j, net = 0;
             for (j = Math.max(0, cur.a - 20); j <= cur.b; j++) { if (cs[j].low < lo) lo = cs[j].low; if (cs[j].high > hi) hi = cs[j].high; }
             var pLo = Infinity, pHi = -Infinity;
             for (j = cur.a; j <= cur.b; j++) { pLo = Math.min(pLo, cs[j].low); pHi = Math.max(pHi, cs[j].high); if (rows[j].delta != null) net += rows[j].delta; }
             cur.up = pLo <= lo && !(pHi >= hi) ? true : pHi >= hi && !(pLo <= lo) ? false : net >= 0;
             cur.net = net;
-            out.push(cur);
+            // piles a few candles apart pointing the same way are one move: one triangle, not two crossing ones
+            var pv = out[out.length - 1];
+            if (pv && pv.up === cur.up && cur.a - pv.b <= 8) { pv.b = cur.b; pv.cells += cur.cells; pv.net += cur.net; pv.r0 = Math.min(pv.r0, cur.r0); pv.r1 = Math.max(pv.r1, cur.r1); }
+            else out.push(cur);
         }
         cur = null;
     }
@@ -484,11 +487,11 @@ function bsClusters(list) {
         var dark = 0, full = false, r0 = -1, r1 = -1;
         for (r = 0; r < list.length; r++) {
             var st = bsStrength(list[r].k, rows[i]);
-            if (st >= BC_DARK) { dark++; if (st >= 1) full = true; if (r0 < 0) r0 = r; r1 = r; }
+            if (st >= BC.dark) { dark++; if (st >= 1) full = true; if (r0 < 0) r0 = r; r1 = r; }
         }
-        var hot = dark >= 2 || full;
+        var hot = dark >= BC.hot || full;
         if (hot) {
-            if (cur && i - cur.b <= 2) { cur.b = i; cur.cells += dark; cur.r0 = Math.min(cur.r0, r0); cur.r1 = Math.max(cur.r1, r1); }
+            if (cur && i - cur.b <= BC.gap) { cur.b = i; cur.cells += dark; cur.r0 = Math.min(cur.r0, r0); cur.r1 = Math.max(cur.r1, r1); }
             else { close(); cur = { a: i, b: i, cells: dark, r0: r0, r1: r1 }; }
         }
     }
@@ -496,7 +499,7 @@ function bsClusters(list) {
     bs.cl = out; bs.clKey = key;
     return out;
 }
-window.__bstat = { clusters: function () { return bsClusters(bsActive()); } };   // for the browser tests
+window.__bstat = { clusters: function () { return bsClusters(bsActive()); }, BC: BC };   // for the browser tests
 // the pile under candle i, if any
 function bsClusterAt(i) {
     var cl = bsClusters(bsActive());
@@ -511,8 +514,10 @@ function bsClusterDraw(ctx, list, rh, top, ts, sp, w) {
         var xa = ts.logicalToCoordinate(c.a), xb = ts.logicalToCoordinate(c.b);
         if (xa == null || xb == null || xb < -20 || xa > w + 20) return;
         // a little wider than the pile, from the top of its first dark row to the bottom of its last
-        var x0 = xa - sp * 0.9, x1 = xb + sp * 0.9, y0 = top + c.r0 * rh + 1, y1 = top + (c.r1 + 1) * rh - 1;
+        var y0 = top + c.r0 * rh + 1, y1 = top + (c.r1 + 1) * rh - 1;
         if (y1 - y0 < 8) { y0 -= 4; y1 += 4; }
+        // never a needle: the base is at least 0.7 of the height, a little wider than the pile
+        var xm = (xa + xb) / 2, half = Math.max((xb - xa) / 2 + sp * 0.9, (y1 - y0) * 0.35), x0 = xm - half, x1 = xm + half;
         ctx.beginPath();
         if (c.up) { ctx.moveTo((x0 + x1) / 2, y0); ctx.lineTo(x1, y1); ctx.lineTo(x0, y1); }
         else { ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.lineTo((x0 + x1) / 2, y1); }
