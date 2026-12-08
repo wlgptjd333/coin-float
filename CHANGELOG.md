@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 테마 · 색 이름을 영어로 통일: Soft Dark · Vivid Dark · Paper · Black, 캔들 색 Theme · Green / Red · Red / Blue, 호가 히트맵 Thermal · Violet · Ice · Mono, 예상 청산맵 Ice Cyan · Cyan · Amber · Amber.
 
 ### Fixed
+- 웹: 브라우저 탭 제목을 가격 먼저(`1,428.15 -1.38% ETH`)로. 탭을 좁게 해도 숫자가 보여요(웹만, 앱 변경 없음).
 - 접어 둔 CVD 줄에서 코인 · 봉 주기를 바꾸면 선과 막대가 다시 나타나 이름 · 숫자를 가리던 문제.
 - 화면 위쪽 밖에 있는 피보나치 선의 라벨(0.786 등)이 맨 위 가장자리에 반쯤 잘려 범례 옆에 찍히던 문제.
 - 좁은 화면에서 범례 첫 줄의 `Vol`과 숫자가 두 줄로 갈라지던 문제(O · H · L · C도 이름과 값이 붙어 다녀요).
