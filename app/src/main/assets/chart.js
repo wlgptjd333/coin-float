@@ -112,7 +112,7 @@ defineSettings('chart', {
     title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
     fields: [
         { t: 'sec', label: '캔들' },
-        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', '테마 색'], ['gr', '초록 / 빨강'], ['kr', '빨강 / 파랑'], ['custom', '직접 지정']] },
+        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', 'Theme'], ['gr', 'Green / Red'], ['kr', 'Red / Blue'], ['custom', '직접 지정']] },
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
@@ -124,11 +124,11 @@ defineSettings('chart', {
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
         { k: 'axisPx', t: 'range', label: '가격 축 폭 (축 왼쪽 가장자리를 끌어도 돼요)', def: 62, min: 40, max: 160, step: 2, unit: 'px' },
         { t: 'sec', label: '화면' },
-        { k: 'theme', t: 'themes', label: '테마', def: 'soft', opts: [['soft', '부드러운 다크'], ['dark', '선명한 다크'], ['paper', '종이'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', '블랙'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
+        { k: 'theme', t: 'themes', label: '테마', def: 'soft', opts: [['soft', 'Soft Dark'], ['dark', 'Vivid Dark'], ['paper', 'Paper'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', 'Black'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
         { k: 'tBg', t: 'color', label: '배경 색', def: '#16161E', showIf: function (c) { return c.theme === 'custom'; } },
         { k: 'tAccent', t: 'color', label: '강조 색 (선 차트 · 선택 표시)', def: '#7AA2F7', showIf: function (c) { return c.theme === 'custom'; } },
-        { t: 'note', label: '테마를 누르면 캔들 색도 그 테마의 상승 · 하락 색으로 바뀝니다(캔들 색이 빨강 / 파랑이면 그대로). 직접 지정은 배경 · 강조 색만 고르면 나머지(창 · 선 · 글자 색)는 맞춰 만들어지고, 상승 · 하락 색은 위 "상승 / 하락 색"에서 정합니다. 밝은 배경 색을 고르면 라이트 테마(어두운 글자), 어두운 색을 고르면 다크 테마로 만들어져요.' },
+        { t: 'note', label: '테마를 누르면 캔들 색도 그 테마의 상승 · 하락 색으로 바뀝니다(캔들 색이 Red / Blue면 그대로). 직접 지정은 배경 · 강조 색만 고르면 나머지(창 · 선 · 글자 색)는 맞춰 만들어지고, 상승 · 하락 색은 위 "상승 / 하락 색"에서 정합니다. 밝은 배경 색을 고르면 라이트 테마(어두운 글자), 어두운 색을 고르면 다크 테마로 만들어져요.' },
         { k: 'grid', t: 'sel', label: '격자', def: 'both', opts: [['both', '가로·세로'], ['horz', '가로만'], ['none', '없음']] },
         { k: 'cross', t: 'sel', label: '십자선', def: 'free', opts: [['free', '자유'], ['magnet', '캔들에 붙이기']] },
         { k: 'tz', t: 'sel', label: '시간대', def: 'local', opts: [['local', '휴대폰 시간'], ['utc', 'UTC']] },
@@ -463,7 +463,7 @@ function computeColors() {
     var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light, name: themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
-var sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr: '빨강 / 파랑', custom: '직접 지정' };
+var sentTheme = '', PAL_NAMES = { theme: 'Theme', gr: 'Green / Red', kr: 'Red / Blue', custom: '직접 지정' };
 // the app's 설정 rows (테마, 상승 · 하락 색) open chart settings with that row just under the sheet's header
 // (scrollIntoView put the theme grid's first row under the sticky title and tabs)
 window.openChartSettingsAt = function (what) {
@@ -3665,7 +3665,7 @@ var IND_KW = {
     lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', liq: 'liquidation 청산', trades: 'large trades whale 고래 대량 대형 체결 버블', fp: 'footprint 풋프린트',
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
     liqmap: 'liquidation map heatmap 청산맵 추정', bidask: 'bid ask spread 호가 최우선', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
-    exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진 변곡 전환', bstat: 'bar stats statistics delta trades count liquidation oi mmt absorption exhaustion 봉 통계 델타 체결 수 청산 미결제 변곡 소진 흡수 찐반 삼각형',
+    exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진 변곡 전환', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제 변곡',
     auto: 'auto analysis support resistance trendline trend line fvg fair value gap imbalance fractal swing 자동 분석 지지 저항 추세선 빈 구간 프랙탈 피보나치 fib 변곡',
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
     optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인', optlv: 'options max pain open interest strike call put wall 옵션 맥스페인 콜 풋 행사가 벽'
@@ -4255,9 +4255,10 @@ function renderLegend() {
     // was there, so they flickered in and out over the candles. Unfolding on the crosshair is now a setting, off by default.
     // only the ▾ / price line opens it: hover-to-open fought the fold (with a mouse it flickered and never stayed folded)
     var open = mode === 'full' && legendOpen;
-    var l1 = 'O <span class="' + cls + '">' + fmtPrice(b.open) + '</span> H <span class="' + cls + '">' + fmtPrice(b.high) +
-        '</span> L <span class="' + cls + '">' + fmtPrice(b.low) + '</span> C <span class="' + cls + '">' + fmtPrice(b.close) + '</span> <span class="' + cls + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</span>';
-    if (ind.vol) l1 += ' &nbsp;Vol <b>' + fmtVol(c.volume) + '</b>';
+    // a name and its value never split over two lines (a narrow phone wrapped "Vol" away from its number)
+    var l1 = 'O&nbsp;<span class="' + cls + '">' + fmtPrice(b.open) + '</span> H&nbsp;<span class="' + cls + '">' + fmtPrice(b.high) +
+        '</span> L&nbsp;<span class="' + cls + '">' + fmtPrice(b.low) + '</span> C&nbsp;<span class="' + cls + '">' + fmtPrice(b.close) + '</span> <span class="' + cls + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</span>';
+    if (ind.vol) l1 += ' &nbsp;Vol&nbsp;<b>' + fmtVol(c.volume) + '</b>';
     var toggle = mode === 'full' ? (open ? '▴' : '▾') : '';
     var parts = [];
     if (open) {
@@ -4503,6 +4504,7 @@ function setPrecision(dec) {
     var pf = { type: 'custom', minMove: Math.pow(10, -dec), formatter: fmtPrice };       // thousands separators, fixed decimals
     [candleSeries, lineSeries, areaSeries, barSeries, baseSeries].forEach(function (s) { s.applyOptions({ priceFormat: pf }); });
     Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); });
+    foldLabels();                   // a style turns its lines back on: a folded strip's lines ran through its name (coin load)
 }
 // ---- Hyperliquid: exact coin names ("kPEPE", "xyz:TSLA") behind the upper-case keys, candles, one socket ----------
 var hlCoins = {};

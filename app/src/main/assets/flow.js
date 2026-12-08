@@ -145,7 +145,7 @@ CF.defineSettings('heat', {
     fields: [
         { k: 'range', t: 'sel', label: '가격 범위', def: '3', opts: [['3', '현재가 ±3%'], ['5', '±5%'], ['10', '±10%']] },
         { k: 'deep', t: 'bool', label: '먼 호가까지 채우기 (OKX 깊은 호가)', def: true, showIf: function (c) { return c.range !== '3'; } },
-        { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', '열화상'], ['violet', '보라·자홍'], ['ice', '아이스'], ['mono', '흑백']] },
+        { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', 'Thermal'], ['violet', 'Violet'], ['ice', 'Ice'], ['mono', 'Mono']] },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
         { k: 'cut', t: 'range', label: '약한 구간 숨기기 (필터)', def: 0, min: 0, max: 80, step: 5, unit: '%' },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 70, min: 20, max: 100, step: 1, unit: '%' },
@@ -176,7 +176,7 @@ CF.defineSettings('liqmap', {
     fields: [
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'mode', t: 'sel', label: '보이기', def: 'all', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
-        { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'cyan', opts: [['cyan', '아이스 시안'], ['dual', '방향 2색 (시안·앰버)'], ['amber', '주황'], ['custom', '직접 지정']] },
+        { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'cyan', opts: [['cyan', 'Ice Cyan'], ['dual', 'Cyan · Amber (방향 2색)'], ['amber', 'Amber'], ['custom', '직접 지정']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#38BDF8', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 40, min: 15, max: 90, step: 1, unit: '%' },
