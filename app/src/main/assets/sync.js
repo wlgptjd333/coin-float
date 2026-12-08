@@ -78,6 +78,7 @@ function apply(o, keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'styleTidyV165', 'true');
         localStorage.setItem(PREFIX + 'bubbleV166', 'true');
         localStorage.setItem(PREFIX + 'tidyV167', 'true');
+        localStorage.setItem(PREFIX + 'bstatJoinV1671', 'true');
     }
     location.reload();
 }

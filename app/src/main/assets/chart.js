@@ -1077,12 +1077,18 @@ function foldLabels() {
         if (isCol(v.g) && !maxed) v.keys.forEach(function (k) { memberSeries(k).forEach(function (se) { try { se.applyOptions({ visible: false, lastValueVisible: false }); } catch (e) { /* gone */ } }); });
     });
 }
-// 봉 통계 is a grid of cells over the whole pane: a line merged into it ran across the cells and neither could be read. It
-// keeps a pane of its own; anything that was put with it moves to the pane right under it
-function soloBstat() {
-    for (var gi = 0; gi < paneLay.groups.length; gi++) {
-        var g = paneLay.groups[gi];
-        if (g.length > 1 && g.indexOf('bstat') >= 0) { paneLay.groups.splice(gi + 1, 0, g.filter(function (k) { return k !== 'bstat'; })); paneLay.groups[gi] = ['bstat']; savePaneLay(); return; }
+// A profile can place a Pine script in another indicator's pane (변곡점 찾기: Fisher over the bar stats cells, which
+// saves a whole pane): the script's pane key only exists once it runs, so the wish waits here until it shows up
+var pineWith = {};
+function pineLibOf(k) {
+    return /^p\d+$/.test(k) && CF.pineLib ? CF.pineLib(+k.slice(1)) : null;
+}
+// 1.67.0 moved anything merged with 봉 통계 into its own pane; the user wants them together (vertical space matters
+// most, and the lines do not hide the cells): put a script that sits right under 봉 통계 back with it
+function rejoinBstat() {
+    for (var gi = 0; gi + 1 < paneLay.groups.length; gi++) {
+        var g = paneLay.groups[gi], nx = paneLay.groups[gi + 1];
+        if (g.length === 1 && g[0] === 'bstat' && nx.every(function (k) { return /^p\d+$/.test(k); })) { paneLay.groups.splice(gi + 1, 1); nx.forEach(function (k) { g.push(k); }); savePaneLay(); return; }
     }
 }
 // tear every member down and build the panes again from the layout (cheap: a handful of series)
@@ -1092,10 +1098,11 @@ function relayout(keepHeights) {
     mounted = []; visGroups = [];
     var live = {}, fresh = [];
     activeKeys().forEach(function (k) { live[k] = true; if (!placeOf(k)) fresh.push(k); });
-    soloBstat();
     fresh.forEach(function (k) {                        // new members: their own pane, or the last pane when merging
         var host = null;
-        if (S('chart').merge) paneLay.groups.forEach(function (g) { if (g.indexOf('bstat') < 0 && g.some(function (x) { return live[x]; })) host = g; });
+        if (S('chart').merge) paneLay.groups.forEach(function (g) { if (g.some(function (x) { return live[x]; })) host = g; });
+        var lib = pineLibOf(k), want = lib && pineWith[lib];       // a profile may put a script with another indicator
+        if (want) paneLay.groups.forEach(function (g) { if (g.indexOf(want) >= 0) host = g; });
         if (host) host.push(k); else paneLay.groups.push([k]);
     });
     function mountKey(k, pane, sid) { try { memberOf(k).mount(pane, sid); mounted.push(k); } catch (e) { console.error(e); } }
@@ -1168,12 +1175,8 @@ function openPaneMenu(k) {
         items.push(['col', isCol(g) ? '창 펼치기' : '창 접기', isCol(g) ? '' : '이름과 값만 남기고 줄입니다']);
     }
     items.push(['even', '높이 자동 정렬', '창들이 같은 높이로 나눠 씁니다']);
-    // 봉 통계 always keeps a pane of its own (lines over its cells made both unreadable): no joining it or into it
-    var hasB = function (v) { return v && v.g.indexOf('bstat') >= 0; };
-    items = items.filter(function (it) {
-        if (k === 'bstat') return it[0] !== 'joinUp' && it[0] !== 'joinDown' && it[0] !== 'main';
-        return !(it[0] === 'joinUp' && hasB(visGroups[vi - 1])) && !(it[0] === 'joinDown' && hasB(visGroups[vi + 1]));
-    });
+    // 봉 통계 fills its pane with rows of cells: laid over the candles it would cover them
+    if (k === 'bstat') items = items.filter(function (it) { return it[0] !== 'main' && !(it[0] === 'joinUp' && vi === 0); });
     var rows = items.map(function (it) {
         var b = document.createElement('button'); b.className = 'row-opt';
         b.innerHTML = '<span>' + it[1] + (it[2] ? '<small>' + it[2] + '</small>' : '') + '</span>';
@@ -1697,6 +1700,17 @@ function xToLogical(x) {
 }
 function xOf(time) { return logicalToX(logicalOfTime(time)); }
 function yOf(price) { return mainSeries().priceToCoordinate(price); }
+// does a box (pane pixels) touch a candle's wick? Labels drawn on the chart keep off the candles
+function onCandle(x0, x1, y0, y1) {
+    var n = candles.length, bs = barSpacingPx(), xl = logicalToX(n - 1);
+    if (!n || xl == null || !(bs > 0)) return false;
+    var i0 = Math.max(0, Math.floor(n - 1 + (x0 - 2 - xl) / bs - 0.5)), i1 = Math.min(n - 1, Math.ceil(n - 1 + (x1 + 2 - xl) / bs + 0.5));
+    for (var i = i0; i <= i1; i++) {
+        var yh = yOf(candles[i].high), yl = yOf(candles[i].low);
+        if (yh != null && yl != null && yh - 2 < y1 && yl + 2 > y0) return true;
+    }
+    return false;
+}
 
 // =====================================================================================================
 // Drawings
@@ -3942,7 +3956,7 @@ var BUILTIN_SETS = [
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
             cvd: { delta: true, unit: 'usd', reset: 'none', spot: true }
         },
-        lay: { groups: [['rsi'], ['cvd', 'oi'], ['bstat']], main: [], h: {}, col: {}, mainH: 1 },
+        lay: { groups: [['rsi'], ['cvd', 'oi'], ['bstat']], main: [], h: {}, col: {}, mainH: 1, pineWith: { fisher: 'bstat' } },
         pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
     },
     {
@@ -4026,6 +4040,7 @@ function applyIndSet(set, silent) {
         paneLay.groups = l.groups || []; paneLay.main = l.main || []; paneLay.h = l.h || {}; paneLay.col = l.col || {}; paneLay.mainH = l.mainH || 1; paneLay.max = null; paneLay.auto = l.auto !== false;
         savePaneLay();
     }
+    pineWith = (set.lay && set.lay.pineWith) || {};
     if (set.pine !== undefined && CF.pineSet) CF.pineSet(set.pine || []);
     curIndProfile = set.n === PREV_NAME ? (set.was || '내 설정') : set.n; LS.set('curIndProfile', curIndProfile);
     applyChartCfg();
@@ -5290,7 +5305,7 @@ window.CF = {
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    legendHit: legendHit, claimBox: claimBox, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    legendHit: legendHit, claimBox: claimBox, onCandle: onCandle, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast, label: label,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
@@ -5364,6 +5379,7 @@ function boot() {
         LS.set('styleTidyV165', true);
         LS.set('bubbleV166', true);
         LS.set('tidyV167', true);
+        LS.set('bstatJoinV1671', true);
         applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
         // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
@@ -5381,6 +5397,7 @@ function boot() {
         LS.set('styleTidyV165', true);
         LS.set('bubbleV166', true);
         LS.set('tidyV167', true);
+        LS.set('bstatJoinV1671', true);
         applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
@@ -5414,10 +5431,9 @@ function boot() {
         }
         if (!LS.get('tidyV167', false)) {
             // 1.67.0 (2026-12-08): the user's setup is saved as a profile first ("save file"), then tidied: 봉 통계 gets its
-            // own pane again (a line merged into it covered its cells), and the default dark theme becomes the softer one
+            // own pane again (taken back in 1.67.1 at the user's word), and the default dark theme becomes the softer one
             // (the neon colours on deep navy tired the eyes)
             LS.set('tidyV167', true);
-            soloBstat();
             var mine = snapshotSet('내 설정 (12/8 저장)'); delete mine.was; if (mine.cfg) delete mine.cfg.chart;   // the profile keeps indicators, not the theme
             if (!IND_SETS.some(function (x) { return x.n === mine.n; })) { IND_SETS.unshift(mine); if (IND_SETS.length > 20) IND_SETS.pop(); LS.set('indSets', IND_SETS); }
             curIndProfile = mine.n; LS.set('curIndProfile', curIndProfile);                 // what is on screen now is that profile
@@ -5429,6 +5445,7 @@ function boot() {
             }
             CF.markSyncDirty();
         }
+        if (!LS.get('bstatJoinV1671', false)) { LS.set('bstatJoinV1671', true); rejoinBstat(); }
         applyChartCfg();
         applyType(); applyIndicators();
     }
