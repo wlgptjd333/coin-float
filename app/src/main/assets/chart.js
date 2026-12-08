@@ -2230,7 +2230,7 @@ addLayer('bottom', function (ctx, w, h) {
             ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.textAlign = right ? 'right' : 'left';
             var tx = right ? w - maxW - 6 : maxW + 6;
             claimBox(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2, 'vp');   // other labels keep off it
-            if (!legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend ctx.textAlign = 'start';
+            if (!legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2) && !onCandle(right ? tx - 24 : tx, right ? tx : tx + 24, py - 13, py - 3)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend ctx.textAlign = 'start';
             CF.pocY = py - 8;
         }
     }
@@ -3936,71 +3936,6 @@ var BUILTIN_SETS = [
         },
         lay: { groups: [['rsi'], ['cvd', 'liq']], main: [], h: { rsi: 0.18, cvd: 0.16, liq: 0.16 }, col: { cvd: true, liq: true }, mainH: 1 },
         pine: []
-    },
-    {
-        // turning points: the user's own screen, tidied (2026-12-08). Levels price reacts at (auto lines: the nearest support
-        // and resistance, the two Fibonacci ratios around the price; yesterday's high / low), exhaustion marks at lows,
-        // real liquidations, RSI and Fisher for the turn, CVD + OI for who is pushing, and bar stats cut to the rows that
-        // change from bar to bar (delta, liquidations, OI). The 2026-12-01 Pine backtest found no oscillator with an edge
-        // after fees: Fisher shows the turn, it does not predict it.
-        n: '변곡점 찾기',
-        d: '자동 분석 · 전일 고저 · 소진 마커 · 청산 · RSI · 피셔 · CVD+OI · 봉 통계',
-        ind: { vol: true, ema: true, vwap: true, exh: true, liq: true, levels: true, auto: true, rsi: true, cvd: true, oi: true, bstat: true },
-        cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#B2B5BE', w: 1, t: 'ema', on: true }] },
-            vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
-            exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            levels: { day: true, week: false, dopen: false, wopen: false, labels: true },
-            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'out', labelN: 3, font: 9, labelA: 50, bars: false },   // bar stats has the 청산 row: no second pane for it
-            rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
-            cvd: { delta: true, unit: 'usd', reset: 'none', spot: true }
-        },
-        lay: { groups: [['rsi'], ['cvd', 'oi'], ['bstat']], main: [], h: {}, col: {}, mainH: 1, pineWith: { fisher: 'bstat' } },
-        pine: [{ lib: 'fisher', on: true, inputs: { in_0: 9 } }]
-    },
-    {
-        n: '수급 · 구조',
-        d: 'EMA · VWAP · 매물대 · CVD · OI · 청산',
-        ind: { vol: true, ema: true, vwap: true, vp: true, cvd: true, oi: true, liq: true },
-        cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 38, height: 16 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 2, t: 'ema', on: true }] },
-            vwap: { anchor: 'day', b1: true, m1: 1, b2: false },
-            vp: { range: 'visible', rows: 48, side: 'left', width: 24, opacity: 28, split: true, va: true, poc: true, trades: true },
-            cvd: { delta: true, unit: 'usd', reset: 'none', spot: true },
-            oi: { unit: 'usd', width: 2 },
-            liq: { bubbles: true, ttl: '900', minUsd: 50000, labels: true, labelMin: 150000 }
-        },
-        lay: { groups: [['cvd'], ['oi', 'liq']], main: [], h: { cvd: 0.28, oi: 0.26, liq: 0.26 }, col: {}, mainH: 1 },
-        pine: []
-    },
-    {
-        n: '타점 정밀',
-        d: '풋프린트 · 호가 · 체결 패널 · 대형 체결 · 청산',
-        ind: { vol: true, vwap: true, bidask: true, trades: true, liq: true, fp: true, dom: true, xex: true },
-        cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
-            vwap: { anchor: 'day', b1: true, m1: 1, b2: false },
-            bidask: { label: 'axis', lines: true, style: 'dotted', spread: true },
-            trades: { mode: 'auto', floor: 30000, group: 'candle', labels: true },
-            liq: { bubbles: true, ttl: '900', minUsd: 30000, labels: true, labelMin: 100000 },
-            fp: { mode: 'profile',imb: 300, stack: 3, poc: true, summary: true },
-            xex: { bybit: true, okx: true, hl: true, bfx: false }
-        },
-        lay: { groups: [['liq']], main: [], h: { liq: 0.22 }, col: {}, mainH: 1 },
-        pine: []
-    },
-    {
-        n: '깨끗한 차트',
-        d: 'EMA · 거래량만',
-        ind: { vol: true, ema: true },
-        cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 35, height: 15 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 2, t: 'ema', on: true }] }
-        },
-        lay: { groups: [], main: [], h: {}, col: {}, mainH: 1 },
-        pine: []
     }
 ];
 var setsOpen = false;
@@ -4088,13 +4023,10 @@ function setsBox() {
     // your own profiles first; the built-in ones folded away underneath
     var prev = LS.get('indPrev', null);
     if (prev) row({ n: PREV_NAME, d: (prev.was ? '"' + prev.was + '" 때의 지표 · 세부 설정 · 창 배치' : '마지막으로 프로필을 고르기 직전의 설정') }, false, function () { undoIndSet(); });
-    if (!IND_SETS.length) { var none = document.createElement('div'); none.className = 'tplrow'; none.innerHTML = '<small style="color:var(--muted);padding:6px 4px">저장한 프로필이 없어요. 지금 설정을 아래에서 이름을 붙여 저장해 두면, 다른 프로필을 써 본 뒤에도 한 번에 돌아올 수 있어요.</small>'; menu.appendChild(none); }
+    if (!IND_SETS.length) { var none = document.createElement('div'); none.className = 'tplrow'; none.innerHTML = '<small style="color:var(--muted);padding:6px 4px">저장한 프로필이 없어요. 아래에서 지금 설정을 저장해 두세요.</small>'; menu.appendChild(none); }
     IND_SETS.forEach(function (st) { row(st, true); });
-    var fold = document.createElement('div'); fold.className = 'tplrow';
-    fold.innerHTML = '<button class="ap" style="color:var(--muted)">기본 제공 프로필 ' + BUILTIN_SETS.length + '개 ' + (builtinOpen ? '▴' : '▾') + '<small style="display:block;font-size:11px">고르면 지금 설정이 바뀌어요 (바로 되돌릴 수 있음)</small></button>';
-    fold.querySelector('.ap').onclick = function () { builtinOpen = !builtinOpen; openIndicators(); };
-    menu.appendChild(fold);
-    if (builtinOpen) BUILTIN_SETS.forEach(function (st) { row(st, false); });
+    // one built-in profile only (the user builds their own all-in-one profile; presets were clutter): the default, to start over
+    BUILTIN_SETS.forEach(function (st) { row(st, false); });
     var add = document.createElement('div'); add.className = 'tplrow';
     add.innerHTML = '<input type="text" maxlength="24" placeholder="새 프로필 이름"><button class="sv">현재 프로필 저장</button>';
     var inp = add.querySelector('input');
