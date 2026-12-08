@@ -37,7 +37,7 @@ function syncTitleFromDom() {
     if (!tf.sym) return;
     var pe = document.getElementById('top_price'), ce = document.getElementById('top_chg');
     var p = pe ? pe.textContent.trim() : '', c = ce ? ce.textContent.trim() : '';
-    if (p && p !== '—') setTitle(shortName(tf.sym) + ' ' + p + (c && c !== '—' ? ' ' + c : ''));
+    if (p && p !== '—') setTitle(p + (c && c !== '—' ? ' ' + c : '') + ' ' + shortName(tf.sym));   // price first: a narrow tab still shows the number
 }
 function ensureDomTitleObserver() {
     if (tf.obs || typeof MutationObserver !== 'function') return;
@@ -80,7 +80,7 @@ function connectTitle() {
         if (!(close > 0)) return;
         var price = window.CF && window.CF.symbol() === sym ? window.CF.fmtPrice(close) : String(close);
         var pct = open > 0 ? (close - open) / open * 100 : null;
-        setTitle(shortName(sym) + ' ' + price + (pct == null ? '' : ' ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%'));
+        setTitle(price + (pct == null ? '' : ' ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%') + ' ' + shortName(sym));
     };
     ws.onclose = function () { clearInterval(tf.ping); tf.ping = 0; if (tf.ws === ws) { tf.ws = null; retryTitle(); } };
 }
