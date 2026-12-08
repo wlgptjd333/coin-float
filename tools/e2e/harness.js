@@ -27,7 +27,7 @@ const BASE = { BTCUSDT: 92000, ETHUSDT: 3100, SOLUSDT: 140 };
 function mockBody(url, opts) {
   const { u, q } = parse(url); const p = u.pathname; const base = BASE[q.symbol] || 50;
   if (opts.fail && opts.fail(url)) return null;
-  if (p.endsWith('/klines')) return klines(q, base);
+  if (p.endsWith('/klines')) return opts.klines ? opts.klines(q, base) : klines(q, base);
   if (p.endsWith('openInterestHist')) {
     const iv = IVMS[q.period] || 36e5, n = +q.limit || 30, out = [];
     for (let i = n - 1; i >= 0; i--) { const t = Math.floor(NOW / iv) * iv - i * iv; const oi = 80000 * (1 + 0.03 * Math.sin(t / 36e5 / 7)); out.push({ symbol: q.symbol, sumOpenInterest: String(oi), sumOpenInterestValue: String(oi * priceAt(t, base)), timestamp: t }); }

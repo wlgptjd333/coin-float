@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { open } = require('./harness');
+const { open, NOW } = require('./harness');
 
 const PHONE = { width: 360, height: 780 };          // a narrow phone: what the user's S23+ is in CSS px, minus a little
 
@@ -272,6 +272,54 @@ test('봉 통계 › 청산 fills from the live feed without 실시간 청산 tu
     assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), 'BTCUSDT');
     await page.evaluate(() => window.CF.setInd('liq', false)); await page.waitForTimeout(300);
     assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), null, 'stops when nothing needs it');
+  } finally { await o.browser.close(); }
+});
+
+// klines whose taker split follows the candle body, with a few flushes: the 봉 통계 delta row has something to mark
+function flowKlines(q) {
+  const iv = 36e5, limit = Math.min(+q.limit || 500, 1500), end = Math.floor((q.endTime ? Math.min(+q.endTime, NOW) : NOW) / iv) * iv, out = [];
+  let x = 7;
+  const r = () => { x = (x * 16807) % 2147483647; return x / 2147483647; };
+  let p = 90000; const rows = [];
+  for (let i = 0; i < 1500; i++) {
+    const o = p; p = p * (1 + (r() - 0.5) * 0.012 + (i % 97 === 50 ? -0.03 : 0)); const h = Math.max(o, p) * (1 + r() * 0.002), l = Math.min(o, p) * (1 - r() * 0.002);
+    const qv = 1e8 * (0.5 + r()), share = Math.max(0.1, Math.min(0.9, 0.5 + 0.35 * (p - o) / (h - l || 1) + (r() - 0.5) * 0.3));
+    rows.push([o, h, l, p, qv, qv * share]);
+  }
+  for (let i = limit - 1; i >= 0; i--) {
+    const t = end - i * iv; if (q.startTime && t < +q.startTime) continue;
+    const k = rows[(1499 - i) % 1500];
+    out.push([t, k[0].toFixed(2), k[1].toFixed(2), k[2].toFixed(2), k[3].toFixed(2), (k[4] / k[3]).toFixed(3), t + iv - 1, k[4].toFixed(2), 1000, (k[5] / k[3]).toFixed(3), k[5].toFixed(2), '0']);
+  }
+  return out;
+}
+
+test('봉 통계 › 진한 칸 묶음 삼각형: off by default, closed candles only, tap names it, fully reversible', async () => {
+  const o = await open({ viewport: PHONE, app: true, iv: '1h', klines: flowKlines });
+  try {
+    const { page, errors } = o;
+    await page.evaluate(() => window.CF.setInd('bstat', true)); await page.waitForTimeout(1200);
+    assert.strictEqual(await page.evaluate(() => window.CF.S('bstat').marks), false, 'off by default');
+    const pane = await page.evaluate(() => { const r = window.CF.chart.panes().slice(-1)[0].getHTMLElement().getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+    const before = await page.screenshot({ clip: pane });
+    await page.evaluate(() => window.CF.setCfg('bstat', 'marks', true)); await page.waitForTimeout(800);
+    const info = await page.evaluate(() => { const cl = window.__bstat.clusters(), n = window.CF.candles().length;
+      return { n, count: cl.length, last: cl.length ? cl[cl.length - 1].b : -1, ok: cl.every(c => c.b - c.a >= 2 && c.r1 > c.r0) }; });
+    assert.ok(info.count >= 1, 'piles found: ' + JSON.stringify(info));
+    assert.ok(info.last < info.n - 1 && info.ok, 'closed candles only, 3+ candles, 2+ rows: ' + JSON.stringify(info));
+    // bring the newest pile on screen and hover its middle
+    const x = await page.evaluate(async () => { const cl = window.__bstat.clusters(), c = cl[cl.length - 1], cs = window.CF.candles(), m = Math.round((c.a + c.b) / 2);
+      window.CF.chart.timeScale().setVisibleLogicalRange({ from: m - 40, to: m + 30 }); await new Promise(r => setTimeout(r, 400)); return window.CF.xOf(cs[m].time); });
+    const shown = await page.screenshot({ clip: pane });
+    await page.mouse.move(x, pane.y + pane.height / 2); await page.waitForTimeout(400);
+    assert.ok((await page.evaluate(() => document.body.innerText)).includes('진한 칸 묶음'), 'legend names the pile');
+    await page.mouse.move(400, 5); await page.waitForTimeout(300);
+    await page.evaluate(() => window.CF.setCfg('bstat', 'marks', false)); await page.waitForTimeout(800);
+    assert.ok(!(await page.screenshot({ clip: pane })).equals(shown), 'the triangle goes away');
+    await page.evaluate(() => window.CF.setCfg('bstat', 'marks', true)); await page.waitForTimeout(800);
+    assert.ok((await page.screenshot({ clip: pane })).equals(shown), 'and comes back the same');
+    assert.ok(before.length > 0);
+    assert.deepStrictEqual(errors, []);
   } finally { await o.browser.close(); }
 });
 
