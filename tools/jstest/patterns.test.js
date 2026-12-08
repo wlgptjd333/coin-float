@@ -96,3 +96,16 @@ test('log mode: exponentially parallel highs and lows make a log channel and geo
     var m50 = fLog.levels.filter(function (l) { return l.r === 0.5; })[0].p;
     assert.ok(Math.abs(m50 - 200) < 3, 'log 0.5 level near 200, got ' + m50);
 });
+
+test('find: the chart axis only bends the channel; harmonic and Fibonacci stay in plain price', function () {
+    var P = load(), cs = [], t = 0, i, k, bar = function (tt, o, h, l, c) { return { time: tt, open: o, high: h, low: l, close: c, volume: 1 }; };
+    for (k = 0; k < 6; k++) {
+        var lo = 100 * Math.pow(1.3, k), hi = lo * 1.6;
+        for (i = 0; i < 12; i++) { var p = lo * Math.pow(hi / lo, i / 11); cs.push(bar(t++, p, p * 1.004, p * 0.996, p)); }
+        var nl = 100 * Math.pow(1.3, k + 1);
+        for (i = 0; i < 12; i++) { var q = hi * Math.pow(nl / hi, i / 11); cs.push(bar(t++, q, q * 1.004, q * 0.996, q)); }
+    }
+    var last = cs.length - 1, a = P.find(cs, last, 300, true), b = P.find(cs, last, 300, false);
+    assert.strictEqual(JSON.stringify(a.fib), JSON.stringify(b.fib));
+    assert.strictEqual(JSON.stringify(a.harmonic), JSON.stringify(b.harmonic));
+});

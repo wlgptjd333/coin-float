@@ -248,11 +248,13 @@ function smc(cs, z, from, last, A) {
 }
 
 var ZZ = 2.5;                                                           // swing size, in ATRs
+// isLog: the channel's sides are straight in log price. Harmonic and Fibonacci ratios are always taken in plain price (the
+// usual convention), so they do not change with the chart's axis.
 function find(cs, last, look, isLog) {
     var from = Math.max(1, last - (look || 300)), A = atrAt(cs, Math.max(1, last - 100), last, 14);
     var z = zigzag(cs, from, last, A * ZZ), lg = !!isLog;
-    return { atr: A, zz: z, channel: channel(cs, z, last, A, lg), harmonic: harmonic(z, last, A, false, lg), done: harmonic(z, last, A, true, lg), classic: classic(cs, z, last, A),
-        fib: fib(cs, z, last, A, lg), smc: smc(cs, z, from, last, A) };
+    return { atr: A, zz: z, channel: channel(cs, z, last, A, lg), harmonic: harmonic(z, last, A, false, false), done: harmonic(z, last, A, true, false), classic: classic(cs, z, last, A),
+        fib: fib(cs, z, last, A, false), smc: smc(cs, z, from, last, A) };
 }
 CF.patterns = { find: find, fib: fib, smc: smc, zigzag: zigzag, channel: channel, harmonic: harmonic, classic: classic, atrAt: atrAt, at: at, HARM: HARM, setZZ: function (v) { ZZ = v; } };
 })();
