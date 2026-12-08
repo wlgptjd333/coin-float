@@ -129,7 +129,7 @@ CF.defineSettings('auto', {
     title: '자동 분석', onChange: function () { st.key = ''; compute(); CF.redrawNow(); CF.scheduleLegend(); },
     fields: [
         { t: 'sec', label: '개수 (위 · 아래 각각)' },
-        { k: 'nSR', t: 'sel', label: '지지 · 저항', def: '2', opts: CNT },
+        { k: 'nSR', t: 'sel', label: '지지 · 저항', def: '1', opts: CNT },
         { k: 'nTL', t: 'sel', label: '추세선', def: '1', opts: CNT.slice(0, 4) },
         { k: 'nFVG', t: 'sel', label: 'FVG (빈 구간)', def: '1', opts: CNT.slice(0, 4) },
         { k: 'nOB', t: 'sel', label: '오더블록 (OB)', def: '1', opts: CNT.slice(0, 4) },
@@ -142,6 +142,7 @@ CF.defineSettings('auto', {
         { t: 'sec', label: '그릴 것' },
         { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)', def: true },
         { k: 'fib', t: 'bool', label: '피보나치 되돌림', sub: '최근 500봉 안의 큰 파동', def: true },
+        { k: 'fibAll', t: 'bool', label: '피보나치 모든 비율', sub: '끄면 지금 가격 바로 위 · 아래 두 줄만', def: false, showIf: function (c) { return !!c.fib; } },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
         { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', sub: '드물게 나와요 · 기본 꺼짐', def: false },
         { t: 'custom', build: function () { return pinRow(); } },
@@ -447,7 +448,17 @@ function paintTop(ctx, w, h) {
             ctx.setLineDash([2, 4]); ctx.strokeStyle = CF.hexA(gold, 0.5); ctx.lineWidth = 1;
             ctx.beginPath(); ctx.moveTo(fa, ya); ctx.lineTo(fb, yb); ctx.stroke(); ctx.setLineDash([]);
         }
-        F.levels.forEach(function (l) {
+        // by default only the two ratios around the price: the whole ladder was five more lines across the candles
+        var fl = F.levels;
+        if (!c.fibAll) {
+            var cs0 = CF.candles(), px0 = cs0.length ? cs0[cs0.length - 1].close : null, above = null, below = null;
+            if (px0 != null) fl.forEach(function (l) {
+                if (l.p >= px0 && (!above || l.p < above.p)) above = l;
+                if (l.p < px0 && (!below || l.p > below.p)) below = l;
+            });
+            fl = [above, below].filter(Boolean);
+        }
+        fl.forEach(function (l) {
             var y = CF.yOf(l.p), x = fb == null ? 0 : Math.max(0, fb); if (y == null) return;
             y = Math.round(y) + 0.5;
             ctx.strokeStyle = CF.hexA(gold, l.r === 0.618 ? 0.62 : 0.42); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.618 ? [] : [1.5, 4]);
