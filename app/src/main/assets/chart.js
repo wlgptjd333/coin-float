@@ -3899,10 +3899,9 @@ function openSettings(key, back) {
         sheet.appendChild(tabs);
         if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.add('show', 'live', 'cfg'); syncSheetOpen(); sheet.scrollTop = 0; backState(); return; }
     }
-    // in the app the guide and the account live on its 설정 tab: listing them here as well only doubled them
+    // in the app the account lives on its 설정 tab: listing it here as well only doubled it
     var inApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
     if (key === 'chart') [
-        inApp ? null : ['설명서', '', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }, 'profiles'); }],
         ['시세 줄', ({ off: '끔', fav: '내 목록', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
         ['바 리플레이', '', replayPick],
         ['차트 이미지 공유', '', shareChart],
@@ -4067,8 +4066,8 @@ function openIndicators() {
         navRow('시장 브리핑', '', function () { if (CF.openBrief) CF.openBrief(); }),
         navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
         navRow('코인 비교', cmpNames, openCompare),
-        // the app has the guide on its 설정 tab: a second door here was a duplicate there (the web has no such tab)
-        window.AndroidBridge ? null : navRow('설명서', '', function () { if (CF.openGuide) CF.openGuide(openIndicators, 'profiles'); }),
+        // the one door to the wiki (app and web alike; the app's old text guide on its 설정 tab was taken out for it)
+        navRow('위키', '지지 · 저항 순위 · 지표 설명', function () { if (CF.openGuide) CF.openGuide(openIndicators); }),
         sectionTitle('기본'),
         switchRow('자동 분석', '선 · 채널 · 피보나치 · OB · FVG · 하모닉', 'auto', true),
         switchRow('거래량', '', 'vol', true),
@@ -5316,6 +5315,7 @@ function boot() {
         LS.set('bubbleV166', true);
         LS.set('tidyV167', true);
         LS.set('bstatJoinV1671', true);
+        LS.set('lvRankV169', true);
         applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
         // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
@@ -5334,6 +5334,7 @@ function boot() {
         LS.set('bubbleV166', true);
         LS.set('tidyV167', true);
         LS.set('bstatJoinV1671', true);
+        LS.set('lvRankV169', true);
         applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
@@ -5382,6 +5383,17 @@ function boot() {
             CF.markSyncDirty();
         }
         if (!LS.get('bstatJoinV1671', false)) { LS.set('bstatJoinV1671', true); rejoinBstat(); }
+        if (!LS.get('lvRankV169', false)) {
+            // 1.69.0: FVG and Fibonacci are off by default in 자동 분석 (tools/backtest/levels.js: no edge over decoys); a chart
+            // that already shows them keeps them, so nothing disappears from the user's screen
+            LS.set('lvRankV169', true);
+            if (ind.auto) {
+                var au = CFGS.auto || (CFGS.auto = {});
+                if (au.nFVG === undefined) au.nFVG = '1';
+                if (au.fib === undefined) au.fib = true;
+                delete cfgCache.auto; LS.set('cfg', CFGS); CF.markSyncDirty();
+            }
+        }
         applyChartCfg();
         applyType(); applyIndicators();
     }
