@@ -800,6 +800,8 @@ CF.pineGet = function () {
         return { lib: s.lib, src: s.lib ? '' : s.src, on: true, inputs: JSON.parse(JSON.stringify(s.inputs || {})), style: JSON.parse(JSON.stringify(s.style || {})) };
     });
 };
+// the library id of a script by its number (its pane key is 'p' + id), or null
+CF.pineLib = function (id) { var s = scripts.filter(function (x) { return x.id === id; })[0]; return s && s.lib ? s.lib : null; };
 CF.pineSet = function (list) {
     scripts.forEach(function (s) { if (s.on) { s.on = false; teardown(s.id); } });
     (list || []).slice(0, MAX_ON).forEach(function (it) {
