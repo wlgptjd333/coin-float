@@ -1456,6 +1456,17 @@ function heatSample() {
     CF.redraw();
     return true;
 }
+// The map's rows are even price steps. On a plain axis they are even pixel steps too and the image is stretched in one go;
+// on a log axis they are not, so it is drawn in bands of rows, each band put where its own prices are.
+function heatBlit(ctx, sx, sw, dx, dw) {
+    if (!(CF.S('chart').scale === 'log')) { ctx.drawImage(Heat.cv, sx, 0, sw, Heat.ROWS, dx, CF.yOf(Heat.high), dw, CF.yOf(Heat.low) - CF.yOf(Heat.high)); return; }
+    var B = 8, r, yT, yB;
+    for (r = 0; r < Heat.ROWS; r += B) {                                     // canvas row 0 is the top (highest price)
+        yT = CF.yOf(Heat.high - r * Heat.step); yB = CF.yOf(Heat.high - (r + B) * Heat.step);
+        if (yT == null || yB == null) continue;
+        ctx.drawImage(Heat.cv, sx, r, sw, B, dx, yT, dw, yB - yT);
+    }
+}
 function paintHeat(ctx, w, h) {
     if (!Heat.cv || !Heat.cols) return;
     if (Heat.light !== CF.C.light) { Heat.light = CF.C.light; heatRecolor(); }   // theme switched between light and dark
@@ -1479,16 +1490,16 @@ function paintHeat(ctx, w, h) {
                 var steps = 5, sw = extW / steps, fa = [0.68, 0.52, 0.36, 0.21, 0.09];
                 for (var si = 0; si < steps; si++) {
                     ctx.globalAlpha = a * fa[si];
-                    ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1 + sw * si, y0, sw + 0.5, y1 - y0);
+                    heatBlit(ctx, Heat.cols - 1, 1, x1 + sw * si, sw + 0.5);
                 }
             } else {
                 ctx.globalAlpha = a * 0.6;
-                ctx.drawImage(Heat.cv, Heat.cols - 1, 0, 1, Heat.ROWS, x1, y0, extW, y1 - y0);
+                heatBlit(ctx, Heat.cols - 1, 1, x1, extW);
             }
         }
     }
     ctx.globalAlpha = a;
-    ctx.drawImage(Heat.cv, 0, 0, Heat.cols, Heat.ROWS, x0, y0, x1 - x0, y1 - y0);
+    heatBlit(ctx, 0, Heat.cols, x0, x1 - x0);
     ctx.restore();
     // (the color key that showed for 8 s after switching on sat on the left price labels; the help sheet explains the colors)
 }
@@ -1637,10 +1648,11 @@ function paintLiqMap(ctx, w, h) {
     var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right';
     // top N prominent visible clusters (>= 12 px apart) stand out visually and receive labels / optional guide lines
     var cand = lmap.levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; }).sort(function (a, b) { return (b.L + b.S) - (a.L + a.S); }), ys = [];
-    var hot = new Set();
+    var hot = new Set(), gap = (pTop - pBot) * 12 / Math.max(1, h);
     for (var j = 0; j < cand.length && hot.size < cfg.count; j++) {
-        var yy = CF.yOf(cand[j].price); if (yy == null || ys.some(function (y) { return Math.abs(y - yy) < 12; })) continue;
-        ys.push(yy); hot.add(cand[j]);
+        // kept apart by price (what 12 px is on a plain axis), not by pixels: the same clusters stand out on a log or plain axis
+        var pj = cand[j].price; if (CF.yOf(pj) == null || ys.some(function (p) { return Math.abs(p - pj) < gap; })) continue;
+        ys.push(pj); hot.add(cand[j]);
     }
     var only = cfg.mode !== 'all' ? hot : null;
     lmap.levels.forEach(function (c) {
