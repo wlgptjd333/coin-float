@@ -667,10 +667,9 @@ var volMaS = chart.addSeries(LW.LineSeries, { color: '#2962FF', lineWidth: 1, pr
 
 function mainSeries() { return chartType === 'line' ? lineSeries : chartType === 'area' ? areaSeries : chartType === 'bar' ? barSeries : chartType === 'baseline' ? baseSeries : candleSeries; }
 function barOf(c) { return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }; }
-function volOf(c) {
-    var v = S('vol'), up = c.close >= c.open;
-    return { time: c.time, value: c.volume, color: hexA(v.follow ? (up ? C.up : C.down) : (up ? v.up : v.down), v.opacity / 100) };
-}
+// the two bar colors are worked out once per call site, not once per candle (a full rebuild covers up to 20,000)
+function volCols() { var v = S('vol'); return [hexA(v.follow ? C.up : v.up, v.opacity / 100), hexA(v.follow ? C.down : v.down, v.opacity / 100)]; }
+function volOf(c, k) { var cl = k && k.length === 2 ? k : volCols(); return { time: c.time, value: c.volume, color: c.close >= c.open ? cl[0] : cl[1] }; }
 
 // =====================================================================================================
 // Indicators
@@ -847,6 +846,7 @@ function setBarTint(owner, map, key) {
 
 // push the complete data set into every series (initial load, type/indicator change, older history)
 function setAllData() {
+    indReset();
     lastAxisW = ''; setTimeout(function () { applyAxisW(); }, 0);   // another coin: another price width
     candleSeries.setData(chartType === 'candle' || chartType === 'ha' ? mainData() : []);
     lineSeries.setData(chartType === 'line' ? mainData() : []);
@@ -854,7 +854,7 @@ function setAllData() {
     barSeries.setData(chartType === 'bar' ? mainData() : []);
     baseSeries.setData(chartType === 'baseline' ? mainData() : []);
     if (chartType === 'baseline') baselineFit(true);
-    volSeries.setData(ind.vol ? candles.map(volOf) : []);
+    if (ind.vol) { var vcl = volCols(); volSeries.setData(candles.map(function (c) { return volOf(c, vcl); })); } else volSeries.setData([]);
     maS.forEach(function (s, k) { s.setData(ind.ma && P.ma[k].on ? pts(D.ma[k]) : []); });
     emaS.forEach(function (s, k) { s.setData(ind.ema && P.ema[k].on ? pts(D.ema[k]) : []); });
     var mid = ind.boll && S('boll').midOn;
@@ -909,6 +909,19 @@ function histPts() {
     return out;
 }
 // incremental update of the last (forming) bar or a freshly appended bar
+// The engine rebuilds every point of a line it was handed an update for on its next frame, so one tick costs about
+// (indicator lines) x (loaded candles): measured 33 ms with 1,500 candles and 140 ms with 20,000 (20 lines, desktop).
+// The candle, its volume bar and the price follow every tick; the indicator lines and panes follow at most every
+// indGap() ms, which only grows past the tick rate once thousands of older candles are loaded (zoomed far out). Their
+// values (D) are always current, so the legend reads the same numbers; a candle that opens always draws at once.
+var indLast = 0, indPend = -1, indTimer = 0;
+function indGap() { return Math.max(KLINE_MIN_MS, Math.min(2000, candles.length / 10)); }
+function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLast = 0; }
+function flushInd() {
+    indTimer = 0;
+    var i = indPend; indPend = -1;
+    if (i >= 0 && i === candles.length - 1) { pushInd(i); indLast = Date.now(); }
+}
 function pushLast() {
     var i = candles.length - 1, c = candles[i];
     stepInd(i);
@@ -916,6 +929,23 @@ function pushLast() {
     if (isValueType()) mainSeries().update({ time: c.time, value: c.close });
     else mainSeries().update(mainBar(i));
     if (ind.vol) volSeries.update(volOf(c));
+    var isNew = c.time !== lastPushTime, now = Date.now(); lastPushTime = c.time;
+    if (isNew) {
+        // the closing candle's last values first (a held-back update), then the new one
+        if (indPend === i - 1 && i > 0) pushInd(i - 1);
+        clearTimeout(indTimer); indTimer = 0; indPend = -1;
+        pushInd(i); indLast = now;
+    } else if (now - indLast >= indGap()) {
+        clearTimeout(indTimer); indTimer = 0; indPend = -1;
+        pushInd(i); indLast = now;
+    } else {
+        indPend = i;
+        if (!indTimer) indTimer = setTimeout(flushInd, Math.max(0, indGap() - (now - indLast)));
+    }
+    emitData(isNew ? 'new' : 'last');
+}
+function pushInd(i) {
+    var c = candles[i];
     if (ind.ma) maS.forEach(function (s, k) { var p = P.ma[k].on ? ptAt(D.ma[k], i) : null; if (p) s.update(p); });
     if (ind.ema) emaS.forEach(function (s, k) { var p = P.ema[k].on ? ptAt(D.ema[k], i) : null; if (p) s.update(p); });
     if (ind.boll) { var u = ptAt(D.bUp, i); if (u) { bUpS.update(u); if (S('boll').midOn) bMidS.update(ptAt(D.bMid, i)); bLoS.update(ptAt(D.bLo, i)); } }
@@ -937,8 +967,6 @@ function pushLast() {
         if (same) { stS.update(stPoint(i, true)); stDrawn = { i: i, dir: D.stDir[i] }; } else setStData();
     }
     subsUpdate(i);
-    var isNew = c.time !== lastPushTime; lastPushTime = c.time;
-    emitData(isNew ? 'new' : 'last');
 }
 
 // ---- bottom panes (RSI, MACD, CVD, OI, liquidations ...) -----------------------------------------------------
@@ -1393,7 +1421,8 @@ SUBS.cvd = {
         o.delta.priceScale().applyOptions({ scaleMargins: { top: 0.55, bottom: 0 } });
         o.line.setData(pts(D.cvd));
         o.spot.setData(spotOn() ? spotCvd() : []);
-        o.delta.setData(candles.map(function (c, i) { return { time: c.time, value: D.delta[i], color: D.delta[i] >= 0 ? upFill() : downFill() }; }));
+        var uf = upFill(), df = downFill();
+        o.delta.setData(candles.map(function (c, i) { return { time: c.time, value: D.delta[i], color: D.delta[i] >= 0 ? uf : df }; }));
     },
     update: function (o, i) {
         o.line.update({ time: candles[i].time, value: D.cvd[i] });
@@ -1426,7 +1455,8 @@ function spotCvd() {
 // coins found without a Binance spot market, kept on this device so the failing request is made once, not on every load
 function noSpot() { var o = LS.get('noSpot', {}); return o && typeof o === 'object' ? o : {}; }
 function markNoSpot(sym) { var o = noSpot(); if (o[sym] !== 1) { o[sym] = 1; LS.set('noSpot', o); } }
-function spotRefresh() { if (subLive.cvd) { SUBS.cvd.setData(subLive.cvd); scheduleLegend(); } }
+// a page of spot candles came in: only the spot line changes (the whole pane was rebuilt for each of up to 20 pages)
+function spotRefresh() { var o = subLive.cvd; if (o) { o.spot.setData(spotOn() ? spotCvd() : []); scheduleLegend(); } }
 // fetch what the loaded candles need (older pages too), 1,000 spot candles a request
 function spotFill() {
     if (!ind.cvd || !spotOn() || !candles.length || !active) return;

@@ -454,3 +454,47 @@ test('세부 설정: looks fields sit one tap deeper, open and close again, and 
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('zoomed far out (thousands of candles): indicator lines catch up with every tick and keep the closed candle final', async () => {
+  const socks = [];
+  const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); },
+    storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': JSON.stringify({ vol: true, ema: true, rsi: true, bstat: true }) } });
+  try {
+    const { page } = o;
+    for (let k = 0; k < 6 && await page.evaluate(() => window.__cf.candles.length) < 4500; k++) {
+      await page.evaluate(() => window.__cf.chart.timeScale().setVisibleLogicalRange({ from: -50, to: 150 })); await page.waitForTimeout(700);
+    }
+    const n0 = await page.evaluate(() => window.__cf.candles.length);
+    assert.ok(n0 > 4000, 'history loaded: ' + n0);
+    await page.evaluate(() => window.__cf.chart.timeScale().scrollToRealTime());
+    const last = await page.evaluate(() => { const a = window.__cf.candles; const x = a[a.length - 1]; return { t: x.time, c: x.close }; });
+    const send = (t, c) => { const p = c.toFixed(2), k = { t: t * 1000, T: t * 1000 + 899999, s: 'BTCUSDT', i: '15m', o: p, h: p, l: p, c: p, v: '10', x: false, q: '1000', V: '5', Q: '500', n: 10 };
+      const m = JSON.stringify({ stream: 'btcusdt@kline_15m', data: { e: 'kline', s: 'BTCUSDT', k } }); socks.forEach(ws => { try { ws.send(m); } catch (e) { /* closed */ } }); };
+    const lineVsD = () => page.evaluate(() => {
+      const L = window.__cf.live.rsi.line.data(), D = window.__cf.D, n = window.__cf.candles.length, a = L[L.length - 1], b = L[L.length - 2];
+      return { lastT: a.time, t: window.__cf.candles[n - 1].time, last: a.value, d: D.rsi[n - 1], prev: b.value, dPrev: D.rsi[n - 2] };
+    });
+    for (let j = 1; j <= 6; j++) { send(last.t, last.c * (1 + j * 0.002)); await page.waitForTimeout(450); }
+    await page.waitForTimeout(2300);                       // longer than the slowest catch-up (2 s)
+    let r = await lineVsD();
+    assert.ok(Math.abs(r.last - r.d) < 1e-9, 'the RSI line reached the last tick: ' + JSON.stringify(r));
+    // a tick then at once a new candle: the closing candle keeps its final value on the line
+    send(last.t, last.c * 0.99); await page.waitForTimeout(450);
+    send(last.t + 900, last.c * 0.99); await page.waitForTimeout(300);
+    r = await lineVsD();
+    assert.strictEqual(r.lastT, r.t, 'the new candle is on the line at once');
+    assert.ok(Math.abs(r.prev - r.dPrev) < 1e-9, 'closed candle final on the line: ' + JSON.stringify(r));
+    // 봉 통계 reference sizes: the quickselect gives what a full sort gives
+    const bad = await page.evaluate(() => {
+      const q = window.__sig.bsQuantile, out = [];
+      for (let t = 0; t < 200; t++) {
+        const n = 1 + (t * 37) % 500, a = []; for (let i = 0; i < n; i++) a.push(Math.round(Math.abs(Math.sin(t * 1000 + i)) * (t % 3 ? 1e6 : 10)));
+        const s = a.slice().sort((x, y) => x - y), f = [0, 0.5, 0.95, 0.99, 1][t % 5];
+        if (q(a, f) !== s[Math.min(n - 1, Math.floor(f * (n - 1)))]) out.push(t);
+      }
+      return out;
+    });
+    assert.deepStrictEqual(bad, []);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
