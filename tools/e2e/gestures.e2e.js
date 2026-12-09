@@ -242,3 +242,19 @@ test('a tap on a line in a lower pane selects that indicator (thicker line, its 
   } finally { await o.browser.close(); }
 });
 
+
+test('liquidation bars stay at the bottom of a shared pane whatever the order; merging into a folded pane opens it', async () => {
+  const lay = { main: [], groups: [['liq', 'cvd'], ['oi']], h: {}, col: { liq: true, cvd: true }, auto: true };
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.liqPaneV174': 'true', 'cf.ind': IND({ cvd: true, liq: true, oi: true }), 'cf.paneLay': JSON.stringify(lay) } });
+  try {
+    const { page } = o;
+    await page.waitForTimeout(500);
+    const m = await page.evaluate(() => { const s = window.__cf.live.liq.L; return { id: s.options().priceScaleId, top: s.priceScale().options().scaleMargins.top }; });
+    assert.ok(m.id && m.top >= 0.5, 'liq on its own scale in the bottom band: ' + JSON.stringify(m));
+    await page.evaluate(() => window.__cf.paneAct('oi', 'joinUp')); await page.waitForTimeout(400);
+    const st = await page.evaluate(() => ({ g: window.__cf.paneLay.groups.map(g => g.join('+')), col: Object.keys(window.__cf.paneLay.col) }));
+    assert.ok(st.g.some(g => g.split('+').indexOf('oi') >= 0 && g.indexOf('cvd') >= 0), 'merged: ' + JSON.stringify(st));
+    assert.deepStrictEqual(st.col, [], 'the folded pane opened');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
