@@ -300,3 +300,86 @@ test('실시간 청산 bubbles: one per candle and side, same sum as the bars, o
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('a tap in a settings sheet never moves the tapped row: theme cards, choices that hide rows below', async () => {
+  for (const app of [false, true]) {
+    const o = await open({ viewport: PHONE, app });
+    try {
+      const { page } = o, bad = [];
+      await page.evaluate(() => window.__cf.openSettings('chart')); await page.waitForTimeout(300);
+      await page.evaluate(() => { const sh = document.getElementById('sheet'); sh.scrollTop += sh.querySelector('.thgrid').getBoundingClientRect().top - sh.getBoundingClientRect().top - 80; });
+      for (let i = 0; i < 6; i++) {
+        const c = await page.$$('#sheet .thcard'); const b0 = await c[i % 5].boundingBox();
+        await c[i % 5].click(); await page.waitForTimeout(250);
+        const b1 = await (await page.$$('#sheet .thcard'))[i % 5].boundingBox();
+        if (Math.abs(b1.y - b0.y) > 1) bad.push((app ? 'app' : 'web') + ' theme ' + i + ': ' + Math.round(b0.y) + ' -> ' + Math.round(b1.y));
+      }
+      // a choice that hides the rows under it (호가 벽 › 오른쪽 이어 그리기 "없음") must not snap the sheet back
+      await page.evaluate(() => window.__cf.openSettings('depth')); await page.waitForTimeout(300);
+      const nb = await page.$$eval('#sheet .seg button', bs => bs.length);
+      for (let j = 0; j < nb; j++) {
+        {
+          const b = (await page.$$('#sheet .seg button'))[j]; if (!b) break;
+          await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
+          const bb = await b.boundingBox(); if (!bb) continue;
+          const y0 = bb.y, txt = await b.innerText();
+          await b.click(); await page.waitForTimeout(250);
+          const again = await page.$$('#sheet .seg button');
+          const same = [];
+          for (const x of again) { const xb = await x.boundingBox(); if (xb && (await x.innerText()) === txt) same.push(xb.y); }
+          if (same.length && !same.some(y => Math.abs(y - y0) <= 1)) bad.push((app ? 'app' : 'web') + ' depth "' + txt + '" ' + Math.round(y0) + ' -> ' + same.map(Math.round).join('/'));
+        }
+      }
+      assert.deepStrictEqual(bad, []);
+      assert.deepStrictEqual(o.errors, []);
+    } finally { await o.browser.close(); }
+  }
+});
+
+test('a tap on an indicator line selects it like its legend name; a second tap opens its settings', async () => {
+  for (const mobile of [false, true]) {
+    const o = await open({ viewport: PHONE, app: true, mobile });
+    try {
+      const { page } = o;
+      const pt = await page.evaluate(() => {
+        const cf = window.__cf, c = cf.chart, i = cf.candles.length - 25, s = c.panes()[0].getSeries()[0];
+        const r = document.getElementById('chart').getBoundingClientRect();
+        return { x: r.left + c.timeScale().timeToCoordinate(cf.candles[i].time), y: r.top + s.priceToCoordinate(cf.D.ema[2][i]) + 4 };
+      });
+      const tap = async (x, y) => { if (mobile) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); await page.waitForTimeout(700); };
+      const rows = () => page.$$eval('#lg_rows .row', rs => rs.map(r => r.className + ' ' + r.innerText.replace(/\s+/g, ' ').trim()));
+      const widths = () => page.evaluate(() => window.__cf.chart.panes()[0].getSeries().map(s => s.options().lineWidth).filter(w => w != null).join(','));
+      const w0 = await widths();
+      await tap(pt.x, pt.y);
+      const r1 = await rows();
+      assert.ok(r1.length === 1 && /\bsel\b/.test(r1[0]) && /EMA/.test(r1[0]), 'EMA row shown and selected while the legend is folded: ' + r1);
+      assert.notStrictEqual(await widths(), w0, 'its lines drawn thicker');
+      await tap(pt.x, pt.y);
+      assert.ok(/EMA/.test(await page.$eval('#sheet h3', e => e.innerText)), 'second tap opens EMA settings');
+      assert.strictEqual(await widths(), w0, 'line widths back');
+      await page.$eval('#sheet h3 .x', e => e.click()); await page.waitForTimeout(300);
+      await tap(pt.x, pt.y); await tap(pt.x, pt.y - 150);
+      assert.deepStrictEqual(await rows(), [], 'a tap elsewhere lets go');
+      assert.strictEqual(await widths(), w0);
+      assert.deepStrictEqual(o.errors, []);
+    } finally { await o.browser.close(); }
+  }
+});
+
+test('the price axis is as wide as its numbers, per coin (no empty column)', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    const w = () => page.evaluate(() => window.__cf.chart.priceScale('right', 0).width());
+    const need = () => page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d'), f = window.__cf.chart.options().layout.fontSize;
+      c.font = f + 'px sans-serif'; const cs = window.__cf.candles; return c.measureText(cs[cs.length - 1].close.toFixed(2).replace(/\d/g, '8') + ',').width;
+    });
+    const btc = await w(), btcNeed = await need();
+    assert.ok(btc - btcNeed < 34, 'BTC axis ' + btc + ' for text ' + Math.round(btcNeed));
+    await page.evaluate(() => window.loadSymbol('SOLUSDT', '15m', '')); await page.waitForTimeout(1500);
+    const sol = await w();
+    assert.ok(sol < btc - 8, 'SOL axis narrower than BTC (' + btc + ' → ' + sol + ')');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

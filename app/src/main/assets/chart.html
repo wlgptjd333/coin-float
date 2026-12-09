@@ -111,7 +111,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #app.w-nop .wi .wp, #app.w-noc .wi .wc { display: none; }
 .wedit { flex: 0 0 auto; height: 22px; padding: 0 8px; color: var(--muted); font-size: 14px; letter-spacing: 1px; }
 #wstrip .note { padding: 0 6px; font-size: 11px; }
-#wside { display: none; flex: 0 0 148px; border-left: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
+#wside { display: none; flex: 0 0 148px; border-left: 1px solid var(--line); overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
 #app.w-side #wside { display: block; }
 #wside .wh { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 10px; font-size: 11px; color: var(--muted);
     border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); }
@@ -226,7 +226,7 @@ body.lg-plain #legend { text-shadow: 0 0 2px var(--bg); }   /* without the strip
     background: color-mix(in srgb, var(--bg) 82%, transparent); }
 body.lg-plain #legend .row { background: none; }   /* no panel, but each line hugs a soft strip of the background: the halo alone was not enough over candles and lines */
 #lg_r1 { pointer-events: auto; cursor: pointer; }
-#lg_rows { width: fit-content; max-width: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto; }   /* tapping the price line opens / closes the values, like the ▾ */
+#lg_rows { width: fit-content; max-width: 100%; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto; }   /* tapping the price line opens / closes the values, like the ▾ */
 #legend .row + .row { display: block; width: fit-content; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one line each: long rows end in … */
 .lg-t { pointer-events: auto; color: var(--muted); font-size: 11px; line-height: 14px; padding: 4px 8px; margin: -4px 0 -4px 2px; vertical-align: 0; }
 #legend .row.li { display: flex; align-items: center; width: fit-content; max-width: 100%; padding: 0 2px 0 0; pointer-events: auto; }
@@ -296,7 +296,7 @@ body.pane-max #legend { display: none; }
 #sheet_bg.find #sheet_grip { display: none; }
 #sheet_bg:not(.find) #sheet { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
 #sheet_bg:not(.find) #sheet::before { display: none !important; }
-#sheet { width: 100%; max-width: 440px; max-height: 88%; overflow-y: auto; background: var(--panel); border-radius: 14px 14px 0 0; padding: 6px 0 12px; box-shadow: 0 -4px 18px rgba(0,0,0,.35); -webkit-overflow-scrolling: touch; }
+#sheet { width: 100%; max-width: 440px; max-height: 88%; overflow-y: auto; overflow-anchor: none; background: var(--panel); border-radius: 14px 14px 0 0; padding: 6px 0 12px; box-shadow: 0 -4px 18px rgba(0,0,0,.35); -webkit-overflow-scrolling: touch; }
 #sheet_bg.live #sheet { max-height: 52%; }
 .gbtn { padding: 8px 16px 12px; min-height: 44px; }
 #load_err { display: none; position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%); width: min(320px, 80%); z-index: 20; padding: 14px 16px; border-radius: 10px; background: var(--panel); color: var(--text); font-size: 14px; line-height: 1.5; text-align: center; pointer-events: none; }
