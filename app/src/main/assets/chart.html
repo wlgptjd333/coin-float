@@ -230,7 +230,7 @@ body.lg-plain #legend .row { background: none; }   /* no panel, but each line hu
 #legend .row + .row { display: block; width: fit-content; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one line each: long rows end in … */
 .lg-t { pointer-events: auto; color: var(--muted); font-size: 11px; line-height: 14px; padding: 4px 8px; margin: -4px 0 -4px 2px; vertical-align: 0; }
 #legend .row.li { display: flex; align-items: center; width: fit-content; max-width: 100%; padding: 0 2px 0 0; pointer-events: auto; }
-#legend .li-n { color: inherit; font: inherit; text-align: left; padding: 1px 4px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#legend .li-n { touch-action: none; color: inherit; font: inherit; text-align: left; padding: 1px 4px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #legend .li-n b { color: var(--text); }
 #legend .li-n *, #legend .li-b button *, .lg-t * { pointer-events: none; }
 #legend .li-b { display: none; align-items: center; }
@@ -253,7 +253,19 @@ body.pane-max #legend { display: none; }
 .ptag .pname span { font-weight: 600; }
 .ptag .pbtn { display: none; color: var(--muted); font-size: 11px; padding: 0 5px; height: 16px; }
 .ptag.open .pbtn { display: inline-block; }
-.ptag .pbtn.mv { font-size: 8px; padding: 0 4px; opacity: .85; }
+/* ⠿ drag handle (pane names and lower-pane indicators laid over the candles): no scrolling or zooming starts on it */
+.ptag .pbtn.grip, #legend .li-b .grip { touch-action: none; cursor: grab; display: none; align-items: center; }
+.ptag.open .pbtn.grip { display: inline-flex; }
+#legend .li.sel .li-b .grip { display: inline-flex; }
+body.pdragging, body.pdragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+#pdrag_ghost { position: fixed; z-index: 200; pointer-events: none; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    background: rgba(var(--panel-rgb), .96); border: 1px solid var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.35); white-space: nowrap; }
+#pdrag_mark { position: absolute; left: 0; right: 0; z-index: 30; pointer-events: none; display: none; }
+#pdrag_mark.line { height: 3px; background: var(--accent); border-radius: 2px; }
+#pdrag_mark.box { background: rgba(41,98,255,.12); outline: 2px solid var(--accent); outline-offset: -2px; }
+#pdrag_mark::after { content: attr(data-l); position: absolute; right: 70px; top: 50%; transform: translateY(-50%); font-size: 11px; font-weight: 600;
+    color: #fff; background: var(--accent); padding: 2px 8px; border-radius: 9px; white-space: nowrap; }
+#pdrag_mark.line::after { top: -11px; transform: none; }
 .ptag.open { height: auto; min-height: 20px; flex-wrap: wrap; max-width: 100%; }   /* a long name takes its own line(s); the buttons stay together */
 .ptag .pbtns { display: none; flex: 0 0 auto; white-space: nowrap; }
 .ptag.open .pbtns { display: inline-flex; align-items: center; }

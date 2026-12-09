@@ -139,25 +139,106 @@ test('turning the phone and back keeps every pane height, bar stats included', a
   }
 });
 
-test('pane ▲▼ move, main-chart overlay is listed in the legend and ⤓ brings it back', async () => {
-  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, cvd: true }) } });
+test('pane names: ⠿ drag reorders / merges / lays over the candles, the same ⋯ menu on the chart, ✕ can be undone', async () => {
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, cvd: true, oi: true }) } });
   try {
     const { page } = o;
     await page.waitForTimeout(500);
-    const order = () => page.evaluate(() => window.__cf.paneLay.groups.map(g => g.join('+')).join(','));
-    const o0 = await order();
-    const second = o0.split(',')[1].split('+')[0];
-    await page.click('.pname[data-k="' + second + '"]'); await page.waitForTimeout(200);
-    await page.click('.pbtn.mv[data-k="' + second + '"][data-a="up"]'); await page.waitForTimeout(400);
-    assert.strictEqual((await order()).split(',')[0].split('+')[0], second, 'moved up');
-    await page.evaluate(() => window.__cf.paneAct('rsi', 'main')); await page.waitForTimeout(400);
-    assert.ok(await page.evaluate(() => window.__cf.paneLay.main.indexOf('rsi') >= 0), 'on the main chart');
-    await page.click('#lg_t'); await page.waitForTimeout(200);
-    const row = await page.$('#legend .li-n[data-k="rsi"]');
-    assert.ok(row, 'RSI listed in the legend');
-    await row.click(); await page.waitForTimeout(200);
-    await page.click('#legend [data-k="rsi"][data-a="down"]'); await page.waitForTimeout(400);
-    assert.ok(await page.evaluate(() => window.__cf.paneLay.main.indexOf('rsi') < 0 && window.__cf.paneLay.groups.some(g => g.indexOf('rsi') >= 0)), 'back in a pane');
+    const lay = () => page.evaluate(() => ({ m: window.__cf.paneLay.main.slice(), g: window.__cf.paneLay.groups.map(g => g.join('+')) }));
+    const paneBox = i => page.evaluate(i => { const r = window.__cf.chart.panes()[i].getHTMLElement().getBoundingClientRect(); return { top: r.top, bottom: r.bottom, mid: (r.top + r.bottom) / 2 }; }, i);
+    async function dragGrip(sel, y) {
+      const g = await page.$eval(sel, e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+      await page.mouse.move(g.x, g.y); await page.mouse.down();
+      await page.mouse.move(g.x, y, { steps: 12 });
+      const mark = await page.$eval('#pdrag_mark', e => e.style.display !== 'none' && e.getAttribute('data-l')).catch(() => null);
+      await page.mouse.up(); await page.waitForTimeout(450);
+      return mark;
+    }
+    const l0 = await lay();
+    const first = l0.g[0].split('+')[0];
+    assert.ok(!(await page.$('.pbtn.mv')), 'no ▲▼ buttons any more');
+    // 1) drag the first pane's indicator under the last pane: it becomes the last pane
+    await page.click('.pname[data-k="' + first + '"]'); await page.waitForTimeout(200);
+    const n = (await page.evaluate(() => window.__cf.chart.panes().length));
+    const last = await paneBox(n - 1);
+    assert.strictEqual(await dragGrip('.pbtn.grip[data-k="' + first + '"]', last.bottom - 3), '여기로 이동', 'a line says where it lands');
+    let l1 = await lay();
+    assert.strictEqual(l1.g[l1.g.length - 1], first, 'moved to the end: ' + JSON.stringify(l1));
+    assert.strictEqual(l1.g.length, l0.g.length, 'same number of panes');
+    // 2) drag it onto the middle of the first pane: merged into it
+    await page.click('.pname[data-k="' + first + '"]'); await page.waitForTimeout(200);
+    const p1 = await paneBox(1);
+    assert.strictEqual(await dragGrip('.pbtn.grip[data-k="' + first + '"]', p1.mid), '이 창과 합치기');
+    let l2 = await lay();
+    assert.ok(l2.g[0].split('+').indexOf(first) >= 0 && l2.g.length === l0.g.length - 1, 'merged: ' + JSON.stringify(l2));
+    // 3) drag it onto the candles: laid over the chart, listed in the legend with ⠿ ⚙ ⋯ ✕
+    await page.click('.pname[data-k="' + first + '"]'); await page.waitForTimeout(200);
+    const p0 = await paneBox(0);
+    assert.strictEqual(await dragGrip('.pbtn.grip[data-k="' + first + '"]', p0.top + 120), '메인 차트에 겹치기');
+    assert.ok((await lay()).m.indexOf(first) >= 0, 'on the main chart');
+    if (!(await page.$('#legend .li-n[data-k="' + first + '"]'))) { await page.click('#lg_t'); await page.waitForTimeout(200); }
+    await page.click('#legend .li-n[data-k="' + first + '"]'); await page.waitForTimeout(200);
+    for (const a of ['grip', 'cfg', 'menu', 'x']) assert.ok(await page.$('#legend [data-k="' + first + '"][data-a="' + a + '"]'), 'legend row has ' + a);
+    // the ⋯ menu on the chart offers the pane moves too
+    await page.click('#legend [data-k="' + first + '"][data-a="menu"]'); await page.waitForTimeout(300);
+    const items = await page.$$eval('#sheet .row-opt', bs => bs.map(b => b.textContent));
+    assert.ok(items.indexOf('아래 창과 합치기') >= 0 && items.indexOf('새 창으로 분리') >= 0, 'menu: ' + items.join(','));
+    await page.click('#sheet .row-opt[data-act="split"]'); await page.waitForTimeout(450);
+    let l3 = await lay();
+    assert.ok(l3.m.indexOf(first) < 0 && l3.g[0] === first, 'back in its own pane, first: ' + JSON.stringify(l3));
+    // 4) the pane ⋯ menu has no duplicates of ⚙ / ✕ / drag
+    await page.click('.pname[data-k="' + first + '"]'); await page.waitForTimeout(200);
+    await page.click('.pbtn[data-k="' + first + '"][data-a="menu"]'); await page.waitForTimeout(300);
+    const items2 = await page.$$eval('#sheet .row-opt', bs => bs.map(b => b.textContent));
+    assert.ok(!items2.some(t => /설정|끄기|이동/.test(t)), 'menu: ' + items2.join(','));
+    assert.strictEqual(new Set(items2).size, items2.length, 'no item twice');
+    await page.click('#sheet .x'); await page.waitForTimeout(300);
+    // 5) ✕ then 되돌리기: back in the same place
+    const before = await lay();
+    await page.click('.pname[data-k="' + first + '"]'); await page.waitForTimeout(200);
+    await page.click('.pbtn[data-k="' + first + '"][data-a="x"]'); await page.waitForTimeout(400);
+    assert.ok(await page.evaluate(k => !window.__cf.ind[k], first), 'off');
+    assert.ok(await page.$eval('#toast', e => e.classList.contains('show') && /되돌리기/.test(e.textContent)), 'undo offered');
+    await page.click('#toast_btn'); await page.waitForTimeout(450);
+    assert.deepStrictEqual(await lay(), before, 'undo puts it back where it was');
+    // 6) a tap (no drag) on ⠿ moves nothing
+    await page.click('.pname[data-k="' + first + '"]'); await page.waitForTimeout(200);
+    await page.click('.pbtn.grip[data-k="' + first + '"]'); await page.waitForTimeout(300);
+    assert.deepStrictEqual(await lay(), before, 'a tap is not a move');
+    // 7) a long press on a name picks it up without the handle; held and let go in place changes nothing
+    await page.click('#app', { position: { x: 5, y: 5 } }).catch(() => {});
+    const nm = await page.$eval('.pname[data-k="' + first + '"]', e => { const r = e.getBoundingClientRect(); return { x: r.x + 8, y: r.y + r.height / 2 }; });
+    await page.mouse.move(nm.x, nm.y); await page.mouse.down(); await page.waitForTimeout(650);
+    assert.ok(await page.$('#pdrag_ghost'), 'picked up by a long press');
+    await page.mouse.up(); await page.waitForTimeout(300);
+    assert.deepStrictEqual(await lay(), before, 'held in place: no move');
+    const endY = (await paneBox((await page.evaluate(() => window.__cf.chart.panes().length)) - 1)).bottom - 3;
+    await page.mouse.move(nm.x, nm.y); await page.mouse.down(); await page.waitForTimeout(650);
+    await page.mouse.move(nm.x, endY, { steps: 12 }); await page.mouse.up(); await page.waitForTimeout(450);
+    const l7 = await lay();
+    assert.strictEqual(l7.g[l7.g.length - 1], first, 'long press + drag moved it: ' + JSON.stringify(l7));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('a tap on a line in a lower pane selects that indicator (thicker line, its buttons); a tap elsewhere lets go', async () => {
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true }) } });
+  try {
+    const { page } = o;
+    await page.waitForTimeout(500);
+    const pt = await page.evaluate(() => {
+      const cf = window.__cf, ps = cf.chart.panes(), p = cf.paneLay.groups.findIndex(g => g.indexOf('rsi') >= 0) + 1;
+      const s = cf.live.rsi.line, d = s.data(), v = d[d.length - 20], x = cf.chart.timeScale().timeToCoordinate(v.time), y = s.priceToCoordinate(v.value);
+      const r = ps[p].getHTMLElement().getBoundingClientRect(), c = document.getElementById('chart').getBoundingClientRect();
+      return { x: c.left + x, y: r.top + y, w0: s.options().lineWidth };
+    });
+    await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(300);
+    assert.ok(await page.$('.ptag.open .pbtn[data-k="rsi"][data-a="cfg"]'), 'RSI buttons shown');
+    assert.ok(await page.evaluate(() => window.__cf.live.rsi.line.options().lineWidth) > pt.w0, 'line thicker');
+    await page.mouse.click(pt.x, pt.y - 60 > 0 ? pt.y - 300 : 10); await page.waitForTimeout(300);
+    assert.ok(!(await page.$('.ptag.open')), 'let go');
+    assert.strictEqual(await page.evaluate(() => window.__cf.live.rsi.line.options().lineWidth), pt.w0, 'width back');
+    assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
 
