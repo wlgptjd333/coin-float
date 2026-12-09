@@ -141,7 +141,7 @@ function tagText(ctx, text, x, y, color) {
     var tw = ctx.measureText(text).width; if (CF.legendHit && CF.legendHit(x - tw / 2, y, x + tw / 2, y + 11)) return;   // not on the legend
     if (CF.claimBox && !CF.claimBox(x - tw / 2 - 1, y, x + tw / 2 + 1, y + 11, 'marks')) return;                          // nor on another label
     var ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, (+(CF.S('chart').markA) || 60) / 100);
-    ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+    ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y); ctx.fillStyle = CF.txtCol ? CF.txtCol(color, ctx.globalAlpha) : color; ctx.fillText(text, x, y);
     ctx.globalAlpha = ga;
 }
 function goldCol() { return CF.C.goldInk || GOLD; }
@@ -308,7 +308,7 @@ function lvPaint(ctx, w, h) {
         if (tx == null) return;
         used.push(ty); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(l.n, tx, ty);
-        ctx.fillStyle = CF.hexA(l.col, CF.TIER ? CF.TIER.label : 0.85); ctx.fillText(l.n, tx, ty);
+        ctx.fillStyle = CF.hexA(CF.txtCol ? CF.txtCol(l.col, (CF.TIER ? CF.TIER.label : 0.85) * ctx.globalAlpha) : l.col, CF.TIER ? CF.TIER.label : 0.85); ctx.fillText(l.n, tx, ty);
         ctx.textAlign = 'start';
     });
 }

@@ -193,7 +193,7 @@ function exPaint(ctx, w, h, text) {
         var right = x > w - 96, tx = right ? x - 4 : x + 4;                // near the right edge the label goes left of its line
         ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = right ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(txt, tx, h - 10);
-        ctx.fillStyle = big ? CF.hexA(col, 0.95) : CF.C.inkDim; ctx.fillText(txt, tx, h - 10);
+        ctx.fillStyle = big ? CF.hexA(CF.txtCol ? CF.txtCol(col) : col, 0.95) : CF.C.inkDim; ctx.fillText(txt, tx, h - 10);
         ctx.textAlign = 'start';
     });
 }
@@ -261,7 +261,7 @@ function lvPaint(ctx, w, h, text) {
         ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         var ma = +(CF.S('chart').markA) || 60; ctx.globalAlpha = Math.min(1, ma / 100);
         ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(l.n, 6, ty);
-        ctx.fillStyle = CF.hexA(l.col, 0.95); ctx.fillText(l.n, 6, ty); ctx.globalAlpha = 1;
+        ctx.fillStyle = CF.hexA(CF.txtCol ? CF.txtCol(l.col) : l.col, 0.95); ctx.fillText(l.n, 6, ty); ctx.globalAlpha = 1;
     });
 }
 function lvLegend() {
