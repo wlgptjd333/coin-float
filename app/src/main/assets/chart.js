@@ -43,6 +43,9 @@ function pad2(n) { return (n < 10 ? '0' : '') + n; }
 // Settings store: every indicator (and the chart itself) declares a schema; the same renderer builds each settings
 // sheet from it, and only values the user changed are persisted.
 // =====================================================================================================
+// the price axis digit size is kept per kind of screen (phone vs PC / tablet): settings sync between them, and a size
+// picked on a monitor was far too big on a phone
+var AXK = window.innerWidth >= 900 ? 'axisFontW' : 'axisFont';
 var CFGS = LS.get('cfg', {}); if (!CFGS || typeof CFGS !== 'object') CFGS = {};
 // 1.64.0: the side bars split by role, once (later choices in each ⚙ stay): left = 매물대 (what already traded),
 // right by the price axis = 호가 벽 + 예상 청산맵 (what price runs into next). Bubble sizes from before the new caps reset.
@@ -122,7 +125,7 @@ defineSettings('chart', {
         { k: 'top', t: 'range', label: '위쪽 여백', def: 8, min: 0, max: 40, step: 1, unit: '%' },
         { k: 'bottom', t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
-        { k: 'axisFont', t: 'range', label: '가격 축 숫자 크기 (축 왼쪽 가장자리를 끌어도 돼요)', def: window.innerWidth >= 900 ? 11 : 9, min: 8, max: 16, step: 1, unit: 'px' },
+        { k: AXK, t: 'range', label: '가격 축 숫자 크기 (축 왼쪽 가장자리를 끌어도 돼요)', def: AXK === 'axisFontW' ? 11 : 9, min: 8, max: 16, step: 1, unit: 'px' },
         { t: 'sec', label: '화면' },
         { k: 'theme', t: 'themes', label: '테마', def: 'soft', main: 5, opts: [['auto', 'Auto'], ['soft', 'Soft Dark'], ['paper', 'Paper'], ['night', 'Night'], ['day', 'Daylight'], ['dark', 'Vivid Dark'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', 'Black'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
@@ -547,22 +550,26 @@ function tickNums(ps) {
 // The axis is exactly as wide as its numbers (no empty column on the right): the user picks the digit size (setting or a
 // drag on the axis edge) and the width follows it, per coin
 var axisCtx = null, AX_FONT = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif";
-function axisNeed(f) {
+function axisNeed(f, pct) {
     axisCtx = axisCtx || document.createElement('canvas').getContext('2d');
-    var t = candles && candles.length ? fmtPrice(candles[candles.length - 1].close) : '00,000.00';
+    // the percentage scale shows "-12.34%", whatever the coin costs (a 0.00001234 coin left an empty column there)
+    var t = pct ? '-00.00%' : candles && candles.length ? fmtPrice(candles[candles.length - 1].close) : '00,000.00';
     // Measure worst-case digit width ('8') plus the engine's own label padding, so proportional digit flicker cannot resize the axis
     var sample = t.replace(/\d/g, '8');
     axisCtx.font = f + 'px ' + AX_FONT;
     return Math.ceil(axisCtx.measureText(sample).width + f * 0.9 + 12);
 }
-function axisFontOf(c) { var f = Math.round(+(c || S('chart')).axisFont); return isFinite(f) ? Math.max(8, Math.min(16, f)) : 9; }
+function pctFmt(v) { return (v < 0 ? '-' : '') + Math.abs(v).toFixed(Math.abs(v) >= 100 ? 1 : 2) + '%'; }
+function axisFontOf(c) { var f = Math.round(+(c || S('chart'))[AXK]); return isFinite(f) ? Math.max(8, Math.min(16, f)) : 9; }
 function applyAxisW(c, live) {
-    var f = live || axisFontOf(c);
-    if (!live && f !== lastUserAxisPx) { axisHighW = 0; lastUserAxisPx = f; }
-    var T = Math.max(axisNeed(f), live ? 0 : axisHighW);
+    var f = live || axisFontOf(c), pct = (c || S('chart')).scale === 'pct', mk = f + (pct ? 'p' : '');
+    if (!live && mk !== lastUserAxisPx) { axisHighW = 0; lastUserAxisPx = mk; }
+    var T = Math.max(axisNeed(f, pct), live ? 0 : axisHighW);
     var k = f + '|' + T;
     if (k === lastAxisW) return; lastAxisW = k; appliedAxisT = T;
-    chart.applyOptions({ layout: { fontSize: f }, localization: { tickmarksPriceFormatter: tickNums } });   // (the percentage scale has its own)
+    // the percentage scale's own labels and crosshair took the coin's price precision ("1.9400000000%" for a 0.0000123
+    // coin), which the engine reserved room for: two decimals are what a percentage needs
+    chart.applyOptions({ layout: { fontSize: f }, localization: { tickmarksPriceFormatter: tickNums, percentageFormatter: pctFmt } });
     try { chart.panes().forEach(function (p, i) { chart.priceScale('right', i).applyOptions({ minimumWidth: T }); }); } catch (e) { /* older engine */ }
     requestAnimationFrame(placeAxisGrip);
 }
@@ -598,7 +605,7 @@ function placeAxisGrip() {
         var x0 = 0, f0 = 10, on = false, cur = 10;
         axGrip.addEventListener('pointerdown', function (e) { on = true; axDragging = true; axisHighW = 0; x0 = e.clientX; f0 = cur = axisFontOf(); try { axGrip.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); e.stopPropagation(); });
         axGrip.addEventListener('pointermove', function (e) { if (!on) return; var n = Math.max(8, Math.min(16, f0 + Math.round((x0 - e.clientX) / 6))); if (n !== cur) { cur = n; applyAxisW(null, cur); } });
-        var end = function () { if (!on) return; on = false; axDragging = false; lastAxisW = ''; setCfg('chart', 'axisFont', cur); applyAxisW(); };
+        var end = function () { if (!on) return; on = false; axDragging = false; lastAxisW = ''; setCfg('chart', AXK, cur); applyAxisW(); };
         axGrip.addEventListener('pointerup', end); axGrip.addEventListener('pointercancel', end);
     }
     try {
@@ -2002,6 +2009,14 @@ function futureTimeViews() {
     });
 }
 var axisHooks = [];
+// The price under the mouse / finger is what the user is reading: its axis label is never covered. Labels it touches
+// (the current price, levels, auto-analysis S/R) step aside while the crosshair is on them, like TradingView.
+var crossY = null;
+function underCross(y) {
+    if (crossY == null || y == null) return false;
+    var f = (chart.options().layout && chart.options().layout.fontSize) || 11;
+    return Math.abs(y - crossY) < f * 1.45 + 1;
+}
 function axisViews() {
     var out = [];
     axisHooks.forEach(function (fn) {
@@ -2010,7 +2025,7 @@ function axisViews() {
             out.push({
                 coordinate: function () { var y = l.y != null ? l.y : layerSeries ? layerSeries.priceToCoordinate(l.price) : null; return y == null ? -999 : y; },
                 text: function () { return l.text; }, textColor: function () { return l.fg || contrastFg(l.bg); }, backColor: function () { return l.bg; },
-                visible: function () { return true; }, tickVisible: function () { return false; }
+                visible: function () { return !underCross(this.coordinate()); }, tickVisible: function () { return false; }
             });
         });
     });
@@ -2026,7 +2041,7 @@ function drawLastPriceAxis(target) {
     var idx = vr ? Math.min(n - 1, Math.floor(vr.to)) : n - 1;
     if (idx < 0) return;
     var bar = src[idx]; if (!bar) return;
-    var y = ms.priceToCoordinate(bar.close); if (y == null || !isFinite(y)) return;
+    var y = ms.priceToCoordinate(bar.close); if (y == null || !isFinite(y) || underCross(y)) return;
     var txt;
     if (S('chart').scale === 'pct') {
         var i0 = vr ? Math.max(0, Math.min(n - 1, Math.ceil(vr.from))) : 0, base = src[i0] && src[i0].close;
@@ -3341,7 +3356,7 @@ function openDrawingSettings(d, tab) {
     var tabs = document.createElement('div'); tabs.className = 'dtabs';
     [['style', '모습'], ['coords', '좌표'], ['vis', '보임']].forEach(function (t) {
         var b = document.createElement('button'); b.textContent = t[1]; b.className = drEdit.tab === t[0] ? 'on' : '';
-        b.onclick = function () { drEdit.tab = t[0]; drEdit.colorFor = null; drEdit.tpl = false; sheet.scrollTop = 0; openDrawingSettings(d); };
+        b.onclick = function () { if (!drEdit) return; drEdit.tab = t[0]; drEdit.colorFor = null; drEdit.tpl = false; sheet.scrollTop = 0; openDrawingSettings(d); };
         tabs.appendChild(b);
     });
     sheet.appendChild(tabs);
@@ -3355,17 +3370,18 @@ function openDrawingSettings(d, tab) {
     backState();
 }
 function drChanged() { DR.redraw(); }
-function rerenderDr() { openDrawingSettings(drEdit.d); }
+function rerenderDr() { if (drEdit) openDrawingSettings(drEdit.d); }     // (a late tap after the sheet closed: nothing to redraw)
 function fldRow(label, right) {
     var el = document.createElement('div'); el.className = 'fld';
     el.innerHTML = '<div class="top"><span>' + label + '</span></div>';
     if (right) el.querySelector('.top').appendChild(right);
     return el;
 }
-function swRow(label, on, set) {
+// re: what redraws the sheet (the drawing settings by default; the interval picker has its own)
+function swRow(label, on, set, re) {
     var el = fldRow(label), sw = document.createElement('span'); sw.className = 'switch' + (on ? ' on' : '');
     el.querySelector('.top').appendChild(sw);
-    el.onclick = function () { set(!on); drChanged(); rerenderDr(); };
+    el.onclick = function () { set(!on); if (re) re(); else { drChanged(); rerenderDr(); } };
     return el;
 }
 function segRow(label, opts, cur, set) {
@@ -3381,7 +3397,7 @@ function segRow(label, opts, cur, set) {
 function colorRow(label, id, cur, set) {
     var dot = document.createElement('span'); dot.className = 'chip-dot'; dot.style.background = cur;
     var el = fldRow(label, dot);
-    el.querySelector('.top').onclick = function () { drEdit.colorFor = drEdit.colorFor === id ? null : id; rerenderDr(); };
+    el.querySelector('.top').onclick = function () { if (!drEdit) return; drEdit.colorFor = drEdit.colorFor === id ? null : id; rerenderDr(); };
     if (drEdit.colorFor === id) el.appendChild(colorStrip(cur, function (c) { dot.style.background = c; set(c); drChanged(); }));
     return el;
 }
@@ -3462,7 +3478,7 @@ function fibStyle(d) {
         cell.querySelector('.cbx').onclick = function () { l.on = !l.on; drChanged(); rerenderDr(); };
         var inp = cell.querySelector('input');
         inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = l.v; n = clampN(Math.round(n * 1000) / 1000, -10, 10); inp.value = fmtLevel(n); l.v = n; drChanged(); };
-        cell.querySelector('.chip-dot').onclick = function () { drEdit.colorFor = drEdit.colorFor === 'lv' + i ? null : 'lv' + i; rerenderDr(); };
+        cell.querySelector('.chip-dot').onclick = function () { if (!drEdit) return; drEdit.colorFor = drEdit.colorFor === 'lv' + i ? null : 'lv' + i; rerenderDr(); };
         grid.appendChild(cell);
     });
     out.push(grid);
@@ -3556,15 +3572,16 @@ function drFooter(d) {
         }]);
         items.forEach(function (it) {
             var b = document.createElement('button'); b.innerHTML = it[0] + '<small>' + it[1] + '</small>';
-            b.onclick = function () { it[2](); drEdit.tpl = false; drChanged(); rerenderDr(); };
+            b.onclick = function () { if (!drEdit) return; it[2](); drEdit.tpl = false; drChanged(); rerenderDr(); };
             menu.appendChild(b);
         });
         ft.appendChild(menu);
     }
     var row = document.createElement('div'); row.className = 'drow';
     row.innerHTML = '<button class="tplb">템플릿 ▾</button><span style="flex:1"></span><button class="cancel">취소</button><button class="ok">확인</button>';
-    row.querySelector('.tplb').onclick = function () { drEdit.tpl = !drEdit.tpl; rerenderDr(); };
+    row.querySelector('.tplb').onclick = function () { if (!drEdit) return; drEdit.tpl = !drEdit.tpl; rerenderDr(); };
     row.querySelector('.cancel').onclick = function () {
+        if (!drEdit) { closeSheet(); return; }
         var orig = JSON.parse(drEdit.snap), i = DR.list.indexOf(drEdit.d);
         if (i >= 0) { DR.list[i] = orig; DR.sel = orig.id; }
         drEdit = null; closeSheet();
@@ -3611,7 +3628,7 @@ function openIntervalPicker() {
             var cur = IV_FAV ? IV_FAV.slice() : INTERVALS.map(function (x) { return x[0]; });
             if (on && cur.indexOf(it[0]) < 0) cur.push(it[0]); if (!on) cur = cur.filter(function (x) { return x !== it[0]; });
             IV_FAV = cur.length === INTERVALS.length ? null : cur; LS.set('ivFav', IV_FAV); buildIntervals();
-        }));
+        }, function () { var y = $('sheet').scrollTop; openIntervalPicker(); $('sheet').scrollTop = y; }));   // (it crashed into the drawing sheet's redraw and the switch never moved)
     });
     openSheet('시간봉 고르기', rows);
 }
@@ -4533,6 +4550,8 @@ $('legend').addEventListener('click', function (e) {
 });
 chart.subscribeCrosshairMove(function (param) {
     crossTime = param && param.time ? param.time : null;
+    var cy = param && param.point && (param.paneIndex || 0) === 0 ? param.point.y : null;
+    if (cy !== crossY) { var was = crossY; crossY = cy; if (cy == null || was == null || Math.abs(cy - was) > 0.5) redrawLayers(); }
     if (crossTime !== prevCrossTime) {
         prevCrossTime = crossTime;
         if (ind.liq || ind.trades) redrawLayers();
