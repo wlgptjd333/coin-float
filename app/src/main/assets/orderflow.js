@@ -697,6 +697,10 @@ function domOrder(o) {
 var XLETTER = { by: 'Y', ok: 'O', hl: 'H', bf: 'F' };
 function fmtTime(ms) { var d = new Date(ms); return CF.pad2(d.getMinutes()) + ':' + CF.pad2(d.getSeconds()); }   // mm:ss fits a narrow panel
 function fmtUsdShort(v) { return v >= 1e6 ? '$' + (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? '$' + (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + 'K' : '$' + v.toFixed(0); }
+// toLocaleString() with options builds a new formatter on every call: it was the panel's biggest cost per frame (measured,
+// one call per row per redraw), so one formatter per number of decimals is kept
+var numFmts = {};
+function numFmt(dec) { return numFmts[dec] || (numFmts[dec] = new Intl.NumberFormat('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })); }
 function domDraw(force) {
     if (!dom.on || !dom.el || dom.shut || document.hidden || !CF.active()) return;
     if (dom.tab === 'tape') { tapeDraw(force); return; }
@@ -742,7 +746,7 @@ function domDraw(force) {
     // price and size must never touch: shrink the digits until the widest price and size fit with a gap, and in a very
     // narrow panel drop the price's leading digits (the middle row keeps the full price)
     var pxW = function (px, f) { ctx.font = '700 ' + f + 'px ui-monospace, monospace'; return ctx.measureText(px).width; };
-    var hiP = (a0 + n) * step, pfull = function (v) { return v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }); };
+    var hiP = (a0 + n) * step, nf = numFmt(dec), pfull = function (v) { return nf.format(v); };
     var cut = 0, FS = W < 100 ? 9 : W < 130 ? 10 : 11;
     var fits = function () { return TW + 2 + pxW(ptxt(hiP), FS) + 6 + pxW('9.99K', FS) + 4 <= W; };
     function ptxt(v) { var t = pfull(v); if (!cut) return t; t = t.replace(/,/g, ''); var ip = t.split('.')[0]; return ip.length > cut ? t.slice(ip.length - cut) : t; }
