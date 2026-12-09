@@ -286,7 +286,7 @@ function openList() {
     if (hasBridge && data.liveOk === false && data.rules.some(function (r) { return r.on && isLive(r); }))
         rows.push(CF.noteRow('⚡ 실시간 알람은 시세창이 켜져 있어야 울려요. 지금은 봉 마감 때만 확인해요.'));
     if (hasBridge && data.rules.some(function (r) { return r.on && isLive(r); })) {
-        var so = data.liveScreenOff !== false;
+        var so = data.liveScreenOff === true;                          // off by default (1.77.0)
         var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간 감시<small>' +
             (so ? '배터리를 더 써요' : '화면이 꺼지면 봉 마감 때만 확인') +
             '</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
