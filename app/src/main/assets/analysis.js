@@ -330,7 +330,7 @@ function word(ctx, text, x, y, col, align, span) {
     if (y < 7 || (CF.legendHit && CF.legendHit(x0 - 1, y - 6, x0 + tw + 1, y + 6))) { ctx.textAlign = 'start'; return; }
     if (CF.claimBox && !CF.claimBox(x0 - 1, y - 6, x0 + tw + 1, y + 6, 'auto')) { ctx.textAlign = 'start'; return; }   // another label is there
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y);
-    ctx.fillStyle = col; ctx.fillText(text, x, y); ctx.textAlign = 'start';
+    ctx.fillStyle = CF.txtCol ? CF.txtCol(col, ctx.globalAlpha) : col; ctx.fillText(text, x, y); ctx.textAlign = 'start';
 }
 function clip(ctx, w, h) {
     if (!st.anim) return;

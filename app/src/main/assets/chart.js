@@ -376,7 +376,7 @@ var THEMES = {
     // dark room: the least light of all (a near-black neutral grey, not pure black), text kept clearly readable (higher
     // text contrast tired eyes less at night, IEEE Access 2021) and candles a step dimmer. Neutral, not amber: a warm tint
     // only looked like a blue-light filter, shifted every indicator colour, and brings no sleep benefit (Duraccio 2021)
-    night: { bg: '#121417', panel: '#1C1F23', sheet: '#171A1D', line: '#2A2E33', grid: '#181B1F', axisLc: 55, text: '#C7CBD0', muted: '#A9ADB1', accent: '#7F95CC', up: '#05AB86', down: '#E76444' },
+    night: { bg: '#121417', panel: '#1C1F23', sheet: '#171A1D', line: '#2A2E33', grid: '#181B1F', axisLc: 55, textLc: 72, text: '#C7CBD0', muted: '#A9ADB1', accent: '#7F95CC', up: '#05AB86', down: '#E76444' },
     black: { bg: '#000000', panel: '#1E222D', sheet: '#1C2029', line: '#2A2E39', grid: '#171b24', text: '#D1D4DC', muted: '#848E9C', accent: '#2962FF', up: '#0ECB81', down: '#F6465D' },
     mocha: { bg: '#1E1E2E', panel: '#313244', sheet: '#262637', line: '#45475A', grid: '#28283A', text: '#CDD6F4', muted: '#9399B2', accent: '#89B4FA', up: '#A6E3A1', down: '#F38BA8' },
     tokyo: { bg: '#1A1B26', panel: '#24283B', sheet: '#1F2130', line: '#3B4261', grid: '#1F2232', text: '#C0CAF5', muted: '#737AA2', accent: '#7AA2F7', up: '#9ECE6A', down: '#F7768E' },
@@ -461,16 +461,20 @@ function apcaLc(t, b) {
 // A line colour that would sink into the background (the default blue EMA on dark themes measured Lc 27, the yellow MA
 // on Paper 25) is lifted, toward white on dark themes and toward black on light ones, just until it reaches Lc 45 (a 1px anti-aliased line reads fainter than its flat colour)
 var liftCache = {};
-function liftTo(c, lc, bg, light) {
+// a: the alpha it will be drawn with, so the colour as seen (blended over the background) is what reaches Lc
+function liftTo(c, lc, bg, light, a) {
     if (!hexOk(c) || !hexOk(bg)) return c;
-    var k = c + bg + lc, v = liftCache[k]; if (v) return v;
+    a = a > 0 && a < 1 ? a : 1;
+    var k = c + bg + lc + a, v = liftCache[k]; if (v) return v;
     v = c;
-    for (var t = 0.04; t < 0.95 && apcaLc(v, bg) < lc; t += 0.04) v = mixHex(c, light ? '#000000' : '#FFFFFF', t);
+    for (var t = 0.04; t < 0.99 && apcaLc(a < 1 ? mixHex(bg, v, a) : v, bg) < lc; t += 0.04) v = mixHex(c, light ? '#000000' : '#FFFFFF', t);
     return (liftCache[k] = v);
 }
 function lineInk(c) { return liftTo(c, 45, C.bg, C.light); }
+// coloured text drawn on the chart (amounts, level names, legend values): at least Lc 60, the size-11 reading minimum
+function txtCol(c, a) { return liftTo(c, 60, C.bg, C.light, a); }
 // darken bright accent colours on light themes so small chart tags stay legible over cream / white
-function legCol(c) { return C.light && hexOk(c) && lum(c) > 0.3 ? mixHex(c, '#000000', 0.3) : c; }
+function legCol(c) { return txtCol(c); }
 // text on a coloured tag: dark on light colours, white on dark ones
 function fgOn(c) { return hexOk(c) && lum(c) < 0.33 ? '#FFFFFF' : '#1a1a1a'; }
 // matches lightweight-charts' price-axis badge contrast (0.199*R + 0.687*G + 0.114*B > 160 -> black, else white)
@@ -480,7 +484,10 @@ function contrastFg(c) {
     return y > 160 ? '#000000' : '#FFFFFF';
 }
 function computeColors() {
-    var c = S('chart'), th = themeOf(c), light = !!th.light;
+    var c = S('chart'), th0 = themeOf(c), light = !!th0.light, th = {};
+    // main text at least Lc 75 on the panels (One Dark's text measured 54, Solarized 44); the palettes stay as published
+    for (var tk in th0) th[tk] = th0[tk];
+    th.text = liftTo(th0.text, th0.textLc || 75, th0.panel, light);
     C.up = c.palette === 'kr' ? '#F6465D' : c.palette === 'cb' ? cbUp(light) : c.palette === 'custom' ? c.up : c.palette === 'theme' ? th.up : '#0ECB81';
     C.down = c.palette === 'kr' ? '#3B82F6' : c.palette === 'cb' ? cbDown(light) : c.palette === 'custom' ? c.down : c.palette === 'theme' ? th.down : '#F6465D';
     C.bg = th.bg; C.grid = th.grid; C.border = th.line;
@@ -494,16 +501,18 @@ function computeColors() {
     C.halo = hexA(th.bg, 0.9);                                           // outline behind label text, so it reads over candles
     C.tag = hexA(th.panel, 0.92);                                        // background of boxed labels
     C.crossBg = light ? th.text : th.line;                               // crosshair price / time tags
-    C.goldInk = light ? '#A87A00' : '#F0B90B';                           // gold text (POC): yellow is too faint on white
+    C.goldInk = liftTo(light ? '#A87A00' : '#F0B90B', 60, th.bg, light);                           // gold text (POC): yellow is too faint on white
+    // secondary text in sheets and in the app (on the panel colour, the lightest surface it sits on): Lc 60 as well
+    var uiMuted = liftTo(th.muted, 60, th.panel, light);
     var st = document.documentElement.style;
-    [['--bg', th.bg], ['--panel', th.panel], ['--sheet', th.sheet], ['--line', th.line], ['--text', th.text], ['--muted', th.muted], ['--accent', th.accent], ['--up', C.up], ['--down', C.down],
+    [['--bg', th.bg], ['--panel', th.panel], ['--sheet', th.sheet], ['--line', th.line], ['--text', th.text], ['--muted', uiMuted], ['--accent', th.accent], ['--up', C.up], ['--down', C.down],
         ['--strong', C.inkHi], ['--dim', C.inkDim], ['--faint', light ? mixHex(th.muted, th.bg, 0.25) : '#5d6574'],
         ['--field', light ? mixHex(th.bg, '#FFFFFF', 0.7) : mixHex(th.bg, '#000000', 0.12)], ['--track', light ? mixHex(th.bg, th.text, 0.22) : '#3A3F4B'],
         ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--bg-rgb', rgbOf(th.bg)], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
     // the app paints its own header, status bar and tab bar in the same colours
-    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light, name: c.theme === 'auto' ? 'Auto · ' + themeLabel(themeKey(c)) : themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
+    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: uiMuted, accent: th.accent, strong: C.inkHi, light: light, name: c.theme === 'auto' ? 'Auto · ' + themeLabel(themeKey(c)) : themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
 var thMore = false, sentTheme = '', PAL_NAMES = { theme: 'Theme', gr: 'Green / Red', kr: 'Red / Blue', cb: 'Blue / Orange', custom: '직접 지정' };
@@ -2097,7 +2106,7 @@ function label(ctx, text, x, y, bg, fg, align) {
     ctx.fillStyle = bg; ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(lx, y - h / 2, w, h, 4); else ctx.rect(lx, y - h / 2, w, h);
     ctx.fill();
-    ctx.fillStyle = fg; ctx.textBaseline = 'middle'; ctx.fillText(text, lx + 5, y + 0.5);
+    ctx.fillStyle = txtCol(fg); ctx.textBaseline = 'middle'; ctx.fillText(text, lx + 5, y + 0.5);
 }
 function handle(ctx, p) {
     ctx.setLineDash([]);
@@ -5308,7 +5317,7 @@ window.CF = {
     compactFormat: COMPACT,
     mainBand: mainBand,
     refreshSub: function (key) { if (subLive[key]) SUBS[key].setData(subLive[key]); scheduleLegend(); },
-    scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol,
+    scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol, txtCol: txtCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
     styleSubs: function () { applySubs(); scheduleLegend(); },
     // for pine.js
