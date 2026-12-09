@@ -1190,6 +1190,9 @@ function relayout(keepHeights) {
     var pane = 1;
     paneLay.groups.forEach(function (g) {
         var ks = g.filter(function (k) { return live[k]; }); if (!ks.length) return;
+        // the liquidation bars keep to the bottom of a shared pane on a scale of their own: never the pane's main scale
+        // (its margins are the pane's), as they would be when a line was dragged in after them ([liq, cvd])
+        if (ks.length > 1 && ks[0] === 'liq') ks = ks.slice(1).concat('liq');
         ks.forEach(function (k, j) { mountKey(k, pane, j ? 'm_' + k : null); });
         visGroups.push({ g: g, pane: pane, keys: ks }); pane++;
     });
@@ -1229,7 +1232,7 @@ function paneAct(k, act) {
         var nj = vi + (act === 'joinUp' ? -1 : 1);     // on the main chart vi is -1: "down" is the first pane
         if (nj < 0 && act === 'joinUp' && vi === 0) { take(); paneLay.main.push(k); }   // above the first pane is the chart
         else if ((vi < 0 && !pl.main) || nj < 0 || nj >= visGroups.length) return;
-        else { take(); visGroups[nj].g.push(k); }
+        else { take(); visGroups[nj].g.push(k); unfold(visGroups[nj].g); }
     } else if (act === 'split') { take(); paneLay.groups.splice(pl.main ? 0 : pl.gi + 1, 0, [k]); }
     else if (act === 'main') { take(); paneLay.main.push(k); }
     else if (act === 'max') paneLay.max = isMax(g) ? null : g[0];
@@ -1238,6 +1241,8 @@ function paneAct(k, act) {
     paneLay.groups = paneLay.groups.filter(function (x) { return x.length; });
     relayout(true);
 }
+// merging into a folded pane opens it: the indicator just put there would otherwise vanish into the fold
+function unfold(g) { g.forEach(function (x) { delete paneLay.col[x]; }); }
 // a drop from the drag handle: t = { main: true } (over the candles) | { join: visible pane index } | { gap: insert before
 // visible pane index (= count: at the end) }. One indicator moves, like dragging a legend in TradingView.
 function paneMoveTo(k, t) {
@@ -1248,7 +1253,7 @@ function paneMoveTo(k, t) {
     if (t.join != null && !host) return;
     src.splice(src.indexOf(k), 1);
     if (t.main) paneLay.main.push(k);
-    else if (host) host.push(k);
+    else if (host) { host.push(k); unfold(host); }
     else { var at = ref ? paneLay.groups.indexOf(ref) : paneLay.groups.length; paneLay.groups.splice(at < 0 ? paneLay.groups.length : at, 0, [k]); }
     if (paneLay.max && !paneLay.groups.some(function (x) { return x.indexOf(paneLay.max) >= 0; })) paneLay.max = null;
     paneLay.groups = paneLay.groups.filter(function (x) { return x.length; });
@@ -4156,7 +4161,10 @@ function undoIndSet() {
     applyIndSet(p, true); toast('프로필 적용 전 설정으로 되돌렸어요');
     if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
 }
+var indSetGen = 0, undoAt = 0;                                      // bumps on every profile switch: an undo from before it is stale
 function applyIndSet(set, silent) {
+    indSetGen++;
+    if (Date.now() - undoAt < 9000) { undoAt = 0; $('toast').className = ''; }   // its 되돌리기 belonged to the last profile
     if (!silent && set.n !== PREV_NAME) { var prev = snapshotSet(PREV_NAME); prev.was = curIndProfile; LS.set('indPrev', prev); }
     Object.keys(ind).forEach(function (k) { ind[k] = !!(set.ind && set.ind[k]); });
     hiddenInd = {}; saveHidden();
@@ -4486,7 +4494,8 @@ function closeWithUndo(k, it) {
     if (k === 'ma' || k === 'ema') name = k === 'ma' ? '이동평균선' : '지수이동평균선';
     var reopen = (it && it.reopen) || (m && m.reopen) || (k in ind ? function () { ind[k] = true; LS.set('ind', ind); applyIndicators(); } : null);
     try { if (it) it.close(); else if (m) m.close(); } catch (e) { console.error(e); }
-    if (reopen) toast(name + ' 껐어요', '되돌리기', reopen);
+    var gen = indSetGen; undoAt = Date.now();
+    if (reopen) toast(name + ' 껐어요', '되돌리기', function () { if (gen === indSetGen) reopen(); });
 }
 // ---- dragging a pane indicator by its ⠿ handle: between panes = its own pane there, onto a pane = merged into it, onto
 // the candles = laid over the chart. A line or a box shows where it lands; letting go anywhere else changes nothing.

@@ -47,6 +47,7 @@
   - 차트 미리보기: `java tools/preview/Serve.java app/src/main/assets web 8080` → http://127.0.0.1:8080/
 - **릴리즈:** 브랜치에서 수정 → `versionCode` · `versionName` 올리고 `CHANGELOG.md` 기록 → PR → `main`에 머지. `versionName`이 바뀐 커밋이 `main`에 들어가면 `release.yml`이 태그 `vX.Y.Z`와 서명된 APK 릴리즈를 자동으로 만듭니다. 태그를 손으로 만들 필요 없습니다. 단 머지 커밋 메시지에 `[skip ci]`가 들어가면(스쿼시가 그런 커밋을 삼킨 경우) 릴리즈 · 웹 배포가 모두 건너뛰어지니, 스쿼시할 땐 메시지를 깨끗하게 직접 씁니다. 차트나 `web/`이 바뀌면 GitHub Pages(`pages.yml`)가 웹도 자동 배포합니다.
 - **폰 설치:** 릴리즈 APK를 받아 PC에서 `adb install -r`. PC의 adb · git · gh는 `%LOCALAPPDATA%\Programs\devtools` 아래에 있고 PATH에 없습니다(HANDOFF.md 4절). **설치만 합니다(2026-12-08 사용자 지시 "설치만해줘").** 설치 뒤 앱을 열거나 화면을 캡처하거나 폰을 조작하지 않습니다(통화 중 화면을 앱으로 덮은 일이 있었음). 화면 확인은 브라우저 테스트 · 스크린샷(Playwright)으로 합니다.
+- **"검토 N번"은 코드 · 동작을 다시 살펴보라는 뜻이지 같은 테스트를 N번 돌리라는 뜻이 아닙니다(2026-12-09 사용자: "토큰 소모 쓸데없이 하는 행동들 하지마").** 테스트는 고친 뒤 한 번만, 실패한 것만 다시.
 - 사용자는 빠른 반영을 원합니다(2026-12-06): 작은 수정은 CI를 기다리지 말고 머지 → 설치까지 바로 진행. 단 위 빠른 검사는 돌립니다.
 - Google Play 번들은 패키지(`com.byhyesung.coinfloat`)와 업로드 키가 다릅니다. HANDOFF.md 4절 참고.
 
