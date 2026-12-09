@@ -4490,7 +4490,7 @@ function gripHint() { toast('⠿를 누른 채 위아래로 끌어 옮겨요'); 
 // ✕ on a name: off at once, with a way back (TradingView has undo; a wrong tap here used to lose the indicator's place)
 function closeWithUndo(k, it) {
     var m = memberOf(k);
-    var name = LEG_NAME[k] || FEAT_NAME[k] || (m && m.name()) || String((it && it.html) || k).replace(/<[^>]*>/g, '').split(' ')[0];
+    var name = LEG_NAME[k] || FEAT_NAME[k] || (m && m.name()) || (String((it && it.html) || '').match(/^<b[^>]*>(.*?)<\/b>/) || [, k])[1].replace(/<[^>]*>/g, '');
     if (k === 'ma' || k === 'ema') name = k === 'ma' ? '이동평균선' : '지수이동평균선';
     var reopen = (it && it.reopen) || (m && m.reopen) || (k in ind ? function () { ind[k] = true; LS.set('ind', ind); applyIndicators(); } : null);
     try { if (it) it.close(); else if (m) m.close(); } catch (e) { console.error(e); }
