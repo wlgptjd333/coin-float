@@ -272,7 +272,7 @@ defineSettings('cvd', {
         { k: 'color', t: 'color', label: 'CVD 선 색', def: '#00BCD4' },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
         { k: 'delta', t: 'bool', label: '봉별 델타 막대', def: true, showIf: function () { return !deltaInBstat(); } },
-        { t: 'note', label: '봉별 델타는 봉 통계의 델타 줄에 보여요. 같은 숫자를 두 번 그리지 않으려고 이 창의 막대는 숨겼어요(봉 통계 ⚙에서 델타 줄을 끄면 막대가 돌아와요).', showIf: function () { return deltaInBstat(); } },
+        { t: 'note', label: '봉 통계에 델타 줄이 켜져 있으면 같은 숫자라 이 창의 봉별 델타 막대(와 그 스위치)는 숨겨요. 봉 통계 ⚙에서 델타 줄을 끄면 돌아와요.' },
         { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] },
         { k: 'reset', t: 'sel', label: '누적 초기화', def: 'none', opts: [['none', '안 함'], ['day', '매일'], ['week', '매주'], ['month', '매월']] },
         { t: 'sec', label: '현물 CVD 비교' },
