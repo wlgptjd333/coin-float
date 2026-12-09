@@ -151,3 +151,12 @@ point to the live extreme, as TradingView's auto fib) at 0.382-0.786 incl. 0.634
 golden pocket alone or inside an OB / FVG; and `hit` (is the level reached at all: the "gap fill" idea). Result: on the
 swing running now 0.786 held +3 to +6 points (15m / 1h / 4h, both halves) and 0.705 +2 to +3; the golden pocket, 0.5, the
 big swing and the overlaps showed nothing; no FVG form moved beyond ±2, and FVG edges were reached less often than decoys.
+
+## Turning-point indicators (`turn.js`, 2026-12-09)
+
+The user's pane set (RSI, Fisher, futures and spot CVD, OI, volume) and candidates (funding, long/short ratio) at turning
+points: BTC ETH SOL 2020-2026, 15m / 1h / 4h, each signal against decoys at the same distance and age from the 20-bar
+extreme. Data: `turnbuild.js` joins data.binance.vision futures + spot klines, 5m metrics and funding into one 15m CSV per
+coin (built by a temporary GitHub workflow, not committed). `results-2026-12-09-turn.txt`: everything within about +-2
+points except 4h RSI divergence and 4h funding extremes (+5..+7, both halves); volume spikes and OI flushes at a new
+extreme are worse than decoys. The pivot-hit column is biased (a random walk shows +3..+8), read the race columns.

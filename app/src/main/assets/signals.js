@@ -348,7 +348,7 @@ var BS_ROWS = [
 ];
 var BS_VOL = '#4FC3F7', BS_CNT = '#B388FF';
 CF.defineSettings('bstat', {
-    title: '봉 통계 설정', onChange: function () { bs.key = ''; CF.refreshSub('bstat'); },
+    title: '봉 통계 설정', onChange: function () { bs.key = ''; CF.refreshSub('bstat'); CF.styleSubs(); },   // the CVD pane's delta bars follow the 델타 row
     fields: [{ t: 'sec', label: '보일 줄 (위에서부터)' }].concat(BS_ROWS.map(function (r) { return { k: r.k, t: 'bool', label: r.label, def: r.def }; })).concat([
         { t: 'sec', label: '표시' },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 값도 진하게)', def: 5, min: 1, max: 10, step: 1 },
@@ -499,6 +499,8 @@ function bsDraw(ctx, w, h) {
     list.forEach(function (r, k) {
         // at the bottom of its row: the pane's name line lies over the top of the first one
         var y = top + Math.round((k + 1) * rh) - Math.max(5, Math.min(rh / 2, fs * 0.7));
+        // a short first row: its name sat on the name line ("봉 통계" + "델타" read "델타통계"); that line names it already
+        if (k === 0 && y - fs / 2 < 19) return;
         ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(r.n, 5, y);
         ctx.fillStyle = CF.hexA(CF.C.ink, 0.9); ctx.fillText(r.n, 5, y);
     });
