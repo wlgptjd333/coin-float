@@ -195,7 +195,7 @@ function wikiEntries() {
     var seen = {};
     [H, window.PINE_HELP || {}].forEach(function (src) {
         Object.keys(src).forEach(function (k) {
-            var text = String(src[k] || ''), title = text.split('\n')[0];
+            var text = String((src === H && CF.helpTextOf ? CF.helpTextOf(k) : src[k]) || ''), title = text.split('\n')[0];
             if (!title || seen[title]) return;
             seen[title] = 1; out.push({ id: 'h:' + k, title: title, text: text });
         });

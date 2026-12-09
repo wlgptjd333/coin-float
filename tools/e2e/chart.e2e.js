@@ -62,6 +62,8 @@ test('every indicator settings sheet fits a narrow phone (no cut boxes, ragged r
     assert.ok(n > 20, 'indicator gears: ' + n);
     for (let i = 0; i < n; i++) {
       await click((await page.$$('#sheet .gear'))[i]); await page.waitForTimeout(250);
+      const adv = await page.$('#sheet .advb');                 // the 세부 설정 fold is checked opened
+      if (adv) { await click(adv); await page.waitForTimeout(150); }
       bad.push(...await sheetProblems(page, await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim())));
       await click(await page.$('#sheet button:has-text("‹")')); await page.waitForTimeout(150);
     }
@@ -72,6 +74,7 @@ test('every indicator settings sheet fits a narrow phone (no cut boxes, ragged r
     await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
     for (const id of ['#cfg_btn', '#alert_btn', '#type_btn']) {
       await page.click(id); await page.waitForTimeout(400);
+      const adv = await page.$('#sheet .advb'); if (adv) { await click(adv); await page.waitForTimeout(150); }
       bad.push(...await sheetProblems(page, id));
       await click(await page.$('#sheet .x')); await page.waitForTimeout(200);
     }
@@ -424,6 +427,30 @@ test('the crosshair price label is never covered by the current-price badge', as
     assert.ok(await green(), 'current-price badge drawn when the crosshair is elsewhere');
     await page.mouse.move(p.x, p.y + 2); await page.waitForTimeout(300);
     assert.ok(!(await green()), 'badge steps aside under the crosshair label');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('세부 설정: looks fields sit one tap deeper, open and close again, and a change there sticks', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.click('#ind_btn'); await page.waitForTimeout(300);
+    await click(await page.$('#sheet .row-opt:has-text("실시간 청산") .gear')); await page.waitForTimeout(250);
+    const labels = () => page.$$eval('#sheet .fld .top > span:first-child', a => a.map(e => e.textContent));
+    let l = await labels();
+    assert.ok(l.some(t => t.includes('금액 표시 개수')), 'essentials visible: ' + l);
+    assert.ok(!l.some(t => t.includes('채우기 진하기')), 'looks folded: ' + l);
+    await click(await page.$('#sheet .advb')); await page.waitForTimeout(150);
+    l = await labels();
+    assert.ok(l.some(t => t.includes('채우기 진하기')), 'looks shown after 세부 설정: ' + l);
+    const before = await page.evaluate(() => window.CF.S('liq').shape);
+    await click(await page.$('#sheet .fld:has-text("다이아몬드") .seg button:not(.on)')); await page.waitForTimeout(150);
+    assert.notStrictEqual(await page.evaluate(() => window.CF.S('liq').shape), before, 'a change inside the fold applies');
+    assert.ok(await page.$('#sheet .advb.on'), 'the fold stays open after the change re-renders the sheet');
+    await click(await page.$('#sheet .advb')); await page.waitForTimeout(150);
+    l = await labels();
+    assert.ok(!l.some(t => t.includes('채우기 진하기')), 'folds again');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
