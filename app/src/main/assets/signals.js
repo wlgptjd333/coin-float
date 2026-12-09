@@ -406,22 +406,43 @@ function bsIndexAt(cs, t) {
     var end = best + 1 < cs.length ? cs[best + 1].time : CF.nextOpen(cs[best].time);
     return t < end ? best : -1;
 }
+// the value at rank floor(q·(n−1)) of the sorted values, found without sorting (quickselect: the same number, linear time)
 function bsQuantile(vals, q) {
-    if (!vals.length) return 0;
-    var a = vals.slice().sort(function (x, y) { return x - y; });
-    return a[Math.min(a.length - 1, Math.floor(q * (a.length - 1)))];
-}
-// one object per candle with the raw values (null = no data), rebuilt at most once a second
-function bsData() {
-    var cs = CF.candles(), n = cs.length, lq = bsLiqMinutes(), hl = CF.venue() !== 'bn';
-    var key = n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + lq.ver + '|' + bs.oi.length + ':' + bs.oiAt + '|' + Math.floor(Date.now() / 1000);
-    if (bs.key === key && bs.rows) return bs.rows;
-    var rows = new Array(n), i;
-    for (i = 0; i < n; i++) {
-        var c = cs[i], qv = c.qv, qb = c.qb, ok = !hl && qv > 0 && qb >= 0;
-        rows[i] = { buy: ok ? qb : null, sell: ok ? qv - qb : null, delta: ok ? 2 * qb - qv : null, dpct: ok ? (2 * qb - qv) / qv * 100 : null,
-            vol: qv > 0 ? qv : null, cnt: c.n > 0 ? c.n : null, liq: null, liqL: 0, liqS: 0, oi: null };
+    var n = vals.length; if (!n) return 0;
+    var a = vals instanceof Float64Array ? vals : Float64Array.from(vals), k = Math.min(n - 1, Math.floor(q * (n - 1))), lo = 0, hi = n - 1;
+    while (lo < hi) {
+        var pv = a[(lo + hi) >> 1], i = lo, j = hi, t;
+        while (i <= j) {
+            while (a[i] < pv) i++;
+            while (a[j] > pv) j--;
+            if (i <= j) { t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; }
+        }
+        if (k <= j) hi = j; else if (k >= i) lo = i; else break;
     }
+    return a[k];
+}
+// the values of the candle itself (the forming one changes on every tick)
+function bsRow(c, hl) {
+    var qv = c.qv, qb = c.qb, ok = !hl && qv > 0 && qb >= 0;
+    return { buy: ok ? qb : null, sell: ok ? qv - qb : null, delta: ok ? 2 * qb - qv : null, dpct: ok ? (2 * qb - qv) / qv * 100 : null,
+        vol: qv > 0 ? qv : null, cnt: c.n > 0 ? c.n : null, liq: null, liqL: 0, liqS: 0, oi: null };
+}
+// one object per candle with the raw values (null = no data). Rebuilt when the candles, liquidations or open interest
+// change; in between only the forming candle's row is refreshed (at most once a second), and the reference sizes, which
+// come from the closed candles, are kept.
+function bsData() {
+    var cs = CF.candles(), n = cs.length, lq = bsLiqMinutes(), hl = CF.venue() !== 'bn', sec = Math.floor(Date.now() / 1000);
+    var key = n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + lq.ver + '|' + bs.oi.length + ':' + bs.oiAt + '|' + CF.S('bstat').gain;
+    if (bs.key === key && bs.rows) {
+        if (bs.sec !== sec && n) {
+            bs.sec = sec;
+            var o = bs.rows[n - 1], f = bsRow(cs[n - 1], hl);
+            f.liq = o.liq; f.liqL = o.liqL; f.liqS = o.liqS; f.oi = o.oi; bs.rows[n - 1] = f;
+        }
+        return bs.rows;
+    }
+    var rows = new Array(n), i;
+    for (i = 0; i < n; i++) rows[i] = bsRow(cs[i], hl);
     Object.keys(lq.m || {}).forEach(function (k) {
         var e = lq.m[k], j = bsIndexAt(cs, +k); if (j < 0 || !e) return;
         rows[j].liqL += e.L || 0; rows[j].liqS += e.S || 0;
@@ -437,23 +458,22 @@ function bsData() {
         prev = last[i];
     }
     // the reference size of each row: a high quantile of its sizes over the closed candles (lower with more gain)
-    var q = 1 - CF.S('bstat').gain * 0.01, ref = {};                // gain 5: the 95th percentile is full strength
+    var q = 1 - CF.S('bstat').gain * 0.01, ref = {}, buf = new Float64Array(Math.max(0, n - 1));                // gain 5: the 95th percentile is full strength
     BS_ROWS.forEach(function (r) {
-        var vals = [];
+        var m = 0;
         for (var j = 0; j < n - 1; j++) {
             var v = r.k === 'liq' ? rows[j].liqL + rows[j].liqS : rows[j][r.k];
-            if (v != null && v !== 0) vals.push(Math.abs(v));
+            if (v != null && v !== 0) buf[m++] = Math.abs(v);
         }
-        ref[r.k] = bsQuantile(vals, q);
+        ref[r.k] = bsQuantile(buf.subarray(0, m), q);
     });
-    bs.key = key; bs.rows = rows; bs.ref = ref;
+    bs.key = key; bs.rows = rows; bs.ref = ref; bs.sec = sec;
     return rows;
 }
 // the colour of one cell, or null for an empty one
-function bsCell(rk, row) {
+function bsCell(rk, row, op) {
     var v = rk === 'liq' ? (row.liqL + row.liqS) : row[rk], ref = bs.ref[rk];
     if (v == null || v === 0 || !(ref > 0)) return null;
-    var op = (CF.S('bstat').opacity != null ? CF.S('bstat').opacity : 85) / 100;
     var a = (0.05 + 0.9 * Math.min(1, Math.abs(v) / ref)) * op, c;
     if (rk === 'buy') c = CF.C.up;
     else if (rk === 'sell') c = CF.C.down;
@@ -481,11 +501,12 @@ function bsDraw(ctx, w, h) {
     if (h < top + list.length * 2) return;
     var rows = bsData(), rh = (h - top) / list.length, gap = rh >= 7 ? 1 : 0;
     var i0 = Math.max(0, Math.floor(vr.from) - 1), i1 = Math.min(cs.length - 1, Math.ceil(vr.to) + 1);
+    var opc = CF.S('bstat').opacity, op = (opc != null ? opc : 85) / 100;
     for (var i = i0; i <= i1; i++) {
         var x = ts.logicalToCoordinate(i); if (x == null) continue;
         var x0 = Math.round(x - sp / 2), x1 = Math.round(x + sp / 2), cw = Math.max(1, x1 - x0 - (sp >= 4 ? 1 : 0));
         for (var r = 0; r < list.length; r++) {
-            var fill = bsCell(list[r].k, rows[i]); if (!fill) continue;
+            var fill = bsCell(list[r].k, rows[i], op); if (!fill) continue;
             ctx.fillStyle = fill;
             ctx.fillRect(x0, top + Math.round(r * rh), cw, Math.max(1, Math.round((r + 1) * rh) - Math.round(r * rh) - gap));
         }
@@ -515,6 +536,8 @@ function bsPrimitive() {
     } };
     return prim;
 }
+// new liquidations or saved minutes: only the cells change (bsData sees them), the flat series under them does not
+function bsRepaint() { var o = bs.live; if (o && o.prim && o.prim._req) o.prim._req(); CF.scheduleLegend(); }
 function bsFlat() { return CF.candles().map(function (c) { return { time: c.time, value: 0 }; }); }
 function usdS(v) { return (v < 0 ? '-$' : '+$') + CF.fmtVol(Math.abs(v)); }
 CF.registerSub('bstat', {
@@ -525,7 +548,7 @@ CF.registerSub('bstat', {
     create: function (pane, sid) {
         var o = { s: CF.chart.addSeries(CF.LW.HistogramSeries, { color: 'rgba(0,0,0,0)', priceLineVisible: false, lastValueVisible: false, priceScaleId: sid || 'bstat' }, pane) };
         if (!sid) { try { o.s.priceScale().applyOptions({ visible: false }); } catch (e) { /* older engine */ } }
-        o.prim = bsPrimitive(); o.s.attachPrimitive(o.prim);
+        o.prim = bsPrimitive(); o.s.attachPrimitive(o.prim); bs.live = o;
         return o;
     },
     setData: function (o) { bs.key = ''; o.s.setData(bsFlat()); if (o.prim._req) o.prim._req(); },
@@ -557,7 +580,7 @@ CF.registerFeature('bstat', {
         // the 청산 row needs the liquidation stream even when 실시간 청산 itself is off
         var FL = window.__flow; if (FL && FL.liqCollect) FL.liqCollect('bstat', true);
         // open interest and the saved liquidations come in slowly: look again every 20 s
-        bs.timer = setInterval(function () { if (document.hidden) return; bsLoadOi(); CF.refreshSub('bstat'); }, 20000);
+        bs.timer = setInterval(function () { if (document.hidden) return; bsLoadOi(); bsRepaint(); }, 20000);
     },
     stop: function () { var FL = window.__flow; if (FL && FL.liqCollect) FL.liqCollect('bstat', false); clearInterval(bs.timer); bs.timer = 0; bs.oiSeq++; bs.oi = []; bs.oiSym = ''; bs.rows = null; bs.key = ''; }
 });
@@ -580,5 +603,5 @@ CF.legendItems(function (i) {
 });
 // SC comes from 1h candles: on long intervals no candle opens for hours, so new closed hours are looked for every 10 minutes
 setInterval(function () { if (CF.ind.exh && CF.active() && !document.hidden) exhSync(); }, 10 * 60000);
-window.__sig = { exh: exh, lv: lv, bs: bs, sc: sc };
+window.__sig = { exh: exh, lv: lv, bs: bs, sc: sc, bsRepaint: bsRepaint, bsQuantile: bsQuantile };
 })();

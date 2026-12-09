@@ -390,14 +390,18 @@ function liqSum(sec) {
 // folded into one rebuild every 500 ms.
 function liqRefreshSoon() {
     if (liq.refT) return;
-    liq.refT = setTimeout(function () { liq.refT = null; if (CF.ind.liq) CF.refreshSub('liq'); if (CF.ind.bstat) CF.refreshSub('bstat'); CF.scheduleLegend(); }, 500);
+    liq.refT = setTimeout(function () {
+        liq.refT = null; if (CF.ind.liq) CF.refreshSub('liq');
+        var SG = window.__sig; if (CF.ind.bstat) { if (SG && SG.bsRepaint) SG.bsRepaint(); else CF.refreshSub('bstat'); }
+        CF.scheduleLegend();
+    }, 500);
 }
 function liqSeriesData() {
-    var m = liqBuckets(), longs = [], shorts = [];
+    var m = liqBuckets(), longs = [], shorts = [], cL = CF.hexA(DOWN(), 0.8), cS = CF.hexA(UP(), 0.8);
     CF.candles().forEach(function (c) {
         var b = m[c.time];
-        if (b && b.L) longs.push({ time: c.time, value: -b.L, color: CF.hexA(DOWN(), 0.8) });
-        if (b && b.S) shorts.push({ time: c.time, value: b.S, color: CF.hexA(UP(), 0.8) });
+        if (b && b.L) longs.push({ time: c.time, value: -b.L, color: cL });
+        if (b && b.S) shorts.push({ time: c.time, value: b.S, color: cS });
     });
     return { longs: longs, shorts: shorts };
 }
@@ -739,7 +743,7 @@ CF.onData(function (kind) { if (liq.onNew) liq.onNew(kind); });
 // =====================================================================================================
 var big = { list: [], recent: new Float64Array(2000), filled: 0, pos: 0, thr: 0, n: 0, off: null, name: null };
 function updateThreshold() {
-    var a = Array.prototype.slice.call(big.recent, 0, big.filled).sort(function (x, y) { return x - y; });
+    var a = big.recent.slice(0, big.filled).sort();                     // a typed array sorts by number, natively
     big.thr = a[Math.floor(a.length * 0.995)] || 0;
     big.thrReady = a.length >= 50;
 }
