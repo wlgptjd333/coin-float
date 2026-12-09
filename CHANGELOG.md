@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.71.3] - 2026-12-09
+
+### Changed
+- 차트 위 색 글자(예상 청산맵 금액, 주요 레벨 이름, 자동 분석 이름, 옵션 레벨, 범례 수치)가 배경에 묻히지 않게: 투명도까지 계산해 대비 Lc 60 이상으로 자동 보정.
+- 앱 · 설정 화면 글자: 본문 Lc 75, 보조 글자 Lc 60 이상(One Dark 54, Solarized 44 → 보정). 테마 고유 색은 그대로 두고 부족할 때만 밝게 / 어둡게.
+
 ## [1.71.2] - 2026-12-09
 
 ### Changed
