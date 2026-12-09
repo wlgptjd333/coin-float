@@ -383,3 +383,47 @@ test('the price axis is as wide as its numbers, per coin (no empty column)', asy
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('interval picker (⋯): each switch hides and brings back its interval chip, without errors', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    const chips = () => page.$$eval('#intervals .chip', b => b.map(x => x.innerText).join(' '));
+    const before = await chips();
+    await page.click('#intervals .chip.more'); await page.waitForTimeout(300);
+    const row = () => page.locator('#sheet .fld', { hasText: '3분' });
+    await row().click(); await page.waitForTimeout(300);
+    assert.ok(!(await row().locator('.switch.on').count()), 'switch shows off');
+    assert.ok(!/(^| )3분( |$)/.test(await chips()), '3분 chip gone');
+    await row().click(); await page.waitForTimeout(300);
+    assert.ok(await row().locator('.switch.on').count(), 'switch back on');
+    assert.strictEqual(await chips(), before);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('the crosshair price label is never covered by the current-price badge', async () => {
+  const o = await open({ viewport: { width: 800, height: 600 }, app: false });
+  try {
+    const { page } = o;
+    const p = await page.evaluate(() => {
+      const cf = window.__cf, c = cf.chart, s = c.panes()[0].getSeries()[0], r = document.getElementById('chart').getBoundingClientRect();
+      return { x: r.left + 300, y: r.top + s.priceToCoordinate(cf.candles[cf.candles.length - 1].close), ax: r.left + c.paneSize(0).width + 3 };
+    });
+    // the badge's green, read from every canvas under a spot on the axis
+    const green = () => page.evaluate(([x, y]) => {
+      const up = getComputedStyle(document.documentElement).getPropertyValue('--up').trim(), n = parseInt(up.slice(1), 16), want = [n >> 16 & 255, n >> 8 & 255, n & 255];
+      // what is seen there: the topmost canvas with an opaque pixel
+      for (const cv of document.elementsFromPoint(x, y).filter(e => e.tagName === 'CANVAS')) {
+        const b = cv.getBoundingClientRect(), k = cv.width / b.width, d = cv.getContext('2d').getImageData(Math.round((x - b.left) * k), Math.round((y - b.top) * k), 1, 1).data;
+        if (d[3] > 200) return Math.abs(d[0] - want[0]) + Math.abs(d[1] - want[1]) + Math.abs(d[2] - want[2]) < 40;
+      }
+      return false;
+    }, [p.ax, p.y]);
+    await page.mouse.move(p.x, p.y - 200); await page.waitForTimeout(300);
+    assert.ok(await green(), 'current-price badge drawn when the crosshair is elsewhere');
+    await page.mouse.move(p.x, p.y + 2); await page.waitForTimeout(300);
+    assert.ok(!(await green()), 'badge steps aside under the crosshair label');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
