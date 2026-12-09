@@ -369,13 +369,14 @@ var THEMES = {
     dark: { bg: '#131722', panel: '#1E222D', sheet: '#1C2029', line: '#2A2E39', grid: '#1E222D', text: '#D1D4DC', muted: '#848E9C', accent: '#2962FF', up: '#0ECB81', down: '#F6465D' },
     // softer dark for long sessions: a lifted, slightly warm slate instead of near-black, off-white text and calmer
     // rising / falling colours (less glare than the neon defaults on deep navy)
-    // 1.71.0 (research presets, docs/color-research.md): text and axis numbers at APCA Lc ~80 / ~50 (axis was 38, too faint
-    // for 11px digits), never pure white (halation) or pure black (OLED smear while panning); candles teal vs terracotta so
-    // a green apart from the cyan VWAP, a little more apart for red-green colour blindness (full safety: Blue / Orange)
-    soft: { bg: '#1A1E26', panel: '#232831', sheet: '#1F232B', line: '#30363F', grid: '#1F242C', text: '#D5D9E0', muted: '#A0A7B3', accent: '#6E8FEF', up: '#3CBA92', down: '#DA6E58' },
-    // dark room / before sleep: low total light, warm amber text (least tiring text colour in Fan et al. 2024; Bloomberg's
-    // amber), dimmer candles. Not a sleep aid: blue-light filters showed no sleep benefit (Duraccio et al. 2021)
-    night: { bg: '#16130F', panel: '#211D17', sheet: '#1B1813', line: '#342E25', grid: '#1C1914', text: '#D8C6A2', muted: '#A6977C', accent: '#D9A24A', up: '#4E9E82', down: '#B5694F' },
+    // 1.71.1: every value below was chosen by measurement (docs/color-research.md): text APCA Lc ~83, price-axis digits
+    // Lc >= 60 (11px numbers), candles Lc 45-55 with equal-ish lightness, the most red-green colour-blind separation the
+    // green / red family allows (CIEDE2000 ~15, Blue / Orange ~57) and >= 15 away from the cyan VWAP line
+    soft: { bg: '#1A1E26', panel: '#232831', sheet: '#1F232B', line: '#30363F', grid: '#1F242C', text: '#D6DBE3', muted: '#AFB5BC', accent: '#6E8FEF', up: '#27B892', down: '#F57050' },
+    // dark room: the least light of all (a near-black neutral grey, not pure black), text kept clearly readable (higher
+    // text contrast tired eyes less at night, IEEE Access 2021) and candles a step dimmer. Neutral, not amber: a warm tint
+    // only looked like a blue-light filter, shifted every indicator colour, and brings no sleep benefit (Duraccio 2021)
+    night: { bg: '#121417', panel: '#1C1F23', sheet: '#171A1D', line: '#2A2E33', grid: '#181B1F', axisLc: 55, text: '#C7CBD0', muted: '#A9ADB1', accent: '#7F95CC', up: '#05AB86', down: '#E76444' },
     black: { bg: '#000000', panel: '#1E222D', sheet: '#1C2029', line: '#2A2E39', grid: '#171b24', text: '#D1D4DC', muted: '#848E9C', accent: '#2962FF', up: '#0ECB81', down: '#F6465D' },
     mocha: { bg: '#1E1E2E', panel: '#313244', sheet: '#262637', line: '#45475A', grid: '#28283A', text: '#CDD6F4', muted: '#9399B2', accent: '#89B4FA', up: '#A6E3A1', down: '#F38BA8' },
     tokyo: { bg: '#1A1B26', panel: '#24283B', sheet: '#1F2130', line: '#3B4261', grid: '#1F2232', text: '#C0CAF5', muted: '#737AA2', accent: '#7AA2F7', up: '#9ECE6A', down: '#F7768E' },
@@ -395,9 +396,9 @@ var THEMES = {
     // light without the glare of pure white: an off-white paper tone with ink-like text
     // bright room / daytime: dark text on light wins for small text when the room is lit (Piepenbrock et al. 2013-14);
     // off-white paper instead of pure white keeps the total light (and glare) down
-    paper: { light: true, bg: '#F4F1EA', panel: '#EAE6DE', sheet: '#EFECE5', line: '#D6D1C6', grid: '#E8E4DC', text: '#24282F', muted: '#585D66', accent: '#2F64CC', up: '#068665', down: '#BC4B37' },
+    paper: { light: true, bg: '#F4F1EA', panel: '#EAE6DE', sheet: '#EFECE5', line: '#D6D1C6', grid: '#E8E4DC', text: '#1C1F25', muted: '#575B62', accent: '#2F64CC', up: '#258E6A', down: '#C44323' },
     // outdoors in sunlight: reflections wash out a dark screen, so pure white with the strongest text and candles
-    day: { light: true, bg: '#FFFFFF', panel: '#F2F3F5', sheet: '#F7F8FA', line: '#D3D7DE', grid: '#EDEFF2', text: '#0D1015', muted: '#3E4450', accent: '#1F5FD1', up: '#007654', down: '#BE3029' },
+    day: { light: true, bg: '#FFFFFF', panel: '#F2F3F5', sheet: '#F7F8FA', line: '#D3D7DE', grid: '#EDEFF2', text: '#0D1015', muted: '#3E4450', accent: '#1F5FD1', up: '#1B8864', down: '#BD3D1B' },
     latte: { light: true, bg: '#EFF1F5', panel: '#E6E9EF', sheet: '#E9ECF1', line: '#CCD0DA', grid: '#E1E4EB', text: '#4C4F69', muted: '#6C6F85', accent: '#1E66F5', up: '#40A02B', down: '#D20F39' },
     light: { light: true, bg: '#FFFFFF', panel: '#F3F4F7', sheet: '#F7F8FA', line: '#E0E3EB', grid: '#F0F3FA', text: '#131722', muted: '#6A6D78', accent: '#2962FF', up: '#089981', down: '#F23645' },
     ghlight: { light: true, bg: '#FFFFFF', panel: '#F6F8FA', sheet: '#F9FAFB', line: '#D0D7DE', grid: '#F2F4F7', text: '#1F2328', muted: '#656D76', accent: '#0969DA', up: '#1A7F37', down: '#CF222E' },
@@ -444,12 +445,30 @@ function themeKey(c) { return c.theme === 'auto' ? (sysDark() ? 'soft' : 'paper'
 function themeOf(c) { return c.theme === 'custom' ? customTheme(c.tBg, c.tAccent) : THEMES[themeKey(c)] || THEMES.dark; }
 // colour-blind safe rising / falling: blue and orange stay apart for every kind of colour blindness (simulated dE ~100);
 // a darker pair on light themes so both stay readable on white
-function cbUp(light) { return light ? '#2769B7' : '#549DE5'; }
-function cbDown(light) { return light ? '#C9690C' : '#E38D3D'; }
+function cbUp(light) { return light ? '#537BD9' : '#709AFB'; }
+function cbDown(light) { return light ? '#CF630D' : '#F3821D'; }
 function rgbOf(h) { var n = parseInt(h.slice(1), 16); return (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255); }
 // On a light theme a white line (the default EMA 200, a white drawing) would vanish: draw it in the theme's text colour
 // and on a dark one it takes the theme's off-white text colour: a pure white EMA 200 was the brightest thing on the chart
-function ink(c) { return typeof c === 'string' && /^#(fff|ffffff|e7eaee)$/i.test(c) ? C.ink : c; }
+function ink(c) { return typeof c === 'string' && /^#(fff|ffffff|e7eaee)$/i.test(c) ? C.ink : lineInk(c); }
+// APCA 0.0.98G lightness contrast (|Lc|, 0-106) of a colour on another
+function apcaLc(t, b) {
+    var y = function (h) { var n = parseInt(h.slice(1), 16), f = function (v) { return Math.pow(v / 255, 2.4); }; return 0.2126729 * f(n >> 16 & 255) + 0.7151522 * f(n >> 8 & 255) + 0.0721750 * f(n & 255); };
+    var yt = y(t), yb = y(b); if (yt < 0.022) yt += Math.pow(0.022 - yt, 1.414); if (yb < 0.022) yb += Math.pow(0.022 - yb, 1.414);
+    var s = yb > yt ? (Math.pow(yb, 0.56) - Math.pow(yt, 0.57)) * 1.14 : (Math.pow(yb, 0.65) - Math.pow(yt, 0.62)) * 1.14;
+    return Math.abs(s) < 0.1 ? 0 : (Math.abs(s) - 0.027) * 100;
+}
+// A line colour that would sink into the background (the default blue EMA on dark themes measured Lc 27, the yellow MA
+// on Paper 25) is lifted, toward white on dark themes and toward black on light ones, just until it reaches Lc 45 (a 1px anti-aliased line reads fainter than its flat colour)
+var liftCache = {};
+function liftTo(c, lc, bg, light) {
+    if (!hexOk(c) || !hexOk(bg)) return c;
+    var k = c + bg + lc, v = liftCache[k]; if (v) return v;
+    v = c;
+    for (var t = 0.04; t < 0.95 && apcaLc(v, bg) < lc; t += 0.04) v = mixHex(c, light ? '#000000' : '#FFFFFF', t);
+    return (liftCache[k] = v);
+}
+function lineInk(c) { return liftTo(c, 45, C.bg, C.light); }
 // darken bright accent colours on light themes so small chart tags stay legible over cream / white
 function legCol(c) { return C.light && hexOk(c) && lum(c) > 0.3 ? mixHex(c, '#000000', 0.3) : c; }
 // text on a coloured tag: dark on light colours, white on dark ones
@@ -464,7 +483,9 @@ function computeColors() {
     var c = S('chart'), th = themeOf(c), light = !!th.light;
     C.up = c.palette === 'kr' ? '#F6465D' : c.palette === 'cb' ? cbUp(light) : c.palette === 'custom' ? c.up : c.palette === 'theme' ? th.up : '#0ECB81';
     C.down = c.palette === 'kr' ? '#3B82F6' : c.palette === 'cb' ? cbDown(light) : c.palette === 'custom' ? c.down : c.palette === 'theme' ? th.down : '#F6465D';
-    C.bg = th.bg; C.grid = th.grid; C.border = th.line; C.text = th.muted; C.accent = th.accent;
+    C.bg = th.bg; C.grid = th.grid; C.border = th.line;
+    C.accent = th.accent;
+    C.text = liftTo(th.muted, th.axisLc || 60, th.bg, light);           // price / time axis digits (11px): at least Lc 60 on every theme
     // label colours for everything drawn on the canvases (here and in the add-on files, through CF.C)
     C.light = light; C.panel = th.panel; C.muted = th.muted;
     C.ink = th.text;                                                     // label text
@@ -848,7 +869,7 @@ function vwapPts(arr, color) {
 }
 function setVwapData() {
     var vw = S('vwap'), on = ind.vwap, b1 = hexA(vw.bandColor, 0.85), b2 = hexA(vw.bandColor, 0.6);
-    vwS.setData(on ? vwapPts(D.vw, vw.color) : []);
+    vwS.setData(on ? vwapPts(D.vw, ink(vw.color)) : []);
     vwU1.setData(on && vw.b1 ? vwapPts(D.vwU1, b1) : []); vwL1.setData(on && vw.b1 ? vwapPts(D.vwL1, b1) : []);
     vwU2.setData(on && vw.b2 ? vwapPts(D.vwU2, b2) : []); vwL2.setData(on && vw.b2 ? vwapPts(D.vwL2, b2) : []);
     vwDrawn = candles.length - 1;
