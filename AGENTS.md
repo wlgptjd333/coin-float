@@ -2,7 +2,7 @@
 
 모든 AI 코딩 에이전트(Claude Code, Gemini/Antigravity, Codex 등)가 이 레포에서 작업할 때 먼저 읽는 파일입니다.
 
-**읽는 순서:** 이 파일 → [HANDOFF.md](HANDOFF.md) (구조 · 의도한 동작 · 미확인 항목 상세) → [docs/decisions.md](docs/decisions.md) (사용자와 정한 것들의 기록) → [CHANGELOG.md](CHANGELOG.md). 문서와 코드가 다르면 코드가 맞습니다.
+**읽는 순서:** 이 파일 → [docs/MAP.md](docs/MAP.md) (5분 지도: 폴더 · 코드 흐름 · 어디를 고칠지) → [HANDOFF.md](HANDOFF.md) (구조 · 의도한 동작 · 미확인 항목 상세) → [docs/decisions.md](docs/decisions.md) (사용자와 정한 것들의 기록) → [CHANGELOG.md](CHANGELOG.md). 문서와 코드가 다르면 코드가 맞습니다.
 
 ## 한눈에
 
@@ -10,7 +10,7 @@
 - Android: Kotlin + Jetpack Compose (`app/src/main/java/com/coinfloat/app/`).
 - 차트: 빌드 단계 없는 ES5 JavaScript (`app/src/main/assets/`). **앱과 웹이 같은 파일**을 씀. 웹 껍데기는 `web/`.
 - 자체 서버 없음. 거래소 공개 API(Binance 선물 중심, Bybit · OKX · Hyperliquid · Bitfinex 등)와 Firebase(로그인 · 설정 동기화, REST).
-- 현재 버전: `app/build.gradle.kts`의 `versionName` / `versionCode`를 보세요 (2026-12-06 기준 1.64.3 / 148).
+- 현재 버전: `app/build.gradle.kts`의 `versionName` / `versionCode`.
 
 ## 사용자와 일하는 방식 (모든 에이전트 공통)
 
