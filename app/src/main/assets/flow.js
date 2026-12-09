@@ -409,6 +409,9 @@ CF.registerSub('liq', {
         try { o.pl = o.L.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }); } catch (e) { /* ignore */ }
         return o;
     },
+    // sharing a pane with lines (CVD · OI): the bars keep to the bottom 40 %, as the CVD delta bars did, under the lines
+    // (alone in a pane: the whole height; over the price chart: the volume strip, set by the chart)
+    style: function (o) { if (o.L.options().priceScaleId && o.L.options().priceScaleId.indexOf('m_') === 0) { try { o.L.priceScale().applyOptions({ scaleMargins: { top: 0.6, bottom: 0.02 } }); } catch (e) { /* older engine */ } } },
     setData: function (o) { var d = liqSeriesData(); o.L.setData(d.longs); o.S.setData(d.shorts); },
     legend: function (i, c0, open) {
         var cs = CF.candles(), c = cs[i], b = c && liqBuckets()[c.time];

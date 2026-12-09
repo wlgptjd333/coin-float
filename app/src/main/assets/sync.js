@@ -79,6 +79,7 @@ function apply(o, keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'bubbleV166', 'true');
         localStorage.setItem(PREFIX + 'tidyV167', 'true');
         localStorage.setItem(PREFIX + 'bstatJoinV1671', 'true');
+        localStorage.setItem(PREFIX + 'liqPaneV174', 'true');
         localStorage.setItem(PREFIX + 'lvRankV169', 'true');
         localStorage.setItem(PREFIX + 'defaultsV1691', 'true');
     }
