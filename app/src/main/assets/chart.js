@@ -271,7 +271,8 @@ defineSettings('cvd', {
     fields: [
         { k: 'color', t: 'color', label: 'CVD 선 색', def: '#00BCD4' },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
-        { k: 'delta', t: 'bool', label: '봉별 델타 막대', def: true },
+        { k: 'delta', t: 'bool', label: '봉별 델타 막대', def: true, showIf: function () { return !deltaInBstat(); } },
+        { t: 'note', label: '봉별 델타는 봉 통계의 델타 줄에 보여요. 같은 숫자를 두 번 그리지 않으려고 이 창의 막대는 숨겼어요(봉 통계 ⚙에서 델타 줄을 끄면 막대가 돌아와요).', showIf: function () { return deltaInBstat(); } },
         { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] },
         { k: 'reset', t: 'sel', label: '누적 초기화', def: 'none', opts: [['none', '안 함'], ['day', '매일'], ['week', '매주'], ['month', '매월']] },
         { t: 'sec', label: '현물 CVD 비교' },
@@ -1339,6 +1340,9 @@ SUBS.macd = {
         return D.macd[i] != null ? '<span style="color:' + c.cMacd + '">MACD ' + D.macd[i].toFixed(precision) + '</span>' + (D.sig[i] != null ? ' <span style="color:' + c.cSig + '">' + D.sig[i].toFixed(precision) + '</span>' : '') : '';
     }
 };
+// 봉 통계 shows the same per-bar delta as cells: the CVD pane then leaves out its delta bars (and the Δ in its name line),
+// so the lines get the pane to themselves (2026-12-09, the same number twice took room and covered the OI line)
+function deltaInBstat() { var b = SCHEMA.bstat && S('bstat'); return !!(b && ind.bstat && venueOf(symbol) === 'bn' && (b.delta || b.dpct)); }
 SUBS.cvd = {
     create: function (pane, sid) {
         return {
@@ -1350,7 +1354,7 @@ SUBS.cvd = {
     },
     style: function (o) {
         var c = S('cvd');
-        o.line.applyOptions({ color: c.color, lineWidth: c.width }); o.delta.applyOptions({ visible: c.delta });
+        o.line.applyOptions({ color: c.color, lineWidth: c.width }); o.delta.applyOptions({ visible: c.delta && !deltaInBstat() });
         // On one axis the spot line (a few hundred million) and the futures line (billions) squeezed each other flat; by
         // default the spot line gets a scale of its own, so both use the pane's height and their shapes can be compared.
         var own = c.spotAxis !== 'shared', sidS = own ? (o.sid || 'cvd') + '_spot' : (o.sid || 'right');
@@ -1372,7 +1376,7 @@ SUBS.cvd = {
         if (D.cvd[i] == null) return '';
         var h = '<span style="color:' + legCol(S('cvd').color) + '">CVD ' + signedVol(D.cvd[i]) + '</span>' + (D.cvdX[i] ? ' <span style="color:' + C.inkDim + '">합산</span>' : '');
         if (spotOn()) h += spot.none ? ' <span style="color:' + C.muted + '">현물 없음</span>' : spot.vals && spot.vals[i] != null ? ' <span style="color:' + legCol(S('cvd').spotColor) + '">현물 ' + signedVol(spot.vals[i]) + '</span>' : '';
-        return h + ' <span class="' + (D.delta[i] >= 0 ? 'up' : 'down') + '">Δ ' + signedVol(D.delta[i]) + '</span>';
+        return h + (S('cvd').delta && !deltaInBstat() ? ' <span class="' + (D.delta[i] >= 0 ? 'up' : 'down') + '">Δ ' + signedVol(D.delta[i]) + '</span>' : '');
     }
 };
 // ---- spot CVD: Binance spot candles of the same coin (taker buy quote volume), live while the CVD pane is on ------------
