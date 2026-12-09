@@ -46,7 +46,7 @@ function tag(ctx, text, x, y, color, align, size) {
     var ga = ctx.globalAlpha; ctx.globalAlpha = ga * markA();          // one setting makes every number on the chart quieter
     ctx.textAlign = align === 'right' ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y);
-    ctx.fillStyle = color; ctx.fillText(text, x, y);
+    ctx.fillStyle = CF.txtCol ? CF.txtCol(color, ctx.globalAlpha) : color; ctx.fillText(text, x, y);
     ctx.textAlign = 'start'; ctx.globalAlpha = ga;
 }
 function markA() { var v = +(CF.S('chart').markA); return v > 0 ? Math.min(1, v / 100) : 0.6; }
