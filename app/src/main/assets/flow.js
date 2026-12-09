@@ -90,7 +90,7 @@ CF.defineSettings('liq', {
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
         { k: 'font', t: 'range', label: '금액 글자 크기', def: 9, min: 7, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bubbles && c.labelN > 0; } },
         { k: 'labelA', t: 'range', label: '금액 글자 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return c.bubbles && c.labelN > 0 && c.lpos !== 'hover'; } },
-        { t: 'note', label: '빨강 = 롱 청산, 초록 = 숏 청산. 자동 기준은 화면에 있는 봉들의 청산 합계 중 위쪽 20%만 버블로 보여서 코인 · 봉 주기가 바뀌어도 알맞게 맞춰집니다. 거래소가 지난 청산 기록을 주지 않아 차트를 켜 둔 동안 받은 것만 쌓입니다(3일 보관).' }
+        { t: 'note', label: '빨강 = 롱 청산, 초록 = 숏 청산. 자동 기준은 화면에 있는 봉들의 청산 합계 중 위쪽 20%만 버블로 보여서 코인 · 봉 주기가 바뀌어도 알맞게 맞춰집니다. 거래소가 지난 청산 기록을 주지 않아 차트를 켜 둔 동안 받은 것만 쌓입니다(3일 보관). 거래가 적은 종목(SOXL 같은 주식 선물, 작은 알트)은 청산 자체가 드물어 한참 비어 있을 수 있어요.' }
     ]
 });
 CF.defineSettings('trades', {
@@ -189,7 +189,7 @@ CF.defineSettings('liqmap', {
         { t: 'sec', label: '큰 구간', adv: true },
         { k: 'count', t: 'range', label: '큰 구간 개수', def: 3, min: 1, max: 8, step: 1 },
         { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
-        { t: 'note', label: 'OI 변화와 레버리지 구간으로 계산한 추정 모델입니다. 거래소가 공개한 실제 청산 주문 데이터가 아닙니다.' }
+        { t: 'note', label: 'OI 변화와 레버리지 구간으로 계산한 추정 모델입니다. 거래소가 공개한 실제 청산 주문 데이터가 아닙니다. 1시간봉 OI로 5분마다 다시 계산하고, 그 사이 가격이 지나간 구간의 막대는 바로 지웁니다. 코인 레버리지 분포를 가정한 모델이라 OI가 큰 BTC · ETH에서 가장 의미 있고, 거래가 적은 종목은 참고만 하세요.' }
     ]
 });
 
@@ -439,7 +439,8 @@ function bubbleFrame(slot, items, cfg, lim, rOf, w, h, noTtl) {
 // One long and one short bubble per candle, from the same per-minute totals as the bars below (so the numbers agree),
 // at the volume-weighted price of what was liquidated (older minutes saved without prices: the candle's low for longs,
 // its high for shorts). The automatic limit is the top 20 % of the candles with liquidations among those loaded, so a
-// quiet altcoin and BTC both show only their own big ones; at least $5,000 so dust never shows.
+// quiet altcoin and BTC both show only their own big ones; at least $1,000 so dust never shows ($5,000 hid every
+// liquidation of a thin market such as SOXL, user 2026-12-09).
 function liqGroups(cfg) {
     var m = liqBuckets(), cs = CF.candles(), key = liq.ver + '|' + cs.length + '|' + (cs.length ? cs[cs.length - 1].time : '') + '|' + cfg.mode + '|' + cfg.minUsd;
     if (liq.gKey === key) return liq.g;
@@ -452,7 +453,7 @@ function liqGroups(cfg) {
     var lim = cfg.minUsd;
     if (cfg.mode !== 'fixed') {
         var v = all.map(function (e) { return e.usd; }).sort(function (a, b) { return a - b; });
-        lim = Math.max(5000, v.length >= 10 ? v[Math.floor(v.length * 0.8)] : (v.length ? v[v.length - 1] * 0.3 : 0));
+        lim = Math.max(1000, v.length >= 10 ? v[Math.floor(v.length * 0.8)] : (v.length ? v[v.length - 1] * 0.3 : 0));
     }
     all.forEach(function (e) { if (e.usd >= lim) out.push(e); });
     liq.gKey = key; liq.g = { items: out, lim: lim || 1 };
@@ -1651,14 +1652,30 @@ function lmBarCol(cfg, c) {
     if (pal === 'custom') return cfg.color || LIQ_COL;
     return LIQ_COL;
 }
+// The model is rebuilt from closed 1-hour bars every 5 minutes: a level the price has run through since then was still
+// drawn (user, 2026-12-09: "청산이 나왔는데 막대가 그대로"). The candles after the last modelled hour and every live
+// price seen since the model was built clear the levels they swept, as step 1 of modelLiq does for the past.
+function lmSwept() {
+    var cs = CF.candles(), last = cs.length ? cs[cs.length - 1] : null;
+    if (last && lmap.sym === CF.symbol()) { lmap.lo = Math.min(lmap.lo, last.close); lmap.hi = Math.max(lmap.hi, last.close); }   // the live price (a long candle's low may predate the model)
+    var lo = lmap.lo, hi = lmap.hi;
+    for (var i = cs.length - 1; i >= 0 && cs[i].time >= lmap.end; i--) { lo = Math.min(lo, cs[i].low); hi = Math.max(hi, cs[i].high); }
+    return { lo: lo, hi: hi };
+}
+function lmLeft(c, sw) { return { price: c.price, L: c.price >= sw.lo ? 0 : c.L, S: c.price <= sw.hi ? 0 : c.S }; }
 function paintLiqMap(ctx, w, h) {
     if (!lmap.levels.length) return;
+    if (lmap.sym === CF.symbol()) { var sw = lmSwept(); if (isFinite(sw.lo) || isFinite(sw.hi)) return paintLiqLevels(ctx, w, h, lmap.levels.map(function (c) { return lmLeft(c, sw); }).filter(function (c) { return c.L + c.S > 0; })); }
+    paintLiqLevels(ctx, w, h, lmap.levels);
+}
+function paintLiqLevels(ctx, w, h, levels) {
+    if (!levels.length) return;
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
     var max = 1;
-    lmap.levels.forEach(function (c) { if (c.price <= pTop && c.price >= pBot) max = Math.max(max, c.L + c.S); });
+    levels.forEach(function (c) { if (c.price <= pTop && c.price >= pBot) max = Math.max(max, c.L + c.S); });
     var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right';
     // top N prominent visible clusters (>= 12 px apart) stand out visually and receive labels / optional guide lines
-    var cand = lmap.levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; }).sort(function (a, b) { return (b.L + b.S) - (a.L + a.S); }), ys = [];
+    var cand = levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; }).sort(function (a, b) { return (b.L + b.S) - (a.L + a.S); }), ys = [];
     var hot = new Set(), gap = (pTop - pBot) * 12 / Math.max(1, h);
     for (var j = 0; j < cand.length && hot.size < cfg.count; j++) {
         // kept apart by price (what 12 px is on a plain axis), not by pixels: the same clusters stand out on a log or plain axis
@@ -1666,7 +1683,7 @@ function paintLiqMap(ctx, w, h) {
         ys.push(pj); hot.add(cand[j]);
     }
     var only = cfg.mode !== 'all' ? hot : null;
-    lmap.levels.forEach(function (c) {
+    levels.forEach(function (c) {
         if (c.price > pTop || c.price < pBot || (only && !only.has(c))) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
         // Ice-cyan / dual-tone palette avoids clashing with EMA 20 orange, gold levels, and order-book green/red
@@ -1718,7 +1735,9 @@ function loadLiqMap() {
             if (!k) return;
             oiRows.push({ t: t, usd: +r.sumOpenInterestValue }); kl.push(k); ls.push(lsMap[t] != null ? lsMap[t] : null);
         });
-        lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true; CF.redraw();
+        lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true;
+        lmap.end = kl.length ? kl[kl.length - 1].t : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;   // from the last hour again (it may still be open)
+        CF.redraw();
     }).catch(function () { CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
 CF.registerFeature('liqmap', {
@@ -2068,5 +2087,5 @@ CF.registerFeature('bfx', {
     stop: function () { bfx.seq++; clearInterval(bfx.timer); bfx.timer = 0; bfx.long = {}; bfx.short = {}; bfx.state = 'idle'; }
 });
 
-window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands };
+window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands };
 })();
