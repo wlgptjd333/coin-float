@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.75.3] - 2026-12-09
+
+### Fixed
+- 메인 차트에 겹친 스크립트(피셔 등)를 ✕로 끌 때 알림에 이름이 첫 단어만 나오던 것: 이제 전체 이름.
+
 ## [1.75.2] - 2026-12-09
 
 ### Fixed
