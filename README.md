@@ -21,12 +21,12 @@
   - 여백 없는 컴팩트 크기 (`WRAP_CONTENT`, 내부 패딩 0dp 기본 지원)
   - 원하는 위치로 자유롭게 드래그 & 이동 시 위치 좌표 자동 영구 저장
 - **배경 투명도 & 글자 가독성 분리**:
-  - 기본 설정: 글자 크기 11sp, 텍스트 색상 `#65D69A`, 배경색 `#EDEFF2`, 배경 투명도 10%
+  - 기본 설정: 글자 크기 9sp, 텍스트 색상 `#65D69A`, 배경 투명(0%)
   - 창 전체 alpha가 아닌 배경 색상에만 투명도를 적용하여 글씨는 100% 선명하게 유지
 - **3가지 심볼 표시 모드**:
-  - **SHORT (기본)**: `BTC 118,250.50`, `ETH 4,325.20`
+  - **HIDDEN (기본)**: `118,250.50`, `4,325.20` (초소형 화면 점유)
+  - **SHORT**: `BTC 118,250.50`, `ETH 4,325.20`
   - **FULL**: `BTCUSDT 118,250.50`, `ETHUSDT 4,325.20`
-  - **HIDDEN**: `118,250.50`, `4,325.20` (초소형 화면 점유)
 - **심볼 관리 및 검색**:
   - USDT 마진 무기한 선물(USDT-M Perpetual) 전체 실시간 검색 및 추가/삭제
   - 시세 표시 순서 위/아래(↑ / ↓) 재정렬 지원
@@ -110,21 +110,9 @@ TradingView의 오픈소스 차트 엔진([Lightweight Charts™](https://www.tr
 
 ---
 
-## 🛠️ 빌드 및 설치 방법
+## 🧭 코드를 보러 왔다면
 
-### 1. 테스트 실행
-```bash
-./gradlew test
-```
-
-### 2. Debug APK 빌드
-```bash
-./gradlew assembleDebug
-```
-생성된 APK 경로:
-`app/build/outputs/apk/debug/app-debug.apk`
-
-### 3. 기기 설치 (ADB)
-```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
+- **[docs/MAP.md](docs/MAP.md)**: 5분 지도. 폴더, 앱 · 차트의 흐름, "무엇을 고치려면 어디를".
+- **[AGENTS.md](AGENTS.md)**: 작업 규칙(사람 · AI 에이전트 공통). 서명 키 · 비밀값 · 릴리즈 절차.
+- [HANDOFF.md](HANDOFF.md): 의도한 동작과 함정, 아직 폰에서 확인 못 한 것. [docs/decisions.md](docs/decisions.md): 사용자와 정한 것.
+- APK는 CI(`release.yml`)가 서명해 [릴리즈](https://github.com/wlgptjd333/coin-float/releases/latest)에 올립니다. 로컬 빌드는 Android SDK가 있으면 `./gradlew assembleDebug`, 설치는 `adb install -r <apk>`.

@@ -1,9 +1,9 @@
 # CoinFloat 인수인계서
 
-작성일: 2026-10-30 (2026-12-06 갱신) · 본문 기준 버전: v1.52.1, 현재 버전은 `app/build.gradle.kts` (2026-12-06: 1.64.0 / 145)
+작성일: 2026-10-30 (2026-12-09 갱신) · 현재 버전은 `app/build.gradle.kts`의 `versionName`
 받는 쪽: 이 레포에서 일하는 모든 AI 에이전트 (Claude Code, Gemini/Antigravity 등)
 
-**먼저 [AGENTS.md](AGENTS.md)(작업 규칙)를 읽으세요.** 1.53.0 이후 바뀐 것은 [CHANGELOG.md](CHANGELOG.md), 사용자와 정한 것은 [docs/decisions.md](docs/decisions.md)에 있습니다.
+**먼저 [AGENTS.md](AGENTS.md)(작업 규칙)와 [docs/MAP.md](docs/MAP.md)(폴더 · 코드 흐름 지도)를 읽으세요.** 1.53.0 이후 바뀐 것은 [CHANGELOG.md](CHANGELOG.md), 사용자와 정한 것은 [docs/decisions.md](docs/decisions.md)에 있습니다.
 
 이 문서는 코드에서 바로 알 수 없는 것을 적었습니다. 내용이 코드와 다르면 코드가 맞습니다. 변경 이력은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
@@ -42,41 +42,14 @@
 
 ## 3. 구조
 
-### Android (Kotlin, Jetpack Compose) — `app/src/main/java/com/coinfloat/app/`
+폴더, 파일별 역할, 앱 · 차트의 흐름은 [docs/MAP.md](docs/MAP.md)에 있습니다. 여기에는 지도에 없는 세부만 적습니다.
 
-| 경로 | 역할 |
-|---|---|
-| `overlay/FloatingOverlayService.kt` | 포그라운드 서비스. 시세 수신, 알림, 잠금 · 화면 상태 처리 |
-| `overlay/OverlayController.kt` | 플로팅 창과 미니 차트. 탭 처리는 `handleOverlayClick` |
-| `overlay/OverlayRestoreReceiver.kt` | 업데이트 · 재부팅 후 시세창 자동 복원 |
-| `ui/TradingViewChartScreen.kt` | 차트 WebView와 JS 브리지(`ChartBridge`, `@JavascriptInterface`) |
-| `ui/ChartTheme.kt` | 차트 테마 색을 앱 상단 바 · 상태바 · 하단 탭 · 코인 선택 시트에 적용하고 기억(1.51.0). 차트가 뜨기 전에도 그 색으로 열림 |
-| `alerts/` | 네이티브 알람 엔진. 앱이 꺼져 있어도 울림. CVD는 바이낸스 기준. ⚡ 실시간 규칙은 `LiveAlertMonitor`가 시세창 서비스 안에서 진행 중인 봉으로 판정(1.37.0). 소진(EXH) 알람은 되돌림 구간까지 알림에 적음(1.39.0) |
-| `sync/GoogleSignIn.kt` | Google 계정 시트(Credential Manager)로 ID 토큰 받기 |
-| `settings/SettingsSync.kt` | 계정을 따라다니는 앱 설정(관심 종목, 시세창 모양)의 JSON 변환과 값 검증 |
-| `market/` | 거래소 클라이언트(`PriceFeed`): Binance, Hyperliquid, Variational. 종목 키는 Binance `BTCUSDT`, `HL-XYZ-TSLA`(실제 코인명은 `SymbolInfo.pair`, 예 `xyz:TSLA`, `kPEPE`), `VAR-SOXL`. 오더플로우 기능은 Binance 종목에서만 동작 |
-
-### 차트 (빌드 단계 없는 순수 JS) — `app/src/main/assets/`
-
-앱과 웹이 **같은 파일**을 씁니다. 이 파일을 고치면 양쪽이 함께 바뀝니다.
-
-| 파일 | 역할 |
-|---|---|
-| `chart.html`, `chart.js` | 화면과 본체. 지표 계산(`stepInd`), 범례, 설정, 그리기, 공개 API `window.CF` |
-| `flow.js` | 호가 벽(Binance + Bybit + OKX 합산, 1.37.0), 히트맵, 청산(Binance + Bybit + OKX), OI(30일 넘는 구간은 Bybit 기록 환산, 1.49.0) 등. 히트맵 저장도 여기 |
-| `orderflow.js` | 체결 엔진, 풋프린트, DOM, 다른 거래소 합산, 합산 CVD |
-| `pro.js` | 주문 크기별 CVD("고래 CVD"), 시장 브리핑(1.40.0) |
-| `signals.js` | SC · EXH 마커(1.42.0, 1.50.0), 주요 레벨(1.43.0), 봉 통계(1.45.0) |
-| `analysis.js`, `patterns.js` | 자동 분석: 지지 · 저항, 추세선, FVG, 오더블록, 피보나치, 채널 · 삼각형 · 웨지, 하모닉을 닫힌 캔들 500개에서 찾아 그림(위쪽 막대 버튼). 규칙은 docs/decisions.md, 공정 비교는 `tools/backtest/fair.js` |
-| `options.js` | 옵션 만기 표시, 옵션 시트, 옵션 레벨. Deribit · OKX · Bybit 공개 API, BTC · ETH만(1.48.0) |
-| `pine.js`, `pine_lib.js`, `pinets_src.js` | Pine 실행기(Web Worker, 최근 캔들 5,000개, 1.49.0)와 지표 라이브러리. `pinets_src.js`는 외부 코드 |
-| `alerts.js`, `help.js`, `guide.txt`, `sync.js` | 알람 화면, 도움말, 설명서, 설정 파일 백업 |
-| `cloud.js` | 로그인과 자동 동기화. 앱과 웹이 같은 코드. 규칙은 루트의 `firestore.rules` (콘솔에 수동 게시) |
-| `lightweight-charts.js` | TradingView 차트 엔진 v5. 외부 코드, 수정 금지 |
-
-### 웹 — `web/`
-
-`web.js`가 Android 브리지를 대신합니다(코인 검색 · 순위 탭 · ★ 관심, 주소 상태, 탭 제목 실시간 가격). `delete-account.html`은 Play가 요구하는 계정 삭제 안내 페이지입니다. 사이트는 `.github/workflows/pages.yml`이 조립합니다.
+- `ui/ChartTheme.kt`: 차트 테마 색을 앱 상단 바 · 상태바 · 하단 탭 · 코인 선택 시트에 적용하고 기억(1.51.0). 차트가 뜨기 전에도 그 색으로 열림.
+- `alerts/`: 앱이 꺼져 있어도 울리는 네이티브 알람. CVD는 바이낸스 기준. ⚡ 실시간 규칙은 `LiveAlertMonitor`가 시세창 서비스 안에서 진행 중인 봉으로 판정(1.37.0). 소진(EXH) 알람은 되돌림 구간까지 알림에 적음(1.39.0).
+- 종목 키: Binance `BTCUSDT`, `HL-XYZ-TSLA`(실제 코인명은 `SymbolInfo.pair`, 예 `xyz:TSLA`, `kPEPE`), `VAR-SOXL`.
+- `flow.js` 호가 벽은 Binance + Bybit + OKX 합산(1.37.0), OI는 30일 넘는 구간을 Bybit 기록으로 환산(1.49.0).
+- `cloud.js` 접근 규칙은 루트의 `firestore.rules` (Firebase 콘솔에 수동 게시).
+- `web/delete-account.html`은 Play가 요구하는 계정 삭제 안내 페이지.
 
 ### 백테스트 — `tools/backtest/`
 
@@ -111,8 +84,7 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Progr
 4. main에 합치면 끝입니다. `versionName`을 올린 변경이 main에 들어가면 `release.yml`이 그 커밋에 `vX.Y.Z` 태그를 달고, 저장소 시크릿의 키로 서명한 APK를 릴리즈에 올립니다. 이미 있는 버전이면 건너뜁니다. 태그를 직접 push해도 예전처럼 동작합니다.
 5. APK를 받아 `adb install -r`로 폰에 설치합니다. 시세창이 자동으로 다시 뜨는지 봅니다.
 6. Google Play: 릴리즈의 `CoinFloat-vX.Y.Z-play.aab`를 Play Console › 비공개 테스트 - Alpha › 새 버전 만들기에 올리고, 게시 개요에서 검토를 위해 전송합니다. Play 앱은 **패키지가 다릅니다**(`com.byhyesung.coinfloat`, 빌드 옵션 `-PplayPackage=com.byhyesung.coinfloat`). 그리고 Play는 **업로드 키**(SHA-1 15:B0:04:61…, 저장소 시크릿 `UPLOAD_*`)로 서명한 번들만 받습니다. APK 키로 서명한 번들은 "잘못된 키로 서명"으로 거부됩니다. Play Console 앱 ID는 4976030323540656336입니다.
-   - **현재 상태(2026-12-05):** versionCode 93(1.48.1)이 Alpha 심사 중이라 1.49.0 이후 번들은 올리지 않았습니다. `CoinFloat-v1.52.0-play.aab`는 받아 두었습니다. 심사가 끝나면 최신 번들 하나만 올리면 됩니다.
-   - PR #21(Play 패키지 이름 변경, 1.36.3 기준 draft)은 위 릴리즈 방식으로 대체되어 오래 멈춰 있습니다. 닫을지 사용자에게 확인하세요.
+   - 마지막 기록(2026-12-05): versionCode 93(1.48.1)이 Alpha 심사 중이었고 그 뒤 번들은 올리지 않았습니다. 지금 상태는 Play Console에서 확인하세요. 올릴 때는 최신 번들 하나만 올리면 됩니다.
 
 ### 차트를 빠르게 확인하는 법
 
