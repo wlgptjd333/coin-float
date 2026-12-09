@@ -41,6 +41,7 @@ object LiveAlertMonitor {
     private const val HL_WS = "wss://api.hyperliquid.xyz/ws"
     private const val BN_WS = "wss://fstream.binance.com/market/stream?streams="
     private const val PREFS_SCREEN_OFF = "liveScreenOff"
+    private const val PREFS_SCREEN_OFF_V177 = "liveScreenOffOffV177"   // the default-off step ran
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -75,12 +76,22 @@ object LiveAlertMonitor {
     @Volatile var running = false
         private set
 
-    /** Keep watching while the screen is off (costs battery: the candle streams keep the radio awake). Default on. */
-    fun screenOffAllowed(context: Context): Boolean =
-        context.applicationContext.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE).getBoolean(PREFS_SCREEN_OFF, true)
+    /**
+     * Keep watching while the screen is off (costs battery: the candle streams keep the radio awake). Default off since
+     * 1.77.0 (user, 2026-12-09): the one-time step below also turns it off where it had been left on, once; switching it
+     * on again afterwards is kept. With it off, live rules are still checked at every candle close.
+     */
+    fun screenOffAllowed(context: Context): Boolean {
+        val p = context.applicationContext.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE)
+        if (!p.getBoolean(PREFS_SCREEN_OFF_V177, false)) {
+            p.edit().putBoolean(PREFS_SCREEN_OFF, false).putBoolean(PREFS_SCREEN_OFF_V177, true).apply()
+            return false
+        }
+        return p.getBoolean(PREFS_SCREEN_OFF, false)
+    }
 
     fun setScreenOffAllowed(context: Context, on: Boolean) {
-        context.applicationContext.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE).edit().putBoolean(PREFS_SCREEN_OFF, on).apply()
+        context.applicationContext.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE).edit().putBoolean(PREFS_SCREEN_OFF, on).putBoolean(PREFS_SCREEN_OFF_V177, true).apply()
         syncPause()
     }
 
