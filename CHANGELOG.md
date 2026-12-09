@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.71.1] - 2026-12-09
+
+### Changed
+- 테마 색을 수치로 다시 고름(docs/color-research.md: 기존 25개 테마와 TradingView · Binance · Apple · Material · GitHub · Apple Books · 종이책 측정표). 캔들은 후보 수만 개 중 색약 구분이 가장 큰 값.
+- Night: 앰버(블루라이트 필터 같던 색)를 버리고 중립 회색. 가장 어둡지만 글자는 또렷하게.
+- 가격축 숫자: 모든 테마에서 대비 Lc 60 이상으로 자동 보정(예전 Tokyo Night 31, Soft 38).
+- 지표선: 배경에 묻히는 색(다크의 파란 EMA, 종이 위 노란 MA 등)은 자동으로 밝게 / 어둡게 보정.
+- Blue / Orange 색약 배색 다시 고름(상승 · 하락 밝기 맞춤).
+
 ## [1.71.0] - 2026-12-09
 
 ### Added
