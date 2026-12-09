@@ -543,6 +543,13 @@ CF.legendItems(function (ci) {
         };
     });
 });
+// their lines can be tapped on the chart to select the script, like the built-in averages
+if (CF.lineTargets) CF.lineTargets(function () {
+    return scripts.filter(function (s) { var rt = rts[s.id]; return s.on && rt && rt.overlay && !rt.member && !rt.err; }).map(function (s) {
+        var rt = rts[s.id];
+        return { k: 'p' + s.id, s: Object.keys(rt.series).filter(function (k) { return k !== '__carrier' && rt.series[k].__type !== 'hist'; }).map(function (k) { return rt.series[k]; }) };
+    });
+});
 function fmt(v) { var a = Math.abs(v); return a >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : a >= 1000 ? CF.fmtPrice(v) : a >= 1 ? v.toFixed(2) : v.toFixed(4); }
 function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
