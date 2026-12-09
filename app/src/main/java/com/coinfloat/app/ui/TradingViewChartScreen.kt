@@ -1225,6 +1225,13 @@ private class ChartBridge(
     }
 
     // The page reports whether it has something Back should close first (settings sheet, drawing tool, selection).
+    /** The phone's dark mode, for the chart's "Auto" theme ("1" dark, "0" light). The WebView itself always reports dark. */
+    @JavascriptInterface
+    fun sysDark(arg: String?): String {
+        val night = webView.context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        return if (night == android.content.res.Configuration.UI_MODE_NIGHT_NO) "0" else "1"
+    }
+
     @JavascriptInterface
     fun backState(arg: String?) {
         val consume = arg == "1"

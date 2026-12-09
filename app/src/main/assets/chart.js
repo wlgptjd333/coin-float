@@ -112,7 +112,7 @@ defineSettings('chart', {
     title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
     fields: [
         { t: 'sec', label: '캔들' },
-        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', 'Theme'], ['gr', 'Green / Red'], ['kr', 'Red / Blue'], ['custom', '직접 지정']] },
+        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', 'Theme'], ['gr', 'Green / Red'], ['kr', 'Red / Blue'], ['cb', 'Blue / Orange'], ['custom', '직접 지정']] },
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
@@ -124,11 +124,11 @@ defineSettings('chart', {
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
         { k: 'axisPx', t: 'range', label: '가격 축 폭 (축 왼쪽 가장자리를 끌어도 돼요)', def: 62, min: 40, max: 160, step: 2, unit: 'px' },
         { t: 'sec', label: '화면' },
-        { k: 'theme', t: 'themes', label: '테마', def: 'soft', opts: [['soft', 'Soft Dark'], ['dark', 'Vivid Dark'], ['paper', 'Paper'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', 'Black'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
+        { k: 'theme', t: 'themes', label: '테마', def: 'soft', main: 5, opts: [['auto', 'Auto'], ['soft', 'Soft Dark'], ['paper', 'Paper'], ['night', 'Night'], ['day', 'Daylight'], ['dark', 'Vivid Dark'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', 'Black'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
         { k: 'tBg', t: 'color', label: '배경 색', def: '#16161E', showIf: function (c) { return c.theme === 'custom'; } },
         { k: 'tAccent', t: 'color', label: '강조 색 (선 차트 · 선택 표시)', def: '#7AA2F7', showIf: function (c) { return c.theme === 'custom'; } },
-        { t: 'note', label: '테마를 누르면 캔들 색도 그 테마의 상승 · 하락 색으로 바뀝니다(캔들 색이 Red / Blue면 그대로). 직접 지정은 배경 · 강조 색만 고르면 나머지(창 · 선 · 글자 색)는 맞춰 만들어지고, 상승 · 하락 색은 위 "상승 / 하락 색"에서 정합니다. 밝은 배경 색을 고르면 라이트 테마(어두운 글자), 어두운 색을 고르면 다크 테마로 만들어져요.' },
+        { t: 'note', label: 'Auto: 휴대폰이 다크 모드면 Soft Dark, 아니면 Paper. 어두운 방은 Night, 햇빛 아래는 Daylight가 잘 보여요. 색약이면 상승 / 하락 색을 Blue / Orange로. 테마를 누르면 캔들 색도 그 테마의 상승 · 하락 색으로 바뀝니다(캔들 색이 Red / Blue면 그대로). 직접 지정은 배경 · 강조 색만 고르면 나머지(창 · 선 · 글자 색)는 맞춰 만들어지고, 상승 · 하락 색은 위 "상승 / 하락 색"에서 정합니다. 밝은 배경 색을 고르면 라이트 테마(어두운 글자), 어두운 색을 고르면 다크 테마로 만들어져요.' },
         { k: 'grid', t: 'sel', label: '격자', def: 'both', opts: [['both', '가로·세로'], ['horz', '가로만'], ['none', '없음']] },
         { k: 'cross', t: 'sel', label: '십자선', def: 'free', opts: [['free', '자유'], ['magnet', '캔들에 붙이기']] },
         { k: 'tz', t: 'sel', label: '시간대', def: 'local', opts: [['local', '휴대폰 시간'], ['utc', 'UTC']] },
@@ -369,7 +369,13 @@ var THEMES = {
     dark: { bg: '#131722', panel: '#1E222D', sheet: '#1C2029', line: '#2A2E39', grid: '#1E222D', text: '#D1D4DC', muted: '#848E9C', accent: '#2962FF', up: '#0ECB81', down: '#F6465D' },
     // softer dark for long sessions: a lifted, slightly warm slate instead of near-black, off-white text and calmer
     // rising / falling colours (less glare than the neon defaults on deep navy)
-    soft: { bg: '#1A1E26', panel: '#232831', sheet: '#1F232B', line: '#30363F', grid: '#1F242C', text: '#C5CAD2', muted: '#848C99', accent: '#6E8FEF', up: '#3DAE8C', down: '#DE6461' },
+    // 1.71.0 (research presets, docs/color-research.md): text and axis numbers at APCA Lc ~80 / ~50 (axis was 38, too faint
+    // for 11px digits), never pure white (halation) or pure black (OLED smear while panning); candles teal vs terracotta so
+    // a green apart from the cyan VWAP, a little more apart for red-green colour blindness (full safety: Blue / Orange)
+    soft: { bg: '#1A1E26', panel: '#232831', sheet: '#1F232B', line: '#30363F', grid: '#1F242C', text: '#D5D9E0', muted: '#A0A7B3', accent: '#6E8FEF', up: '#3CBA92', down: '#DA6E58' },
+    // dark room / before sleep: low total light, warm amber text (least tiring text colour in Fan et al. 2024; Bloomberg's
+    // amber), dimmer candles. Not a sleep aid: blue-light filters showed no sleep benefit (Duraccio et al. 2021)
+    night: { bg: '#16130F', panel: '#211D17', sheet: '#1B1813', line: '#342E25', grid: '#1C1914', text: '#D8C6A2', muted: '#A6977C', accent: '#D9A24A', up: '#4E9E82', down: '#B5694F' },
     black: { bg: '#000000', panel: '#1E222D', sheet: '#1C2029', line: '#2A2E39', grid: '#171b24', text: '#D1D4DC', muted: '#848E9C', accent: '#2962FF', up: '#0ECB81', down: '#F6465D' },
     mocha: { bg: '#1E1E2E', panel: '#313244', sheet: '#262637', line: '#45475A', grid: '#28283A', text: '#CDD6F4', muted: '#9399B2', accent: '#89B4FA', up: '#A6E3A1', down: '#F38BA8' },
     tokyo: { bg: '#1A1B26', panel: '#24283B', sheet: '#1F2130', line: '#3B4261', grid: '#1F2232', text: '#C0CAF5', muted: '#737AA2', accent: '#7AA2F7', up: '#9ECE6A', down: '#F7768E' },
@@ -387,7 +393,11 @@ var THEMES = {
     solarized: { bg: '#002B36', panel: '#073642', sheet: '#04313C', line: '#18505E', grid: '#03303B', text: '#93A1A1', muted: '#7A9198', accent: '#268BD2', up: '#859900', down: '#DC322F' },
     monokai: { bg: '#272822', panel: '#3E3D32', sheet: '#33332A', line: '#49483E', grid: '#2E2F28', text: '#F8F8F2', muted: '#9A9785', accent: '#66D9EF', up: '#A6E22E', down: '#F92672' },
     // light without the glare of pure white: an off-white paper tone with ink-like text
-    paper: { light: true, bg: '#F5F3EE', panel: '#ECE9E2', sheet: '#F0EDE7', line: '#D9D5CB', grid: '#EAE7E0', text: '#33373E', muted: '#6E7178', accent: '#3B6FD8', up: '#1F8A6C', down: '#CC4646' },
+    // bright room / daytime: dark text on light wins for small text when the room is lit (Piepenbrock et al. 2013-14);
+    // off-white paper instead of pure white keeps the total light (and glare) down
+    paper: { light: true, bg: '#F4F1EA', panel: '#EAE6DE', sheet: '#EFECE5', line: '#D6D1C6', grid: '#E8E4DC', text: '#24282F', muted: '#585D66', accent: '#2F64CC', up: '#068665', down: '#BC4B37' },
+    // outdoors in sunlight: reflections wash out a dark screen, so pure white with the strongest text and candles
+    day: { light: true, bg: '#FFFFFF', panel: '#F2F3F5', sheet: '#F7F8FA', line: '#D3D7DE', grid: '#EDEFF2', text: '#0D1015', muted: '#3E4450', accent: '#1F5FD1', up: '#007654', down: '#BE3029' },
     latte: { light: true, bg: '#EFF1F5', panel: '#E6E9EF', sheet: '#E9ECF1', line: '#CCD0DA', grid: '#E1E4EB', text: '#4C4F69', muted: '#6C6F85', accent: '#1E66F5', up: '#40A02B', down: '#D20F39' },
     light: { light: true, bg: '#FFFFFF', panel: '#F3F4F7', sheet: '#F7F8FA', line: '#E0E3EB', grid: '#F0F3FA', text: '#131722', muted: '#6A6D78', accent: '#2962FF', up: '#089981', down: '#F23645' },
     ghlight: { light: true, bg: '#FFFFFF', panel: '#F6F8FA', sheet: '#F9FAFB', line: '#D0D7DE', grid: '#F2F4F7', text: '#1F2328', muted: '#656D76', accent: '#0969DA', up: '#1A7F37', down: '#CF222E' },
@@ -423,7 +433,19 @@ function themeLabel(k) {
     });
     return n;
 }
-function themeOf(c) { return c.theme === 'custom' ? customTheme(c.tBg, c.tAccent) : THEMES[c.theme] || THEMES.dark; }
+// "Auto" follows the phone's dark mode (the app asks Android: its WebView always reports dark), on the web the system's
+// colour scheme: dark gives Soft Dark, light gives Paper. Which polarity reads better depends on the room's light.
+function sysDark() {
+    try { if (window.AndroidBridge && typeof window.AndroidBridge.sysDark === 'function') return window.AndroidBridge.sysDark('') !== '0'; } catch (e) { /* ignore */ }
+    try { if (window.matchMedia) return !window.matchMedia('(prefers-color-scheme: light)').matches; } catch (e) { /* ignore */ }
+    return true;
+}
+function themeKey(c) { return c.theme === 'auto' ? (sysDark() ? 'soft' : 'paper') : c.theme; }
+function themeOf(c) { return c.theme === 'custom' ? customTheme(c.tBg, c.tAccent) : THEMES[themeKey(c)] || THEMES.dark; }
+// colour-blind safe rising / falling: blue and orange stay apart for every kind of colour blindness (simulated dE ~100);
+// a darker pair on light themes so both stay readable on white
+function cbUp(light) { return light ? '#2769B7' : '#549DE5'; }
+function cbDown(light) { return light ? '#C9690C' : '#E38D3D'; }
 function rgbOf(h) { var n = parseInt(h.slice(1), 16); return (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255); }
 // On a light theme a white line (the default EMA 200, a white drawing) would vanish: draw it in the theme's text colour
 // and on a dark one it takes the theme's off-white text colour: a pure white EMA 200 was the brightest thing on the chart
@@ -440,8 +462,8 @@ function contrastFg(c) {
 }
 function computeColors() {
     var c = S('chart'), th = themeOf(c), light = !!th.light;
-    C.up = c.palette === 'kr' ? '#F6465D' : c.palette === 'custom' ? c.up : c.palette === 'theme' ? th.up : '#0ECB81';
-    C.down = c.palette === 'kr' ? '#3B82F6' : c.palette === 'custom' ? c.down : c.palette === 'theme' ? th.down : '#F6465D';
+    C.up = c.palette === 'kr' ? '#F6465D' : c.palette === 'cb' ? cbUp(light) : c.palette === 'custom' ? c.up : c.palette === 'theme' ? th.up : '#0ECB81';
+    C.down = c.palette === 'kr' ? '#3B82F6' : c.palette === 'cb' ? cbDown(light) : c.palette === 'custom' ? c.down : c.palette === 'theme' ? th.down : '#F6465D';
     C.bg = th.bg; C.grid = th.grid; C.border = th.line; C.text = th.muted; C.accent = th.accent;
     // label colours for everything drawn on the canvases (here and in the add-on files, through CF.C)
     C.light = light; C.panel = th.panel; C.muted = th.muted;
@@ -460,10 +482,10 @@ function computeColors() {
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
     // the app paints its own header, status bar and tab bar in the same colours
-    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light, name: themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
+    var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: th.muted, accent: th.accent, strong: C.inkHi, light: light, name: c.theme === 'auto' ? 'Auto · ' + themeLabel(themeKey(c)) : themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
-var sentTheme = '', PAL_NAMES = { theme: 'Theme', gr: 'Green / Red', kr: 'Red / Blue', custom: '직접 지정' };
+var thMore = false, sentTheme = '', PAL_NAMES = { theme: 'Theme', gr: 'Green / Red', kr: 'Red / Blue', cb: 'Blue / Orange', custom: '직접 지정' };
 // the app's 설정 rows (테마, 상승 · 하락 색) open chart settings with that row just under the sheet's header
 // (scrollIntoView put the theme grid's first row under the sticky title and tabs)
 window.openChartSettingsAt = function (what) {
@@ -558,6 +580,10 @@ function placeAxisGrip() {
 }
 window.setUpDown = function (k) { if ((k === 'gr' || k === 'kr') && S('chart').palette !== k) setCfg('chart', 'palette', k); };
 computeColors();
+try {   // web: the system switched light / dark while the page is open
+    var schemeMq = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)'), onScheme = function () { if (S('chart').theme === 'auto') scheduleChartCfg(); };
+    if (schemeMq) { if (schemeMq.addEventListener) schemeMq.addEventListener('change', onScheme); else if (schemeMq.addListener) schemeMq.addListener(onScheme); }
+} catch (e) { /* ignore */ }
 var chart = LW.createChart($('chart'), {
     autoSize: true,
     layout: { background: { type: 'solid', color: C.bg }, textColor: C.text, fontSize: 11, attributionLogo: false, panes: { separatorColor: C.border, separatorHoverColor: 'rgba(41,98,255,.35)' } },
@@ -3800,19 +3826,28 @@ function buildField(key, f, rerender) {
     } else if (f.t === 'themes') {
         // cards with each theme's background, accent, rising and falling colour
         el.innerHTML = '<div class="top"><span>' + f.label + '</span></div><div class="thgrid"></div>';
-        var grid = el.querySelector('.thgrid');
-        f.opts.forEach(function (o) {
-            var th = o[0] === 'custom' ? customTheme(cur.tBg, cur.tAccent) : THEMES[o[0]], b = document.createElement('button');
+        var grid = el.querySelector('.thgrid'), nMain = f.main || f.opts.length;
+        // the researched presets first; the rest one tap deeper (open by itself when one of them is in use)
+        var more = thMore || f.opts.slice(nMain).some(function (o) { return o[0] === v; });
+        f.opts.forEach(function (o, i) {
+            if (i >= nMain && !more) return;
+            var th = o[0] === 'custom' ? customTheme(cur.tBg, cur.tAccent) : o[0] === 'auto' ? themeOf({ theme: 'auto' }) : THEMES[o[0]], b = document.createElement('button');
             b.className = 'thcard' + (o[0] === v ? ' on' : '');
-            b.innerHTML = '<span class="thn"></span><span class="thsw">' + [th.bg, th.accent, th.up, th.down].map(function (x) { return '<i style="background:' + x + '"></i>'; }).join('') + '</span>';
+            b.innerHTML = '<span class="thn"></span><span class="thsw">' + (o[0] === 'auto' ? [THEMES.soft.bg, THEMES.paper.bg, th.up, th.down] : [th.bg, th.accent, th.up, th.down]).map(function (x) { return '<i style="background:' + x + '"></i>'; }).join('') + '</span>';
             b.querySelector('.thn').textContent = o[1];
             b.onclick = function () {
                 setCfg(key, f.k, o[0]);
-                if (o[0] !== 'custom' && S(key).palette !== 'kr') setCfg(key, 'palette', 'theme');
+                if (o[0] !== 'custom' && S(key).palette !== 'kr' && S(key).palette !== 'cb') setCfg(key, 'palette', 'theme');
                 rerender();
             };
             grid.appendChild(b);
         });
+        if (nMain < f.opts.length && !(more && !thMore)) {
+            var mb = document.createElement('button'); mb.className = 'thmore';
+            mb.textContent = thMore ? '접기 ▴' : '테마 더 보기 ▾';
+            mb.onclick = function () { thMore = !thMore; rerender(); };
+            el.appendChild(mb);
+        }
     } else if (f.t === 'sel') {
         el.innerHTML = '<div class="top"><span>' + f.label + '</span></div><div class="seg"></div>';
         var seg = el.querySelector('.seg');
@@ -4879,6 +4914,7 @@ window.setActive = function (on) {
     if (on === active) return;
     active = !!on;
     if (active) {
+        if (S('chart').theme === 'auto') scheduleChartCfg();   // the phone may have switched dark mode meanwhile
         startTimers();
         if (candles.length) { resync(); streams.market.connect(); streams.pub.connect(); hlConnect(); syncFeatures(); }
     } else {
