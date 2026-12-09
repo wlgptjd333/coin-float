@@ -347,6 +347,7 @@ function memberFor(s, rt) {
         legend: function (i) { return legendOf(s, rt, i); },
         settings: function () { openScriptSettings(s); },
         close: function () { setOn(s, false); },
+        reopen: function () { setOn(s, true); },
         mount: function (pane, sid) { rt.pane = pane; rt.sid = sid; rt.mountedNow = true; if (rt.lastPlots) render(s, rt, rt.lastPlots); },
         series: function () { return Object.keys(rt.series).map(function (k) { return rt.series[k]; }); },
         unmount: function () { rt.mountedNow = false; detachVisuals(rt); }
@@ -539,7 +540,8 @@ CF.legendItems(function (ci) {
             k: 'p' + s.id, html: html, hidden: !s.on,
             settings: function () { openScriptSettings(s); },
             hide: function (h) { if (h) { s.hidden = true; setOn(s, false); } else if (setOn(s, true)) { s.hidden = false; save(); } },
-            close: function () { s.hidden = false; setOn(s, false); }
+            close: function () { s.hidden = false; setOn(s, false); },
+            reopen: function () { setOn(s, true); }
         };
     });
 });

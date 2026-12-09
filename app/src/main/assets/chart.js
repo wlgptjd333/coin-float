@@ -1217,7 +1217,7 @@ function paneAct(k, act) {
     var pl = placeOf(k); if (!pl) return;
     readPaneHeights();
     var g = pl.main ? null : paneLay.groups[pl.gi], vi = -1;
-    if (!g && act !== 'split' && act !== 'even') return;                 // on the main chart: only "own pane" applies
+    if (!g && act !== 'split' && act !== 'even' && act !== 'joinDown') return;   // on the main chart: own pane, or into the first pane
     visGroups.forEach(function (v, i) { if (v.g === g) vi = i; });
     function take() { var a = pl.main ? paneLay.main : g; a.splice(a.indexOf(k), 1); }
     if (act === 'up' || act === 'down') {               // the whole pane trades places with its neighbour
@@ -1225,9 +1225,9 @@ function paneAct(k, act) {
         var b = paneLay.groups.indexOf(visGroups[ni].g);
         paneLay.groups[pl.gi] = paneLay.groups[b]; paneLay.groups[b] = g;
     } else if (act === 'joinUp' || act === 'joinDown') {
-        var nj = vi + (act === 'joinUp' ? -1 : 1);
+        var nj = vi + (act === 'joinUp' ? -1 : 1);     // on the main chart vi is -1: "down" is the first pane
         if (nj < 0 && act === 'joinUp' && vi === 0) { take(); paneLay.main.push(k); }   // above the first pane is the chart
-        else if (vi < 0 || nj < 0 || nj >= visGroups.length) return;
+        else if ((vi < 0 && !pl.main) || nj < 0 || nj >= visGroups.length) return;
         else { take(); visGroups[nj].g.push(k); }
     } else if (act === 'split') { take(); paneLay.groups.splice(pl.main ? 0 : pl.gi + 1, 0, [k]); }
     else if (act === 'main') { take(); paneLay.main.push(k); }
@@ -1237,36 +1237,49 @@ function paneAct(k, act) {
     paneLay.groups = paneLay.groups.filter(function (x) { return x.length; });
     relayout(true);
 }
+// a drop from the drag handle: t = { main: true } (over the candles) | { join: visible pane index } | { gap: insert before
+// visible pane index (= count: at the end) }. One indicator moves, like dragging a legend in TradingView.
+function paneMoveTo(k, t) {
+    var pl = placeOf(k); if (!pl || !t) return;
+    readPaneHeights();
+    var src = pl.main ? paneLay.main : paneLay.groups[pl.gi];
+    var ref = t.gap != null && t.gap < visGroups.length ? visGroups[t.gap].g : null, host = t.join != null && visGroups[t.join] ? visGroups[t.join].g : null;
+    if (t.join != null && !host) return;
+    src.splice(src.indexOf(k), 1);
+    if (t.main) paneLay.main.push(k);
+    else if (host) host.push(k);
+    else { var at = ref ? paneLay.groups.indexOf(ref) : paneLay.groups.length; paneLay.groups.splice(at < 0 ? paneLay.groups.length : at, 0, [k]); }
+    if (paneLay.max && !paneLay.groups.some(function (x) { return x.indexOf(paneLay.max) >= 0; })) paneLay.max = null;
+    paneLay.groups = paneLay.groups.filter(function (x) { return x.length; });
+    relayout(true);
+}
+// The ⋯ menu is the same wherever the indicator sits (its own pane, merged, or laid over the candles): where it can go
+// and how its pane looks. Settings and off are the ⚙ and ✕ next to it, so they are not repeated here; order by drag (⠿).
 function openPaneMenu(k) {
     var m = memberOf(k), pl = placeOf(k); if (!m || !pl) return;
     var g = pl.main ? null : paneLay.groups[pl.gi], vi = -1;
     visGroups.forEach(function (v, i) { if (v.g === g) vi = i; });
-    var n = visGroups.length, items = [];
-    if (pl.main) items.push(['split', '별도 창으로 분리', '차트 아래 새 창으로 옮깁니다']);
-    else {
-        if (vi > 0) items.push(['up', '창 위로 이동', '']);
-        if (vi < n - 1) items.push(['down', '창 아래로 이동', '']);
-        items.push(['joinUp', vi === 0 ? '메인 차트에 겹치기' : '위 창과 합치기', vi === 0 ? '캔들 위에 자체 축으로 겹쳐 그립니다' : '한 창에 겹쳐 봅니다']);
-        if (vi < n - 1) items.push(['joinDown', '아래 창과 합치기', '한 창에 겹쳐 봅니다']);
-        if (visGroups[vi] && visGroups[vi].keys.length > 1) items.push(['split', '새 창으로 분리', '이 지표만 따로 떼어 냅니다']);
-        if (vi > 0) items.push(['main', '메인 차트에 겹치기', '캔들 위에 자체 축으로 겹쳐 그립니다']);
-        items.push(['max', isMax(g) ? '최대화 해제' : '창 최대화', isMax(g) ? '' : '이 창만 크게 봅니다']);
-        items.push(['col', isCol(g) ? '창 펼치기' : '창 접기', isCol(g) ? '' : '이름과 값만 남기고 줄입니다']);
+    var n = visGroups.length, items = [], noMain = k === 'bstat';   // 봉 통계 fills its pane with cells: over the candles it would cover them
+    if (pl.main) {
+        if (n) items.push(['joinDown', '아래 창과 합치기']);
+        items.push(['split', '새 창으로 분리']);
+    } else {
+        if (vi === 0 && !noMain) items.push(['joinUp', '메인 차트에 겹치기']);
+        if (vi > 0) items.push(['joinUp', '위 창과 합치기']);
+        if (vi < n - 1) items.push(['joinDown', '아래 창과 합치기']);
+        if (visGroups[vi] && visGroups[vi].keys.length > 1) items.push(['split', '새 창으로 분리']);
+        if (vi > 0 && !noMain) items.push(['main', '메인 차트에 겹치기']);
+        items.push(['max', isMax(g) ? '최대화 해제' : '창 최대화']);
+        items.push(['col', isCol(g) ? '창 펼치기' : '창 접기']);
     }
-    items.push(['even', '높이 자동 정렬', '창들이 같은 높이로 나눠 씁니다']);
-    // 봉 통계 fills its pane with rows of cells: laid over the candles it would cover them
-    if (k === 'bstat') items = items.filter(function (it) { return it[0] !== 'main' && !(it[0] === 'joinUp' && vi === 0); });
+    items.push(['even', '높이 자동 정렬']);
     var rows = items.map(function (it) {
-        var b = document.createElement('button'); b.className = 'row-opt';
-        b.innerHTML = '<span>' + it[1] + (it[2] ? '<small>' + it[2] + '</small>' : '') + '</span>';
+        var b = document.createElement('button'); b.className = 'row-opt'; b.setAttribute('data-act', it[0]);
+        b.innerHTML = '<span>' + it[1] + '</span>';
         b.onclick = function () { closeSheet(); paneAct(k, it[0]); };
         return b;
     });
-    var cfg = document.createElement('button'); cfg.className = 'row-opt'; cfg.innerHTML = '<span>지표 설정</span>';
-    cfg.onclick = function () { closeSheet(); m.settings(); };
-    var off = document.createElement('button'); off.className = 'row-opt'; off.innerHTML = '<span style="color:#F6465D">지표 끄기</span>';
-    off.onclick = function () { closeSheet(); m.close(); };
-    openSheet(escHtml(m.name()) + ' · 창', rows.concat([sectionTitle('지표'), cfg, off]));
+    openSheet(escHtml(m.name()), rows);
 }
 function escHtml(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function removeSubSeries(o) { eachSeries(o, function (se) { try { chart.removeSeries(se); } catch (e) { /* ignore */ } }); }
@@ -1515,11 +1528,8 @@ function layoutPaneTags() {
     // name (replaced by the live values), and on tap: settings, pane menu, off
     function tagHtml(k) {
         var m = memberOf(k); if (!m) return '';
-        // small ▲ ▼ move the whole pane one place up / down (no trip through the ⋯ menu)
-        var vi = -1; visGroups.forEach(function (v, i) { if (v.g.indexOf(k) >= 0) vi = i; });
-        var mv = vi < 0 ? '' : (vi > 0 ? '<button class="pbtn mv" data-k="' + k + '" data-a="up" aria-label="창 위로">▲</button>' : '') +
-            (vi < visGroups.length - 1 ? '<button class="pbtn mv" data-k="' + k + '" data-a="down" aria-label="창 아래로">▼</button>' : '');
-        return '<span class="ptag' + (openTag === k ? ' open' : '') + '" style="color:' + m.color() + '"><button class="pname" data-k="' + k + '" data-a="name">' + escHtml(m.name()) + '</button><span class="pbtns">' + mv +
+        return '<span class="ptag' + (openTag === k ? ' open' : '') + '" style="color:' + m.color() + '"><button class="pname" data-k="' + k + '" data-a="name">' + escHtml(m.name()) + '</button><span class="pbtns">' +
+            '<button class="pbtn grip" data-k="' + k + '" data-a="grip" aria-label="끌어서 옮기기">' + GRIP + '</button>' +
             '<button class="pbtn" data-k="' + k + '" data-a="cfg" aria-label="설정">⚙</button><button class="pbtn" data-k="' + k + '" data-a="menu" aria-label="창 메뉴">⋯</button>' +
             '<button class="pbtn" data-k="' + k + '" data-a="x" aria-label="끄기">✕</button></span></span>';
     }
@@ -1592,23 +1602,31 @@ function fitPaneTags() {
     });
 }
 var openTag = null, openTagT = 0;
+// a tapped pane name (or a tapped line in its pane) shows the buttons and thickens the lines, like a selected legend row
+function setOpenTag(k) {
+    clearTimeout(openTagT);
+    openTag = k || null;
+    if (openTag) { if (legendSel) { legendSel = null; clearTimeout(legendSelT); scheduleLegend(); } openTagT = setTimeout(function () { setOpenTag(null); }, 6000); }
+    highlightLines(openTag || legendSel);
+    layoutPaneTags();
+    // in a merged pane the name line scrolls sideways: bring the opened name and all its buttons into view
+    var t = openTag && $('pane_tags').querySelector('.ptag.open'), row = t && t.parentNode;
+    if (t && row) {
+        var l = t.offsetLeft, r = l + t.offsetWidth;
+        if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth;
+        if (l < row.scrollLeft) row.scrollLeft = l;
+    }
+}
 $('pane_tags').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button'); if (!b) return;
     var k = b.getAttribute('data-k'), act = b.getAttribute('data-a'), m = memberOf(k);
-    if (act === 'name') {
-        openTag = openTag === k ? null : k; clearTimeout(openTagT);
-        if (openTag) openTagT = setTimeout(function () { openTag = null; layoutPaneTags(); }, 5000);
-        layoutPaneTags(); return;
-    }
-    if (act === 'up' || act === 'down') {              // stays open so it can be pressed again
-        clearTimeout(openTagT); openTagT = setTimeout(function () { openTag = null; layoutPaneTags(); }, 5000);
-        paneAct(k, act); return;
-    }
-    openTag = null;
+    if (act === 'name') { setOpenTag(openTag === k ? null : k); return; }
+    if (act === 'grip') { gripHint(); setOpenTag(k); return; }   // a tap (no drag) on the handle: say how it works, stay open
+    setOpenTag(null);
     if (!m) return;
     if (act === 'cfg') m.settings();
     else if (act === 'menu') openPaneMenu(k);
-    else if (act === 'x') m.close();
+    else if (act === 'x') closeWithUndo(k);
     else if (act === 'max' || act === 'col') { paneAct(k, act); return; }
     layoutPaneTags();
 });
@@ -3156,6 +3174,14 @@ chart.subscribeClick(function (param) {                            // tap on emp
     if (DR.sel != null) { DR.sel = null; changed = true; }
     if (DR.measure) { DR.measure = null; changed = true; }
     var hit = !changed && !DR.tool && !(RP && RP.picking) ? lineAt(param) : null;
+    if (param && param.paneIndex) {                                  // a lower pane: its line opens the name's buttons
+        if (hit && hit === openTag) { setOpenTag(null); var pm = memberOf(hit); if (pm) pm.settings(); }
+        else if (hit || openTag) setOpenTag(hit);
+        if (legendSel) setLegendSel(null);
+        if (changed) { refreshRail(); DR.redraw(); }
+        return;
+    }
+    if (openTag) setOpenTag(null);
     if (hit && hit === legendSel) {                                  // the second tap on a selected line: its settings
         var it = legendItems(candles.length - 1).filter(function (x) { return x.k === hit; })[0];
         setLegendSel(null);
@@ -3166,6 +3192,7 @@ chart.subscribeClick(function (param) {                            // tap on emp
 chart.subscribeDblClick(function (param) {                         // a double tap on a line: its settings, like TradingView
     if (DR.tool || (RP && RP.picking)) return;
     var hit = lineAt(param); if (!hit) return;
+    if (param.paneIndex) return;                                    // lower panes: the second tap already opened it
     var it = legendItems(candles.length - 1).filter(function (x) { return x.k === hit; })[0];
     setLegendSel(null);
     if (it && it.settings) it.settings();
@@ -4427,6 +4454,114 @@ var FEAT_NAME = { fp: '풋프린트', bidask: '최우선 호가', trades: '대�
     xex: '거래소 합산', liq: '실시간 청산', fund: '펀딩비', lsr: '롱숏 비율', bfx: '비트파이넥스 롱숏', oi: 'OI', cvd: 'CVD' };
 var EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 var EYE_OFF = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>';
+var GRIP = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><circle cx="9" cy="5" r="1.7"/><circle cx="15" cy="5" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="19" r="1.7"/><circle cx="15" cy="19" r="1.7"/></svg>';
+function gripHint() { toast('⠿를 누른 채 위아래로 끌어 옮겨요'); }
+// ✕ on a name: off at once, with a way back (TradingView has undo; a wrong tap here used to lose the indicator's place)
+function closeWithUndo(k, it) {
+    var m = memberOf(k);
+    var name = LEG_NAME[k] || FEAT_NAME[k] || (m && m.name()) || String((it && it.html) || k).replace(/<[^>]*>/g, '').split(' ')[0];
+    if (k === 'ma' || k === 'ema') name = k === 'ma' ? '이동평균선' : '지수이동평균선';
+    var reopen = (it && it.reopen) || (m && m.reopen) || (k in ind ? function () { ind[k] = true; LS.set('ind', ind); applyIndicators(); } : null);
+    try { if (it) it.close(); else if (m) m.close(); } catch (e) { console.error(e); }
+    if (reopen) toast(name + ' 껐어요', '되돌리기', reopen);
+}
+// ---- dragging a pane indicator by its ⠿ handle: between panes = its own pane there, onto a pane = merged into it, onto
+// the candles = laid over the chart. A line or a box shows where it lands; letting go anywhere else changes nothing.
+var paneDrag = null;
+function dropTarget(k, y) {
+    var ps = chart.panes(), base = chartEl.getBoundingClientRect(), pl = placeOf(k); if (!pl) return null;
+    var r0 = ps[0] && ps[0].getHTMLElement && ps[0].getHTMLElement().getBoundingClientRect(); if (!r0) return null;
+    var vi = -1, own = null; visGroups.forEach(function (v, i) { if (v.keys.indexOf(k) >= 0) { vi = i; own = v; } });
+    var alone = own && own.keys.length === 1, t = null;
+    function rect(r) { return { top: r.top - base.top, h: r.height }; }
+    if (y < r0.top || y > base.bottom) return null;
+    if (y < r0.bottom) {                                // the price chart: its lower edge is the gap above the first pane
+        if (y > r0.bottom - Math.min(40, r0.height * 0.2)) t = { gap: 0, line: r0.bottom - base.top };
+        else if (k !== 'bstat') t = { main: true, box: rect(r0), label: '메인 차트에 겹치기' };
+    } else {
+        visGroups.forEach(function (v, i) {
+            if (t) return;
+            var el = ps[v.pane] && ps[v.pane].getHTMLElement && ps[v.pane].getHTMLElement(); if (!el) return;
+            var r = el.getBoundingClientRect(); if (y < r.top || y >= r.bottom) return;
+            var edge = Math.min(r.height * 0.3, 30);
+            if (y < r.top + edge) t = { gap: i, line: r.top - base.top };
+            else if (y > r.bottom - edge) t = { gap: i + 1, line: r.bottom - base.top };
+            else t = { join: i, box: rect(r), label: '이 창과 합치기' };
+        });
+        if (!t && visGroups.length) {                   // under the last pane (the time axis): the end
+            var lv = visGroups[visGroups.length - 1], le = ps[lv.pane] && ps[lv.pane].getHTMLElement && ps[lv.pane].getHTMLElement();
+            t = { gap: visGroups.length, line: le ? le.getBoundingClientRect().bottom - base.top : base.height - 1 };
+        }
+    }
+    if (!t) return null;
+    // landing where it already is: nothing to do
+    if (t.main && pl.main) return null;
+    if (t.join != null && t.join === vi) return null;
+    if (t.gap != null && alone && (t.gap === vi || t.gap === vi + 1)) return null;
+    if (t.gap != null) t.label = '여기로 이동';
+    return t;
+}
+function paneDragStart(e, k) {
+    var m = memberOf(k); if (!m) return;
+    e.preventDefault(); e.stopPropagation();
+    var ghost = document.createElement('div'); ghost.id = 'pdrag_ghost'; ghost.textContent = m.name(); ghost.style.color = m.color();
+    var mark = document.createElement('div'); mark.id = 'pdrag_mark';
+    $('chart').appendChild(mark); document.body.appendChild(ghost);
+    paneDrag = { k: k, id: e.pointerId, ghost: ghost, mark: mark, t: null, y0: e.clientY, moved: false };
+    document.body.classList.add('pdragging');
+    paneDragMove(e);
+}
+function paneDragMove(e) {
+    var d = paneDrag; if (!d || e.pointerId !== d.id) return;
+    if (Math.abs(e.clientY - d.y0) > 6) d.moved = true;
+    d.ghost.style.left = Math.max(4, e.clientX - 30) + 'px'; d.ghost.style.top = (e.clientY - 30) + 'px';
+    d.t = d.moved ? dropTarget(d.k, e.clientY) : null;
+    var t = d.t, mk = d.mark;
+    if (!t) { mk.style.display = 'none'; return; }
+    mk.style.display = 'block';
+    mk.className = t.box ? 'box' : 'line';
+    if (t.box) { mk.style.top = t.box.top + 'px'; mk.style.height = t.box.h + 'px'; }
+    else { mk.style.top = (t.line - 1) + 'px'; mk.style.height = ''; }
+    mk.setAttribute('data-l', t.label || '');
+}
+function paneDragEnd(e, cancel) {
+    var d = paneDrag; if (!d || (e && e.pointerId !== d.id)) return;
+    paneDrag = null;
+    document.body.classList.remove('pdragging');
+    try { d.ghost.remove(); d.mark.remove(); } catch (x) { /* gone */ }
+    if (d.held) paneDragEndT = Date.now();             // a long press let go: not also a tap on the name
+    if (!d.moved) return;                               // a plain tap: the click handler says what the handle does
+    d.suppress = true; paneDragEndT = Date.now();
+    if (!cancel && d.t) { setOpenTag(null); setLegendSel(null); paneMoveTo(d.k, d.t); }
+}
+var paneDragEndT = 0, pressT = 0, press = null;
+function pressCancel() { clearTimeout(pressT); press = null; }
+['pane_tags', 'legend'].forEach(function (id) {
+    $(id).addEventListener('pointerdown', function (e) {
+        var b = e.target.closest && e.target.closest('[data-a="grip"]');
+        if (b) { pressCancel(); paneDragStart(e, b.getAttribute('data-k')); return; }
+        // a long press on a pane indicator's name picks it up too (no need to find the handle first)
+        var n = e.target.closest && e.target.closest(id === 'pane_tags' ? '.pname[data-a="name"]' : '.li-n'), k = n && n.getAttribute('data-k');
+        if (!k || !(id === 'pane_tags' || paneLay.main.indexOf(k) >= 0)) return;
+        pressCancel();
+        press = { k: k, id: e.pointerId, x: e.clientX, y: e.clientY };
+        pressT = setTimeout(function () {
+            var p = press; press = null; if (!p || paneDrag) return;
+            try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* not allowed */ }
+            paneDragStart({ pointerId: p.id, clientX: p.x, clientY: p.y, preventDefault: function () {}, stopPropagation: function () {} }, p.k);
+            if (paneDrag) paneDrag.held = true;
+        }, 450);
+    });
+    $(id).addEventListener('contextmenu', function (e) { if (press || paneDrag) e.preventDefault(); });
+    // the click that ends a drag is not a tap on the handle
+    $(id).addEventListener('click', function (e) { if (Date.now() - paneDragEndT < 250) { paneDragEndT = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+});
+window.addEventListener('pointermove', function (e) {
+    if (press && e.pointerId === press.id && Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > 8) pressCancel();   // a swipe, not a press
+    paneDragMove(e);
+}, { passive: true });
+window.addEventListener('pointerup', function (e) { pressCancel(); paneDragEnd(e, false); });
+window.addEventListener('pointercancel', function (e) { pressCancel(); paneDragEnd(e, true); });
 function builtinItem(k, html) {
     return {
         k: k, html: html, hidden: !!hiddenInd[k] && !ind[k],
@@ -4477,8 +4612,7 @@ function legendItems(i) {
             if (tail && plain.indexOf(tail + ' ') === 0) v = v.replace(new RegExp('^((?:<[^>]*>)*)' + tail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*'), '$1');
         }
         out.push({ k: k, html: '<b style="color:' + m.color() + '">' + escHtml(nm) + '</b>' + (v ? ' ' + v : ''), hidden: false,
-            settings: SCHEMA[k] || !SUBS[k] ? function () { m.settings(); } : null, close: function () { m.close(); },
-            down: function () { paneAct(k, 'split'); } });
+            settings: SCHEMA[k] || !SUBS[k] ? function () { m.settings(); } : null, close: function () { m.close(); }, pane: true });
     });
     legendItemHooks.forEach(function (fn) { try { out = out.concat(fn(i) || []); } catch (e) { console.error(e); } });
     return out;
@@ -4493,8 +4627,10 @@ function legendRows(i, open) {
             k: it.k,
             body: open || sel ? it.html : (it.html.match(/^<b>.*?<\/b>/) || [it.html])[0],
             shell: '<div class="row li' + (sel ? ' sel' : '') + (it.hidden ? ' off' : '') + '"><button class="li-n" data-k="' + k + '" data-a="sel"></button>' +
-                '<span class="li-b">' + (it.down ? '<button data-k="' + k + '" data-a="down" aria-label="아래 창으로 내리기">⤓</button>' : '<button data-k="' + k + '" data-a="eye" aria-label="' + (it.hidden ? '보이기' : '숨기기') + '">' + (it.hidden ? EYE_OFF : EYE) + '</button>') +
+                // a lower-pane indicator laid over the candles keeps its pane buttons (drag ⠿, ⋯ menu): the same as in its pane
+                '<span class="li-b">' + (it.pane ? '<button class="grip" data-k="' + k + '" data-a="grip" aria-label="끌어서 옮기기">' + GRIP + '</button>' : '<button data-k="' + k + '" data-a="eye" aria-label="' + (it.hidden ? '보이기' : '숨기기') + '">' + (it.hidden ? EYE_OFF : EYE) + '</button>') +
                 (it.settings ? '<button data-k="' + k + '" data-a="cfg" aria-label="설정">⚙</button>' : '') +
+                (it.pane ? '<button data-k="' + k + '" data-a="menu" aria-label="창 메뉴">⋯</button>' : '') +
                 '<button data-k="' + k + '" data-a="x" aria-label="삭제">✕</button></span></div>'
         };
     });
@@ -4514,10 +4650,18 @@ function lineTargets() {
     return out;
 }
 // the indicator whose line passes within a finger's reach of the tap (nearest wins), or null
+// the lines of the indicators in lower pane p (their own pane: tapping one selects it like a line on the price chart)
+function paneTargets(p) {
+    if (!p) return lineTargets();
+    var v = visGroups.filter(function (x) { return x.pane === p; })[0]; if (!v || isCol(v.g)) return [];
+    return v.keys.map(function (k) {
+        return { k: k, s: memberSeries(k).filter(function (x) { try { return x.options().visible !== false; } catch (e) { return false; } }) };
+    }).filter(function (t) { return t.s.length; });
+}
 function lineAt(param) {
-    if (!param || !param.point || param.time == null || (param.paneIndex || 0) !== 0 || !param.seriesData) return null;
+    if (!param || !param.point || param.time == null || !param.seriesData) return null;
     var best = null, bd = 14;
-    lineTargets().forEach(function (t) {
+    paneTargets(param.paneIndex || 0).forEach(function (t) {
         t.s.forEach(function (x) {
             var d = param.seriesData.get(x); if (!d) return;
             var v = d.value != null ? d.value : d.close; if (v == null || !isFinite(v)) return;
@@ -4532,7 +4676,9 @@ function highlightLines(k) {
     hiSaved.forEach(function (h) { try { h[0].applyOptions({ lineWidth: h[1] }); } catch (e) { /* removed */ } });
     hiSaved = []; hiKey = k;
     if (!k) return;
-    lineTargets().forEach(function (t) {
+    var pl = placeOf(k), ts = lineTargets();
+    if (pl && !pl.main) ts = [{ k: k, s: memberSeries(k) }];
+    ts.forEach(function (t) {
         if (t.k !== k) return;
         t.s.forEach(function (x) { var w = x.options().lineWidth; if (w == null) return; hiSaved.push([x, w]); x.applyOptions({ lineWidth: Math.min(w + 2, 6) }); });
     });
@@ -4540,6 +4686,7 @@ function highlightLines(k) {
 function setLegendSel(k) {
     clearTimeout(legendSelT);
     legendSel = k || null;
+    if (legendSel && openTag) { openTag = null; clearTimeout(openTagT); scheduleTags(); }
     highlightLines(legendSel);
     if (legendSel) legendSelT = setTimeout(function () { setLegendSel(null); }, 6000);
     scheduleLegend();
@@ -4556,8 +4703,9 @@ $('legend').addEventListener('click', function (e) {
     if (it) {
         if (a === 'eye') { it.hide(!it.hidden); setLegendSel(k); }
         else if (a === 'cfg' && it.settings) it.settings();
-        else if (a === 'x') it.close();
-        else if (a === 'down' && it.down) it.down();
+        else if (a === 'x') closeWithUndo(k, it);
+        else if (a === 'menu') openPaneMenu(k);
+        else if (a === 'grip') { gripHint(); setLegendSel(k); }
     }
     renderLegend();
 });
