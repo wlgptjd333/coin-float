@@ -22,6 +22,7 @@
 - 2026-12-07 (1.64.4): 현재가 가격축 배지는 항상 최상위(`zOrder: 'top'`), 겹치는 지표 라벨은 서로 비켜 정렬.
 - 2026-12-07: 설정 시트가 열려 있을 때 뒤의 차트 · 보조지표 높이 조절선이 절대 선택되지 않아야 함(`#chart` `isolation: isolate; z-index: 0`, `#sheet_bg` `z-index: 100`, `body.sheet-open #chart { pointer-events: none }`).
 - 2026-12-07: 라이트 테마에서 밝은 강조색 수치(`현물 CVD`, `OI`, `예상 청산맵`, `봉 통계` 거래대금 · 체결)는 `CF.legCol`로 대비 보정.
+- 2026-12-09 (1.71.0): 테마는 연구 근거로 정한 5개(Auto · Soft Dark · Paper · Night · Daylight)를 앞에, 나머지는 "테마 더 보기" 안쪽. 색약은 상승 / 하락 색 Blue / Orange. 근거와 수치는 [color-research.md](color-research.md). 블루라이트 · 수면 효과는 주장하지 않음.
 
 ## 지표 이름 (1.64.0)
 
