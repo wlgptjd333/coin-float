@@ -121,9 +121,9 @@ defineSettings('chart', {
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
         { t: 'sec', label: '가격 축 · 이동' },
         { k: 'scale', t: 'sel', label: '스케일', def: 'normal', opts: [['normal', '일반'], ['log', '로그'], ['pct', '퍼센트']] },
-        { k: 'vdrag', t: 'bool', label: '차트를 위아래로 끌어 가격 이동', def: true },
-        { k: 'top', t: 'range', label: '위쪽 여백', def: 8, min: 0, max: 40, step: 1, unit: '%' },
-        { k: 'bottom', t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
+        { k: 'vdrag', adv: true, t: 'bool', label: '차트를 위아래로 끌어 가격 이동', def: true },
+        { k: 'top', adv: true, t: 'range', label: '위쪽 여백', def: 8, min: 0, max: 40, step: 1, unit: '%' },
+        { k: 'bottom', adv: true, t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
         { k: AXK, t: 'range', label: '가격 축 숫자 크기 (축 왼쪽 가장자리를 끌어도 돼요)', def: AXK === 'axisFontW' ? 11 : 9, min: 8, max: 16, step: 1, unit: 'px' },
         { t: 'sec', label: '화면' },
@@ -135,13 +135,13 @@ defineSettings('chart', {
         { k: 'grid', t: 'sel', label: '격자', def: 'both', opts: [['both', '가로·세로'], ['horz', '가로만'], ['none', '없음']] },
         { k: 'cross', t: 'sel', label: '십자선', def: 'free', opts: [['free', '자유'], ['magnet', '캔들에 붙이기']] },
         { k: 'tz', t: 'sel', label: '시간대', def: 'local', opts: [['local', '휴대폰 시간'], ['utc', 'UTC']] },
-        { k: 'sep', t: 'bool', label: '날짜 구분선', def: false },
+        { k: 'sep', adv: true, t: 'bool', label: '날짜 구분선', def: false },
         { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true },
-        { k: 'markA', t: 'range', label: '차트 위 숫자 · 알람 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
+        { k: 'markA', adv: true, t: 'range', label: '차트 위 숫자 · 알람 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표 (탭하면 펼침)'], ['ohlc', '시세만'], ['off', '숨김']] },
-        { k: 'legendFold', t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
-        { k: 'lgBack', t: 'bool', label: '상단 수치 글자 뒤 어두운 띠', def: true, showIf: function (c) { return c.legend !== 'off'; } },
+        { k: 'legendFold', adv: true, t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
+        { k: 'lgBack', adv: true, t: 'bool', label: '상단 수치 글자 뒤 어두운 띠', def: true, showIf: function (c) { return c.legend !== 'off'; } },
         { t: 'sec', label: '하단 지표 창' },
         { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false },
         { k: 'paneNames', t: 'sel', label: '하단 지표 이름', def: 'full', opts: [['full', '이름 + 값'], ['dot', '점만 (누르면 보임)']] }
@@ -193,7 +193,7 @@ defineSettings('vp', {
     title: '매물대 설정', onChange: function () { vpCache.key = ''; DR.redraw(); scheduleLegend(); },
     fields: [
         { k: 'range', t: 'sel', label: '계산 구간', def: 'visible', opts: [['visible', '화면에 보이는 봉'], ['all', '불러온 전체 봉']] },
-        { k: 'rows', t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
+        { k: 'rows', adv: true, t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'width', t: 'range', label: '막대 최대 길이', def: 16, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '진하기', def: 24, min: 10, max: 80, step: 1, unit: '%' },
@@ -201,7 +201,7 @@ defineSettings('vp', {
         { k: 'color', t: 'color', label: '막대 색', def: '#848E9C', showIf: function (c) { return !c.split; } },
         { k: 'va', t: 'bool', label: '가치 영역(거래량 70%) 강조', def: true },
         { k: 'poc', t: 'bool', label: 'POC (최대 거래 가격) 선', def: true },
-        { k: 'trades', t: 'bool', label: '실제 체결 가격 사용', def: true },
+        { k: 'trades', adv: true, t: 'bool', label: '실제 체결 가격 사용', def: true },
         { t: 'note', label: '가격대별 거래량입니다. 막대가 긴 가격대(매물대)는 지지·저항이 되기 쉽습니다. 체결 기록이 없는 봉은 거래량을 고가~저가 구간에 고르게 나눠 추정합니다.' }
     ]
 });
@@ -279,8 +279,9 @@ defineSettings('cvd', {
         { k: 'spot', t: 'bool', label: '바이낸스 현물 CVD 함께 보기', def: true, showIf: function (c) { return c.unit === 'usd'; } },
         { k: 'spotColor', t: 'color', label: '현물 CVD 선 색', def: '#F0B90B', showIf: function (c) { return c.unit === 'usd' && c.spot; } },
         { k: 'spotAxis', t: 'sel', label: '현물 CVD 세로축', def: 'own', opts: [['own', '따로 (모양 비교)'], ['shared', '선물과 같은 축 (크기 비교)']], showIf: function (c) { return c.unit === 'usd' && c.spot; } },
-        { t: 'sec', label: '거래소 합산' },
-        { k: 'xex', t: 'bool', label: '다른 거래소 체결도 더하기', def: true },
+        // the one switch for 합산 is the 거래소 합산 indicator; here only whether CVD takes part, once it is on
+        { t: 'sec', label: '거래소 합산', showIf: function () { return !!ind.xex; } },
+        { k: 'xex', t: 'bool', label: 'CVD에도 다른 거래소 체결 더하기', def: true, showIf: function () { return !!ind.xex; } },
         { t: 'note', label: '다른 거래소의 과거 체결은 받아 오지 않아서, 합산은 켜 둔 동안 받은 체결부터 쌓입니다(폰에 48시간 보관). 범례에 "합산"이 보이면 그 봉에 다른 거래소 체결이 들어간 것입니다.' },
         { t: 'note', label: 'CVD = 시장가 매수 체결 − 시장가 매도 체결의 누적입니다. 거래소가 기록한 체결 방향을 그대로 써서 추정치가 아닙니다. 현물 비교는 금액($) 단위일 때 보입니다(코인 수량은 선물·현물 단위가 다를 수 있음). 초기화 기준은 UTC입니다.' }
     ]
@@ -4038,7 +4039,7 @@ function templateBox(key, rerender) {
     box.appendChild(menu);
     return box;
 }
-var settingsKey = null, helpTab = {};
+var settingsKey = null, helpTab = {}, advOpen = {};
 // the text of a "설명" tab: paragraphs split on blank lines, lines starting with • kept as list lines
 function helpBox(text) {
     var box = document.createElement('div'); box.className = 'help';
@@ -4046,6 +4047,16 @@ function helpBox(text) {
         var d = document.createElement('div'); d.className = i === 0 ? 'hp title' : 'hp'; d.textContent = para; box.appendChild(d);
     });
     return box;
+}
+// The settings side shows controls only: the sheet's notes and data credit are read on the 설명 tab, and the wiki shows
+// the same text (help.js)
+function helpTextOf(key) {
+    var def = SCHEMA[key]; if (!def) return HELP[key] || '';
+    var extra = def.fields.filter(function (f) { return f.t === 'note'; }).map(function (f) { return f.label; });
+    if (def.credit) extra.push(def.credit);
+    var help = def.help || HELP[key];
+    if (extra.length) help = (help || def.title) + '\n\n' + extra.join('\n\n');
+    return help || '';
 }
 function openSettings(key, back) {
     var def = SCHEMA[key]; if (!def) return;
@@ -4057,11 +4068,7 @@ function openSettings(key, back) {
     if (back) h.querySelector('.back').onclick = back;
     sheet.appendChild(h);
     var rerender = function () { openSettings(key, back); };
-    // The settings side shows controls only: the sheet's notes and data credit are read on the 설명 tab
-    var extra = def.fields.filter(function (f) { return f.t === 'note'; }).map(function (f) { return f.label; });
-    if (def.credit) extra.push(def.credit);
-    var help = def.help || HELP[key];
-    if (extra.length) help = (help || def.title) + '\n\n' + extra.join('\n\n');
+    var help = helpTextOf(key);
     if (help) {                                                   // 설정 | 설명 (the explanation is always the last tab)
         var tabs = document.createElement('div'); tabs.className = 'dtabs';
         [['set', '설정'], ['help', '설명']].forEach(function (t) {
@@ -4082,7 +4089,23 @@ function openSettings(key, back) {
     ].filter(Boolean).forEach(function (a) {
         sheet.appendChild(navRow(a[0], a[1], a[2]));
     });
-    def.fields.forEach(function (f) { if (f.t === 'note') return; var r = buildField(key, f, rerender); if (r) sheet.appendChild(r); });
+    // Essentials first; looks (sizes, opacities, fonts ...) one tap deeper under "세부 설정". A section marked adv puts
+    // every field up to the next section there, a field marked adv goes there alone.
+    var adv = [], inAdv = false;
+    def.fields.forEach(function (f) {
+        if (f.t === 'sec') inAdv = !!f.adv;
+        if (f.t === 'note') return;
+        var r = buildField(key, f, rerender); if (!r) return;
+        if (inAdv || f.adv) adv.push(r); else sheet.appendChild(r);
+    });
+    var advFields = adv.filter(function (r) { return r.className !== 'sec'; });
+    if (advFields.length) {
+        var ab = document.createElement('button'); ab.className = 'advb' + (advOpen[key] ? ' on' : '');
+        ab.textContent = '세부 설정 ' + (advOpen[key] ? '▴' : '▾');
+        ab.onclick = function () { advOpen[key] = !advOpen[key]; rerender(); };
+        sheet.appendChild(ab);
+        if (advOpen[key]) adv.forEach(function (r) { sheet.appendChild(r); });
+    }
     sheet.appendChild(templateBox(key, rerender));
     $('sheet_bg').classList.add('show', 'live', 'cfg');
     syncSheetOpen();
@@ -5597,7 +5620,7 @@ window.CF = {
     legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, lineTargets: function (fn) { lineTargetHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
     noteRow: noteRow, navRow: navRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
-    barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpBox: helpBox, builtinItem: builtinItem,
+    barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpTextOf: helpTextOf, helpBox: helpBox, builtinItem: builtinItem,
     isHidden: function (k) { return !!hiddenInd[k]; }, venue: function () { return venueOf(symbol); }, hlCoin: hlCoin, hlPost: hlPost,
     setInd: function (k, on) { ind[k] = !!on; if (hiddenInd[k]) { delete hiddenInd[k]; saveHidden(); } LS.set('ind', ind); applyIndicators(); },
     drawingBusy: function () { return DR.sel != null || !!DR.tool; },
