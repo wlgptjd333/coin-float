@@ -1161,6 +1161,15 @@ function rejoinBstat() {
         if (g.length === 1 && g[0] === 'bstat' && nx.every(function (k) { return /^p\d+$/.test(k); })) { paneLay.groups.splice(gi + 1, 1); nx.forEach(function (k) { g.push(k); }); savePaneLay(); return; }
     }
 }
+// 1.74.0 (user, 2026-12-09): the CVD pane lost its delta bars (the same numbers as the 봉 통계 델타 row), so the
+// liquidation bars laid over the price chart next to RSI move into that strip: the CVD pane's bottom, under the lines
+function liqToCvd(lay) {
+    if (!lay || !Array.isArray(lay.main) || lay.main.indexOf('liq') < 0 || !Array.isArray(lay.groups)) return false;
+    var g = lay.groups.filter(function (x) { return Array.isArray(x) && x.indexOf('cvd') >= 0; })[0];
+    if (!g || g.indexOf('liq') >= 0) return false;
+    lay.main = lay.main.filter(function (k) { return k !== 'liq'; }); g.push('liq');
+    return true;
+}
 // tear every member down and build the panes again from the layout (cheap: a handful of series)
 function relayout(keepHeights) {
     if (!keepHeights) readPaneHeights();
@@ -5519,6 +5528,7 @@ function boot() {
         LS.set('bubbleV166', true);
         LS.set('tidyV167', true);
         LS.set('bstatJoinV1671', true);
+        LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         applyIndSet(BUILTIN_SETS[0], true);
@@ -5539,6 +5549,7 @@ function boot() {
         LS.set('bubbleV166', true);
         LS.set('tidyV167', true);
         LS.set('bstatJoinV1671', true);
+        LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         applyIndSet(BUILTIN_SETS[0], true);
@@ -5589,6 +5600,13 @@ function boot() {
             CF.markSyncDirty();
         }
         if (!LS.get('bstatJoinV1671', false)) { LS.set('bstatJoinV1671', true); rejoinBstat(); }
+        if (!LS.get('liqPaneV174', false)) {
+            LS.set('liqPaneV174', true);
+            if (liqToCvd(paneLay)) savePaneLay();
+            var movedSets = false; IND_SETS.forEach(function (x) { if (liqToCvd(x.lay)) movedSets = true; });
+            if (movedSets) LS.set('indSets', IND_SETS);
+            CF.markSyncDirty();
+        }
         LS.set('lvRankV169', true);
         applyDefaultChanges();
         applyChartCfg();
