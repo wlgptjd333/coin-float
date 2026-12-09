@@ -108,12 +108,16 @@ test('order book edge and price axis edge drag to resize, and the widths are sav
     const a0 = await page.evaluate(() => window.__cf.chart.priceScale('right', 0).width());
     await drag(page, ax.x, ax.y, -40, 0);
     const a1 = await page.evaluate(() => window.__cf.chart.priceScale('right', 0).width());
-    assert.ok(a1 > a0 + 30, 'axis wider (' + a0 + ' → ' + a1 + ')');
-    assert.ok(Math.abs(await page.evaluate(() => window.__cf.S('chart').axisPx) - a1) <= 4, 'axis width saved');
+    assert.ok(a1 > a0 + 15, 'bigger digits, axis wider (' + a0 + ' → ' + a1 + ')');
+    assert.ok(await page.evaluate(() => window.__cf.S('chart').axisFont) > 10, 'digit size saved');
     const ax2 = await page.$eval('#ax_grip', e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 150 }; });
     await drag(page, ax2.x, ax2.y, 200, 0);
     const a2 = await page.evaluate(() => window.__cf.chart.priceScale('right', 0).width());
-    assert.ok(a2 >= 40 && a2 < a0, 'narrower again, never below what the price needs (' + a2 + ')');
+    assert.ok(a2 >= 40 && a2 < a0, 'smaller digits, narrower again (' + a2 + ')');
+    // the width always fits the numbers: a cheaper coin gets a narrower axis, never an empty column
+    await page.evaluate(() => window.loadSymbol('SOLUSDT', '15m', '')); await page.waitForTimeout(1500);
+    const a3 = await page.evaluate(() => window.__cf.chart.priceScale('right', 0).width());
+    assert.ok(a3 < a2, 'SOL axis narrower than BTC at the same digit size (' + a2 + ' → ' + a3 + ')');
   } finally { await o.browser.close(); }
 });
 

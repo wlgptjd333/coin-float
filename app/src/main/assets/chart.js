@@ -122,7 +122,7 @@ defineSettings('chart', {
         { k: 'top', t: 'range', label: '위쪽 여백', def: 8, min: 0, max: 40, step: 1, unit: '%' },
         { k: 'bottom', t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
-        { k: 'axisPx', t: 'range', label: '가격 축 폭 (축 왼쪽 가장자리를 끌어도 돼요)', def: 62, min: 40, max: 160, step: 2, unit: 'px' },
+        { k: 'axisFont', t: 'range', label: '가격 축 숫자 크기 (축 왼쪽 가장자리를 끌어도 돼요)', def: window.innerWidth >= 900 ? 11 : 9, min: 8, max: 16, step: 1, unit: 'px' },
         { t: 'sec', label: '화면' },
         { k: 'theme', t: 'themes', label: '테마', def: 'soft', main: 5, opts: [['auto', 'Auto'], ['soft', 'Soft Dark'], ['paper', 'Paper'], ['night', 'Night'], ['day', 'Daylight'], ['dark', 'Vivid Dark'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', 'Black'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
@@ -544,22 +544,22 @@ function tickNums(ps) {
     var f = new Intl.NumberFormat('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     return ps.map(function (v) { return f.format(v); });
 }
-// The width is the user's (setting or a drag on the axis edge): the digits get as big as fit it (8-12 px); narrower than
-// the price at 8 px is not possible, wider just leaves room
+// The axis is exactly as wide as its numbers (no empty column on the right): the user picks the digit size (setting or a
+// drag on the axis edge) and the width follows it, per coin
 var axisCtx = null, AX_FONT = "-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif";
 function axisNeed(f) {
     axisCtx = axisCtx || document.createElement('canvas').getContext('2d');
     var t = candles && candles.length ? fmtPrice(candles[candles.length - 1].close) : '00,000.00';
-    // Measure worst-case digit width ('8') plus a small cushion so proportional digit flicker cannot resize the axis
+    // Measure worst-case digit width ('8') plus the engine's own label padding, so proportional digit flicker cannot resize the axis
     var sample = t.replace(/\d/g, '8');
     axisCtx.font = f + 'px ' + AX_FONT;
     return Math.ceil(axisCtx.measureText(sample).width + f * 0.9 + 12);
 }
+function axisFontOf(c) { var f = Math.round(+(c || S('chart')).axisFont); return isFinite(f) ? Math.max(8, Math.min(16, f)) : 9; }
 function applyAxisW(c, live) {
-    var cfgPx = +(live || (c || S('chart')).axisPx) || 62, f = 12;
-    if (!live && cfgPx !== lastUserAxisPx) { axisHighW = 0; lastUserAxisPx = cfgPx; }
-    while (f > 8 && axisNeed(f) > cfgPx) f--;
-    var T = Math.max(cfgPx, axisNeed(f), live ? 0 : axisHighW);
+    var f = live || axisFontOf(c);
+    if (!live && f !== lastUserAxisPx) { axisHighW = 0; lastUserAxisPx = f; }
+    var T = Math.max(axisNeed(f), live ? 0 : axisHighW);
     var k = f + '|' + T;
     if (k === lastAxisW) return; lastAxisW = k; appliedAxisT = T;
     chart.applyOptions({ layout: { fontSize: f }, localization: { tickmarksPriceFormatter: tickNums } });   // (the percentage scale has its own)
@@ -594,10 +594,11 @@ var axGrip = null;
 function placeAxisGrip() {
     if (!axGrip) {
         axGrip = document.createElement('div'); axGrip.id = 'ax_grip'; $('chart').appendChild(axGrip);
-        var x0 = 0, w0 = 0, on = false, cur = 0;
-        axGrip.addEventListener('pointerdown', function (e) { on = true; axDragging = true; axisHighW = 0; x0 = e.clientX; try { w0 = chart.priceScale('right', 0).width(); } catch (er) { w0 = 62; } cur = w0; try { axGrip.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); e.stopPropagation(); });
-        axGrip.addEventListener('pointermove', function (e) { if (!on) return; cur = Math.max(40, Math.min(160, Math.round(w0 + (x0 - e.clientX)))); applyAxisW(null, cur); });
-        var end = function () { if (!on) return; on = false; axDragging = false; setCfg('chart', 'axisPx', Math.max(40, Math.min(160, Math.round(cur / 2) * 2))); };
+        // dragging left makes the digits (and so the axis) bigger, right smaller: one size step per 6 px
+        var x0 = 0, f0 = 10, on = false, cur = 10;
+        axGrip.addEventListener('pointerdown', function (e) { on = true; axDragging = true; axisHighW = 0; x0 = e.clientX; f0 = cur = axisFontOf(); try { axGrip.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); e.stopPropagation(); });
+        axGrip.addEventListener('pointermove', function (e) { if (!on) return; var n = Math.max(8, Math.min(16, f0 + Math.round((x0 - e.clientX) / 6))); if (n !== cur) { cur = n; applyAxisW(null, cur); } });
+        var end = function () { if (!on) return; on = false; axDragging = false; lastAxisW = ''; setCfg('chart', 'axisFont', cur); applyAxisW(); };
         axGrip.addEventListener('pointerup', end); axGrip.addEventListener('pointercancel', end);
     }
     try {
@@ -3126,8 +3127,20 @@ chart.subscribeClick(function (param) {                            // tap on emp
     var changed = false;
     if (DR.sel != null) { DR.sel = null; changed = true; }
     if (DR.measure) { DR.measure = null; changed = true; }
-    if (legendSel) { legendSel = null; scheduleLegend(); }
+    var hit = !changed && !DR.tool && !(RP && RP.picking) ? lineAt(param) : null;
+    if (hit && hit === legendSel) {                                  // the second tap on a selected line: its settings
+        var it = legendItems(candles.length - 1).filter(function (x) { return x.k === hit; })[0];
+        setLegendSel(null);
+        if (it && it.settings) it.settings();
+    } else if (hit || legendSel) setLegendSel(hit);
     if (changed) { refreshRail(); DR.redraw(); }
+});
+chart.subscribeDblClick(function (param) {                         // a double tap on a line: its settings, like TradingView
+    if (DR.tool || (RP && RP.picking)) return;
+    var hit = lineAt(param); if (!hit) return;
+    var it = legendItems(candles.length - 1).filter(function (x) { return x.k === hit; })[0];
+    setLegendSel(null);
+    if (it && it.settings) it.settings();
 });
 
 // =====================================================================================================
@@ -3678,6 +3691,41 @@ function closeSheet() {
 // a settings sheet stays until ✕ or Back: a tap on the chart above it (to look at the change just made) used to close it
 $('sheet_bg').addEventListener('click', function (e) { if (e.target === $('sheet_bg') && !settingsKey) closeSheet(); });
 
+// A tap in a sheet often rebuilds it (a choice shows or hides other rows). Whatever the rebuild does, the row that was
+// tapped stays exactly where it was under the finger: rows added or removed above it are scrolled away, and when the
+// sheet got shorter below it, an empty spacer at the end keeps the sheet from snapping back (the theme cards walked down
+// one row per tap; picking "없음" in a menu jumped the menu 200 px).
+var tapAnchor = null, ANCHOR_ROWS = '.fld, .row-opt, .ma-row, .tplrow, .drow, .li, .dr-row';
+function rowHead(r) {
+    var t = r.querySelector('.top span') || r.querySelector('span') || r;
+    return (t.textContent || '').trim().slice(0, 40);
+}
+function anchorOf(el) {
+    var sh = $('sheet'), r = el.closest(ANCHOR_ROWS) || el; if (!sh.contains(r)) return null;
+    var head = rowHead(r), same = Array.prototype.filter.call(sh.querySelectorAll(ANCHOR_ROWS), function (x) { return rowHead(x) === head; });
+    var h3 = sh.querySelector(':scope > h3');
+    return { head: head, nth: Math.max(0, same.indexOf(r)), top: r.getBoundingClientRect().top, title: h3 ? h3.textContent : '', t: Date.now() };
+}
+function holdAnchor() {
+    var a = tapAnchor, sh = $('sheet'); if (!a || Date.now() - a.t > 1500 || !$('sheet_bg').classList.contains('show')) return;
+    var h3 = sh.querySelector(':scope > h3'); if ((h3 ? h3.textContent : '') !== a.title) { tapAnchor = null; return; }
+    var same = Array.prototype.filter.call(sh.querySelectorAll(ANCHOR_ROWS), function (x) { return rowHead(x) === a.head; }), r = same[a.nth];
+    if (!r) return;
+    var d = r.getBoundingClientRect().top - a.top; if (Math.abs(d) < 1) return;
+    var want = sh.scrollTop + d, room = sh.scrollHeight - sh.clientHeight;
+    if (want > room) {
+        var pad = sh.querySelector(':scope > .anchor-pad');
+        if (!pad) { pad = document.createElement('div'); pad.className = 'anchor-pad'; sh.appendChild(pad); }
+        pad.style.height = ((parseFloat(pad.style.height) || 0) + Math.ceil(want - room)) + 'px';
+    }
+    sh.scrollTop = want;
+}
+$('sheet').addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button, input, label, .top');
+    tapAnchor = b && !b.closest(':scope > h3, .dtabs') ? anchorOf(b) : null;
+}, true);
+$('sheet').addEventListener('click', function () { if (tapAnchor) requestAnimationFrame(holdAnchor); });
+
 // segmented controls split the row evenly; when a label does not fit, that control becomes a stacked list
 // (wrapping left ragged half-rows that looked cut off on narrow phones)
 function fits(bs) { for (var j = 0; j < bs.length; j++) if (bs[j].scrollWidth > bs[j].clientWidth + 1) return false; return true; }
@@ -3710,7 +3758,9 @@ function queueFitSegs() { if (!fitSegsQ) fitSegsQ = requestAnimationFrame(functi
 function rangeFill(r) { var lo = +r.min || 0, hi = r.max === '' ? 100 : +r.max, v = +r.value; r.style.setProperty('--v', (hi > lo ? (v - lo) / (hi - lo) * 100 : 0) + '%'); }
 function fillRanges() { $('sheet').querySelectorAll('input[type=range]').forEach(rangeFill); }
 document.addEventListener('input', function (e) { if (e.target && e.target.type === 'range') rangeFill(e.target); }, true);
-if (window.MutationObserver) new MutationObserver(function () { queueFitSegs(); fillRanges(); }).observe($('sheet'), { childList: true, subtree: true });
+// laid out before the next paint (in a frame later, a rebuilt sheet first showed its choices in one row and then
+// stacked them, so everything below a stacked choice moved), then the tapped row put back under the finger
+if (window.MutationObserver) new MutationObserver(function () { fitSegs(); fillRanges(); holdAnchor(); }).observe($('sheet'), { childList: true, subtree: true });
 window.addEventListener('resize', queueFitSegs);
 
 // extra words the indicator search matches (English names and common abbreviations)
@@ -4334,7 +4384,8 @@ function renderLegend() {
     }
     var l2 = parts.length ? '<div class="row">' + parts.join(' &nbsp;') + '</div>' : '';
     // folded (▾) hides the indicator rows too, unless the settings keep their names
-    var rows = mode === 'full' && (open || S('chart').legendFold === 'values') ? legendRows(i, open) : [];
+    // a selected indicator (its name or its line tapped) shows its row even while folded: hide · settings · remove are one tap away
+    var rows = mode !== 'full' ? [] : open || S('chart').legendFold === 'values' ? legendRows(i, open) : legendSel ? legendRows(i, open).filter(function (r) { return r.k === legendSel; }) : [];
     setLegend(l1, toggle, l2, rows);
     fillPaneValues(i);
 }
@@ -4409,6 +4460,7 @@ function legendRows(i, open) {
     return legendItems(i).map(function (it) {
         var sel = legendSel === it.k, k = escHtml(it.k);
         return {
+            k: it.k,
             body: open || sel ? it.html : (it.html.match(/^<b>.*?<\/b>/) || [it.html])[0],
             shell: '<div class="row li' + (sel ? ' sel' : '') + (it.hidden ? ' off' : '') + '"><button class="li-n" data-k="' + k + '" data-a="sel"></button>' +
                 '<span class="li-b">' + (it.down ? '<button data-k="' + k + '" data-a="down" aria-label="아래 창으로 내리기">⤓</button>' : '<button data-k="' + k + '" data-a="eye" aria-label="' + (it.hidden ? '보이기' : '숨기기') + '">' + (it.hidden ? EYE_OFF : EYE) + '</button>') +
@@ -4417,22 +4469,62 @@ function legendRows(i, open) {
         };
     });
 }
+// ---- selecting an indicator by its line, like TradingView: a tap on a line drawn over the price selects that indicator
+// as if its name had been tapped (the line gets thicker, its legend row shows hide · settings · remove); a second tap on
+// the same line opens its settings. A tap anywhere else, or 6 s, lets go.
+var lineTargetHooks = [], hiSaved = [], hiKey = null;
+function lineTargets() {
+    var out = [], add = function (k, arr) { arr = arr.filter(function (x) { try { return x && x.options().visible !== false; } catch (e) { return false; } }); if (arr.length) out.push({ k: k, s: arr }); };
+    if (ind.ma) add('ma', maS); if (ind.ema) add('ema', emaS);
+    if (ind.boll) add('boll', [bUpS, bMidS, bLoS]);
+    if (ind.vwap) add('vwap', [vwS, vwU1, vwL1, vwU2, vwL2]);
+    if (ind.st) add('st', [stS]);
+    paneLay.main.forEach(function (k) { if (mounted.indexOf(k) >= 0 && subLive[k]) { var a = []; eachSeries(subLive[k], function (x) { a.push(x); }); add(k, a); } });
+    lineTargetHooks.forEach(function (fn) { try { (fn() || []).forEach(function (t) { add(t.k, t.s || []); }); } catch (e) { console.error(e); } });
+    return out;
+}
+// the indicator whose line passes within a finger's reach of the tap (nearest wins), or null
+function lineAt(param) {
+    if (!param || !param.point || param.time == null || (param.paneIndex || 0) !== 0 || !param.seriesData) return null;
+    var best = null, bd = 14;
+    lineTargets().forEach(function (t) {
+        t.s.forEach(function (x) {
+            var d = param.seriesData.get(x); if (!d) return;
+            var v = d.value != null ? d.value : d.close; if (v == null || !isFinite(v)) return;
+            var y = x.priceToCoordinate(v); if (y == null) return;
+            var dist = Math.abs(y - param.point.y); if (dist < bd) { bd = dist; best = t.k; }
+        });
+    });
+    return best;
+}
+function highlightLines(k) {
+    if (k === hiKey) return;
+    hiSaved.forEach(function (h) { try { h[0].applyOptions({ lineWidth: h[1] }); } catch (e) { /* removed */ } });
+    hiSaved = []; hiKey = k;
+    if (!k) return;
+    lineTargets().forEach(function (t) {
+        if (t.k !== k) return;
+        t.s.forEach(function (x) { var w = x.options().lineWidth; if (w == null) return; hiSaved.push([x, w]); x.applyOptions({ lineWidth: Math.min(w + 2, 6) }); });
+    });
+}
+function setLegendSel(k) {
+    clearTimeout(legendSelT);
+    legendSel = k || null;
+    highlightLines(legendSel);
+    if (legendSel) legendSelT = setTimeout(function () { setLegendSel(null); }, 6000);
+    scheduleLegend();
+}
 $('legend').addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('button');
     if (!t && e.target.closest && e.target.closest('#lg_r1')) t = $('lg_t');   // the whole price line toggles, not just the ▾
     if (!t) return;
-    if (t.id === 'lg_t') { legendOpen = !legendOpen; LS.set('legendOpen', legendOpen); legendSel = null; renderLegend(); return; }
+    if (t.id === 'lg_t') { legendOpen = !legendOpen; LS.set('legendOpen', legendOpen); setLegendSel(null); renderLegend(); return; }
     var k = t.getAttribute('data-k'), a = t.getAttribute('data-a'); if (!k) return;
-    clearTimeout(legendSelT);
-    if (a === 'sel') {
-        legendSel = legendSel === k ? null : k;
-        if (legendSel) legendSelT = setTimeout(function () { legendSel = null; renderLegend(); }, 6000);
-        renderLegend(); return;
-    }
+    if (a === 'sel') { setLegendSel(legendSel === k ? null : k); renderLegend(); return; }
     var it = legendItems(lastLegendI < 0 ? candles.length - 1 : lastLegendI).filter(function (x) { return x.k === k; })[0];
-    legendSel = null;
+    setLegendSel(null);
     if (it) {
-        if (a === 'eye') { it.hide(!it.hidden); legendSel = k; legendSelT = setTimeout(function () { legendSel = null; renderLegend(); }, 6000); }
+        if (a === 'eye') { it.hide(!it.hidden); setLegendSel(k); }
         else if (a === 'cfg' && it.settings) it.settings();
         else if (a === 'x') it.close();
         else if (a === 'down' && it.down) it.down();
@@ -5322,7 +5414,7 @@ window.CF = {
     styleSubs: function () { applySubs(); scheduleLegend(); },
     // for pine.js
     onData: function (fn) { dataHooks.push(fn); }, onScale: function (fn) { scaleHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
-    legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
+    legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, lineTargets: function (fn) { lineTargetHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
     noteRow: noteRow, navRow: navRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
     barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpBox: helpBox, builtinItem: builtinItem,
