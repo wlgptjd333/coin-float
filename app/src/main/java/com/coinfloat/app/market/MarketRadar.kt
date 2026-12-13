@@ -1,5 +1,6 @@
 package com.coinfloat.app.market
 
+import java.util.Locale
 import kotlin.math.abs
 
 /** One anomaly surfaced on the Home screen's 3-row Market Radar card. */
@@ -43,7 +44,7 @@ internal fun computeRadarItems(
             RadarItem(
                 symbol = sym,
                 tag = if (overheated) "펀딩비 과열 · 롱 과밀" else "음수 펀딩비 · 숏 과밀",
-                value = String.format("%+.3f%%", rate),
+                value = String.format(Locale.US, "%+.3f%%", rate),
                 positive = !overheated
             )
         )
@@ -61,8 +62,8 @@ internal fun computeRadarItems(
                 RadarItem(
                     symbol = t.symbol,
                     tag = "BTC 대비 강세",
-                    value = String.format("▲ %.1f%%", ch),
-                    positive = true
+                    value = String.format(Locale.US, if (ch >= 0) "▲ %.1f%%" else "▼ %.1f%%", abs(ch)),
+                    positive = ch >= 0
                 )
             )
         }
@@ -77,8 +78,8 @@ internal fun computeRadarItems(
                 RadarItem(
                     symbol = t.symbol,
                     tag = "BTC 대비 약세",
-                    value = String.format("▼ %.1f%%", abs(ch)),
-                    positive = false
+                    value = String.format(Locale.US, if (ch >= 0) "▲ %.1f%%" else "▼ %.1f%%", abs(ch)),
+                    positive = ch >= 0
                 )
             )
         }
@@ -93,7 +94,7 @@ internal fun computeRadarItems(
                 RadarItem(
                     symbol = sym,
                     tag = if (overheated) "펀딩비 과열 · 롱 과밀" else "음수 펀딩비 · 숏 과밀",
-                    value = String.format("%+.3f%%", rate),
+                    value = String.format(Locale.US, "%+.3f%%", rate),
                     positive = !overheated
                 )
             )

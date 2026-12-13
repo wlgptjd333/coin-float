@@ -235,24 +235,27 @@ function chooseCopy(metas) {
     CF.openSheet('이 계정에 저장된 설정이 있어요', [
         CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.'),
         row('☁️  클라우드 설정 쓰기', '이 기기의 설정을 클라우드 내용으로 바꿔요', function () {
-            choosing = false;
+            if (busy) return;
+            choosing = false; busy = true;
             freshState();
             var p = Promise.resolve();
             metas.forEach(function (x) { p = p.then(function () { return x.meta ? readDoc(x.doc.name).then(function (f) { return applyCloud(x.doc, f); }) : upload(x.doc, x.doc.get(), hashOf(x.doc.get())); }); });
-            p.then(function () { CF.closeSheet(); CF.toast('클라우드 설정으로 바꿨어요'); }, fail);
+            p.then(function () { busy = false; CF.closeSheet(); CF.toast('클라우드 설정으로 바꿨어요'); }, function (e) { busy = false; fail(e); });
         }),
         row('📱  이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 덮어써요', function () {
-            choosing = false;
+            if (busy) return;
+            choosing = false; busy = true;
             freshState();
             var p = Promise.resolve();
             metas.forEach(function (x) { p = p.then(function () { var text = x.doc.get(); return upload(x.doc, text, hashOf(text)); }); });
-            p.then(function () { CF.closeSheet(); CF.toast('이 기기 설정을 클라우드에 저장했어요'); refreshRow(); }, fail);
+            p.then(function () { busy = false; CF.closeSheet(); CF.toast('이 기기 설정을 클라우드에 저장했어요'); refreshRow(); }, function (e) { busy = false; fail(e); });
         })
     ]);
 }
 // A change on this device only needs to compare locally; the network is used when something actually changed.
 function poll(flush) {
     if (!session || busy || !state || state.uid !== session.uid || (document.hidden || (window.CF && !window.CF.active())) && !flush) return;
+    var changed = [];
     DOCS.forEach(function (d) {
         var st = state.docs[d.name]; if (!st || st.settle) return;
         var text = d.get(), hash = hashOf(text);
@@ -260,10 +263,23 @@ function poll(flush) {
         // the time of the edit, not of this poll: while uploads fail (offline) the poll runs every 30 s, and stamping each
         // run made an edit from hours ago look newer than another device's later change
         if (st.pend !== hash) { st.pend = hash; st.changed = Date.now(); saveState(); }
-        // after a failed upload the cloud may have moved meanwhile: compare first (syncDoc) instead of overwriting it
-        var job = st.failed ? syncDoc(d) : upload(d, text, hash, flush && text.length < 60000);
-        job.then(refreshRow, function (e) { if (state.docs[d.name] === st) { st.failed = true; saveState(); } fail(e); });
+        changed.push({ d: d, st: st, text: text, hash: hash });
     });
+    if (!changed.length) return;
+    if (flush) {
+        changed.forEach(function (c) {
+            var job = c.st.failed ? syncDoc(c.d) : upload(c.d, c.text, c.hash, c.text.length < 60000);
+            job.then(refreshRow, function (e) { if (state.docs[c.d.name] === c.st) { c.st.failed = true; saveState(); } fail(e); });
+        });
+        return;
+    }
+    // Compare cloud metadata before uploading so edits on another device are never blindly overwritten
+    busy = true;
+    var p = Promise.resolve();
+    changed.forEach(function (c) {
+        p = p.then(function () { return syncDoc(c.d).catch(function (e) { if (state && state.docs[c.d.name] === c.st) { c.st.failed = true; saveState(); } fail(e); }); });
+    });
+    p.then(function () { busy = false; refreshRow(); }, function () { busy = false; });
 }
 setInterval(poll, POLL_MS);
 document.addEventListener('visibilitychange', function () {
@@ -292,6 +308,7 @@ function loadGis() {
 }
 var afterSignIn = null;
 function signedIn() {
+    choosing = false;
     var then = afterSignIn; afterSignIn = null;
     if (then) { then(); return; }
     CF.toast((session.email ? esc(session.email) + ' · ' : '') + '로그인했어요');

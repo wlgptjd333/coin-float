@@ -173,7 +173,9 @@ object AlertRunner {
     // Hyperliquid candles have no taker-buy volume: half of it, so CVD-based rules see no imbalance rather than a wrong one.
     private suspend fun fetchHyperliquidBars(symbol: String, interval: String, now: Long): List<Bar> {
         val hl = com.coinfloat.app.market.HyperliquidClient
-        val coin = com.coinfloat.app.market.MarketDataRepository.getInstance().getSymbolInfo(symbol)?.pair ?: hl.guessCoin(symbol)
+        val repo = com.coinfloat.app.market.MarketDataRepository.getInstance()
+        if (repo.getSymbolInfo(symbol) == null) runCatching { repo.loadExchangeInfoIfNeeded() }
+        val coin = repo.getSymbolInfo(symbol)?.pair ?: hl.guessCoin(symbol)
         if (interval !in hl.INTERVALS) throw IllegalStateException("Hyperliquid has no $interval candles")
         val iv = interval
         val rows = hl.parseCandles(hl.post(hl.candleSnapshotBody(coin, iv, now - hl.intervalMs(iv) * (BARS + 1), now), http))

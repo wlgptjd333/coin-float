@@ -157,6 +157,17 @@ class FloatingOverlayService : Service() {
             }
         }
 
+        // Observe chart theme/palette changes so overlay & mini chart up/down colors update immediately
+        serviceScope.launch {
+            var skipFirst = true
+            com.coinfloat.app.ui.ChartTheme.paletteFlow.collectLatest {
+                if (skipFirst) { skipFirst = false; return@collectLatest }
+                if (isServiceRunning) {
+                    handleSettingsChanged(settingsRepository.awaitSettings())
+                }
+            }
+        }
+
         // Observe connection state to update notification and dim the overlay while the feed is down
         serviceScope.launch {
             marketDataRepository.connectionState.collectLatest { state ->

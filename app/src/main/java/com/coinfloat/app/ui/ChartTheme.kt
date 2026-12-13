@@ -1,11 +1,15 @@
 package com.coinfloat.app.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The chart page's colour theme (설정 → 테마), reported by the page through `AndroidBridge.themeColors`. The whole app
@@ -42,6 +46,18 @@ data class ChartPalette(
             muted = Color(0xFF848E9C), accent = Color(0xFF2962FF), strong = Color.White, light = false
         )
 
+        val SoftDark = ChartPalette(
+            bg = Color(0xFF1A1E26), panel = Color(0xFF232831), line = Color(0xFF30363F), text = Color(0xFFD6DBE3),
+            muted = Color(0xFFAFB5BC), accent = Color(0xFF6E8FEF), strong = Color.White, light = false,
+            name = "Auto · Soft Dark", up = Color(0xFF27B892), down = Color(0xFFF57050), upDownName = "Theme"
+        )
+
+        val Paper = ChartPalette(
+            bg = Color(0xFFF4F1EA), panel = Color(0xFFEAE6DE), line = Color(0xFFD6D1C6), text = Color(0xFF1C1F25),
+            muted = Color(0xFF575B62), accent = Color(0xFF2F64CC), strong = Color(0xFF121418), light = true,
+            name = "Auto · Paper", up = Color(0xFF258E6A), down = Color(0xFFC44323), upDownName = "Theme"
+        )
+
         private fun hex(o: org.json.JSONObject, k: String, d: Color): Color = hexOrNull(o, k) ?: d
         private fun hexOrNull(o: org.json.JSONObject, k: String): Color? {
             val s = o.optString(k)
@@ -73,11 +89,34 @@ object ChartTheme {
     var palette by mutableStateOf(ChartPalette.Default)
         private set
 
+    private val _paletteFlow = MutableStateFlow(ChartPalette.Default)
+    val paletteFlow: StateFlow<ChartPalette> = _paletteFlow.asStateFlow()
+
     fun load(ctx: Context) {
         if (loaded) return
         loaded = true
         val json = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        ChartPalette.parse(json)?.let { palette = it }
+        ChartPalette.parse(json)?.let {
+            palette = it
+            _paletteFlow.value = it
+        }
+    }
+
+    /** Reconciles an "Auto" theme with Android's current system dark/light mode before the Chart tab opens. */
+    fun syncSystemDark(ctx: Context) {
+        load(ctx)
+        val cur = palette
+        if (!cur.name.startsWith("Auto")) return
+        val isDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        if (cur.light != isDark) return
+        val base = if (isDark) ChartPalette.SoftDark else ChartPalette.Paper
+        val next = if (cur.upDownName == "Theme" || cur.up == null || cur.down == null) {
+            base
+        } else {
+            base.copy(up = cur.up, down = cur.down, upDownName = cur.upDownName)
+        }
+        palette = next
+        _paletteFlow.value = next
     }
 
     /** From the page (main thread). */
@@ -86,6 +125,7 @@ object ChartTheme {
         loaded = true
         if (p == palette) return
         palette = p
+        _paletteFlow.value = p
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).apply()
     }
 }
