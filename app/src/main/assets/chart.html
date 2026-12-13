@@ -26,6 +26,8 @@
     --bg-rgb: 19,23,34;
     --panel-rgb: 30,34,45;
     --line-rgb: 42,46,57;
+    --accent-rgb: 41,98,255;
+    --accent-fg: #fff;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -208,10 +210,69 @@ body.sheet-open #chart,
 body.sheet-open #ax_grip,
 body.sheet-open #flowpanel .fp-grip,
 body.sheet-open #pane_tags,
+body.sheet-open #pane_resizers,
+body.sheet-open #pane_resizers .pane-grip,
 #app:has(#sheet_bg.show) #chart,
 #app:has(#sheet_bg.show) #ax_grip,
 #app:has(#sheet_bg.show) #flowpanel .fp-grip,
-#app:has(#sheet_bg.show) #pane_tags { pointer-events: none !important; }
+#app:has(#sheet_bg.show) #pane_tags,
+#app:has(#sheet_bg.show) #pane_resizers,
+#app:has(#sheet_bg.show) #pane_resizers .pane-grip { pointer-events: none !important; }
+
+/* ---- mobile pane selection & resize handles (1.82.0) ---- */
+#pane_resizers { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.pane-sel-box {
+    position: absolute; left: 0; right: 0; pointer-events: none; border-radius: 2px;
+    background: rgba(var(--accent-rgb, 41, 98, 255), .03);
+    box-shadow: inset 0 0 0 1.5px var(--accent), inset 0 0 0 4px rgba(var(--accent-rgb, 41, 98, 255), .08);
+    animation: pane-sel-in .14s ease-out;
+}
+.pane-sel-box.dragging {
+    background: rgba(var(--accent-rgb, 41, 98, 255), .055);
+    box-shadow: inset 0 0 0 1.5px var(--accent), inset 0 0 0 5px rgba(var(--accent-rgb, 41, 98, 255), .12);
+}
+@keyframes pane-sel-in { from { opacity: 0; } to { opacity: 1; } }
+.pane-grip {
+    position: absolute; left: 0; right: var(--ax-r, 64px); height: 14px; margin-top: -7px;
+    pointer-events: auto; touch-action: none; cursor: ns-resize;
+    display: flex; align-items: center; justify-content: center;
+}
+.pane-grip.active { height: 36px; margin-top: -18px; }
+.pane-grip::before {
+    content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px;
+    background: var(--accent); opacity: 0; transition: opacity .14s ease;
+}
+.pane-grip .pg-pill {
+    position: relative; width: 42px; height: 5px; border-radius: 999px;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--bg), 0 2px 8px rgba(var(--accent-rgb, 41, 98, 255), .45);
+    opacity: 0; transform: scaleX(.72);
+    transition: opacity .15s ease, transform .15s ease, width .14s ease, height .14s ease, box-shadow .14s ease;
+    pointer-events: none;
+}
+.pane-grip.active::before { opacity: .65; }
+.pane-grip.active .pg-pill { opacity: 1; transform: scaleX(1); }
+@media (hover: hover) {
+    .pane-grip:hover::before { opacity: .7; }
+    .pane-grip:hover .pg-pill { opacity: .9; transform: scaleX(1); }
+}
+.pane-grip.drag::before { opacity: 1; box-shadow: 0 0 8px rgba(var(--accent-rgb, 41, 98, 255), .55); }
+.pane-grip.drag .pg-pill {
+    opacity: 1; transform: scaleX(1); width: 58px; height: 6px;
+    box-shadow: 0 0 0 2.5px var(--bg), 0 2px 12px rgba(var(--accent-rgb, 41, 98, 255), .65);
+}
+.pane-grip .pg-pct {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    padding: 1px 6px; border-radius: 999px;
+    background: var(--accent); color: var(--accent-fg, #fff);
+    font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 15px;
+    box-shadow: 0 1px 6px rgba(0, 0, 0, .3);
+    opacity: 0; pointer-events: none; transition: opacity .1s ease;
+}
+.pane-grip.drag .pg-pct { opacity: 1; }
+body.pane-resizing, body.pane-resizing * { cursor: ns-resize !important; user-select: none; -webkit-user-select: none; }
+body.dr-tool #pane_resizers .pane-grip,
+body.pdragging #pane_resizers .pane-grip { pointer-events: none !important; }
 
 #ax_grip { position: absolute; top: 0; width: 10px; z-index: 4; cursor: col-resize; touch-action: none; }
 #ax_grip::after { content: ''; position: absolute; left: 3px; top: 50%; width: 4px; height: 36px; margin-top: -18px; border-radius: 2px; background: var(--muted); opacity: .45; }
@@ -635,6 +696,7 @@ html.light .seg:has(> button.on) > button.on { background: #fff; }
         <button id="rail_toggle" aria-label="그리기 도구 접기/펼치기"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div id="chart_wrap">
             <div id="chart"></div>
+            <div id="pane_resizers"></div>
             <div id="legend"></div>
             <div id="pane_tags"></div>
             <button id="to_latest" aria-label="최신 봉으로"><svg viewBox="0 0 24 24"><path d="M6 6l6 6-6 6M13 6l6 6-6 6"/></svg></button>
