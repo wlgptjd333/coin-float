@@ -250,7 +250,7 @@ private fun MarketRadarCard(
             val valColor = when (item.positive) {
                 true -> updown.up
                 false -> updown.down
-                null -> Cf.TextSecondary
+                null -> Cf.TextMuted
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -259,13 +259,13 @@ private fun MarketRadarCard(
                     .clickable { onOpenChart(item.symbol) }
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                CoinAvatar(base, size = 34.dp)
+                CoinAvatar(base, size = 34)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = base,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Cf.TextPrimary,
+                        color = Cf.Text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
