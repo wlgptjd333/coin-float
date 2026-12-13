@@ -601,7 +601,7 @@ function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.cl
 CF.indicatorRows(function () {
     var rows = [CF.sectionTitle('Pine Script 지표')];
     scripts.forEach(function (s) {
-        var rt = rts[s.id], sub = rt && rt.err ? '<small style="color:#F6465D">오류: ' + esc(rt.err.slice(0, 80)) + '</small>' : '<small>' + (s.lib ? '라이브러리' : '내 스크립트') + '</small>';
+        var rt = rts[s.id], sub = rt && rt.err ? '<small style="color:var(--down)">오류: ' + esc(rt.err.slice(0, 80)) + '</small>' : '<small>' + (s.lib ? '라이브러리' : '내 스크립트') + '</small>';
         var b = el('div', 'row-opt', '<span style="flex:1">' + esc(titleOf(s)) + sub + '</span><button class="gear" aria-label="설정">⚙</button><span class="switch' + (s.on ? ' on' : '') + '"></span>');
         b.setAttribute('role', 'button');
         b.onclick = function (e) {
@@ -704,13 +704,13 @@ function openScriptSettings(s, tried) {
         return;
     }
     rows.push(tabs);
-    if (rt && rt.err) rows.push(el('div', 'note', '<b style="color:#F6465D">실행 오류</b><br>' + esc(rt.err)));
+    if (rt && rt.err) rows.push(el('div', 'note', '<b style="color:var(--down)">실행 오류</b><br>' + esc(rt.err)));
     if (meta.length) rows.push(CF.sectionTitle('입력값'));
     meta.forEach(function (m) { var r = inputRow(s, m); if (r) rows.push(r); });
     var plots = rt ? Object.keys(rt.plots).filter(function (k) { return rt.plots[k] && (rt.plots[k].kind == null || isSeriesStyle(rt.plots[k].kind)); }) : [];
     if (plots.length) rows.push(CF.sectionTitle('스타일'));
     plots.forEach(function (k) { rows.push(styleRow(s, k, rt.plots[k])); });
-    var acts = el('div', 'fld', '<div class="seg"><button class="edit">코드 보기 · 수정</button><button class="del" style="color:#F6465D">삭제</button></div>');
+    var acts = el('div', 'fld', '<div class="seg acts"><button class="edit">코드 보기 · 수정</button><button class="del" style="color:var(--down)">삭제</button></div>');
     acts.querySelector('.edit').onclick = function () { openEditor(s); };
     acts.querySelector('.del').onclick = function () { removeScript(s); CF.toast('스크립트를 지웠어요'); CF.openIndicators(); };
     rows.push(acts);
@@ -781,8 +781,8 @@ function openEditor(s) {
     var rows = [];
     var box = el('div', 'fld');
     box.innerHTML = '<textarea class="code" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="' + esc(SAMPLE) + '"></textarea>' +
-        '<div class="seg" style="margin-top:8px"><button class="paste">클립보드에서 붙여넣기</button><button class="clear">지우기</button><button class="run primary">적용</button></div>' +
-        '<div class="err note" style="padding:8px 0 0;color:#F6465D;display:none"></div>';
+        '<div class="seg acts" style="margin-top:8px"><button class="paste">클립보드에서 붙여넣기</button><button class="clear">지우기</button><button class="run primary">적용</button></div>' +
+        '<div class="err note" style="padding:8px 0 0;color:var(--down);display:none"></div>';
     var ta = box.querySelector('textarea'), err = box.querySelector('.err');
     ta.value = s ? srcOf(s) : '';
     box.querySelector('.paste').onclick = function () {
@@ -814,7 +814,7 @@ function openEditor(s) {
             if (ok) CF.toast('스크립트를 적용했어요');
         }, function (e) {
             runBusy = false; runBtn.disabled = false;
-            err.style.color = '#F6465D'; err.textContent = '실행할 수 없어요: ' + String(e && e.message || e).slice(0, 300);
+            err.style.color = 'var(--down)'; err.textContent = '실행할 수 없어요: ' + String(e && e.message || e).slice(0, 300);
         });
     };
     rows.push(box);

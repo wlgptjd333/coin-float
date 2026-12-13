@@ -333,6 +333,20 @@ test('indicator horizontal tabs, star favorites, template active name, and searc
     assert.ok((await page.$eval('#sheet .tplbox .tplb', e => e.textContent)).includes('스윙'), 'second template name shown');
     await page.$eval('#sheet .tplbox .tplrow .ap', e => e.click()); await page.waitForTimeout(150);
     assert.ok((await page.$eval('#sheet .tplbox .tplb', e => e.textContent)).includes('단타'), 'switched template name immediately updated');
+    // 5) sticky template footer stays on one line and opening/closing it leaves zero phantom .anchor-pad space
+    await page.evaluate(() => window.__cf.openSettings('bstat')); await page.waitForTimeout(250);
+    const hIdle = await page.$eval('#sheet', e => e.scrollHeight);
+    await page.$eval('#sheet', e => { e.scrollTop = e.scrollHeight; }); await page.waitForTimeout(100);
+    await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150);
+    const sameRow = await page.evaluate(() => {
+      const a = document.querySelector('#sheet .tplbox .tplb').getBoundingClientRect();
+      const b = document.querySelector('#sheet .tplbox .tplreset').getBoundingClientRect();
+      return Math.abs(a.top - b.top) < 8;
+    });
+    assert.ok(sameRow, 'template button and reset stay on one row on 360px');
+    await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150);
+    assert.strictEqual(await page.$('#sheet .anchor-pad'), null, 'no phantom anchor-pad left after closing template');
+    assert.ok(Math.abs((await page.$eval('#sheet', e => e.scrollHeight)) - hIdle) <= 2, 'scrollHeight restored with zero empty void');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });

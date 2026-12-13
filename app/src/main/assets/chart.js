@@ -520,7 +520,7 @@ function computeColors() {
         ['--strong', C.inkHi], ['--dim', C.inkDim], ['--faint', light ? mixHex(th.muted, th.bg, 0.25) : '#5d6574'],
         ['--field', light ? mixHex(th.bg, '#FFFFFF', 0.7) : mixHex(th.bg, '#000000', 0.12)], ['--track', light ? mixHex(th.bg, th.text, 0.22) : '#3A3F4B'],
         ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--bg-rgb', rgbOf(th.bg)], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)],
-        ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)],
+        ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)], ['--gold', C.goldInk], ['--up-fg', fgOn(C.up)],
         ['--up-rgb', rgbOf(C.up)], ['--down-rgb', rgbOf(C.down)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
@@ -2821,7 +2821,7 @@ function initDrawing(d) {
 // writing / editing a text drawing
 function openTextSheet(d, isNew) {
     var box = document.createElement('div'); box.className = 'fld';
-    box.innerHTML = '<textarea class="code" rows="4" maxlength="500" placeholder="메모를 입력하세요" style="width:100%;font-family:inherit"></textarea>';
+    box.innerHTML = '<textarea class="code memo" rows="4" maxlength="500" placeholder="메모를 입력하세요"></textarea>';
     var ta = box.querySelector('textarea'); ta.value = d.text || '';
     var foot = document.createElement('div'); foot.className = 'dfoot';
     foot.innerHTML = '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">확인</button></div>';
@@ -2977,8 +2977,10 @@ function openCompare() {
     });
     if (cmp.list.length < 3) {
         var add = document.createElement('div'); add.className = 'tplbox';
-        add.innerHTML = '<div class="tplmenu"><div class="tplrow"><input type="text" maxlength="20" placeholder="코인 이름 (예: ETH, SOL)" autocapitalize="characters"><button class="sv">추가</button></div></div><div class="seg" style="padding:8px 0 0"></div>';
+        add.innerHTML = '<div class="tplmenu"><div class="tplrow"><input type="text" maxlength="20" placeholder="코인 이름 (예: ETH, SOL)" autocapitalize="characters"><button class="sv">추가</button></div></div><div class="seg acts" style="padding:8px 0 0"></div>';
         var inp = add.querySelector('input'), seg = add.querySelector('.seg');
+        inp.onclick = function (e) { e.stopPropagation(); };
+        inp.onkeydown = function (e) { if (e.key === 'Enter') addSym(inp.value); };
         function addSym(v) {
             v = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!v) return;
             if (!/USDT$/.test(v)) v += 'USDT';
@@ -4052,6 +4054,8 @@ function openSheet(title, rows, footer) {
 var sheetOnClose = null;
 function closeSheet() {
     $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
+    tplOpenKey = null; setsOpen = false; advOpen = {}; helpTab = {}; thMore = false; tapAnchor = null;
+    var pad = $('sheet').querySelector(':scope > .anchor-pad'); if (pad) pad.remove();
     syncSheetOpen();
     var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
     backState();
@@ -4061,9 +4065,8 @@ $('sheet_bg').addEventListener('click', function (e) { if (e.target === $('sheet
 
 // A tap in a sheet often rebuilds it (a choice shows or hides other rows). Whatever the rebuild does, the row that was
 // tapped stays exactly where it was under the finger: rows added or removed above it are scrolled away, and when the
-// sheet got shorter below it, an empty spacer at the end keeps the sheet from snapping back (the theme cards walked down
-// one row per tap; picking "없음" in a menu jumped the menu 200 px).
-var tapAnchor = null, ANCHOR_ROWS = '.fld, .row-opt, .ma-row, .tplrow, .drow, .li, .dr-row';
+// sheet got shorter below it, a temporary spacer keeps the sheet from snapping back and shrinks away as you scroll up.
+var tapAnchor = null, holdAnchorAt = 0, inHoldAnchor = false, ANCHOR_ROWS = '.fld, .row-opt, .ma-row, .tplrow, .drow, .li, .dr-row';
 function rowHead(r) {
     var t = r.querySelector('.top span') || r.querySelector('span') || r;
     return (t.textContent || '').trim().slice(0, 40);
@@ -4075,22 +4078,44 @@ function anchorOf(el) {
     return { head: head, nth: Math.max(0, same.indexOf(r)), top: r.getBoundingClientRect().top, title: h3 ? h3.textContent : '', t: Date.now() };
 }
 function holdAnchor() {
+    if (inHoldAnchor) return;
     var a = tapAnchor, sh = $('sheet'); if (!a || Date.now() - a.t > 1500 || !$('sheet_bg').classList.contains('show')) return;
     var h3 = sh.querySelector(':scope > h3'); if ((h3 ? h3.textContent : '') !== a.title) { tapAnchor = null; return; }
     var same = Array.prototype.filter.call(sh.querySelectorAll(ANCHOR_ROWS), function (x) { return rowHead(x) === a.head; }), r = same[a.nth];
     if (!r) return;
     var d = r.getBoundingClientRect().top - a.top; if (Math.abs(d) < 1) return;
-    var want = sh.scrollTop + d, room = sh.scrollHeight - sh.clientHeight;
-    if (want > room) {
-        var pad = sh.querySelector(':scope > .anchor-pad');
-        if (!pad) { pad = document.createElement('div'); pad.className = 'anchor-pad'; sh.appendChild(pad); }
-        pad.style.height = ((parseFloat(pad.style.height) || 0) + Math.ceil(want - room)) + 'px';
+    inHoldAnchor = true;
+    try {
+        var want = sh.scrollTop + d, room = sh.scrollHeight - sh.clientHeight;
+        if (want > room) {
+            var pad = sh.querySelector(':scope > .anchor-pad');
+            if (!pad) {
+                pad = document.createElement('div'); pad.className = 'anchor-pad';
+                var ft = sh.querySelector(':scope > .dfoot');
+                sh.insertBefore(pad, ft || null);
+            }
+            pad.style.height = ((parseFloat(pad.style.height) || 0) + Math.ceil(want - room)) + 'px';
+        }
+        holdAnchorAt = Date.now();
+        sh.scrollTop = want;
+    } finally {
+        inHoldAnchor = false;
     }
-    sh.scrollTop = want;
 }
+// Scrolling up smoothly reclaims any temporary .anchor-pad so no dead blank void ever stays at the bottom
+$('sheet').addEventListener('scroll', function () {
+    if (inHoldAnchor || Date.now() - holdAnchorAt < 250) return;
+    var sh = $('sheet'), pad = sh.querySelector(':scope > .anchor-pad'); if (!pad) return;
+    var curH = parseFloat(pad.style.height) || 0;
+    var naturalRoom = Math.max(0, (sh.scrollHeight - curH) - sh.clientHeight);
+    var needed = Math.max(0, Math.ceil(sh.scrollTop - naturalRoom));
+    if (needed <= 0) pad.remove();
+    else if (needed < curH) pad.style.height = needed + 'px';
+}, { passive: true });
 $('sheet').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button, input, label, .top');
-    tapAnchor = b && !b.closest(':scope > h3, .dtabs') ? anchorOf(b) : null;
+    // Header, tabs, sticky footers, and collapse/expand toggles never leave a phantom anchor spacer
+    tapAnchor = b && !b.closest('#sheet > h3, .dtabs, .ind-tabs, .op-tabs, .dfoot, .tplb, .advb, .thmore') ? anchorOf(b) : null;
 }, true);
 $('sheet').addEventListener('click', function () { if (tapAnchor) requestAnimationFrame(holdAnchor); });
 
@@ -4219,6 +4244,7 @@ function colorStrip(cur, onPick) {
 }
 function buildLines(key, f) {
     var box = document.createElement('div'), openAt = -1;
+    box.className = 'card-wrap';
     function save(i, patch) {
         var arr = S(key)[f.k].map(function (l) { return Object.assign({}, l); });
         Object.assign(arr[i], patch); setCfg(key, f.k, arr);
@@ -4242,8 +4268,11 @@ function buildLines(key, f) {
             var tb = row.querySelector('.t'); if (tb) tb.onclick = function () { save(i, { t: l.t === 'ema' ? 'sma' : 'ema' }); draw(); };
             row.querySelector('.w').onclick = function () { save(i, { w: l.w >= 4 ? 1 : l.w + 1 }); draw(); };
             row.querySelector('.switch').onclick = function () { save(i, { on: !l.on }); draw(); };
+            if (openAt === i) {
+                var strip = colorStrip(l.c, function (c) { dot.style.background = c; save(i, { c: c }); });
+                row.appendChild(strip);
+            }
             box.appendChild(row);
-            if (openAt === i) { var fl = document.createElement('div'); fl.className = 'fld'; fl.style.paddingTop = '0'; fl.appendChild(colorStrip(l.c, function (c) { dot.style.background = c; save(i, { c: c }); })); box.appendChild(fl); }
         });
         if (lines.length < MAX_LINES) {
             var add = document.createElement('button'); add.className = 'reset'; add.textContent = '＋ 선 추가';
@@ -4290,6 +4319,7 @@ function buildField(key, f, rerender) {
             if (strip) { strip.remove(); strip = null; return; }
             strip = colorStrip(S(key)[f.k], function (c) { dot.style.background = c; setCfg(key, f.k, c); });
             el.appendChild(strip);
+            requestAnimationFrame(function () { if (strip && strip.scrollIntoView) strip.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
         };
     } else if (f.t === 'themes') {
         // cards with each theme's background, accent, rising and falling colour
@@ -4327,55 +4357,60 @@ function buildField(key, f, rerender) {
     }
     return el;
 }
-// Named templates per settings sheet ("RSI 단타", "MA 장기" ...): saved, applied or deleted in one tap.
+// Sticky bottom footer per settings sheet (TradingView-style): template menu opens UPWARD right above the bar so it
+// is always immediately visible, never clips below the fold, and never leaves a phantom scroll void when closed.
 var CFG_TPL = LS.get('cfgTpl', {}); if (!CFG_TPL || typeof CFG_TPL !== 'object') CFG_TPL = {};
 var CUR_TPL = LS.get('cfgTplCur', {}); if (!CUR_TPL || typeof CUR_TPL !== 'object') CUR_TPL = {};
 var tplOpenKey = null;
 function templateBox(key, rerender) {
-    var box = document.createElement('div'); box.className = 'tplbox';
+    var box = document.createElement('div'); box.className = 'dfoot tplbox';
     var list = Array.isArray(CFG_TPL[key]) ? CFG_TPL[key] : [];
     var curName = CUR_TPL[key] && list.some(function (t) { return t.n === CUR_TPL[key]; }) ? CUR_TPL[key] : '';
+    if (tplOpenKey === key) {
+        var menu = document.createElement('div'); menu.className = 'tplmenu';
+        list.forEach(function (t, i) {
+            var r = document.createElement('div'); r.className = 'tplrow';
+            var isCur = curName === t.n;
+            r.innerHTML = '<button class="ap"></button><button class="rm" aria-label="삭제">✕</button>';
+            r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:var(--gold)">● </span>' : '') + escHtml(t.n);
+            r.querySelector('.ap').onclick = function () {
+                CFGS[key] = JSON.parse(JSON.stringify(t.v || {})); delete cfgCache[key]; saveCfg();
+                CUR_TPL[key] = t.n; LS.set('cfgTplCur', CUR_TPL);
+                tplOpenKey = null;
+                var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), null);
+                rerender(); toast('"' + t.n + '" 적용');
+            };
+            r.querySelector('.rm').onclick = function () {
+                if (CUR_TPL[key] === t.n) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); }
+                list.splice(i, 1); CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL); rerender();
+            };
+            menu.appendChild(r);
+        });
+        var add = document.createElement('div'); add.className = 'tplrow';
+        add.innerHTML = '<input type="text" maxlength="24" placeholder="새 템플릿 이름"><button class="sv">저장</button>';
+        var inp = add.querySelector('input');
+        var doSave = function () {
+            var name = inp.value.trim() || ('템플릿 ' + (list.length + 1));
+            var v = JSON.parse(JSON.stringify(CFGS[key] || {})), at = -1;
+            list.forEach(function (t, i) { if (t.n === name) at = i; });
+            if (at >= 0) list[at].v = v; else list.push({ n: name, v: v });
+            if (list.length > 20) list.shift();
+            CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL);
+            CUR_TPL[key] = name; LS.set('cfgTplCur', CUR_TPL);
+            rerender(); toast('"' + name + '" 저장');
+        };
+        inp.onclick = function (e) { e.stopPropagation(); };
+        inp.onkeydown = function (e) { if (e.key === 'Enter') doSave(); };
+        add.querySelector('.sv').onclick = doSave;
+        menu.appendChild(add);
+        if (!list.length) menu.appendChild(noteRow('지금 설정에 이름을 붙여 저장해 두면 언제든 한 번에 바꿀 수 있어요.'));
+        box.appendChild(menu);
+    }
     var bar = document.createElement('div'); bar.className = 'drow';
-    bar.innerHTML = '<button class="tplb">템플릿' + (curName ? ' · ' + escHtml(curName) : (list.length ? ' ' + list.length : '')) + ' ' + (tplOpenKey === key ? '▴' : '▾') + '</button><span style="flex:1"></span><button class="tplreset">기본값으로 되돌리기</button>';
+    bar.innerHTML = '<button class="tplb">템플릿' + (curName ? ' · ' + escHtml(curName) : (list.length ? ' ' + list.length : '')) + ' ' + (tplOpenKey === key ? '▾' : '▴') + '</button><span></span><button class="tplreset">기본값</button>';
     bar.querySelector('.tplb').onclick = function () { tplOpenKey = tplOpenKey === key ? null : key; rerender(); };
-    bar.querySelector('.tplreset').onclick = function () { resetCfg(key); rerender(); toast('기본값으로 되돌렸어요'); };
+    bar.querySelector('.tplreset').onclick = function () { tplOpenKey = null; resetCfg(key); rerender(); toast('기본값으로 되돌렸어요'); };
     box.appendChild(bar);
-    if (tplOpenKey !== key) return box;
-    var menu = document.createElement('div'); menu.className = 'tplmenu';
-    list.forEach(function (t, i) {
-        var r = document.createElement('div'); r.className = 'tplrow';
-        var isCur = curName === t.n;
-        r.innerHTML = '<button class="ap"></button><button class="rm" aria-label="삭제">✕</button>';
-        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:#F0B90B">● </span>' : '') + escHtml(t.n);
-        r.querySelector('.ap').onclick = function () {
-            CFGS[key] = JSON.parse(JSON.stringify(t.v || {})); delete cfgCache[key]; saveCfg();
-            CUR_TPL[key] = t.n; LS.set('cfgTplCur', CUR_TPL);
-            var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), null);
-            rerender(); toast('"' + t.n + '" 적용');
-        };
-        r.querySelector('.rm').onclick = function () {
-            if (CUR_TPL[key] === t.n) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); }
-            list.splice(i, 1); CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL); rerender();
-        };
-        menu.appendChild(r);
-    });
-    var add = document.createElement('div'); add.className = 'tplrow';
-    add.innerHTML = '<input type="text" maxlength="24" placeholder="새 템플릿 이름"><button class="sv">현재 설정 저장</button>';
-    var inp = add.querySelector('input');
-    inp.onclick = function (e) { e.stopPropagation(); };
-    add.querySelector('.sv').onclick = function () {
-        var name = inp.value.trim() || ('템플릿 ' + (list.length + 1));
-        var v = JSON.parse(JSON.stringify(CFGS[key] || {})), at = -1;
-        list.forEach(function (t, i) { if (t.n === name) at = i; });
-        if (at >= 0) list[at].v = v; else list.push({ n: name, v: v });
-        if (list.length > 20) list.shift();
-        CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL);
-        CUR_TPL[key] = name; LS.set('cfgTplCur', CUR_TPL);
-        rerender(); toast('"' + name + '" 저장');
-    };
-    menu.appendChild(add);
-    if (!list.length) menu.appendChild(noteRow('지금 설정을 이름 붙여 저장해 두고, 나중에 한 번에 불러올 수 있어요. 설정 자체는 바꿀 때마다 자동 저장됩니다.'));
-    box.appendChild(menu);
     return box;
 }
 var settingsKey = null, helpTab = {}, advOpen = {};
@@ -4399,6 +4434,7 @@ function helpTextOf(key) {
 }
 function openSettings(key, back) {
     var def = SCHEMA[key]; if (!def) return;
+    if (settingsKey !== key) tplOpenKey = null;
     var sheet = $('sheet'), keep = settingsKey === key ? sheet.scrollTop : 0;
     settingsKey = key; sheet.innerHTML = '';
     var h = document.createElement('h3');
@@ -4441,7 +4477,10 @@ function openSettings(key, back) {
     if (advFields.length) {
         var ab = document.createElement('button'); ab.className = 'advb' + (advOpen[key] ? ' on' : '');
         ab.textContent = '세부 설정 ' + (advOpen[key] ? '▴' : '▾');
-        ab.onclick = function () { advOpen[key] = !advOpen[key]; rerender(); };
+        ab.onclick = function () {
+            advOpen[key] = !advOpen[key]; rerender();
+            if (advOpen[key]) requestAnimationFrame(function () { var x = $('sheet').querySelector('.advb'); if (x && x.scrollIntoView) x.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+        };
         sheet.appendChild(ab);
         if (advOpen[key]) adv.forEach(function (r) { sheet.appendChild(r); });
     }
@@ -4562,8 +4601,8 @@ function setsBox() {
         var r = document.createElement('div'); r.className = 'tplrow';
         var isCur = curIndProfile === st.n;
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
-        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:#F0B90B">● </span>' : '') + escHtml(st.n) + '<small style="display:block;color:var(--muted);font-size:11px">' + escHtml(st.d || (Object.keys(st.ind || {}).filter(function (k) { return st.ind[k]; }).length + '개 지표 · 세부 설정 포함')) + '</small>';
-        r.querySelector('.ap').onclick = onApply || function () { applyIndSet(st); openIndicators(); };
+        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:var(--gold)">● </span>' : '') + escHtml(st.n) + '<small style="display:block;color:var(--muted);font-size:11px">' + escHtml(st.d || (Object.keys(st.ind || {}).filter(function (k) { return st.ind[k]; }).length + '개 지표 · 세부 설정 포함')) + '</small>';
+        r.querySelector('.ap').onclick = onApply || function () { setsOpen = false; applyIndSet(st); openIndicators(); };
         if (mine) r.querySelector('.rm').onclick = function () {
             if (!window.confirm('"' + st.n + '" 프로필을 지울까요?')) return;
             var j = IND_SETS.indexOf(st); if (j >= 0) IND_SETS.splice(j, 1);
@@ -4580,9 +4619,9 @@ function setsBox() {
     // one built-in profile only (the user builds their own all-in-one profile; presets were clutter): the default, to start over
     BUILTIN_SETS.forEach(function (st) { row(st, false); });
     var add = document.createElement('div'); add.className = 'tplrow';
-    add.innerHTML = '<input type="text" maxlength="24" placeholder="새 프로필 이름"><button class="sv">현재 프로필 저장</button>';
+    add.innerHTML = '<input type="text" maxlength="24" placeholder="새 프로필 이름"><button class="sv">저장</button>';
     var inp = add.querySelector('input');
-    add.querySelector('.sv').onclick = function () {
+    var saveProf = function () {
         readPaneHeights();
         var name = inp.value.trim() || ('내 프로필 ' + (IND_SETS.length + 1));
         var st = snapshotSet(name), at = -1;
@@ -4592,6 +4631,9 @@ function setsBox() {
         curIndProfile = name; LS.set('curIndProfile', curIndProfile);
         LS.set('indSets', IND_SETS); toast('"' + name + '" 프로필 저장'); openIndicators();
     };
+    inp.onclick = function (e) { e.stopPropagation(); };
+    inp.onkeydown = function (e) { if (e.key === 'Enter') saveProf(); };
+    add.querySelector('.sv').onclick = saveProf;
     menu.appendChild(add);
     box.appendChild(menu);
     return box;
@@ -4734,8 +4776,10 @@ function indSearchBox(placeholder, noHooks, crossTab) {
     var w = document.createElement('div'); w.className = 'isearch';
     w.innerHTML = '<input type="search" placeholder="' + escHtml(placeholder || '지표 검색') + '" autocomplete="off" spellcheck="false">';
     var inp = w.querySelector('input'), extra = document.createElement('div'), seq = 0;
+    extra.className = 'card-wrap';
     // the phone's keyboard covers the lower half of the screen: with the box at the top, the results show between the two
     inp.onfocus = function () { $('sheet_bg').classList.add('find'); $('sheet').scrollTop = 0; };
+    inp.onblur = function () { if (!inp.value.trim()) $('sheet_bg').classList.remove('find'); };
     inp.oninput = function () {
         var q = inp.value.trim().toLowerCase().replace(/\s+/g, ' '), my = ++seq, sheet = $('sheet');
         if (!extra.parentNode) w.parentNode.insertBefore(extra, w.nextSibling);
@@ -5928,8 +5972,9 @@ function watchListBox(key, rerender) {
     if (!list.length) box.appendChild(noteRow('아래에서 종목을 더해 주세요'));
     if (list.length < WATCH_MAX) {
         var add = document.createElement('div');
-        add.innerHTML = '<div class="tplrow"><input type="text" maxlength="24" placeholder="종목 이름 (예: ETH, SOXL)" autocapitalize="characters"><button class="sv">추가</button></div><div class="seg" style="padding:8px 0 0"></div>';
+        add.innerHTML = '<div class="tplmenu"><div class="tplrow"><input type="text" maxlength="24" placeholder="종목 이름 (예: ETH, SOXL)" autocapitalize="characters"><button class="sv">추가</button></div></div><div class="seg acts" style="padding:8px 0 0"></div>';
         var inp = add.querySelector('input'), seg = add.querySelector('.seg');
+        inp.onclick = function (e) { e.stopPropagation(); };
         var addSym = function (v) {
             v = String(v || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (!v) return;
             if (venueOf(v) === 'bn' && !/USDT$/.test(v)) v += 'USDT';

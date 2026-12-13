@@ -346,7 +346,7 @@ function tabs() {
     var t = el('div', 'op-tabs');
     ['BTC', 'ETH'].forEach(function (c) {
         var b = el('button', c === sh.cur ? 'on' : '', c);
-        b.onclick = function () { if (c !== sh.cur) { sh.sel = null; openOptions(c); } };
+        b.onclick = function () { if (c !== sh.cur) { sh.sel = null; var s = document.getElementById('sheet'); if (s) s.scrollTop = 0; openOptions(c); } };
         t.appendChild(b);
     });
     return t;
@@ -432,9 +432,9 @@ function strikes(e, spot) {
     ks.forEach(function (k) {
         if (!spotDone && k < spot) { h += '<div class="op-spot"><span>지금 ' + num(spot) + '</span></div>'; spotDone = true; }
         var s = e.k[k], tag = k === e.mp ? '<i>맥스 페인</i>' : '';
-        h += '<div class="op-st"><span class="p"><b style="width:' + (s[1] / max * 68).toFixed(1) + '%"></b><em>' + (s[1] > 0 ? usd(s[1] * spot) : '') + '</em></span>' +
+        h += '<div class="op-st"><span class="p"><b style="width:' + (s[1] / max * 56).toFixed(1) + '%"></b><em>' + (s[1] > 0 ? usd(s[1] * spot) : '') + '</em></span>' +
             '<span class="k' + (k === e.mp ? ' mp' : '') + '">' + num(k) + tag + '</span>' +
-            '<span class="c"><b style="width:' + (s[0] / max * 68).toFixed(1) + '%"></b><em>' + (s[0] > 0 ? usd(s[0] * spot) : '') + '</em></span></div>';
+            '<span class="c"><b style="width:' + (s[0] / max * 56).toFixed(1) + '%"></b><em>' + (s[0] > 0 ? usd(s[0] * spot) : '') + '</em></span></div>';
     });
     if (!spotDone) h += '<div class="op-spot"><span>지금 ' + num(spot) + '</span></div>';
     box.innerHTML = h;
