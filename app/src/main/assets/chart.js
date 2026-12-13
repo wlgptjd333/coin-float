@@ -2374,7 +2374,8 @@ addLayer('bottom', function (ctx, w, h) {
             ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.textAlign = right ? 'right' : 'left';
             var tx = right ? w - maxW - 6 : maxW + 6;
             claimBox(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2, 'vp');   // other labels keep off it
-            if (!legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2) && !onCandle(right ? tx - 24 : tx, right ? tx : tx + 24, py - 13, py - 3)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend ctx.textAlign = 'start';
+            if (!legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2) && !onCandle(right ? tx - 24 : tx, right ? tx : tx + 24, py - 13, py - 3)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend
+            ctx.textAlign = 'start';
             CF.pocY = py - 8;
         }
     }
@@ -2678,9 +2679,9 @@ function cmpDraw() {
     if (!candles.length) return;
     var i0 = cmpBase(); cmp.i0 = i0;
     syms.forEach(function (sym, k) {
-        var d = cmp.data[sym], se = cmpSeries(sym, k); if (!d || d.iv !== interval) { se.setData([]); return; }
+        var d = cmp.data[sym], se = cmpSeries(sym, k); if (!d || d.iv !== interval) { if (d) { d.j = null; d.f = 0; } se.setData([]); return; }
         var j = i0; while (j < candles.length && !d.map.has(candles[j].time)) j++;
-        if (j >= candles.length) { se.setData([]); return; }
+        if (j >= candles.length) { d.j = null; d.f = 0; se.setData([]); return; }
         var f = candles[j].close / d.map.get(candles[j].time), out = [];
         candles.forEach(function (c) { var v = d.map.get(c.time); if (v != null) out.push({ time: c.time, value: v * f }); });
         se.setData(out); d.f = f; d.j = j;
@@ -2714,7 +2715,7 @@ function cmpLegend(i) {
     var i0 = cmpBase(), parts = [], c0 = candles[i0], c = candles[i];
     if (c0 && c) { var pm = (c.close / c0.close - 1) * 100; parts.push('<span style="color:' + C.ink + '">' + symbol.replace(/USDT$/, '') + ' ' + (pm >= 0 ? '+' : '') + pm.toFixed(2) + '%</span>'); }
     syms.forEach(function (sym, k) {
-        var d = cmp.data[sym]; if (!d || !d.map.size || d.j == null || !c) return;
+        var d = cmp.data[sym]; if (!d || !d.map.size || d.j == null || !candles[d.j] || !c) return;
         var a = d.map.get(candles[d.j].time), b = d.map.get(c.time); if (a == null || b == null) return;
         var p = (b / a - 1) * 100; parts.push('<span style="color:' + CMP_COLORS[k % 3] + '">' + sym.replace(/USDT$/, '') + ' ' + (p >= 0 ? '+' : '') + p.toFixed(2) + '%</span>');
     });
@@ -2876,6 +2877,7 @@ function shareChart() {
     var g = cv.getContext('2d');
     g.fillStyle = C.bg; g.fillRect(0, 0, cv.width, cv.height);
     g.drawImage(shot, 0, head);
+    if (!candles.length) { toast('공유할 차트 데이터가 없어요'); return; }
     var c = candles[candles.length - 1], d = tz(c.time), now = new Date();
     g.font = '700 ' + Math.round(14 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = C.ink;
     var title = symbol + ' · ' + interval + ' · ' + fmtPrice(c.close);
@@ -3741,6 +3743,7 @@ function syncSheetOpen() {
     if (axGrip) axGrip.style.pointerEvents = open ? 'none' : '';
 }
 function openSheet(title, rows, footer) {
+    settingsKey = null; sheetOnClose = null;
     var s = $('sheet'); s.innerHTML = '<h3><span>' + title + '</span><button class="x" aria-label="닫기">✕</button></h3>';
     s.querySelector('.x').onclick = closeSheet;
     rows.forEach(function (r) { s.appendChild(r); });
