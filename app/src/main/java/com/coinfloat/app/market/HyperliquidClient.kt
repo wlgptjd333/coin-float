@@ -242,10 +242,12 @@ class HyperliquidClient(
     }
 
     override fun pause() {
-        synchronized(lock) { isPaused = true }
-        cancelReconnectJob()
+        synchronized(lock) {
+            isPaused = true
+            cancelReconnectJob()
+            _connectionState.value = ConnectionState.DISCONNECTED
+        }
         closeWebSocket()
-        _connectionState.value = ConnectionState.DISCONNECTED
     }
 
     override fun reconnectNow() {
@@ -336,18 +338,23 @@ class HyperliquidClient(
     }
 
     private fun handleDisconnect() {
-        val shouldReconnect = synchronized(lock) { !isPaused && activeSymbols.isNotEmpty() }
-        if (!shouldReconnect) {
-            _connectionState.value = ConnectionState.DISCONNECTED
-            return
-        }
-        _connectionState.value = ConnectionState.RECONNECTING
-        cancelReconnectJob()
-        reconnectJob = scope.launch {
-            delay(BACKOFF_DELAYS_MS[reconnectAttempt.coerceIn(0, BACKOFF_DELAYS_MS.size - 1)] + Random.nextLong(0, 500))
-            reconnectAttempt++
-            val allowed = synchronized(lock) { !isPaused && activeSymbols.isNotEmpty() }
-            if (isActive && allowed) initiateConnection()
+        synchronized(lock) {
+            if (isPaused || activeSymbols.isEmpty()) {
+                _connectionState.value = ConnectionState.DISCONNECTED
+                return
+            }
+            _connectionState.value = ConnectionState.RECONNECTING
+            cancelReconnectJob()
+            reconnectJob = scope.launch {
+                delay(BACKOFF_DELAYS_MS[reconnectAttempt.coerceIn(0, BACKOFF_DELAYS_MS.size - 1)] + Random.nextLong(0, 500))
+                reconnectAttempt++
+                val allowed = synchronized(lock) {
+                    val ok = !isPaused && activeSymbols.isNotEmpty()
+                    if (!ok) _connectionState.value = ConnectionState.DISCONNECTED
+                    ok
+                }
+                if (isActive && allowed) initiateConnection()
+            }
         }
     }
 

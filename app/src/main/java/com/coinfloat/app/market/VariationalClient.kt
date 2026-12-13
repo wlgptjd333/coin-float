@@ -1,6 +1,7 @@
 package com.coinfloat.app.market
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -130,9 +131,16 @@ class VariationalClient(
         pollJob = scope.launch {
             var failures = 0
             while (isActive) {
-                val ok = runCatching { last = fetchListings().associateBy { Exchange.variationalKey(it.ticker) } }
-                    .onFailure { Log.e(TAG, "Stats failed: ${it.message}") }
-                    .isSuccess
+                val ok = try {
+                    last = fetchListings().associateBy { Exchange.variationalKey(it.ticker) }
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Stats failed: ${e.message}")
+                    false
+                }
+                if (!isActive || synchronized(lock) { isPaused }) break
                 if (ok) {
                     failures = 0
                     _connectionState.value = ConnectionState.CONNECTED
