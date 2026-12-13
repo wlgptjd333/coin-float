@@ -258,3 +258,40 @@ test('liquidation bars stay at the bottom of a shared pane whatever the order; m
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('tapping a lower pane shows its selection frame and enlarged resize handle; dragging resizes smoothly and saves', async () => {
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, cvd: true }) } });
+  try {
+    const { page } = o;
+    await page.waitForTimeout(500);
+    const p1 = await page.evaluate(() => {
+      const r = window.__cf.chart.panes()[1].getHTMLElement().getBoundingClientRect();
+      return { x: Math.round(r.left + r.width * 0.45), y: Math.round(r.top + r.height * 0.6) };
+    });
+    // 1) tap inside pane 1 -> selection border + 36px enlarged resize handles on both its top and bottom edges
+    await page.mouse.click(p1.x, p1.y); await page.waitForTimeout(250);
+    const selVis = await page.$eval('.pane-sel-box', e => getComputedStyle(e).display !== 'none');
+    assert.ok(selVis, 'selection frame visible');
+    const activeGrips = await page.$$eval('.pane-grip.active', gs => gs.map(g => Math.round(g.getBoundingClientRect().height)));
+    assert.strictEqual(activeGrips.length, 2, 'top and bottom handles active for middle pane: ' + activeGrips);
+    assert.ok(activeGrips.every(h => h >= 32), 'enlarged touch target >= 32px: ' + activeGrips);
+    // 2) drag the top handle up by 60px -> pane 1 grows, main pane shrinks, pane 2 stays steady, auto=false
+    const hBefore = await heights(page);
+    const topGrip = await page.$eval('.pane-grip.active', g => { const r = g.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await drag(page, topGrip.x, topGrip.y, 0, -60);
+    const hAfter = await heights(page);
+    assert.ok(hAfter[1] > hBefore[1] + 40, 'pane 1 grew (' + hBefore[1] + ' → ' + hAfter[1] + ')');
+    assert.ok(hAfter[0] < hBefore[0] - 40, 'main pane shrank (' + hBefore[0] + ' → ' + hAfter[0] + ')');
+    assert.ok(Math.abs(hAfter[2] - hBefore[2]) <= 3, 'pane 2 untouched (' + hBefore[2] + ' → ' + hAfter[2] + ')');
+    assert.strictEqual(await page.evaluate(() => window.__cf.paneLay.auto), false, 'manual heights saved');
+    // 3) tap main chart -> selection border & enlarged handles dismiss cleanly
+    const p0 = await page.evaluate(() => {
+      const r = window.__cf.chart.panes()[0].getHTMLElement().getBoundingClientRect();
+      return { x: Math.round(r.left + r.width * 0.5), y: Math.round(r.top + r.height * 0.5) };
+    });
+    await page.mouse.click(p0.x, p0.y); await page.waitForTimeout(250);
+    assert.strictEqual(await page.$eval('.pane-sel-box', e => getComputedStyle(e).display), 'none', 'selection dismissed on main chart tap');
+    assert.strictEqual((await page.$$('.pane-grip.active')).length, 0, 'no active grips when idle');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

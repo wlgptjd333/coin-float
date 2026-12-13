@@ -514,6 +514,7 @@ function computeColors() {
         ['--strong', C.inkHi], ['--dim', C.inkDim], ['--faint', light ? mixHex(th.muted, th.bg, 0.25) : '#5d6574'],
         ['--field', light ? mixHex(th.bg, '#FFFFFF', 0.7) : mixHex(th.bg, '#000000', 0.12)], ['--track', light ? mixHex(th.bg, th.text, 0.22) : '#3A3F4B'],
         ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--bg-rgb', rgbOf(th.bg)], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)],
+        ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)],
         ['--up-rgb', rgbOf(C.up)], ['--down-rgb', rgbOf(C.down)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
@@ -594,6 +595,7 @@ function syncRightInset() {
         if (aw > 0 && aw !== lastInsetAw) {
             lastInsetAw = aw;
             var box = $('pane_tags'); if (box) box.style.right = (aw + 2) + 'px';
+            var pr = $('pane_resizers'); if (pr) pr.style.setProperty('--ax-r', (aw + 6) + 'px');
             var lg = $('legend'); if (lg) lg.style.right = (aw + 4) + 'px';
             var tl = $('to_latest'); if (tl) tl.style.right = (aw + 8) + 'px';
         }
@@ -1596,7 +1598,7 @@ function layoutPaneTags() {
     visGroups.forEach(function (v) {
         var el = ps[v.pane] && ps[v.pane].getHTMLElement && ps[v.pane].getHTMLElement(), id = v.g[0];
         if (!el || (maxed && !isMax(v.g))) return;
-        var top = el.getBoundingClientRect().top - base + 1;
+        var top = el.getBoundingClientRect().top - base + 3;
         var state = isMax(v.g) ? ['max', '최대화 해제'] : isCol(v.g) ? ['col', '펼치기'] : null;
         html += '<div class="ptag-row"' + (state ? '' : ' data-pane="' + v.pane + '"') + ' style="top:' + top.toFixed(0) + 'px">' + v.keys.map(tagHtml).join('') +
             (state ? '<span class="ptag"><button class="pname" data-k="' + v.keys[0] + '" data-a="' + state[0] + '">' + state[1] + '</button></span>' : '') + '</div>';
@@ -1608,6 +1610,7 @@ function layoutPaneTags() {
     fillPaneValues(lastLegendI);
     fitPaneTags();
     Array.prototype.forEach.call(box.querySelectorAll('.ptag-row'), function (r) { var t = r.querySelector('.pname'), k = t && t.getAttribute('data-k'); if (k && keep[k] && !r.scrollLeft) r.scrollLeft = keep[k]; });
+    layoutPaneResizers();
 }
 // each pane shows its indicators' values at the crosshair candle (or the newest), like TradingView's pane legends
 var lastLegendI = -1;
@@ -1659,6 +1662,183 @@ function fitPaneTags() {
     });
 }
 var openTag = null, openTagT = 0;
+// TradingView-style mobile pane selection & touch-friendly resize handles: tapping a sub-pane highlights its frame and
+// expands its border handles to a 36px thumb target without cluttering the chart when idle.
+var activePane = 0, activePaneT = 0, paneSelBox = null, paneGrips = [], paneResize = null, paneGripTap = { sep: 0, t: 0 };
+function paneOfKey(k) {
+    for (var i = 0; i < visGroups.length; i++) if (visGroups[i].keys.indexOf(k) >= 0) return visGroups[i].pane;
+    return 0;
+}
+function setActivePane(p, ms) {
+    clearTimeout(activePaneT); activePaneT = 0;
+    var maxed = visGroups.some(function (v) { return isMax(v.g); });
+    if (maxed || !visGroups.length || !(p >= 1 && p <= visGroups.length)) p = 0;
+    activePane = p;
+    if (activePane && !paneResize) {
+        activePaneT = setTimeout(function () { if (!paneResize) setActivePane(0); }, ms || 8000);
+    }
+    layoutPaneResizers();
+}
+function applyPaneResize(y) {
+    var r = paneResize; if (!r) return;
+    var dy = y - r.y0;
+    if (!r.moved && Math.abs(dy) >= 3) {
+        r.moved = true;
+        r.g.classList.add('drag');
+        if (paneSelBox) paneSelBox.classList.add('dragging');
+        document.body.classList.add('pane-resizing');
+        try { if (navigator.vibrate) navigator.vibrate(8); } catch (er) { /* not allowed */ }
+    }
+    if (!r.moved) return;
+    var minBot = Math.min(36, Math.floor(r.pairH / 2));
+    var minTop = r.topIdx === 0
+        ? Math.min(Math.max(80, Math.round(r.totalH * 0.2)), Math.max(36, r.pairH - minBot))
+        : minBot;
+    var nhTop = clampN(r.h0[r.topIdx] + dy, minTop, Math.max(minTop, r.pairH - minBot));
+    var nhBot = r.pairH - nhTop;
+    var ps = chart.panes();
+    if (!ps[r.topIdx] || !ps[r.botIdx]) return;
+    // Dragging a collapsed pane open automatically unfolds it so its lines and axis reappear immediately
+    if (!r.unfolded) {
+        var topV = r.topIdx > 0 ? visGroups[r.topIdx - 1] : null, botV = visGroups[r.botIdx - 1];
+        if (topV && isCol(topV.g) && nhTop > 34) { unfold(topV.g); r.unfolded = true; applySubs(); }
+        if (botV && isCol(botV.g) && nhBot > 34) { unfold(botV.g); r.unfolded = true; applySubs(); }
+    }
+    var sfTop = Math.max(0.01, r.pairSF * (nhTop / r.pairH));
+    var sfBot = Math.max(0.01, r.pairSF * (nhBot / r.pairH));
+    try {
+        ps[r.topIdx].setStretchFactor(sfTop);
+        ps[r.botIdx].setStretchFactor(sfBot);
+    } catch (er) { /* older engine */ }
+    var focusH = r.focus === r.topIdx ? nhTop : nhBot;
+    if (r.g._pct && r.totalH > 0) r.g._pct.textContent = Math.round(focusH / r.totalH * 100) + '%';
+    layoutPaneTags();
+    scheduleTags();
+    redrawLayers();
+}
+function finishPaneResize(e, cancel) {
+    var r = paneResize; if (!r || (e && e.pointerId !== r.id)) return;
+    if (r.raf) { cancelAnimationFrame(r.raf); r.raf = 0; if (!cancel) applyPaneResize(r.lastY); }
+    paneResize = null;
+    r.g.classList.remove('drag');
+    if (paneSelBox) paneSelBox.classList.remove('dragging');
+    document.body.classList.remove('pane-resizing');
+    if (r.moved && !cancel) {
+        var ps = chart.panes();
+        paneLay.auto = false;
+        try {
+            if (r.topIdx === 0 && ps[0] && ps[0].getStretchFactor) paneLay.mainH = ps[0].getStretchFactor();
+            [r.topIdx, r.botIdx].forEach(function (idx) {
+                if (idx <= 0 || !ps[idx] || !ps[idx].getStretchFactor) return;
+                var v = visGroups[idx - 1]; if (!v || isCol(v.g)) return;
+                var f = ps[idx].getStretchFactor();
+                v.g.forEach(function (k) { paneLay.h[k] = f; });
+            });
+            appliedH = ps.map(function (p) { return p.getStretchFactor ? p.getStretchFactor() : 0; });
+        } catch (er) { /* older engine */ }
+        savePaneLay();
+        scheduleTags();
+        setActivePane(r.focus, 4500);
+    } else if (!r.moved && !cancel) {
+        var now = Date.now();
+        if (paneGripTap.sep === r.sep && now - paneGripTap.t < 320) {
+            paneGripTap.sep = 0; paneGripTap.t = 0;
+            var v0 = visGroups[r.botIdx - 1];
+            if (v0 && v0.keys.length) {
+                setActivePane(0);
+                paneAct(v0.keys[0], 'even');
+                toast('지표 창 높이를 자동 정렬했어요');
+            }
+        } else {
+            paneGripTap.sep = r.sep; paneGripTap.t = now;
+            setActivePane(r.focus, 8000);
+        }
+    } else {
+        setActivePane(r.focus, 4500);
+    }
+}
+function makePaneGrip(box) {
+    var g = document.createElement('div');
+    g.className = 'pane-grip';
+    g.setAttribute('aria-label', '지표 창 높이 조절');
+    g.innerHTML = '<span class="pg-pill"></span><span class="pg-pct"></span>';
+    g._pct = g.querySelector('.pg-pct');
+    g._sep = 0;
+    g.addEventListener('pointerdown', function (e) {
+        if (!e.isPrimary || DR.tool || paneDrag || document.body.classList.contains('sheet-open')) return;
+        var sep = g._sep, topIdx = sep - 1, botIdx = sep, ps = chart.panes();
+        if (!(sep >= 1 && sep < ps.length) || !ps[topIdx] || !ps[botIdx]) return;
+        var h0 = [], sf0 = [], totalH = 0;
+        for (var i = 0; i < ps.length; i++) {
+            var el = ps[i].getHTMLElement && ps[i].getHTMLElement();
+            var ph = el ? el.getBoundingClientRect().height : (ps[i].getHeight ? ps[i].getHeight() : 0);
+            h0.push(ph); totalH += ph;
+            sf0.push(ps[i].getStretchFactor ? ps[i].getStretchFactor() : 1);
+        }
+        var pairH = h0[topIdx] + h0[botIdx], pairSF = sf0[topIdx] + sf0[botIdx];
+        if (!(pairH > 20) || !(pairSF > 0)) return;
+        var focus = activePane === topIdx && topIdx > 0 ? topIdx : botIdx;
+        paneResize = { g: g, id: e.pointerId, sep: sep, topIdx: topIdx, botIdx: botIdx, focus: focus, y0: e.clientY, h0: h0, totalH: totalH, pairH: pairH, pairSF: pairSF, moved: false, unfolded: false, raf: 0, lastY: e.clientY };
+        setActivePane(focus);
+        try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ }
+        e.preventDefault(); e.stopPropagation();
+    });
+    box.appendChild(g);
+    return g;
+}
+window.addEventListener('pointermove', function (e) {
+    if (!paneResize || e.pointerId !== paneResize.id) return;
+    paneResize.lastY = e.clientY;
+    if (!paneResize.raf) {
+        paneResize.raf = requestAnimationFrame(function () {
+            if (!paneResize) return;
+            paneResize.raf = 0;
+            applyPaneResize(paneResize.lastY);
+        });
+    }
+    if (e.cancelable) e.preventDefault();
+}, { passive: false });
+window.addEventListener('pointerup', function (e) { if (paneResize) finishPaneResize(e, false); });
+window.addEventListener('pointercancel', function (e) { if (paneResize) finishPaneResize(e, true); });
+function layoutPaneResizers() {
+    var box = $('pane_resizers'); if (!box) return;
+    var maxed = visGroups.some(function (v) { return isMax(v.g); });
+    if (!visGroups.length || maxed) {
+        if (paneSelBox) paneSelBox.style.display = 'none';
+        for (var k = 0; k < paneGrips.length; k++) paneGrips[k].style.display = 'none';
+        if (activePane) { activePane = 0; clearTimeout(activePaneT); activePaneT = 0; }
+        return;
+    }
+    if (!paneSelBox) {
+        paneSelBox = document.createElement('div');
+        paneSelBox.className = 'pane-sel-box';
+        paneSelBox.style.display = 'none';
+        box.appendChild(paneSelBox);
+    }
+    var ps = chart.panes(), base = chartEl.getBoundingClientRect().top, matchedSel = false;
+    for (var i = 0; i < visGroups.length; i++) {
+        var v = visGroups[i], el = ps[v.pane] && ps[v.pane].getHTMLElement && ps[v.pane].getHTMLElement();
+        var g = paneGrips[i] || (paneGrips[i] = makePaneGrip(box));
+        if (!el) { g.style.display = 'none'; continue; }
+        var rect = el.getBoundingClientRect(), top = Math.round(rect.top - base), h = Math.round(rect.height);
+        g._sep = v.pane;
+        g.style.display = '';
+        g.style.top = top + 'px';
+        var isAct = activePane > 0 && (v.pane === activePane || v.pane === activePane + 1);
+        g.classList.toggle('active', isAct);
+        if (v.pane === activePane) {
+            matchedSel = true;
+            paneSelBox.style.display = '';
+            paneSelBox.style.top = top + 'px';
+            paneSelBox.style.height = Math.max(0, h) + 'px';
+        }
+    }
+    for (var j = visGroups.length; j < paneGrips.length; j++) paneGrips[j].style.display = 'none';
+    if (!matchedSel) {
+        paneSelBox.style.display = 'none';
+        if (activePane && !paneResize) { activePane = 0; clearTimeout(activePaneT); activePaneT = 0; }
+    }
+}
 // a tapped pane name (or a tapped line in its pane) shows the buttons and thickens the lines, like a selected legend row
 function setOpenTag(k) {
     clearTimeout(openTagT);
@@ -1677,9 +1857,10 @@ function setOpenTag(k) {
 $('pane_tags').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button'); if (!b) return;
     var k = b.getAttribute('data-k'), act = b.getAttribute('data-a'), m = memberOf(k);
-    if (act === 'name') { setOpenTag(openTag === k ? null : k); return; }
-    if (act === 'grip') { gripHint(); setOpenTag(k); return; }   // a tap (no drag) on the handle: say how it works, stay open
+    if (act === 'name') { var next = openTag === k ? null : k; setOpenTag(next); setActivePane(next ? paneOfKey(next) : 0); return; }
+    if (act === 'grip') { gripHint(); setOpenTag(k); setActivePane(paneOfKey(k)); return; }   // a tap (no drag) on the handle: say how it works, stay open
     setOpenTag(null);
+    setActivePane(0);
     if (!m) return;
     if (act === 'cfg') m.settings();
     else if (act === 'menu') openPaneMenu(k);
@@ -3097,6 +3278,8 @@ function cloneA(a) { return { time: a.time, price: a.price }; }
 function setTool(t) {
     if (t && DR.hidden) { DR.hidden = false; LS.set('drHidden', false); }
     DR.tool = t; DR.draft = null;
+    document.body.classList.toggle('dr-tool', !!t);
+    if (t && activePane) setActivePane(0);
     var hints = { trend: '시작점을 누르세요', ray: '시작점을 누르세요', vline: '시간 위치를 누르세요', hline: '가격 위치를 누르세요', fib: '시작점을 누르세요', rect: '한쪽 모서리를 누르세요', measure: '시작점을 누르세요',
         hray: '가격 위치를 누르세요', arrow: '시작점을 누르세요', channel: '추세선 시작점을 누르세요 · 그린 뒤 가운데 손잡이로 폭 조절', text: '글을 쓸 위치를 누르세요',
         fibext: '추세 시작점을 누르세요 · 되돌림점은 손잡이로 조절', avwap: '기준이 될 봉을 누르세요', frvp: '범위 시작 봉을 누르세요',
@@ -3107,7 +3290,7 @@ function setTool(t) {
 function showHint(msg) { var h = $('hint'); h.textContent = msg || ''; h.className = msg ? 'show' : ''; }
 
 function onDown(e) {
-    if (e.target.closest && e.target.closest('button')) return;
+    if (e.target.closest && e.target.closest('button, .pane-grip')) return;
     if (gesture) { cancelGesture(); return; }                       // second finger: let the chart pinch
     if (!e.isPrimary) return;
     var p = local(e);
@@ -3266,14 +3449,18 @@ chart.subscribeClick(function (param) {                            // tap on emp
     if (DR.sel != null) { DR.sel = null; changed = true; }
     if (DR.measure) { DR.measure = null; changed = true; }
     var hit = !changed && !DR.tool && !(RP && RP.picking) ? lineAt(param) : null;
-    if (param && param.paneIndex) {                                  // a lower pane: its line opens the name's buttons
-        if (hit && hit === openTag) { setOpenTag(null); var pm = memberOf(hit); if (pm) pm.settings(); }
-        else if (hit || openTag) setOpenTag(hit);
+    if (param && param.paneIndex) {                                  // a lower pane: tap selects pane (enlarged resize handles) or indicator line
+        var pi = param.paneIndex, canSel = !DR.tool && !(RP && RP.picking);
+        if (hit && hit === openTag) { setOpenTag(null); setActivePane(0); var pm = memberOf(hit); if (pm) pm.settings(); }
+        else if (hit) { setOpenTag(hit); if (canSel) setActivePane(pi); }
+        else if (openTag) { setOpenTag(null); if (canSel) setActivePane(activePane === pi ? 0 : pi); }
+        else if (canSel) { setActivePane(activePane === pi ? 0 : pi); }
         if (legendSel) setLegendSel(null);
         if (changed) { refreshRail(); DR.redraw(); }
         return;
     }
     if (openTag) setOpenTag(null);
+    if (activePane) setActivePane(0);
     if (hit && hit === legendSel) {                                  // the second tap on a selected line: its settings
         var it = legendItems(candles.length - 1).filter(function (x) { return x.k === hit; })[0];
         setLegendSel(null);
@@ -3795,6 +3982,8 @@ function syncSheetOpen() {
     document.body.classList.toggle('sheet-open', open);
     $('chart').style.pointerEvents = open ? 'none' : '';
     if (axGrip) axGrip.style.pointerEvents = open ? 'none' : '';
+    var pr = $('pane_resizers'); if (pr) pr.style.pointerEvents = open ? 'none' : '';
+    if (open && activePane) setActivePane(0);
 }
 var applySheetH = function () {};
 function openSheet(title, rows, footer) {
@@ -4652,6 +4841,7 @@ function dropTarget(k, y) {
 }
 function paneDragStart(e, k) {
     var m = memberOf(k); if (!m) return;
+    if (activePane) setActivePane(0);
     e.preventDefault(); e.stopPropagation();
     var ghost = document.createElement('div'); ghost.id = 'pdrag_ghost'; ghost.textContent = m.name(); ghost.style.color = m.color();
     var mark = document.createElement('div'); mark.id = 'pdrag_mark';
@@ -4836,6 +5026,7 @@ function setLegendSel(k) {
     clearTimeout(legendSelT);
     legendSel = k || null;
     if (legendSel && openTag) { openTag = null; clearTimeout(openTagT); scheduleTags(); }
+    if (legendSel && activePane) setActivePane(0);
     highlightLines(legendSel);
     if (legendSel) legendSelT = setTimeout(function () { setLegendSel(null); }, 6000);
     scheduleLegend();
