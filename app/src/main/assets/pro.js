@@ -7,7 +7,7 @@
 'use strict';
 var CF = window.CF, FL = window.__flow, OF = window.__of;
 if (!CF || !FL || !OF) return;
-var chart = CF.chart, LW = CF.LW;
+var chart = CF.chart, LW = CF.LW, LS = CF.LS;
 var FAPI = 'https://fapi.binance.com';
 function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
@@ -249,7 +249,133 @@ function readings(d) {
 function kv(label, value, sub) {
     return el('div', 'bf-kv', '<span class="k">' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="v">' + value + '</span>');
 }
-var briefSeq = 0;
+var briefSeq = 0, briefTab = 'sum', advDir = 'long', thesisGradeBusy = false;
+
+// Average True Range (14) on the chart's current candles, for the 1-tap thesis +/-1 ATR race
+function curAtr(price) {
+    var cs = CF.candles ? CF.candles() : [];
+    if (cs.length < 16) return price * 0.015;
+    var n = cs.length, sum = 0;
+    for (var i = n - 14; i < n; i++) {
+        var c = cs[i], p = cs[i - 1];
+        sum += Math.max(c.high - c.low, Math.abs(c.high - p.close), Math.abs(c.low - p.close));
+    }
+    return sum / 14 || price * 0.015;
+}
+
+// Devil's advocate: objective counter-evidence against going `dir` ('long' | 'short'), from already-loaded briefing data.
+function counterArgs(d, dir) {
+    var out = [], isL = dir === 'long', w1 = d.win[0], w4 = d.win[1], r1 = regime(w1);
+    // 1. Funding extreme (backed by turn.js: 4h funding extremes had +5~7%p contrarian edge)
+    if (d.fund != null) {
+        if (isL && d.fund >= 0.03) out.push(['펀딩비 과열 (' + d.fund.toFixed(4) + '%)', '롱이 비용을 크게 내는 과밀 구간이에요. 백테스트에서 극단 펀딩비는 역추세 쪽이 유리했어요.']);
+        if (!isL && d.fund <= -0.02) out.push(['음수 펀딩비 과밀 (' + d.fund.toFixed(4) + '%)', '숏이 몰려 있어 숏 스퀴즈에 취약한 구간이에요.']);
+    }
+    // 2. Extreme volume + OI drop trap (backed by turn.js: fading/chasing on OI flush was -2~-12%p)
+    if (d.vol15x != null && d.vol15x >= 2.2 && w1.oi != null && w1.oi <= -0.4) {
+        out.push(['거래량 급증(' + d.vol15x.toFixed(1) + '배) + OI 감소(' + pctS(w1.oi, 1) + ')', '청산·손절이 쏟아진 직후는 변동성이 커서 종가 추격·성급한 역매매가 백테스트에서 불리했어요.']);
+    }
+    // 3. Regime / OI contradiction
+    if (isL && r1[0] === '숏 정리 상승') out.push(['숏 정리로 오른 상승 (1시간)', '새 매수 유입이 아니라 숏 커버링이라 정리가 끝나면 힘이 빠지기 쉬워요.']);
+    if (!isL && r1[0] === '롱 정리 하락') out.push(['롱 정리로 내린 하락 (1시간)', '패닉 청산 매도 뒤라 단기 반등이 나올 수 있는 구간이에요.']);
+    // 4. Futures vs Spot divergence & 1h CVD
+    if (w1.spot != null) {
+        if (isL && w1.cvd > 0 && w1.spot < 0) out.push(['선물만 매수 · 현물은 매도', '1시간 선물 CVD ' + fmtUsdS(w1.cvd) + '인데 현물은 ' + fmtUsdS(w1.spot) + '로 실수요가 받치지 않아요.']);
+        if (!isL && w1.cvd < 0 && w1.spot > 0) out.push(['선물은 매도 · 현물은 매수', '1시간 현물 CVD ' + fmtUsdS(w1.spot) + '로 아래에서 현물이 받아내고 있어요.']);
+    }
+    if (isL && w1.cvd < 0 && w1.price < 0) out.push(['시장가 매도 우세 (1시간)', '1시간 선물 CVD ' + fmtUsdS(w1.cvd) + ' · 가격 ' + pctS(w1.price) + '로 하락 압력이 진행 중이에요.']);
+    if (!isL && w1.cvd > 0 && w1.price > 0) out.push(['시장가 매수 우세 (1시간)', '1시간 선물 CVD ' + fmtUsdS(w1.cvd) + ' · 가격 ' + pctS(w1.price) + '로 상승 탄력이 살아 있어요.']);
+    // 5. 15m RSI short-term stretch
+    if (d.rsi15 != null) {
+        if (isL && d.rsi15 >= 68) out.push(['15분봉 RSI 과매수 (' + d.rsi15.toFixed(0) + ')', '단기 급등 구간이라 눌림 없이 추격하면 손익비가 나빠요.']);
+        if (!isL && d.rsi15 <= 32) out.push(['15분봉 RSI 과매도 (' + d.rsi15.toFixed(0) + ')', '단기 과매도 구간이라 기술적 반등에 물리기 쉬워요.']);
+    }
+    // 6. Orderbook wall & liquidation magnet
+    if (d.bands && d.bands[1]) {
+        var b1 = d.bands[1], r = b1.a > 0 ? b1.b / b1.a : 0;
+        if (isL && r > 0 && r < 0.77) out.push(['위쪽 매도 호가 벽 (' + (1 / r).toFixed(1) + '배)', '±1% 구간 매도 대기($' + CF.fmtVol(b1.a) + ')가 매수($' + CF.fmtVol(b1.b) + ')보다 두꺼워요.']);
+        if (!isL && r > 1.3) out.push(['아래쪽 매수 호가 벽 (' + r.toFixed(1) + '배)', '±1% 구간 매수 대기($' + CF.fmtVol(b1.b) + ')가 매도($' + CF.fmtVol(b1.a) + ')보다 두꺼워요.']);
+    }
+    if (d.lmap) {
+        if (isL && d.lmap.below && d.lmap.below.dist > -2.5) out.push(['가까운 아래 롱 청산 추정 (' + pctS(d.lmap.below.dist, 1) + ')', CF.fmtPrice(d.lmap.below.p) + ' 부근 추정 $' + CF.fmtVol(d.lmap.below.v) + ' — 스윕 위험을 열어두세요.']);
+        if (!isL && d.lmap.above && d.lmap.above.dist < 2.5) out.push(['가까운 위 숏 청산 추정 (' + pctS(d.lmap.above.dist, 1) + ')', CF.fmtPrice(d.lmap.above.p) + ' 부근 추정 $' + CF.fmtVol(d.lmap.above.v) + ' — 숏 스퀴즈 위험을 열어두세요.']);
+    }
+    // 7. Whale orderflow & crowd positioning
+    if (d.sizes) {
+        if (isL && d.sizes.big < 0) out.push(['큰손($10만+) 순매도 (' + fmtUsdS(d.sizes.big) + ')', '최근 1시간 대형 주문은 파는 쪽이에요.']);
+        if (!isL && d.sizes.big > 0) out.push(['큰손($10만+) 순매수 (' + fmtUsdS(d.sizes.big) + ')', '최근 1시간 대형 주문은 사는 쪽이에요.']);
+    }
+    if (d.longAcc != null) {
+        if (isL && d.longAcc >= 65) out.push(['개인 롱 쏠림 (' + d.longAcc.toFixed(0) + '%)', '전체 계정 중 롱 비중이 높아요.']);
+        if (!isL && d.longAcc <= 38) out.push(['개인 숏 쏠림 (' + (100 - d.longAcc).toFixed(0) + '%)', '전체 계정 중 숏 비중이 높아요.']);
+    }
+    if (w4 && ((isL && w4.price <= -2.5) || (!isL && w4.price >= 2.5))) {
+        out.push(['4시간 큰 흐름 역행 (' + pctS(w4.price) + ')', '최근 4시간 방향과 반대로 들어가는 자리예요. 분할·손절 기준을 꼭 정하세요.']);
+    }
+    return out;
+}
+
+// 1-tap Thesis Tracker (stored in localStorage 'cf.theses', graded on demand when opened)
+function loadTheses() { var a = LS.get('theses', []); return Array.isArray(a) ? a : []; }
+function saveTheses(list) { LS.set('theses', list.slice(0, 60)); }
+function addThesis(d, dir) {
+    var list = loadTheses();
+    var px = d ? d.price : 0;
+    if (!(px > 0)) { var cs = CF.candles ? CF.candles() : []; px = cs.length ? cs[cs.length - 1].close : 0; }
+    if (!(px > 0)) { CF.toast('현재 가격을 확인할 수 없어요'); return; }
+    list.unshift({
+        id: String(Date.now()) + '_' + Math.floor(Math.random() * 1000),
+        sym: d ? d.sym : CF.symbol(),
+        iv: CF.interval ? CF.interval() : '',
+        dir: dir,
+        px: px,
+        atr: curAtr(px),
+        at: Date.now(),
+        rsi: d && d.rsi15 != null ? Math.round(d.rsi15) : null,
+        fund: d && d.fund != null ? +d.fund.toFixed(4) : null,
+        r1h: null, r4h: null, r24h: null, hit: 0, done: false
+    });
+    saveTheses(list);
+    CF.toast((dir === 'long' ? '롱' : '숏') + ' 가설을 기록했어요 · 1시간 뒤부터 자동 채점됩니다');
+}
+function gradeTheses(onUpdate) {
+    if (thesisGradeBusy) return;
+    var list = loadTheses(), now = Date.now(), targets = [];
+    for (var i = 0; i < list.length && targets.length < 8; i++) {
+        var t = list[i];
+        if (!t.done && now - t.at >= 3600000 && /USDT$/.test(t.sym) && !/^(HL|VAR)-/.test(t.sym)) targets.push(t);
+    }
+    if (!targets.length) return;
+    thesisGradeBusy = true;
+    Promise.all(targets.map(function (t) {
+        return soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + t.sym + '&interval=1h&startTime=' + t.at + '&limit=26')).then(function (rows) {
+            if (!Array.isArray(rows) || !rows.length) return false;
+            var sign = t.dir === 'long' ? 1 : -1, atr = t.atr > 0 ? t.atr : t.px * 0.015;
+            var hit = 0;
+            for (var k = 0; k < rows.length; k++) {
+                var hi = +rows[k][2], lo = +rows[k][3], cl = +rows[k][4], elapsedH = (rows[k][6] - t.at) / 3600000;
+                if (elapsedH > 25) break;
+                if (!hit) {
+                    var win = sign > 0 ? (hi >= t.px + atr) : (lo <= t.px - atr);
+                    var lose = sign > 0 ? (lo <= t.px - atr) : (hi >= t.px + atr);
+                    if (win && !lose) hit = 1;
+                    else if (lose && !win) hit = -1;
+                    else if (win && lose) hit = ((cl - t.px) * sign >= 0) ? 1 : -1;
+                }
+                if (k === 0 && now - t.at >= 3600000) t.r1h = ((cl / t.px - 1) * 100) * sign;
+                if (k === 3 && now - t.at >= 4 * 3600000) t.r4h = ((cl / t.px - 1) * 100) * sign;
+                if (k === 23 && now - t.at >= 24 * 3600000) t.r24h = ((cl / t.px - 1) * 100) * sign;
+            }
+            t.hit = hit;
+            if (now - t.at >= 24 * 3600000) t.done = true;
+            return true;
+        });
+    })).then(function (changed) {
+        thesisGradeBusy = false;
+        if (changed.some(Boolean)) { saveTheses(list); if (onUpdate) onUpdate(); }
+    }, function () { thesisGradeBusy = false; });
+}
+
 function openBrief() {
     var sym = CF.symbol();
     if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { CF.toast('시장 브리핑은 Binance 선물 종목에서 볼 수 있어요'); return; }
@@ -265,7 +391,92 @@ function openBrief() {
     });
 }
 function renderBrief(d, base) {
-    var rows = [], r1 = regime(d.win[0]), r4 = regime(d.win[1]);
+    var rows = [];
+    // Top tabs: 요약 | 반박기 | 내 가설
+    var tabs = el('div', 'dtabs');
+    [['sum', '요약'], ['adv', '3초 반박기'], ['th', '내 가설']].forEach(function (t) {
+        var b = el('button', briefTab === t[0] ? 'on' : '', t[1]);
+        b.onclick = function () { briefTab = t[0]; renderBrief(d, base); };
+        tabs.appendChild(b);
+    });
+    rows.push(tabs);
+
+    if (briefTab === 'adv') {
+        var pills = el('div', 'bf-pills');
+        var bL = el('button', advDir === 'long' ? 'on-up' : '', '지금 롱? (반대 근거)');
+        var bS = el('button', advDir === 'short' ? 'on-down' : '', '지금 숏? (반대 근거)');
+        bL.onclick = function () { advDir = 'long'; renderBrief(d, base); };
+        bS.onclick = function () { advDir = 'short'; renderBrief(d, base); };
+        pills.appendChild(bL); pills.appendChild(bS);
+        rows.push(pills);
+        var args = counterArgs(d, advDir);
+        if (!args.length) {
+            rows.push(el('div', 'bf-card', '<div class="ct">뚜렷한 반대 지표가 없어요</div><div class="cs">현재 데이터에서 강한 경고 항목이 걸리지 않았어요. 그래도 손절선과 비중은 미리 정해 두세요.</div>'));
+        } else {
+            args.forEach(function (a) {
+                rows.push(el('div', 'bf-card', '<div class="ct"><span>⚠ ' + esc(a[0]) + '</span></div><div class="cs">' + esc(a[1]) + '</div>'));
+            });
+        }
+        var recBtn = el('button', 'reset', (advDir === 'long' ? '이 자리 롱 가설로 기록' : '이 자리 숏 가설로 기록'));
+        recBtn.onclick = function () { addThesis(d, advDir); briefTab = 'th'; renderBrief(d, base); };
+        rows.push(recBtn);
+        rows.push(CF.noteRow('진입 추천이 아니라 현재 판단에 반대되는 객관적 데이터만 모았어요 · 투자 조언 아님'));
+        CF.openSheet('시장 브리핑 · ' + esc(base), rows);
+        return;
+    }
+
+    if (briefTab === 'th') {
+        var act = el('div', 'bf-pills');
+        var addL = el('button', 'on-up', '+ ' + esc(base) + ' 롱 가설');
+        var addS = el('button', 'on-down', '+ ' + esc(base) + ' 숏 가설');
+        addL.onclick = function () { addThesis(d, 'long'); renderBrief(d, base); };
+        addS.onclick = function () { addThesis(d, 'short'); renderBrief(d, base); };
+        act.appendChild(addL); act.appendChild(addS);
+        rows.push(act);
+        var list = loadTheses(), graded = 0, wins = 0, lw = 0, lt = 0, sw = 0, st = 0;
+        list.forEach(function (t) {
+            if (t.hit === 1 || t.hit === -1) {
+                graded++;
+                if (t.hit === 1) wins++;
+                if (t.dir === 'long') { lt++; if (t.hit === 1) lw++; } else { st++; if (t.hit === 1) sw++; }
+            }
+        });
+        rows.push(el('div', 'bf-head',
+            '<div class="t"><span>' + (graded ? Math.round(wins / graded * 100) + '% 적중' : '기록 ' + list.length + '건') + '</span><small>±1 ATR 레이스</small></div>' +
+            '<div class="s">' + (graded ? '채점 완료 ' + graded + '건 중 ' + wins + '건 적중' + (lt ? ' · 롱 ' + lw + '/' + lt : '') + (st ? ' · 숏 ' + sw + '/' + st : '') : '변곡점이라고 생각한 자리에서 1탭으로 기록하면 1시간·4시간·24시간 뒤 자동 채점해 드려요.') + '</div>'));
+        if (!list.length) {
+            rows.push(CF.noteRow('아직 기록한 가설이 없어요. 위 버튼으로 지금 자리를 남겨 보세요.'));
+        } else {
+            list.forEach(function (t) {
+                var dt = new Date(t.at), ts = (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + CF.pad2(dt.getHours()) + ':' + CF.pad2(dt.getMinutes());
+                var badge = t.hit === 1 ? '<span class="bf-badge up">✓ +1 ATR</span>'
+                    : t.hit === -1 ? '<span class="bf-badge down">✕ -1 ATR</span>'
+                    : t.done ? '<span class="bf-badge">24h 무승부</span>'
+                    : '<span class="bf-badge">진행 중</span>';
+                var rets = [];
+                if (t.r1h != null) rets.push('1h <b class="' + cls(t.r1h) + '">' + pctS(t.r1h, 1) + '</b>');
+                if (t.r4h != null) rets.push('4h <b class="' + cls(t.r4h) + '">' + pctS(t.r4h, 1) + '</b>');
+                if (t.r24h != null) rets.push('24h <b class="' + cls(t.r24h) + '">' + pctS(t.r24h, 1) + '</b>');
+                var card = el('div', 'bf-card',
+                    '<div class="ct"><span><span class="' + (t.dir === 'long' ? 'up' : 'down') + '">' + (t.dir === 'long' ? '롱' : '숏') + '</span> ' + esc(t.sym.replace(/USDT$/, '')) + ' · ' + CF.fmtPrice(t.px) + '</span><span>' + badge + ' <button class="bf-del" aria-label="삭제">✕</button></span></div>' +
+                    '<div class="cs">' + ts + (t.iv ? ' · ' + esc(t.iv) : '') + (t.rsi != null ? ' · RSI ' + t.rsi : '') + (t.fund != null ? ' · 펀딩 ' + t.fund.toFixed(3) + '%' : '') + '</div>' +
+                    (rets.length ? '<div class="bf-ret">' + rets.join('<span>·</span>') + '</div>' : ''));
+                card.querySelector('.bf-del').onclick = function () {
+                    saveTheses(loadTheses().filter(function (x) { return x.id !== t.id; }));
+                    renderBrief(d, base);
+                };
+                rows.push(card);
+            });
+        }
+        rows.push(CF.noteRow('열 때마다 1시간 이상 지난 미채점 기록만 공개 캔들로 확인해요 · 백그라운드 배터리 소모 없음'));
+        CF.openSheet('시장 브리핑 · ' + esc(base), rows);
+        gradeTheses(function () {
+            if (briefTab === 'th' && document.getElementById('sheet_bg').classList.contains('show')) renderBrief(d, base);
+        });
+        return;
+    }
+
+    var r1 = regime(d.win[0]), r4 = regime(d.win[1]);
     var tone = function (t) { return t > 0 ? 'up' : t < 0 ? 'down' : ''; };
     rows.push(el('div', 'bf-head', '<div class="t"><span class="' + tone(r1[2]) + '">' + esc(r1[0]) + '</span><small>최근 1시간</small></div><div class="s">' + esc(r1[1]) + '</div>' +
         '<div class="t2"><b class="' + tone(r4[2]) + '">' + esc(r4[0]) + '</b> <small>최근 4시간 · </small>' + esc(r4[1]) + '</div>'));
@@ -313,5 +524,5 @@ function renderBrief(d, base) {
 var btn = document.getElementById('brief_btn');
 if (btn) btn.onclick = openBrief;
 CF.openBrief = openBrief;
-window.__pro = { whRows: whRows, briefData: briefData, regime: regime, readings: readings, sizeFlow: sizeFlow };
+window.__pro = { whRows: whRows, briefData: briefData, regime: regime, readings: readings, sizeFlow: sizeFlow, counterArgs: counterArgs };
 })();

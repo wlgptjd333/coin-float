@@ -610,6 +610,28 @@ class BinanceFuturesClient(
         }
     }
 
+    /** Every contract's current funding rate (in %, e.g. 0.01 = 0.01%) in one request, for the home market radar. */
+    suspend fun fetchAllFundingRates(): Map<String, Double> = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("https://fapi.binance.com/fapi/v1/premiumIndex").get().build()
+        httpClient.newCall(request).execute().use { response ->
+            noteHttp(response.code)
+            if (!response.isSuccessful) throw Exception("Failed to fetch premiumIndex: HTTP ${response.code}")
+            parseAllFundingRates(response.body?.string() ?: throw Exception("Empty body"))
+        }
+    }
+
+    fun parseAllFundingRates(jsonStr: String): Map<String, Double> {
+        val arr = JSONArray(jsonStr)
+        val out = HashMap<String, Double>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val sym = o.optString("symbol")
+            val rate = o.optString("lastFundingRate").toDoubleOrNull() ?: continue
+            if (sym.isNotEmpty()) out[sym] = rate * 100.0
+        }
+        return out
+    }
+
     fun parse24hTicker(jsonStr: String): Ticker24h? {
         return try {
             val obj = JSONObject(jsonStr)

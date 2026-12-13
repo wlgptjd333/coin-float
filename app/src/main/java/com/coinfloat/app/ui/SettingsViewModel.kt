@@ -323,10 +323,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     val marketTickers = marketDataRepository.marketTickers
+    val radarItems = marketDataRepository.radarItems
 
     /** The chart tab's market list is open: refresh its 24 h snapshot (at most every 20 s). */
     fun refreshMarketTickers() {
         viewModelScope.launch { marketDataRepository.loadMarketTickers() }
+    }
+
+    /** Home screen is visible: refresh the 3-row market radar (at most every 3 min). */
+    fun refreshMarketRadar() {
+        viewModelScope.launch { marketDataRepository.loadMarketRadar() }
     }
 
     /** A favorite added from the chart: in the watchlist, but not on the floating window until its eye is turned on. */

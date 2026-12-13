@@ -281,7 +281,9 @@ fun SettingsScreen(
                             onEditSymbols = { viewModel.selectTab(SettingsViewModel.TAB_SYMBOLS) },
                             onRefreshTickers = viewModel::refreshWatchlistTickers,
                             sparklines = viewModel.sparklines,
-                            onRefreshSparklines = viewModel::refreshSparklines
+                            onRefreshSparklines = viewModel::refreshSparklines,
+                            radarItems = viewModel.radarItems,
+                            onRefreshRadar = viewModel::refreshMarketRadar
                         )
                     }
                 } }
