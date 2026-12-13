@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.80.0] - 2026-12-14
+
+### Changed (시스템 · 알고리즘 · 렌더링 심층 최적화)
+- **네트워크 풀 단일화 (`HttpClients.shared`)**: 앱 전체에 8개로 흩어져 있던 `OkHttpClient`를 단일 공유 `ConnectionPool` · `Dispatcher` · TLS 세션 캐시 기반으로 통합해 스레드 수, 메모리, 연결 핸드셰이크 비용을 줄였어요.
+- **백그라운드 알람 ANR 원천 차단**: `AlertRunner` · `HyperliquidClient.post`의 블로킹 HTTP 호출을 코루틴 취소에 즉시 반응하는 `await()` + `callTimeout(6s)`로 바꿔 느린 네트워크에서도 `BroadcastReceiver` 타임아웃에 걸리지 않아요.
+- **오버레이 무할당 디핑 & 콜드스타트 안정화**: `OverlayView`가 단일 `GradientDrawable`을 재사용하고 실제 바뀐 시각 속성만 갱신하도록 개선했고, `FloatingOverlayService` 콜드스타트 시 저장 설정을 읽기 전에 기본 종목/위치가 잠깐 뜨던 경쟁 조건을 없앴어요. `ChartBridge`의 raw `Thread`와 일회성 `CoroutineScope`도 공유 감독 스코프로 정리했어요.
+- **차트 알고리즘 · 렌더링 가속**:
+  - 자동 분석 `trendlines()`에서 500봉 스캔 · `Math.exp()` 전에 3-터치 피벗 필터를 먼저 적용(10~20배 가속, 결과 비트 단위 동일)하고, `trace()` 선형 x 보간으로 좌표 조회를 줄였어요.
+  - 캔들 충돌 검사(`onCandle`)를 프레임당 1회 `Float32Array` 캐시로 통합(`analysis.js` · `signals.js` 중복 제거), `hexA` RGB 파싱 메모이제이션, `봉 통계` 행 좌표 사전 계산, `소진 마커` `O(N)` 분위수 + 조기 스킵을 적용했어요.
+  - DOM 체결 배열의 `O(20,000)` `splice`를 분할 상환 `O(1)` 헤드 포인터로 바꾸고, 체결 테이프 `innerHTML` 전체 재조립을 120개 DOM 재사용 풀로 교체했어요.
+
+### Fixed
+- `orderflow.js`: IndexedDB `cf_orderflow` `onblocked` 무한 대기 · `onversionchange` 누락 · 일시 오류 시 세션 영구 비활성화 문제 수정.
+- `signals.js`: 종목 전환 후 이전 `주요 레벨` 요청 실패가 새 종목의 캐시 시각을 초기화하던 문제 수정.
+
 ## [1.79.0] - 2026-12-14
 
 ### Fixed

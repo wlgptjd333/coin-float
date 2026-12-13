@@ -162,24 +162,21 @@ class HyperliquidClient(
                 "req", JSONObject().put("coin", coin).put("interval", interval).put("startTime", startTime).put("endTime", endTime)
             ).toString()
 
-        private val restClient: OkHttpClient by lazy {
-            OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
-        }
+        private val restClient: OkHttpClient
+            get() = HttpClients.shared
 
-        /** One info request (blocking; call off the main thread). */
-        fun post(body: String, http: OkHttpClient = restClient): String {
+        /** One info request (cancellable on coroutine timeout). */
+        suspend fun post(body: String, http: OkHttpClient = restClient): String {
             val req = Request.Builder().url(INFO_URL).post(body.toRequestBody(JSON_TYPE)).build()
-            http.newCall(req).execute().use { r ->
+            http.newCall(req).await().use { r ->
                 if (!r.isSuccessful) throw Exception("Hyperliquid HTTP ${r.code}")
                 return r.body?.string() ?: throw Exception("Empty body")
             }
         }
     }
 
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private val httpClient: OkHttpClient
+        get() = HttpClients.shared
 
     /** Exact coin name of a key ("HL-KPEPE" -> "kPEPE"), from the loaded listing; set by the repository. */
     var coinOf: (String) -> String? = { null }

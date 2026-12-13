@@ -117,13 +117,14 @@ function scCompute() {
     sc.key = key; sc.list = []; sc.byTime = {};
     if (hs.length < 40 || !n) return;
     var dp = hs.map(function (x) { return x.v > 0 ? (2 * x.b - x.v) / x.v : 0; });
-    var sorted = dp.slice().sort(function (a, b) { return a - b; }), lo10 = sorted[Math.floor(0.1 * (sorted.length - 1))];
+    var lo10 = bsQuantile(dp, 0.1);
     var hourSec = 3600, sec = CF.secs();
     for (var i = 20; i < hs.length; i++) {
+        if (dp[i] > lo10) continue;
         var minL = Infinity, vs = 0;
         for (var j = i - 20; j < i; j++) { if (hs[j].l < minL) minL = hs[j].l; vs += hs[j].v; }
         var vr = vs > 0 ? hs[i].v / (vs / 20) : 0;
-        if (!(hs[i].l < minL && dp[i] <= lo10 && vr >= 2)) continue;
+        if (!(hs[i].l < minL && vr >= 2)) continue;
         // the chart candle to mark
         var at = -1;
         if (sec < hourSec) {
@@ -253,7 +254,7 @@ function lvLoad() {
         lv.d = r[0].length === 2 ? { prev: r[0][0], cur: r[0][1] } : null;
         lv.w = r[1].length === 2 ? { prev: r[1][0], cur: r[1][1] } : null;
         CF.redrawNow(); CF.scheduleLegend();
-    }, function () { lv.at = 0; });
+    }, function () { if (seq === lv.seq) lv.at = 0; });
 }
 function lvList() {
     var c = CF.S('levels'), out = [];
@@ -263,16 +264,7 @@ function lvList() {
     if (lv.w && c.wopen) out.push({ p: lv.w.cur.o, n: '주 시가', col: c.cWeek, dot: true });
     return out;
 }
-function lvOnCandle(x0, x1, y0, y1) {
-    var cs = CF.candles(), n = cs.length, bs = CF.barSpacing ? CF.barSpacing() : 6, xl = CF.xOfLogical(n - 1);
-    if (!n || xl == null || !(bs > 0)) return false;
-    var i0 = Math.max(0, Math.floor(n - 1 + (x0 - 2 - xl) / bs - 0.5)), i1 = Math.min(n - 1, Math.ceil(n - 1 + (x1 + 2 - xl) / bs + 0.5));
-    for (var i = i0; i <= i1; i++) {
-        var yh = CF.yOf(cs[i].high), yl = CF.yOf(cs[i].low);
-        if (yh != null && yl != null && yh - 2 < y1 && yl + 2 > y0) return true;
-    }
-    return false;
-}
+function lvOnCandle(x0, x1, y0, y1) { return CF.onCandle ? CF.onCandle(x0, x1, y0, y1) : false; }
 function lvSpot(tw, y, pos, w, clear) {
     var a = 6, b = w - 6; if (b - a < tw) return null;
     var want = pos === 'left' ? a : pos === 'right' ? b - tw : (a + b - tw) / 2, step = Math.max(8, tw / 2), k, x;
@@ -503,13 +495,21 @@ function bsDraw(ctx, w, h) {
     var rows = bsData(), rh = (h - top) / list.length, gap = rh >= 7 ? 1 : 0;
     var i0 = Math.max(0, Math.floor(vr.from) - 1), i1 = Math.min(cs.length - 1, Math.ceil(vr.to) + 1);
     var opc = CF.S('bstat').opacity, op = (opc != null ? opc : 85) / 100;
+    var rn = list.length, rowY = new Int32Array(rn), rowH = new Int32Array(rn);
+    for (var r0 = 0; r0 < rn; r0++) {
+        var yA = Math.round(r0 * rh), yB = Math.round((r0 + 1) * rh);
+        rowY[r0] = top + yA;
+        rowH[r0] = Math.max(1, yB - yA - gap);
+    }
+    var xBase = ts.logicalToCoordinate(i0), halfSp = sp / 2, barGap = sp >= 4 ? 1 : 0;
     for (var i = i0; i <= i1; i++) {
-        var x = ts.logicalToCoordinate(i); if (x == null) continue;
-        var x0 = Math.round(x - sp / 2), x1 = Math.round(x + sp / 2), cw = Math.max(1, x1 - x0 - (sp >= 4 ? 1 : 0));
-        for (var r = 0; r < list.length; r++) {
-            var fill = bsCell(list[r].k, rows[i], op); if (!fill) continue;
+        var x = xBase != null ? xBase + (i - i0) * sp : ts.logicalToCoordinate(i); if (x == null) continue;
+        var x0 = Math.round(x - halfSp), x1 = Math.round(x + halfSp), cw = Math.max(1, x1 - x0 - barGap);
+        var ri = rows[i];
+        for (var r = 0; r < rn; r++) {
+            var fill = bsCell(list[r].k, ri, op); if (!fill) continue;
             ctx.fillStyle = fill;
-            ctx.fillRect(x0, top + Math.round(r * rh), cw, Math.max(1, Math.round((r + 1) * rh) - Math.round(r * rh) - gap));
+            ctx.fillRect(x0, rowY[r], cw, rowH[r]);
         }
     }
     // the name line lies over the first row: the cells under it are toned down so the words stay readable
