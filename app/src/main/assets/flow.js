@@ -67,7 +67,7 @@ CF.defineSettings('oi', {
     ]
 });
 CF.defineSettings('liq', {
-    title: '실시간 청산 설정', onChange: function (c, k) { CF.styleSubs(); redraw(); if (k === 'xex' && liq.key) { liqXStart(); CF.scheduleLegend(); } },
+    title: '실시간 청산 설정', onChange: function (c, k) { CF.styleSubs(); redraw(); if ((k == null || k === 'xex') && liq.key) { liqXStart(); CF.scheduleLegend(); } },
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', def: false },
@@ -119,7 +119,7 @@ CF.defineSettings('trades', {
     ]
 });
 CF.defineSettings('depth', {
-    title: '호가 벽 설정', onChange: function (c, k) { if (k === 'xex') XB.sync(); if (k === 'group' || k === 'xex') walls.map.clear(); depthView.bins = null; redraw(); CF.scheduleLegend(); },
+    title: '호가 벽 설정', onChange: function (c, k) { if (k == null || k === 'xex') XB.sync(); if (k == null || k === 'group' || k === 'xex') walls.map.clear(); depthView.bins = null; redraw(); CF.scheduleLegend(); },
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 호가 합산', def: false },
@@ -144,7 +144,7 @@ CF.defineSettings('depth', {
     ]
 });
 CF.defineSettings('heat', {
-    title: '호가 히트맵 설정', onChange: function (c, k) { if (k === 'range' && Heat.timer) heatRegrid(); if (k === 'deep' || k === 'range') XB.sync(); heatRecolor(); redraw(); },
+    title: '호가 히트맵 설정', onChange: function (c, k) { if ((k == null || k === 'range') && Heat.timer) heatRegrid(); if (k == null || k === 'deep' || k === 'range') XB.sync(); heatRecolor(); redraw(); },
     fields: [
         { k: 'range', t: 'sel', label: '가격 범위', def: '3', opts: [['3', '현재가 ±3%'], ['5', '±5%'], ['10', '±10%']] },
         { k: 'deep', t: 'bool', label: '먼 호가까지 채우기 (OKX 깊은 호가)', def: true, showIf: function (c) { return c.range !== '3'; } },
@@ -1382,8 +1382,8 @@ CF.registerFeature('depth', {
         var names = XB.names();
         return h + (names.indexOf('+') < 0 && cfg.xex ? ' <span style="color:' + CF.C.muted + '">· ' + names + '만</span>' : '');
     },
-    start: function () { walls.map.clear(); walls.step = 0; depthView.max = 1; depthView.t = 0; depthView.bins = null; Book.start(); depthOff = CF.layer('top', paintDepth); },
-    stop: function () { if (depthOff) { depthOff(); depthOff = null; } walls.map.clear(); Book.stop(); }
+    start: function () { walls.map.clear(); walls.step = 0; depthView.max = 1; depthView.t = 0; depthView.bins = null; Book.start(); XB.sync(); depthOff = CF.layer('top', paintDepth); },
+    stop: function () { if (depthOff) { depthOff(); depthOff = null; } walls.map.clear(); Book.stop(); XB.sync(); }
 });
 
 // ---- heatmap ------------------------------------------------------------------------------------------------------------

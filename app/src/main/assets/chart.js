@@ -101,18 +101,24 @@ function S(key) {
     SCHEMA[key].fields.forEach(function (f) { if (f.k) o[f.k] = fieldValue(f, saved[f.k]); });
     return (cfgCache[key] = o);
 }
-function saveCfg() { clearTimeout(cfgSaveT); cfgSaveT = setTimeout(function () { LS.set('cfg', CFGS); }, 250); }
+function saveCfg() { clearTimeout(cfgSaveT); cfgSaveT = setTimeout(function () { cfgSaveT = null; LS.set('cfg', CFGS); }, 250); }
+function flushCfg() { if (cfgSaveT) { clearTimeout(cfgSaveT); cfgSaveT = null; LS.set('cfg', CFGS); } }
 function setCfg(key, k, v) {
     var o = CFGS[key] || (CFGS[key] = {}); o[k] = v; delete cfgCache[key]; saveCfg();
+    if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); }
     var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), k);
 }
-function resetCfg(key) { delete CFGS[key]; delete cfgCache[key]; saveCfg(); var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), null); }
+function resetCfg(key) {
+    delete CFGS[key]; delete cfgCache[key]; saveCfg();
+    if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); }
+    var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), null);
+}
 
 function lineDef(arr, type, width) { return arr.map(function (d) { return { p: d[0], c: d[1], w: d[3] || width || 1, t: type, on: d[2] !== false }; }); }
 var calcChanged = function () { scheduleRefresh(true); }, styleChanged = function () { scheduleRefresh(false); };
 
 defineSettings('chart', {
-    title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
+    title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k == null || k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
     fields: [
         { t: 'sec', label: '캔들' },
         { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', 'Theme'], ['gr', 'Green / Red'], ['kr', 'Red / Blue'], ['cb', 'Blue / Orange'], ['custom', '직접 지정']] },
@@ -978,7 +984,7 @@ function pushInd(i) {
         if (i > vwDrawn && i > 0 && vwapPeriod(c.time) !== vwapPeriod(candles[i - 1].time)) setVwapData();
         else {
             var vc = S('vwap'), b1 = hexA(vc.bandColor, 0.85), b2 = hexA(vc.bandColor, 0.6);
-            vwS.update({ time: c.time, value: D.vw[i], color: vc.color });
+            vwS.update({ time: c.time, value: D.vw[i], color: ink(vc.color) });
             if (vc.b1) { vwU1.update({ time: c.time, value: D.vwU1[i], color: b1 }); vwL1.update({ time: c.time, value: D.vwL1[i], color: b1 }); }
             if (vc.b2) { vwU2.update({ time: c.time, value: D.vwU2[i], color: b2 }); vwL2.update({ time: c.time, value: D.vwL2[i], color: b2 }); }
             vwDrawn = i;
@@ -1563,6 +1569,7 @@ function applyType() {
     if (chartType === 'ha') toHA();
     DR.attachTo(mainSeries());
     setAllData();
+    if (RP && RP.marks && RP.marks.length) replayMarks();
 }
 // Each lower pane gets a small tag row (name, ⚙, ✕) like pro charting apps; merged indicators share one row.
 var PANE_NAME = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', oi: 'OI', liq: '실시간 청산' };
@@ -1662,9 +1669,9 @@ function fitPaneTags() {
     });
 }
 var openTag = null, openTagT = 0;
-// TradingView-style mobile pane selection & touch-friendly resize handles: tapping a sub-pane highlights its frame and
-// expands its border handles to a 36px thumb target without cluttering the chart when idle.
-var activePane = 0, activePaneT = 0, paneSelBox = null, paneGrips = [], paneResize = null, paneGripTap = { sep: 0, t: 0 };
+// TradingView-style mobile pane selection & border resize: crisp 1px accent frame, generous invisible touch strip
+// (plus vertical drag pass-through from .ptag-row) so thumbs resize effortlessly on the first drag without bulky handles.
+var activePane = 0, activePaneT = 0, paneSelBox = null, paneGrips = [], paneResize = null, paneResizeEndT = 0, paneGripTap = { sep: 0, t: 0 };
 function paneOfKey(k) {
     for (var i = 0; i < visGroups.length; i++) if (visGroups[i].keys.indexOf(k) >= 0) return visGroups[i].pane;
     return 0;
@@ -1679,15 +1686,35 @@ function setActivePane(p, ms) {
     }
     layoutPaneResizers();
 }
+function startPaneResize(sep, pointerId, clientY, captureEl) {
+    if (DR.tool || paneDrag || document.body.classList.contains('sheet-open')) return false;
+    var topIdx = sep - 1, botIdx = sep, ps = chart.panes();
+    if (!(sep >= 1 && sep < ps.length) || !ps[topIdx] || !ps[botIdx]) return false;
+    var h0 = [], sf0 = [], totalH = 0;
+    for (var i = 0; i < ps.length; i++) {
+        var el = ps[i].getHTMLElement && ps[i].getHTMLElement();
+        var ph = el ? el.getBoundingClientRect().height : (ps[i].getHeight ? ps[i].getHeight() : 0);
+        h0.push(ph); totalH += ph;
+        sf0.push(ps[i].getStretchFactor ? ps[i].getStretchFactor() : 1);
+    }
+    var pairH = h0[topIdx] + h0[botIdx], pairSF = sf0[topIdx] + sf0[botIdx];
+    if (!(pairH > 20) || !(pairSF > 0)) return false;
+    var g = null;
+    for (var gi = 0; gi < paneGrips.length; gi++) if (paneGrips[gi]._sep === sep) { g = paneGrips[gi]; break; }
+    var focus = activePane === topIdx && topIdx > 0 ? topIdx : botIdx;
+    paneResize = { g: g, id: pointerId, sep: sep, topIdx: topIdx, botIdx: botIdx, focus: focus, y0: clientY, h0: h0, totalH: totalH, pairH: pairH, pairSF: pairSF, moved: false, unfolded: false, raf: 0, lastY: clientY };
+    if (captureEl) { try { captureEl.setPointerCapture(pointerId); } catch (er) { /* old */ } }
+    setActivePane(focus);
+    return true;
+}
 function applyPaneResize(y) {
     var r = paneResize; if (!r) return;
     var dy = y - r.y0;
-    if (!r.moved && Math.abs(dy) >= 3) {
+    if (!r.moved && Math.abs(dy) >= 2) {
         r.moved = true;
-        r.g.classList.add('drag');
-        if (paneSelBox) paneSelBox.classList.add('dragging');
+        if (r.g) r.g.classList.add('drag');
         document.body.classList.add('pane-resizing');
-        try { if (navigator.vibrate) navigator.vibrate(8); } catch (er) { /* not allowed */ }
+        try { if (navigator.vibrate) navigator.vibrate(6); } catch (er) { /* not allowed */ }
     }
     if (!r.moved) return;
     var minBot = Math.min(36, Math.floor(r.pairH / 2));
@@ -1710,8 +1737,6 @@ function applyPaneResize(y) {
         ps[r.topIdx].setStretchFactor(sfTop);
         ps[r.botIdx].setStretchFactor(sfBot);
     } catch (er) { /* older engine */ }
-    var focusH = r.focus === r.topIdx ? nhTop : nhBot;
-    if (r.g._pct && r.totalH > 0) r.g._pct.textContent = Math.round(focusH / r.totalH * 100) + '%';
     layoutPaneTags();
     scheduleTags();
     redrawLayers();
@@ -1720,10 +1745,11 @@ function finishPaneResize(e, cancel) {
     var r = paneResize; if (!r || (e && e.pointerId !== r.id)) return;
     if (r.raf) { cancelAnimationFrame(r.raf); r.raf = 0; if (!cancel) applyPaneResize(r.lastY); }
     paneResize = null;
-    r.g.classList.remove('drag');
-    if (paneSelBox) paneSelBox.classList.remove('dragging');
+    if (r.g) r.g.classList.remove('drag');
     document.body.classList.remove('pane-resizing');
     if (r.moved && !cancel) {
+        paneResizeEndT = Date.now();
+        paneDragEndT = paneResizeEndT;
         var ps = chart.panes();
         paneLay.auto = false;
         try {
@@ -1761,26 +1787,10 @@ function makePaneGrip(box) {
     var g = document.createElement('div');
     g.className = 'pane-grip';
     g.setAttribute('aria-label', '지표 창 높이 조절');
-    g.innerHTML = '<span class="pg-pill"></span><span class="pg-pct"></span>';
-    g._pct = g.querySelector('.pg-pct');
     g._sep = 0;
     g.addEventListener('pointerdown', function (e) {
-        if (!e.isPrimary || DR.tool || paneDrag || document.body.classList.contains('sheet-open')) return;
-        var sep = g._sep, topIdx = sep - 1, botIdx = sep, ps = chart.panes();
-        if (!(sep >= 1 && sep < ps.length) || !ps[topIdx] || !ps[botIdx]) return;
-        var h0 = [], sf0 = [], totalH = 0;
-        for (var i = 0; i < ps.length; i++) {
-            var el = ps[i].getHTMLElement && ps[i].getHTMLElement();
-            var ph = el ? el.getBoundingClientRect().height : (ps[i].getHeight ? ps[i].getHeight() : 0);
-            h0.push(ph); totalH += ph;
-            sf0.push(ps[i].getStretchFactor ? ps[i].getStretchFactor() : 1);
-        }
-        var pairH = h0[topIdx] + h0[botIdx], pairSF = sf0[topIdx] + sf0[botIdx];
-        if (!(pairH > 20) || !(pairSF > 0)) return;
-        var focus = activePane === topIdx && topIdx > 0 ? topIdx : botIdx;
-        paneResize = { g: g, id: e.pointerId, sep: sep, topIdx: topIdx, botIdx: botIdx, focus: focus, y0: e.clientY, h0: h0, totalH: totalH, pairH: pairH, pairSF: pairSF, moved: false, unfolded: false, raf: 0, lastY: e.clientY };
-        setActivePane(focus);
-        try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ }
+        if (!e.isPrimary) return;
+        if (!startPaneResize(g._sep, e.pointerId, e.clientY, g)) return;
         e.preventDefault(); e.stopPropagation();
     });
     box.appendChild(g);
@@ -1878,15 +1888,15 @@ if (window.ResizeObserver) new ResizeObserver(function () {
 
 function applyIndicators() {
     if (candles.length) {
-        var need = false;
-        for (var ci = 0; ci < CORE_CALC_KEYS.length; ci++) {
+        var need = maS.length !== S('ma').lines.length || emaS.length !== S('ema').lines.length;
+        for (var ci = 0; !need && ci < CORE_CALC_KEYS.length; ci++) {
             var ck = CORE_CALC_KEYS[ci];
             if (ind[ck] && (!D.done || !D.done[ck])) { need = true; break; }
         }
         if (need) { D = newD(); computeAllInd(); }
     }
     var vis = function (s, on) { s.applyOptions({ visible: !!on }); };
-    vis(volSeries, ind.vol); maS.forEach(function (s, k) { vis(s, ind.ma && P.ma[k].on); }); emaS.forEach(function (s, k) { vis(s, ind.ema && P.ema[k].on); });
+    vis(volSeries, ind.vol); maS.forEach(function (s, k) { vis(s, ind.ma && P.ma[k] && P.ma[k].on); }); emaS.forEach(function (s, k) { vis(s, ind.ema && P.ema[k] && P.ema[k].on); });
     vis(bUpS, ind.boll); vis(bMidS, ind.boll && S('boll').midOn); vis(bLoS, ind.boll);
     var vwc = S('vwap'); vis(volMaS, ind.vol && S('vol').maOn);
     vis(vwS, ind.vwap); vis(vwU1, ind.vwap && vwc.b1); vis(vwL1, ind.vwap && vwc.b1); vis(vwU2, ind.vwap && vwc.b2); vis(vwL2, ind.vwap && vwc.b2);
@@ -1905,13 +1915,14 @@ function applyIndicators() {
 function applyStyles() {
     volSeries.priceScale().applyOptions({ scaleMargins: { top: 1 - S('vol').height / 100, bottom: 0 } });
     var m = S('ma'), e = S('ema'), b = S('boll');
-    maS.forEach(function (s, k) { var l = m.lines[k]; s.applyOptions({ color: ink(l.c), lineWidth: l.w, lastValueVisible: m.labels }); });
-    emaS.forEach(function (s, k) { var l = e.lines[k]; s.applyOptions({ color: ink(l.c), lineWidth: l.w }); });
+    fitPool(maS, m.lines.length); fitPool(emaS, e.lines.length);
+    maS.forEach(function (s, k) { var l = m.lines[k]; if (l) s.applyOptions({ color: ink(l.c), lineWidth: l.w, lastValueVisible: m.labels }); });
+    emaS.forEach(function (s, k) { var l = e.lines[k]; if (l) s.applyOptions({ color: ink(l.c), lineWidth: l.w }); });
     bUpS.applyOptions({ color: b.cBand, lineWidth: b.width }); bLoS.applyOptions({ color: b.cBand, lineWidth: b.width });
     bMidS.applyOptions({ color: b.cMid, lineWidth: b.width });
     volMaS.applyOptions({ color: S('vol').maColor });
     var vw = S('vwap'), st = S('st');
-    vwS.applyOptions({ color: vw.color, lineWidth: vw.width });
+    vwS.applyOptions({ color: ink(vw.color), lineWidth: vw.width });
     [vwU1, vwL1].forEach(function (x) { x.applyOptions({ lineWidth: 1 }); });
     [vwU2, vwL2].forEach(function (x) { x.applyOptions({ lineWidth: 1, lineStyle: 2 }); });
     stS.applyOptions({ lineWidth: st.width });
@@ -2138,7 +2149,7 @@ function fibOf(d) {
         if (fibExtDefCache) return fibExtDefCache;
         var t = DR_TPL.fibext && DR_TPL.fibext.fib;
         fibExtDefCache = t ? fixFib(t) : fibPreset('ext', fixFib(null));
-        fibExtDefCache.trend = true; fibExtDefCache.bg = false;
+        if (!t) { fibExtDefCache.trend = true; fibExtDefCache.bg = false; }
         return fibExtDefCache;
     }
     return fibDefCache || (fibDefCache = fixFib(DR_TPL.fib && DR_TPL.fib.fib));
@@ -2416,7 +2427,7 @@ function label(ctx, text, x, y, bg, fg, align) {
     ctx.fillStyle = bg; ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(lx, y - h / 2, w, h, 4); else ctx.rect(lx, y - h / 2, w, h);
     ctx.fill();
-    ctx.fillStyle = txtCol(fg); ctx.textBaseline = 'middle'; ctx.fillText(text, lx + 5, y + 0.5);
+    ctx.fillStyle = fg; ctx.textBaseline = 'middle'; ctx.fillText(text, lx + 5, y + 0.5);
 }
 function handle(ctx, p) {
     ctx.setLineDash([]);
@@ -2474,7 +2485,7 @@ function paint(ctx, d, selected, w, h) {
         if (f.lvl !== 'off' || f.price) rows.forEach(function (r) {
             var lt = f.lvl === 'val' ? fmtLevel(r.v) : f.lvl === 'pct' ? fmtLevel(r.v * 100) + '%' : '';
             var t = lt + (f.price ? (lt ? '(' + fmtPrice(r.price) + ')' : fmtPrice(r.price)) : '');
-            var fg = r.c.toUpperCase() === '#787B86' ? C.inkDim : ink(r.c);
+            var fg = txtCol(r.c.toUpperCase() === '#787B86' ? C.inkDim : ink(r.c));
             // labels stay on screen when the drawing starts left of it / ends right of it
             if (f.lpos === 'right') label(ctx, t, Math.min(fr.x2, w) - 2, r.y - 10, C.halo, fg, 'right'); else label(ctx, t, Math.max(fr.x1, 0) + 2, r.y - 10, C.halo, fg);
         });
@@ -2768,8 +2779,8 @@ function paintPosition(ctx, d, selected, w, h) {
     // labels sit inside their boxes and never run off the right edge
     function lab(t, y, bg, fg) { ctx.font = '600 10.5px -apple-system, Roboto, sans-serif'; var tw = ctx.measureText(t).width + 10; label(ctx, t, Math.max(2, Math.min(x1 + 2, w - tw - 2)), y, bg, fg); }
     var inT = long ? -1 : 1;                                       // direction from the entry line into the target box
-    lab('목표 ' + fmtPrice(d.b.price) + '  ' + (tpPct >= 0 ? '+' : '') + tpPct.toFixed(2) + '%', yt - inT * 11, hexA(up, 0.9), '#0b0e11');
-    lab('손절 ' + fmtPrice(d.c.price) + '  −' + Math.abs(slPct).toFixed(2) + '%', ys + inT * 11, hexA(dn, 0.9), '#0b0e11');
+    lab('목표 ' + fmtPrice(d.b.price) + '  ' + (tpPct >= 0 ? '+' : '') + tpPct.toFixed(2) + '%', yt - inT * 11, hexA(up, 0.9), fgOn(up));
+    lab('손절 ' + fmtPrice(d.c.price) + '  −' + Math.abs(slPct).toFixed(2) + '%', ys + inT * 11, hexA(dn, 0.9), fgOn(dn));
     var o = positionOutcome(d), st = '';
     if (o) {
         if (o.kind === 'target') st = '목표 도달 +' + Math.abs(tpPct).toFixed(2) + '%';
@@ -2998,7 +3009,8 @@ function replayPick() {
     showHint('리플레이를 시작할 봉을 누르세요');
     $('replay_bar').className = 'show picking';
     $('replay_bar').innerHTML = '<span class="rp-msg">시작할 봉을 누르세요</span><button class="rp-x">취소</button>';
-    $('replay_bar').querySelector('.rp-x').onclick = function () { RP = null; showHint(''); $('replay_bar').className = ''; };
+    $('replay_bar').querySelector('.rp-x').onclick = function () { RP = null; showHint(''); $('replay_bar').className = ''; backState(); };
+    backState();
 }
 chart.subscribeClick(function (param) {
     if (!RP || !RP.picking || !param || param.time == null) return;
@@ -3014,6 +3026,7 @@ function replayStart(i) {
     setAllData();
     chart.timeScale().scrollToRealTime();
     replayBar();
+    backState();
 }
 function replayStep() {
     if (!RP || RP.picking) return;
@@ -3028,6 +3041,7 @@ function replayPlay() {
     if (RP.timer) { replayPause(); return; }
     RP.timer = setInterval(replayStep, RP_SPEEDS[RP.speed][0]);
     replayBar();
+    backState();
 }
 function replayPause() { if (RP && RP.timer) { clearInterval(RP.timer); RP.timer = 0; replayBar(); } }
 function rpPrice() { return candles[candles.length - 1].close; }
@@ -3086,6 +3100,7 @@ function replayEnd(silent) {
     if (r.timer) clearInterval(r.timer);
     if (r.mk) { try { r.mk.detach(); } catch (e) { /* gone */ } }
     $('replay_bar').className = ''; showHint('');
+    backState();
     if (r.picking) return;
     if (r.pos) { var p = candles[candles.length - 1].close; r.trades.push({ side: r.pos.side, entry: r.pos.entry, exit: p, t0: r.pos.t, t1: candles[candles.length - 1].time, pnl: rpPnl(r.pos, p) }); }
     candles = r.full;
@@ -3400,7 +3415,10 @@ wrap.addEventListener('pointerdown', function (e) {
     if (chart.options().handleScroll.vertTouchDrag !== want) chart.applyOptions({ handleScroll: { vertTouchDrag: want } });
 }, true);
 ['pointerup', 'pointercancel', 'wheel', 'dblclick'].forEach(function (t) {
-    wrap.addEventListener(t, function () { setTimeout(syncScaleBtns, 40); setTimeout(scheduleTags, 60); setTimeout(syncPaneScales, 50); paneHeightsSoon(); }, { capture: true, passive: true });
+    wrap.addEventListener(t, function () {
+        setTimeout(syncScaleBtns, 40); setTimeout(scheduleTags, 60); setTimeout(syncPaneScales, 50);
+        if (!paneResize && Date.now() - paneResizeEndT > 500) paneHeightsSoon();
+    }, { capture: true, passive: true });
 });
 wrap.addEventListener('pointerdown', function () { snapPaneScales(); }, true);
 wrap.addEventListener('pointerdown', onDown, true);
@@ -3526,7 +3544,7 @@ var TOOL_GROUPS = [
 var railCur = LS.get('railCur', {}) || {};
 function groupOf(tool) { for (var i = 0; i < TOOL_GROUPS.length; i++) if (TOOL_GROUPS[i].tools.indexOf(tool) >= 0) return TOOL_GROUPS[i]; return null; }
 function groupTool(g) { var t = railCur[g.id]; return g.tools.indexOf(t) >= 0 ? t : g.tools[0]; }
-function closeFly() { var f = $('rail_fly'); if (f) f.remove(); }
+function closeFly() { var f = $('rail_fly'); if (f) { f.remove(); backState(); } }
 function openFly(g, btn) {
     closeFly();
     var f = document.createElement('div'); f.id = 'rail_fly';
@@ -3539,6 +3557,7 @@ function openFly(g, btn) {
     $('main').appendChild(f);
     var r = btn.getBoundingClientRect(), m = $('main').getBoundingClientRect();
     f.style.top = Math.max(4, Math.min(m.height - f.offsetHeight - 4, r.top - m.top)) + 'px';
+    backState();
 }
 document.addEventListener('pointerdown', function (e) { var f = $('rail_fly'); if (f && !f.contains(e.target) && !(e.target.closest && e.target.closest('#rail'))) closeFly(); }, true);
 var trashArmed = null;
@@ -3592,13 +3611,15 @@ function refreshRail() {
 // Android's Back button first closes whatever is open inside the page; the app is told whether there is something to close.
 var lastBack = false;
 function backState() {
-    var v = $('sheet_bg').classList.contains('show') || !!DR.tool || DR.sel != null;
+    var v = $('sheet_bg').classList.contains('show') || !!$('rail_fly') || !!DR.tool || DR.sel != null || !!RP;
     if (v !== lastBack) { lastBack = v; bridge('backState', v ? '1' : '0'); }
 }
 window.cfBack = function () {
     if ($('sheet_bg').classList.contains('show')) closeSheet();
+    else if ($('rail_fly')) closeFly();
     else if (DR.tool) setTool(null);
     else if (DR.sel != null) { DR.sel = null; refreshRail(); DR.redraw(); }
+    else if (RP) replayEnd(false);
     backState();
     return true;
 };
@@ -3607,7 +3628,7 @@ document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var el = document.activeElement, tag = el && el.tagName;
     if (e.key === 'Escape') {
-        if ($('sheet_bg').classList.contains('show') || DR.tool || DR.sel != null) {
+        if ($('sheet_bg').classList.contains('show') || $('rail_fly') || DR.tool || DR.sel != null || RP) {
             window.cfBack();
             e.preventDefault();
         }
@@ -3624,7 +3645,7 @@ var DR_COLORS = ['#2962FF', '#F0B90B', '#F6465D', '#0ECB81', '#FFFFFF', '#B388FF
 function refreshDrBar() {
     var bar = $('dr_bar'), d = DR.list.filter(function (x) { return x.id === DR.sel; })[0];
     if (!d || DR.tool) { bar.className = ''; return; }
-    var cur = drawingColor(d).toLowerCase(), html = '';
+    var cur = String(d.col || (d.type === 'hline' || d.type === 'hray' ? C.gold : d.type === 'avwap' ? '#E040FB' : C.accent)).toLowerCase(), html = '';
     var plain = !isFib(d) && d.type !== 'long' && d.type !== 'short' && d.type !== 'frvp';     // positions and fibs have their own colors
     if (plain) {
         DR_COLORS.forEach(function (c) { html += '<button class="sw' + (cur === c.toLowerCase() ? ' on' : '') + '" data-c="' + c + '" style="background:' + c + '"></button>'; });
@@ -3887,7 +3908,7 @@ function drFooter(d) {
         items.push(['처음 설정으로', '앱 기본 모습으로 되돌립니다', function () {
             STYLE_KEYS.forEach(function (k) { delete d[k]; });
             if (d.type === 'fib') d.fib = fixFib(null);
-            if (d.type === 'fibext') d.fib = fibPreset('ext', fixFib(null));
+            if (d.type === 'fibext') { d.fib = fibPreset('ext', fixFib(null)); d.fib.trend = true; d.fib.bg = false; }
         }]);
         items.forEach(function (it) {
             var b = document.createElement('button'); b.innerHTML = it[0] + '<small>' + it[1] + '</small>';
@@ -3897,7 +3918,7 @@ function drFooter(d) {
         ft.appendChild(menu);
     }
     var row = document.createElement('div'); row.className = 'drow';
-    row.innerHTML = '<button class="tplb">템플릿 ▾</button><span style="flex:1"></span><button class="cancel">취소</button><button class="ok">확인</button>';
+    row.innerHTML = '<button class="tplb">템플릿 ' + (drEdit.tpl ? '▴' : '▾') + '</button><span style="flex:1"></span><button class="cancel">취소</button><button class="ok">확인</button>';
     row.querySelector('.tplb').onclick = function () { if (!drEdit) return; drEdit.tpl = !drEdit.tpl; rerenderDr(); };
     row.querySelector('.cancel').onclick = function () {
         if (!drEdit) { closeSheet(); return; }
@@ -3988,13 +4009,16 @@ function syncSheetOpen() {
 var applySheetH = function () {};
 function openSheet(title, rows, footer) {
     settingsKey = null; sheetOnClose = null;
-    var s = $('sheet'); s.innerHTML = '<h3><span>' + title + '</span><button class="x" aria-label="닫기">✕</button></h3>';
+    var bg = $('sheet_bg'), s = $('sheet');
+    var wasOpen = bg.classList.contains('show');
+    var prevTitle = (s.querySelector(':scope > h3 span') || {}).textContent || '';
+    s.innerHTML = '<h3><span>' + title + '</span><button class="x" aria-label="닫기">✕</button></h3>';
     s.querySelector('.x').onclick = closeSheet;
     rows.forEach(function (r) { s.appendChild(r); });
     if (footer) s.appendChild(footer);
-    var bg = $('sheet_bg');
     bg.classList.remove('live', 'find', 'cfg');
-    if (!bg.classList.contains('show')) bg.classList.add('show');
+    if (!wasOpen) bg.classList.add('show');
+    if (!wasOpen || prevTitle !== title) s.scrollTop = 0;
     applySheetH();
     syncSheetOpen();
     backState();
@@ -4125,13 +4149,33 @@ function backToIndicators() {
     var y = $('sheet').scrollTop;
     return function () { openIndicators(); $('sheet').scrollTop = y; };
 }
-function switchRow(text, sub, key, gear) {
-    var hasGear = gear && SCHEMA[key];
+var IND_FAV = LS.get('indFav', null); if (IND_FAV && !Array.isArray(IND_FAV)) IND_FAV = null;
+var indTab = LS.get('indTab', 'all');
+if (['all', 'fav', 'basic', 'flow', 'tools', 'pine'].indexOf(indTab) < 0) indTab = 'all';
+function isIndFav(k) { return Array.isArray(IND_FAV) && IND_FAV.indexOf(k) >= 0; }
+function toggleIndFav(k) {
+    if (!Array.isArray(IND_FAV)) IND_FAV = [];
+    var idx = IND_FAV.indexOf(k);
+    if (idx >= 0) IND_FAV.splice(idx, 1); else IND_FAV.push(k);
+    LS.set('indFav', IND_FAV);
+    return idx < 0;
+}
+function switchRow(text, sub, key, gear, showStar) {
+    var hasGear = gear && SCHEMA[key], fav = showStar && isIndFav(key);
     var b = document.createElement('div'); b.className = 'row-opt'; b.setAttribute('role', 'button');
     b.setAttribute('data-kw', key + ' ' + (IND_KW[key] || ''));
-    b.innerHTML = '<span style="flex:1">' + text + (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
+    b.innerHTML = (showStar ? '<button class="star' + (fav ? ' on' : '') + '" aria-label="즐겨찾기">' + (fav ? '★' : '☆') + '</button>' : '') +
+        '<span style="flex:1">' + text + (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
         (hasGear ? '<button class="gear" aria-label="설정">⚙</button>' : '') + '<span class="switch' + (ind[key] ? ' on' : '') + '"></span>';
     b.onclick = function (e) {
+        var sb = showStar && e.target.closest && e.target.closest('.star');
+        if (sb) {
+            e.stopPropagation();
+            var on = toggleIndFav(key);
+            sb.classList.toggle('on', on); sb.textContent = on ? '★' : '☆';
+            if (indTab === 'fav') { var sy = $('sheet').scrollTop; openIndicators(); $('sheet').scrollTop = sy; }
+            return;
+        }
         if (hasGear && e.target.closest('.gear')) { openSettings(key, backToIndicators()); return; }
         ind[key] = !ind[key]; LS.set('ind', ind);
         if (hiddenInd[key]) { delete hiddenInd[key]; saveHidden(); }
@@ -4285,12 +4329,14 @@ function buildField(key, f, rerender) {
 }
 // Named templates per settings sheet ("RSI 단타", "MA 장기" ...): saved, applied or deleted in one tap.
 var CFG_TPL = LS.get('cfgTpl', {}); if (!CFG_TPL || typeof CFG_TPL !== 'object') CFG_TPL = {};
+var CUR_TPL = LS.get('cfgTplCur', {}); if (!CUR_TPL || typeof CUR_TPL !== 'object') CUR_TPL = {};
 var tplOpenKey = null;
 function templateBox(key, rerender) {
     var box = document.createElement('div'); box.className = 'tplbox';
     var list = Array.isArray(CFG_TPL[key]) ? CFG_TPL[key] : [];
+    var curName = CUR_TPL[key] && list.some(function (t) { return t.n === CUR_TPL[key]; }) ? CUR_TPL[key] : '';
     var bar = document.createElement('div'); bar.className = 'drow';
-    bar.innerHTML = '<button class="tplb">템플릿' + (list.length ? ' ' + list.length : '') + ' ' + (tplOpenKey === key ? '▴' : '▾') + '</button><span style="flex:1"></span><button class="tplreset">기본값으로 되돌리기</button>';
+    bar.innerHTML = '<button class="tplb">템플릿' + (curName ? ' · ' + escHtml(curName) : (list.length ? ' ' + list.length : '')) + ' ' + (tplOpenKey === key ? '▴' : '▾') + '</button><span style="flex:1"></span><button class="tplreset">기본값으로 되돌리기</button>';
     bar.querySelector('.tplb').onclick = function () { tplOpenKey = tplOpenKey === key ? null : key; rerender(); };
     bar.querySelector('.tplreset').onclick = function () { resetCfg(key); rerender(); toast('기본값으로 되돌렸어요'); };
     box.appendChild(bar);
@@ -4298,14 +4344,19 @@ function templateBox(key, rerender) {
     var menu = document.createElement('div'); menu.className = 'tplmenu';
     list.forEach(function (t, i) {
         var r = document.createElement('div'); r.className = 'tplrow';
+        var isCur = curName === t.n;
         r.innerHTML = '<button class="ap"></button><button class="rm" aria-label="삭제">✕</button>';
-        r.querySelector('.ap').textContent = t.n;
+        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:#F0B90B">● </span>' : '') + escHtml(t.n);
         r.querySelector('.ap').onclick = function () {
             CFGS[key] = JSON.parse(JSON.stringify(t.v || {})); delete cfgCache[key]; saveCfg();
+            CUR_TPL[key] = t.n; LS.set('cfgTplCur', CUR_TPL);
             var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), null);
             rerender(); toast('"' + t.n + '" 적용');
         };
-        r.querySelector('.rm').onclick = function () { list.splice(i, 1); CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL); rerender(); };
+        r.querySelector('.rm').onclick = function () {
+            if (CUR_TPL[key] === t.n) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); }
+            list.splice(i, 1); CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL); rerender();
+        };
         menu.appendChild(r);
     });
     var add = document.createElement('div'); add.className = 'tplrow';
@@ -4318,7 +4369,9 @@ function templateBox(key, rerender) {
         list.forEach(function (t, i) { if (t.n === name) at = i; });
         if (at >= 0) list[at].v = v; else list.push({ n: name, v: v });
         if (list.length > 20) list.shift();
-        CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL); rerender(); toast('"' + name + '" 저장');
+        CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL);
+        CUR_TPL[key] = name; LS.set('cfgTplCur', CUR_TPL);
+        rerender(); toast('"' + name + '" 저장');
     };
     menu.appendChild(add);
     if (!list.length) menu.appendChild(noteRow('지금 설정을 이름 붙여 저장해 두고, 나중에 한 번에 불러올 수 있어요. 설정 자체는 바꿀 때마다 자동 저장됩니다.'));
@@ -4363,7 +4416,7 @@ function openSettings(key, back) {
             tabs.appendChild(b);
         });
         sheet.appendChild(tabs);
-        if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.add('show', 'live', 'cfg'); syncSheetOpen(); sheet.scrollTop = 0; backState(); return; }
+        if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.remove('find'); $('sheet_bg').classList.add('show', 'live', 'cfg'); syncSheetOpen(); sheet.scrollTop = 0; backState(); return; }
     }
     // in the app the account lives on its 설정 tab: listing it here as well only doubled it
     var inApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
@@ -4393,6 +4446,7 @@ function openSettings(key, back) {
         if (advOpen[key]) adv.forEach(function (r) { sheet.appendChild(r); });
     }
     sheet.appendChild(templateBox(key, rerender));
+    $('sheet_bg').classList.remove('find');
     $('sheet_bg').classList.add('show', 'live', 'cfg');
     syncSheetOpen();
     sheet.scrollTop = keep;
@@ -4429,8 +4483,10 @@ var curIndProfile = LS.get('curIndProfile', BUILTIN_SETS[0].n);       // unified
 function snapshotSet(name) {
     readPaneHeights();
     var on = {}; Object.keys(ind).forEach(function (k) { if (ind[k]) on[k] = true; });
+    var cfgCopy = JSON.parse(JSON.stringify(CFGS || {}));
+    delete cfgCopy.chart; delete cfgCopy.watch;   // profiles hold indicator setups, not the chart theme or watch strip
     return {
-        n: name, ind: on, cfg: JSON.parse(JSON.stringify(CFGS || {})), pine: CF.pineGet ? CF.pineGet() : [],
+        n: name, ind: on, cfg: cfgCopy, pine: CF.pineGet ? CF.pineGet() : [],
         lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
     };
 }
@@ -4452,11 +4508,14 @@ function applyIndSet(set, silent) {
     LS.set('ind', ind);
     if (set.cfg !== undefined) {
         var keepChart = CFGS.chart ? JSON.parse(JSON.stringify(CFGS.chart)) : {};
+        var keepWatch = CFGS.watch ? JSON.parse(JSON.stringify(CFGS.watch)) : null;
         CFGS = JSON.parse(JSON.stringify(set.cfg || {}));
-        CFGS.chart = Object.assign(keepChart, set.cfg && set.cfg.chart ? set.cfg.chart : {});
+        CFGS.chart = keepChart;
         CFGS.chart.merge = false;
+        if (keepWatch) CFGS.watch = keepWatch; else delete CFGS.watch;
         cfgCache = {};
         LS.set('cfg', CFGS);
+        CUR_TPL = {}; LS.set('cfgTplCur', CUR_TPL);
     }
     if (set.lay) {
         var l = JSON.parse(JSON.stringify(set.lay));
@@ -4468,18 +4527,21 @@ function applyIndSet(set, silent) {
     curIndProfile = set.n === PREV_NAME ? (set.was || '내 설정') : set.n; LS.set('curIndProfile', curIndProfile);
     applyChartCfg();
     relayout(true);
+    if (candles.length) { D = newD(); computeAllInd(); }
     applyIndicators();
-    Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
+    Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && k !== 'watch' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
     if (!silent) toast('"' + set.n + '" 프로필을 적용했어요', '되돌리기', undoIndSet);
 }
 // Reset every indicator's visual settings to latest defaults while keeping ON/OFF flags, pane layout, chart theme and drawings
 function resetAllIndStyles() {
     if (!window.confirm('켜 둔 지표 · 창 배치 · 차트 테마는 그대로 두고,\n모든 지표의 보이는 모습(버블·글자·선·색 등)만 최신 기본값으로 초기화할까요?\n\n(초기화 직후 "되돌리기"로 바로 복구할 수 있어요)')) return;
     var prev = snapshotSet(PREV_NAME); prev.was = curIndProfile; LS.set('indPrev', prev);
-    clearTimeout(cfgSaveT);
+    clearTimeout(cfgSaveT); cfgSaveT = null;
     Object.keys(CFGS).forEach(function (k) { if (k !== 'chart' && k !== 'watch') delete CFGS[k]; });
     cfgCache = {};
     LS.set('cfg', CFGS);
+    CUR_TPL = {}; LS.set('cfgTplCur', CUR_TPL);
+    if (candles.length) { D = newD(); computeAllInd(); }
     applyIndicators();
     Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && k !== 'watch' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
     redrawLayers();
@@ -4504,7 +4566,9 @@ function setsBox() {
         r.querySelector('.ap').onclick = onApply || function () { applyIndSet(st); openIndicators(); };
         if (mine) r.querySelector('.rm').onclick = function () {
             if (!window.confirm('"' + st.n + '" 프로필을 지울까요?')) return;
-            var j = IND_SETS.indexOf(st); if (j >= 0) IND_SETS.splice(j, 1); LS.set('indSets', IND_SETS); openIndicators();
+            var j = IND_SETS.indexOf(st); if (j >= 0) IND_SETS.splice(j, 1);
+            if (curIndProfile === st.n) { curIndProfile = '내 설정'; LS.set('curIndProfile', curIndProfile); }
+            LS.set('indSets', IND_SETS); openIndicators();
         };
         menu.appendChild(r);
     }
@@ -4520,15 +4584,8 @@ function setsBox() {
     var inp = add.querySelector('input');
     add.querySelector('.sv').onclick = function () {
         readPaneHeights();
-        var name = inp.value.trim() || ('내 프로필 ' + (IND_SETS.length + 1)), on = {};
-        Object.keys(ind).forEach(function (k) { if (ind[k]) on[k] = true; });
-        var st = {
-            n: name,
-            ind: on,
-            cfg: JSON.parse(JSON.stringify(CFGS || {})),
-            pine: CF.pineGet ? CF.pineGet() : [],
-            lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
-        }, at = -1;
+        var name = inp.value.trim() || ('내 프로필 ' + (IND_SETS.length + 1));
+        var st = snapshotSet(name), at = -1;
         IND_SETS.forEach(function (x, j) { if (x.n === name) at = j; });
         if (at >= 0) IND_SETS[at] = st; else IND_SETS.push(st);
         if (IND_SETS.length > 20) IND_SETS.shift();
@@ -4539,87 +4596,141 @@ function setsBox() {
     box.appendChild(menu);
     return box;
 }
-var indMoreOpen = false;
-function openIndicators() {
-    settingsKey = null;
+var IND_TABS = [['all', '전체'], ['fav', '★ 즐겨찾기'], ['basic', '기본'], ['flow', '오더플로우'], ['tools', '도구'], ['pine', '파인']];
+function indSpecs() {
     var maLines = S('ma').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · ');
     var b = S('boll'), r = S('rsi'), m = S('macd');
+    return {
+        basic: [
+            ['거래량', '', 'vol'],
+            ['이동평균선 (MA)', maLines, 'ma'],
+            ['지수이동평균선 (EMA)', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema'],
+            ['VWAP', ({ day: '매일', week: '매주', month: '매월' })[S('vwap').anchor], 'vwap'],
+            ['볼린저 밴드', b.period + ', ' + b.mult, 'boll'],
+            ['슈퍼트렌드', S('st').period + ', ' + S('st').factor, 'st'],
+            ['주요 레벨', '', 'levels'],
+            ['매물대', '', 'vp'],
+            ['RSI', String(r.period), 'rsi'],
+            ['MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd']
+        ],
+        flow: [
+            ['소진 마커', 'SC · EXH', 'exh'],
+            ['봉 통계', '', 'bstat'],
+            ['CVD · 델타', '', 'cvd'],
+            ['미결제약정 (OI)', '', 'oi'],
+            ['펀딩비', '', 'fund'],
+            ['실시간 청산', '', 'liq'],
+            ['호가 벽', '', 'depth'],
+            ['호가 히트맵', '', 'heat'],
+            ['최우선 호가선', '', 'bidask'],
+            ['예상 청산맵', '', 'liqmap'],
+            ['고래 CVD', '', 'whale'],
+            ['대형 체결', '', 'trades'],
+            ['풋프린트', '', 'fp'],
+            ['호가 · 체결 패널', '', 'dom'],
+            ['거래소 합산', '', 'xex'],
+            ['롱숏 비율', '', 'lsr'],
+            ['비트파이넥스 롱숏', '', 'bfx']
+        ],
+        tools: [
+            ['자동 분석', '', 'auto'],
+            ['옵션 만기', 'BTC · ETH', 'optexp'],
+            ['옵션 레벨', 'BTC · ETH', 'optlv']
+        ]
+    };
+}
+function openIndicators() {
+    settingsKey = null;
+    var sp = indSpecs(), allSpecs = sp.basic.concat(sp.flow, sp.tools);
     var cmpNames = cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ');
-    // Core turning-point & standard indicators stay visible; less-used advanced/orderflow rows fold into a clean "더 많은 지표" toggle
-    // (any folded indicator that is currently ON automatically appears above the fold so active items stay 1 tap away)
-    var coreRows = [
-        switchRow('자동 분석', '', 'auto', true),
-        switchRow('거래량', '', 'vol', true),
-        switchRow('이동평균선 (MA)', maLines, 'ma', true),
-        switchRow('지수이동평균선 (EMA)', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema', true),
-        switchRow('VWAP', ({ day: '매일', week: '매주', month: '매월' })[S('vwap').anchor], 'vwap', true),
-        switchRow('주요 레벨', '', 'levels', true),
-        switchRow('매물대', '', 'vp', true),
-        switchRow('RSI', String(r.period), 'rsi', true),
-        switchRow('소진 마커', 'SC · EXH', 'exh', true),
-        switchRow('봉 통계', '', 'bstat', true),
-        switchRow('CVD · 델타', '', 'cvd', true),
-        switchRow('미결제약정 (OI)', '', 'oi', true),
-        switchRow('펀딩비', '', 'fund', true),
-        switchRow('실시간 청산', '', 'liq', true)
-    ];
-    var extraSpecs = [
-        ['볼린저 밴드', b.period + ', ' + b.mult, 'boll'],
-        ['슈퍼트렌드', S('st').period + ', ' + S('st').factor, 'st'],
-        ['MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd'],
-        ['호가 벽', '', 'depth'],
-        ['호가 히트맵', '', 'heat'],
-        ['최우선 호가선', '', 'bidask'],
-        ['예상 청산맵', '', 'liqmap'],
-        ['고래 CVD', '', 'whale'],
-        ['대형 체결', '', 'trades'],
-        ['풋프린트', '', 'fp'],
-        ['호가 · 체결 패널', '', 'dom'],
-        ['거래소 합산', '', 'xex'],
-        ['롱숏 비율', '', 'lsr'],
-        ['비트파이넥스 롱숏', '', 'bfx'],
-        ['옵션 만기', 'BTC · ETH', 'optexp'],
-        ['옵션 레벨', 'BTC · ETH', 'optlv']
-    ];
-    var foldedRows = [];
-    extraSpecs.forEach(function (sp) {
-        var row = switchRow(sp[0], sp[1], sp[2], true);
-        if (ind[sp[2]]) coreRows.push(row);
-        else {
-            row.classList.add('ind-more');
-            if (!indMoreOpen) row.style.display = 'none';
-            foldedRows.push(row);
-        }
-    });
-    var moreBtn = null;
-    if (foldedRows.length) {
-        moreBtn = document.createElement('button');
-        moreBtn.className = 'advb';
-        moreBtn.textContent = (indMoreOpen ? '더 많은 지표 접기 ▴' : '더 많은 지표 (' + foldedRows.length + ') ▾');
-        moreBtn.onclick = function () {
-            indMoreOpen = !indMoreOpen;
-            moreBtn.textContent = (indMoreOpen ? '더 많은 지표 접기 ▴' : '더 많은 지표 (' + foldedRows.length + ') ▾');
-            foldedRows.forEach(function (rw) { rw.style.display = indMoreOpen ? '' : 'none'; });
+    var toolNavRows = function () {
+        return [
+            navRow('시장 브리핑', '요약 · 반박기 · 내 가설', function () { if (CF.openBrief) CF.openBrief(); }),
+            navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
+            navRow('코인 비교', cmpNames, openCompare),
+            navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); })
+        ];
+    };
+    var pineRows = function () {
+        return indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, []).filter(Boolean);
+    };
+    // Horizontal TradingView-style category tabs (fits cleanly inside 360px phone width with zero overflow)
+    var tabBar = document.createElement('div'); tabBar.className = 'ind-tabs';
+    IND_TABS.forEach(function (t) {
+        var b = document.createElement('button');
+        b.className = indTab === t[0] ? 'on' : '';
+        b.setAttribute('data-tab', t[0]);
+        b.textContent = t[1];
+        b.onclick = function () {
+            if (indTab === t[0]) return;
+            indTab = t[0]; LS.set('indTab', indTab);
+            openIndicators();
+            $('sheet').scrollTop = 0;
         };
-    }
+        tabBar.appendChild(b);
+    });
     var rows = [
-        indSearchBox(),
-        setsBox(),
-        sectionTitle('도구'),
-        navRow('시장 브리핑', '요약 · 반박기 · 내 가설', function () { if (CF.openBrief) CF.openBrief(); }),
-        navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
-        navRow('코인 비교', cmpNames, openCompare),
-        navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); }),
-        sectionTitle('지표')
-    ].concat(coreRows);
-    if (moreBtn) rows.push(moreBtn);
-    rows = rows.concat(foldedRows);
-    openSheet('지표', rows.concat(indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, [])).filter(Boolean));
+        indSearchBox('지표 검색', false, function (q) {
+            // When searching from a filtered tab, return matching rows from every category + tools + Pine
+            if (indTab === 'all') return [];
+            var out = [];
+            allSpecs.forEach(function (x) {
+                var hay = (x[0] + ' ' + x[1] + ' ' + x[2] + ' ' + (IND_KW[x[2]] || '')).toLowerCase();
+                if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(switchRow(x[0], x[1], x[2], true, true));
+            });
+            toolNavRows().concat(pineRows()).forEach(function (r) {
+                if (!r.classList || !r.classList.contains('row-opt')) return;
+                var hay = ((r.textContent || '') + ' ' + (r.getAttribute('data-kw') || '')).toLowerCase();
+                if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(r);
+            });
+            return out;
+        }),
+        tabBar,
+        setsBox()
+    ];
+    if (indTab === 'fav') {
+        var favs = allSpecs.filter(function (x) { return isIndFav(x[2]); });
+        if (favs.length) {
+            rows.push(sectionTitle('즐겨찾기 (' + favs.length + ')'));
+            favs.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        } else {
+            rows.push(noteRow('지표 왼쪽의 ☆을 눌러 자주 쓰는 지표만 모아두세요.'));
+        }
+        var onNow = allSpecs.filter(function (x) { return ind[x[2]] && !isIndFav(x[2]); });
+        if (onNow.length) {
+            rows.push(sectionTitle('지금 켜진 지표'));
+            onNow.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        }
+    } else if (indTab === 'basic') {
+        rows.push(sectionTitle('기본 · 추세 · 모멘텀'));
+        sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+    } else if (indTab === 'flow') {
+        rows.push(sectionTitle('오더플로우 · 파생'));
+        sp.flow.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+    } else if (indTab === 'tools') {
+        rows.push(sectionTitle('자동 분석 · 옵션'));
+        sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        rows.push(sectionTitle('도구'));
+        rows = rows.concat(toolNavRows());
+    } else if (indTab === 'pine') {
+        rows = rows.concat(pineRows());
+    } else {
+        rows.push(sectionTitle('도구'));
+        rows = rows.concat(toolNavRows());
+        rows.push(sectionTitle('기본 · 추세 · 모멘텀'));
+        sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        rows.push(sectionTitle('오더플로우 · 파생'));
+        sp.flow.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        rows.push(sectionTitle('자동 분석 · 옵션'));
+        sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        rows = rows.concat(pineRows());
+    }
+    openSheet('지표', rows);
 }
 var indicatorRowHooks = [], legendHooks = [], indSearchHooks = [];
 // Search over the indicator sheet: the sheet's own rows are filtered in place (names, descriptions, English names),
-// and hooks add matches that are not rows yet (the Pine library: indSearchHooks)
-function indSearchBox(placeholder, noHooks) {
+// and hooks add matches that are not rows yet (other tabs when filtered + the Pine library: indSearchHooks)
+function indSearchBox(placeholder, noHooks, crossTab) {
     var w = document.createElement('div'); w.className = 'isearch';
     w.innerHTML = '<input type="search" placeholder="' + escHtml(placeholder || '지표 검색') + '" autocomplete="off" spellcheck="false">';
     var inp = w.querySelector('input'), extra = document.createElement('div'), seq = 0;
@@ -4629,12 +4740,15 @@ function indSearchBox(placeholder, noHooks) {
         var q = inp.value.trim().toLowerCase().replace(/\s+/g, ' '), my = ++seq, sheet = $('sheet');
         if (!extra.parentNode) w.parentNode.insertBefore(extra, w.nextSibling);
         extra.innerHTML = '';
+        var useCross = !!(q && crossTab && indTab !== 'all');
         Array.prototype.forEach.call(sheet.children, function (c) {
             if (c === w || c === extra || c.tagName === 'H3') return;
-            if (!q) { c.style.display = (c.classList.contains('ind-more') && !indMoreOpen) ? 'none' : ''; return; }
+            if (!q) { c.style.display = ''; return; }
+            if (useCross) { c.style.display = 'none'; return; }
             var hay = ((c.textContent || '') + ' ' + (c.getAttribute('data-kw') || '')).toLowerCase();
             c.style.display = c.classList.contains('row-opt') && q.split(' ').every(function (t) { return hay.indexOf(t) >= 0; }) ? '' : 'none';
         });
+        if (useCross) crossTab(q).forEach(function (r) { extra.appendChild(r); });
         if (!q || noHooks) return;
         indSearchHooks.forEach(function (h) {
             try { h(q, function (rows) { if (my === seq && rows && rows.length) rows.forEach(function (r) { extra.appendChild(r); }); }); } catch (e) { console.error(e); }
@@ -4879,24 +4993,40 @@ function pressCancel() { clearTimeout(pressT); press = null; }
     $(id).addEventListener('pointerdown', function (e) {
         var b = e.target.closest && e.target.closest('[data-a="grip"]');
         if (b) { pressCancel(); paneDragStart(e, b.getAttribute('data-k')); return; }
+        var rowEl = id === 'pane_tags' && e.target.closest && e.target.closest('.ptag-row');
         // a long press on a pane indicator's name picks it up too (no need to find the handle first)
         var n = e.target.closest && e.target.closest(id === 'pane_tags' ? '.pname[data-a="name"]' : '.li-n'), k = n && n.getAttribute('data-k');
-        if (!k || !(id === 'pane_tags' || paneLay.main.indexOf(k) >= 0)) return;
+        var paneIdx = 0;
+        if (id === 'pane_tags') {
+            var anyBtn = e.target.closest && e.target.closest('button[data-k]');
+            paneIdx = (rowEl && +rowEl.getAttribute('data-pane')) || (anyBtn && paneOfKey(anyBtn.getAttribute('data-k'))) || 0;
+        }
+        var canLong = !!(k && (id === 'pane_tags' || paneLay.main.indexOf(k) >= 0));
+        if (!canLong && !(paneIdx >= 1)) return;
         pressCancel();
-        press = { k: k, id: e.pointerId, x: e.clientX, y: e.clientY };
-        pressT = setTimeout(function () {
-            var p = press; press = null; if (!p || paneDrag) return;
-            try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* not allowed */ }
-            paneDragStart({ pointerId: p.id, clientX: p.x, clientY: p.y, preventDefault: function () {}, stopPropagation: function () {} }, p.k);
-            if (paneDrag) paneDrag.held = true;
-        }, 450);
+        press = { k: canLong ? k : null, id: e.pointerId, x: e.clientX, y: e.clientY, pane: paneIdx };
+        if (canLong) {
+            pressT = setTimeout(function () {
+                var p = press; press = null; if (!p || !p.k || paneDrag || paneResize) return;
+                try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* not allowed */ }
+                paneDragStart({ pointerId: p.id, clientX: p.x, clientY: p.y, preventDefault: function () {}, stopPropagation: function () {} }, p.k);
+                if (paneDrag) paneDrag.held = true;
+            }, 450);
+        }
     });
     $(id).addEventListener('contextmenu', function (e) { if (press || paneDrag) e.preventDefault(); });
     // the click that ends a drag is not a tap on the handle
     $(id).addEventListener('click', function (e) { if (Date.now() - paneDragEndT < 250) { paneDragEndT = 0; e.stopPropagation(); e.preventDefault(); } }, true);
 });
 window.addEventListener('pointermove', function (e) {
-    if (press && e.pointerId === press.id && Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > 8) pressCancel();   // a swipe, not a press
+    if (press && e.pointerId === press.id) {
+        var dx = Math.abs(e.clientX - press.x), dy = Math.abs(e.clientY - press.y);
+        // Pulling vertically up/down even while thumb overlaps the pane's indicator tag row immediately resizes that pane
+        if (press.pane >= 1 && !paneDrag && !paneResize && dy >= 8 && dy > dx * 1.35) {
+            var pr = press; pressCancel();
+            if (startPaneResize(pr.pane, e.pointerId, pr.y, null)) applyPaneResize(e.clientY);
+        } else if (dx + dy > 8) pressCancel();   // a horizontal swipe, not a long press
+    }
     paneDragMove(e);
 }, { passive: true });
 window.addEventListener('pointerup', function (e) { pressCancel(); paneDragEnd(e, false); });
@@ -5808,7 +5938,7 @@ function watchListBox(key, rerender) {
                 : fetch('https://fapi.binance.com/fapi/v1/ticker/price?symbol=' + encodeURIComponent(v)).then(function (r) { return r.ok; }, function () { return true; });
             ok.then(function (yes) {
                 if (!yes) { toast(v.replace(/USDT$/, '') + ': 바이낸스 선물에 없는 종목이에요'); return; }
-                list.push(v); saveWatch(list); rerender();
+                list.push(v); saveWatch(list); if (settingsKey === 'watch') rerender();
             });
         };
         add.querySelector('.sv').onclick = function () { addSym(inp.value); };
@@ -5916,7 +6046,7 @@ window.setImmersive = function (on) {
     updateCountdown(); syncDayTicker(); syncStrip();
     scheduleLegend();
 };
-document.addEventListener('visibilitychange', function () { window.setActive(!document.hidden); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) flushCfg(); window.setActive(!document.hidden); });
 
 // =====================================================================================================
 // Public hooks for the order-flow feature scripts (flow.js)
@@ -5937,6 +6067,7 @@ window.CF = {
     scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol, txtCol: txtCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
     styleSubs: function () { applySubs(); scheduleLegend(); },
+    fitPanes: function () { applyPaneHeights(); scheduleTags(); },
     // for pine.js
     onData: function (fn) { dataHooks.push(fn); }, onScale: function (fn) { scaleHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
     legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, lineTargets: function (fn) { lineTargetHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
@@ -5948,13 +6079,15 @@ window.CF = {
     drawingBusy: function () { return DR.sel != null || !!DR.tool; },
     addHline: function (p) {
         if (!candles.length) return;
+        if (DR.hidden) { DR.hidden = false; LS.set('drHidden', false); }
         DR.list.push({ id: DR.nextId++, type: 'hline', a: { time: candles[candles.length - 1].time, price: p } });
-        DR.save(); DR.redraw(); toast('수평선을 그렸어요 · 누르면 색 · 알람을 바꿀 수 있어요');
+        DR.save(); DR.redraw(); refreshRail(); toast('수평선을 그렸어요 · 누르면 색 · 알람을 바꿀 수 있어요');
     },
     onDrawingsSaved: function (fn) { drSaveHooks.push(fn); }, onDrawingAlert: function (fn) { drAlertHook = fn; },
     drawings: function () { return DR.list; },
     // auto analysis "선 고정": copies of its lines as ordinary drawings (editable, kept, listed under 그린 것)
     addDrawings: function (arr) {
+        if (DR.hidden) { DR.hidden = false; LS.set('drHidden', false); }
         arr.forEach(function (d) { d.id = DR.nextId++; DR.list.push(d); });
         DR.save(); DR.redraw(); refreshRail();
     },

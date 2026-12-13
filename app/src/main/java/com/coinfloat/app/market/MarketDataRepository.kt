@@ -314,8 +314,11 @@ class MarketDataRepository(
     private val _marketTickers = MutableStateFlow<Map<String, MarketTicker>>(emptyMap())
     val marketTickers: StateFlow<Map<String, MarketTicker>> = _marketTickers.asStateFlow()
     private val marketMutex = kotlinx.coroutines.sync.Mutex()
+    private val varMarketMutex = kotlinx.coroutines.sync.Mutex()
     @Volatile
     private var marketLoadedAt = 0L
+    @Volatile
+    private var varMarketLoadedAt = 0L
 
     /** Refreshes the snapshot unless it is younger than [maxAgeMs]. Each venue that fails keeps its previous rows. */
     suspend fun loadMarketTickers(maxAgeMs: Long = 20_000L) = marketMutex.withLock {
@@ -347,6 +350,22 @@ class MarketDataRepository(
         }
         _marketTickers.value = next
         if (parts.values.any { it != null }) marketLoadedAt = System.currentTimeMillis()
+        if (parts[Exchange.VARIATIONAL] != null) varMarketLoadedAt = System.currentTimeMillis()
+    }
+
+    /** Loads Variational market tickers on demand when the user selects the Variational venue chip in the picker. */
+    suspend fun loadVariationalTickers(maxAgeMs: Long = 20_000L) = varMarketMutex.withLock {
+        if (System.currentTimeMillis() - varMarketLoadedAt < maxAgeMs &&
+            _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.VARIATIONAL }
+        ) return@withLock
+        val rows = runCatching { variationalClient.fetchAllTickers() }.getOrNull() ?: return@withLock
+        val known = _symbolInfoCache.value
+        val hasVenueCache = known.values.any { it.exchange == Exchange.VARIATIONAL }
+        val next = _marketTickers.value.toMutableMap()
+        next.keys.removeAll { Exchange.of(it) == Exchange.VARIATIONAL }
+        rows.filter { !hasVenueCache || it.symbol in known }.forEach { next[it.symbol] = it }
+        _marketTickers.value = next
+        varMarketLoadedAt = System.currentTimeMillis()
     }
 
     // ---- home market radar: top 3 anomalies (funding extremes & relative strength vs BTC), fetched only while Home is open ----
@@ -455,7 +474,10 @@ class MarketDataRepository(
             _symbolInfoCache.value = _symbolInfoCache.value.filterValues { it.exchange != exchange } + list.associateBy { it.symbol }
         }
         // Hyperliquid subscriptions made before the list was in may have guessed a coin's name wrongly ("kPEPE")
-        if (exchange == Exchange.HYPERLIQUID) hyperliquidClient.listingLoaded()
+        if (exchange == Exchange.HYPERLIQUID) {
+            hyperliquidClient.listingLoaded()
+            com.coinfloat.app.alerts.LiveAlertMonitor.onListingLoaded()
+        }
     }
 
     /**

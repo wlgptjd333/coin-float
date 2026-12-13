@@ -256,15 +256,21 @@ function render(s, rt, plots) {
         var se = rt.series[key], type = kind === 'histogram' || kind === 'columns' ? 'hist' : kind === 'area' || kind === 'areabr' ? 'area' : 'line';
         if (se && se.__type !== type) { try { chart.removeSeries(se); } catch (e) { /* gone */ } se = null; }
         var base = ps.c || (colorOk(o.color) ? o.color : '#2962FF'), width = ps.w || +o.linewidth || 1;
+        var pf = !rt.overlay && maxAbs(values) >= 1e5 ? CF.compactFormat : { type: 'price', precision: precisionFor(values), minMove: Math.pow(10, -precisionFor(values)) };
+        var pfKey = pf === CF.compactFormat ? 'compact' : String(pf.precision);
         if (!se) {
-            var common = { priceLineVisible: false, lastValueVisible: !rt.overlay, crosshairMarkerVisible: false, priceFormat: !rt.overlay && maxAbs(values) >= 1e5 ? CF.compactFormat : { type: 'price', precision: precisionFor(values), minMove: Math.pow(10, -precisionFor(values)) } };   // EFI and the like: 12.5M, not 12500000.0 running into the next pane's axis
+            var common = { priceLineVisible: false, lastValueVisible: !rt.overlay, crosshairMarkerVisible: false, priceFormat: pf };   // EFI and the like: 12.5M, not 12500000.0 running into the next pane's axis
             if (sid) common.priceScaleId = sid;
             if (type === 'hist') se = chart.addSeries(LW.HistogramSeries, Object.assign(common, { color: base }), pane);
             else if (type === 'area') se = chart.addSeries(LW.AreaSeries, Object.assign(common, { lineColor: base, topColor: CF.hexA(hex6(base), 0.25), bottomColor: CF.hexA(hex6(base), 0.02), lineWidth: width }), pane);
             else se = chart.addSeries(LW.LineSeries, Object.assign(common, { color: base, lineWidth: width }), pane);
             se.__type = type;
+            se.__pf = pfKey;
             rt.series[key] = se;
             if (sid) fitScale(se, pane);
+        } else if (se.__pf !== pfKey) {
+            se.__pf = pfKey;
+            try { se.applyOptions({ priceFormat: pf }); } catch (e) { /* older engine */ }
         }
         if (type === 'line') se.applyOptions({
             color: base, lineWidth: width,
@@ -567,7 +573,9 @@ function teardown(id) {
 }
 function setOn(s, on) {
     if (on && scripts.filter(function (x) { return x.on; }).length >= MAX_ON) { CF.toast('스크립트는 동시에 ' + MAX_ON + '개까지 켤 수 있어요'); return false; }
-    s.on = on; save();
+    s.on = on;
+    if (on) s.hidden = false;
+    save();
     if (on) runAll(); else teardown(s.id);
     return true;
 }
@@ -598,6 +606,7 @@ CF.indicatorRows(function () {
         b.setAttribute('role', 'button');
         b.onclick = function (e) {
             if (e.target.closest('.gear')) { openScriptSettings(s); return; }
+            s.hidden = false;
             if (setOn(s, !s.on)) b.querySelector('.switch').classList.toggle('on', s.on);
         };
         rows.push(b);
@@ -616,7 +625,7 @@ function libRow(l) {
     b.setAttribute('role', 'button');
     b.onclick = function () {
         var cur = scripts.filter(function (s) { return s.lib === l.id; })[0];
-        if (!cur) addScript(null, l.id); else setOn(cur, !cur.on);
+        if (!cur) addScript(null, l.id); else { cur.hidden = false; setOn(cur, !cur.on); }
         cur = scripts.filter(function (s) { return s.lib === l.id; })[0];
         b.querySelector('.switch').classList.toggle('on', !!(cur && cur.on));
     };
@@ -650,7 +659,7 @@ function backBtn(fn) {
 }
 
 // ---- UI: script settings (inputs from the script, style per plot) ----------------------------------------------------
-var helpTab = false;
+var helpTab = false, helpScriptId = null, settingsSeq = 0;
 // the explanation of a script: the library's own text, or for a pasted script its leading // comments
 function helpOf(s) {
     var l = s.lib && libOf(s.lib);
@@ -660,10 +669,23 @@ function helpOf(s) {
     return titleOf(s) + '\n\n' + (lines.length ? lines.join('\n') : '내 스크립트입니다. 코드 맨 위에 // 로 설명을 적어 두면 이 탭에 보입니다.');
 }
 function openScriptSettings(s, tried) {
+    if (helpScriptId !== s.id) { helpScriptId = s.id; helpTab = false; }
     if (!tried && ((s.lib && !window.PINE_LIB) || !s.__meta || s.__metaSrc !== srcOf(s))) {
+        var my = ++settingsSeq, bg = document.getElementById('sheet_bg');
+        var wasOpen = bg && bg.classList.contains('show');
+        CF.openSheet(esc(titleOf(s)), [CF.noteRow('설정을 불러오는 중…')]);
+        backBtn(CF.openIndicators);
         ensureLib().then(function () { return ask({ type: 'meta', src: srcOf(s) }); }).then(function (d) {
-            s.__meta = d.inputs || []; s.__metaSrc = srcOf(s); openScriptSettings(s, true);
-        }, function () { s.__meta = []; s.__metaSrc = srcOf(s); openScriptSettings(s, true); });
+            s.__meta = d.inputs || []; s.__metaSrc = srcOf(s);
+            if (my !== settingsSeq || (wasOpen && bg && !bg.classList.contains('show'))) return;
+            var h = document.querySelector('#sheet h3 span');
+            if (h && h.textContent !== titleOf(s)) return;
+            openScriptSettings(s, true);
+        }, function () {
+            s.__meta = []; s.__metaSrc = srcOf(s);
+            if (my !== settingsSeq || (wasOpen && bg && !bg.classList.contains('show'))) return;
+            openScriptSettings(s, true);
+        });
         return;
     }
     var rt = rts[s.id];
@@ -673,7 +695,7 @@ function openScriptSettings(s, tried) {
     var tabs = el('div', 'dtabs');
     [['set', '설정'], ['help', '설명']].forEach(function (t) {
         var b = el('button', (helpTab ? 'help' : 'set') === t[0] ? 'on' : '', t[1]);
-        b.onclick = function () { helpTab = t[0] === 'help'; openScriptSettings(s); };
+        b.onclick = function () { helpTab = t[0] === 'help'; var sh = document.getElementById('sheet'); if (sh) sh.scrollTop = 0; openScriptSettings(s); };
         tabs.appendChild(b);
     });
     if (helpTab) {
@@ -771,17 +793,27 @@ function openEditor(s) {
         else CF.toast('클립보드가 비어 있어요');
     };
     box.querySelector('.clear').onclick = function () { ta.value = ''; };
-    box.querySelector('.run').onclick = function () {
+    var runBtn = box.querySelector('.run'), runBusy = false;
+    runBtn.onclick = function () {
+        if (runBusy) return;
         var code = ta.value.trim(); if (!code) return;
-        err.style.display = 'none'; err.textContent = '확인 중…'; err.style.display = 'block'; err.style.color = 'var(--muted)';
+        runBusy = true; runBtn.disabled = true;
+        err.textContent = '확인 중…'; err.style.display = 'block'; err.style.color = 'var(--muted)';
         validate(code).then(function () {
+            runBusy = false; runBtn.disabled = false;
+            var ok = true;
             if (s) {
                 if (s.lib && code !== srcOf(s)) { s.lib = undefined; }
                 s.src = code; s.__meta = null;
-                save(); if (!s.on) setOn(s, true); else runAll();
-            } else addScript(code);
-            CF.closeSheet(); CF.toast('스크립트를 적용했어요');
+                save(); if (!s.on) ok = setOn(s, true); else runAll();
+            } else {
+                var added = addScript(code);
+                ok = !!(added && added.on);
+            }
+            CF.closeSheet();
+            if (ok) CF.toast('스크립트를 적용했어요');
         }, function (e) {
+            runBusy = false; runBtn.disabled = false;
             err.style.color = '#F6465D'; err.textContent = '실행할 수 없어요: ' + String(e && e.message || e).slice(0, 300);
         });
     };
@@ -812,7 +844,7 @@ CF.pineGet = function () {
 // the library id of a script by its number (its pane key is 'p' + id), or null
 CF.pineLib = function (id) { var s = scripts.filter(function (x) { return x.id === id; })[0]; return s && s.lib ? s.lib : null; };
 CF.pineSet = function (list) {
-    scripts.forEach(function (s) { if (s.on) { s.on = false; teardown(s.id); } });
+    scripts.forEach(function (s) { s.hidden = false; if (s.on) { s.on = false; teardown(s.id); } });
     (list || []).slice(0, MAX_ON).forEach(function (it) {
         if (!it || (!it.lib && !it.src)) return;
         var s = it.lib
