@@ -99,8 +99,8 @@ fun SettingsScreen(
     val barIndicator = Cf.SurfaceHigh
     val lightBars = pal.light
     val hostView = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.SideEffect {
-        val window = (context as? android.app.Activity)?.window ?: return@SideEffect
+    androidx.compose.runtime.LaunchedEffect(lightBars, windowBg, navBg) {
+        val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
         val bars = androidx.core.view.WindowCompat.getInsetsController(window, hostView)
         if (bars.isAppearanceLightStatusBars != lightBars) bars.isAppearanceLightStatusBars = lightBars
         if (bars.isAppearanceLightNavigationBars != lightBars) bars.isAppearanceLightNavigationBars = lightBars
@@ -279,9 +279,9 @@ fun SettingsScreen(
                                 chartWeb.openBrief(sym.uppercase())
                             },
                             onEditSymbols = { viewModel.selectTab(SettingsViewModel.TAB_SYMBOLS) },
-                            onRefreshTickers = viewModel::refreshWatchlistTickers,
+                            onRefreshTickers = { viewModel.refreshWatchlistTickers() },
                             sparklines = viewModel.sparklines,
-                            onRefreshSparklines = viewModel::refreshSparklines,
+                            onRefreshSparklines = { viewModel.refreshSparklines() },
                             radarItems = viewModel.radarItems,
                             onRefreshRadar = viewModel::refreshMarketRadar
                         )

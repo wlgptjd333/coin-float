@@ -996,26 +996,33 @@ class ChartWebHolder {
 
     fun openTheme(what: String = "theme") {
         val v = view
-        if (v != null && loaded) v.evaluateJavascript(openSettingsAtJs(what), null) else themeWanted = what
+        if (v != null && loaded && attached) v.evaluateJavascript(openSettingsAtJs(what), null) else themeWanted = what
     }
 
     /** The home summary line: the chart's 시장 브리핑 for [symbol], once the page shows that symbol. */
     var briefWanted: String? = null
     fun openBrief(symbol: String) {
         val v = view
-        if (v != null && loaded) v.evaluateJavascript(openBriefJs(symbol), null) else briefWanted = symbol
+        if (v != null && loaded && attached) v.evaluateJavascript(openBriefJs(symbol), null) else briefWanted = symbol
     }
 
     fun openAccount() {
         val v = view
-        if (v != null && loaded) v.evaluateJavascript(OPEN_ACCOUNT_JS, null) else accountWanted = true
+        if (v != null && loaded && attached) v.evaluateJavascript(OPEN_ACCOUNT_JS, null) else accountWanted = true
     }
 
     /** The app's 상승 · 하락 색 was changed: the chart's candles follow (now, or once the page has loaded). */
     var upDownWanted: String? = null
     fun setUpDown(kind: String) {
         val v = view
-        if (v != null && loaded) v.evaluateJavascript("window.setUpDown && window.setUpDown('$kind');", null) else upDownWanted = kind
+        if (v != null && loaded && attached) v.evaluateJavascript("window.setUpDown && window.setUpDown('$kind');", null) else upDownWanted = kind
+    }
+    fun flushPending(v: WebView) {
+        if (!loaded || !attached || view !== v) return
+        if (accountWanted) { accountWanted = false; v.evaluateJavascript(OPEN_ACCOUNT_JS, null) }
+        themeWanted?.let { themeWanted = null; v.evaluateJavascript(openSettingsAtJs(it), null) }
+        briefWanted?.let { briefWanted = null; v.evaluateJavascript(openBriefJs(it), null) }
+        upDownWanted?.let { upDownWanted = null; v.evaluateJavascript("window.setUpDown && window.setUpDown('$it');", null) }
     }
     var loaded = false
     var attached = false
@@ -1122,10 +1129,7 @@ private fun ChartWebView(
                         onGoogleSignIn = { done -> holder.onGoogleSignIn(done) },
                         onLoaded = {
                             holder.loaded = true
-                            if (holder.accountWanted) { holder.accountWanted = false; holder.openAccount() }
-                            holder.themeWanted?.let { holder.themeWanted = null; holder.openTheme(it) }
-                            holder.briefWanted?.let { holder.briefWanted = null; holder.openBrief(it) }
-                            holder.upDownWanted?.let { holder.upDownWanted = null; holder.setUpDown(it) }
+                            holder.view?.let { holder.flushPending(it) }
                             if (!UpDownLink.linked(ctx)) {
                                 // first load since the two colour settings became one: the app's pick wins once
                                 val s = com.coinfloat.app.settings.SettingsRepository.getInstance(ctx).settingsFlow.value
@@ -1151,6 +1155,7 @@ private fun ChartWebView(
                     webView.tag = symbol
                     webView.loadChart(symbol, defaultInterval)
                 }
+                holder.flushPending(webView)
             },
             onRelease = { webView ->
                 // leaving the chart tab: pause the page (sockets, timers) after setActive(false) closes its sockets

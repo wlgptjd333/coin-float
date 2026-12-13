@@ -341,9 +341,24 @@ class MarketDataRepository(
 
     suspend fun loadMarketRadar(maxAgeMs: Long = 180_000L) = radarMutex.withLock {
         if (System.currentTimeMillis() - radarLoadedAt < maxAgeMs && _radarItems.value.isNotEmpty()) return@withLock
-        loadMarketTickers(maxAgeMs = 60_000L)
+        // Radar only inspects Binance USDT contracts: fetch Binance tickers + funding directly without hitting HL/Variational.
+        val bnTickers = if (System.currentTimeMillis() - marketLoadedAt < 60_000L && _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.BINANCE }) {
+            _marketTickers.value
+        } else {
+            val rows = runCatching { binanceClient.fetchAllTickers() }.getOrNull()
+            if (rows != null) {
+                val known = _symbolInfoCache.value
+                val hasBn = known.values.any { it.exchange == Exchange.BINANCE }
+                val filtered = rows.filter { !hasBn || it.symbol in known }.associateBy { it.symbol }
+                val merged = _marketTickers.value.toMutableMap().apply { putAll(filtered) }
+                _marketTickers.value = merged
+                merged
+            } else {
+                _marketTickers.value
+            }
+        }
         val funding = runCatching { binanceClient.fetchAllFundingRates() }.getOrDefault(emptyMap())
-        val items = computeRadarItems(_marketTickers.value, funding)
+        val items = computeRadarItems(bnTickers, funding)
         if (items.isNotEmpty()) {
             _radarItems.value = items
             radarLoadedAt = System.currentTimeMillis()

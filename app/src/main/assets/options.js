@@ -338,6 +338,7 @@ function openOptions(cur, force) {
     sh.timer = setInterval(function () {
         var t = document.getElementById('op_left');
         if (!t || !mine()) { clearInterval(sh.timer); return; }
+        if (document.hidden || (window.CF && !window.CF.active())) return;
         t.textContent = left(+t.getAttribute('data-t') - Date.now()) + ' 남음';
     }, 30000);
 }
