@@ -2634,8 +2634,9 @@ function moveText(d) {
     var bars = Math.round(logicalOfTime(d.b.time) - logicalOfTime(d.a.time));
     return (diff >= 0 ? '+' : '') + fmtPrice(diff) + ' (' + (diff >= 0 ? '+' : '') + pct.toFixed(2) + '%) · ' + Math.abs(bars) + '봉';
 }
-var hexRgbCache = {};
+var hexRgbCache = hexRgbCache || {};
 function hexA(hex, a) {
+    if (!hexRgbCache) hexRgbCache = {};
     var rgb = hexRgbCache[hex];
     if (!rgb) {
         var n = parseInt(hex.slice(1), 16);

@@ -475,7 +475,7 @@ class HyperliquidClient(
         ctxLocks.getOrPut(dex) { Mutex() }.withLock { groupCtx(dex) }[c]
     }
 
-    private fun groupCtx(dex: String): Map<String, JSONObject> {
+    private suspend fun groupCtx(dex: String): Map<String, JSONObject> {
         val cached = ctxCache[dex]
         if (cached != null && System.currentTimeMillis() - cached.first < CTX_MAX_AGE_MS) return cached.second
         val body = JSONObject().put("type", "metaAndAssetCtxs").apply { if (dex.isNotEmpty()) put("dex", dex) }.toString()
