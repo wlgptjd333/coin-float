@@ -128,7 +128,7 @@ object LiveAlertMonitor {
         paused = pause
         if (!running || feeds.isEmpty()) return
         if (pause) { Log.d(TAG, "screen off: paused"); closeSockets() }
-        else { Log.d(TAG, "resumed"); retryMs = 3_000L; feeds.values.forEach { it.forming = null; loadHistory(it, force = true) }; openSockets() }
+        else { Log.d(TAG, "resumed"); retryMs = 3_000L; feeds.values.forEach { it.forming = null; loadHistory(it, force = true) }; openSockets(); ensureWatchdog() }
     }
 
     /** The default network changed (Wi-Fi <-> mobile): the old sockets would hang until a ping times out. */
@@ -157,7 +157,12 @@ object LiveAlertMonitor {
         if (paused) return
         feeds.values.forEach { loadHistory(it, force = true) }
         openSockets()
-        if (watchdog?.isActive != true) watchdog = scope?.launch {
+        ensureWatchdog()
+    }
+
+    private fun ensureWatchdog() {
+        if (watchdog?.isActive == true) return
+        watchdog = scope?.launch {
             var ticks = 0
             while (isActive) {
                 delay(10_000L)

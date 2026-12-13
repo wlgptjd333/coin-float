@@ -356,7 +356,10 @@ function toggle(label, on, set, sub) {
 }
 function numField(label, v, set) {
     var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + '</span><input type="number" inputmode="decimal" step="any" value="' + v + '"></div>');
-    var inp = f.querySelector('input'); inp.onchange = function () { var n = parseFloat(inp.value); if (isFinite(n) && n > 0) set(n); };
+    var inp = f.querySelector('input');
+    var apply = function () { var n = parseFloat(inp.value); if (isFinite(n) && n > 0) set(n); };
+    inp.oninput = apply;
+    inp.onchange = apply;
     return f;
 }
 var draft = null;
