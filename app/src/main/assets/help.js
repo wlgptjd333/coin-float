@@ -239,6 +239,7 @@ CF.openGuide = function (backFn, initialTab, entryId) {
         var box = document.createElement('div'); box.className = 'isearch';
         box.innerHTML = '<input type="search" placeholder="위키 검색 (예: OB, 피보나치, 청산)" autocomplete="off" spellcheck="false">';
         var inp = box.querySelector('input'), body = document.createElement('div');
+        body.className = 'card-wrap';
         inp.value = query;
         function fill() {
             body.innerHTML = '';
@@ -251,12 +252,12 @@ CF.openGuide = function (backFn, initialTab, entryId) {
                 return;
             }
             var tabs = document.createElement('div');
-            tabs.className = 'dtabs';
+            tabs.className = 'dtabs scroll';
             GUIDE_TABS.forEach(function (t) {
                 var b = document.createElement('button');
                 b.className = guideTab === t[0] ? 'on' : '';
                 b.textContent = t[1];
-                b.onclick = function () { guideTab = t[0]; fill(); };
+                b.onclick = function () { guideTab = t[0]; var sh = document.getElementById('sheet'); if (sh) sh.scrollTop = 0; fill(); };
                 tabs.appendChild(b);
             });
             var cur = GUIDE_TABS.filter(function (t) { return t[0] === guideTab; })[0] || GUIDE_TABS[0];

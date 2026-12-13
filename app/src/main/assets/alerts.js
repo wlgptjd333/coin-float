@@ -243,7 +243,7 @@ function alertProfilesBox() {
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
         r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:' + gold() + '">● </span>' : '') + esc(prof.n) +
             '<small style="display:block;color:var(--muted);font-size:11px">' + esc(prof.d || ((prof.rules ? prof.rules.length : 0) + '개 알람 규칙')) + '</small>';
-        r.querySelector('.ap').onclick = function () { applyAlertProfile(prof, [sym]); openList(); };
+        r.querySelector('.ap').onclick = function () { alertProfOpen = false; applyAlertProfile(prof, [sym]); openList(); };
         if (mine) r.querySelector('.rm').onclick = function () {
             ALERT_PROFILES.splice(i - BUILTIN_ALERT_PROFILES.length, 1);
             if (curAlertProfile === prof.n) { curAlertProfile = '내 알람'; LS.set('curAlertProfile', curAlertProfile); }
@@ -251,9 +251,9 @@ function alertProfilesBox() {
         };
         menu.appendChild(r);
     });
-    var add = el('div', 'tplrow', '<input type="text" maxlength="24" placeholder="새 알람 프로필 이름"><button class="sv">' + esc(base(sym)) + ' 알람 저장</button>');
+    var add = el('div', 'tplrow', '<input type="text" maxlength="24" placeholder="새 알람 프로필 이름"><button class="sv">저장</button>');
     var inp = add.querySelector('input');
-    add.querySelector('.sv').onclick = function () {
+    var saveProf = function () {
         var mine = data.rules.filter(function (r) { return r.symbol === sym && !r.drawing; });
         if (!mine.length) { CF.toast('저장할 알람 규칙이 없어요'); return; }
         var name = inp.value.trim() || ('내 알람 ' + (ALERT_PROFILES.length + 1));
@@ -269,6 +269,9 @@ function alertProfilesBox() {
         curAlertProfile = name; LS.set('curAlertProfile', curAlertProfile);
         LS.set('alertProfiles', ALERT_PROFILES); CF.toast('"' + name + '" 알람 프로필 저장'); openList();
     };
+    inp.onclick = function (e) { e.stopPropagation(); };
+    inp.onkeydown = function (e) { if (e.key === 'Enter') saveProf(); };
+    add.querySelector('.sv').onclick = saveProf;
     menu.appendChild(add);
     box.appendChild(menu);
     return box;
@@ -355,6 +358,7 @@ function infoRow(paras) {
         paras.join('\n\n').split('\n\n').forEach(function (p) { var d = document.createElement('div'); d.className = 'hp'; d.textContent = p; box.appendChild(d); });
         row.parentNode.insertBefore(box, row.nextSibling);
         row.querySelector('.chev').style.transform = 'rotate(135deg)';
+        requestAnimationFrame(function () { if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
     };
     return row;
 }

@@ -327,7 +327,7 @@ function webButton() {
             client_id: WEB_CLIENT_ID,
             callback: function (r) { signInWithGoogleToken(r.credential).then(signedIn, signInFailed); }
         });
-        google.accounts.id.renderButton(box, { theme: 'filled_black', size: 'large', text: 'continue_with', shape: 'pill', locale: 'ko', width: 260 });
+        google.accounts.id.renderButton(box, { theme: document.documentElement.classList.contains('light') ? 'outline' : 'filled_black', size: 'large', text: 'continue_with', shape: 'pill', locale: 'ko', width: 260 });
     }).catch(signInFailed);
     return box;
 }
