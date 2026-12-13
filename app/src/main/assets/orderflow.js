@@ -405,13 +405,24 @@ function fpIsActive() {
     var t = CF.chartType(); if (t !== 'candle' && t !== 'ha') return false;
     var bs = CF.barSpacing(); return bs != null && bs >= CF.S('fp').minW;
 }
+// zero-allocation check: does [t0, t1) hold any trades in srcList?
+function hasTrades(t0, t1, srcList) {
+    for (var mt = t0 - (t0 % 60); mt < t1; mt += 60) {
+        var m = E.min.get(mt); if (!m) continue;
+        for (var si = 0; si < srcList.length; si++) {
+            var s = m.src[srcList[si]];
+            if (s && (s.bq > 0 || s.sq > 0)) return true;
+        }
+    }
+    return false;
+}
 // candles with trades lose their fill and wick (the cells show the range); the rest stay ordinary candles
 function fpTints() {
-    var vis = visibleIdx(), cs = CF.candles(), map = {}, srcs = srcKey();
+    var vis = visibleIdx(), cs = CF.candles(), map = {}, srcList = srcKey().split(',');
     if (!vis || !fp.active) return map;
-    var a = Math.max(0, vis.a - 50), z = Math.min(cs.length - 1, vis.z + 50);
+    var a = Math.max(0, vis.a - 8), z = Math.min(cs.length - 1, vis.z + 8);
     for (var i = a; i <= z; i++) {
-        var c = cs[i], cl = cells(c.time, candleEnd(i), srcs); if (!cl || !cl.rows.size) continue;
+        var c = cs[i]; if (!hasTrades(c.time, candleEnd(i), srcList)) continue;
         map[c.time] = { color: CLEAR, wickColor: CLEAR, borderColor: c.close >= c.open ? UP() : DOWN() };
     }
     return map;
@@ -675,15 +686,8 @@ function domFast() {                                    // 100 ms book only whil
     var want = dom.on && !dom.shut && dom.tab === 'book' && !!CF.S('dom').fast;
     if (want !== dom.fastOn) { dom.fastOn = want; FL.Book.setFast(want); }
 }
-// trades for the ladder's "traded at price" bars and the tape (amortized O(1) eviction via head pointer)
+// trades for the tape (the 5-minute traded-at-price column reads E.min directly, eliminating the 20,000-trade buffer)
 function domTrade(t) {
-    var now = Date.now();
-    dom.recent.push(t);
-    var head = dom.recentHead || 0, cutAt = now - 300000;
-    if (dom.recent.length - head > 20000) head = dom.recent.length - 20000;
-    while (head < dom.recent.length && dom.recent[head].T < cutAt) head++;
-    if (head >= 2048) { dom.recent = dom.recent.slice(head); head = 0; }
-    dom.recentHead = head;
     var o = dom.pend;
     if (o && o.T === t.T && o.buy === t.buy && o.src === t.src) { o.q += t.q; o.pq += t.p * t.q; }
     else {
@@ -736,16 +740,27 @@ function domDraw(force) {
     for (i = 0; i < dom.snaps.length; i++) if (dom.snaps[i].step === step && nowMs - dom.snaps[i].t >= 1500) ref = dom.snaps[i];
     if (cfg.cum) { for (i = 1; i < n; i++) { asks[i] += asks[i - 1]; bids[i] += bids[i - 1]; } }
     var max = 0; for (i = 0; i < n; i++) max = Math.max(max, asks[i], bids[i]); if (!max) max = 1;
-    // traded in the last 5 minutes, per row: asks 0..n-1, bids n..2n-1
+    // traded in the last 5 minutes, per row: read pre-binned E.min (5 minute maps instead of 20,000 raw trades)
     var tBuy = new Float64Array(n * 2), tSell = new Float64Array(n * 2), tmax = 0;
-    if (cfg.traded) {
-        for (var ri = dom.recentHead || 0; ri < dom.recent.length; ri++) {
-            var rt = dom.recent[ri];
-            var ka = Math.ceil(rt.p / step - 1e-9) - a0, kb = b0 - Math.floor(rt.p / step + 1e-9), idx = -1;
-            if (ka >= 0 && ka < n) idx = ka; else if (kb >= 0 && kb < n) idx = n + kb;
-            if (idx < 0) continue;
-            if (rt.buy) tBuy[idx] += rt.q; else tSell[idx] += rt.q;
-            var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
+    if (cfg.traded && E.tick > 0) {
+        var nowSec = Math.floor(nowMs / 1000), mt0 = nowSec - (nowSec % 60) - 240, srcList = srcKey().split(','), tk = E.tick;
+        for (var mt = mt0; mt <= nowSec; mt += 60) {
+            var mm = E.min.get(mt); if (!mm) continue;
+            for (var si = 0; si < srcList.length; si++) {
+                var srcObj = mm.src[srcList[si]]; if (!srcObj) continue;
+                srcObj.b.forEach(function (q, kTick) {
+                    var p = kTick * tk, ka = Math.ceil(p / step - 1e-9) - a0, kb = b0 - Math.floor(p / step + 1e-9);
+                    var idx = (ka >= 0 && ka < n) ? ka : (kb >= 0 && kb < n) ? n + kb : -1;
+                    if (idx < 0) return;
+                    tBuy[idx] += q; var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
+                });
+                srcObj.s.forEach(function (q, kTick) {
+                    var p = kTick * tk, ka = Math.ceil(p / step - 1e-9) - a0, kb = b0 - Math.floor(p / step + 1e-9);
+                    var idx = (ka >= 0 && ka < n) ? ka : (kb >= 0 && kb < n) ? n + kb : -1;
+                    if (idx < 0) return;
+                    tSell[idx] += q; var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
+                });
+            }
         }
     }
     var up = CF.C.up, dn = CF.C.down, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), TW = cfg.traded ? (W < 120 ? 8 : 16) : 2;

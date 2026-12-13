@@ -117,8 +117,16 @@ class MarketDataRepository(
         // does not wake up every 100 ms for nothing (the previous fixed-rate loop did exactly that, around the clock).
         clientScope.launch {
             val publishPending = Channel<Unit>(Channel.CONFLATED)
+            val lastPriceStr = ConcurrentHashMap<String, String>()
             launch {
                 merge(binanceClient.tradeEvents, hyperliquidClient.tradeEvents, variationalClient.tradeEvents).collect { event ->
+                    val dayOpen = dayOpenCache[event.symbol]
+                    val prev = priceCache[event.symbol]
+                    // Fast path: identical price string & dayOpen (40-70% of ticks) -> zero BigDecimal/MarketPrice allocations
+                    if (prev != null && !prev.isStale && lastPriceStr[event.symbol] == event.price && prev.dayOpen == dayOpen) {
+                        return@collect
+                    }
+                    lastPriceStr[event.symbol] = event.price
                     val bdPrice = try {
                         BigDecimal(event.price)
                     } catch (_: Exception) {
@@ -130,7 +138,7 @@ class MarketDataRepository(
                         price = bdPrice,
                         eventTime = event.eventTime,
                         isStale = false,
-                        dayOpen = dayOpenCache[event.symbol]
+                        dayOpen = dayOpen
                     )
                     publishPending.trySend(Unit)
                 }
@@ -312,11 +320,21 @@ class MarketDataRepository(
     /** Refreshes the snapshot unless it is younger than [maxAgeMs]. Each venue that fails keeps its previous rows. */
     suspend fun loadMarketTickers(maxAgeMs: Long = 20_000L) = marketMutex.withLock {
         if (System.currentTimeMillis() - marketLoadedAt < maxAgeMs) return@withLock
+        // Only poll Variational in the market picker if the user actually tracks a VAR-* symbol;
+        // Binance & Hyperliquid never wait on a slow Variational response.
+        val wantVar = synchronized(subscriptionLock) {
+            overlaySymbols.any { Exchange.of(it) == Exchange.VARIATIONAL } ||
+                appSymbols.any { Exchange.of(it) == Exchange.VARIATIONAL }
+        }
         val parts = coroutineScope {
             val b = async { runCatching { binanceClient.fetchAllTickers() }.getOrNull() }
             val h = async { runCatching { hyperliquidClient.fetchAllTickers() }.getOrNull() }
-            val v = async { runCatching { variationalClient.fetchAllTickers() }.getOrNull() }
-            mapOf(Exchange.BINANCE to b.await(), Exchange.HYPERLIQUID to h.await(), Exchange.VARIATIONAL to v.await())
+            val v = if (wantVar) async { runCatching { variationalClient.fetchAllTickers() }.getOrNull() } else null
+            buildMap {
+                put(Exchange.BINANCE, b.await())
+                put(Exchange.HYPERLIQUID, h.await())
+                if (v != null) put(Exchange.VARIATIONAL, v.await())
+            }
         }
         val known = _symbolInfoCache.value
         val next = _marketTickers.value.toMutableMap()
@@ -379,17 +397,20 @@ class MarketDataRepository(
     // parsed the full 1.1 MB exchangeInfo at the same time.
     private val exchangeInfoMutex = kotlinx.coroutines.sync.Mutex()
     private val loadedVenues = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Exchange, Boolean>())
+    private val venueFailedAt = ConcurrentHashMap<Exchange, Long>()
 
     /** Loads every venue's symbol list (disk copy first, then the network once a day). True when Binance's is there. */
     suspend fun loadExchangeInfoIfNeeded(): Boolean = exchangeInfoMutex.withLock {
         if (loadedVenues.size == Exchange.entries.size) return@withLock true
-        val missing = Exchange.entries.filter { it !in loadedVenues }
+        val now = System.currentTimeMillis()
+        val missing = Exchange.entries.filter { it !in loadedVenues && now - (venueFailedAt[it] ?: 0L) >= 300_000L }
+        if (missing.isEmpty()) return@withLock Exchange.BINANCE in loadedVenues
         if (_symbolInfoCache.value.isEmpty()) _isLoadingSymbols.value = true
         try {
             coroutineScope {
                 missing.map { exchange -> async { exchange to loadVenue(exchange) } }.forEach { job ->
                     val (exchange, ok) = job.await()
-                    if (ok) loadedVenues.add(exchange)
+                    if (ok) loadedVenues.add(exchange) else venueFailedAt[exchange] = System.currentTimeMillis()
                 }
             }
         } finally {

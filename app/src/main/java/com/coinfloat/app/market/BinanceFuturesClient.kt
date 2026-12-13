@@ -451,8 +451,30 @@ class BinanceFuturesClient(
         }
     }
 
+    /** Fast price-only extractor for `@kline_1m` when no mini-chart is open (avoids 3 JSONObjects + KlineItem). */
+    private fun extractJsonString(text: String, key: String, startAt: Int = 0): String? {
+        val needle = "\"$key\":\""
+        val i = text.indexOf(needle, startAt)
+        if (i < 0) return null
+        val vStart = i + needle.length
+        val vEnd = text.indexOf('"', vStart)
+        return if (vEnd > vStart) text.substring(vStart, vEnd) else null
+    }
+
     private fun handleMessage(text: String) {
         if (text.contains("\"e\":\"kline\"")) {
+            val needFullKline = synchronized(lock) { extraStream != null }
+            if (!needFullKline && !fastTrades) {
+                val sym = extractJsonString(text, "s")
+                val kPos = text.indexOf("\"k\":")
+                val iv = if (kPos >= 0) extractJsonString(text, "i", kPos) else null
+                val close = if (kPos >= 0) extractJsonString(text, "c", kPos) else null
+                if (sym != null && iv == "1m" && !close.isNullOrEmpty()) {
+                    val now = System.currentTimeMillis()
+                    _tradeEvents.tryEmit(AggTradeEvent("kline", now, sym.uppercase(), close, now))
+                    return
+                }
+            }
             val k = parseKline(text) ?: return
             _klineEvents.tryEmit(k)
             if (!fastTrades && k.interval == "1m" && k.closeText.isNotEmpty()) {
