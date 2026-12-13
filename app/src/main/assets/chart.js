@@ -1837,14 +1837,31 @@ function xToLogical(x) {
 }
 function xOf(time) { return logicalToX(logicalOfTime(time)); }
 function yOf(price) { return mainSeries().priceToCoordinate(price); }
-// does a box (pane pixels) touch a candle's wick? Labels drawn on the chart keep off the candles
+// does a box (pane pixels) touch a candle's wick? Labels drawn on the chart keep off the candles.
+// Visible candle y-bounds are cached once per paint frame (cleared on microtask) so hundreds of label probes pay zero library calls.
+var ocFrame = null;
 function onCandle(x0, x1, y0, y1) {
-    var n = candles.length, bs = barSpacingPx(), xl = logicalToX(n - 1);
-    if (!n || xl == null || !(bs > 0)) return false;
-    var i0 = Math.max(0, Math.floor(n - 1 + (x0 - 2 - xl) / bs - 0.5)), i1 = Math.min(n - 1, Math.ceil(n - 1 + (x1 + 2 - xl) / bs + 0.5));
+    var f = ocFrame;
+    if (!f) {
+        var n = candles.length, bs = barSpacingPx(), xl = logicalToX(n - 1);
+        if (!n || xl == null || !(bs > 0)) return false;
+        var vr = chart.timeScale().getVisibleLogicalRange();
+        var a = vr ? Math.max(0, Math.floor(vr.from) - 2) : 0;
+        var z = vr ? Math.min(n - 1, Math.ceil(vr.to) + 2) : n - 1;
+        var len = Math.max(0, z - a + 1), yh = new Float32Array(len), yl = new Float32Array(len);
+        for (var k = 0; k < len; k++) {
+            var ck = candles[a + k], h = yOf(ck.high), l = yOf(ck.low);
+            yh[k] = h == null ? NaN : h;
+            yl[k] = l == null ? NaN : l;
+        }
+        f = ocFrame = { n: n, bs: bs, xl: xl, a: a, z: z, yh: yh, yl: yl };
+        Promise.resolve().then(function () { ocFrame = null; });
+    }
+    var i0 = Math.max(f.a, Math.floor(f.n - 1 + (x0 - 2 - f.xl) / f.bs - 0.5));
+    var i1 = Math.min(f.z, Math.ceil(f.n - 1 + (x1 + 2 - f.xl) / f.bs + 0.5));
     for (var i = i0; i <= i1; i++) {
-        var yh = yOf(candles[i].high), yl = yOf(candles[i].low);
-        if (yh != null && yl != null && yh - 2 < y1 && yl + 2 > y0) return true;
+        var idx = i - f.a, h2 = f.yh[idx], l2 = f.yl[idx];
+        if (h2 === h2 && l2 === l2 && h2 - 2 < y1 && l2 + 2 > y0) return true;
     }
     return false;
 }
@@ -2617,9 +2634,15 @@ function moveText(d) {
     var bars = Math.round(logicalOfTime(d.b.time) - logicalOfTime(d.a.time));
     return (diff >= 0 ? '+' : '') + fmtPrice(diff) + ' (' + (diff >= 0 ? '+' : '') + pct.toFixed(2) + '%) · ' + Math.abs(bars) + '봉';
 }
+var hexRgbCache = hexRgbCache || {};
 function hexA(hex, a) {
-    var n = parseInt(hex.slice(1), 16);
-    return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
+    if (!hexRgbCache) hexRgbCache = {};
+    var rgb = hexRgbCache[hex];
+    if (!rgb) {
+        var n = parseInt(hex.slice(1), 16);
+        rgb = hexRgbCache[hex] = (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',';
+    }
+    return 'rgba(' + rgb + a + ')';
 }
 
 addLayer('bottom', function (ctx) {

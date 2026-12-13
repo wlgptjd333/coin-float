@@ -255,26 +255,28 @@ class FloatingOverlayService : Service() {
         }
     }
 
+    private var startJob: Job? = null
+
     private fun handleStart() {
         Log.d(TAG, "handleStart: starting foreground service and overlay")
-        isServiceRunning = true
+        startJob?.cancel()
         _isServiceActive.value = true
         feedOverlayVisible = true
         feedRunning = null
 
-        serviceScope.launch {
-            // On a cold start DataStore may not have been read yet: starting from its placeholder defaults showed the
-            // window at the default spot with BTC/ETH for a moment before it jumped to the saved place and coins.
+        startJob = serviceScope.launch {
+            // On a cold start DataStore may not have been read yet: wait for real settings before setting isServiceRunning
+            // so settingsFlow's placeholder defaults never flash at (-1, -1) with BTC/ETH.
             val saved = settingsRepository.awaitSettings()
-            if (!isServiceRunning) return@launch
             settingsRepository.updateServiceEnabled(true)
             settingsRepository.updateOverlayVisible(true)
             val currentSettings = saved.copy(isServiceEnabled = true, isOverlayVisible = true)
+            lastSubscribedSymbols = currentSettings.overlaySymbols
+            isServiceRunning = true
             marketDataRepository.setFastTrades(currentSettings.refreshRateProfile == com.coinfloat.app.settings.RefreshRateProfile.FPS_10)
 
             updateNotification(marketDataRepository.connectionState.value)
             marketDataRepository.start(currentSettings.overlaySymbols)
-            lastSubscribedSymbols = currentSettings.overlaySymbols
             feedRunning = true
             syncFeed()
             showOverlay(currentSettings)
@@ -314,6 +316,7 @@ class FloatingOverlayService : Service() {
 
     /** Stops like [handleStop] but leaves "service enabled" as it is (used when the permission is missing). */
     private fun stopWithoutForgetting() {
+        startJob?.cancel(); startJob = null
         isServiceRunning = false
         _isServiceActive.value = false
         pendingNotifyJob?.cancel(); pendingNotifyJob = null
@@ -332,6 +335,7 @@ class FloatingOverlayService : Service() {
 
     private fun handleStop() {
         Log.d(TAG, "Stopping service and shutting down WebSocket connection")
+        startJob?.cancel(); startJob = null
         isServiceRunning = false
         _isServiceActive.value = false
         pendingNotifyJob?.cancel(); pendingNotifyJob = null

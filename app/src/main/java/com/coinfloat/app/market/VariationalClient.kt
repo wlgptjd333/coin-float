@@ -70,7 +70,7 @@ class VariationalClient(
         }
     }
 
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = HttpClients.shared.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()

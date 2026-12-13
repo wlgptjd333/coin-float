@@ -43,7 +43,7 @@ object LiveAlertMonitor {
     private const val PREFS_SCREEN_OFF = "liveScreenOff"
     private const val PREFS_SCREEN_OFF_V177 = "liveScreenOffOffV177"   // the default-off step ran
 
-    private val http = OkHttpClient.Builder()
+    private val http = com.coinfloat.app.market.HttpClients.shared.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)

@@ -25,6 +25,8 @@ import com.coinfloat.app.settings.SymbolDisplayMode
 class OverlayView(context: Context) : LinearLayout(context) {
 
     private var currentSettings: OverlaySettings = OverlaySettings()
+    private var hasAppliedSettings = false
+    private val bgDrawable = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE }
     private val rowViews = mutableMapOf<String, OutlinedTextView>()
     private var symbolInfoMap: Map<String, SymbolInfo> = emptyMap()
     private var latestPrices: Map<String, MarketPrice> = emptyMap()
@@ -35,6 +37,7 @@ class OverlayView(context: Context) : LinearLayout(context) {
         clipToPadding = false
         isClickable = true
         isFocusable = false
+        background = bgDrawable
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent?): Boolean {
@@ -43,42 +46,68 @@ class OverlayView(context: Context) : LinearLayout(context) {
     }
 
     fun applySettings(settings: OverlaySettings, infoMap: Map<String, SymbolInfo>) {
+        val prev = this.currentSettings
+        val prevInfo = this.symbolInfoMap
+        val first = !hasAppliedSettings
         this.currentSettings = settings
         this.symbolInfoMap = infoMap
-        val (up, down) = com.coinfloat.app.ui.UpDown.colors(context, settings)
-        val alpha = (settings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
-        cachedUpColor = Color.argb(alpha, Color.red(up), Color.green(up), Color.blue(up))
-        cachedDownColor = Color.argb(alpha, Color.red(down), Color.green(down), Color.blue(down))
-        rendered.clear()          // display options may have changed: every row is redrawn once
-        lastDisplayed.clear()
 
-        // Set padding scaling directly with paddingDp for fine box size control
-        val hPadPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            (settings.paddingDp * 1.5f + 4f),
-            resources.displayMetrics
-        ).toInt()
-        val vPadPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            (settings.paddingDp + 2f),
-            resources.displayMetrics
-        ).toInt()
-        setPadding(hPadPx, vPadPx, hPadPx, vPadPx)
+        val upDownChanged = first || prev.upDownScheme != settings.upDownScheme || prev.textOpacity != settings.textOpacity
+        if (upDownChanged) {
+            val (up, down) = com.coinfloat.app.ui.UpDown.colors(context, settings)
+            val alpha = (settings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
+            cachedUpColor = Color.argb(alpha, Color.red(up), Color.green(up), Color.blue(up))
+            cachedDownColor = Color.argb(alpha, Color.red(down), Color.green(down), Color.blue(down))
+        }
 
-        // Set background color with opacity applied ONLY to background
-        applyBackgroundColor(settings.backgroundColorHex, settings.backgroundOpacity)
+        val textFormatChanged = upDownChanged ||
+            prev.symbolDisplayMode != settings.symbolDisplayMode ||
+            prev.show24hChange != settings.show24hChange ||
+            prev.priceColorByChange != settings.priceColorByChange
+        if (textFormatChanged) {
+            rendered.clear()          // display options changed: every row is redrawn once
+            lastDisplayed.clear()
+        }
+
+        if (first || prev.paddingDp != settings.paddingDp) {
+            // Set padding scaling directly with paddingDp for fine box size control
+            val hPadPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                (settings.paddingDp * 1.5f + 4f),
+                resources.displayMetrics
+            ).toInt()
+            val vPadPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                (settings.paddingDp + 2f),
+                resources.displayMetrics
+            ).toInt()
+            setPadding(hPadPx, vPadPx, hPadPx, vPadPx)
+        }
+
+        if (first || prev.backgroundColorHex != settings.backgroundColorHex || prev.backgroundOpacity != settings.backgroundOpacity) {
+            // Set background color with opacity applied ONLY to background
+            applyBackgroundColor(settings.backgroundColorHex, settings.backgroundOpacity)
+        }
 
         // Rebuild rows if symbol list or order changed
         val currentKeys = rowViews.keys.toList()
-        if (currentKeys != settings.selectedSymbols) {
+        val rebuilt = currentKeys != settings.selectedSymbols
+        if (rebuilt) {
             rebuildRows(settings)
-        } else {
-            // Update styling of existing rows
+        } else if (first ||
+            prev.fontSizeSp != settings.fontSizeSp ||
+            prev.textColorHex != settings.textColorHex ||
+            prev.textOpacity != settings.textOpacity ||
+            prev.textOutline != settings.textOutline
+        ) {
+            // Update styling of existing rows only when visual text properties changed
             updateRowsStyling(settings)
         }
 
-        // Re-render latest prices
-        renderPrices()
+        hasAppliedSettings = true
+        if (textFormatChanged || rebuilt || prevInfo !== infoMap) {
+            renderPrices()
+        }
     }
 
     private fun applyBackgroundColor(colorHex: String, opacity: Float) {
@@ -116,19 +145,16 @@ class OverlayView(context: Context) : LinearLayout(context) {
             resources.displayMetrics
         ).toInt().coerceAtLeast(1)
 
-        val drawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(bgWithAlpha)
-            cornerRadius = cornerPx
-            setStroke(strokeWidthPx, strokeColor)
-        }
-        background = drawable
+        bgDrawable.setColor(bgWithAlpha)
+        bgDrawable.cornerRadius = cornerPx
+        bgDrawable.setStroke(strokeWidthPx, strokeColor)
     }
 
     private fun rebuildRows(settings: OverlaySettings) {
         removeAllViews()
         rowViews.clear()
         rendered.clear()
+        lastDisplayed.clear()
 
         val textColor = parseTextColor(settings.textColorHex, settings.textOpacity)
         val gapPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 2f, resources.displayMetrics).toInt()
