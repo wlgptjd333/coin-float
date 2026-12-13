@@ -90,23 +90,28 @@ fun HomeContent(
     onEditSymbols: () -> Unit,
     onRefreshTickers: () -> Unit,
     sparklines: StateFlow<Map<String, List<Float>>>? = null,
-    onRefreshSparklines: () -> Unit = {}
+    onRefreshSparklines: () -> Unit = {},
+    radarItems: StateFlow<List<com.coinfloat.app.market.RadarItem>>? = null,
+    onRefreshRadar: () -> Unit = {}
 ) {
     // 24h change for the watchlist: a REST snapshot seeds it; the live stream keeps it current afterwards.
     // The small charts (last 24 h) are fetched with it, every 5 minutes while the screen is open.
     val refresh by rememberUpdatedState(onRefreshTickers)
     val refreshLines by rememberUpdatedState(onRefreshSparklines)
+    val refreshRadar by rememberUpdatedState(onRefreshRadar)
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(settings.selectedSymbols) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 refresh()
                 refreshLines()
+                refreshRadar()
                 delay(300_000L)
             }
         }
     }
     val lines by (sparklines ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, List<Float>>()) }).collectAsState()
+    val radar by (radarItems ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.coinfloat.app.market.RadarItem>()) }).collectAsState()
 
     Column {
         ScreenHeader(title = "CoinFloat", brand = true) {
@@ -216,7 +221,70 @@ fun HomeContent(
                 }
             }
         }
+        if (radar.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            SectionLabel("시장 레이더") {
+                Text(
+                    "이상치 3개",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Cf.TextMuted
+                )
+            }
+            MarketRadarCard(radar, symbolInfo, onOpenChart)
+        }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun MarketRadarCard(
+    items: List<com.coinfloat.app.market.RadarItem>,
+    symbolInfo: Map<String, SymbolInfo>,
+    onOpenChart: (String) -> Unit
+) {
+    val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
+    Group {
+        items.forEachIndexed { idx, item ->
+            if (idx > 0) GroupDivider()
+            val base = symbolInfo[item.symbol]?.baseAsset ?: Exchange.baseOf(item.symbol)
+            val valColor = when (item.positive) {
+                true -> updown.up
+                false -> updown.down
+                null -> Cf.TextMuted
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenChart(item.symbol) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                CoinAvatar(base, size = 34)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = base,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Cf.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = item.tag,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Cf.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = item.value,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = valColor
+                )
+            }
+        }
     }
 }
 

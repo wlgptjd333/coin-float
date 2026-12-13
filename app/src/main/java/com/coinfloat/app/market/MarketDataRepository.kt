@@ -331,6 +331,25 @@ class MarketDataRepository(
         if (parts.values.any { it != null }) marketLoadedAt = System.currentTimeMillis()
     }
 
+    // ---- home market radar: top 3 anomalies (funding extremes & relative strength vs BTC), fetched only while Home is open ----
+
+    private val _radarItems = MutableStateFlow<List<RadarItem>>(emptyList())
+    val radarItems: StateFlow<List<RadarItem>> = _radarItems.asStateFlow()
+    private val radarMutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile
+    private var radarLoadedAt = 0L
+
+    suspend fun loadMarketRadar(maxAgeMs: Long = 180_000L) = radarMutex.withLock {
+        if (System.currentTimeMillis() - radarLoadedAt < maxAgeMs && _radarItems.value.isNotEmpty()) return@withLock
+        loadMarketTickers(maxAgeMs = 60_000L)
+        val funding = runCatching { binanceClient.fetchAllFundingRates() }.getOrDefault(emptyMap())
+        val items = computeRadarItems(_marketTickers.value, funding)
+        if (items.isNotEmpty()) {
+            _radarItems.value = items
+            radarLoadedAt = System.currentTimeMillis()
+        }
+    }
+
     /** Where the compact Binance symbol list is kept between app starts (set by the Application); the other venues'
      *  lists sit next to it. */
     @Volatile

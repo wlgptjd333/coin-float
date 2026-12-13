@@ -501,6 +501,18 @@ textarea.code:focus { border-color: var(--accent); }
 .bf-kv .k small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
 .bf-kv .v { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .bf-kv .v small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.bf-pills { display: flex; gap: 8px; margin: 10px 20px 10px; }
+.bf-pills button { flex: 1; padding: 9px 10px; border-radius: 10px; font-size: 13.5px; font-weight: 700; background: rgba(var(--fg-rgb), .06); color: var(--muted); text-align: center; }
+.bf-pills button.on-up { background: rgba(var(--up-rgb, 38, 166, 154), .18); color: var(--up); box-shadow: inset 0 0 0 1px var(--up); }
+.bf-pills button.on-down { background: rgba(var(--down-rgb, 239, 83, 80), .18); color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
+.bf-card { margin: 8px 20px; padding: 12px 14px; border-radius: 12px; background: rgba(var(--fg-rgb), .045); }
+.bf-card .ct { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--strong); }
+.bf-card .cs { margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.bf-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(var(--fg-rgb), .08); color: var(--muted); }
+.bf-badge.up { color: var(--up); } .bf-badge.down { color: var(--down); }
+.bf-del { padding: 2px 6px; font-size: 12px; color: var(--muted); border-radius: 6px; }
+.bf-ret { display: flex; gap: 10px; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.bf-ret b.up { color: var(--up); } .bf-ret b.down { color: var(--down); }
 .op-tabs { display: flex; gap: 6px; margin: 2px 20px 10px; }
 .op-tabs button { flex: 0 0 auto; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; }
 .op-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
