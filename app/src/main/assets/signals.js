@@ -371,6 +371,7 @@ function bsLoadOi() {
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (rows) {
             if (seq !== bs.oiSeq || !Array.isArray(rows)) return;
+            if (!rows.length) { bs.oi = []; bs.key = ''; CF.refreshSub('bstat'); return; }
             var recent = rows.map(function (r) { return { t: Math.floor(r.timestamp / 1000), v: +r.sumOpenInterest }; }).sort(function (a, b) { return a.t - b.t; });
             bs.oi = bsWithOld(id, recent);
             bs.key = ''; CF.refreshSub('bstat');

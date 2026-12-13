@@ -5096,6 +5096,7 @@ function loadOlder() {
         })
         .catch(function () { /* try again on the next scroll */ })
         .then(function () {
+            if (seq !== loadSeq) return;
             loadingOlder = false;
             var now = more && chart.timeScale().getVisibleLogicalRange();
             if (now && needOlder(now)) loadOlder();
@@ -5280,7 +5281,11 @@ window.setActive = function (on) {
     if (active) {
         if (S('chart').theme === 'auto') scheduleChartCfg();   // the phone may have switched dark mode meanwhile
         startTimers();
-        if (candles.length) { resync(); streams.market.connect(); streams.pub.connect(); hlConnect(); syncFeatures(); }
+        if (candles.length) {
+            resync();
+            if (!klineName && !klineHl && (!RP || RP.picking)) subscribeKline();
+            streams.market.connect(); streams.pub.connect(); hlConnect(); syncFeatures();
+        }
     } else {
         stopTimers(); streams.market.shutdown(false); streams.pub.shutdown(false); hlShutdown(false); syncFeatures();
     }
