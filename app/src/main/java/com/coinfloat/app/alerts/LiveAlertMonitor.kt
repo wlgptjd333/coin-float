@@ -292,7 +292,12 @@ object LiveAlertMonitor {
         if (closed.isEmpty() || closed.last().openTime >= bar.openTime) return
         // a gap (missed candles while the socket was down) would compare against the wrong candles
         if (bar.openTime - closed.last().openTime != AlertTime.length(f.interval) && f.interval != "1w") { loadHistory(f); return }
-        evaluate(f, closed + bar)
+        // Zero-copy view over (closed + forming bar) — avoids copying 500 Bar refs every 700ms
+        val view = object : AbstractList<Bar>() {
+            override val size: Int get() = closed.size + 1
+            override fun get(index: Int): Bar = if (index < closed.size) closed[index] else bar
+        }
+        evaluate(f, view)
     }
 
     private fun appendClosed(f: Feed, bar: Bar) {

@@ -30,18 +30,22 @@ object PriceFormatter {
         }
     }
 
+    private val scaleCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     /**
-     * Determines decimal scale from tickSize string.
+     * Determines decimal scale from tickSize string (cached: ~10 unique tick sizes across all symbols).
      * E.g. "0.01" -> 2, "0.0001" -> 4, "1" -> 0, "0.10000" -> 1
      */
     fun calculateScaleFromTickSize(tickSize: String?): Int {
         if (tickSize.isNullOrBlank()) return 2
-        return try {
-            val bd = BigDecimal(tickSize).stripTrailingZeros()
-            val scale = bd.scale()
-            if (scale < 0) 0 else scale
-        } catch (_: Exception) {
-            2
+        return scaleCache.getOrPut(tickSize) {
+            try {
+                val bd = BigDecimal(tickSize).stripTrailingZeros()
+                val scale = bd.scale()
+                if (scale < 0) 0 else scale
+            } catch (_: Exception) {
+                2
+            }
         }
     }
 

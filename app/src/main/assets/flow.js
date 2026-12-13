@@ -70,7 +70,7 @@ CF.defineSettings('liq', {
     title: '실시간 청산 설정', onChange: function (c, k) { CF.styleSubs(); redraw(); if (k === 'xex' && liq.key) { liqXStart(); CF.scheduleLegend(); } },
     fields: [
         { t: 'sec', label: '데이터' },
-        { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', def: true },
+        { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', def: false },
         { k: 'bars', t: 'bool', label: '하단 막대 그래프 표시', def: true },
         { t: 'sec', label: '버블' },
         { k: 'bubbles', t: 'bool', label: '차트에 청산 버블 표시', def: true },
@@ -122,7 +122,7 @@ CF.defineSettings('depth', {
     title: '호가 벽 설정', onChange: function (c, k) { if (k === 'xex') XB.sync(); if (k === 'group' || k === 'xex') walls.map.clear(); depthView.bins = null; redraw(); CF.scheduleLegend(); },
     fields: [
         { t: 'sec', label: '데이터' },
-        { k: 'xex', t: 'bool', label: 'Bybit · OKX 호가 합산', def: true },
+        { k: 'xex', t: 'bool', label: 'Bybit · OKX 호가 합산', def: false },
         { k: 'summary', t: 'bool', label: '±0.5 · 1 · 2% 매수 · 매도 물량 (상단 수치)', def: true },
         { t: 'sec', label: '깊이 막대' },
         { k: 'bars', t: 'bool', label: '깊이 막대 표시', def: true },
@@ -970,7 +970,20 @@ var Book = {
         this.afterApply(d);
     },
     afterApply: function (d) {
-        this.best = null; this.ver++;
+        // Incremental best bid/ask update (O(1) on >95% of diffs; falls back to full scan only if current best was removed)
+        if (this.best) {
+            var bb = this.best.bid, ba = this.best.ask, needScan = false, i, p, q;
+            for (i = 0; i < d.b.length; i++) {
+                p = +d.b[i][0]; q = +d.b[i][1];
+                if (q > 0) { if (p > bb) bb = p; } else if (p === bb) needScan = true;
+            }
+            for (i = 0; i < d.a.length; i++) {
+                p = +d.a[i][0]; q = +d.a[i][1];
+                if (q > 0) { if (p < ba) ba = p; } else if (p === ba) needScan = true;
+            }
+            this.best = needScan ? null : { bid: bb, ask: ba };
+        }
+        this.ver++;
         var q = this.quotes();
         if (q && q.bid >= q.ask) {                                           // crossed book: drop the stale side, never draw it
             var hiBid = -Infinity, loAsk = Infinity, self = this;
@@ -1082,6 +1095,7 @@ XB_FEEDS.okd = function (sym) {
     var inst = sp.base + '-USDT-SWAP', b = xbBook('okd'), dead = false, timer = 0, ct = 0;
     function poll() {
         if (dead) return;
+        if (document.hidden || !CF.active()) { timer = setTimeout(poll, 20000); return; }
         getJson('https://www.okx.com/api/v5/market/books-full?instId=' + inst + '&sz=5000').then(function (j) {
             var r = j && j.data && j.data[0]; if (dead || !r) return;
             b.bids = new Map(); b.asks = new Map();
@@ -1100,11 +1114,13 @@ XB_FEEDS.okd = function (sym) {
     return { close: function () { dead = true; clearTimeout(timer); } };
 };
 XB.sync = function () {
-    var want = Book.users > 0 && (!!CF.S('depth').xex || heatDeep()), sym = CF.symbol();
+    // Only connect cross-exchange books when depth or heat actually uses them (dom only reads Binance book)
+    var want = Book.users > 0 && ((CF.ind.depth || CF.ind.heat) && !!CF.S('depth').xex || heatDeep()), sym = CF.symbol();
     if (!want || XB.sym !== sym) XB.stop();
     if (!want) return;
     XB.sym = sym;
-    var feeds = { by: !!CF.S('depth').xex, ok: !!CF.S('depth').xex, okd: heatDeep() };
+    var needX = (CF.ind.depth || CF.ind.heat) && !!CF.S('depth').xex;
+    var feeds = { by: needX, ok: needX, okd: heatDeep() };
     Object.keys(XB.conns).forEach(function (id) { if (!feeds[id]) { try { XB.conns[id].close(); } catch (e) { /* ignore */ } delete XB.conns[id]; delete XB.books[id]; delete XB.st[id]; XB.ver++; } });
     Object.keys(XB_FEEDS).forEach(function (id) {
         if (!feeds[id]) return;
@@ -1261,8 +1277,9 @@ function paintDepth(ctx, w, h) {
     var step = niceStep((pTop - pBot) / Math.max(4, h / cfg.rowPx));
     var i0 = Math.floor(pBot / step), n = Math.floor(pTop / step) - i0 + 1;
     if (n < 1 || n > 800) return;
-    var key = bookVer() + '|' + step + '|' + i0 + '|' + n, bins = depthView.bins;
-    if (!bins || bins.key !== key) {
+    var geoKey = step + '|' + i0 + '|' + n, key = bookVer() + '|' + geoKey, bins = depthView.bins, nowMs = Date.now();
+    // Instant rebuild on pan/zoom (geoKey changed); throttle live book diffs to 400ms
+    if (!bins || bins.geoKey !== geoKey || (bins.key !== key && nowMs - (bins.at || 0) >= 400)) {
         var bid = new Float64Array(n), ask = new Float64Array(n), idx;
         eachLevel(function (p, qty, isBid) { idx = Math.floor(p / step) - i0; if (idx >= 0 && idx < n) (isBid ? bid : ask)[idx] += p * qty; });
         // scale reference: a handful of huge orders must not flatten everything else
@@ -1270,7 +1287,7 @@ function paintDepth(ctx, w, h) {
         for (k = 0; k < n; k++) { if (bid[k] > 0) nz.push(bid[k]); if (ask[k] > 0) nz.push(ask[k]); }
         nz.sort(function (a, b) { return a - b; });
         if (nz.length) m0 = Math.min(nz[nz.length - 1], nz[Math.floor(nz.length * 0.9)] * 2.5);
-        bins = depthView.bins = { key: key, bid: bid, ask: ask, mx: m0 };
+        bins = depthView.bins = { key: key, geoKey: geoKey, at: nowMs, bid: bid, ask: ask, mx: m0 };
     }
     var bid = bins.bid, ask = bins.ask, mx = bins.mx;
     var now = Date.now(), dt = depthView.t ? now - depthView.t : 0; depthView.t = now;
@@ -1455,11 +1472,16 @@ function heatRecolor() {
 function heatRecenter(mid) {
     var d = Math.round((mid - Heat.step * Heat.ROWS / 2 - Heat.low) / Heat.step);
     if (!d) return;
-    Heat.buf = Heat.buf.map(function (col) {
-        var n = new Uint8Array(Heat.ROWS);
-        for (var j = 0; j < Heat.ROWS; j++) { var o = j + d; if (o >= 0 && o < Heat.ROWS) n[j] = col[o]; }
-        return n;
-    });
+    var R = Heat.ROWS;
+    for (var ci = 0; ci < Heat.buf.length; ci++) {
+        var col = Heat.buf[ci];
+        if (d > 0) {
+            if (d < R) { col.copyWithin(0, d, R); col.fill(0, R - d); } else col.fill(0);
+        } else {
+            var s = -d;
+            if (s < R) { col.copyWithin(s, 0, R - s); col.fill(0, 0, s); } else col.fill(0);
+        }
+    }
     Heat.low += d * Heat.step; Heat.high = Heat.low + Heat.step * Heat.ROWS;
     heatRecolor();
 }
@@ -1617,7 +1639,7 @@ CF.registerFeature('heat', {
             var n = Date.now();
             if (Heat.loading) return;                                          // a stored map may be on its way
             if ((Heat.cols === 0 || n - Heat.last >= Heat.dt * 1000 - 100) && heatSample()) Heat.last = n;
-            if (n - (Heat.savedAt || 0) > 60000) { Heat.savedAt = n; heatSave(); }  // the app can be killed without a stop
+            if (n - (Heat.savedAt || 0) > 180000) { Heat.savedAt = n; heatSave(); } // persist every 3 min (plus on stop)
         }, 1000);
         XB.sync();                                                             // the deep book for far prices
     },

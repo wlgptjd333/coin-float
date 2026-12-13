@@ -103,7 +103,7 @@ function load(cur, force) {
     busy[cur] = Promise.all([settle(der), settle(okx), settle(byb)]).then(function (ok) {
         delete busy[cur];
         var list = Object.keys(exps).map(function (t) { return exps[t]; }).sort(function (a, b) { return a.t - b.t; });
-        if (!ok[0] || !list.length || !(spot > 0)) { failAt[cur] = Date.now(); throw new Error('no data'); }
+        if (!ok.some(Boolean) || !list.length || !(spot > 0)) { failAt[cur] = Date.now(); throw new Error('no data'); }
         var all = { t: 0, k: {}, c: 0, p: 0 };
         list.forEach(function (e) {
             e.kind = kindOf(e.t);
