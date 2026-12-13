@@ -52,12 +52,14 @@ class OverlayView(context: Context) : LinearLayout(context) {
         this.currentSettings = settings
         this.symbolInfoMap = infoMap
 
-        val upDownChanged = first || prev.upDownScheme != settings.upDownScheme || prev.textOpacity != settings.textOpacity
+        val (up, down) = com.coinfloat.app.ui.UpDown.colors(context, settings)
+        val alpha = (settings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
+        val newUpColor = Color.argb(alpha, Color.red(up), Color.green(up), Color.blue(up))
+        val newDownColor = Color.argb(alpha, Color.red(down), Color.green(down), Color.blue(down))
+        val upDownChanged = first || newUpColor != cachedUpColor || newDownColor != cachedDownColor
         if (upDownChanged) {
-            val (up, down) = com.coinfloat.app.ui.UpDown.colors(context, settings)
-            val alpha = (settings.textOpacity.coerceIn(0.1f, 1f) * 255).toInt()
-            cachedUpColor = Color.argb(alpha, Color.red(up), Color.green(up), Color.blue(up))
-            cachedDownColor = Color.argb(alpha, Color.red(down), Color.green(down), Color.blue(down))
+            cachedUpColor = newUpColor
+            cachedDownColor = newDownColor
         }
 
         val textFormatChanged = upDownChanged ||

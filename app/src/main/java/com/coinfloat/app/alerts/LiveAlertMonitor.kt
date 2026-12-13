@@ -56,7 +56,7 @@ object LiveAlertMonitor {
         @Volatile var lastEval = 0L
         @Volatile var loading = false
         @Volatile var lastLoad = 0L
-        val hlCoin: String? = if (Exchange.of(symbol) == Exchange.HYPERLIQUID) LiveAlertMonitor.resolveHlCoin(symbol) else null
+        @Volatile var hlCoin: String? = if (Exchange.of(symbol) == Exchange.HYPERLIQUID) LiveAlertMonitor.resolveHlCoin(symbol) else null
     }
 
     private var app: Context? = null
@@ -351,6 +351,23 @@ object LiveAlertMonitor {
 
     /** The engine describes a closed candle ("... 위에서 마감"); a live signal is about the price right now. */
     fun liveDetail(detail: String) = detail.replace("에서 마감", "에서 거래 중")
+
+    /** Re-resolves Hyperliquid coin casing (e.g. KPEPE -> kPEPE) once the venue listing arrives after cold start. */
+    @Synchronized
+    fun onListingLoaded() {
+        if (!running || feeds.isEmpty()) return
+        var changed = false
+        for (f in feeds.values) {
+            if (Exchange.of(f.symbol) != Exchange.HYPERLIQUID) continue
+            val resolved = resolveHlCoin(f.symbol)
+            if (f.hlCoin != resolved) {
+                f.hlCoin = resolved
+                f.forming = null
+                changed = true
+            }
+        }
+        if (changed && !paused) reconnect()
+    }
 
     private fun resolveHlCoin(symbol: String): String {
         val hl = com.coinfloat.app.market.HyperliquidClient

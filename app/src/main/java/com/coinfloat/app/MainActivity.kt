@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermissionIfNeeded()
 
         // the saved theme colours, so the first frame is already in the user's theme
-        com.coinfloat.app.ui.ChartTheme.load(applicationContext)
+        com.coinfloat.app.ui.ChartTheme.syncSystemDark(this)
         setContent {
             CoinFloatTheme {
                 SettingsScreen(
@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.coinfloat.app.ui.ChartTheme.syncSystemDark(this)
         viewModel.refreshPermissions()
         viewModel.setAppForegroundActive(true)
     }

@@ -35,7 +35,7 @@ function collect() {
 // device neither reloads nor overwrites another; keys in a stable order, so "unchanged" compares equal.
 // "liq.<coin>" is not a setting at all but the recent liquidations, rewritten every few seconds: synced, it made the devices
 // overwrite each other non-stop.
-var DEVICE_KEYS = { indPrev: 1, interval: 1, barSpacing: 1, railCur: 1, rail: 1, legendOpen: 1, sheetH: 1, domTab: 1, domShut: 1, ofBin: 1, heatIdx: 1, 'web.last': 1, 'web.sort': 1, noSpot: 1 };
+var DEVICE_KEYS = { indPrev: 1, indTab: 1, interval: 1, barSpacing: 1, railCur: 1, rail: 1, legendOpen: 1, sheetH: 1, domTab: 1, domShut: 1, ofBin: 1, heatIdx: 1, 'web.last': 1, 'web.sort': 1, noSpot: 1 };
 function isDeviceKey(name) { return !!DEVICE_KEYS[name] || name.indexOf('liq.') === 0; }
 function collectSync() {
     var all = collect(), ls = {};
@@ -72,6 +72,8 @@ function apply(o, keepDeviceKeys) {
     // when pulling from cloud (keepDeviceKeys), legacy v1.64 exports without *DefaultsV165 still upgrade once and push back
     localStorage.setItem(PREFIX + 'alertProfileInitV129', 'true');
     if (!keepDeviceKeys) {
+        localStorage.setItem(PREFIX + 'indProfileInitV129', 'true');
+        localStorage.setItem(PREFIX + 'alertFast139', 'true');
         localStorage.setItem(PREFIX + 'alertDefaultsV165', 'true');
         localStorage.setItem(PREFIX + 'indDefaultsV165', 'true');
         localStorage.setItem(PREFIX + 'bubbleTidyV165', 'true');
@@ -82,6 +84,10 @@ function apply(o, keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'liqPaneV174', 'true');
         localStorage.setItem(PREFIX + 'lvRankV169', 'true');
         localStorage.setItem(PREFIX + 'defaultsV1691', 'true');
+        localStorage.setItem(PREFIX + 'sideMig1', 'true');
+        localStorage.setItem(PREFIX + 'sideMig2', 'true');
+        localStorage.setItem(PREFIX + 'xexOptV181', 'true');
+        localStorage.setItem(PREFIX + 'depthXexOptV181', 'true');
     }
     location.reload();
 }

@@ -357,7 +357,7 @@ function candleEnd(i) { var cs = CF.candles(); return i + 1 < cs.length ? cs[i +
 // Footprint
 // =====================================================================================================
 CF.defineSettings('fp', {
-    title: '풋프린트 설정', onChange: function (c, k) { if (k === 'hist' && E.users && E.liveFirst) startHistory(E.liveFirst); fpSync(true); CF.redraw(); },
+    title: '풋프린트 설정', onChange: function (c, k) { if ((k == null || k === 'hist') && E.users && E.liveFirst) startHistory(E.liveFirst); fpSync(true); CF.redraw(); },
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'hist', t: 'sel', label: '켤 때 불러올 과거 체결', def: '4', opts: [['1', '1시간'], ['2', '2시간'], ['4', '4시간'], ['8', '8시간'], ['12', '12시간']] },
@@ -611,7 +611,7 @@ CF.vpTrades(function (i) {
 // DOM ladder and time & sales: a panel on the right of the chart (the chart gets narrower, nothing is covered)
 // =====================================================================================================
 CF.defineSettings('dom', {
-    title: '호가 · 체결 패널 설정', onChange: function (c, k) { if (k === 'fast' && dom.on) domFast(); domLayout(); domDraw(true); },
+    title: '호가 · 체결 패널 설정', onChange: function (c, k) { if ((k == null || k === 'fast') && dom.on) domFast(); domLayout(); domDraw(true); },
     fields: [
         { k: 'width', t: 'range', label: '패널 너비', sub: '패널 왼쪽 가장자리를 끌어도 돼요', def: 38, min: 5, max: 60, step: 1, unit: '%' },
         { t: 'sec', label: '호가' },
@@ -927,15 +927,17 @@ function splitSym(sym) {
     return { base: m[2], mult: mult };
 }
 function refPrice() { var cs = CF.candles(); return cs.length ? cs[cs.length - 1].close : 0; }
-function xTrade(src, T, p, q, buy) {
+function xTrade(src, T, p, q, buy, sym) {
     var st = X.status[src];
-    if (!st || st.state === 'mismatch') return;
+    if (!st || st.state === 'mismatch' || (sym && sym !== X.sym)) return;
     var ref = refPrice();
     if (ref && Math.abs(p / ref - 1) > 0.01) {                         // wrong pairing (another coin, other units): drop it
         if (++st.bad > 5) { st.state = 'mismatch'; var c = X.conns[src]; if (c) c.close(); CF.scheduleLegend(); }
         return;
     }
+    var prevState = st.state;
     st.bad = 0; st.state = 'live'; st.n++;
+    if (prevState !== 'live') CF.scheduleLegend();
     xcAdd(src, T, p, q, buy);
     if (!E.users || !E.tick || E.sym !== X.sym) return;                  // the CVD alone: no footprint or tape to feed
     addTrade(src, T, p, q, buy);
@@ -948,7 +950,7 @@ function xSocket(src, url, onOpen, onMsg, ping, pingMs) {
         if (s.closed) return;
         try { s.ws = new WebSocket(url); } catch (e) { retry(); return; }
         s.ws.onopen = function () { if (s.closed || !X.status[src]) return; s.delay = 1000; X.status[src].state = X.status[src].state === 'mismatch' ? 'mismatch' : 'wait'; onOpen(s.ws); if (ping) s.pinger = setInterval(function () { try { s.ws.send(ping); } catch (e) { /* closing */ } }, pingMs); };
-        s.ws.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (err) { return; } try { onMsg(m); } catch (err2) { console.error(err2); } };
+        s.ws.onmessage = function (e) { if (s.closed) return; var m; try { m = JSON.parse(e.data); } catch (err) { return; } try { onMsg(m); } catch (err2) { console.error(err2); } };
         s.ws.onclose = function () { clearInterval(s.pinger); s.ws = null; if (!s.closed && X.status[src]) { X.status[src].state = 'retry'; retry(); } };
         s.ws.onerror = function () { /* onclose follows */ };
     }
@@ -962,9 +964,9 @@ var XS = {
         return xSocket('by', 'wss://stream.bybit.com/v5/public/linear', function (ws) {
             ws.send(JSON.stringify({ op: 'subscribe', args: ['publicTrade.' + sym] }));
         }, function (m) {
-            if (m.success === false && m.op === 'subscribe') { X.status.by.state = 'none'; X.conns.by && X.conns.by.close(); return; }
+            if (m.success === false && m.op === 'subscribe') { X.status.by.state = 'none'; X.conns.by && X.conns.by.close(); CF.scheduleLegend(); return; }
             if (!m.topic || m.topic.indexOf('publicTrade.') !== 0 || !Array.isArray(m.data)) return;
-            m.data.forEach(function (t) { xTrade('by', +t.T, +t.p, +t.v, t.S === 'Buy'); });
+            m.data.forEach(function (t) { xTrade('by', +t.T, +t.p, +t.v, t.S === 'Buy', sym); });
         }, JSON.stringify({ op: 'ping' }), 20000);
     },
     ok: function (sym) {
@@ -972,18 +974,18 @@ var XS = {
         var inst = sp.base + '-USDT-SWAP', ct = 0, s = null, dead = false;
         fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + inst).then(function (r) { return r.json(); }).then(function (j) {
             if (dead || !X.status.ok || X.status.ok.sym !== sym) return;           // stopped meanwhile
-            var d = j && j.data && j.data[0]; if (!d) { X.status.ok.state = 'none'; return; }
+            var d = j && j.data && j.data[0]; if (!d) { X.status.ok.state = 'none'; CF.scheduleLegend(); return; }
             ct = (+d.ctVal || 0) * (+d.ctMult || 1); if (!(ct > 0) || dead || !X.status.ok || X.status.ok.sym !== sym) return;
             s = xSocket('ok', 'wss://ws.okx.com/ws/v5/public', function (ws) {          // port 8443 is being retired (OKX notice 64010)
                 ws.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'trades', instId: inst }] }));
             }, function (m) {
-                if (m.event === 'error') { X.status.ok.state = 'none'; s && s.close(); return; }
+                if (m.event === 'error') { X.status.ok.state = 'none'; s && s.close(); CF.scheduleLegend(); return; }
                 if (!m.data || !m.arg || m.arg.channel !== 'trades') return;
-                m.data.forEach(function (t) { xTrade('ok', +t.ts, +t.px * sp.mult, +t.sz * ct / sp.mult, t.side === 'buy'); });
+                m.data.forEach(function (t) { xTrade('ok', +t.ts, +t.px * sp.mult, +t.sz * ct / sp.mult, t.side === 'buy', sym); });
             }, 'ping', 25000);
             if (dead) { s.close(); return; }
             X.conns.ok = s;
-        }).catch(function () { if (!dead && X.status.ok && X.status.ok.sym === sym) X.status.ok.state = 'none'; });
+        }).catch(function () { if (!dead && X.status.ok && X.status.ok.sym === sym) { X.status.ok.state = 'none'; CF.scheduleLegend(); } });
         return { close: function () { dead = true; if (s) s.close(); } };
     },
     hl: function (sym) {
@@ -992,9 +994,9 @@ var XS = {
         return xSocket('hl', 'wss://api.hyperliquid.xyz/ws', function (ws) {
             ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: coin } }));
         }, function (m) {
-            if (m.channel === 'error') { X.status.hl.state = 'none'; X.conns.hl && X.conns.hl.close(); return; }
+            if (m.channel === 'error') { X.status.hl.state = 'none'; X.conns.hl && X.conns.hl.close(); CF.scheduleLegend(); return; }
             if (m.channel !== 'trades' || !Array.isArray(m.data)) return;
-            m.data.forEach(function (t) { if (t.coin === coin) xTrade('hl', +t.time, +t.px, +t.sz, t.side === 'B'); });   // side = the taker's side
+            m.data.forEach(function (t) { if (t.coin === coin) xTrade('hl', +t.time, +t.px, +t.sz, t.side === 'B', sym); });   // side = the taker's side
         }, JSON.stringify({ method: 'ping' }), 50000);
     },
     bf: function (sym) {
@@ -1004,9 +1006,9 @@ var XS = {
             ws.send(JSON.stringify({ event: 'subscribe', channel: 'trades', symbol: pair }));
         }, function (m) {
             if (m.event === 'subscribed') { chan = m.chanId; return; }
-            if (m.event === 'error') { X.status.bf.state = 'none'; X.conns.bf && X.conns.bf.close(); return; }
+            if (m.event === 'error') { X.status.bf.state = 'none'; X.conns.bf && X.conns.bf.close(); CF.scheduleLegend(); return; }
             if (!Array.isArray(m) || m[0] !== chan || m[1] !== 'te' || !Array.isArray(m[2])) return;   // "te": executed (no "tu" duplicate)
-            var t = m[2]; xTrade('bf', +t[1], +t[3], Math.abs(+t[2]), +t[2] > 0);
+            var t = m[2]; xTrade('bf', +t[1], +t[3], Math.abs(+t[2]), +t[2] > 0, sym);
         }, null, 0);
     }
 };

@@ -274,7 +274,7 @@ test('tapping a lower pane shows its selection frame and enlarged resize handle;
     assert.ok(selVis, 'selection frame visible');
     const activeGrips = await page.$$eval('.pane-grip.active', gs => gs.map(g => Math.round(g.getBoundingClientRect().height)));
     assert.strictEqual(activeGrips.length, 2, 'top and bottom handles active for middle pane: ' + activeGrips);
-    assert.ok(activeGrips.every(h => h >= 32), 'enlarged touch target >= 32px: ' + activeGrips);
+    assert.ok(activeGrips.every(h => h >= 40), 'enlarged touch target >= 40px: ' + activeGrips);
     // 2) drag the top handle up by 60px -> pane 1 grows, main pane shrinks, pane 2 stays steady, auto=false
     const hBefore = await heights(page);
     const topGrip = await page.$eval('.pane-grip.active', g => { const r = g.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
@@ -284,7 +284,13 @@ test('tapping a lower pane shows its selection frame and enlarged resize handle;
     assert.ok(hAfter[0] < hBefore[0] - 40, 'main pane shrank (' + hBefore[0] + ' → ' + hAfter[0] + ')');
     assert.ok(Math.abs(hAfter[2] - hBefore[2]) <= 3, 'pane 2 untouched (' + hBefore[2] + ' → ' + hAfter[2] + ')');
     assert.strictEqual(await page.evaluate(() => window.__cf.paneLay.auto), false, 'manual heights saved');
-    // 3) tap main chart -> selection border & enlarged handles dismiss cleanly
+    // 3) dragging vertically directly on the pane's indicator tag row also resizes immediately (no missed thumb touches)
+    const hTagBefore = await heights(page);
+    const tagPt = await page.$eval('.ptag-row .pname', e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await drag(page, tagPt.x, tagPt.y, 0, 50);
+    const hTagAfter = await heights(page);
+    assert.ok(hTagAfter[1] < hTagBefore[1] - 30, 'vertical drag on tag row resized pane 1 (' + hTagBefore[1] + ' → ' + hTagAfter[1] + ')');
+    // 4) tap main chart -> selection border & enlarged handles dismiss cleanly
     const p0 = await page.evaluate(() => {
       const r = window.__cf.chart.panes()[0].getHTMLElement().getBoundingClientRect();
       return { x: Math.round(r.left + r.width * 0.5), y: Math.round(r.top + r.height * 0.5) };
@@ -292,6 +298,41 @@ test('tapping a lower pane shows its selection frame and enlarged resize handle;
     await page.mouse.click(p0.x, p0.y); await page.waitForTimeout(250);
     assert.strictEqual(await page.$eval('.pane-sel-box', e => getComputedStyle(e).display), 'none', 'selection dismissed on main chart tap');
     assert.strictEqual((await page.$$('.pane-grip.active')).length, 0, 'no active grips when idle');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('indicator horizontal tabs, star favorites, template active name, and search-to-settings flow', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.waitForTimeout(400);
+    await page.click('#ind_btn'); await page.waitForTimeout(250);
+    // 1) all 6 horizontal tabs fit inside narrow 360px sheet with zero overflow
+    const tabOverflow = await page.evaluate(() => {
+      const sr = document.getElementById('sheet').getBoundingClientRect();
+      return [...document.querySelectorAll('.ind-tabs button')].filter(b => b.getBoundingClientRect().right > sr.right + 1).length;
+    });
+    assert.strictEqual(tabOverflow, 0, 'all horizontal tabs fit 360px sheet');
+    // 2) star RSI, switch to ★ 즐겨찾기 tab -> RSI appears there; cross-tab search still finds MACD
+    await page.$eval('#sheet .row-opt[data-kw^="rsi "] .star', e => e.click()); await page.waitForTimeout(150);
+    await page.click('.ind-tabs button[data-tab="fav"]'); await page.waitForTimeout(200);
+    assert.ok(await page.$('#sheet .row-opt[data-kw^="rsi "]'), 'starred RSI visible in fav tab');
+    await page.fill('#sheet .isearch input', 'macd'); await page.waitForTimeout(200);
+    assert.ok(await page.$('#sheet .row-opt[data-kw^="macd "]'), 'cross-tab search finds MACD from fav tab');
+    // 3) tapping ⚙ from search clears .find so settings sheet is NOT trapped at 100% fullscreen
+    await page.$eval('#sheet .row-opt[data-kw^="macd "] .gear', e => e.click()); await page.waitForTimeout(250);
+    assert.strictEqual(await page.$eval('#sheet_bg', e => e.classList.contains('find')), false, '.find cleared on openSettings');
+    // 4) settings template box immediately updates displayed template name when saved/switched
+    await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150);
+    await page.fill('#sheet .tplbox input', '단타');
+    await page.$eval('#sheet .tplbox .sv', e => e.click()); await page.waitForTimeout(150);
+    assert.ok((await page.$eval('#sheet .tplbox .tplb', e => e.textContent)).includes('단타'), 'saved template name shown');
+    await page.fill('#sheet .tplbox input', '스윙');
+    await page.$eval('#sheet .tplbox .sv', e => e.click()); await page.waitForTimeout(150);
+    assert.ok((await page.$eval('#sheet .tplbox .tplb', e => e.textContent)).includes('스윙'), 'second template name shown');
+    await page.$eval('#sheet .tplbox .tplrow .ap', e => e.click()); await page.waitForTimeout(150);
+    assert.ok((await page.$eval('#sheet .tplbox .tplb', e => e.textContent)).includes('단타'), 'switched template name immediately updated');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });

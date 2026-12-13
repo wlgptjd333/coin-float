@@ -186,7 +186,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _hasOverlayPermission.value = checkOverlayPermission()
         _hasNotificationPermission.value = checkNotificationPermission()
         // Permission granted (again) while the window is meant to be on: restore it right away, like on app start.
-        if (!hadOverlay && _hasOverlayPermission.value && settings.value.isServiceEnabled &&
+        if (!hadOverlay && _hasOverlayPermission.value && settings.value.isServiceEnabled && settings.value.isOverlayVisible &&
             !FloatingOverlayService.isServiceActive.value && !isStartingService
         ) {
             startService(announce = false)
@@ -405,9 +405,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             marketDataRepository.loadExchangeInfoIfNeeded()
         }
         viewModelScope.launch {
+            symbolInfoMap.collectLatest {
+                val q = _searchQuery.value
+                if (q.isNotBlank()) _searchResults.value = marketDataRepository.searchSymbols(q)
+            }
+        }
+        viewModelScope.launch {
             settings.collectLatest { s ->
                 if (_selectedTabIndex.value == TAB_HOME) publishAppActive()     // watchlist edits change what the home screen streams
-                if (s.isServiceEnabled && !FloatingOverlayService.isServiceActive.value && !isStartingService && checkOverlayPermission()) {
+                if (s.isServiceEnabled && s.isOverlayVisible && !FloatingOverlayService.isServiceActive.value && !isStartingService && checkOverlayPermission()) {
                     startService(announce = false)        // restoring a window that was on: no toast every time the app opens
                 }
             }

@@ -184,14 +184,16 @@ function briefData(sym) {
         d.sizes = sizeFlow(3600);
         var bands = FL.bookBands && FL.bookBands(); if (bands) d.bands = bands;
         var now = Date.now() / 1000, lq = { L: 0, S: 0, any: false };
-        Object.keys(FL.liq.min || {}).forEach(function (t) { if (+t >= now - 3660) { lq.L += FL.liq.min[t].L; lq.S += FL.liq.min[t].S; } lq.any = true; });
+        if (FL.liq && FL.liq.sym === sym) Object.keys(FL.liq.min || {}).forEach(function (t) { if (+t >= now - 3660) { lq.L += FL.liq.min[t].L; lq.S += FL.liq.min[t].S; } lq.any = true; });
         if (CF.ind.liq) d.liq = lq;
-        if (CF.ind.liqmap && FL.lmap.levels && FL.lmap.levels.length) {
-            var below = null, above = null;
+        if (CF.ind.liqmap && FL.lmap && FL.lmap.sym === sym && FL.lmap.levels && FL.lmap.levels.length) {
+            var below = null, above = null, sw = FL.lmSwept ? FL.lmSwept() : null;
             FL.lmap.levels.forEach(function (c) {
+                var lv = FL.lmLeft && sw ? FL.lmLeft(c, sw) : c;
+                if (!lv) return;
                 var dist = (c.price / last - 1) * 100;
-                if (dist < -0.2 && dist > -5 && c.L > 0 && (!below || c.L > below.v)) below = { p: c.price, v: c.L, dist: dist };
-                if (dist > 0.2 && dist < 5 && c.S > 0 && (!above || c.S > above.v)) above = { p: c.price, v: c.S, dist: dist };
+                if (dist < -0.2 && dist > -5 && lv.L > 0 && (!below || lv.L > below.v)) below = { p: c.price, v: lv.L, dist: dist };
+                if (dist > 0.2 && dist < 5 && lv.S > 0 && (!above || lv.S > above.v)) above = { p: c.price, v: lv.S, dist: dist };
             });
             d.lmap = { below: below, above: above };
         }
@@ -348,26 +350,27 @@ function gradeTheses(onUpdate) {
     if (!targets.length) return;
     thesisGradeBusy = true;
     Promise.all(targets.map(function (t) {
-        return soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + t.sym + '&interval=1h&startTime=' + t.at + '&limit=26')).then(function (rows) {
+        var st = Math.max(0, Math.floor(t.at / 900000) * 900000);
+        return soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + t.sym + '&interval=15m&startTime=' + st + '&limit=100')).then(function (rows) {
             if (!Array.isArray(rows) || !rows.length) return false;
             var sign = t.dir === 'long' ? 1 : -1, atr = t.atr > 0 ? t.atr : t.px * 0.015;
-            var hit = 0;
+            var hit = 0, t1h = t.at + 3600000, t4h = t.at + 4 * 3600000, t24h = t.at + 24 * 3600000;
             for (var k = 0; k < rows.length; k++) {
-                var hi = +rows[k][2], lo = +rows[k][3], cl = +rows[k][4], elapsedH = (rows[k][6] - t.at) / 3600000;
-                if (elapsedH > 25) break;
-                if (!hit) {
+                var openT = +rows[k][0], closeT = +rows[k][6], hi = +rows[k][2], lo = +rows[k][3], cl = +rows[k][4];
+                if (openT > t24h) break;
+                if (!hit && closeT > t.at) {
                     var win = sign > 0 ? (hi >= t.px + atr) : (lo <= t.px - atr);
                     var lose = sign > 0 ? (lo <= t.px - atr) : (hi >= t.px + atr);
                     if (win && !lose) hit = 1;
                     else if (lose && !win) hit = -1;
                     else if (win && lose) hit = ((cl - t.px) * sign >= 0) ? 1 : -1;
                 }
-                if (k === 0 && now - t.at >= 3600000) t.r1h = ((cl / t.px - 1) * 100) * sign;
-                if (k === 3 && now - t.at >= 4 * 3600000) t.r4h = ((cl / t.px - 1) * 100) * sign;
-                if (k === 23 && now - t.at >= 24 * 3600000) t.r24h = ((cl / t.px - 1) * 100) * sign;
+                if (t.r1h == null && closeT >= t1h && now >= t1h) t.r1h = ((cl / t.px - 1) * 100) * sign;
+                if (t.r4h == null && closeT >= t4h && now >= t4h) t.r4h = ((cl / t.px - 1) * 100) * sign;
+                if (t.r24h == null && closeT >= t24h && now >= t24h) t.r24h = ((cl / t.px - 1) * 100) * sign;
             }
             t.hit = hit;
-            if (now - t.at >= 24 * 3600000) t.done = true;
+            if (now >= t24h) t.done = true;
             return true;
         });
     })).then(function (changed) {
@@ -377,6 +380,10 @@ function gradeTheses(onUpdate) {
 }
 
 var briefCache = {};
+function briefOpen() {
+    var bg = document.getElementById('sheet_bg'), h = document.querySelector('#sheet h3 span');
+    return !!(bg && bg.classList.contains('show') && h && h.textContent.indexOf('시장 브리핑') === 0);
+}
 function openBrief(forceRefresh) {
     var sym = CF.symbol();
     if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { CF.toast('시장 브리핑은 Binance 선물 종목에서 볼 수 있어요'); return; }
@@ -392,10 +399,10 @@ function openBrief(forceRefresh) {
     }
     briefData(sym).then(function (d) {
         briefCache[sym] = { d: d, at: Date.now() };
-        if (seq !== briefSeq || !document.getElementById('sheet_bg').classList.contains('show')) return;
+        if (seq !== briefSeq || !briefOpen()) return;
         renderBrief(d, base);
     }).catch(function () {
-        if (seq !== briefSeq || cached) return;
+        if (seq !== briefSeq || cached || !briefOpen()) return;
         var b = el('button', 'reset', '다시 시도'); b.onclick = function () { openBrief(true); };
         CF.openSheet('시장 브리핑 · ' + esc(base), [el('div', 'note', '데이터를 불러오지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.'), b]);
     });
@@ -406,7 +413,7 @@ function renderBrief(d, base) {
     var tabs = el('div', 'dtabs');
     [['sum', '요약'], ['adv', '3초 반박기'], ['th', '내 가설']].forEach(function (t) {
         var b = el('button', briefTab === t[0] ? 'on' : '', t[1]);
-        b.onclick = function () { briefTab = t[0]; renderBrief(d, base); };
+        b.onclick = function () { briefTab = t[0]; var sh = document.getElementById('sheet'); if (sh) sh.scrollTop = 0; renderBrief(d, base); };
         tabs.appendChild(b);
     });
     rows.push(tabs);
@@ -481,7 +488,7 @@ function renderBrief(d, base) {
         rows.push(CF.noteRow('열 때마다 1시간 이상 지난 미채점 기록만 공개 캔들로 확인해요 · 백그라운드 배터리 소모 없음'));
         CF.openSheet('시장 브리핑 · ' + esc(base), rows);
         gradeTheses(function () {
-            if (briefTab === 'th' && document.getElementById('sheet_bg').classList.contains('show')) renderBrief(d, base);
+            if (briefTab === 'th' && briefOpen()) renderBrief(d, base);
         });
         return;
     }

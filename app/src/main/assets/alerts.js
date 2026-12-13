@@ -244,7 +244,11 @@ function alertProfilesBox() {
         r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:' + gold() + '">● </span>' : '') + esc(prof.n) +
             '<small style="display:block;color:var(--muted);font-size:11px">' + esc(prof.d || ((prof.rules ? prof.rules.length : 0) + '개 알람 규칙')) + '</small>';
         r.querySelector('.ap').onclick = function () { applyAlertProfile(prof, [sym]); openList(); };
-        if (mine) r.querySelector('.rm').onclick = function () { ALERT_PROFILES.splice(i - BUILTIN_ALERT_PROFILES.length, 1); LS.set('alertProfiles', ALERT_PROFILES); openList(); };
+        if (mine) r.querySelector('.rm').onclick = function () {
+            ALERT_PROFILES.splice(i - BUILTIN_ALERT_PROFILES.length, 1);
+            if (curAlertProfile === prof.n) { curAlertProfile = '내 알람'; LS.set('curAlertProfile', curAlertProfile); }
+            LS.set('alertProfiles', ALERT_PROFILES); openList();
+        };
         menu.appendChild(r);
     });
     var add = el('div', 'tplrow', '<input type="text" maxlength="24" placeholder="새 알람 프로필 이름"><button class="sv">' + esc(base(sym)) + ' 알람 저장</button>');
@@ -273,8 +277,13 @@ function ruleRow(r, showSym) {
     var row = el('div', 'row-opt');
     row.innerHTML = '<span style="flex:1;min-width:0">' + (showSym ? '<b>' + esc(base(r.symbol)) + '</b> ' : '') + esc(IV_LABEL[r.interval] || r.interval) + ' · ' + esc(describe(r)) +
         (r.once ? '<small>한 번 울리면 꺼짐</small>' : '') + '</span><span class="switch' + (r.on ? ' on' : '') + '"></span><button class="x" aria-label="삭제" style="padding:4px 6px;color:var(--muted)">✕</button>';
-    row.querySelector('.switch').onclick = function (e) { e.stopPropagation(); r.on = !r.on; store(); openList(); };
-    row.querySelector('.x').onclick = function (e) { e.stopPropagation(); data.rules = data.rules.filter(function (x) { return x !== r; }); store(); openList(); };
+    row.querySelector('.switch').onclick = function (e) {
+        e.stopPropagation();
+        var live = data.rules.filter(function (x) { return x.id === r.id; })[0];
+        if (live) live.on = !live.on;
+        store(); openList();
+    };
+    row.querySelector('.x').onclick = function (e) { e.stopPropagation(); data.rules = data.rules.filter(function (x) { return x.id !== r.id; }); store(); openList(); };
     row.onclick = function () { openForm(r); };
     return row;
 }
@@ -395,8 +404,14 @@ function renderForm() {
     }));
     rows.push(seg('확인할 봉', IVS.map(function (i) { return [i, IV_LABEL[i]]; }), r.interval, function (i) { r.interval = i; rr(); }));
     if (r.kind === 'vol') {
-        rows.push(seg('평균의 몇 배 이상', [[2, '2배'], [3, '3배'], [4, '4배'], [5, '5배'], [10, '10배']], r.mult, function (m) { r.mult = m; rr(); }));
-        rows.push(numField('직접 입력 (배)', r.mult, function (n) { r.mult = Math.max(1.2, Math.min(50, n)); }));
+        var multOpts = [[2, '2배'], [3, '3배'], [4, '4배'], [5, '5배'], [10, '10배']];
+        var multSeg = seg('평균의 몇 배 이상', multOpts, r.mult, function (m) { r.mult = m; rr(); });
+        rows.push(multSeg);
+        rows.push(numField('직접 입력 (배)', r.mult, function (n) {
+            r.mult = Math.max(1.2, Math.min(50, n));
+            var bs = multSeg.querySelectorAll('.seg button');
+            for (var bi = 0; bi < bs.length; bi++) bs[bi].className = multOpts[bi][0] === r.mult ? 'on' : '';
+        }));
         rows.push(seg('평균을 낼 직전 봉 수', [[10, '10'], [20, '20'], [50, '50'], [100, '100']], r.vlen, function (n) { r.vlen = n; rr(); }));
         rows.push(toggle('양봉일 때', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '오르는 쪽 거래량 폭발'));
         rows.push(toggle('음봉일 때', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '내리는 쪽 거래량 폭발'));
@@ -483,7 +498,7 @@ function renderForm() {
     foot.querySelector('.cancel').onclick = function () { draft = null; openList(); };
     foot.querySelector('.ok').onclick = function () {
         var rule = draft.r; rule.on = true;
-        if (draft.orig) data.rules = data.rules.map(function (x) { return x === draft.orig ? rule : x; });
+        if (draft.orig) data.rules = data.rules.map(function (x) { return x.id === draft.orig.id ? rule : x; });
         else data.rules.push(rule);
         if (data.rules.length > 100) { CF.toast('알람은 100개까지 만들 수 있어요'); data.rules.pop(); return; }
         store(); draft = null; openList();

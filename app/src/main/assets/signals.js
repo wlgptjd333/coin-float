@@ -340,7 +340,7 @@ var BS_ROWS = [
 ];
 var BS_VOL = '#4FC3F7', BS_CNT = '#B388FF';
 CF.defineSettings('bstat', {
-    title: '봉 통계 설정', onChange: function () { bs.key = ''; CF.refreshSub('bstat'); CF.styleSubs(); },   // the CVD pane's delta bars follow the 델타 row
+    title: '봉 통계 설정', onChange: function () { bs.key = ''; CF.refreshSub('bstat'); CF.styleSubs(); if (CF.fitPanes) CF.fitPanes(); },   // the CVD pane's delta bars follow the 델타 row
     fields: [{ t: 'sec', label: '보일 줄 (위에서부터)' }].concat(BS_ROWS.map(function (r) { return { k: r.k, t: 'bool', label: r.label, def: r.def }; })).concat([
         { t: 'sec', label: '표시' },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 값도 진하게)', def: 5, min: 1, max: 10, step: 1 },

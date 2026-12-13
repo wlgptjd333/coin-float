@@ -255,13 +255,15 @@ fun TradingViewChartScreen(
         }
     }
     fun leaveImmersive() {
-        if (fullscreenNow) toggleFullscreenNow() else toggleOrientation()
+        val activity = context as? Activity
+        val landscapeNow = activity?.resources?.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (fullscreenNow) toggleFullscreenNow()
+        if (landscapeNow) toggleOrientation()
     }
 
     BackHandler(enabled = immersive) { leaveImmersive() }
     // Registered last so it wins: Back first closes what is open inside the chart page.
-    var chartCanGoBack by remember { mutableStateOf(false) }
-    BackHandler(enabled = chartCanGoBack) {
+    BackHandler(enabled = webViewHolder.canGoBack) {
         webViewHolder.view?.evaluateJavascript("window.cfBack && window.cfBack();", null)
     }
 
@@ -302,7 +304,7 @@ fun TradingViewChartScreen(
             holder = webViewHolder,
             onOpenSymbolSearch = { showSearchSheet = true },
             onExitImmersive = ::leaveImmersive,
-            onBackState = { chartCanGoBack = it },
+            onBackState = { webViewHolder.canGoBack = it },
             onPickSymbol = onSymbolSelected,
             // Full screen sideways: keep the page (its ✕ and buttons at the edges) clear of the camera cutout
             modifier = Modifier
@@ -748,6 +750,11 @@ private fun SymbolSearchSheet(
     }
 
     val venueFilter = Exchange.entries.firstOrNull { it.name == venue }
+    LaunchedEffect(venueFilter) {
+        if (venueFilter == Exchange.VARIATIONAL) {
+            com.coinfloat.app.market.MarketDataRepository.getInstance().loadVariationalTickers()
+        }
+    }
     val sort = MarketSort.entries.firstOrNull { it.name == tab }
     val searching = query.isNotBlank()
     // ranked once per snapshot / tab / venue, not on every redraw of the sheet
@@ -1029,6 +1036,9 @@ class ChartWebHolder {
     /** Interval to switch to on the next load (an alert notification was tapped), used once. */
     var forceInterval: String? = null
 
+    /** Whether the chart page currently has an open sheet, drawing tool, selection, or replay that Back should close. */
+    var canGoBack by mutableStateOf(false)
+
     /** Interval and close time of the candle the page is forming (null while it loads), for the header countdown. */
     var candleClose by mutableStateOf<CandleClose?>(null)
 
@@ -1259,9 +1269,14 @@ private class ChartBridge(
     // reads the clipboard through here. Only called on that tap, while the app is in front.
     @JavascriptInterface
     fun readClipboard(arg: String?): String {
-        val cm = webView.context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return ""
-        val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return ""
-        return item.coerceToText(webView.context)?.toString().orEmpty().take(200_000)
+        val task = java.util.concurrent.FutureTask<String> {
+            val cm = webView.context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                ?: return@FutureTask ""
+            val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return@FutureTask ""
+            item.coerceToText(webView.context)?.toString().orEmpty().take(200_000)
+        }
+        webView.post(task)
+        return runCatching { task.get(500, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault("")
     }
 
     // ---- chart alerts: the page edits the rules, the app stores them and checks them at every candle close ----------
@@ -1404,11 +1419,7 @@ private class ChartBridge(
     fun appSettingsPut(json: String?) {
         val o = runCatching { org.json.JSONObject(json.orEmpty()) }.getOrNull() ?: return
         val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(webView.context)
-        chartBridgeIoScope.launch {
-            runCatching {
-                repo.applySynced(com.coinfloat.app.settings.SettingsSync.merge(repo.awaitSettings(), o))
-            }
-        }
+        runCatching { kotlinx.coroutines.runBlocking { repo.mergeSynced(o) } }
     }
 
     @JavascriptInterface
@@ -1540,6 +1551,11 @@ private fun createChartWebView(
         }
 
         webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                onBackState(false)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 view?.loadChart(symbol(), defaultInterval(), forceInterval())

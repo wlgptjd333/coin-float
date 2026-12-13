@@ -225,7 +225,7 @@ fun HomeContent(
             Spacer(Modifier.height(14.dp))
             SectionLabel("시장 레이더") {
                 Text(
-                    "이상치 3개",
+                    "이상치 ${radar.size}개",
                     style = MaterialTheme.typography.labelMedium,
                     color = Cf.TextMuted
                 )
