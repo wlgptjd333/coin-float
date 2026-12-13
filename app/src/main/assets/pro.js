@@ -376,17 +376,27 @@ function gradeTheses(onUpdate) {
     }, function () { thesisGradeBusy = false; });
 }
 
-function openBrief() {
+var briefCache = {};
+function openBrief(forceRefresh) {
     var sym = CF.symbol();
     if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { CF.toast('시장 브리핑은 Binance 선물 종목에서 볼 수 있어요'); return; }
     var base = sym.replace(/USDT$/, ''), seq = ++briefSeq;
-    CF.openSheet('시장 브리핑 · ' + esc(base), [el('div', 'note', '불러오는 중…')]);
+    var cached = forceRefresh !== true && briefCache[sym];
+    if (cached && Date.now() - cached.at < 30000) {
+        renderBrief(cached.d, base);
+        if (Date.now() - cached.at < 12000) return;
+    } else {
+        var ph = el('div', 'note', '불러오는 중…');
+        ph.style.minHeight = '48vh';
+        CF.openSheet('시장 브리핑 · ' + esc(base), [ph]);
+    }
     briefData(sym).then(function (d) {
+        briefCache[sym] = { d: d, at: Date.now() };
         if (seq !== briefSeq || !document.getElementById('sheet_bg').classList.contains('show')) return;
         renderBrief(d, base);
     }).catch(function () {
-        if (seq !== briefSeq) return;
-        var b = el('button', 'reset', '다시 시도'); b.onclick = openBrief;
+        if (seq !== briefSeq || cached) return;
+        var b = el('button', 'reset', '다시 시도'); b.onclick = function () { openBrief(true); };
         CF.openSheet('시장 브리핑 · ' + esc(base), [el('div', 'note', '데이터를 불러오지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.'), b]);
     });
 }
@@ -516,7 +526,7 @@ function renderBrief(d, base) {
     if (d.vol15x != null) rows.push(kv('현재 15분봉 거래량', '평균의 ' + d.vol15x.toFixed(1) + '배', '직전 20봉 평균 대비 · 봉이 진행 중이면 작게 나옵니다'));
     if (d.rvol != null) rows.push(kv('최근 1시간 거래대금', '평소의 ' + d.rvol.toFixed(1) + '배', '24시간 시간당 평균 대비'));
     if (!d.sizes) rows.push(kv('큰손 vs 소액', '<span style="color:var(--muted)">꺼짐</span>', '지표에서 "고래 CVD"를 켜고 1시간쯤 지나면 나와요'));
-    var again = el('button', 'reset', '새로 고침'); again.onclick = openBrief; rows.push(again);
+    var again = el('button', 'reset', '새로 고침'); again.onclick = function () { openBrief(true); }; rows.push(again);
     var t = new Date(d.at);
     rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · 지난 데이터 요약 · 예측 · 매매 조언 아님'));
     CF.openSheet('시장 브리핑 · ' + esc(base), rows);

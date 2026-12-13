@@ -16,7 +16,12 @@ class OutlinedTextView(context: Context) : TextView(context) {
     private var outlineColor = 0
     private var outlineWidth = 0f
     private var cache: StaticLayout? = null
-    private var cacheKey = ""
+    private var lastText: String? = null
+    private var lastWidth = -1
+    private var lastTextSize = -1f
+    private var lastOutlineColor = 0
+    private var lastOutlineWidth = -1f
+    private val outlinePaint = TextPaint()
 
     fun setOutline(color: Int, widthPx: Float) {
         if (color == outlineColor && widthPx == outlineWidth) return
@@ -28,18 +33,29 @@ class OutlinedTextView(context: Context) : TextView(context) {
         val l = layout
         if (outlineWidth > 0f && l != null && text.isNotEmpty()) {
             val plain = text.toString()
-            val key = "$plain|${l.width}|$textSize|$outlineColor|$outlineWidth"
-            val sl = cache?.takeIf { cacheKey == key } ?: run {
-                val p = TextPaint(paint).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = outlineWidth
-                    strokeJoin = Paint.Join.ROUND
-                    color = outlineColor
-                    clearShadowLayer()
-                }
+            val w = l.width
+            val ts = textSize
+            val sl = if (cache != null && lastText == plain && lastWidth == w &&
+                lastTextSize == ts && lastOutlineColor == outlineColor && lastOutlineWidth == outlineWidth
+            ) {
+                cache!!
+            } else {
+                outlinePaint.set(paint)
+                outlinePaint.style = Paint.Style.STROKE
+                outlinePaint.strokeWidth = outlineWidth
+                outlinePaint.strokeJoin = Paint.Join.ROUND
+                outlinePaint.color = outlineColor
+                outlinePaint.clearShadowLayer()
                 @Suppress("DEPRECATION")
-                StaticLayout(plain, p, l.width, Layout.Alignment.ALIGN_NORMAL, lineSpacingMultiplier, lineSpacingExtra, includeFontPadding)
-                    .also { cache = it; cacheKey = key }
+                StaticLayout(plain, outlinePaint, w, Layout.Alignment.ALIGN_NORMAL, lineSpacingMultiplier, lineSpacingExtra, includeFontPadding)
+                    .also {
+                        cache = it
+                        lastText = plain
+                        lastWidth = w
+                        lastTextSize = ts
+                        lastOutlineColor = outlineColor
+                        lastOutlineWidth = outlineWidth
+                    }
             }
             canvas.save()
             canvas.translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())

@@ -131,6 +131,8 @@ class OverlayController(private val context: Context) {
     // CoinFloat's own screens show the prices themselves: while the app is in front the window steps aside
     // (it covered the home card title and the chart legend). It comes back the moment the app is left.
     private var suppressed = false
+    private var lastAppliedOverlayX = Int.MIN_VALUE
+    private var lastAppliedOverlayY = Int.MIN_VALUE
     private fun applySuppressed() {
         val v = if (suppressed) android.view.View.GONE else android.view.View.VISIBLE
         overlayView?.visibility = v
@@ -141,6 +143,14 @@ class OverlayController(private val context: Context) {
             if (suppressed == on) return@runOnMainThread
             suppressed = on
             applySuppressed()
+            if (on) {
+                stopChartRefreshLoop()
+            } else {
+                if (latestPriceMap.isNotEmpty()) {
+                    applyPricesToViews(latestPriceMap, latestSymbolInfoMap)
+                }
+                if (isMiniChartShowing && isScreenOn) startChartRefreshLoop()
+            }
         }
     }
 
@@ -249,8 +259,12 @@ class OverlayController(private val context: Context) {
             this.latestSymbolInfoMap = symbolInfoMap
             if (!isOverlayAttached || overlayView == null) return@runOnMainThread
             overlayView?.applySettings(settings, symbolInfoMap)
-            val (posX, posY) = getSafePosition(settings)
-            updatePosition(posX, posY)
+            if (settings.overlayX != lastAppliedOverlayX || settings.overlayY != lastAppliedOverlayY) {
+                lastAppliedOverlayX = settings.overlayX
+                lastAppliedOverlayY = settings.overlayY
+                val (posX, posY) = getSafePosition(settings)
+                updatePosition(posX, posY)
+            }
 
             // chart turned off, or its coin was removed from the list (its price would no longer update)
             val mp = miniChartParams
@@ -281,20 +295,25 @@ class OverlayController(private val context: Context) {
         runOnMainThread {
             this.latestPriceMap = prices
             this.latestSymbolInfoMap = symbolInfoMap
-            if (isOverlayAttached && overlayView != null) {
-                overlayView?.updatePrices(prices, symbolInfoMap)
-            }
+            if (suppressed) return@runOnMainThread
+            applyPricesToViews(prices, symbolInfoMap)
+        }
+    }
 
-            if (isMiniChartShowing && miniChartView != null) {
-                val marketPrice = prices[currentChartSymbol] ?: prices[currentChartSymbol.uppercase()]
-                val info = symbolInfoMap[currentChartSymbol] ?: symbolInfoMap[currentChartSymbol.uppercase()]
-                val formattedPrice = PriceFormatter.formatPrice(marketPrice?.price, info?.tickSize)
-                val livePrice = marketPrice?.price?.toFloat()
-                miniChartView?.updateHeader(com.coinfloat.app.market.displaySymbol(currentChartSymbol, info), formattedPrice, livePrice, marketPrice?.dayChangePercent())
+    private fun applyPricesToViews(prices: Map<String, MarketPrice>, symbolInfoMap: Map<String, SymbolInfo>) {
+        if (isOverlayAttached && overlayView != null) {
+            overlayView?.updatePrices(prices, symbolInfoMap)
+        }
 
-                if (livePrice != null && livePrice > 0f) {
-                    miniChartView?.updateLivePrice(livePrice)
-                }
+        if (isMiniChartShowing && miniChartView != null) {
+            val marketPrice = prices[currentChartSymbol] ?: prices[currentChartSymbol.uppercase()]
+            val info = symbolInfoMap[currentChartSymbol] ?: symbolInfoMap[currentChartSymbol.uppercase()]
+            val formattedPrice = PriceFormatter.formatPrice(marketPrice?.price, info?.tickSize)
+            val livePrice = marketPrice?.price?.toFloat()
+            miniChartView?.updateHeader(com.coinfloat.app.market.displaySymbol(currentChartSymbol, info), formattedPrice, livePrice, marketPrice?.dayChangePercent())
+
+            if (livePrice != null && livePrice > 0f) {
+                miniChartView?.updateLivePrice(livePrice)
             }
         }
     }
@@ -660,10 +679,11 @@ class OverlayController(private val context: Context) {
 
     private fun startChartRefreshLoop() {
         chartRefreshJob?.cancel()
+        if (suppressed) return
         chartRefreshJob = coroutineScope?.launch(Dispatchers.IO) {
-            while (isMiniChartShowing && isScreenOn) {
+            while (isMiniChartShowing && isScreenOn && !suppressed) {
                 delay(300_000L)
-                if (!isMiniChartShowing || !isScreenOn) break
+                if (!isMiniChartShowing || !isScreenOn || suppressed) break
                 try {
                     val symbol = currentChartSymbol
                     val interval = currentChartInterval

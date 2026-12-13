@@ -255,10 +255,26 @@ function oiPoints() {
     var faint = CF.hexA(CF.S('oi').color, 0.4);
     return out.map(function (p) { return p.est ? { time: p.time, value: p.value, color: faint } : { time: p.time, value: p.value }; });
 }
-function oiAt(candleT) {                            // last OI sample at or before the candle's end
-    var a = oiAll(), lo = 0, hi = a.length - 1, best = -1, end = candleT + CF.secs() - 1;
-    while (lo <= hi) { var m = (lo + hi) >> 1; if (a[m].time <= end) { best = m; lo = m + 1; } else hi = m - 1; }
-    return best >= 0 ? { cur: a[best], prev: best > 0 ? a[best - 1] : null } : null;
+function oiSearch(arr, end, limit) {
+    var lo = 0, hi = (limit == null ? arr.length : limit) - 1, best = -1;
+    while (lo <= hi) { var m = (lo + hi) >> 1; if (arr[m].time <= end) { best = m; lo = m + 1; } else hi = m - 1; }
+    return best;
+}
+function oiAt(candleT) {                            // last OI sample at or before the candle's end (zero-allocation)
+    var end = candleT + CF.secs() - 1, lv = oi.lv, pts = oi.pts;
+    if (lv.length && end >= lv[0].time) {
+        var bi = oiSearch(lv, end);
+        if (bi >= 0) {
+            var prev = bi > 0 ? lv[bi - 1] : null;
+            if (!prev && pts.length) {
+                var pi = oiSearch(pts, lv[0].time - 1);
+                if (pi >= 0) prev = pts[pi];
+            }
+            return { cur: lv[bi], prev: prev };
+        }
+    }
+    var idx = oiSearch(pts, end);
+    return idx >= 0 ? { cur: pts[idx], prev: idx > 0 ? pts[idx - 1] : null } : null;
 }
 // per-candle change of the OI (the first candle of the history has none)
 function oiDeltas(pts) {
@@ -1669,7 +1685,17 @@ function lmSwept() {
 function lmLeft(c, sw) { return { price: c.price, L: c.price >= sw.lo ? 0 : c.L, S: c.price <= sw.hi ? 0 : c.S }; }
 function paintLiqMap(ctx, w, h) {
     if (!lmap.levels.length) return;
-    if (lmap.sym === CF.symbol()) { var sw = lmSwept(); if (isFinite(sw.lo) || isFinite(sw.hi)) return paintLiqLevels(ctx, w, h, lmap.levels.map(function (c) { return lmLeft(c, sw); }).filter(function (c) { return c.L + c.S > 0; })); }
+    if (lmap.sym === CF.symbol()) {
+        var sw = lmSwept();
+        if (isFinite(sw.lo) || isFinite(sw.hi)) {
+            var sk = lmap.seq + '|' + sw.lo + '|' + sw.hi;
+            if (lmap.swKey !== sk) {
+                lmap.swKey = sk;
+                lmap.swRes = lmap.levels.map(function (c) { return lmLeft(c, sw); }).filter(function (c) { return c.L + c.S > 0; });
+            }
+            return paintLiqLevels(ctx, w, h, lmap.swRes);
+        }
+    }
     paintLiqLevels(ctx, w, h, lmap.levels);
 }
 function paintLiqLevels(ctx, w, h, levels) {
@@ -1776,12 +1802,11 @@ function paintBidAsk(ctx, w, h) {
     one(ya, DOWN(), 'Ask ' + CF.fmtPrice(ba.ask) + (cfg.qty ? '  ×' + CF.fmtVol(ba.aq) : ''), true);
     one(yb, UP(), 'Bid ' + CF.fmtPrice(ba.bid) + (cfg.qty ? '  ×' + CF.fmtVol(ba.bq) : ''), false);
 }
-// share of resting bid liquidity within ±0.5 % of the market (only when the order book is running for walls/heatmap)
+// share of resting bid liquidity within ±0.5 % of the market (reuses bookBands 1s cache)
 function bookImbalance() {
-    if (!Book.has) return null;
-    var q = Book.quotes(); if (!q) return null;
-    var lo = q.bid * 0.995, hi = q.ask * 1.005, b = 0, a = 0;
-    eachLevel(function (p, qty, bid) { if (bid) { if (p >= lo && p <= q.bid) b += p * qty; } else if (p <= hi && p >= q.ask) a += p * qty; });
+    var bands = bookBands();
+    if (!bands || !bands[0]) return null;
+    var b = bands[0].b, a = bands[0].a;
     return b + a > 0 ? b / (a + b) : null;
 }
 CF.registerFeature('bidask', {
@@ -1811,7 +1836,9 @@ CF.registerFeature('bidask', {
         });
         streams.pub.sub(ba.name, function (d) {
             if (!d || d.s !== sym || !d.b || !d.a || !d.b.length || !d.a.length) return;
-            ba.bid = +d.b[0][0]; ba.bq = +d.b[0][1]; ba.ask = +d.a[0][0]; ba.aq = +d.a[0][1];
+            var nb = +d.b[0][0], nbq = +d.b[0][1], na = +d.a[0][0], naq = +d.a[0][1];
+            if (nb === ba.bid && na === ba.ask && nbq === ba.bq && naq === ba.aq) return;
+            ba.bid = nb; ba.bq = nbq; ba.ask = na; ba.aq = naq;
             CF.redraw(); CF.scheduleLegend();
         });
     },
@@ -1835,15 +1862,24 @@ CF.defineSettings('fund', {
         { t: 'note', label: '양수면 롱이 숏에게, 음수면 숏이 롱에게 지급합니다. 크게 양수일수록 롱 쏠림(과열)입니다. 일봉 이상에서는 그 봉 안의 펀딩을 더해 보여줍니다.' }
     ]
 });
-var fund = { list: [], pred: null, next: 0, hours: 8, timer: 0, seq: 0 };
+var fund = { list: [], pred: null, next: 0, hours: 8, timer: 0, seq: 0, cacheKey: '', pts: [], byTime: {} };
 function fundPoints() {
+    var cs = CF.candles(), key = fund.seq + '|' + fund.list.length + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0) + '|' + CF.interval() + '|' + UP() + '|' + DOWN();
+    if (fund.cacheKey === key) return fund.pts;
     var m = {}, keys = [];
     fund.list.forEach(function (f) {
         var t = candleStartOf(f.t); if (t == null) return;
         if (m[t] == null) { m[t] = 0; keys.push(t); }
         m[t] += f.r;
     });
-    return keys.sort(function (a, b) { return a - b; }).map(function (t) { var v = m[t] * 100; return { time: t, value: v, color: CF.hexA(v >= 0 ? UP() : DOWN(), 0.75) }; });
+    var byT = {};
+    var pts = keys.sort(function (a, b) { return a - b; }).map(function (t) {
+        var v = m[t] * 100;
+        byT[t] = v;
+        return { time: t, value: v, color: CF.hexA(v >= 0 ? UP() : DOWN(), 0.75) };
+    });
+    fund.cacheKey = key; fund.pts = pts; fund.byTime = byT;
+    return pts;
 }
 function fundLoad() {
     var sym = CF.symbol(), seq = ++fund.seq;
@@ -1881,8 +1917,9 @@ CF.registerSub('fund', {
     setData: function (o) { o.bars.setData(fundPoints()); },
     legend: function (i) {
         var c = CF.candles()[i]; if (!c) return '';
-        var p = fundPoints().filter(function (x) { return x.time === c.time; })[0], ann = CF.S('fund').annual, per = 24 / fund.hours * 365;
-        var h = '<span style="color:#F0B90B">펀딩</span> ' + (p ? '<span class="' + (p.value >= 0 ? 'up' : 'down') + '">' + fmtRate(p.value) + '</span>' : '<span style="color:' + CF.C.muted + '">정산 없음</span>');
+        fundPoints();
+        var pv = fund.byTime[c.time], ann = CF.S('fund').annual, per = 24 / fund.hours * 365;
+        var h = '<span style="color:#F0B90B">펀딩</span> ' + (pv != null ? '<span class="' + (pv >= 0 ? 'up' : 'down') + '">' + fmtRate(pv) + '</span>' : '<span style="color:' + CF.C.muted + '">정산 없음</span>');
         if (fund.pred != null && i === CF.candles().length - 1) {
             var left = Math.max(0, fund.next - Date.now()), hh = Math.floor(left / 3600000), mm = Math.floor(left % 3600000 / 60000);
             h += ' <span style="color:' + CF.C.inkDim + '">예상 ' + fmtRate(fund.pred * 100) + (ann ? ' (연 ' + (fund.pred * 100 * per).toFixed(1) + '%)' : '') + ' · ' + hh + '시간 ' + mm + '분 후</span>';
@@ -2026,14 +2063,20 @@ function bfxPoll() {
         bfxFetch(bfxPath(sym, name, 'limit=3')).then(function (rows) {
             if (seq !== bfx.seq || !Array.isArray(rows) || !rows.length) return;
             var t = candleStartOf(Math.floor(rows[0][0] / 1000)); if (t == null) return;
-            bfx[name][t] = +rows[0][1]; CF.refreshSub('bfx');
+            bfx[name][t] = +rows[0][1]; bfx.ver = (bfx.ver || 0) + 1; CF.refreshSub('bfx');
         }).catch(function () { /* next minute */ });
     });
 }
 // one value per loaded candle (a position stays open until it changes, so gaps carry the last value forward)
+var bfxArrCache = { long: { k: '', a: [] }, short: { k: '', a: [] } };
 function bfxArr(name) {
-    var cs = CF.candles(), m = bfx[name], out = new Array(cs.length), last = null;
+    var cs = CF.candles(), lastT = cs.length ? cs[cs.length - 1].time : 0;
+    var k = bfx.seq + '|' + (bfx.ver || 0) + '|' + cs.length + '|' + lastT;
+    var ce = bfxArrCache[name];
+    if (ce && ce.k === k) return ce.a;
+    var m = bfx[name], out = new Array(cs.length), last = null;
     for (var i = 0; i < cs.length; i++) { if (m[cs[i].time] != null) last = m[cs[i].time]; out[i] = last; }
+    if (ce) { ce.k = k; ce.a = out; }
     return out;
 }
 function bfxSeriesData(name) {

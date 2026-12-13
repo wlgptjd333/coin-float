@@ -94,10 +94,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _selectedTabIndex.value = tab
         uiPrefs.edit().putInt("tab", tab).apply()
         publishAppActive()
-        if (tab == TAB_CHART) {
-            load24hTicker(_activeChartSymbol.value)
-            loadFundingInfo(_activeChartSymbol.value)
-        }
     }
 
     // an alert notification opens the chart on the alert's interval; the chart consumes it once
@@ -111,18 +107,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _activeChartSymbol.value = upper
         uiPrefs.edit().putString("chartSymbol", upper).apply()
         publishAppActive()
-        load24hTicker(upper)
-        loadFundingInfo(upper)
     }
 
     fun setAppForegroundActive(active: Boolean) {
         isAppForeground = active
         FloatingOverlayService.appInFront.value = active
         publishAppActive()
-        if (active && _selectedTabIndex.value == TAB_CHART) {
-            load24hTicker(_activeChartSymbol.value)
-            loadFundingInfo(_activeChartSymbol.value)
-        }
     }
 
     /** Opens the chart tab on a symbol (watchlist rows). */
@@ -135,11 +125,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     /** Closing prices of the last 24 h (5-minute candles, the same the chart's market briefing reads) per watchlist symbol, for the home screen's small charts. */
     val sparklines: StateFlow<Map<String, List<Float>>> = _sparklines.asStateFlow()
 
-    fun refreshSparklines() {
+    private val sparklineFetchedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val tickerFetchedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun refreshSparklines(maxAgeMs: Long = 120_000L) {
+        val now = System.currentTimeMillis()
         val symbols = settings.value.selectedSymbols.map { it.uppercase() }
+        val stale = symbols.filter { s -> _sparklines.value[s] == null || now - (sparklineFetchedAt[s] ?: 0L) >= maxAgeMs }
+        if (stale.isEmpty()) return
         viewModelScope.launch {
             val fetched = coroutineScope {
-                symbols.map { s ->
+                stale.map { s ->
                     async {
                         val closes = runCatching { marketDataRepository.fetchKlines(s, "5m", 289) }
                             .getOrNull()?.map { it.close }
@@ -147,15 +143,26 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     }
                 }.awaitAll().filterNotNull()
             }
+            val doneAt = System.currentTimeMillis()
             val out = _sparklines.value.filterKeys { it in symbols }.toMutableMap()
-            for ((s, closes) in fetched) out[s] = closes
+            for ((s, closes) in fetched) {
+                out[s] = closes
+                sparklineFetchedAt[s] = doneAt
+            }
             _sparklines.value = out
         }
     }
 
     /** 24h change for every watchlist symbol (home screen). */
-    fun refreshWatchlistTickers() {
-        settings.value.selectedSymbols.forEach { load24hTicker(it) }
+    fun refreshWatchlistTickers(maxAgeMs: Long = 60_000L) {
+        val now = System.currentTimeMillis()
+        settings.value.selectedSymbols.forEach { raw ->
+            val s = raw.uppercase()
+            if (now - (tickerFetchedAt[s] ?: 0L) >= maxAgeMs) {
+                tickerFetchedAt[s] = now
+                load24hTicker(s)
+            }
+        }
     }
 
     fun load24hTicker(symbol: String) {

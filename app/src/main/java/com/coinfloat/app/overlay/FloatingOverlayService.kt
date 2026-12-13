@@ -83,6 +83,7 @@ class FloatingOverlayService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     Log.d(TAG, "Screen OFF detected: pausing market data to conserve battery")
+                    pendingNotifyJob?.cancel(); pendingNotifyJob = null
                     feedScreenOn = false
                     syncFeed()
                     com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(false)
@@ -285,6 +286,7 @@ class FloatingOverlayService : Service() {
 
     private fun handleHide() {
         Log.d(TAG, "Hiding overlay view, pausing the market feed")
+        pendingNotifyJob?.cancel(); pendingNotifyJob = null
         overlayController.hide()
         feedOverlayVisible = false
         syncFeed()
@@ -314,6 +316,7 @@ class FloatingOverlayService : Service() {
     private fun stopWithoutForgetting() {
         isServiceRunning = false
         _isServiceActive.value = false
+        pendingNotifyJob?.cancel(); pendingNotifyJob = null
         com.coinfloat.app.alerts.LiveAlertMonitor.stop()
         overlayController.hide()
         marketDataRepository.stop()
@@ -331,6 +334,7 @@ class FloatingOverlayService : Service() {
         Log.d(TAG, "Stopping service and shutting down WebSocket connection")
         isServiceRunning = false
         _isServiceActive.value = false
+        pendingNotifyJob?.cancel(); pendingNotifyJob = null
         com.coinfloat.app.alerts.LiveAlertMonitor.stop()
         overlayController.hide()
         marketDataRepository.stop()

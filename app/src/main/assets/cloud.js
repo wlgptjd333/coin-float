@@ -252,7 +252,7 @@ function chooseCopy(metas) {
 }
 // A change on this device only needs to compare locally; the network is used when something actually changed.
 function poll(flush) {
-    if (!session || busy || !state || state.uid !== session.uid || document.hidden && !flush) return;
+    if (!session || busy || !state || state.uid !== session.uid || (document.hidden || (window.CF && !window.CF.active())) && !flush) return;
     DOCS.forEach(function (d) {
         var st = state.docs[d.name]; if (!st || st.settle) return;
         var text = d.get(), hash = hashOf(text);

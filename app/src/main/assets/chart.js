@@ -513,7 +513,8 @@ function computeColors() {
     [['--bg', th.bg], ['--panel', th.panel], ['--sheet', th.sheet], ['--line', th.line], ['--text', th.text], ['--muted', uiMuted], ['--accent', th.accent], ['--up', C.up], ['--down', C.down],
         ['--strong', C.inkHi], ['--dim', C.inkDim], ['--faint', light ? mixHex(th.muted, th.bg, 0.25) : '#5d6574'],
         ['--field', light ? mixHex(th.bg, '#FFFFFF', 0.7) : mixHex(th.bg, '#000000', 0.12)], ['--track', light ? mixHex(th.bg, th.text, 0.22) : '#3A3F4B'],
-        ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--bg-rgb', rgbOf(th.bg)], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)]]
+        ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--bg-rgb', rgbOf(th.bg)], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)],
+        ['--up-rgb', rgbOf(C.up)], ['--down-rgb', rgbOf(C.down)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
     // the app paints its own header, status bar and tab bar in the same colours
@@ -2302,7 +2303,7 @@ function paint(ctx, d, selected, w, h) {
     }
 }
 // ---- volume profile -----------------------------------------------------------------------------------------
-var vpCache = { key: '', rows: null }, vpTradeHook = null;
+var vpCache = { key: '', base: '', at: 0, res: null }, vpTradeHook = null;
 function vpTradeVer() { var t = vpTradeHook(candles.length - 1); return t ? t.ver : 0; }
 function vpCompute() {
     var c = S('vp'), n = candles.length; if (!n) return null;
@@ -2312,9 +2313,11 @@ function vpCompute() {
         a = Math.max(0, Math.floor(r.from)); z = Math.min(n - 1, Math.ceil(r.to));
         if (z - a < 2) return null;
     }
-    var last = candles[n - 1], tv = vpTradeHook ? vpTradeHook(n - 1) : null;
-    var key = a + '|' + z + '|' + c.rows + '|' + n + '|' + last.volume + '|' + last.high + '|' + last.low + '|' + (vpTradeHook && c.trades ? vpTradeVer() : 0);
+    var last = candles[n - 1], tver = vpTradeHook && c.trades ? vpTradeVer() : 0;
+    var base = a + '|' + z + '|' + c.rows + '|' + n + '|' + last.high + '|' + last.low;
+    var key = base + '|' + last.volume + '|' + tver;
     if (vpCache.key === key) return vpCache.res;
+    if (vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) return vpCache.res;
     var lo = Infinity, hi = -Infinity, i, j;
     for (i = a; i <= z; i++) { if (candles[i].low < lo) lo = candles[i].low; if (candles[i].high > hi) hi = candles[i].high; }
     if (!(hi > lo)) return null;
@@ -2342,7 +2345,7 @@ function vpCompute() {
         if (up >= dn) { vaHi++; acc += up; } else { vaLo--; acc += dn; }
     }
     var res = { lo: lo, step: step, rows: rows, buy: buy, sell: sell, max: max, poc: poc, vaLo: vaLo, vaHi: vaHi };
-    vpCache = { key: key, res: res };
+    vpCache = { key: key, base: base, at: Date.now(), res: res };
     return res;
 }
 addLayer('bottom', function (ctx, w, h) {
@@ -3742,13 +3745,17 @@ function syncSheetOpen() {
     $('chart').style.pointerEvents = open ? 'none' : '';
     if (axGrip) axGrip.style.pointerEvents = open ? 'none' : '';
 }
+var applySheetH = function () {};
 function openSheet(title, rows, footer) {
     settingsKey = null; sheetOnClose = null;
     var s = $('sheet'); s.innerHTML = '<h3><span>' + title + '</span><button class="x" aria-label="닫기">✕</button></h3>';
     s.querySelector('.x').onclick = closeSheet;
     rows.forEach(function (r) { s.appendChild(r); });
     if (footer) s.appendChild(footer);
-    $('sheet_bg').classList.remove('live', 'find', 'cfg'); $('sheet_bg').classList.add('show');
+    var bg = $('sheet_bg');
+    bg.classList.remove('live', 'find', 'cfg');
+    if (!bg.classList.contains('show')) bg.classList.add('show');
+    applySheetH();
     syncSheetOpen();
     backState();
 }
@@ -3761,6 +3768,7 @@ function openSheet(title, rows, footer) {
         if (bg.classList.contains('find') || !(f > 0)) { sh.style.height = ''; sh.style.maxHeight = ''; return; }
         sh.style.maxHeight = 'none'; sh.style.height = Math.round(f * bg.clientHeight) + 'px';
     }
+    applySheetH = applyH;
     if (window.MutationObserver) new MutationObserver(function () { syncSheetOpen(); if (bg.classList.contains('show')) applyH(); }).observe(bg, { attributes: true, attributeFilter: ['class'] });
     var y0 = 0, h0 = 0, on = false, cur = 0;
     g.addEventListener('pointerdown', function (e) { on = true; y0 = e.clientY; h0 = sh.getBoundingClientRect().height; cur = h0; g.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });

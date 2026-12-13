@@ -182,12 +182,20 @@ class CandleStickChartView @JvmOverloads constructor(
         if (touchedCandleIndex == null) invalidate()
     }
 
+    private var cachedMaxPrice = Float.NaN
+    private var cachedMinPrice = Float.NaN
+    private var cachedMaxLabel = ""
+    private var cachedMinLabel = ""
+
     /** Exact candle from the kline stream: replaces the matching candle (or opens the next one), volume included. */
     fun applyKline(item: KlineItem) {
         if (klines.isEmpty() || isLoading || errorMessage != null) return
         val last = klines[klines.size - 1]
         when {
-            item.openTime == last.openTime -> klines[klines.size - 1] = item
+            item.openTime == last.openTime -> {
+                if (item == last) return
+                klines[klines.size - 1] = item
+            }
             item.openTime > last.openTime -> {
                 klines.add(item)
                 if (klines.size > MAX_CANDLES) klines.removeAt(0)
@@ -285,8 +293,10 @@ class CandleStickChartView @JvmOverloads constructor(
         val lowY = y(minPrice)
         canvas.drawLine(padLeft, highY, padLeft + cw, highY, gridPaint)
         canvas.drawLine(padLeft, lowY, padLeft + cw, lowY, gridPaint)
-        canvas.drawText(formatLabelPrice(maxPrice), padLeft + cw + 4f * density, highY + 3f * density, textPaint)
-        canvas.drawText(formatLabelPrice(minPrice), padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
+        if (maxPrice != cachedMaxPrice) { cachedMaxPrice = maxPrice; cachedMaxLabel = formatLabelPrice(maxPrice) }
+        if (minPrice != cachedMinPrice) { cachedMinPrice = minPrice; cachedMinLabel = formatLabelPrice(minPrice) }
+        canvas.drawText(cachedMaxLabel, padLeft + cw + 4f * density, highY + 3f * density, textPaint)
+        canvas.drawText(cachedMinLabel, padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
 
         val slot = cw / count
         val bodyW = (slot * 0.7f).coerceAtLeast(1.5f)

@@ -127,7 +127,7 @@ object LiveAlertMonitor {
         if (pause == paused) return
         paused = pause
         if (!running || feeds.isEmpty()) return
-        if (pause) { Log.d(TAG, "screen off: paused"); closeSockets() }
+        if (pause) { Log.d(TAG, "screen off: paused"); watchdog?.cancel(); watchdog = null; closeSockets() }
         else { Log.d(TAG, "resumed"); retryMs = 3_000L; feeds.values.forEach { it.forming = null; loadHistory(it, force = true) }; openSockets(); ensureWatchdog() }
     }
 
