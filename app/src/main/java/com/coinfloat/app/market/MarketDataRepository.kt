@@ -117,7 +117,7 @@ class MarketDataRepository(
         // does not wake up every 100 ms for nothing (the previous fixed-rate loop did exactly that, around the clock).
         clientScope.launch {
             val publishPending = Channel<Unit>(Channel.CONFLATED)
-            val lastPriceStr = ConcurrentHashMap<String, String>()
+            val lastPriceStr = java.util.concurrent.ConcurrentHashMap<String, String>()
             launch {
                 merge(binanceClient.tradeEvents, hyperliquidClient.tradeEvents, variationalClient.tradeEvents).collect { event ->
                     val dayOpen = dayOpenCache[event.symbol]
@@ -322,7 +322,7 @@ class MarketDataRepository(
         if (System.currentTimeMillis() - marketLoadedAt < maxAgeMs) return@withLock
         // Only poll Variational in the market picker if the user actually tracks a VAR-* symbol;
         // Binance & Hyperliquid never wait on a slow Variational response.
-        val wantVar = synchronized(subscriptionLock) {
+        val wantVar = synchronized(lock) {
             overlaySymbols.any { Exchange.of(it) == Exchange.VARIATIONAL } ||
                 appSymbols.any { Exchange.of(it) == Exchange.VARIATIONAL }
         }
@@ -397,7 +397,7 @@ class MarketDataRepository(
     // parsed the full 1.1 MB exchangeInfo at the same time.
     private val exchangeInfoMutex = kotlinx.coroutines.sync.Mutex()
     private val loadedVenues = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Exchange, Boolean>())
-    private val venueFailedAt = ConcurrentHashMap<Exchange, Long>()
+    private val venueFailedAt = java.util.concurrent.ConcurrentHashMap<Exchange, Long>()
 
     /** Loads every venue's symbol list (disk copy first, then the network once a day). True when Binance's is there. */
     suspend fun loadExchangeInfoIfNeeded(): Boolean = exchangeInfoMutex.withLock {
