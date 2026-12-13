@@ -260,7 +260,11 @@ function bigFetch() {
         big.busy = false; big.at = Date.now();
         if (big.key !== CF.symbol() + '|' + UP_TF[CF.interval()]) return;   // switched while loading
         if (cs.length > 1) cs = cs.slice(0, -1);                        // the big candle still forming moves its swings
-        big.r = cs.length > 60 ? analyze(cs, cs.length - 1) : null; big.iv = iv;
+        if (cs.length > 60) {
+            var last = cs.length - 1, from = Math.max(0, last - 499), a = atr(cs, last);
+            big.r = a > 0 ? { atr: a, levels: levels(pivots(cs, 4, from, last), a * 0.5, 3) } : null;
+        } else big.r = null;
+        big.iv = iv;
         st.show = pick(); CF.redrawNow();
     }, function () { if (seq === big.seq) { big.busy = false; big.at = Date.now(); } });
 }

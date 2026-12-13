@@ -441,12 +441,6 @@ class FloatingOverlayService : Service() {
     private fun updateNotification(state: ConnectionState, priceOnly: Boolean = false) {
         if (!isServiceRunning) return
         val settings = settingsRepository.settingsFlow.value
-        val content = CoinFloatNotification.content(
-            settings.overlaySymbols, state, settings.isOverlayVisible,
-            marketDataRepository.marketPrices.value, marketDataRepository.symbolInfoCache.value
-        )
-        val key = NotificationKey(settings.overlaySymbols, state, settings.isOverlayVisible, content)
-        if (key == lastNotificationKey) return
         if (priceOnly) {
             val every = when {
                 keyguardLocked -> NOTIFICATION_PRICE_LOCKED_MS
@@ -455,7 +449,7 @@ class FloatingOverlayService : Service() {
             }
             val wait = every - (System.currentTimeMillis() - lastNotifyAt)
             if (wait > 0) {
-                // post the newest prices once the interval is over (unless something newer is posted first)
+                // Skip expensive price formatting until the throttle window expires
                 if (pendingNotifyJob?.isActive != true) {
                     pendingNotifyJob = serviceScope.launch {
                         delay(wait)
@@ -465,6 +459,12 @@ class FloatingOverlayService : Service() {
                 return
             }
         }
+        val content = CoinFloatNotification.content(
+            settings.overlaySymbols, state, settings.isOverlayVisible,
+            marketDataRepository.marketPrices.value, marketDataRepository.symbolInfoCache.value
+        )
+        val key = NotificationKey(settings.overlaySymbols, state, settings.isOverlayVisible, content)
+        if (key == lastNotificationKey) return
         pendingNotifyJob?.cancel()
         lastNotificationKey = key
         lastNotifyAt = System.currentTimeMillis()

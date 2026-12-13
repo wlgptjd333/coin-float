@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,8 +53,11 @@ fun InfoDialog(sheet: InfoSheet, onDismiss: () -> Unit) {
                 InfoSheet.GUIDE -> "guide.txt"
                 else -> "licenses.txt"
             }
-            val text = remember(asset) {
-                runCatching { context.assets.open(asset).bufferedReader().use { it.readText() } }.getOrDefault("문서를 불러오지 못했어요.")
+            val text by androidx.compose.runtime.produceState(initialValue = "", asset) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { context.assets.open(asset).bufferedReader().use { it.readText() } }
+                        .getOrDefault("문서를 불러오지 못했어요.")
+                }
             }
             when (sheet) {
                 InfoSheet.PRIVACY -> "개인정보 처리방침"

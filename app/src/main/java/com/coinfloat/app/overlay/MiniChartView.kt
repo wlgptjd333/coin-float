@@ -47,6 +47,8 @@ class MiniChartView(
     private var lastColor: Int = UP
     private var shownSymbol: String? = null
     private var shownPrice: String? = null
+    private var shownPriceColor: Int = 0
+    private var shownChangeBps: Int? = null
     private var isLightBg: Boolean? = null
 
     // Moving window callbacks
@@ -326,9 +328,11 @@ class MiniChartView(
             lastPriceFloat = currentPrice
         }
         val price = priceStr ?: "—"
-        val key = price + "|" + lastColor + "|" + (changePercent?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "")
-        if (key == shownPrice) return
-        shownPrice = key
+        val changeBps = changePercent?.let { kotlin.math.round(it * 100f).toInt() }
+        if (price == shownPrice && lastColor == shownPriceColor && changeBps == shownChangeBps) return
+        shownPrice = price
+        shownPriceColor = lastColor
+        shownChangeBps = changeBps
         tvPrice.setTextColor(lastColor)
         tvPrice.text = if (changePercent == null) price else SpannableStringBuilder(price).apply {
             append("  ")
