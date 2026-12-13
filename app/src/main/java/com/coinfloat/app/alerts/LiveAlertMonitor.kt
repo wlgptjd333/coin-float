@@ -66,8 +66,8 @@ object LiveAlertMonitor {
     @Volatile private var rules: List<AlertRule> = emptyList()
     private var bnSocket: WebSocket? = null
     private var hlSocket: WebSocket? = null
-    private var bnGen = 0
-    private var hlGen = 0
+    private val bnGen = java.util.concurrent.atomic.AtomicInteger(0)
+    private val hlGen = java.util.concurrent.atomic.AtomicInteger(0)
     private var retryMs = 3_000L
     @Volatile private var lastMsg = 0L
     private var watchdog: Job? = null
@@ -197,7 +197,7 @@ object LiveAlertMonitor {
     }
 
     private fun closeSockets() {
-        bnGen++; hlGen++
+        bnGen.incrementAndGet(); hlGen.incrementAndGet()
         bnSocket?.cancel(); bnSocket = null
         hlSocket?.cancel(); hlSocket = null
     }
@@ -221,9 +221,9 @@ object LiveAlertMonitor {
         lastMsg = System.currentTimeMillis()
         val bn = feeds.values.filter { it.hlCoin == null }
         if (bn.isNotEmpty()) {
-            val gen = ++bnGen
+            val gen = bnGen.incrementAndGet()
             val streams = bn.joinToString("/") { it.symbol.lowercase() + "@kline_" + it.interval }
-            bnSocket = http.newWebSocket(Request.Builder().url(BN_WS + streams).build(), listener({ gen == bnGen }) { text ->
+            bnSocket = http.newWebSocket(Request.Builder().url(BN_WS + streams).build(), listener({ gen == bnGen.get() }) { text ->
                 val o = JSONObject(text)
                 val d = o.optJSONObject("data") ?: return@listener
                 val k = d.optJSONObject("k") ?: return@listener
@@ -235,9 +235,9 @@ object LiveAlertMonitor {
         }
         val hl = feeds.values.filter { it.hlCoin != null }
         if (hl.isNotEmpty()) {
-            val gen = ++hlGen
+            val gen = hlGen.incrementAndGet()
             hlSocket = http.newWebSocket(Request.Builder().url(HL_WS).build(), object : WebSocketListener() {
-                val inner = listener({ gen == hlGen }) { text ->
+                val inner = listener({ gen == hlGen.get() }) { text ->
                     val o = JSONObject(text)
                     if (o.optString("channel") != "candle") return@listener
                     val d = o.optJSONObject("data") ?: return@listener

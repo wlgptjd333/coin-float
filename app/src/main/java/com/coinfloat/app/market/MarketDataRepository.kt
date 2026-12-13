@@ -324,7 +324,8 @@ class MarketDataRepository(
             rows ?: continue
             next.keys.removeAll { Exchange.of(it) == exchange }
             // only what the app lists: Binance also reports settling, quarterly and USDC contracts
-            rows.filter { known.isEmpty() || it.symbol in known }.forEach { next[it.symbol] = it }
+            val hasVenueCache = known.values.any { it.exchange == exchange }
+            rows.filter { !hasVenueCache || it.symbol in known }.forEach { next[it.symbol] = it }
         }
         _marketTickers.value = next
         if (parts.values.any { it != null }) marketLoadedAt = System.currentTimeMillis()

@@ -659,11 +659,11 @@ function helpOf(s) {
         .filter(function (x) { return x.indexOf('//') === 0 && !/^\/\/\s*@version/.test(x); }).map(function (x) { return x.replace(/^\/\/+\s?/, ''); }).slice(0, 14);
     return titleOf(s) + '\n\n' + (lines.length ? lines.join('\n') : '내 스크립트입니다. 코드 맨 위에 // 로 설명을 적어 두면 이 탭에 보입니다.');
 }
-function openScriptSettings(s) {
-    if (!window.PINE_LIB || !s.__meta || s.__metaSrc !== srcOf(s)) {
+function openScriptSettings(s, tried) {
+    if (!tried && ((s.lib && !window.PINE_LIB) || !s.__meta || s.__metaSrc !== srcOf(s))) {
         ensureLib().then(function () { return ask({ type: 'meta', src: srcOf(s) }); }).then(function (d) {
-            s.__meta = d.inputs || []; s.__metaSrc = srcOf(s); openScriptSettings(s);
-        }, function () { s.__meta = []; s.__metaSrc = srcOf(s); openScriptSettings(s); });
+            s.__meta = d.inputs || []; s.__metaSrc = srcOf(s); openScriptSettings(s, true);
+        }, function () { s.__meta = []; s.__metaSrc = srcOf(s); openScriptSettings(s, true); });
         return;
     }
     var rt = rts[s.id];

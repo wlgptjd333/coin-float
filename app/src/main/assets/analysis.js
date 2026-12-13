@@ -170,7 +170,7 @@ function pick() {
         }).slice(0, nTL).forEach(function (L) { out.lines.push(L); });
     });
     out.big = [];
-    if (c.htf && big.r && big.iv === UP_TF[CF.interval()]) {
+    if (c.htf && big.r && big.key === CF.symbol() + '|' + UP_TF[CF.interval()]) {
         var BL = big.r.levels, BR = big.r.atr * 6;
         var bs = BL.filter(function (l) { return l.hi < px && px - l.price < BR; }).sort(function (a, b) { return b.price - a.price; })[0];
         var bres = BL.filter(function (l) { return l.lo > px && l.price - px < BR; }).sort(function (a, b) { return a.price - b.price; })[0];
@@ -244,20 +244,22 @@ function nowFib(cs, last, A) {
 // ---- 큰 흐름: support / resistance from one timeframe up ------------------------------------------------------------------
 var UP_TF = { '1m': '1h', '3m': '1h', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '1d', '2h': '1d', '4h': '1w', '6h': '1w', '8h': '1w', '12h': '1w', '1d': '1w', '3d': '1M', '1w': '1M' };
 var TF_NAME = { '1h': '1시간', '4h': '4시간', '1d': '일봉', '1w': '주봉', '1M': '월봉' };
-var big = { key: '', at: 0, r: null, iv: '', busy: false };
+var big = { key: '', at: 0, r: null, iv: '', busy: false, seq: 0 };
 function bigFetch() {
     var iv = UP_TF[CF.interval()], key = CF.symbol() + '|' + iv;
-    if (!iv || !CF.klines || !CF.S('auto').htf) { big.r = null; return; }
-    if (big.busy || (key === big.key && Date.now() - big.at < 5 * 60000)) return;
-    if (key !== big.key) big.r = null;
+    if (!iv || !CF.klines || !CF.S('auto').htf) { big.r = null; big.iv = ''; return; }
+    if ((big.busy && key === big.key) || (key === big.key && Date.now() - big.at < 5 * 60000)) return;
+    if (key !== big.key) { big.r = null; big.iv = ''; }
+    var seq = ++big.seq;
     big.busy = true; big.key = key;
     CF.klines(iv, 500).then(function (cs) {
+        if (seq !== big.seq) return;
         big.busy = false; big.at = Date.now();
         if (big.key !== CF.symbol() + '|' + UP_TF[CF.interval()]) return;   // switched while loading
         if (cs.length > 1) cs = cs.slice(0, -1);                        // the big candle still forming moves its swings
         big.r = cs.length > 60 ? analyze(cs, cs.length - 1) : null; big.iv = iv;
         st.show = pick(); CF.redrawNow();
-    }, function () { big.busy = false; big.at = Date.now(); });
+    }, function () { if (seq === big.seq) { big.busy = false; big.at = Date.now(); } });
 }
 // One fixed basis, whatever the price axis shows (L on or off), so switching the axis never changes which lines are found:
 // sloped lines (trend lines, channels) are straight in log price (a steady % rise), the way long crypto trends are drawn;

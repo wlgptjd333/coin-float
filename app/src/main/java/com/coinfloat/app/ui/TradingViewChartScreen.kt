@@ -291,7 +291,7 @@ fun TradingViewChartScreen(
         LaunchedEffect(pendingInterval) {
             val iv = pendingInterval ?: return@LaunchedEffect
             val view = webViewHolder.view
-            if (view != null) { view.tag = currentSymbol; view.loadChart(currentSymbol, chartInterval, iv) }
+            if (view != null && webViewHolder.loaded) { view.tag = currentSymbol; view.loadChart(currentSymbol, chartInterval, iv) }
             else webViewHolder.forceInterval = iv
             onIntervalShown()
         }
@@ -1018,6 +1018,7 @@ class ChartWebHolder {
         if (v != null && loaded) v.evaluateJavascript("window.setUpDown && window.setUpDown('$kind');", null) else upDownWanted = kind
     }
     var loaded = false
+    var attached = false
     /** Interval to switch to on the next load (an alert notification was tapped), used once. */
     var forceInterval: String? = null
 
@@ -1097,6 +1098,7 @@ private fun ChartWebView(
         AndroidView(
             modifier = modifier,
             factory = { ctx ->
+                holder.attached = true
                 val kept = holder.view
                 if (kept != null) {
                     (kept.parent as? ViewGroup)?.removeView(kept)
@@ -1151,12 +1153,18 @@ private fun ChartWebView(
                 }
             },
             onRelease = { webView ->
-                // leaving the chart tab: pause the page (sockets, timers), keep it for next time
+                // leaving the chart tab: pause the page (sockets, timers) after setActive(false) closes its sockets
                 if (holder.view === webView) {
+                    holder.attached = false
                     runCatching {
-                        webView.evaluateJavascript("window.setActive && window.setActive(false);", null)
-                        webView.onPause()
-                        webView.pauseTimers()
+                        webView.evaluateJavascript("window.setActive && window.setActive(false);") {
+                            if (!holder.attached && holder.view === webView) {
+                                runCatching {
+                                    webView.onPause()
+                                    webView.pauseTimers()
+                                }
+                            }
+                        }
                     }
                 }
             }

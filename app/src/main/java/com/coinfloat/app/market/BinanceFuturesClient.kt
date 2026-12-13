@@ -156,19 +156,19 @@ class BinanceFuturesClient(
             isExplicitDisconnect = true
             isPaused = false
             activeSymbols.clear()
+            cancelReconnectJob()
+            _connectionState.value = ConnectionState.DISCONNECTED
         }
-        cancelReconnectJob()
         closeWebSocket()
-        _connectionState.value = ConnectionState.DISCONNECTED
     }
 
     override fun pause() {
         synchronized(lock) {
             isPaused = true
+            cancelReconnectJob()
+            _connectionState.value = ConnectionState.DISCONNECTED
         }
-        cancelReconnectJob()
         closeWebSocket()
-        _connectionState.value = ConnectionState.DISCONNECTED
         Log.d(TAG, "BinanceFuturesClient paused (screen off/conserving battery)")
     }
 
@@ -264,12 +264,13 @@ class BinanceFuturesClient(
     }
 
     private fun handleDisconnect() {
-        val shouldReconnect = synchronized(lock) { !isExplicitDisconnect && !isPaused }
-        if (shouldReconnect) {
-            _connectionState.value = ConnectionState.RECONNECTING
-            scheduleReconnect()
-        } else {
-            _connectionState.value = ConnectionState.DISCONNECTED
+        synchronized(lock) {
+            if (!isExplicitDisconnect && !isPaused) {
+                _connectionState.value = ConnectionState.RECONNECTING
+                scheduleReconnect()
+            } else {
+                _connectionState.value = ConnectionState.DISCONNECTED
+            }
         }
     }
 
@@ -282,7 +283,11 @@ class BinanceFuturesClient(
             Log.d(TAG, "Reconnecting in ${totalDelay}ms (attempt $reconnectAttempt)")
             delay(totalDelay)
             reconnectAttempt++
-            val allowed = synchronized(lock) { !isExplicitDisconnect && !isPaused }
+            val allowed = synchronized(lock) {
+                val ok = !isExplicitDisconnect && !isPaused
+                if (!ok) _connectionState.value = ConnectionState.DISCONNECTED
+                ok
+            }
             if (isActive && allowed) {
                 initiateConnection()
             }

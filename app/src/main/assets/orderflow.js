@@ -476,14 +476,16 @@ function paintFpText(ctx, w, h) {
         var x = ts.logicalToCoordinate(i); if (x == null || x < -cw || x > w + cw) continue;
         var bins = binned(cl, k), max = 0, poc = null, lo = Infinity, hi = -Infinity;
         bins.forEach(function (v, j) { var t = v[0] + v[1]; if (t > max) { max = t; poc = j; } if (j < lo) lo = j; if (j > hi) hi = j; });
-        var floorQ = max * 0.03, run = { buy: 0, sell: 0 }, stacks = [];
+        var floorQ = max * 0.03, run = { buy: 0, sell: 0 }, stacks = [], curBuy = null, curSell = null;
         for (var j = lo; j <= hi; j++) {
             var v = bins.get(j) || [0, 0], below = bins.get(j - 1) || [0, 0], above = bins.get(j + 1) || [0, 0];
             var bImb = cfg.imb && v[0] > floorQ && v[0] >= ratio * Math.max(below[1], floorQ * 0.5);
             var sImb = cfg.imb && v[1] > floorQ && v[1] >= ratio * Math.max(above[0], floorQ * 0.5);
             run.buy = bImb ? run.buy + 1 : 0; run.sell = sImb ? run.sell + 1 : 0;
-            if (cfg.stack && run.buy === 3) stacks.push({ j0: j - 2, buy: true }); else if (cfg.stack && run.buy > 3) stacks[stacks.length - 1].j1 = j;
-            if (cfg.stack && run.sell === 3) stacks.push({ j0: j - 2, buy: false }); else if (cfg.stack && run.sell > 3) stacks[stacks.length - 1].j1 = j;
+            if (!run.buy) curBuy = null;
+            if (!run.sell) curSell = null;
+            if (cfg.stack && run.buy === 3) { curBuy = { j0: j - 2, buy: true }; stacks.push(curBuy); } else if (cfg.stack && run.buy > 3 && curBuy) curBuy.j1 = j;
+            if (cfg.stack && run.sell === 3) { curSell = { j0: j - 2, buy: false }; stacks.push(curSell); } else if (cfg.stack && run.sell > 3 && curSell) curSell.j1 = j;
             if (!numbers || (!v[0] && !v[1])) continue;
             var y = CF.yOf((j + 0.5) * step); if (y == null || y < -10 || y > h + 10) continue;
             if (cfg.mode === 'split') {
@@ -832,7 +834,7 @@ function tapeDraw(force) {
 var domHandler = null;
 CF.registerFeature('dom', {
     start: function () {
-        dom.on = true; dom.recent = []; dom.orders = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true;
+        dom.on = true; dom.recent = []; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true;
         domBuild(); dom.el.style.display = '';
         FL.Book.start(); engineUse(false);
         E.listeners.push(domHandler = domTrade);
@@ -844,7 +846,7 @@ CF.registerFeature('dom', {
         window.addEventListener('resize', domLayout);
     },
     stop: function () {
-        dom.on = false;
+        dom.on = false; dom.snaps = []; dom.geo = [];
         clearInterval(dom.timer); dom.timer = 0;
         var i = E.listeners.indexOf(domHandler); if (i >= 0) E.listeners.splice(i, 1);
         if (dom.fastOn) { dom.fastOn = false; FL.Book.setFast(false); }
@@ -919,11 +921,11 @@ var XS = {
     },
     ok: function (sym) {
         var sp = splitSym(sym); if (!sp) return null;
-        var inst = sp.base + '-USDT-SWAP', ct = 0, s = null;
+        var inst = sp.base + '-USDT-SWAP', ct = 0, s = null, dead = false;
         fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + inst).then(function (r) { return r.json(); }).then(function (j) {
-            if (!X.status.ok || X.status.ok.sym !== sym) return;                   // stopped meanwhile
+            if (dead || !X.status.ok || X.status.ok.sym !== sym) return;           // stopped meanwhile
             var d = j && j.data && j.data[0]; if (!d) { X.status.ok.state = 'none'; return; }
-            ct = (+d.ctVal || 0) * (+d.ctMult || 1); if (!(ct > 0) || !X.status.ok || X.status.ok.sym !== sym) return;
+            ct = (+d.ctVal || 0) * (+d.ctMult || 1); if (!(ct > 0) || dead || !X.status.ok || X.status.ok.sym !== sym) return;
             s = xSocket('ok', 'wss://ws.okx.com/ws/v5/public', function (ws) {          // port 8443 is being retired (OKX notice 64010)
                 ws.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'trades', instId: inst }] }));
             }, function (m) {
@@ -931,9 +933,10 @@ var XS = {
                 if (!m.data || !m.arg || m.arg.channel !== 'trades') return;
                 m.data.forEach(function (t) { xTrade('ok', +t.ts, +t.px * sp.mult, +t.sz * ct / sp.mult, t.side === 'buy'); });
             }, 'ping', 25000);
+            if (dead) { s.close(); return; }
             X.conns.ok = s;
-        }).catch(function () { if (X.status.ok) X.status.ok.state = 'none'; });
-        return { close: function () { if (s) s.close(); } };
+        }).catch(function () { if (!dead && X.status.ok && X.status.ok.sym === sym) X.status.ok.state = 'none'; });
+        return { close: function () { dead = true; if (s) s.close(); } };
     },
     hl: function (sym) {
         var sp = splitSym(sym); if (!sp || (sp.mult !== 1 && sp.mult !== 1000)) return null;

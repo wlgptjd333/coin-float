@@ -309,7 +309,7 @@ CF.registerFeature('oi', {
                     oi.pts = old.concat(oi.pts); CF.refreshSub('oi');
                 });
             }
-        }).catch(function () { CF.toast('미결제약정 데이터를 불러오지 못했어요'); });
+        }).catch(function () { if (seq === oi.seq) CF.toast('미결제약정 데이터를 불러오지 못했어요'); });
         oi.timer = setInterval(function () {
             if (document.hidden || !CF.active()) return;
             getJson(FAPI + '/fapi/v1/openInterest?symbol=' + sym).then(function (r) {
@@ -1742,7 +1742,7 @@ function loadLiqMap() {
         lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true;
         lmap.end = kl.length ? kl[kl.length - 1].t : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;   // from the last hour again (it may still be open)
         CF.redraw();
-    }).catch(function () { CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
+    }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
 CF.registerFeature('liqmap', {
     start: function () { lmap.off = CF.layer('top', paintLiqMap); loadLiqMap(); lmap.timer = setInterval(loadLiqMap, 5 * 60 * 1000); },
@@ -1852,7 +1852,7 @@ function fundLoad() {
         fund.list = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
         var n = fund.list.length; if (n > 1) fund.hours = Math.max(1, Math.round((fund.list[n - 1].t - fund.list[n - 2].t) / 3600));
         CF.refreshSub('fund');
-    }).catch(function () { CF.toast('펀딩비 기록을 불러오지 못했어요'); });
+    }).catch(function () { if (seq === fund.seq) CF.toast('펀딩비 기록을 불러오지 못했어요'); });
     fundPred();
 }
 function fundPred() {
@@ -1978,11 +1978,13 @@ window.__bfxDone = function (id, text) {
     try { c.res(JSON.parse(text)); } catch (e) { c.rej(new Error('bad answer')); }
 };
 function bfxFetch(path) {
+    var B = window.AndroidBridge;
+    if (!(B && typeof B.bfxGet === 'function')) return getJson('https://api-pub.bitfinex.com' + path);   // a desktop browser may block this (no CORS)
     return new Promise(function (res, rej) {
-        var B = window.AndroidBridge, id = 'b' + (++bfx.n);
-        bfx.cb[id] = { res: res, rej: rej, t: setTimeout(function () { delete bfx.cb[id]; rej(new Error('timeout')); }, 25000) };
-        if (B && typeof B.bfxGet === 'function') { try { B.bfxGet(id + '|' + path); } catch (e) { rej(e); } }
-        else getJson('https://api-pub.bitfinex.com' + path).then(res, rej);        // a desktop browser may block this (no CORS)
+        var id = 'b' + (++bfx.n);
+        var t = setTimeout(function () { delete bfx.cb[id]; rej(new Error('timeout')); }, 25000);
+        bfx.cb[id] = { res: res, rej: rej, t: t };
+        try { B.bfxGet(id + '|' + path); } catch (e) { delete bfx.cb[id]; clearTimeout(t); rej(e); }
     });
 }
 function bfxSym() {

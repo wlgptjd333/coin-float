@@ -40,7 +40,7 @@ object SettingsSync {
         return base.copy(
             selectedSymbols = symbols,
             symbolDisplayMode = enumOr(o, "mode", base.symbolDisplayMode),
-            fontSizeSp = number(o, "font", 6.0, 40.0)?.toFloat() ?: base.fontSizeSp,
+            fontSizeSp = number(o, "font", 3.0, 40.0)?.toFloat() ?: base.fontSizeSp,
             textColorHex = color(o, "textColor") ?: base.textColorHex,
             textOpacity = number(o, "textOpacity", 0.0, 1.0)?.toFloat() ?: base.textOpacity,
             backgroundColorHex = color(o, "bgColor") ?: base.backgroundColorHex,
