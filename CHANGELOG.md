@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `orderflow.js`: `fpTints()`의 100봉 오프스크린 `cells()` 맵 할당을 무할당 `hasTrades()`(±8봉)로 교체하고, `domDraw()`의 20,000건 원시 체결 스캔을 사전 집계된 `E.min` 5분 버킷 조회(~200배 가속 + 2~4MB 힙 절감)로 전환.
   - `flow.js`: `Book` 최우선 호가 `O(1)` 증분 갱신, `paintDepth()` 라이브 400ms 스로틀, `heatRecenter()` `copyWithin()` 제자리 이동, 히트맵 IDB 저장 주기 1분 → 3분.
   - `analysis.js`: 상위 시간대(HTF) 분석에서 쓰지 않는 추세선·갭·구조 계산 생략.
+  - `chart.js` · `orderflow.js`: 꺼져 있는 내장 지표(`볼린저 · MACD · VWAP · 슈퍼트렌드 · RSI · CVD` 등)는 `stepInd()`에서 계산 자체를 건너뛰어 **진짜 0 CPU**로 전환하고, 미사용 시 `cf_orderflow` · `cf_xcvd` IndexedDB 자동 오픈도 생략했어요.
+- **지표 목록 대청소 (복잡함·설명 덜어내기)**: 핵심 지표(현재 켜진 지표 자동 포함)만 깔끔하게 위에 두고, 잘 안 쓰는 고급·오더플로우 지표 16개는 `더 많은 지표 ▾`로 접었으며 중복 안내 문구를 덜어냈어요(검색 시 접힌 지표도 바로 검색됨, 기능 삭제 없음).
 
 ### Fixed
 - `options.js`: Deribit 응답이 실패하면 정상 수신된 OKX · Bybit 옵션 데이터까지 통째로 버리던 부분 실패 처리 버그 수정.

@@ -706,59 +706,75 @@ function avgAt(arr, i, p, type) {
     if (type === 'ema' && i > 0 && arr[i - 1] != null) return arr[i - 1] + (2 / (p + 1)) * (candles[i].close - arr[i - 1]);
     return (D.cs[i] - (i >= p ? D.cs[i - p] : 0)) / p;
 }
+var CORE_CALC_KEYS = ['ma', 'ema', 'cvd', 'boll', 'rsi', 'macd', 'vol', 'vwap', 'st'];
 function stepInd(i) {
     var close = candles[i].close, k, j;
     D.cs[i] = (i > 0 ? D.cs[i - 1] : 0) + close;
-    for (k = 0; k < P.ma.length; k++) D.ma[k][i] = P.ma[k].on ? avgAt(D.ma[k], i, P.ma[k].p, P.ma[k].t) : null;
-    for (k = 0; k < P.ema.length; k++) D.ema[k][i] = P.ema[k].on ? avgAt(D.ema[k], i, P.ema[k].p, P.ema[k].t) : null;
-    // order flow: the candle's taker-buy volume against the rest is the bar's delta; its running sum is CVD
-    var kc = candles[i];
-    D.delta[i] = P.cvdUsd && kc.qv != null ? 2 * kc.qb - kc.qv : 2 * kc.buy - kc.volume;
-    // the other exchanges' trades of the same candle (orderflow.js), where they were recorded
-    var xd = P.cvdX ? cvdExtra(kc.time, i + 1 < candles.length ? candles[i + 1].time : nextOpen(kc.time), P.cvdUsd) : null;
-    D.cvdX[i] = xd != null;
-    if (xd != null) D.delta[i] += xd;
-    var fresh = i > 0 && P.cvdReset !== 'none' && cvdPeriod(kc.time) !== cvdPeriod(candles[i - 1].time);
-    D.cvd[i] = (i > 0 && !fresh ? D.cvd[i - 1] : 0) + D.delta[i];
-    var bp = P.bp;
-    if (i >= bp - 1) {
-        var mean = (D.cs[i] - (i >= bp ? D.cs[i - bp] : 0)) / bp, sq = 0;
-        for (j = i - bp + 1; j <= i; j++) { var df = candles[j].close - mean; sq += df * df; }
-        var sd = Math.sqrt(sq / bp);
-        D.bMid[i] = mean; D.bUp[i] = mean + P.bm * sd; D.bLo[i] = mean - P.bm * sd;
-    } else { D.bMid[i] = D.bUp[i] = D.bLo[i] = null; }
-    var RP = P.rsi;
-    if (i === 0) { D.rsiG[0] = 0; D.rsiL[0] = 0; D.rsi[0] = null; }
-    else {
-        var ch = close - candles[i - 1].close, g = ch > 0 ? ch : 0, l = ch < 0 ? -ch : 0;
-        if (i <= RP) { D.rsiG[i] = (D.rsiG[i - 1] * (i - 1) + g) / i; D.rsiL[i] = (D.rsiL[i - 1] * (i - 1) + l) / i; }
-        else { D.rsiG[i] = (D.rsiG[i - 1] * (RP - 1) + g) / RP; D.rsiL[i] = (D.rsiL[i - 1] * (RP - 1) + l) / RP; }
-        D.rsi[i] = i >= RP ? (D.rsiL[i] === 0 ? 100 : 100 - 100 / (1 + D.rsiG[i] / D.rsiL[i])) : null;
+    if (ind.ma !== false) {
+        for (k = 0; k < P.ma.length; k++) D.ma[k][i] = P.ma[k].on ? avgAt(D.ma[k], i, P.ma[k].p, P.ma[k].t) : null;
     }
-    // RSI-based moving average (TradingView's RSI shows one by default)
-    D.rsiCs[i] = (i > 0 ? D.rsiCs[i - 1] : 0) + (D.rsi[i] == null ? 0 : D.rsi[i]);
-    var rl = P.rsiMa;
-    if (!rl || D.rsi[i] == null || i < RP + rl - 1) D.rsiMa[i] = null;
-    else if (P.rsiMaE && D.rsiMa[i - 1] != null) D.rsiMa[i] = D.rsiMa[i - 1] + (2 / (rl + 1)) * (D.rsi[i] - D.rsiMa[i - 1]);
-    else D.rsiMa[i] = (D.rsiCs[i] - D.rsiCs[i - rl]) / rl;
-    var af = 2 / (P.fast + 1), as = 2 / (P.slow + 1), ag = 2 / (P.sig + 1);
-    D.e12[i] = i === 0 ? close : D.e12[i - 1] + af * (close - D.e12[i - 1]);
-    D.e26[i] = i === 0 ? close : D.e26[i - 1] + as * (close - D.e26[i - 1]);
-    var fastV = P.oscS ? (i >= P.fast - 1 ? (D.cs[i] - (i >= P.fast ? D.cs[i - P.fast] : 0)) / P.fast : null) : D.e12[i];
-    var slowV = P.oscS ? (i >= P.slow - 1 ? (D.cs[i] - (i >= P.slow ? D.cs[i - P.slow] : 0)) / P.slow : null) : D.e26[i];
-    D.macd[i] = i >= P.slow - 1 && fastV != null && slowV != null ? fastV - slowV : null;
-    D.mcs[i] = (i > 0 ? D.mcs[i - 1] : 0) + (D.macd[i] == null ? 0 : D.macd[i]);
-    if (D.macd[i] == null) { D.sig[i] = null; D.hist[i] = null; }
-    else {
-        var ps = D.sig[i - 1];
-        if (P.sigS) D.sig[i] = i >= P.slow - 1 + P.sig - 1 ? (D.mcs[i] - D.mcs[i - P.sig]) / P.sig : null;
-        else D.sig[i] = ps != null ? ps + ag * (D.macd[i] - ps) : i >= P.slow - 1 + P.sig - 1 ? (D.mcs[i] - D.mcs[i - P.sig]) / P.sig : null;
-        D.hist[i] = D.sig[i] == null ? null : D.macd[i] - D.sig[i];
+    if (ind.ema !== false) {
+        for (k = 0; k < P.ema.length; k++) D.ema[k][i] = P.ema[k].on ? avgAt(D.ema[k], i, P.ema[k].p, P.ema[k].t) : null;
     }
-    // volume moving average
-    D.vcs[i] = (i > 0 ? D.vcs[i - 1] : 0) + candles[i].volume;
-    var vl = P.volMa; D.volMa[i] = vl && i >= vl - 1 ? (D.vcs[i] - (i >= vl ? D.vcs[i - vl] : 0)) / vl : null;
-    stepVwap(i); stepSupertrend(i);
+    if (ind.cvd !== false) {
+        // order flow: the candle's taker-buy volume against the rest is the bar's delta; its running sum is CVD
+        var kc = candles[i];
+        D.delta[i] = P.cvdUsd && kc.qv != null ? 2 * kc.qb - kc.qv : 2 * kc.buy - kc.volume;
+        // the other exchanges' trades of the same candle (orderflow.js), where they were recorded
+        var xd = P.cvdX ? cvdExtra(kc.time, i + 1 < candles.length ? candles[i + 1].time : nextOpen(kc.time), P.cvdUsd) : null;
+        D.cvdX[i] = xd != null;
+        if (xd != null) D.delta[i] += xd;
+        var fresh = i > 0 && P.cvdReset !== 'none' && cvdPeriod(kc.time) !== cvdPeriod(candles[i - 1].time);
+        D.cvd[i] = (i > 0 && !fresh ? D.cvd[i - 1] : 0) + D.delta[i];
+    }
+    if (ind.boll !== false) {
+        var bp = P.bp;
+        if (i >= bp - 1) {
+            var mean = (D.cs[i] - (i >= bp ? D.cs[i - bp] : 0)) / bp, sq = 0;
+            for (j = i - bp + 1; j <= i; j++) { var df = candles[j].close - mean; sq += df * df; }
+            var sd = Math.sqrt(sq / bp);
+            D.bMid[i] = mean; D.bUp[i] = mean + P.bm * sd; D.bLo[i] = mean - P.bm * sd;
+        } else { D.bMid[i] = D.bUp[i] = D.bLo[i] = null; }
+    }
+    if (ind.rsi !== false) {
+        var RP = P.rsi;
+        if (i === 0) { D.rsiG[0] = 0; D.rsiL[0] = 0; D.rsi[0] = null; }
+        else {
+            var ch = close - candles[i - 1].close, g = ch > 0 ? ch : 0, l = ch < 0 ? -ch : 0;
+            if (i <= RP) { D.rsiG[i] = (D.rsiG[i - 1] * (i - 1) + g) / i; D.rsiL[i] = (D.rsiL[i - 1] * (i - 1) + l) / i; }
+            else { D.rsiG[i] = (D.rsiG[i - 1] * (RP - 1) + g) / RP; D.rsiL[i] = (D.rsiL[i - 1] * (RP - 1) + l) / RP; }
+            D.rsi[i] = i >= RP ? (D.rsiL[i] === 0 ? 100 : 100 - 100 / (1 + D.rsiG[i] / D.rsiL[i])) : null;
+        }
+        // RSI-based moving average (TradingView's RSI shows one by default)
+        D.rsiCs[i] = (i > 0 ? D.rsiCs[i - 1] : 0) + (D.rsi[i] == null ? 0 : D.rsi[i]);
+        var rl = P.rsiMa;
+        if (!rl || D.rsi[i] == null || i < RP + rl - 1) D.rsiMa[i] = null;
+        else if (P.rsiMaE && D.rsiMa[i - 1] != null) D.rsiMa[i] = D.rsiMa[i - 1] + (2 / (rl + 1)) * (D.rsi[i] - D.rsiMa[i - 1]);
+        else D.rsiMa[i] = (D.rsiCs[i] - D.rsiCs[i - rl]) / rl;
+    }
+    if (ind.macd !== false) {
+        var af = 2 / (P.fast + 1), as = 2 / (P.slow + 1), ag = 2 / (P.sig + 1);
+        D.e12[i] = i === 0 ? close : D.e12[i - 1] + af * (close - D.e12[i - 1]);
+        D.e26[i] = i === 0 ? close : D.e26[i - 1] + as * (close - D.e26[i - 1]);
+        var fastV = P.oscS ? (i >= P.fast - 1 ? (D.cs[i] - (i >= P.fast ? D.cs[i - P.fast] : 0)) / P.fast : null) : D.e12[i];
+        var slowV = P.oscS ? (i >= P.slow - 1 ? (D.cs[i] - (i >= P.slow ? D.cs[i - P.slow] : 0)) / P.slow : null) : D.e26[i];
+        D.macd[i] = i >= P.slow - 1 && fastV != null && slowV != null ? fastV - slowV : null;
+        D.mcs[i] = (i > 0 ? D.mcs[i - 1] : 0) + (D.macd[i] == null ? 0 : D.macd[i]);
+        if (D.macd[i] == null) { D.sig[i] = null; D.hist[i] = null; }
+        else {
+            var ps = D.sig[i - 1];
+            if (P.sigS) D.sig[i] = i >= P.slow - 1 + P.sig - 1 ? (D.mcs[i] - D.mcs[i - P.sig]) / P.sig : null;
+            else D.sig[i] = ps != null ? ps + ag * (D.macd[i] - ps) : i >= P.slow - 1 + P.sig - 1 ? (D.mcs[i] - D.mcs[i - P.sig]) / P.sig : null;
+            D.hist[i] = D.sig[i] == null ? null : D.macd[i] - D.sig[i];
+        }
+    }
+    if (ind.vol !== false) {
+        // volume moving average
+        D.vcs[i] = (i > 0 ? D.vcs[i - 1] : 0) + candles[i].volume;
+        var vl = P.volMa; D.volMa[i] = vl && i >= vl - 1 ? (D.vcs[i] - (i >= vl ? D.vcs[i - vl] : 0)) / vl : null;
+    }
+    if (ind.vwap !== false) stepVwap(i);
+    if (ind.st !== false) stepSupertrend(i);
 }
 function cvdPeriod(t) {
     if (P.cvdReset === 'month') { var d = new Date(t * 1000); return d.getUTCFullYear() * 12 + d.getUTCMonth(); }
@@ -800,7 +816,11 @@ function stepSupertrend(i) {
     D.stDir[i] = dir;
     D.stUp[i] = dir === 1 ? D.stFl[i] : null; D.stDn[i] = dir === -1 ? D.stFu[i] : null;
 }
-function computeAllInd() { for (var i = 0; i < candles.length; i++) stepInd(i); }
+function computeAllInd() {
+    D.done = {};
+    for (var k = 0; k < CORE_CALC_KEYS.length; k++) D.done[CORE_CALC_KEYS[k]] = ind[CORE_CALC_KEYS[k]] !== false;
+    for (var i = 0; i < candles.length; i++) stepInd(i);
+}
 function pts(arr, from) {
     var out = [];
     for (var i = from || 0; i < candles.length; i++) if (arr[i] != null) out.push({ time: candles[i].time, value: arr[i] });
@@ -1676,6 +1696,14 @@ if (window.ResizeObserver) new ResizeObserver(function () {
 }).observe($('chart'));
 
 function applyIndicators() {
+    if (candles.length) {
+        var need = false;
+        for (var ci = 0; ci < CORE_CALC_KEYS.length; ci++) {
+            var ck = CORE_CALC_KEYS[ci];
+            if (ind[ck] && (!D.done || !D.done[ck])) { need = true; break; }
+        }
+        if (need) { D = newD(); computeAllInd(); }
+    }
     var vis = function (s, on) { s.applyOptions({ visible: !!on }); };
     vis(volSeries, ind.vol); maS.forEach(function (s, k) { vis(s, ind.ma && P.ma[k].on); }); emaS.forEach(function (s, k) { vis(s, ind.ema && P.ema[k].on); });
     vis(bUpS, ind.boll); vis(bMidS, ind.boll && S('boll').midOn); vis(bLoS, ind.boll);
@@ -4322,57 +4350,82 @@ function setsBox() {
     box.appendChild(menu);
     return box;
 }
+var indMoreOpen = false;
 function openIndicators() {
     settingsKey = null;
     var maLines = S('ma').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · ');
     var b = S('boll'), r = S('rsi'), m = S('macd');
     var cmpNames = cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ');
-    openSheet('지표', [
-        indSearchBox(),
-        setsBox(),
-        sectionTitle('도구'),
-        navRow('시장 브리핑', '', function () { if (CF.openBrief) CF.openBrief(); }),
-        navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
-        navRow('코인 비교', cmpNames, openCompare),
-        // the one door to the wiki (app and web alike; the app's old text guide on its 설정 tab was taken out for it)
-        navRow('위키', '지지 · 저항 순위 · 지표 설명', function () { if (CF.openGuide) CF.openGuide(openIndicators); }),
-        sectionTitle('기본'),
-        switchRow('자동 분석', '선 · 채널 · 피보나치 · OB · FVG · 하모닉', 'auto', true),
+    // Core turning-point & standard indicators stay visible; less-used advanced/orderflow rows fold into a clean "더 많은 지표" toggle
+    // (any folded indicator that is currently ON automatically appears above the fold so active items stay 1 tap away)
+    var coreRows = [
+        switchRow('자동 분석', '', 'auto', true),
         switchRow('거래량', '', 'vol', true),
         switchRow('이동평균선 (MA)', maLines, 'ma', true),
         switchRow('지수이동평균선 (EMA)', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema', true),
-        switchRow('볼린저 밴드', b.period + ', ' + b.mult, 'boll', true),
         switchRow('VWAP', ({ day: '매일', week: '매주', month: '매월' })[S('vwap').anchor], 'vwap', true),
-        switchRow('슈퍼트렌드', S('st').period + ', ' + S('st').factor, 'st', true),
         switchRow('주요 레벨', '', 'levels', true),
-        switchRow('매물대', '가격대별 거래량', 'vp', true),
+        switchRow('매물대', '', 'vp', true),
         switchRow('RSI', String(r.period), 'rsi', true),
-        switchRow('MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd', true),
-        sectionTitle('반전 · 흐름'),
         switchRow('소진 마커', 'SC · EXH', 'exh', true),
         switchRow('봉 통계', '', 'bstat', true),
-        sectionTitle('옵션'),
-        switchRow('옵션 만기', 'BTC · ETH', 'optexp', true),
-        switchRow('옵션 레벨', 'BTC · ETH', 'optlv', true),
-        sectionTitle('오더플로우'),
         switchRow('CVD · 델타', '', 'cvd', true),
-        switchRow('고래 CVD', '', 'whale', true),
         switchRow('미결제약정 (OI)', '', 'oi', true),
         switchRow('펀딩비', '', 'fund', true),
-        switchRow('롱숏 비율', '', 'lsr', true),
-        switchRow('비트파이넥스 롱숏', '', 'bfx', true),
-        switchRow('대형 체결', '큰 시장가 주문 버블', 'trades', true),
-        switchRow('풋프린트', '', 'fp', true),
-        switchRow('호가 · 체결 패널', '', 'dom', true),
-        switchRow('거래소 합산', 'Bybit · OKX · HL 체결 더하기', 'xex', true),
-        sectionTitle('호가 · 청산'),
-        switchRow('호가 벽', '지금 걸린 큰 주문', 'depth', true),
-        switchRow('호가 히트맵', '지난 호가 기록 (배경 색)', 'heat', true),
-        switchRow('최우선 호가선', '지금 매수 · 매도 1호가', 'bidask', true),
-        switchRow('실시간 청산', '실제 청산 버블', 'liq', true),
-        switchRow('예상 청산맵', 'OI로 계산한 추정', 'liqmap', true),
-    // (merging the lower panes lives in 차트 설정 › 하단 지표 창 only: it was in both sheets)
-    ].concat(indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, [])).filter(Boolean));
+        switchRow('실시간 청산', '', 'liq', true)
+    ];
+    var extraSpecs = [
+        ['볼린저 밴드', b.period + ', ' + b.mult, 'boll'],
+        ['슈퍼트렌드', S('st').period + ', ' + S('st').factor, 'st'],
+        ['MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd'],
+        ['호가 벽', '', 'depth'],
+        ['호가 히트맵', '', 'heat'],
+        ['최우선 호가선', '', 'bidask'],
+        ['예상 청산맵', '', 'liqmap'],
+        ['고래 CVD', '', 'whale'],
+        ['대형 체결', '', 'trades'],
+        ['풋프린트', '', 'fp'],
+        ['호가 · 체결 패널', '', 'dom'],
+        ['거래소 합산', '', 'xex'],
+        ['롱숏 비율', '', 'lsr'],
+        ['비트파이넥스 롱숏', '', 'bfx'],
+        ['옵션 만기', 'BTC · ETH', 'optexp'],
+        ['옵션 레벨', 'BTC · ETH', 'optlv']
+    ];
+    var foldedRows = [];
+    extraSpecs.forEach(function (sp) {
+        var row = switchRow(sp[0], sp[1], sp[2], true);
+        if (ind[sp[2]]) coreRows.push(row);
+        else {
+            row.classList.add('ind-more');
+            if (!indMoreOpen) row.style.display = 'none';
+            foldedRows.push(row);
+        }
+    });
+    var moreBtn = null;
+    if (foldedRows.length) {
+        moreBtn = document.createElement('button');
+        moreBtn.className = 'advb';
+        moreBtn.textContent = (indMoreOpen ? '더 많은 지표 접기 ▴' : '더 많은 지표 (' + foldedRows.length + ') ▾');
+        moreBtn.onclick = function () {
+            indMoreOpen = !indMoreOpen;
+            moreBtn.textContent = (indMoreOpen ? '더 많은 지표 접기 ▴' : '더 많은 지표 (' + foldedRows.length + ') ▾');
+            foldedRows.forEach(function (rw) { rw.style.display = indMoreOpen ? '' : 'none'; });
+        };
+    }
+    var rows = [
+        indSearchBox(),
+        setsBox(),
+        sectionTitle('도구'),
+        navRow('시장 브리핑', '요약 · 반박기 · 내 가설', function () { if (CF.openBrief) CF.openBrief(); }),
+        navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
+        navRow('코인 비교', cmpNames, openCompare),
+        navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); }),
+        sectionTitle('지표')
+    ].concat(coreRows);
+    if (moreBtn) rows.push(moreBtn);
+    rows = rows.concat(foldedRows);
+    openSheet('지표', rows.concat(indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, [])).filter(Boolean));
 }
 var indicatorRowHooks = [], legendHooks = [], indSearchHooks = [];
 // Search over the indicator sheet: the sheet's own rows are filtered in place (names, descriptions, English names),
@@ -4389,7 +4442,7 @@ function indSearchBox(placeholder, noHooks) {
         extra.innerHTML = '';
         Array.prototype.forEach.call(sheet.children, function (c) {
             if (c === w || c === extra || c.tagName === 'H3') return;
-            if (!q) { c.style.display = ''; return; }
+            if (!q) { c.style.display = (c.classList.contains('ind-more') && !indMoreOpen) ? 'none' : ''; return; }
             var hay = ((c.textContent || '') + ' ' + (c.getAttribute('data-kw') || '')).toLowerCase();
             c.style.display = c.classList.contains('row-opt') && q.split(' ').every(function (t) { return hay.indexOf(t) >= 0; }) ? '' : 'none';
         });

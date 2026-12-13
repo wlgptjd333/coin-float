@@ -1124,7 +1124,11 @@ function sweepOld(open) {
         } catch (e) { /* the next session tries again */ }
     });
 }
-setTimeout(function () { sweepOld(db); sweepOld(xdb); }, 30000);
+setTimeout(function () {
+    if (document.hidden || !CF.active()) return;
+    if (E.users) sweepOld(db);
+    if (CF.ind.xex) sweepOld(xdb);
+}, 30000);
 function xcChanged() { if (CF.ind.cvd) CF.scheduleRefresh(true); }
 CF.cvdExtra(xcDelta);
 CF.onData(function (kind) { if (kind === 'all') xSync(); });
