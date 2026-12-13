@@ -60,17 +60,14 @@ function tlAt(L, i) { return L.log ? L.a.p * Math.exp(L.slope * (i - L.a.i)) : L
 function trendlines(cs, pv, tol, last, up, min, isLog) {
     var ps = pv.filter(function (p) { return p.hi !== up; }), all = [], a, b, i, j, lg = !!isLog;
     if (ps.length > 30) ps = ps.slice(ps.length - 30);
+    var logP = lg ? ps.map(function (p) { return p.p > 0 ? Math.log(p.p) : NaN; }) : null;
     for (b = ps.length - 1; b >= 1; b--) {
         for (a = b - 1; a >= 0; a--) {
             var A = ps[a], B = ps[b];
             if (B.i - A.i < 6 || (up ? B.p <= A.p : B.p >= A.p)) continue;
             if (lg && (A.p <= 0 || B.p <= 0)) continue;
-            var sl = lg ? (Math.log(B.p) - Math.log(A.p)) / (B.i - A.i) : (B.p - A.p) / (B.i - A.i), ok = true;
-            for (j = A.i + 1; j <= last && ok; j++) {
-                var y = lg ? A.p * Math.exp(sl * (j - A.i)) : A.p + sl * (j - A.i);
-                if (up ? cs[j].close < y - tol : cs[j].close > y + tol) ok = false;
-            }
-            if (!ok) continue;
+            var sl = lg ? (logP[b] - logP[a]) / (B.i - A.i) : (B.p - A.p) / (B.i - A.i);
+            // Filter by >= `min` pivot touches BEFORE scanning up to 500 candles (~10-20x faster, bit-identical)
             var t = [];
             for (i = 0; i < ps.length; i++) {
                 if (ps[i].i >= A.i) {
@@ -79,6 +76,12 @@ function trendlines(cs, pv, tol, last, up, min, isLog) {
                 }
             }
             if (t.length < min) continue;
+            var ok = true;
+            for (j = A.i + 1; j <= last && ok; j++) {
+                var y = lg ? A.p * Math.exp(sl * (j - A.i)) : A.p + sl * (j - A.i);
+                if (up ? cs[j].close < y - tol : cs[j].close > y + tol) ok = false;
+            }
+            if (!ok) continue;
             all.push({ a: A, slope: sl, log: lg, touches: t.length, pts: t, up: up, end: t[t.length - 1].i });
         }
     }
@@ -283,11 +286,13 @@ var CH_NAME = { chup: '상승 채널', chdn: '하락 채널', range: '박스권'
 // a line given as price(i), drawn in short steps so it lands on the right prices on a log or a plain axis alike
 function trace(ctx, f, i0, i1, cont) {
     var x0 = xi(i0), x1 = xi(i1); if (x0 == null || x1 == null) return false;
-    var k = Math.max(1, Math.min(64, Math.ceil(Math.abs(x1 - x0) / 8))), j, i, y, started = !!cont;
+    var k = Math.max(1, Math.min(64, Math.ceil(Math.abs(x1 - x0) / 8))), j, i, y, x, started = !!cont;
     for (j = 0; j <= k; j++) {
-        i = i0 + (i1 - i0) * j / k; var p = f(i); y = p > 0 ? CF.yOf(p) : null;
+        var frac = j / k;
+        i = i0 + (i1 - i0) * frac; var p = f(i); y = p > 0 ? CF.yOf(p) : null;
         if (y == null) continue;
-        if (started) ctx.lineTo(xi(i), y); else { ctx.moveTo(xi(i), y); started = true; }
+        x = x0 + (x1 - x0) * frac;
+        if (started) ctx.lineTo(x, y); else { ctx.moveTo(x, y); started = true; }
     }
     return started;
 }
@@ -297,17 +302,8 @@ function dots(ctx, pts, col, r) {
     ctx.fillStyle = col;
     pts.forEach(function (p) { var x = xi(p.i), y = CF.yOf(p.p); if (x == null || y == null) return; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill(); });
 }
-// Does the box [x0, x1] x [y0, y1] cover any candle (body or wick, with 2 px to spare)?
-function onCandle(x0, x1, y0, y1) {
-    var cs = CF.candles(), n = cs.length, bs = CF.barSpacing ? CF.barSpacing() : 6, xl = xi(n - 1);
-    if (!n || xl == null || !(bs > 0)) return false;
-    var i0 = Math.max(0, Math.floor(n - 1 + (x0 - 2 - xl) / bs - 0.5)), i1 = Math.min(n - 1, Math.ceil(n - 1 + (x1 + 2 - xl) / bs + 0.5));
-    for (var i = i0; i <= i1; i++) {
-        var yh = CF.yOf(cs[i].high), yl = CF.yOf(cs[i].low);
-        if (yh != null && yl != null && yh - 2 < y1 && yl + 2 > y0) return true;
-    }
-    return false;
-}
+// Reuse chart.js frame-cached candle collision check
+function onCandle(x0, x1, y0, y1) { return CF.onCandle ? CF.onCandle(x0, x1, y0, y1) : false; }
 // Labels never sit on a candle: from where they want to be (pos: left / center / right of [a, b], TradingView-style) they
 // slide sideways to the nearest free spot along their line, and are left out when there is none.
 function spot(tw, y, a, b, pos, w) {

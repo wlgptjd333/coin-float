@@ -1214,8 +1214,12 @@ private fun WebView.destroyChart() {
 
 private val BFX_PATH = Regex("""^/v2/stats1/pos\.size:1m:t[A-Z0-9]{2,12}(:USD)?:(long|short)/hist\?[A-Za-z0-9=&]{0,80}$""")
 private val bfxHttp: okhttp3.OkHttpClient by lazy {
-    okhttp3.OkHttpClient.Builder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS).readTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build()
+    com.coinfloat.app.market.HttpClients.shared.newBuilder()
+        .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
 }
+private val chartBridgeIoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
 /** Calls from the page into the app. */
 private class ChartBridge(
@@ -1328,15 +1332,19 @@ private class ChartBridge(
         val id = parts[0].filter { it.isLetterOrDigit() }.take(24)
         val path = parts[1]
         if (id.isEmpty() || !BFX_PATH.matches(path)) return
-        Thread {
+        chartBridgeIoScope.launch {
             val body = runCatching {
                 val req = okhttp3.Request.Builder().url("https://api-pub.bitfinex.com$path").get().build()
-                bfxHttp.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string().orEmpty() else "" }
+                com.coinfloat.app.market.awaitCall(bfxHttp.newCall(req)).use { r -> if (r.isSuccessful) r.body?.string().orEmpty() else "" }
             }.getOrDefault("")
             runCatching {
-                webView.post { webView.evaluateJavascript("window.__bfxDone && window.__bfxDone('$id', ${org.json.JSONObject.quote(body)});", null) }
+                webView.post {
+                    runCatching {
+                        webView.evaluateJavascript("window.__bfxDone && window.__bfxDone('$id', ${org.json.JSONObject.quote(body)});", null)
+                    }
+                }
             }
-        }.start()
+        }
     }
 
     // a chart image from the page (PNG, base64) to Android's share sheet
@@ -1382,8 +1390,8 @@ private class ChartBridge(
 
     @JavascriptInterface
     fun googleSignOut(arg: String?) {
-        val ctx = webView.context
-        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { com.coinfloat.app.sync.GoogleSignIn.signOut(ctx) }
+        val ctx = webView.context.applicationContext
+        chartBridgeIoScope.launch { runCatching { com.coinfloat.app.sync.GoogleSignIn.signOut(ctx) } }
     }
 
     @JavascriptInterface
@@ -1396,8 +1404,10 @@ private class ChartBridge(
     fun appSettingsPut(json: String?) {
         val o = runCatching { org.json.JSONObject(json.orEmpty()) }.getOrNull() ?: return
         val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(webView.context)
-        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-            repo.applySynced(com.coinfloat.app.settings.SettingsSync.merge(repo.awaitSettings(), o))
+        chartBridgeIoScope.launch {
+            runCatching {
+                repo.applySynced(com.coinfloat.app.settings.SettingsSync.merge(repo.awaitSettings(), o))
+            }
         }
     }
 
@@ -1437,8 +1447,10 @@ private class ChartBridge(
         // not overwrite it
         if (scheme != null && UpDownLink.linked(app)) {
             val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(app)
-            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                if (repo.awaitSettings().upDownScheme != scheme) repo.updateUpDownScheme(scheme)
+            chartBridgeIoScope.launch {
+                runCatching {
+                    if (repo.awaitSettings().upDownScheme != scheme) repo.updateUpDownScheme(scheme)
+                }
             }
         }
     }

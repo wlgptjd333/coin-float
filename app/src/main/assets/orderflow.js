@@ -189,9 +189,9 @@ function db() {
                 var d = r.result;
                 ['min', 'cov'].forEach(function (n) { if (d.objectStoreNames.contains(n)) r.transaction.objectStore(n).clear(); else d.createObjectStore(n); });
             };
-            r.onsuccess = function () { res(r.result); };
-            r.onerror = function () { res(null); };
-        } catch (e) { res(null); }
+            r.onsuccess = function () { var d = r.result; d.onversionchange = function () { d.close(); dbP = null; }; res(d); };
+            r.onerror = r.onblocked = function () { dbP = null; res(null); };
+        } catch (e) { dbP = null; res(null); }
     });
     return dbP;
 }
@@ -329,15 +329,15 @@ function cells(t0, t1, srcs) {
     if (!any) return null;
     var key = t1 + '|' + srcs + '|' + vs + '|' + E.gen, hit = cellCache.get(t0);
     if (hit && hit.key === key) return hit.res;
-    var rows = new Map(), bq = 0, sq = 0;
+    var rows = new Map(), bq = 0, sq = 0, srcList = srcs.split(',');
     for (mt = t0 - (t0 % 60); mt < t1; mt += 60) {
         m = E.min.get(mt); if (!m) continue;
-        srcs.split(',').forEach(function (id) {
-            var s = m.src[id]; if (!s) return;
+        for (var si = 0; si < srcList.length; si++) {
+            var s = m.src[srcList[si]]; if (!s) continue;
             s.b.forEach(function (q, k) { var r = rows.get(k); if (!r) rows.set(k, r = [0, 0]); r[0] += q; });
             s.s.forEach(function (q, k) { var r = rows.get(k); if (!r) rows.set(k, r = [0, 0]); r[1] += q; });
             bq += s.bq; sq += s.sq;
-        });
+        }
     }
     var res = { rows: rows, bq: bq, sq: sq, cover: coverOf(t0 * 1000, t1 * 1000), bins: {} };
     if (cellCache.size > 3000) cellCache.clear();
@@ -476,9 +476,9 @@ function paintFpText(ctx, w, h) {
         var x = ts.logicalToCoordinate(i); if (x == null || x < -cw || x > w + cw) continue;
         var bins = binned(cl, k), max = 0, poc = null, lo = Infinity, hi = -Infinity;
         bins.forEach(function (v, j) { var t = v[0] + v[1]; if (t > max) { max = t; poc = j; } if (j < lo) lo = j; if (j > hi) hi = j; });
-        var floorQ = max * 0.03, run = { buy: 0, sell: 0 }, stacks = [], curBuy = null, curSell = null;
+        var floorQ = max * 0.03, run = { buy: 0, sell: 0 }, stacks = [], curBuy = null, curSell = null, ZERO = [0, 0];
         for (var j = lo; j <= hi; j++) {
-            var v = bins.get(j) || [0, 0], below = bins.get(j - 1) || [0, 0], above = bins.get(j + 1) || [0, 0];
+            var v = bins.get(j) || ZERO, below = bins.get(j - 1) || ZERO, above = bins.get(j + 1) || ZERO;
             var bImb = cfg.imb && v[0] > floorQ && v[0] >= ratio * Math.max(below[1], floorQ * 0.5);
             var sImb = cfg.imb && v[1] > floorQ && v[1] >= ratio * Math.max(above[0], floorQ * 0.5);
             run.buy = bImb ? run.buy + 1 : 0; run.sell = sImb ? run.sell + 1 : 0;
@@ -675,14 +675,15 @@ function domFast() {                                    // 100 ms book only whil
     var want = dom.on && !dom.shut && dom.tab === 'book' && !!CF.S('dom').fast;
     if (want !== dom.fastOn) { dom.fastOn = want; FL.Book.setFast(want); }
 }
-// trades for the ladder's "traded at price" bars and the tape
+// trades for the ladder's "traded at price" bars and the tape (amortized O(1) eviction via head pointer)
 function domTrade(t) {
     var now = Date.now();
     dom.recent.push(t);
-    var cutAt = now - 300000, drop = 0, lim = dom.recent.length - 20000;
-    if (lim > 0) drop = lim;
-    while (drop < dom.recent.length && dom.recent[drop].T < cutAt) drop++;
-    if (drop > 0) dom.recent.splice(0, drop);
+    var head = dom.recentHead || 0, cutAt = now - 300000;
+    if (dom.recent.length - head > 20000) head = dom.recent.length - 20000;
+    while (head < dom.recent.length && dom.recent[head].T < cutAt) head++;
+    if (head >= 2048) { dom.recent = dom.recent.slice(head); head = 0; }
+    dom.recentHead = head;
     var o = dom.pend;
     if (o && o.T === t.T && o.buy === t.buy && o.src === t.src) { o.q += t.q; o.pq += t.p * t.q; }
     else {
@@ -737,13 +738,16 @@ function domDraw(force) {
     var max = 0; for (i = 0; i < n; i++) max = Math.max(max, asks[i], bids[i]); if (!max) max = 1;
     // traded in the last 5 minutes, per row: asks 0..n-1, bids n..2n-1
     var tBuy = new Float64Array(n * 2), tSell = new Float64Array(n * 2), tmax = 0;
-    if (cfg.traded) dom.recent.forEach(function (t) {
-        var ka = Math.ceil(t.p / step - 1e-9) - a0, kb = b0 - Math.floor(t.p / step + 1e-9), idx = -1;
-        if (ka >= 0 && ka < n) idx = ka; else if (kb >= 0 && kb < n) idx = n + kb;
-        if (idx < 0) return;
-        if (t.buy) tBuy[idx] += t.q; else tSell[idx] += t.q;
-        tmax = Math.max(tmax, tBuy[idx] + tSell[idx]);
-    });
+    if (cfg.traded) {
+        for (var ri = dom.recentHead || 0; ri < dom.recent.length; ri++) {
+            var rt = dom.recent[ri];
+            var ka = Math.ceil(rt.p / step - 1e-9) - a0, kb = b0 - Math.floor(rt.p / step + 1e-9), idx = -1;
+            if (ka >= 0 && ka < n) idx = ka; else if (kb >= 0 && kb < n) idx = n + kb;
+            if (idx < 0) continue;
+            if (rt.buy) tBuy[idx] += rt.q; else tSell[idx] += rt.q;
+            var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
+        }
+    }
     var up = CF.C.up, dn = CF.C.down, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), TW = cfg.traded ? (W < 120 ? 8 : 16) : 2;
     // price and size must never touch: shrink the digits until the widest price and size fit with a gap, and in a very
     // narrow panel drop the price's leading digits (the middle row keeps the full price)
@@ -818,23 +822,52 @@ function domTap(e) {
     }
     CF.openSheet(CF.fmtPrice(p), rows);
 }
+function tapePoolInit() {
+    if (dom.tapePool) return;
+    dom.list.textContent = '';
+    var emp = document.createElement('div'); emp.className = 'tp-empty'; emp.textContent = '체결을 기다리는 중…';
+    dom.list.appendChild(emp);
+    dom.tapeEmpty = emp;
+    dom.tapePool = [];
+}
+function tapeRowAt(idx) {
+    var row = dom.tapePool[idx];
+    if (row) return row;
+    var el = document.createElement('div'); el.className = 'tp';
+    var st = document.createElement('span'); st.className = 't';
+    var sx = document.createElement('span'); sx.className = 'x';
+    var sp = document.createElement('span'); sp.className = 'p';
+    var sv = document.createElement('span'); sv.className = 'v';
+    el.appendChild(st); el.appendChild(sx); el.appendChild(sp); el.appendChild(sv);
+    dom.list.appendChild(el);
+    row = { el: el, t: st, x: sx, p: sp, v: sv };
+    dom.tapePool[idx] = row;
+    return row;
+}
 function tapeDraw(force) {
     if (!force && dom.over === dom.tapeDrawn) return;
     dom.tapeDrawn = dom.over;
-    var cfg = CF.S('dom'), min = +cfg.min, big = +cfg.big, html = '', shown = 0;
+    tapePoolInit();
+    var cfg = CF.S('dom'), min = +cfg.min, big = +cfg.big, shown = 0;
     for (var i = 0; i < dom.orders.length && shown < 120; i++) {
-        var o = dom.orders[i]; if (o.usd < min) continue; shown++;
-        var col = o.buy ? CF.C.up : CF.C.down, hi = o.usd >= big;
-        html += '<div class="tp' + (hi ? ' big' : '') + '"' + (hi ? ' style="background:' + CF.hexA(col, 0.22) + '"' : '') + '><span class="t">' + fmtTime(o.T) + '</span>' +
-            (o.src && o.src !== 'bn' ? '<span class="x">' + XLETTER[o.src] + '</span>' : '') + '<span class="p" style="color:' + col + '">' + CF.fmtPrice(o.p) +
-            '</span><span class="v" style="color:' + (hi ? CF.C.inkHi : col) + '">' + fmtUsdShort(o.usd) + '</span></div>';
+        var o = dom.orders[i]; if (o.usd < min) continue;
+        var row = tapeRowAt(shown++), col = o.buy ? CF.C.up : CF.C.down, hi = o.usd >= big;
+        row.el.style.display = '';
+        row.el.className = hi ? 'tp big' : 'tp';
+        row.el.style.background = hi ? CF.hexA(col, 0.22) : '';
+        row.t.textContent = fmtTime(o.T);
+        if (o.src && o.src !== 'bn') { row.x.style.display = ''; row.x.textContent = XLETTER[o.src] || ''; }
+        else row.x.style.display = 'none';
+        row.p.style.color = col; row.p.textContent = CF.fmtPrice(o.p);
+        row.v.style.color = hi ? CF.C.inkHi : col; row.v.textContent = fmtUsdShort(o.usd);
     }
-    dom.list.innerHTML = html || '<div class="tp-empty">체결을 기다리는 중…</div>';
+    for (var j = shown; j < dom.tapePool.length; j++) dom.tapePool[j].el.style.display = 'none';
+    dom.tapeEmpty.style.display = shown ? 'none' : '';
 }
 var domHandler = null;
 CF.registerFeature('dom', {
     start: function () {
-        dom.on = true; dom.recent = []; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true;
+        dom.on = true; dom.recent = []; dom.recentHead = 0; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true;
         domBuild(); dom.el.style.display = '';
         FL.Book.start(); engineUse(false);
         E.listeners.push(domHandler = domTrade);
@@ -995,8 +1028,8 @@ function xdb() {
             var r = indexedDB.open('cf_xcvd', 1);
             r.onupgradeneeded = function () { if (!r.result.objectStoreNames.contains('min')) r.result.createObjectStore('min'); };
             r.onsuccess = function () { var d = r.result; d.onversionchange = function () { d.close(); xdbP = null; }; res(d); };
-            r.onerror = r.onblocked = function () { res(null); };
-        } catch (e) { res(null); }
+            r.onerror = r.onblocked = function () { xdbP = null; res(null); };
+        } catch (e) { xdbP = null; res(null); }
     });
     return xdbP;
 }

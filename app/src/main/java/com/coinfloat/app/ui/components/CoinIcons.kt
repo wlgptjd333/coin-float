@@ -29,7 +29,10 @@ object CoinIcons {
     private val inFlight = HashMap<String, CompletableDeferred<ImageBitmap?>>()
     private val gate = Semaphore(4)                      // a long search list must not open dozens of connections
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+        com.coinfloat.app.market.HttpClients.shared.newBuilder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .build()
     }
 
     /** "1000PEPE" → "PEPE", "1MBABYDOGE" → "BABYDOGE": futures multiples carry the plain coin's logo. */

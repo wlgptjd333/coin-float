@@ -56,7 +56,7 @@ class BinanceFuturesClient(
         }
     }
 
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = HttpClients.shared.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)

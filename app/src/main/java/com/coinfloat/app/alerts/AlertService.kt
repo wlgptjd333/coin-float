@@ -143,19 +143,23 @@ class AlertReceiver : BroadcastReceiver() {
 }
 
 object AlertRunner {
-    private val http = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).build()
+    private val http = com.coinfloat.app.market.HttpClients.shared.newBuilder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
+        .build()
     private const val BARS = 500
     private const val MAX_CATCHUP = 6
 
-    /** Closed candles only (the forming one is dropped). */
-    fun fetchBars(symbol: String, interval: String, now: Long): List<Bar> {
+    /** Closed candles only (the forming one is dropped). Cancellable so BroadcastReceiver timeouts abort promptly. */
+    suspend fun fetchBars(symbol: String, interval: String, now: Long): List<Bar> {
         when (com.coinfloat.app.market.Exchange.of(symbol)) {
             com.coinfloat.app.market.Exchange.HYPERLIQUID -> return fetchHyperliquidBars(symbol, interval, now)
             com.coinfloat.app.market.Exchange.VARIATIONAL -> throw IllegalStateException("Variational publishes no candles")
             else -> Unit
         }
         val url = "https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=${BARS + 1}"
-        http.newCall(Request.Builder().url(url).get().build()).execute().use { r ->
+        com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).get().build())).use { r ->
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
             val a = JSONArray(r.body?.string() ?: "[]")
             val cur = AlertTime.currentOpen(interval, now)
@@ -167,7 +171,7 @@ object AlertRunner {
     }
 
     // Hyperliquid candles have no taker-buy volume: half of it, so CVD-based rules see no imbalance rather than a wrong one.
-    private fun fetchHyperliquidBars(symbol: String, interval: String, now: Long): List<Bar> {
+    private suspend fun fetchHyperliquidBars(symbol: String, interval: String, now: Long): List<Bar> {
         val hl = com.coinfloat.app.market.HyperliquidClient
         val coin = com.coinfloat.app.market.MarketDataRepository.getInstance().getSymbolInfo(symbol)?.pair ?: hl.guessCoin(symbol)
         if (interval !in hl.INTERVALS) throw IllegalStateException("Hyperliquid has no $interval candles")
@@ -204,7 +208,17 @@ object AlertRunner {
         if (due.isEmpty()) return
         val groups = due.groupBy { it.symbol to it.interval }
         val fetched = kotlinx.coroutines.coroutineScope {
-            groups.keys.map { k -> async { k to runCatching { fetchBars(k.first, k.second, now) }.getOrNull() } }.awaitAll()
+            groups.keys.map { k ->
+                async {
+                    k to try {
+                        fetchBars(k.first, k.second, now)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }.awaitAll()
         }.toMap()
         // the live monitor may have sent something meanwhile: read the state again and hold the lock while checking
         val events = ArrayList<AlertEvent>()
