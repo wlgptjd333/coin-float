@@ -17,15 +17,15 @@ class CoinFloatApplication : Application() {
         super.onCreate()
         CoinFloatNotification.createNotificationChannel(this)
         com.coinfloat.app.alerts.AlertNotifier.ensureChannel(this)
-        com.coinfloat.app.alerts.AlertScheduler.schedule(this)      // a force stop cancels alarms: set the next check again
 
         // Initialize repositories
         SettingsRepository.getInstance(this)
         val marketRepo = MarketDataRepository.getInstance()
         marketRepo.symbolCacheFile = java.io.File(filesDir, "symbols_v1.tsv")
 
-        // Preload exchangeInfo in background
+        // Preload exchangeInfo and restore alarms off the main thread
         applicationScope.launch {
+            com.coinfloat.app.alerts.AlertScheduler.schedule(this@CoinFloatApplication)
             marketRepo.loadExchangeInfoIfNeeded()
         }
     }
