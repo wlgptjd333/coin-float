@@ -198,7 +198,7 @@ CF.defineSettings('liqmap', {
 // =====================================================================================================
 var OI_PERIOD = { '1m': '5m', '3m': '5m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '12h': '12h', '1d': '1d', '3d': '1d', '1w': '1d', '1M': '1d' };
 var PERIOD_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '12h': 43200, '1d': 86400 };
-var oi = { pts: [], lv: [], timer: null, seq: 0, period: '15m' };
+var oi = { pts: [], lv: [], timer: null, seq: 0, period: '15m', lastT: 0, lastVal: null, prevVal: null };
 
 function oiVal(p) { return CF.S('oi').unit === 'coin' ? p.coin : p.usd; }
 // Binance keeps only the last 30 days of open-interest history, so on 1h-1d charts the pane stopped a month back. Bybit
@@ -299,7 +299,14 @@ CF.registerSub('oi', {
         o.bars.applyOptions({ visible: c.mode !== 'line' });
         try { o.bars.priceScale().applyOptions({ scaleMargins: c.mode === 'delta' ? { top: 0.1, bottom: 0.1 } : { top: 0.55, bottom: 0 } }); } catch (e) { /* ignore */ }
     },
-    setData: function (o) { var p = oiPoints(); o.line.setData(p); o.bars.setData(CF.S('oi').mode === 'line' ? [] : oiDeltas(p)); },
+    setData: function (o) {
+        var p = oiPoints();
+        o.line.setData(p);
+        o.bars.setData(CF.S('oi').mode === 'line' ? [] : oiDeltas(p));
+        oi.lastT = p.length ? p[p.length - 1].time : 0;
+        oi.lastVal = p.length ? p[p.length - 1].value : null;
+        oi.prevVal = p.length > 1 ? p[p.length - 2].value : null;
+    },
     legend: function (i) {
         var c = CF.candles()[i], r = c && oiAt(c.time);
         if (!r) return '';
@@ -334,11 +341,24 @@ CF.registerFeature('oi', {
                 if (t == null) return;
                 if (last && last.time === t) { last.coin = coin; last.usd = usd; } else oi.lv.push({ time: t, coin: coin, usd: usd });
                 if (oi.lv.length > 2000) oi.lv.shift();
-                CF.refreshSub('oi');                            // the line and the forming candle's change bar
+                var o = CF.subSeries('oi'), val = oiVal({ coin: coin, usd: usd });
+                if (o && oi.lastT && t >= oi.lastT) {
+                    if (t > oi.lastT) { oi.prevVal = oi.lastVal; oi.lastT = t; }
+                    oi.lastVal = val;
+                    var mode = CF.S('oi').mode;
+                    if (mode !== 'delta') o.line.update({ time: t, value: val });
+                    if (mode !== 'line' && oi.prevVal != null) {
+                        var dv = val - oi.prevVal;
+                        o.bars.update({ time: t, value: dv, color: CF.hexA(dv >= 0 ? UP() : DOWN(), 0.75) });
+                    }
+                    CF.scheduleLegend();
+                } else {
+                    CF.refreshSub('oi');                        // initial or out-of-order fallback
+                }
             }).catch(function () { /* next poll */ });
         }, 10000);
     },
-    stop: function () { oi.seq++; clearInterval(oi.timer); oi.timer = null; oi.pts = []; oi.lv = []; }
+    stop: function () { oi.seq++; clearInterval(oi.timer); oi.timer = null; oi.pts = []; oi.lv = []; oi.lastT = 0; oi.lastVal = null; oi.prevVal = null; }
 });
 
 // =====================================================================================================
@@ -348,12 +368,13 @@ CF.registerFeature('oi', {
 // are added up. Per-minute totals are kept for 3 days (they survive reloads and feed the bars on any interval); single
 // events only for the bubbles.
 // =====================================================================================================
-var liq = { list: [], min: {}, ver: 0, saveT: null, off: null, name: null, key: null, mkey: null, x: {}, st: {}, sym: null, cache: null };
+var liq = { list: [], min: {}, hasMin: false, ver: 0, saveT: null, off: null, name: null, key: null, mkey: null, x: {}, st: {}, sym: null, cache: null };
 var LIQ_KEEP = 3 * 86400;
 function liqKey() { return 'liq.' + CF.symbol(); }
 function liqPrune() {
-    var cut = Date.now() / 1000 - LIQ_KEEP;
-    Object.keys(liq.min).forEach(function (k) { if (+k < cut) delete liq.min[k]; });
+    var cut = Date.now() / 1000 - LIQ_KEEP, any = false;
+    Object.keys(liq.min).forEach(function (k) { if (+k < cut) delete liq.min[k]; else any = true; });
+    liq.hasMin = any;
 }
 function liqSave() {
     clearTimeout(liq.saveT);
@@ -363,6 +384,7 @@ function liqSave() {
 function liqAdd(src, tMs, side, price, usd) {
     if (!(usd > 0) || !(price > 0)) return;
     var t = Math.floor(tMs / 1000), m = t - t % 60, b = liq.min[m] || (liq.min[m] = { L: 0, S: 0 });
+    liq.hasMin = true;
     b[side] += usd;
     b['p' + side] = (b['p' + side] || 0) + price * usd;                                // for the per-candle bubble's price
     b['u' + side] = (b['u' + side] || 0) + usd;
@@ -397,8 +419,13 @@ function liqSum(sec) {
     var now = Date.now() / 1000, ck = liq.ver + '|' + Math.floor(now / 60) + '|' + sec;
     liq.sums = liq.sums || {};
     if (liq.sums[sec] && liq.sums[sec].k === ck) return liq.sums[sec].o;
-    var cut = now - sec, o = { L: 0, S: 0 };
-    Object.keys(liq.min).forEach(function (k) { if (+k >= cut - 59) { o.L += liq.min[k].L; o.S += liq.min[k].S; } });
+    var endM = Math.floor(now / 60) * 60, startM = Math.floor((now - sec) / 60) * 60, o = { L: 0, S: 0 };
+    if (liq.hasMin) {
+        for (var m = startM; m <= endM; m += 60) {
+            var b = liq.min[m];
+            if (b) { o.L += b.L; o.S += b.S; }
+        }
+    }
     liq.sums[sec] = { k: ck, o: o };
     return o;
 }
@@ -496,18 +523,21 @@ var FLASH_MS = 1200;
 // or off screen costs nothing), and stops when no ring is left.
 function flashStart(o, f) { f.ms = Date.now(); o.flash = f; }
 function flashKick() {
-    if (flashLoop.on || document.hidden) return;
+    if (flashLoop.on || document.hidden || !CF.active()) return;
     flashLoop.on = true; requestAnimationFrame(flashLoop);
 }
 function flashLoop() {
+    if (document.hidden || !CF.active()) { flashLoop.on = false; return; }
     var now = Date.now(), any = [liq, big].some(function (o) { return o.flash && o.flash.seen && now - o.flash.ms < FLASH_MS + 50; });
     CF.redrawNow();
-    if (any && !document.hidden) requestAnimationFrame(flashLoop); else flashLoop.on = false;
+    if (any) requestAnimationFrame(flashLoop); else flashLoop.on = false;
 }
 // the ring around bubble (x, y, r) when it is the one the newest event went into
 function flashRing(ctx, o, match, x, y, r, col, diamond) {
-    var f = o.flash; if (!f || !match(f)) return;
-    var k = (Date.now() - f.ms) / FLASH_MS; if (k < 0 || k >= 1) return;
+    var f = o.flash; if (!f) return;
+    var k = (Date.now() - f.ms) / FLASH_MS;
+    if (k < 0 || k >= 1) { o.flash = null; return; }
+    if (!match(f)) return;
     f.seen = true; flashKick();
     var rr = r + 3 + k * 14;
     ctx.beginPath();
@@ -522,13 +552,22 @@ function flashRing(ctx, o, match, x, y, r, col, diamond) {
 function bubbleTtl(v) { return v === 'auto' ? clamp(CF.secs() * 30, 300, 86400) : +v || 0; }
 function bubbleSet(items, cfg, lim, rOf, w, h, noTtl) {
     var ttl = noTtl ? 0 : bubbleTtl(cfg.ttl), now = Date.now() / 1000, cap = Math.max(5, Math.min(cfg.maxR, h * 0.045)), out = [];
+    var cs = CF.candles(), vr = cs.length ? chart.timeScale().getVisibleLogicalRange() : null;
+    var tMin = -Infinity, tMax = Infinity;
+    if (vr && cs.length) {
+        var iA = clamp(Math.floor(vr.from) - 2, 0, cs.length - 1), iZ = clamp(Math.ceil(vr.to) + 2, 0, cs.length - 1);
+        tMin = cs[iA].time;
+        tMax = iZ + 1 < cs.length ? cs[iZ + 1].time : CF.nextOpen(cs[iZ].time) + CF.secs();
+    }
     for (var i = 0; i < items.length; i++) {
         var e = items[i]; if (e.usd < lim) continue;
+        if (e.t < tMin || e.t > tMax) continue;
         var age = now - e.t; if (ttl && age > ttl) continue;
         var bar = candleAt(e.t);
         var x = CF.xOf(bar ? bar.time : e.t);
+        if (x == null || x < -30 || x > w + 30) continue;
         var y = CF.yOf(bar ? clamp(e.price, bar.low, bar.high) : e.price);
-        if (x == null || y == null || x < -30 || x > w + 30 || y < -30 || y > h + 30) continue;
+        if (y == null || y < -30 || y > h + 30) continue;
         var r = clamp(rOf(e), 2, cap);
         out.push({ e: e, x: x, y: y, r: r, fade: (ttl ? 1 - 0.85 * age / ttl : 1) * (0.5 + 0.5 * r / cap), bar: bar });
     }
@@ -574,7 +613,7 @@ function bubbleLabel(ctx, x, y, r, t, fade, fs, col, opts) {
 }
 // bubbles behind the candles, amounts on top (outlined), like the large-trade bubbles
 function paintLiq(ctx, w, h) {
-    if (!CF.S('liq').bubbles || !(liq.list.length || Object.keys(liq.min).length)) return;
+    if (!CF.S('liq').bubbles || !(liq.list.length || liq.hasMin)) return;
     liqItems(w, h, function (e, x, y, r, fade, cfg) {
         var col = e.side === 'L' ? DOWN() : UP();
         ctx.beginPath();
@@ -591,7 +630,7 @@ function paintLiq(ctx, w, h) {
 }
 function paintLiqLabels(ctx, w, h) {
     var c = CF.S('liq'), ct = CF.crossTime ? CF.crossTime() : null;
-    if (!c.bubbles || !(liq.list.length || Object.keys(liq.min).length) || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
+    if (!c.bubbles || !(liq.list.length || liq.hasMin) || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
     var fs = c.font || 9, hovShown = 0;
     ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     liqItems(w, h, function (e, x, y, r, fade, cfg, rank, bar) {
@@ -721,7 +760,7 @@ function liqClose() {
     clearTimeout(liq.refT); liq.refT = null;
     clearTimeout(liq.saveT);
     if (liq.key) { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
-    liq.list = []; liq.min = {}; liq.ver++; liq.cache = null; liq.sym = null; liq.key = null;
+    liq.list = []; liq.min = {}; liq.hasMin = false; liq.ver++; liq.cache = null; liq.sym = null; liq.key = null;
 }
 CF.registerFeature('liq', {
     legend: function (i) {
@@ -736,7 +775,7 @@ CF.registerFeature('liq', {
         liq.off = function () { offLb(); offLl(); };
         liq.fade = setInterval(function () {
             if (document.hidden || !CF.active()) return;
-            var ttl = bubbleTtl(CF.S('liq').ttl);
+            var c = CF.S('liq'), ttl = c.bubbles && c.group === 'off' ? bubbleTtl(c.ttl) : 0;
             if (!ttl || !liq.list.length) return;
             var cut = Date.now() / 1000 - ttl - 5;
             for (var i = liq.list.length - 1; i >= 0; i--) if (liq.list[i].t >= cut) { CF.redraw(); return; }
@@ -748,6 +787,7 @@ CF.registerFeature('liq', {
     stop: function () {
         if (liq.off) { liq.off(); liq.off = null; }
         clearInterval(liq.fade); liq.fade = null;
+        liq.flash = null;
         liq.onNew = null;
         liqCollect('liq', false);
     }
@@ -848,6 +888,7 @@ CF.registerFeature('trades', {
             if (keep(o)) CF.redraw();
         }
         big.flush = function () { clearTimeout(pendT); pendT = 0; if (pend) { var o = pend; pend = null; onOrder(o); } };
+        big.cancel = function () { clearTimeout(pendT); pendT = 0; pend = null; };
         function take(d) {
             if (d.a && d.a <= lastId) return;                                            // already in the history page
             var price = +d.p, usd = price * +d.q, buy = !d.m;                            // m = buyer is the maker → a sell
@@ -890,7 +931,8 @@ CF.registerFeature('trades', {
     stop: function () {
         streams.market.unsub(big.name, big.handler);
         big.gen = (big.gen || 0) + 1;                                                    // a pending history page is dropped
-        if (big.flush) { big.flush(); big.flush = null; }
+        if (big.cancel) { big.cancel(); big.cancel = null; }
+        big.flush = null; big.flash = null;
         if (big.off) { big.off(); big.off = null; }
         clearInterval(big.fade); big.fade = null; big.gKey = null;
         big.list = []; big.filled = 0; big.pos = 0;
@@ -952,7 +994,7 @@ var Book = {
             if (!ok) { setTimeout(function () { if (seq === self.seq && self.users) self.snapshot(); }, 1200); return; }
             self.bids = nb; self.asks = na; self.lastU = last; self.first = !started;
             self.buf = []; self.syncing = false; self.has = true; self.best = null; self.ver++;
-            CF.redraw();
+            if (CF.ind.depth) CF.redraw();
         }).catch(function () { setTimeout(function () { if (seq === self.seq && self.users) self.snapshot(); }, 3000); });
     },
     resync: function () {
@@ -997,7 +1039,7 @@ var Book = {
         }
         var now = Date.now();
         if (now - this.pruneT > 10000) { this.pruneT = now; this.prune(); }
-        CF.redraw();
+        if (CF.ind.depth) CF.redraw();
     },
     // best bid / best ask, cached until the next update
     quotes: function () {
@@ -1036,7 +1078,7 @@ function xbSane(id, b) {
     XB.st[id] = 'mismatch'; b.ok = false; var c = XB.conns[id]; if (c) c.close(); delete XB.conns[id];
     return false;
 }
-function xbChanged() { XB.ver++; if (!XB.redrawT) XB.redrawT = setTimeout(function () { XB.redrawT = 0; CF.redraw(); }, 250); }
+function xbChanged() { XB.ver++; if (CF.ind.depth && !XB.redrawT) XB.redrawT = setTimeout(function () { XB.redrawT = 0; if (CF.ind.depth) CF.redraw(); }, 250); }
 var XB_FEEDS = {
     by: function (sym) {
         var b = xbBook('by'), depth = 1000, sock = null, n = 0;
@@ -1131,6 +1173,7 @@ XB.sync = function () {
     });
 };
 XB.stop = function () {
+    clearTimeout(XB.redrawT); XB.redrawT = 0;
     Object.keys(XB.conns).forEach(function (id) { try { XB.conns[id].close(); } catch (e) { /* ignore */ } });
     XB.conns = {}; XB.books = {}; XB.st = {}; XB.sym = null; XB.ver++;
 };
@@ -1200,8 +1243,11 @@ function updateWalls(cfg) {
         z.v += v; if (v > z.top) { z.top = v; z.p = p; }
     });
     if (!zones.size) return;
-    var vals = []; zones.forEach(function (z) { vals.push(z.v); }); vals.sort(function (a, b) { return a - b; });
-    var thr = Math.max(cfg.minWall, step ? 0 : vals[Math.floor(vals.length * 0.992)] || 0);
+    var thr = cfg.minWall;
+    if (!step) {
+        var vals = []; zones.forEach(function (z) { vals.push(z.v); }); vals.sort(function (a, b) { return a - b; });
+        thr = Math.max(thr, vals[Math.floor(vals.length * 0.992)] || 0);
+    }
     // Zones: a wall has to stand out from the zones around it (≥ 2× their median, on its own side of the market). The
     // band right at the price is always the thickest, so a plain "biggest zones" pick only ever showed that band.
     // The snapshots only reach so far (Binance 1000 levels: BTC about ±0.5 %); past that, only levels that changed since
@@ -1316,9 +1362,9 @@ function paintDepth(ctx, w, h) {
     }
     ctx.globalAlpha = 1;
     var last = lastPrice();
-    var list = visibleWalls(cfg, pBot, pTop).sort(function (a, b) { return CF.yOf(a.p) - CF.yOf(b.p); }), lastLabelY = -99;
+    var list = visibleWalls(cfg, pBot, pTop).sort(function (a, b) { return (a.y != null ? a.y : CF.yOf(a.p)) - (b.y != null ? b.y : CF.yOf(b.p)); }), lastLabelY = -99;
     list.forEach(function (wl) {
-        var y = CF.yOf(wl.p); if (y == null || y < 4 || y > h - 4) return;
+        var y = wl.y != null ? wl.y : CF.yOf(wl.p); if (y == null || y < 4 || y > h - 4) return;
         var col = wl.bid ? upC : dnC, thick = wl.top ? 4 : 3;
         len = Math.max(6, Math.min(1, wl.v / ref) * maxW);
         ctx.fillStyle = CF.hexA(col, wl.top ? 1 : 0.85); ctx.fillRect(bx(len), y - thick / 2, len, thick);     // the wall itself, drawn solid
@@ -1411,7 +1457,7 @@ var HEAT_PAL_LIGHT = {
 function heatPal(cfg) { var set = CF.C.light ? HEAT_PAL_LIGHT : HEAT_PAL; return set[cfg.palette] || set.fire; }
 function heatInit(mid) {
     Heat.cv = document.createElement('canvas'); Heat.cv.width = Heat.COLS; Heat.cv.height = Heat.ROWS;
-    Heat.cx = Heat.cv.getContext('2d', { willReadFrequently: true });
+    Heat.cx = Heat.cv.getContext('2d');
     Heat.colImg = null;
     Heat.step = mid * heatRange() * 2 / Heat.ROWS; Heat.low = mid - Heat.step * Heat.ROWS / 2; Heat.high = Heat.low + Heat.step * Heat.ROWS;
     Heat.cols = 0; Heat.t0 = 0; Heat.med = 0; Heat.buf = [];
@@ -1420,12 +1466,19 @@ function heatInit(mid) {
 // get warm colors; the dense band right around the price no longer saturates the whole map.
 function heatRange() { return (+CF.S('heat').range || 3) / 100; }
 function heatDeep() { var c = CF.S('heat'); return !!Heat.timer && c.deep && c.range !== '3'; }
-// another price range: the old columns are on another grid, so the map starts over (and is stored under its own key)
+// another price range: the old columns are on another grid, so the map starts over (and restores any stored map for the new range)
 function heatRegrid() {
     heatSave();
-    Heat.cv = null; Heat.cols = 0; Heat.buf = []; Heat.savedCols = null;
+    Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = []; Heat.savedCols = null;
     Heat.key = heatKey();
     Heat.last = 0;
+    var key = Heat.key;
+    Heat.loading = true;
+    heatLoad(key).then(function (rec) {
+        if (Heat.key !== key || !Heat.timer) return;
+        if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
+        Heat.loading = false;
+    });
 }
 function heatSpan(gain) { return 2.3 - 0.17 * gain; }
 function heatPixel(q, pal, span, cut, out, o) {
@@ -1517,14 +1570,12 @@ function heatSample() {
     return true;
 }
 // The map's rows are even price steps. On a plain axis they are even pixel steps too and the image is stretched in one go;
-// on a log axis they are not, so it is drawn in bands of rows, each band put where its own prices are.
-function heatBlit(ctx, sx, sw, dx, dw) {
-    if (!(CF.S('chart').scale === 'log')) { ctx.drawImage(Heat.cv, sx, 0, sw, Heat.ROWS, dx, CF.yOf(Heat.high), dw, CF.yOf(Heat.low) - CF.yOf(Heat.high)); return; }
-    var B = 8, r, yT, yB;
-    for (r = 0; r < Heat.ROWS; r += B) {                                     // canvas row 0 is the top (highest price)
-        yT = CF.yOf(Heat.high - r * Heat.step); yB = CF.yOf(Heat.high - (r + B) * Heat.step);
-        if (yT == null || yB == null) continue;
-        ctx.drawImage(Heat.cv, sx, r, sw, B, dx, yT, dw, yB - yT);
+// on a log axis they are not, so it is drawn in visible bands of rows precomputed once per frame.
+function heatBlit(ctx, sx, sw, dx, dw, y0, y1, logBands) {
+    if (!logBands) { ctx.drawImage(Heat.cv, sx, 0, sw, Heat.ROWS, dx, y0, dw, y1 - y0); return; }
+    for (var i = 0; i < logBands.length; i++) {
+        var b = logBands[i];
+        ctx.drawImage(Heat.cv, sx, b.r, sw, b.h, dx, b.yT, dw, b.yB - b.yT);
     }
 }
 function paintHeat(ctx, w, h) {
@@ -1533,6 +1584,17 @@ function paintHeat(ctx, w, h) {
     var cfg = CF.S('heat');
     var x0 = CF.xOf(Heat.t0), x1 = CF.xOf(Heat.t0 + Heat.cols * Heat.dt), y0 = CF.yOf(Heat.high), y1 = CF.yOf(Heat.low);
     if (x0 == null || x1 == null || y0 == null || y1 == null || x1 <= x0) return;
+    var logBands = null;
+    if (CF.S('chart').scale === 'log') {
+        logBands = [];
+        var B = 8, r, yT, yB;
+        for (r = 0; r < Heat.ROWS; r += B) {
+            yT = CF.yOf(Heat.high - r * Heat.step); yB = CF.yOf(Heat.high - (r + B) * Heat.step);
+            if (yT == null || yB == null || yB < 0 || yT > h) continue;
+            logBands.push({ r: r, h: B, yT: yT, yB: yB });
+        }
+        if (!logBands.length) return;
+    }
     var a = cfg.opacity / 100;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
     ctx.imageSmoothingEnabled = false;
@@ -1550,16 +1612,23 @@ function paintHeat(ctx, w, h) {
                 var steps = 5, sw = extW / steps, fa = [0.68, 0.52, 0.36, 0.21, 0.09];
                 for (var si = 0; si < steps; si++) {
                     ctx.globalAlpha = a * fa[si];
-                    heatBlit(ctx, Heat.cols - 1, 1, x1 + sw * si, sw + 0.5);
+                    heatBlit(ctx, Heat.cols - 1, 1, x1 + sw * si, sw + 0.5, y0, y1, logBands);
                 }
             } else {
                 ctx.globalAlpha = a * 0.6;
-                heatBlit(ctx, Heat.cols - 1, 1, x1, extW);
+                heatBlit(ctx, Heat.cols - 1, 1, x1, extW, y0, y1, logBands);
             }
         }
     }
-    ctx.globalAlpha = a;
-    heatBlit(ctx, 0, Heat.cols, x0, x1 - x0);
+    var dx0 = Math.max(0, x0), dx1 = Math.min(w, x1);
+    if (dx1 > dx0) {
+        var span = x1 - x0, sx0 = (dx0 - x0) / span * Heat.cols, sx1 = (dx1 - x0) / span * Heat.cols;
+        var sw = Math.min(Heat.cols - sx0, sx1 - sx0);
+        if (sw > 0) {
+            ctx.globalAlpha = a;
+            heatBlit(ctx, sx0, sw, dx0, dx1 - dx0, y0, y1, logBands);
+        }
+    }
     ctx.restore();
     // (the color key that showed for 8 s after switching on sat on the left price labels; the help sheet explains the colors)
 }
@@ -1618,7 +1687,7 @@ function heatRestore(rec) {
     for (c = 0; c < gap; c++) buf.push(new Uint8Array(rec.rows));
     var drop = Math.max(0, buf.length - Heat.COLS);
     Heat.cv = document.createElement('canvas'); Heat.cv.width = Heat.COLS; Heat.cv.height = Heat.ROWS;
-    Heat.cx = Heat.cv.getContext('2d', { willReadFrequently: true });
+    Heat.cx = Heat.cv.getContext('2d');
     Heat.colImg = null;
     Heat.buf = buf.slice(drop); Heat.cols = Heat.buf.length; Heat.t0 = rec.t0 + drop * rec.dt;
     Heat.low = rec.low; Heat.step = rec.step; Heat.high = Heat.low + Heat.step * Heat.ROWS; Heat.med = rec.med;
@@ -1799,7 +1868,7 @@ function loadLiqMap() {
     }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
 CF.registerFeature('liqmap', {
-    start: function () { lmap.off = CF.layer('top', paintLiqMap); loadLiqMap(); lmap.timer = setInterval(loadLiqMap, 5 * 60 * 1000); },
+    start: function () { lmap.off = CF.layer('top', paintLiqMap); loadLiqMap(); lmap.timer = setInterval(function () { if (!document.hidden && CF.active()) loadLiqMap(); }, 5 * 60 * 1000); },
     stop: function () { lmap.seq++; clearInterval(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = []; }
 });
 
@@ -1862,16 +1931,18 @@ CF.registerFeature('bidask', {
             else if (yb - ya < H) { var mid = (ya + yb) / 2; ya = mid - H / 2; yb = mid + H / 2; }
             return [{ y: ya, text: CF.fmtPrice(ba.ask), bg: DOWN() }, { y: yb, text: CF.fmtPrice(ba.bid), bg: UP() }];
         });
-        streams.pub.sub(ba.name, function (d) {
+        streams.pub.sub(ba.name, ba.handler = function (d) {
             if (!d || d.s !== sym || !d.b || !d.a || !d.b.length || !d.a.length) return;
             var nb = +d.b[0][0], nbq = +d.b[0][1], na = +d.a[0][0], naq = +d.a[0][1];
             if (nb === ba.bid && na === ba.ask && nbq === ba.bq && naq === ba.aq) return;
+            var pxChanged = nb !== ba.bid || na !== ba.ask;
             ba.bid = nb; ba.bq = nbq; ba.ask = na; ba.aq = naq;
-            CF.redraw(); CF.scheduleLegend();
+            if (pxChanged || CF.S('bidask').qty) CF.redraw();
+            CF.scheduleLegend();
         });
     },
     stop: function () {
-        streams.pub.unsub(ba.name);
+        streams.pub.unsub(ba.name, ba.handler); ba.handler = null;
         if (ba.off) { ba.off(); ba.off = null; }
         if (ba.axOff) { ba.axOff(); ba.axOff = null; }
         ba.bid = ba.ask = 0;
@@ -1956,7 +2027,7 @@ CF.registerSub('fund', {
     }
 });
 CF.registerFeature('fund', {
-    start: function () { fundLoad(); fund.timer = setInterval(fundPred, 30000); },
+    start: function () { fundLoad(); fund.timer = setInterval(function () { if (!document.hidden && CF.active()) fundPred(); }, 30000); },
     stop: function () { fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0; }
 });
 
@@ -1989,7 +2060,11 @@ function lsrLoad() {
     Promise.all([get('globalLongShortAccountRatio', 'acc', 'longShortRatio'), get('topLongShortPositionRatio', 'top', 'longShortRatio'), get('takerlongshortRatio', 'taker', 'buySellRatio')])
         .then(function () { if (seq === lsr.seq) CF.refreshSub('lsr'); });
 }
-function lsrAt(list, t) { for (var i = list.length - 1; i >= 0; i--) if (list[i].t <= t + CF.secs() - 1) return list[i]; return null; }
+function lsrAt(list, t) {
+    var end = t + CF.secs() - 1, lo = 0, hi = list.length - 1, best = -1;
+    while (lo <= hi) { var m = (lo + hi) >> 1; if (list[m].t <= end) { best = m; lo = m + 1; } else hi = m - 1; }
+    return best >= 0 ? list[best] : null;
+}
 CF.registerSub('lsr', {
     name: '롱숏 비율', color: function () { return '#F0B90B'; },
     create: function (pane, sid) {
@@ -2011,7 +2086,7 @@ CF.registerSub('lsr', {
 });
 CF.registerFeature('lsr', {
     byInterval: true,
-    start: function () { lsrLoad(); lsr.timer = setInterval(lsrLoad, 5 * 60000); },
+    start: function () { lsrLoad(); lsr.timer = setInterval(function () { if (!document.hidden && CF.active()) lsrLoad(); }, 5 * 60000); },
     stop: function () { lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; }
 });
 
@@ -2022,7 +2097,8 @@ CF.registerFeature('lsr', {
 // =====================================================================================================
 CF.defineSettings('bfx', {
     title: '비트파이넥스 롱숏 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('bfx'); },
-    help: '비트파이넥스 마진 거래에서 열려 있는 롱 · 숏 포지션의 총 수량(코인 단위)입니다.\n\n' +
+    help: '비트파이넥스 롱숏\n\n' +
+        '비트파이넥스 마진 거래에서 열려 있는 롱 · 숏 포지션의 총 수량(코인 단위)입니다.\n\n' +
         '왜 보나: 비트파이넥스는 큰 보유자(고래)와 차익거래 업체가 많이 쓰는 거래소라, 이 수치가 "큰손의 방향"으로 자주 인용됩니다. 롱이 99% 이상이라 롱숏 "비율"은 거의 늘 100%에 붙어 있어서, 비율보다 수량의 변화를 봅니다.\n\n' +
         '읽는 법\n• 롱이 빠르게 늘며 가격이 오름: 고래가 추세에 올라타는 중. 다만 급증은 과열 신호이기도 합니다.\n• 롱이 급감: 롱 청산 · 이익 실현. 가격이 버티면 매수세 약화, 떨어지면 하락 가속의 흔적입니다.\n• 숏이 급증(원래 매우 적음): 큰 하락 베팅 또는 헤지. 가격이 오르면 숏 스퀴즈 연료가 됩니다.\n• 숏이 급감하며 가격 급등: 숏 커버링(숏 스퀴즈)입니다.\n\n' +
         '주의: 비트파이넥스 한 곳의 데이터이고 헤지 · 차익 포지션이 섞여 있어 단독 매매 신호는 아닙니다. 가격 · OI · 펀딩비와 함께 보세요. 1분 단위 자료를 봉에 맞춰 보여주며, 시간봉이 길면 오래된 구간은 비어 있을 수 있습니다(요청 한도). USD 마진 시장이 있는 코인만 나옵니다.',
@@ -2086,13 +2162,17 @@ function bfxLoad() {
 }
 // the newest minutes, every minute
 function bfxPoll() {
+    if (document.hidden || !CF.active()) return;
     var sym = bfxSym(), seq = bfx.seq; if (!sym || bfx.state !== 'ok') return;
-    ['long', 'short'].forEach(function (name) {
-        bfxFetch(bfxPath(sym, name, 'limit=3')).then(function (rows) {
-            if (seq !== bfx.seq || !Array.isArray(rows) || !rows.length) return;
-            var t = candleStartOf(Math.floor(rows[0][0] / 1000)); if (t == null) return;
-            bfx[name][t] = +rows[0][1]; bfx.ver = (bfx.ver || 0) + 1; CF.refreshSub('bfx');
-        }).catch(function () { /* next minute */ });
+    Promise.all(['long', 'short'].map(function (name) {
+        return bfxFetch(bfxPath(sym, name, 'limit=3')).then(function (rows) {
+            if (seq !== bfx.seq || !Array.isArray(rows) || !rows.length) return false;
+            var t = candleStartOf(Math.floor(rows[0][0] / 1000)); if (t == null) return false;
+            bfx[name][t] = +rows[0][1];
+            return true;
+        }).catch(function () { return false; });
+    })).then(function (ok) {
+        if (seq === bfx.seq && (ok[0] || ok[1])) { bfx.ver = (bfx.ver || 0) + 1; CF.refreshSub('bfx'); }
     });
 }
 // one value per loaded candle (a position stays open until it changes, so gaps carry the last value forward)
