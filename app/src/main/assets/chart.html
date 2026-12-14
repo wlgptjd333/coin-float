@@ -569,6 +569,10 @@ html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
 .bf-pills button.on-up { background: rgba(var(--up-rgb, 38, 166, 154), .18); color: var(--up); box-shadow: inset 0 0 0 1px var(--up); }
 .bf-pills button.on-down { background: rgba(var(--down-rgb, 239, 83, 80), .18); color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
 .bf-card { margin: 8px 16px; padding: 12px 14px; border-radius: 14px; background: var(--card); }
+.bf-card.danger { background: rgba(239, 83, 80, .10); box-shadow: inset 0 0 0 1px rgba(239, 83, 80, .35); }
+.bf-card.danger .ct { color: var(--down); }
+.bf-card.danger .cs { color: var(--text); }
+.bf-card.tap { cursor: pointer; }
 .bf-card .ct { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--strong); }
 .bf-card .cs { margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .bf-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(var(--fg-rgb), .08); color: var(--muted); }

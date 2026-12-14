@@ -303,4 +303,87 @@ class AlertEngineTest {
         assertTrue(rule.emaFilter)
         assertTrue(AlertRule.fromJson(rule.toJson())!!.emaFilter)
     }
+
+    @Test
+    fun climaxBuyThrustFlipsToLongAndSellClimaxRespectsRsiAndHyperliquidGuard() {
+        // 40 prior bars with varied delta% (-20%..+20%) and rising close so RSI(14) > 70 at the end
+        val rising = (0 until 40).map { i ->
+            val p = 100.0 + i * 0.8
+            val tb = if (i % 2 == 0) 6.0 else 4.0      // dp alternates +0.2 / -0.2 -> lo10=-0.2, hi90=+0.2
+            Bar(i * 60_000L, p - 0.5, p + 0.3, p - 0.6, p, 10.0, tb)
+        }
+        val thrust = Bar(40 * 60_000L, 131.5, 135.0, 131.2, 134.5, 25.0, 22.0) // vol 2.5x, new high, dp=+0.76 >= hi90, RSI>70
+        val buySig = AlertEngine.climax(rising + thrust, mult = 2.0, low = false, high = true, rsiFilter = true)
+        assertNotNull(buySig)
+        assertEquals(1, buySig!!.dir)                   // flipped to LONG, NOT short!
+        assertTrue(buySig.title, buySig.title.contains("매수 폭발"))
+        assertTrue(buySig.detail, buySig.detail.contains("RSI"))
+        // Neutral delta on thrust candle should NOT fire
+        assertNull(AlertEngine.climax(rising + thrust.copy(takerBuy = 12.5), mult = 2.0, low = false, high = true, rsiFilter = false))
+
+        // Falling series so RSI(14) < 30 for Sell Climax low bounce
+        val falling = (0 until 40).map { i ->
+            val p = 140.0 - i * 0.8
+            val tb = if (i % 2 == 0) 6.0 else 4.0
+            Bar(i * 60_000L, p + 0.5, p + 0.6, p - 0.3, p, 10.0, tb)
+        }
+        val dump = Bar(40 * 60_000L, 108.5, 108.7, 104.0, 105.0, 25.0, 3.0) // vol 2.5x, new low, dp=-0.76 <= lo10, RSI<30
+        val sellSig = AlertEngine.climax(falling + dump, mult = 2.0, low = true, high = false, rsiFilter = true)
+        assertNotNull(sellSig)
+        assertEquals(1, sellSig!!.dir)
+        assertTrue(sellSig.title, sellSig.title.contains("SC 투매"))
+
+        // Hyperliquid guard: all bars have synthetic 50/50 takerBuy (zero delta variance) -> must return null
+        val hlFlat = (0 until 40).map { i ->
+            val p = 100.0 + i * 0.8
+            Bar(i * 60_000L, p - 0.5, p + 0.3, p - 0.6, p, 10.0, 5.0)
+        }
+        assertNull(AlertEngine.climax(hlFlat + thrust.copy(takerBuy = 12.5), mult = 2.0, low = true, high = true, rsiFilter = false))
+        assertNull(AlertEngine.climax(hlFlat + thrust, mult = 2.0, low = true, high = true, rsiFilter = false))
+    }
+
+    @Test
+    fun exhaustionRsiFilterAndBreakoutDeltaFilterWorkAndRoundTrip() {
+        // Quiet flat bars have RSI ~50 -> rsiFilter blocks exhaustion
+        val quiet = bars(List(25) { 100.0 + (it % 2) * 0.05 })
+        val flush = Bar(25 * 60_000L, 100.0, 100.05, 98.0, 99.2, 100.0, 40.0)
+        assertNotNull(AlertEngine.exhaustion(quiet + flush, 3.0, 0.8, 0.4, low = true, high = false, rsiFilter = false))
+        assertNull(AlertEngine.exhaustion(quiet + flush, 3.0, 0.8, 0.4, low = true, high = false, rsiFilter = true))
+
+        // Steady decline pushes RSI < 35 -> rsiFilter allows exhaustion
+        val drop = bars((0 until 25).map { 130.0 - it * 1.0 })
+        val deepFlush = Bar(25 * 60_000L, 106.0, 106.2, 100.0, 103.5, 40.0, 15.0) // range 5.8%, wick 56%, RSI < 35
+        val exhSig = AlertEngine.exhaustion(drop + deepFlush, 3.0, 3.0, 0.4, low = true, high = false, rsiFilter = true)
+        assertNotNull(exhSig)
+        assertTrue(exhSig!!.detail, exhSig.detail.contains("RSI"))
+
+        // Breakout with deltaFilter: requires bottom-10% delta on breakdown
+        val prior = (0 until 40).map { i ->
+            val tb = if (i % 2 == 0) 6.0 else 4.0      // dp alternates +0.2 / -0.2
+            Bar(i * 60_000L, 100.0, 100.5, 99.5, 100.0, 10.0, tb)
+        }
+        val strongDn = Bar(40 * 60_000L, 100.0, 100.1, 96.0, 96.5, 20.0, 2.0)  // dp = -0.80 <= -0.20
+        val weakDn = Bar(40 * 60_000L, 100.0, 100.1, 96.0, 96.5, 20.0, 10.0)   // dp = 0.0 -> blocked
+        assertNotNull(AlertEngine.breakout(prior + strongDn, 20, up = false, down = true, deltaFilter = true))
+        assertNull(AlertEngine.breakout(prior + weakDn, 20, up = false, down = true, deltaFilter = true))
+
+        // AlertRule JSON round-trip for sc, rsiFilter, deltaFilter, larger range, live=false on sc
+        val scRule = AlertRule.fromJson(JSONObject("""{"id":"sc1","symbol":"BTCUSDT","interval":"12h","kind":"sc","mult":2.0,"up":true,"down":false,"rsiFilter":true,"emaFilter":true,"live":true}"""))!!
+        assertTrue(!scRule.live)
+        assertTrue(scRule.rsiFilter)
+        assertTrue(scRule.emaFilter)
+        assertTrue(!scRule.deltaFilter)
+        val scRt = AlertRule.fromJson(scRule.toJson())!!
+        assertEquals("sc", scRt.kind)
+        assertTrue(scRt.rsiFilter)
+        assertTrue(scRt.emaFilter)
+
+        val brkRule = AlertRule.fromJson(JSONObject("""{"id":"b1","symbol":"BTCUSDT","interval":"1d","kind":"brk","len":20,"down":true,"up":false,"emaFilter":true,"deltaFilter":true}"""))!!
+        assertTrue(brkRule.deltaFilter)
+        assertTrue(AlertRule.fromJson(brkRule.toJson())!!.deltaFilter)
+
+        val exh1d = AlertRule.fromJson(JSONObject("""{"id":"e1","symbol":"BTCUSDT","interval":"1d","kind":"exh","range":6.0,"rsiFilter":true}"""))!!
+        assertEquals(6.0, exh1d.range, 0.0)
+        assertTrue(exh1d.rsiFilter)
+    }
 }
