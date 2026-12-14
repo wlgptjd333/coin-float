@@ -52,6 +52,7 @@ class MiniChartView(
     private var shownPriceColor: Int = 0
     private var shownChangeBps: Int? = null
     private var isLightBg: Boolean? = null
+    private var lastBgColor: Int? = null
 
     // Moving window callbacks
     var onMoveStart: (() -> Unit)? = null
@@ -78,8 +79,8 @@ class MiniChartView(
         val contentLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipToPadding = true
-            val padH = (10 * density).toInt()
-            val padV = (8 * density).toInt()
+            val padH = (9 * density).toInt()
+            val padV = (6 * density).toInt()
             setPadding(padH, padV, padH, padV)
         }
 
@@ -132,9 +133,9 @@ class MiniChartView(
         headerLayout.addView(symbolContainer)
 
         // Expand button (⛶)
-        val btnMinSize = (34 * density).toInt()
+        val btnMinSize = (30 * density).toInt()
         val btnPadH = (6 * density).toInt()
-        val btnPadV = (4 * density).toInt()
+        val btnPadV = (3 * density).toInt()
         btnExpand = TextView(context).apply {
             text = "⛶"
             textSize = 13f
@@ -176,7 +177,7 @@ class MiniChartView(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = (4 * density).toInt()
+                bottomMargin = (2 * density).toInt()
             }
         }
 
@@ -189,12 +190,12 @@ class MiniChartView(
             val btn = TextView(context).apply {
                 text = interval
                 textSize = 10f
-                minHeight = (26 * density).toInt()
+                minHeight = (22 * density).toInt()
                 setPadding(
                     (7 * density).toInt(),
-                    (3 * density).toInt(),
+                    (2 * density).toInt(),
                     (7 * density).toInt(),
-                    (3 * density).toInt()
+                    (2 * density).toInt()
                 )
                 gravity = Gravity.CENTER
                 setOnClickListener {
@@ -446,17 +447,16 @@ class MiniChartView(
         } catch (_: Exception) {
             Color.parseColor("#1E2024")
         }
-        // When the floating price overlay uses the default 0% transparent backdrop, give the candlestick mini-chart
-        // a readable 88% backdrop so candles and gridlines stay legible over bright/busy apps; explicit user opacity
-        // keeps translucency with a 25% readability floor.
-        val effectiveOpacity = if (opacity <= 0.01f) 0.88f else opacity.coerceIn(0.25f, 1.0f)
-        val alpha = (effectiveOpacity * 255).toInt().coerceIn(0, 255)
+        // Exactly mirror the floating price box's colour and transparency so the mini chart stays see-through when set so.
+        val clampedOpacity = opacity.coerceIn(0f, 1.0f)
+        val alpha = (clampedOpacity * 255).toInt().coerceIn(0, 255)
         val bgWithAlpha = Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-        bgDrawable.setColor(bgWithAlpha)
-
         val lum = (0.299 * Color.red(baseColor) + 0.587 * Color.green(baseColor) + 0.114 * Color.blue(baseColor)) / 255.0
-        val light = lum > 0.55 && effectiveOpacity > 0.45f
+        val light = lum > 0.55 && clampedOpacity > 0.45f
         val changed = isLightBg != light
+        if (bgWithAlpha == lastBgColor && !changed) return
+        lastBgColor = bgWithAlpha
+        bgDrawable.setColor(bgWithAlpha)
         isLightBg = light
         bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())
         if (changed) {
