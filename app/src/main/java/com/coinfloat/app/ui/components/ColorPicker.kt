@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,12 +24,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +48,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
@@ -97,7 +102,12 @@ fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
                 .onSizeChanged { padSize = it }
                 .pointerInput(Unit) { detectTapGestures { setSv(it) } }
-                .pointerInput(Unit) { detectDragGestures(onDragStart = { setSv(it) }) { change, _ -> setSv(change.position) } }
+                .pointerInput(Unit) {
+                    detectDragGestures(onDragStart = { setSv(it) }) { change, _ ->
+                        change.consume()
+                        setSv(change.position)
+                    }
+                }
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val c = Offset(state.sat * size.width, (1f - state.value) * size.height)
@@ -105,9 +115,9 @@ fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
                 drawCircle(Color.Black.copy(alpha = 0.35f), radius = 10.5.dp.toPx(), center = c, style = Stroke(1.dp.toPx()))
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
-        // hue bar
+        // hue bar (36dp touch target wrapping a 22dp bar so dragging never slips)
         var barSize by remember { mutableStateOf(IntSize.Zero) }
         val bar by rememberUpdatedState(barSize)
         fun setHue(o: Offset) {
@@ -119,42 +129,72 @@ fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(24.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.horizontalGradient(HUES))
+                .height(36.dp)
                 .onSizeChanged { barSize = it }
                 .pointerInput(Unit) { detectTapGestures { setHue(it) } }
-                .pointerInput(Unit) { detectDragGestures(onDragStart = { setHue(it) }) { change, _ -> setHue(change.position) } }
+                .pointerInput(Unit) {
+                    detectDragGestures(onDragStart = { setHue(it) }) { change, _ ->
+                        change.consume()
+                        setHue(change.position)
+                    }
+                },
+            contentAlignment = Alignment.Center
         ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val x = state.hue / 360f * size.width
-                drawCircle(Color.White, radius = size.height / 2f - 1.dp.toPx(), center = Offset(x.coerceIn(size.height / 2f, size.width - size.height / 2f), size.height / 2f), style = Stroke(3.dp.toPx()))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Brush.horizontalGradient(HUES))
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val r = size.height / 2f - 1.5.dp.toPx()
+                    val cx = (state.hue / 360f * size.width).coerceIn(size.height / 2f, size.width - size.height / 2f)
+                    val center = Offset(cx, size.height / 2f)
+                    drawCircle(Color.Black.copy(alpha = 0.4f), radius = r + 1.5.dp.toPx(), center = center, style = Stroke(1.dp.toPx()))
+                    drawCircle(Color.White, radius = r, center = center, style = Stroke(2.5.dp.toPx()))
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
 
         // before → after, and the HEX code
         Row(verticalAlignment = Alignment.CenterVertically) {
             val before = runCatching { Color(android.graphics.Color.parseColor(original)) }.getOrDefault(Color.Gray)
-            Box(Modifier.size(width = 34.dp, height = 34.dp).clip(RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)).background(before))
-            Box(Modifier.size(width = 34.dp, height = 34.dp).clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)).background(state.color))
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, Cf.TextMuted.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            ) {
+                Box(Modifier.size(width = 34.dp, height = 34.dp).background(before))
+                Box(Modifier.size(width = 34.dp, height = 34.dp).background(state.color))
+            }
             Spacer(Modifier.width(12.dp))
-            var text by remember(state.hex) { mutableStateOf(state.hex) }
+            var tfv by remember { mutableStateOf(TextFieldValue(state.hex, TextRange(state.hex.length))) }
+            LaunchedEffect(state.hex) {
+                val curNorm = tfv.text.trim().let { if (it.startsWith("#")) it else "#$it" }
+                if (!curNorm.equals(state.hex, ignoreCase = true)) {
+                    tfv = TextFieldValue(state.hex, TextRange(state.hex.length))
+                }
+            }
+            val trimmed = tfv.text.trim().let { if (it.startsWith("#")) it else "#$it" }
+            val hexInvalid = tfv.text.isNotEmpty() && !Regex("^#[0-9A-Fa-f]{6}$").matches(trimmed)
             Row(
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Cf.Bg)
+                    .border(1.dp, if (hexInvalid) Cf.Down else Color.Transparent, RoundedCornerShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("HEX", style = MaterialTheme.typography.labelMedium, color = Cf.TextFaint)
+                Text("HEX", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
                 Spacer(Modifier.width(10.dp))
                 BasicTextField(
-                    value = text,
+                    value = tfv,
                     onValueChange = { v ->
-                        text = v
-                        val h = if (v.startsWith("#")) v else "#$v"
+                        tfv = v
+                        val h = v.text.trim().let { if (it.startsWith("#")) it else "#$it" }
                         if (h.length == 7) state.setHex(h)
                     },
                     singleLine = true,
@@ -164,23 +204,25 @@ fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
-        // presets
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // presets (40dp hit target with 30dp visual swatch)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             presets.forEach { hex ->
                 val c = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
                 val on = state.hex.equals(hex, ignoreCase = true)
                 Box(
                     Modifier
-                        .size(30.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable { state.setHex(hex) }
+                        .padding(5.dp)
                         .clip(CircleShape)
                         .border(2.dp, if (on) Cf.Accent else Color.Transparent, CircleShape)
                         .padding(3.dp)
                         .clip(CircleShape)
                         .background(c)
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                        .clickable { state.setHex(hex) }
+                        .border(1.dp, Cf.TextMuted.copy(alpha = 0.45f), CircleShape)
                 )
             }
         }
@@ -202,7 +244,14 @@ fun ColorPickerSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Cf.Surface
     ) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
+        Column(
+            Modifier
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp)
+                .navigationBarsPadding()
+        ) {
             Text(title, style = MaterialTheme.typography.titleLarge, color = Cf.Text)
             Spacer(Modifier.height(14.dp))
             ColorPickerPanel(state, initialHex, presets)

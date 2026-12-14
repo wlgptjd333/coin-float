@@ -6,7 +6,16 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -95,7 +104,7 @@ fun SettingsScreen(
     val windowBg = pal.bg
     val navBg = pal.bg
     val barText = Cf.Text
-    val barFaint = Cf.TextFaint
+    val barFaint = Cf.TextMuted
     val barIndicator = Cf.SurfaceHigh
     val lightBars = pal.light
     val hostView = androidx.compose.ui.platform.LocalView.current
@@ -119,12 +128,21 @@ fun SettingsScreen(
 
     // the chart's 상승 / 하락 색 is the one setting; the app's own scheme only until the chart has reported its colours
     val chartPal = pal
-    val upDown = remember(settings.upDownScheme, chartPal.up, chartPal.down) {
+    val upDown = remember(settings.upDownScheme, chartPal.up, chartPal.down, chartPal.light) {
+        val rawUp = Color(settings.upDownScheme.up)
+        val rawDown = Color(settings.upDownScheme.down)
+        val fallbackUp = if (chartPal.light) lerp(rawUp, Color.Black, 0.30f) else rawUp
+        val fallbackDown = if (chartPal.light) lerp(rawDown, Color.Black, 0.18f) else rawDown
         com.coinfloat.app.ui.theme.UpDownColors(
-            chartPal.up ?: androidx.compose.ui.graphics.Color(settings.upDownScheme.up),
-            chartPal.down ?: androidx.compose.ui.graphics.Color(settings.upDownScheme.down)
+            chartPal.up ?: fallbackUp,
+            chartPal.down ?: fallbackDown
         )
     }
+    // Preserve scroll positions across tab switches (Home / Settings / Symbols).
+    val homeScroll = rememberScrollState()
+    val settingsScroll = rememberScrollState()
+    val symbolsScroll = rememberScrollState()
+    val cutoutHoriz = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
     androidx.activity.compose.BackHandler(enabled = selectedTab == SettingsViewModel.TAB_SYMBOLS) {
         viewModel.selectTab(SettingsViewModel.TAB_HOME)
     }
@@ -135,13 +153,14 @@ fun SettingsScreen(
             if (!isChartImmersive) {
                 Column {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Cf.Line))
-                // A compact bar (52 dp instead of Material's 80 dp): the chart tab gets that height back for candles.
+                // A compact bar (54dp min instead of Material's 80dp): expands cleanly at large font scales.
                 androidx.compose.foundation.layout.Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(navBg)
                         .windowInsetsPadding(WindowInsets.navigationBars)
-                        .height(52.dp),
+                        .windowInsetsPadding(cutoutHoriz)
+                        .heightIn(min = 54.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
                     TABS.forEach { tab ->
@@ -151,20 +170,28 @@ fun SettingsScreen(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxSize()
-                                .clickable { viewModel.selectTab(tab.index) },
+                                .heightIn(min = 54.dp)
+                                .selectable(selected = sel, role = Role.Tab, onClick = { viewModel.selectTab(tab.index) })
+                                .padding(vertical = 4.dp),
                             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                             verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                         ) {
                             Box(
                                 modifier = Modifier
                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                                    .background(if (sel) barIndicator else androidx.compose.ui.graphics.Color.Transparent)
+                                    .background(if (sel) barIndicator else Color.Transparent)
                                     .padding(horizontal = 14.dp, vertical = 2.dp)
                             ) {
                                 Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                             }
-                            Text(tab.label, color = tint, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                            Text(
+                                tab.label,
+                                color = tint,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
                         }
                     }
                 }
@@ -198,8 +225,13 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // each tab keeps its own scroll position (one shared state would open a tab already scrolled)
-                key(selectedTab) { Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                // each tab keeps its own hoisted scroll position across tab switches
+                val tabScroll = when (selectedTab) {
+                    SettingsViewModel.TAB_SYMBOLS -> symbolsScroll
+                    SettingsViewModel.TAB_SETTINGS -> settingsScroll
+                    else -> homeScroll
+                }
+                key(selectedTab) { Box(Modifier.fillMaxSize().windowInsetsPadding(cutoutHoriz).verticalScroll(tabScroll)) {
                     when (selectedTab) {
                         SettingsViewModel.TAB_SYMBOLS -> SymbolsContent(
                             onBack = { viewModel.selectTab(SettingsViewModel.TAB_HOME) },

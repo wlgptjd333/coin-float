@@ -1,16 +1,22 @@
 package com.coinfloat.app.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -73,12 +79,18 @@ fun InfoDialog(sheet: InfoSheet, onDismiss: () -> Unit) {
         textContentColor = Cf.TextMuted,
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
-                Text(body, style = MaterialTheme.typography.bodyMedium)
+            if (body.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = Cf.Accent, strokeWidth = 2.dp)
+                }
+            } else {
+                Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                    Text(body, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("확인", color = Cf.Accent) } },
-        dismissButton = if (sheet == InfoSheet.STABILITY) ({
+        dismissButton = if (sheet == InfoSheet.STABILITY || sheet == InfoSheet.PERMISSION) ({
             TextButton(onClick = {
                 runCatching {
                     context.startActivity(

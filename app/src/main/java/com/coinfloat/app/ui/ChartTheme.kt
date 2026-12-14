@@ -55,7 +55,7 @@ data class ChartPalette(
         val Paper = ChartPalette(
             bg = Color(0xFFF4F1EA), panel = Color(0xFFEAE6DE), line = Color(0xFFD6D1C6), text = Color(0xFF1C1F25),
             muted = Color(0xFF575B62), accent = Color(0xFF2F64CC), strong = Color(0xFF121418), light = true,
-            name = "Auto · Paper", up = Color(0xFF258E6A), down = Color(0xFFC44323), upDownName = "Theme"
+            name = "Auto · Paper", up = Color(0xFF167956), down = Color(0xFFB8321A), upDownName = "Theme"
         )
 
         private fun hex(o: org.json.JSONObject, k: String, d: Color): Color = hexOrNull(o, k) ?: d

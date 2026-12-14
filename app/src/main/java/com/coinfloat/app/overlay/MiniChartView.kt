@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import com.coinfloat.app.market.KlineItem
 import java.util.Locale
@@ -81,7 +82,7 @@ class MiniChartView(
             setPadding(padH, padV, padH, padV)
         }
 
-        // 1. Top Header Row: Symbol, Price, Interval Tabs, Expand/Close Buttons
+        // 1. Top Header Row: Symbol & Price (weight=1f so Expand/Close never clip even at 160dp width)
         val headerLayout = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -89,7 +90,7 @@ class MiniChartView(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = (4 * density).toInt()
+                bottomMargin = (2 * density).toInt()
             }
         }
 
@@ -98,16 +99,19 @@ class MiniChartView(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
+                0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                1f
             )
-            setPadding(0, 0, (6 * density).toInt(), 0)
+            setPadding(0, 0, (4 * density).toInt(), 0)
         }
 
         tvSymbol = TextView(context).apply {
             textSize = 12f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             text = "BTCUSDT"
         }
 
@@ -115,6 +119,8 @@ class MiniChartView(
             textSize = 10f
             setTextColor(Color.parseColor("#0ECB81"))
             typeface = Typeface.MONOSPACE
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             text = "—"
         }
 
@@ -124,51 +130,10 @@ class MiniChartView(
         setupMoveOrClickTouch(symbolContainer, onClick = { onSymbolToggleClicked() })
         headerLayout.addView(symbolContainer)
 
-        // Interval Tabs inside HorizontalScrollView: 1m, 3m, 5m, 15m, 30m, 1h, 4h, 1d
-        val intervals = listOf("1m", "3m", "5m", "15m", "30m", "1h", "4h", "1d")
-        scrollContainer = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            // more intervals than fit: the edges fade instead of cutting a chip in half, so it reads as "slide for more"
-            isHorizontalFadingEdgeEnabled = true
-            setFadingEdgeLength((14 * density).toInt())
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = (4 * density).toInt()
-            }
-        }
-
-        val tabsLayout = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        for (interval in intervals) {
-            val btn = TextView(context).apply {
-                text = interval
-                textSize = 9f
-                setPadding(
-                    (5 * density).toInt(),
-                    (2 * density).toInt(),
-                    (5 * density).toInt(),
-                    (2 * density).toInt()
-                )
-                gravity = Gravity.CENTER
-                setOnClickListener {
-                    setActiveInterval(interval)
-                    onIntervalSelected(interval)
-                }
-            }
-            intervalButtons[interval] = btn
-            tabsLayout.addView(btn)
-        }
-        scrollContainer.addView(tabsLayout)
-        updateTabStyles()
-        headerLayout.addView(scrollContainer)
-
         // Expand button (⛶)
-        val btnMinSize = (32 * density).toInt()
-        val btnPadH = (8 * density).toInt()
-        val btnPadV = (6 * density).toInt()
+        val btnMinSize = (34 * density).toInt()
+        val btnPadH = (6 * density).toInt()
+        val btnPadV = (4 * density).toInt()
         btnExpand = TextView(context).apply {
             text = "⛶"
             textSize = 13f
@@ -191,14 +156,59 @@ class MiniChartView(
             gravity = Gravity.CENTER
             minWidth = btnMinSize
             minHeight = btnMinSize
-            setPadding(btnPadH, btnPadV, (4 * density).toInt(), btnPadV)
+            setPadding(btnPadH, btnPadV, (2 * density).toInt(), btnPadV)
             setOnClickListener { onCloseClicked() }
         }
         headerLayout.addView(btnClose)
 
         contentLayout.addView(headerLayout)
 
-        // 2. Candlestick Canvas View (Expands to fill remaining height)
+        // 2. Slim Interval Strip (dedicated full-width row so tabs never vanish on 160-200dp narrow charts)
+        val intervals = listOf("1m", "3m", "5m", "15m", "30m", "1h", "4h", "1d")
+        scrollContainer = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            // more intervals than fit: the edges fade instead of cutting a chip in half, so it reads as "slide for more"
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength((14 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (4 * density).toInt()
+            }
+        }
+
+        val tabsLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        for (interval in intervals) {
+            val btn = TextView(context).apply {
+                text = interval
+                textSize = 10f
+                minHeight = (26 * density).toInt()
+                setPadding(
+                    (7 * density).toInt(),
+                    (3 * density).toInt(),
+                    (7 * density).toInt(),
+                    (3 * density).toInt()
+                )
+                gravity = Gravity.CENTER
+                setOnClickListener {
+                    setActiveInterval(interval)
+                    onIntervalSelected(interval)
+                }
+            }
+            intervalButtons[interval] = btn
+            tabsLayout.addView(btn)
+        }
+        scrollContainer.addView(tabsLayout)
+        updateTabStyles()
+        contentLayout.addView(scrollContainer)
+
+        // 3. Candlestick Canvas View (Expands to fill remaining height)
         chartView = CandleStickChartView(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -213,8 +223,8 @@ class MiniChartView(
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         )
 
-        // 3. Touch Resize Grip Handle in bottom-right corner (Enlarged 46dp touch area)
-        val gripSize = (46 * density).toInt()
+        // 4. Touch Resize Grip Handle in bottom-right corner (compact 36dp so it does not eat live candles)
+        val gripSize = (36 * density).toInt()
         resizeGripView = TextView(context).apply {
             text = "⇲"
             textSize = 14f
@@ -418,14 +428,16 @@ class MiniChartView(
         } catch (_: Exception) {
             Color.parseColor("#1E2024")
         }
-        // exactly the floating price box's colour and transparency: the window must stay see-through when the user set it so
-        // (it floats over other apps; a forced solid backdrop hid what they were doing)
-        val alpha = (opacity.coerceIn(0f, 1.0f) * 255).toInt().coerceIn(0, 255)
+        // When the floating price overlay uses the default 0% transparent backdrop, give the candlestick mini-chart
+        // a readable 88% backdrop so candles and gridlines stay legible over bright/busy apps; explicit user opacity
+        // keeps translucency with a 25% readability floor.
+        val effectiveOpacity = if (opacity <= 0.01f) 0.88f else opacity.coerceIn(0.25f, 1.0f)
+        val alpha = (effectiveOpacity * 255).toInt().coerceIn(0, 255)
         val bgWithAlpha = Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
         bgDrawable.setColor(bgWithAlpha)
 
         val lum = (0.299 * Color.red(baseColor) + 0.587 * Color.green(baseColor) + 0.114 * Color.blue(baseColor)) / 255.0
-        val light = lum > 0.55 && opacity > 0.45f
+        val light = lum > 0.55 && effectiveOpacity > 0.45f
         val changed = isLightBg != light
         isLightBg = light
         bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())

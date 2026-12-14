@@ -60,6 +60,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -361,7 +362,7 @@ private fun LiveChartHeader(
     val livePriceFloat = currentPrice?.toFloat() ?: 0f
 
     var prevPrice by remember(symbol) { mutableFloatStateOf(0f) }
-    var priceColor by remember(symbol, StrongText) { mutableStateOf(StrongText) }
+    var priceColor by remember(symbol, StrongText, updown) { mutableStateOf(StrongText) }
     LaunchedEffect(livePriceFloat) {
         if (livePriceFloat > 0f) {
             if (prevPrice > 0f) {
@@ -441,7 +442,7 @@ private fun ChartHeaderContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
+                    .height(46.dp)
                     .padding(start = 12.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -453,7 +454,7 @@ private fun ChartHeaderContent(
                         .weight(1f, fill = false)
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(onClick = onSymbolClick)
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -474,19 +475,20 @@ private fun ChartHeaderContent(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(onClickLabel = "시장 정보", onClick = onToggleStats)
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = formattedPrice,
                         color = priceColor,
-                        fontSize = 17.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false
                     )
                     if (changePercent != null || candleClose != null) {
-                        Spacer(Modifier.width(7.dp))
+                        Spacer(Modifier.width(6.dp))
                         Column(verticalArrangement = Arrangement.Center) {
                             if (changePercent != null) ChangeText(changePercent)
                             if (candleClose != null) CandleCountdown(candleClose)
@@ -544,7 +546,7 @@ private fun CandleCountdown(close: CandleClose) {
             fontSize = 10.5.sp,
             lineHeight = 13.sp,
             fontWeight = FontWeight.Medium,
-            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             maxLines = 1
         )
     }
@@ -556,7 +558,7 @@ private fun HeaderIconButton(
     description: String,
     onClick: () -> Unit
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(34.dp)) {
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
         Icon(
             imageVector = icon,
             contentDescription = description,
@@ -576,14 +578,22 @@ private fun ChangeText(changePercent: Float) {
         fontSize = 11.sp,
         lineHeight = 13.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
+        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
         maxLines = 1
     )
 }
 
 @Composable
 private fun StatsRow(ticker24h: Ticker24h?, fundingInfo: FundingInfo?, tickSize: String?, livePrice: Double?) {
-    if (ticker24h == null && fundingInfo == null) return
+    if (ticker24h == null && fundingInfo == null) {
+        Text(
+            "24시간 시세 정보를 불러오는 중…",
+            color = MutedText,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+        )
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -845,6 +855,7 @@ private fun SymbolSearchSheet(
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
                     itemsIndexed(rows, key = { _, s -> s }) { i, sym ->
                         val favorite = sym in selectedSymbols
+                        val canToggleFavorite = !favorite || selectedSymbols.size > 1
                         MarketRow(
                             rank = if (!searching && sort != null) i + 1 else null,
                             symbol = sym,
@@ -852,6 +863,7 @@ private fun SymbolSearchSheet(
                             ticker = tickers[sym],
                             showVolume = !searching && sort == MarketSort.VOLUME,
                             isFavorite = favorite,
+                            canToggleFavorite = canToggleFavorite,
                             isCurrent = sym.equals(currentSymbol, true),
                             onClick = { onSelect(sym) },
                             onToggleFavorite = { if (favorite) onRemoveFromWatchlist(sym) else onAddSymbolToWatchlist(sym) }
@@ -867,18 +879,23 @@ private fun SymbolSearchSheet(
 
 @Composable
 private fun PickerChip(label: String, selected: Boolean, small: Boolean = false, onClick: () -> Unit) {
-    Text(
-        text = label,
-        fontSize = if (small) 11.5.sp else 13.sp,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        color = if (selected) (if (small) StrongText else com.coinfloat.app.ui.theme.Cf.OnAccent) else MutedText,
-        maxLines = 1,
+    Box(
         modifier = Modifier
+            .heightIn(min = if (small) 32.dp else 36.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) (if (small) LineColor else AccentColor) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = if (small) 10.dp else 12.dp, vertical = if (small) 4.dp else 6.dp)
-    )
+            .padding(horizontal = if (small) 10.dp else 12.dp, vertical = if (small) 6.dp else 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = if (small) 11.5.sp else 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) (if (small) StrongText else com.coinfloat.app.ui.theme.Cf.OnAccent) else MutedText,
+            maxLines = 1
+        )
+    }
 }
 
 /** One market: rank, name and venue, 24 h price and change (turnover where no change is published), and the star. */
@@ -890,6 +907,7 @@ private fun MarketRow(
     ticker: MarketTicker?,
     showVolume: Boolean,
     isFavorite: Boolean,
+    canToggleFavorite: Boolean,
     isCurrent: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit
@@ -950,11 +968,16 @@ private fun MarketRow(
                 maxLines = 1
             )
         }
-        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = onToggleFavorite, enabled = canToggleFavorite, modifier = Modifier.size(44.dp)) {
+            val starTint = when {
+                !isFavorite -> MutedText
+                canToggleFavorite -> com.coinfloat.app.ui.theme.Cf.Warn
+                else -> com.coinfloat.app.ui.theme.Cf.Warn.copy(alpha = 0.45f)
+            }
             Icon(
                 if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
                 contentDescription = if (isFavorite) "즐겨찾기에서 빼기" else "즐겨찾기",
-                tint = if (isFavorite) Color(0xFFF0B90B) else MutedText,
+                tint = starTint,
                 modifier = Modifier.size(20.dp)
             )
         }
