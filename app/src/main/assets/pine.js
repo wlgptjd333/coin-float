@@ -68,6 +68,14 @@ function workerMain() {
                     var data = raw.map(function (k) { return { openTime: k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5], closeTime: k[6] + 1,
                         quoteAssetVolume: +k[7], numberOfTrades: k[8], takerBuyBaseAssetVolume: +k[9], takerBuyQuoteAssetVolume: +k[10], ignore: 0 }; });
                     htf[key] = { at: Date.now(), data: data };
+                    var ks = Object.keys(htf);
+                    if (ks.length > 24) {
+                        var now = Date.now();
+                        ks.sort(function (a, b) { return htf[a].at - htf[b].at; });
+                        for (var ki = 0; ki < ks.length && Object.keys(htf).length > 16; ki++) {
+                            if (now - htf[ks[ki]].at >= 30000 || Object.keys(htf).length > 24) delete htf[ks[ki]];
+                        }
+                    }
                     return data;
                 });
             }
@@ -103,7 +111,9 @@ function ensureWorker() {
     if (worker) return Promise.resolve(worker);
     return workerP || (workerP = loadScript('pinets_src.js').then(function () {
         var code = window.PINETS_SRC + '\n;(' + workerMain.toString() + ')();';
-        worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+        var blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+        worker = new Worker(blobUrl);
+        URL.revokeObjectURL(blobUrl);
         window.PINETS_SRC = null;                                          // the worker has it; free the page's copy
         worker.onmessage = function (e) { var r = reqs[e.data.rid]; if (r) { delete reqs[e.data.rid]; clearTimeout(r.t); r.res(e.data); } };
         worker.onerror = function (e) { console.error('pine worker', e.message); };
@@ -278,6 +288,10 @@ function render(s, rt, plots) {
             lineVisible: kind !== 'circles' && kind !== 'cross',
             pointMarkersVisible: kind === 'circles' || kind === 'cross', pointMarkersRadius: Math.max(1.5, width)
         });
+        else if (type === 'area') se.applyOptions({
+            lineColor: base, topColor: CF.hexA(hex6(base), 0.25), bottomColor: CF.hexA(hex6(base), 0.02), lineWidth: width
+        });
+        else if (type === 'hist') se.applyOptions({ color: base });
         se.setData(seriesData(rt, values, colors, off, base, ps.c, kind));
         rt.plots[key].drawn = { base: base, forced: ps.c, width: width, type: type };
         if (off > 0) rt.ahead = Math.max(rt.ahead, off);
@@ -494,6 +508,7 @@ function drawTop(rt, target) {
         dr.boxes.forEach(function (b) {
             var x1 = xOfDraw(rt, b.left, b.xloc), x2 = xOfDraw(rt, b.right, b.xloc), y1 = y(b.top), y2 = y(b.bottom);
             if (x1 == null || x2 == null || y1 == null || y2 == null) return;
+            if (x1 > x2) { var tx = x1; x1 = x2; x2 = tx; }
             if (b.extend === 'r' || b.extend === 'both' || b.extend === 'b') x2 = w;
             if (b.extend === 'l' || b.extend === 'both' || b.extend === 'b') x1 = 0;
             if (colorOk(b.bgcolor)) { ctx.fillStyle = b.bgcolor; ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)); }
@@ -503,6 +518,7 @@ function drawTop(rt, target) {
         dr.lines.forEach(function (l) {
             var x1 = xOfDraw(rt, l.x1, l.xloc), x2 = xOfDraw(rt, l.x2, l.xloc), y1 = y(l.y1), y2 = y(l.y2);
             if (x1 == null || x2 == null || y1 == null || y2 == null) return;
+            if (x1 > x2) { var lx = x1, ly = y1; x1 = x2; y1 = y2; x2 = lx; y2 = ly; }
             var dx = x2 - x1, dy = y2 - y1, k;
             if ((l.extend === 'r' || l.extend === 'b' || l.extend === 'both') && dx) { k = (w - x2) / dx; if (k > 0) { x2 += dx * k; y2 += dy * k; } }
             if ((l.extend === 'l' || l.extend === 'b' || l.extend === 'both') && dx) { k = x1 / dx; if (k > 0) { x1 -= dx * k; y1 -= dy * k; } }
@@ -745,12 +761,13 @@ function inputRow(s, m) {
         });
     } else if (m.type === 'color') {
         var c0 = colorOk(cur) ? hex6(cur) : '#2962FF';
-        row.innerHTML = '<div class="top"><span>' + label + '</span><span class="chip-dot" style="background:' + c0 + '"></span></div>';
+        row.innerHTML = '<div class="top disc-btn"><span>' + label + '</span><span class="chip-dot" style="background:' + c0 + '"></span></div>';
         var strip = null;
         row.querySelector('.top').onclick = function () {
             if (strip) { strip.remove(); strip = null; return; }
             strip = CF.colorStrip(c0, function (c) { c0 = c; row.querySelector('.chip-dot').style.background = c; set(c); });
             row.appendChild(strip);
+            strip.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         };
     } else {
         row.innerHTML = '<div class="top"><span>' + label + '</span><input type="text" class="hex" style="width:120px" value="' + esc(cur == null ? '' : cur) + '"></div>';
@@ -771,6 +788,7 @@ function styleRow(s, k, p) {
         if (strip) { strip.remove(); strip = null; return; }
         strip = CF.colorStrip(col, function (c) { col = c; row.querySelector('.chip-dot').style.background = c; put({ c: c }); });
         row.appendChild(strip);
+        strip.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
     return row;
 }

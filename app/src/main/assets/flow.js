@@ -462,7 +462,7 @@ function bubbleFrame(slot, items, cfg, lim, rOf, w, h, noTtl) {
 // quiet altcoin and BTC both show only their own big ones; at least $1,000 so dust never shows ($5,000 hid every
 // liquidation of a thin market such as SOXL, user 2026-12-09).
 function liqGroups(cfg) {
-    var m = liqBuckets(), cs = CF.candles(), key = liq.ver + '|' + cs.length + '|' + (cs.length ? cs[cs.length - 1].time : '') + '|' + cfg.mode + '|' + cfg.minUsd;
+    var m = liqBuckets(), cs = CF.candles(), key = liq.ver + '|' + CF.interval() + '|' + cs.length + '|' + (cs.length ? cs[0].time + ':' + cs[cs.length - 1].time : '') + '|' + cfg.mode + '|' + cfg.minUsd;
     if (liq.gKey === key) return liq.g;
     var all = [], out = [];
     cs.forEach(function (c) {
@@ -757,7 +757,7 @@ CF.onData(function (kind) { if (liq.onNew) liq.onNew(kind); });
 // =====================================================================================================
 // Large trades (aggTrade) as bubbles. Auto mode: roughly the biggest 0.5 % of recent prints.
 // =====================================================================================================
-var big = { list: [], recent: new Float64Array(2000), filled: 0, pos: 0, thr: 0, n: 0, off: null, name: null };
+var big = { list: [], ver: 0, recent: new Float64Array(2000), filled: 0, pos: 0, thr: 0, n: 0, off: null, name: null };
 function updateThreshold() {
     var a = big.recent.slice(0, big.filled).sort();                     // a typed array sorts by number, natively
     big.thr = a[Math.floor(a.length * 0.995)] || 0;
@@ -766,7 +766,7 @@ function updateThreshold() {
 function bigLimit(cfg) { return cfg.mode === 'fixed' ? cfg.fixed : Math.max(cfg.floor, big.thr); }
 // one buy and one sell bubble per candle (volume-weighted price), for a calm picture on busy markets
 function groupBig(lim) {
-    var key = big.list.length + '|' + lim + '|' + CF.candles().length + '|' + CF.interval();
+    var key = (big.ver || 0) + '|' + lim + '|' + CF.candles().length + '|' + CF.interval();
     if (big.gKey === key) return big.gItems;
     var acc = {};
     big.list.forEach(function (e) {
@@ -815,7 +815,7 @@ CF.registerFeature('trades', {
     start: function () {
         var sym = CF.symbol();
         big.name = sym.toLowerCase() + '@aggTrade';
-        big.list = []; big.filled = 0; big.pos = 0; big.n = 0; big.thr = 15000; big.thrReady = false;
+        big.list = []; big.ver = 0; big.filled = 0; big.pos = 0; big.n = 0; big.thr = 15000; big.thrReady = false;
         var offB = CF.layer('bottom', paintBig), offL = CF.layer('top', paintBigLabels);
         big.off = function () { offB(); offL(); };
         big.fade = setInterval(function () {
@@ -836,6 +836,7 @@ CF.registerFeature('trades', {
             var cfg = CF.S('trades');
             if (o.usd < bigLimit(cfg) || (cfg.mode !== 'fixed' && !big.thrReady)) return false;
             big.list.push({ t: Math.floor(o.T / 1000), price: o.pu / o.usd, usd: o.usd, buy: o.buy });
+            big.ver = (big.ver || 0) + 1;
             if (!seeding && cfg.flash !== false) flashStart(big, { t: Math.floor(o.T / 1000), buy: o.buy });
             var ttl = bubbleTtl(cfg.ttl), nowS = Date.now() / 1000;
             while (big.list.length && ((ttl && cfg.group === 'off' && nowS - big.list[0].t > ttl) || big.list.length > 400)) big.list.shift();
@@ -932,7 +933,7 @@ var Book = {
         streams.pub.unsub(this.name, this.handler); this.reset(); this.seq++;
         XB.stop();
     },
-    reset: function () { this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; },
+    reset: function () { this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; bandCache.v = null; bandCache.sym = ''; },
     snapshot: function () {
         var self = this, seq = ++this.seq, sym = this.sym;
         this.syncing = true; this.buf = []; this.snapAt = Date.now();
@@ -1352,11 +1353,11 @@ function paintDepth(ctx, w, h) {
     });
 }
 // resting liquidity within ±pct of the market, both sides (cached for a second: the legend asks on every tick)
-var bandCache = { t: 0, ver: null, v: null };
+var bandCache = { t: 0, ver: null, sym: '', v: null };
 function bookBands() {
     if (!Book.has) return null;
     var now = Date.now(), ver = bookVer();
-    if (bandCache.v && (bandCache.ver === ver || now - bandCache.t < 1000)) return bandCache.v;
+    if (bandCache.v && bandCache.sym === Book.sym && (bandCache.ver === ver || now - bandCache.t < 1000)) return bandCache.v;
     var q = Book.quotes(); if (!q) return null;
     var mid = (q.bid + q.ask) / 2, pcts = [0.005, 0.01, 0.02], out = pcts.map(function (p) { return { pct: p, b: 0, a: 0 }; });
     eachLevel(function (p, qty, bid) {
@@ -1364,7 +1365,7 @@ function bookBands() {
         if (bid ? p > q.bid : p < q.ask) return;
         for (var i = 0; i < out.length; i++) if (d <= out[i].pct) { if (bid) out[i].b += v; else out[i].a += v; }
     });
-    bandCache = { t: now, ver: ver, v: out };
+    bandCache = { t: now, ver: ver, sym: Book.sym, v: out };
     return out;
 }
 var depthOff = null;
@@ -1503,7 +1504,12 @@ function heatSample() {
         var k = col[rows - 1 - r] << 2, o = r << 2;
         d[o] = lut[k]; d[o + 1] = lut[k + 1]; d[o + 2] = lut[k + 2]; d[o + 3] = lut[k + 3];
     }
-    if (Heat.cols >= Heat.COLS) { Heat.cx.drawImage(Heat.cv, -1, 0); Heat.t0 += Heat.dt; Heat.buf.shift(); }       // scroll left by one column
+    if (Heat.cols >= Heat.COLS) {
+        Heat.cx.globalCompositeOperation = 'copy';
+        Heat.cx.drawImage(Heat.cv, -1, 0);
+        Heat.cx.globalCompositeOperation = 'source-over';
+        Heat.t0 += Heat.dt; Heat.buf.shift();
+    }       // scroll left by one column without alpha-smearing previous columns
     else { if (Heat.cols === 0) Heat.t0 = Date.now() / 1000; Heat.cols++; }
     Heat.buf.push(col);
     Heat.cx.putImageData(img, Heat.cols - 1, 0);
@@ -2072,7 +2078,7 @@ function bfxLoad() {
     }
     Promise.all([side('long'), side('short')]).then(function (m) {
         if (seq !== bfx.seq) return;
-        bfx.long = m[0]; bfx.short = m[1];
+        bfx.long = m[0]; bfx.short = m[1]; bfx.ver = (bfx.ver || 0) + 1;
         bfx.state = Object.keys(m[0]).length ? 'ok' : 'none';
         if (bfx.state === 'none') CF.toast('비트파이넥스에 이 코인의 마진 롱숏 자료가 없어요');
         CF.refreshSub('bfx');
@@ -2155,7 +2161,7 @@ CF.registerSub('bfx', {
 CF.registerFeature('bfx', {
     byInterval: true,
     start: function () { bfxLoad(); bfx.timer = setInterval(bfxPoll, 60000); },
-    stop: function () { bfx.seq++; clearInterval(bfx.timer); bfx.timer = 0; bfx.long = {}; bfx.short = {}; bfx.state = 'idle'; }
+    stop: function () { bfx.seq++; clearInterval(bfx.timer); bfx.timer = 0; bfx.long = {}; bfx.short = {}; bfx.state = 'idle'; bfxArrCache.long.k = bfxArrCache.short.k = ''; }
 });
 
 window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands };

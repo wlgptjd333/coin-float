@@ -196,7 +196,7 @@ defineSettings('boll', {
     ]
 });
 defineSettings('vp', {
-    title: '매물대 설정', onChange: function () { vpCache.key = ''; DR.redraw(); scheduleLegend(); },
+    title: '매물대 설정', onChange: function () { vpCache.key = ''; vpCache.base = ''; vpCache.res = null; DR.redraw(); scheduleLegend(); },
     fields: [
         { k: 'range', t: 'sel', label: '계산 구간', def: 'visible', opts: [['visible', '화면에 보이는 봉'], ['all', '불러온 전체 봉']] },
         { k: 'rows', adv: true, t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
@@ -524,6 +524,9 @@ function computeColors() {
         ['--up-rgb', rgbOf(C.up)], ['--down-rgb', rgbOf(C.down)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
+    st.colorScheme = light ? 'light' : 'dark';
+    var metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', th.bg);
     // the app paints its own header, status bar and tab bar in the same colours
     var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: uiMuted, accent: th.accent, strong: C.inkHi, light: light, name: c.theme === 'auto' ? 'Auto · ' + themeLabel(themeKey(c)) : themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
@@ -861,9 +864,10 @@ function tinted(b) {
 function setBarTint(owner, map, key) {
     var had = !!barTints[owner];
     if (map && Object.keys(map).length) barTints[owner] = { map: map, key: key }; else if (had) delete barTints[owner]; else return;
+    var curKey = key || (symbol + '|' + interval);
     var prev = barTint && barTint.map || {}, merged = {}, owners = Object.keys(barTints);
-    owners.forEach(function (o) { if (barTints[o].key === key) Object.assign(merged, barTints[o].map); });
-    barTint = owners.length ? { map: merged, key: key } : null;
+    owners.forEach(function (o) { if (barTints[o].key === curKey) Object.assign(merged, barTints[o].map); });
+    barTint = owners.length ? { map: merged, key: curKey } : null;
     if (chartType !== 'candle' && chartType !== 'ha' && chartType !== 'bar') return;
     // a live run usually changes only the forming candle: update it instead of resending every candle;
     // when any tint is removed (e.g. zooming out of footprint), rebuild so clear per-bar colors do not linger
@@ -1422,7 +1426,7 @@ SUBS.macd = {
     },
     legend: function (i) {
         var c = S('macd');
-        return D.macd[i] != null ? '<span style="color:' + c.cMacd + '">MACD ' + D.macd[i].toFixed(precision) + '</span>' + (D.sig[i] != null ? ' <span style="color:' + c.cSig + '">' + D.sig[i].toFixed(precision) + '</span>' : '') : '';
+        return D.macd[i] != null ? '<span style="color:' + legCol(c.cMacd) + '">MACD ' + D.macd[i].toFixed(precision) + '</span>' + (D.sig[i] != null ? ' <span style="color:' + legCol(c.cSig) + '">' + D.sig[i].toFixed(precision) + '</span>' : '') : '';
     }
 };
 // 봉 통계 shows the same per-bar delta as cells: the CVD pane then leaves out its delta bars (and the Δ in its name line),
@@ -1494,14 +1498,15 @@ function spotFill() {
     if (spot.none || spot.busy) return;
     var first = candles[0].time;
     if (spot.from && spot.from <= first) return;
-    var end = spot.from ? spot.from * 1000 - 1 : Date.now(), seq = spot.seq;
+    var end = spot.from ? spot.from * 1000 - 1 : Date.now(), seq = spot.seq, fetched = false;
     spot.busy = true;
     fetch('https://api.binance.com/api/v3/klines?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1000').then(function (r) {
-        if (r.status === 400) { spot.none = true; markNoSpot(sym); return null; }   // no spot market for this coin (stocks, commodities ...)
+        if (r.status === 400) { spot.none = true; markNoSpot(sym); spotLive(false); return null; }   // no spot market for this coin (stocks, commodities ...)
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
     }).then(function (rows) {
         if (seq !== spot.seq || !rows) return;
+        fetched = true;
         rows.forEach(function (k) { spot.map.set(Math.floor(k[0] / 1000), { qv: +k[7], qb: +k[10] }); });
         spot.from = rows.length ? Math.floor(rows[0][0] / 1000) : first;
         if (rows.length < 1000) spot.from = Math.min(spot.from, first);       // listed later than our first candle
@@ -1509,7 +1514,7 @@ function spotFill() {
         spot.busy = false;
         if (seq !== spot.seq) return;
         spotRefresh();
-        if (!spot.none && spot.from > first) spotFill();
+        if (fetched && !spot.none && spot.from > first) spotFill();
     });
 }
 function spotLive(on) {
@@ -1525,8 +1530,14 @@ function spotLive(on) {
         var k = m && m.k; if (!k || spot.wsKey !== key) return;
         var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q });
         var n = candles.length; if (!n || candles[n - 1].time !== t || !subLive.cvd || !spot.vals) return;
-        var prev = n > 1 ? spot.vals[n - 2] : 0, fresh = n > 1 && P.cvdReset !== 'none' && cvdPeriod(t) !== cvdPeriod(candles[n - 2].time);
-        spot.vals[n - 1] = (fresh || prev == null ? 0 : prev) + 2 * +k.Q - +k.q;
+        var prev = null, fresh = n > 1 && P.cvdReset !== 'none' && cvdPeriod(t) !== cvdPeriod(candles[n - 2].time);
+        if (!fresh) {
+            for (var pi = n - 2; pi >= 0; pi--) {
+                if (P.cvdReset !== 'none' && cvdPeriod(t) !== cvdPeriod(candles[pi].time)) break;
+                if (spot.vals[pi] != null) { prev = spot.vals[pi]; break; }
+            }
+        }
+        spot.vals[n - 1] = (prev == null ? 0 : prev) + 2 * +k.Q - +k.q;
         subLive.cvd.spot.update({ time: t, value: spot.vals[n - 1] });
     };
     ws.onclose = function () { if (spot.ws === ws) { spot.ws = null; spot.wsT = setTimeout(function () { spotLive(ind.cvd && active && spotOn()); }, 3000); } };
@@ -1887,6 +1898,12 @@ if (window.ResizeObserver) new ResizeObserver(function () {
 }).observe($('chart'));
 
 function applyIndicators() {
+    if (D.done) {
+        for (var di = 0; di < CORE_CALC_KEYS.length; di++) {
+            var dk = CORE_CALC_KEYS[di];
+            if (!ind[dk]) D.done[dk] = false;
+        }
+    }
     if (candles.length) {
         var need = maS.length !== S('ma').lines.length || emaS.length !== S('ema').lines.length;
         for (var ci = 0; !need && ci < CORE_CALC_KEYS.length; ci++) {
@@ -2551,7 +2568,7 @@ function vpCompute() {
         if (z - a < 2) return null;
     }
     var last = candles[n - 1], tver = vpTradeHook && c.trades ? vpTradeVer() : 0;
-    var base = a + '|' + z + '|' + c.rows + '|' + n + '|' + last.high + '|' + last.low;
+    var base = symbol + '|' + interval + '|' + candles[a].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows + '|' + n + '|' + last.high + '|' + last.low;
     var key = base + '|' + last.volume + '|' + tver;
     if (vpCache.key === key) return vpCache.res;
     if (vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) return vpCache.res;
@@ -2843,9 +2860,9 @@ function openTextSheet(d, isNew) {
 function fmtLevel(v) { return String(Math.round(v * 1000) / 1000); }
 // a trend line extended to the pane edge on the chosen side(s)
 function trendEnds(d, a, b, w, h) {
-    var p = a, q = b;
-    if (d.ext === 'right' || d.ext === 'both') q = rayEnd(a, b, w, h);
-    if (d.ext === 'left' || d.ext === 'both') p = rayEnd(b, a, w, h);
+    var L = a.x <= b.x ? a : b, R = a.x <= b.x ? b : a, p = L, q = R;
+    if (d.ext === 'right' || d.ext === 'both') q = rayEnd(L, R, w, h);
+    if (d.ext === 'left' || d.ext === 'both') p = rayEnd(R, L, w, h);
     return [p, q];
 }
 // "+1,234.5 (+1.52%) · 23봉" for the trend line's stats label
@@ -2903,19 +2920,20 @@ function cmpFill(sym) {
     var d = cmp.data[sym];
     if (!d || d.iv !== interval) d = cmp.data[sym] = { iv: interval, map: new Map(), from: 0, busy: false, bad: false, seq: (d ? d.seq : 0) + 1 };
     if (d.busy || d.bad || !candles.length || (d.from && d.from <= candles[0].time)) return;
-    var end = d.from ? d.from * 1000 - 1 : Date.now(), seq = d.seq;
+    var end = d.from ? d.from * 1000 - 1 : Date.now(), seq = d.seq, fetched = false;
     d.busy = true;
     fetch(REST + '?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1500').then(function (r) {
         if (r.status === 400) { d.bad = true; toast(sym + ' 차트를 찾지 못했어요'); return null; }
         if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
     }).then(function (rows) {
         if (!rows || cmp.data[sym] !== d || seq !== d.seq) return;
+        fetched = true;
         rows.forEach(function (k) { d.map.set(Math.floor(k[0] / 1000), +k[4]); });
         d.from = rows.length ? Math.floor(rows[0][0] / 1000) : candles[0].time;
         if (rows.length < 1500) d.from = Math.min(d.from, candles[0].time);
     }).catch(function () { /* try again with the next data change */ }).then(function () {
         d.busy = false; cmp.i0 = -1; cmpDraw();
-        if (cmp.data[sym] === d && !d.bad && d.from > candles[0].time) cmpFill(sym);
+        if (fetched && cmp.data[sym] === d && seq === d.seq && active && !d.bad && d.from > candles[0].time) cmpFill(sym);
     });
 }
 function cmpBase() { var r = chart.timeScale().getVisibleLogicalRange(); return r ? clampN(Math.ceil(r.from), 0, candles.length - 1) : 0; }
@@ -3351,18 +3369,18 @@ function onMove(e) {
         var gd = gesture.d, wk = gesture.which;
         if (gd.type === 'hline') gd.a.price = ah.price;
         else if (gd.type === 'vline') gd.a.time = ah.time;
-        else if (gd.type === 'channel' && wk === 'c') {                     // the width: price under the finger minus the base line there
-            var mt = (gd.a.time + gd.b.time) / 2;
+        else if (gd.type === 'channel' && wk === 'c') {                     // the width: price under the finger minus the base line at ah.time
+            var la = logicalOfTime(gd.a.time), lb = logicalOfTime(gd.b.time), lh = logicalOfTime(ah.time);
+            var u = (la != null && lb != null && lh != null && lb !== la) ? (lh - la) / (lb - la) : 0.5;
             if (S('chart').scale === 'log' && gd.a.price > 0 && gd.b.price > 0 && ah.price > 0) {
-                var gBase = Math.sqrt(gd.a.price * gd.b.price);
+                var gBase = gd.a.price * Math.pow(gd.b.price / gd.a.price, u);
                 gd.offR = ah.price / gBase;
                 gd.off = ah.price - gBase;
             } else {
-                var base = (gd.a.price + gd.b.price) / 2;
+                var base = gd.a.price + (gd.b.price - gd.a.price) * u;
                 gd.off = ah.price - base;
                 if (base > 0 && ah.price > 0) gd.offR = ah.price / base;
             }
-            void mt;
         } else if ((gd.type === 'long' || gd.type === 'short') && gd.c) {
             if (wk === 'a') { var dp = ah.price - gd.a.price, dl = (logicalOfTime(ah.time) || 0) - (logicalOfTime(gd.a.time) || 0);
                 gd.b = { time: timeOfLogical((logicalOfTime(gd.b.time) || 0) + dl), price: gd.b.price + dp }; gd.c = { time: ah.time, price: gd.c.price + dp }; gd.a = ah; }
@@ -3549,7 +3567,7 @@ function groupTool(g) { var t = railCur[g.id]; return g.tools.indexOf(t) >= 0 ? 
 function closeFly() { var f = $('rail_fly'); if (f) { f.remove(); backState(); } }
 function openFly(g, btn) {
     closeFly();
-    var f = document.createElement('div'); f.id = 'rail_fly';
+    var f = document.createElement('div'); f.id = 'rail_fly'; f.setAttribute('data-group', g.id);
     g.tools.forEach(function (t) {
         var b = document.createElement('button'); b.className = 'fly-item' + (DR.tool === t ? ' on' : '');
         b.innerHTML = ICON[t] + '<span>' + TOOL_NAME[t] + '</span>';
@@ -3572,13 +3590,14 @@ function buildRail() {
             if (g.id === 'cursor') { closeFly(); setTool(null); return; }
             if (g.tools.indexOf(DR.tool) >= 0) { closeFly(); setTool(null); return; }      // the group's tool is on: off again
             if (g.tools.length === 1) { closeFly(); setTool(g.tools[0]); return; }
-            if ($('rail_fly')) { closeFly(); return; }
+            var fly = $('rail_fly');
+            if (fly && fly.getAttribute('data-group') === g.id) { closeFly(); return; }
             openFly(g, b);
         };
         r.appendChild(b);
     });
     var sep = document.createElement('div'); sep.className = 'rail-sep'; r.appendChild(sep);
-    function railBtn(id, icon, text, fn) { var b = document.createElement('button'); b.className = 'tool'; b.id = id; b.innerHTML = ICON[icon] + '<span>' + text + '</span>'; b.onclick = fn; r.appendChild(b); return b; }
+    function railBtn(id, icon, text, fn) { var b = document.createElement('button'); b.className = 'tool'; b.id = id; b.innerHTML = ICON[icon] + '<span>' + text + '</span>'; b.onclick = function () { closeFly(); fn(); }; r.appendChild(b); return b; }
     railBtn('undo', 'undo', '되돌리기', function () { undoDrawing(false); });
     railBtn('redo', 'redo', '다시', function () { undoDrawing(true); });
     railBtn('magnet', 'magnet', '자석', function () {
@@ -3588,10 +3607,10 @@ function buildRail() {
     railBtn('drlist', 'list', '목록', openDrawingList);
     var sep2 = document.createElement('div'); sep2.className = 'rail-sep'; r.appendChild(sep2);
     var ey = document.createElement('button'); ey.className = 'tool'; ey.id = 'eye'; ey.innerHTML = ICON.eye + '<span>숨기기</span>';
-    ey.onclick = function () { setDrawingsHidden(!DR.hidden); };
+    ey.onclick = function () { closeFly(); setDrawingsHidden(!DR.hidden); };
     r.appendChild(ey);
     var tr = document.createElement('button'); tr.className = 'tool danger'; tr.id = 'trash'; tr.innerHTML = ICON.trash + '<span>삭제</span>';
-    tr.onclick = onTrash; r.appendChild(tr);
+    tr.onclick = function () { closeFly(); onTrash(); }; r.appendChild(tr);
     refreshRail();
 }
 function refreshRail() {
@@ -3738,9 +3757,14 @@ function segRow(label, opts, cur, set) {
 }
 function colorRow(label, id, cur, set) {
     var dot = document.createElement('span'); dot.className = 'chip-dot'; dot.style.background = cur;
-    var el = fldRow(label, dot);
-    el.querySelector('.top').onclick = function () { if (!drEdit) return; drEdit.colorFor = drEdit.colorFor === id ? null : id; rerenderDr(); };
-    if (drEdit.colorFor === id) el.appendChild(colorStrip(cur, function (c) { dot.style.background = c; set(c); drChanged(); }));
+    var el = fldRow(label, dot), top = el.querySelector('.top');
+    top.classList.add('disc-btn');
+    top.onclick = function () { if (!drEdit) return; drEdit.colorFor = drEdit.colorFor === id ? null : id; rerenderDr(); };
+    if (drEdit.colorFor === id) {
+        var strip = colorStrip(cur, function (c) { dot.style.background = c; set(c); drChanged(); });
+        el.appendChild(strip);
+        requestAnimationFrame(function () { if (strip && strip.scrollIntoView) strip.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    }
     return el;
 }
 function rangeRow(label, min, max, step, unit, cur, set) {
@@ -3829,6 +3853,7 @@ function fibStyle(d) {
         var pick = document.createElement('div'); pick.className = 'fld';
         pick.innerHTML = '<div class="top"><span>레벨 ' + fmtLevel(f.levels[ci].v) + ' 색</span></div>';
         pick.appendChild(colorStrip(f.levels[ci].c, function (c) { f.levels[ci].c = c; drChanged(); rerenderDr(); }));
+        requestAnimationFrame(function () { if (pick && pick.scrollIntoView) pick.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
         out.push(pick);
     }
     out.push(swRow('한 가지 색만 쓰기', f.one, function (v) { f.one = v; }));
@@ -3920,7 +3945,7 @@ function drFooter(d) {
         ft.appendChild(menu);
     }
     var row = document.createElement('div'); row.className = 'drow';
-    row.innerHTML = '<button class="tplb">템플릿 ' + (drEdit.tpl ? '▴' : '▾') + '</button><span style="flex:1"></span><button class="cancel">취소</button><button class="ok">확인</button>';
+    row.innerHTML = '<button class="tplb">템플릿 ' + (drEdit.tpl ? '▾' : '▴') + '</button><span style="flex:1"></span><button class="cancel">취소</button><button class="ok">확인</button>';
     row.querySelector('.tplb').onclick = function () { if (!drEdit) return; drEdit.tpl = !drEdit.tpl; rerenderDr(); };
     row.querySelector('.cancel').onclick = function () {
         if (!drEdit) { closeSheet(); return; }
@@ -4032,9 +4057,13 @@ function openSheet(title, rows, footer) {
     function applyH() {
         var f = LS.get('sheetH', 0);
         if (bg.classList.contains('find') || !(f > 0)) { sh.style.height = ''; sh.style.maxHeight = ''; return; }
-        sh.style.maxHeight = 'none'; sh.style.height = Math.round(f * bg.clientHeight) + 'px';
+        var maxH = Math.max(120, bg.clientHeight - 28);
+        sh.style.maxHeight = 'none'; sh.style.height = Math.min(Math.round(f * bg.clientHeight), maxH) + 'px';
     }
     applySheetH = applyH;
+    var onViewportResize = function () { if (bg.classList.contains('show')) applyH(); };
+    window.addEventListener('resize', onViewportResize);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportResize);
     if (window.MutationObserver) new MutationObserver(function () { syncSheetOpen(); if (bg.classList.contains('show')) applyH(); }).observe(bg, { attributes: true, attributeFilter: ['class'] });
     var y0 = 0, h0 = 0, on = false, cur = 0;
     g.addEventListener('pointerdown', function (e) { on = true; y0 = e.clientY; h0 = sh.getBoundingClientRect().height; cur = h0; g.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
@@ -4115,7 +4144,7 @@ $('sheet').addEventListener('scroll', function () {
 $('sheet').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button, input, label, .top');
     // Header, tabs, sticky footers, and collapse/expand toggles never leave a phantom anchor spacer
-    tapAnchor = b && !b.closest('#sheet > h3, .dtabs, .ind-tabs, .op-tabs, .dfoot, .tplb, .advb, .thmore') ? anchorOf(b) : null;
+    tapAnchor = b && !b.closest('#sheet > h3, .dtabs, .ind-tabs, .op-tabs, .dfoot, .tplb, .advb, .thmore, .disc-btn, .chip-dot') ? anchorOf(b) : null;
 }, true);
 $('sheet').addEventListener('click', function () { if (tapAnchor) requestAnimationFrame(holdAnchor); });
 
@@ -4127,7 +4156,7 @@ function fitSegs() {
     if (h3) $('sheet').style.setProperty('--h3h', h3.offsetHeight + 'px');
     var segs = $('sheet').querySelectorAll('.seg');
     for (var i = 0; i < segs.length; i++) {
-        var sg = segs[i]; if (!sg.querySelector(':scope > button.on')) continue;
+        var sg = segs[i]; if (sg.classList.contains('acts')) continue;
         sg.classList.remove('stack', 'grid'); sg.style.removeProperty('--cols');
         var bs = sg.querySelectorAll(':scope > button');
         // measured with ~10% wider text: the phone's Korean font runs wider than others, and a label that only just
@@ -4271,6 +4300,7 @@ function buildLines(key, f) {
             if (openAt === i) {
                 var strip = colorStrip(l.c, function (c) { dot.style.background = c; save(i, { c: c }); });
                 row.appendChild(strip);
+                requestAnimationFrame(function () { if (strip && strip.scrollIntoView) strip.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
             }
             box.appendChild(row);
         });
@@ -4313,7 +4343,7 @@ function buildField(key, f, rerender) {
         var rg = el.querySelector('input'), vl = el.querySelector('.val');
         rg.oninput = function () { var n = parseFloat(rg.value); vl.textContent = fmt(n); setCfg(key, f.k, n); };
     } else if (f.t === 'color') {
-        el.innerHTML = '<div class="top"><span>' + f.label + '</span><span class="chip-dot" style="background:' + v + '"></span></div>';
+        el.innerHTML = '<div class="top disc-btn"><span>' + f.label + '</span><span class="chip-dot" style="background:' + v + '"></span></div>';
         var strip = null, dot = el.querySelector('.chip-dot');
         el.querySelector('.top').onclick = function () {
             if (strip) { strip.remove(); strip = null; return; }
@@ -4614,7 +4644,7 @@ function setsBox() {
     // your own profiles first; the built-in ones folded away underneath
     var prev = LS.get('indPrev', null);
     if (prev) row({ n: PREV_NAME, d: (prev.was ? '"' + prev.was + '" 때의 지표 · 세부 설정 · 창 배치' : '마지막으로 프로필을 고르기 직전의 설정') }, false, function () { undoIndSet(); });
-    if (!IND_SETS.length) { var none = document.createElement('div'); none.className = 'tplrow'; none.innerHTML = '<small style="color:var(--muted);padding:6px 4px">저장한 프로필이 없어요. 아래에서 지금 설정을 저장해 두세요.</small>'; menu.appendChild(none); }
+    if (!IND_SETS.length) { var none = document.createElement('div'); none.className = 'tplrow'; none.innerHTML = '<small style="color:var(--muted);padding:10px 12px">저장한 프로필이 없어요. 아래에서 지금 설정을 저장해 두세요.</small>'; menu.appendChild(none); }
     IND_SETS.forEach(function (st) { row(st, true); });
     // one built-in profile only (the user builds their own all-in-one profile; presets were clutter): the default, to start over
     BUILTIN_SETS.forEach(function (st) { row(st, false); });
@@ -4784,19 +4814,29 @@ function indSearchBox(placeholder, noHooks, crossTab) {
         var q = inp.value.trim().toLowerCase().replace(/\s+/g, ' '), my = ++seq, sheet = $('sheet');
         if (!extra.parentNode) w.parentNode.insertBefore(extra, w.nextSibling);
         extra.innerHTML = '';
-        var useCross = !!(q && crossTab && indTab !== 'all');
+        var useCross = !!(q && crossTab && indTab !== 'all'), shownCount = 0;
         Array.prototype.forEach.call(sheet.children, function (c) {
             if (c === w || c === extra || c.tagName === 'H3') return;
             if (!q) { c.style.display = ''; return; }
             if (useCross) { c.style.display = 'none'; return; }
             var hay = ((c.textContent || '') + ' ' + (c.getAttribute('data-kw') || '')).toLowerCase();
-            c.style.display = c.classList.contains('row-opt') && q.split(' ').every(function (t) { return hay.indexOf(t) >= 0; }) ? '' : 'none';
+            var hit = c.classList.contains('row-opt') && q.split(' ').every(function (t) { return hay.indexOf(t) >= 0; });
+            c.style.display = hit ? '' : 'none';
+            if (hit) shownCount++;
         });
-        if (useCross) crossTab(q).forEach(function (r) { extra.appendChild(r); });
-        if (!q || noHooks) return;
+        if (useCross) crossTab(q).forEach(function (r) { extra.appendChild(r); shownCount++; });
+        var emptyEl = null;
+        function syncEmpty() {
+            if (!q) { if (emptyEl && emptyEl.parentNode) emptyEl.remove(); emptyEl = null; return; }
+            var hasAny = shownCount > 0 || extra.querySelector('.row-opt');
+            if (!hasAny && !emptyEl) { emptyEl = noteRow('찾는 지표가 없어요'); extra.appendChild(emptyEl); }
+            else if (hasAny && emptyEl) { emptyEl.remove(); emptyEl = null; }
+        }
+        if (!q || noHooks) { syncEmpty(); return; }
         indSearchHooks.forEach(function (h) {
-            try { h(q, function (rows) { if (my === seq && rows && rows.length) rows.forEach(function (r) { extra.appendChild(r); }); }); } catch (e) { console.error(e); }
+            try { h(q, function (rows) { if (my === seq && rows && rows.length) { rows.forEach(function (r) { extra.appendChild(r); shownCount++; }); syncEmpty(); } }); } catch (e) { console.error(e); }
         });
+        syncEmpty();
     };
     return w;
 }
@@ -5094,10 +5134,10 @@ function legendItems(i) {
                 name = '<b>' + (k === 'ma' ? 'MA' : 'EMA') + ' ' + S(k).lines.filter(function (m) { return m.on; }).map(function (m) { return '<span style="color:' + ink(m.c) + '">' + m.p + '</span>'; }).join(' ') + '</b>';
                 v = S(k).lines.map(function (m, j) { if (!m.on) return ''; var x = val((k === 'ma' ? D.ma : D.ema)[j], i); return x ? '<span style="color:' + ink(m.c) + '">' + x + '</span>' : ''; }).filter(Boolean).join(' ');
             } else if (k === 'boll' && D.bMid[i] != null) {
-                var bc = S('boll'); name = '<b><span style="color:' + bc.cMid + '">BB</span> ' + bc.period + ' ' + bc.mult + '</b>';
-                v = '<span style="color:' + bc.cMid + '">' + fmtPrice(D.bMid[i]) + '</span> <span style="color:' + bc.cBand + '">' + fmtPrice(D.bUp[i]) + ' ' + fmtPrice(D.bLo[i]) + '</span>';
-            } else if (k === 'vwap' && D.vw[i] != null) { name = '<b><span style="color:' + S('vwap').color + '">VWAP</span></b>'; v = '<span style="color:' + S('vwap').color + '">' + fmtPrice(D.vw[i]) + '</span>'; }
-            else if (k === 'st' && D.stDir[i] != null) v = '<span style="color:' + (D.stDir[i] === 1 ? S('st').up : S('st').down) + '">' + fmtPrice(D.stDir[i] === 1 ? D.stUp[i] : D.stDn[i]) + (D.stDir[i] === 1 ? ' ▲' : ' ▼') + '</span>';
+                var bc = S('boll'); name = '<b><span style="color:' + legCol(bc.cMid) + '">BB</span> ' + bc.period + ' ' + bc.mult + '</b>';
+                v = '<span style="color:' + legCol(bc.cMid) + '">' + fmtPrice(D.bMid[i]) + '</span> <span style="color:' + legCol(bc.cBand) + '">' + fmtPrice(D.bUp[i]) + ' ' + fmtPrice(D.bLo[i]) + '</span>';
+            } else if (k === 'vwap' && D.vw[i] != null) { name = '<b><span style="color:' + legCol(S('vwap').color) + '">VWAP</span></b>'; v = '<span style="color:' + legCol(S('vwap').color) + '">' + fmtPrice(D.vw[i]) + '</span>'; }
+            else if (k === 'st' && D.stDir[i] != null) v = '<span style="color:' + legCol(D.stDir[i] === 1 ? S('st').up : S('st').down) + '">' + fmtPrice(D.stDir[i] === 1 ? D.stUp[i] : D.stDn[i]) + (D.stDir[i] === 1 ? ' ▲' : ' ▼') + '</span>';
             else if (k === 'vp' && vpCache.res) {
                 var vr = vpCache.res;
                 v = '<span style="color:' + C.goldInk + '">POC ' + fmtPrice(vr.lo + (vr.poc + 0.5) * vr.step) + '</span> <span style="color:' + C.inkDim + '">VA ' + fmtPrice(vr.lo + vr.vaLo * vr.step) + ' – ' + fmtPrice(vr.lo + (vr.vaHi + 1) * vr.step) + '</span>';
@@ -6139,7 +6179,7 @@ window.CF = {
     klines: function (iv, limit) { return getKlines(symbol, iv, { limit: limit }).then(function (raw) { return parseRows(raw).rows; }); }, changeInterval: function (i) { changeInterval(i); }, intervals: function () { return INTERVALS; },
     chartType: function () { return chartType; }, barSpacing: barSpacingPx,
     candleOverride: function (o) { candleOv = o; candleSeries.applyOptions(o || { borderVisible: !!S('chart').hollow, borderUpColor: C.up, borderDownColor: C.down }); },
-    vpTrades: function (fn) { vpTradeHook = fn; vpCache.key = ''; },
+    vpTrades: function (fn) { vpTradeHook = fn; vpCache.key = ''; vpCache.base = ''; vpCache.res = null; },
     cvdExtra: function (fn) { cvdExtra = fn; },
     // a pane member from an add-on (Pine script drawn in its own pane); null removes it, forget drops its place
     paneMember: function (key, m) { if (m) pineMembers[key] = m; else if (pineMembers[key]) delete pineMembers[key]; else return; relayout(); },

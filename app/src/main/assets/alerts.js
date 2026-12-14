@@ -291,6 +291,8 @@ function ruleRow(r, showSym) {
     return row;
 }
 function openList() {
+    var sb = document.getElementById('sheet_bg');
+    if (!sb || !sb.classList.contains('show')) alertProfOpen = false;
     load();
     var sym = CF.symbol(), rows = [];
     if (!data.notif) rows.push(warnRow('알림이 꺼져 있어 알람이 와도 보이지 않아요', '알림 켜기', 'notif'));
@@ -350,7 +352,7 @@ function seg(label, opts, cur, set) {
 }
 // the editor's explanations, folded behind one row so the form shows only its controls
 function infoRow(paras) {
-    var row = el('div', 'row-opt nav', '<span class="rt">설명</span><span class="rv"></span><span class="chev"></span>'), box = null;
+    var row = el('div', 'row-opt nav disc-btn', '<span class="rt">설명</span><span class="rv"></span><span class="chev"></span>'), box = null;
     row.setAttribute('role', 'button');
     row.onclick = function () {
         if (box) { box.remove(); box = null; row.querySelector('.chev').style.transform = ''; return; }

@@ -52,7 +52,7 @@ function exhParams() {
 }
 function exhCompute() {
     var cs = CF.candles(), n = cs.length, p = exhParams();
-    var key = n + '|' + (n ? cs[n - 1].time : 0) + '|' + CF.interval() + '|' + JSON.stringify(p);
+    var key = CF.symbol() + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : 0) + '|' + CF.interval() + '|' + JSON.stringify(p);
     if (key === exh.key) return;
     exh.key = key; exh.list = []; exh.byTime = {};
     var hz = horizons(), len = p.len, i, j;

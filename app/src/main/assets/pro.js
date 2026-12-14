@@ -349,33 +349,45 @@ function gradeTheses(onUpdate) {
     }
     if (!targets.length) return;
     thesisGradeBusy = true;
+    var updates = {};
     Promise.all(targets.map(function (t) {
         var st = Math.max(0, Math.floor(t.at / 900000) * 900000);
         return soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + t.sym + '&interval=15m&startTime=' + st + '&limit=100')).then(function (rows) {
             if (!Array.isArray(rows) || !rows.length) return false;
             var sign = t.dir === 'long' ? 1 : -1, atr = t.atr > 0 ? t.atr : t.px * 0.015;
             var hit = 0, t1h = t.at + 3600000, t4h = t.at + 4 * 3600000, t24h = t.at + 24 * 3600000;
+            var r1h = t.r1h, r4h = t.r4h, r24h = t.r24h, done = t.done;
             for (var k = 0; k < rows.length; k++) {
                 var openT = +rows[k][0], closeT = +rows[k][6], hi = +rows[k][2], lo = +rows[k][3], cl = +rows[k][4];
                 if (openT > t24h) break;
-                if (!hit && closeT > t.at) {
+                // Only grade ATR hit on bars that opened at/after entry so pre-entry wicks never count.
+                if (!hit && openT >= t.at) {
                     var win = sign > 0 ? (hi >= t.px + atr) : (lo <= t.px - atr);
                     var lose = sign > 0 ? (lo <= t.px - atr) : (hi >= t.px + atr);
                     if (win && !lose) hit = 1;
                     else if (lose && !win) hit = -1;
                     else if (win && lose) hit = ((cl - t.px) * sign >= 0) ? 1 : -1;
                 }
-                if (t.r1h == null && closeT >= t1h && now >= t1h) t.r1h = ((cl / t.px - 1) * 100) * sign;
-                if (t.r4h == null && closeT >= t4h && now >= t4h) t.r4h = ((cl / t.px - 1) * 100) * sign;
-                if (t.r24h == null && closeT >= t24h && now >= t24h) t.r24h = ((cl / t.px - 1) * 100) * sign;
+                if (r1h == null && closeT >= t1h && now >= t1h) r1h = ((cl / t.px - 1) * 100) * sign;
+                if (r4h == null && closeT >= t4h && now >= t4h) r4h = ((cl / t.px - 1) * 100) * sign;
+                if (r24h == null && closeT >= t24h && now >= t24h) r24h = ((cl / t.px - 1) * 100) * sign;
             }
-            t.hit = hit;
-            if (now >= t24h) t.done = true;
+            if (now >= t24h) done = true;
+            updates[t.id] = { r1h: r1h, r4h: r4h, r24h: r24h, hit: hit, done: done };
             return true;
         });
     })).then(function (changed) {
         thesisGradeBusy = false;
-        if (changed.some(Boolean)) { saveTheses(list); if (onUpdate) onUpdate(); }
+        if (changed.some(Boolean)) {
+            // Re-read current list so concurrent add/delete edits made during fetch are never clobbered.
+            var cur = loadTheses();
+            for (var ci = 0; ci < cur.length; ci++) {
+                var u = updates[cur[ci].id];
+                if (u) { cur[ci].r1h = u.r1h; cur[ci].r4h = u.r4h; cur[ci].r24h = u.r24h; cur[ci].hit = u.hit; cur[ci].done = u.done; }
+            }
+            saveTheses(cur);
+            if (onUpdate) onUpdate();
+        }
     }, function () { thesisGradeBusy = false; });
 }
 

@@ -154,10 +154,14 @@ function fail(e) { lastError = (e && e.message) || '동기화하지 못했어요
 
 function upload(doc, text, hash, keepalive) {
     if (bytes(text) >= MAX_BYTES) return Promise.reject(new Error('설정이 너무 커서 자동 동기화하지 못해요 (파일로 옮겨 주세요)'));
-    return writeDoc(doc.name, text, hash, keepalive).then(function (at) { state.docs[doc.name] = { rev: at, hash: hash }; saveState(); lastDone = Date.now(); lastError = ''; });
+    return writeDoc(doc.name, text, hash, keepalive).then(function (at) {
+        if (state && state.docs) { state.docs[doc.name] = { rev: at, hash: hash }; saveState(); }
+        lastDone = Date.now(); lastError = '';
+    });
 }
 // one document: the cloud or this device moved since the last sync, whichever did goes to the other; if both did, the newer wins
 function syncDoc(doc) {
+    if (!state || !state.docs) return Promise.resolve();
     var text = doc.get(), hash = hashOf(text), st = state.docs[doc.name];
     if (st && st.settle) {             // the page just came back from applying the cloud copy: what it holds now is "in sync"
         if (doc.name === 'chart' && CF._syncDirty) {
@@ -172,6 +176,7 @@ function syncDoc(doc) {
         }
     }
     return readDoc(doc.name, true).then(function (meta) {
+        if (!state || !state.docs) return null;
         if (!st) {                     // a kind of settings this device has not synced yet (added by an update)
             if (!meta) return upload(doc, text, hash);
             state.docs[doc.name] = { rev: meta.at, hash: hash }; saveState();
@@ -191,7 +196,7 @@ function syncDoc(doc) {
 }
 function applyCloud(doc, full) {
     if (!full || !full.json) return null;
-    state.docs[doc.name] = { rev: full.at, settle: true }; saveState();
+    if (state && state.docs) { state.docs[doc.name] = { rev: full.at, settle: true }; saveState(); }
     lastDone = Date.now(); lastError = '';
     doc.set(full.json);                // the chart settings reload the page here
     return null;
@@ -267,10 +272,11 @@ function poll(flush) {
     });
     if (!changed.length) return;
     if (flush) {
-        changed.forEach(function (c) {
-            var job = c.st.failed ? syncDoc(c.d) : upload(c.d, c.text, c.hash, c.text.length < 60000);
-            job.then(refreshRow, function (e) { if (state.docs[c.d.name] === c.st) { c.st.failed = true; saveState(); } fail(e); });
-        });
+        busy = true;
+        Promise.all(changed.map(function (c) {
+            var job = c.st.failed ? syncDoc(c.d) : upload(c.d, c.text, c.hash, bytes(c.text) < 40000);
+            return job.then(refreshRow, function (e) { if (state && state.docs && state.docs[c.d.name] === c.st) { c.st.failed = true; saveState(); } fail(e); });
+        })).then(function () { busy = false; refreshRow(); }, function () { busy = false; });
         return;
     }
     // Compare cloud metadata before uploading so edits on another device are never blindly overwritten
