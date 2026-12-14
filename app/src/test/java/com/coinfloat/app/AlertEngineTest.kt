@@ -344,11 +344,11 @@ class AlertEngineTest {
 
     @Test
     fun exhaustionRsiFilterAndBreakoutDeltaFilterWorkAndRoundTrip() {
-        // Quiet flat bars have RSI ~50 -> rsiFilter blocks exhaustion
-        val quiet = bars(List(25) { 100.0 + (it % 2) * 0.05 })
-        val flush = Bar(25 * 60_000L, 100.0, 100.05, 98.0, 99.2, 100.0, 40.0)
-        assertNotNull(AlertEngine.exhaustion(quiet + flush, 3.0, 0.8, 0.4, low = true, high = false, rsiFilter = false))
-        assertNull(AlertEngine.exhaustion(quiet + flush, 3.0, 0.8, 0.4, low = true, high = false, rsiFilter = true))
+        // Strong prior uptrend keeps RSI > 70 even after a flash wick -> rsiFilter blocks exhaustion
+        val uptrend = bars(List(25) { 100.0 + it * 0.5 })
+        val flush = Bar(25 * 60_000L, 112.0, 112.1, 100.0, 110.0, 100.0, 40.0)
+        assertNotNull(AlertEngine.exhaustion(uptrend + flush, 3.0, 0.8, 0.4, low = true, high = false, rsiFilter = false))
+        assertNull(AlertEngine.exhaustion(uptrend + flush, 3.0, 0.8, 0.4, low = true, high = false, rsiFilter = true))
 
         // Steady decline pushes RSI < 35 -> rsiFilter allows exhaustion
         val drop = bars((0 until 25).map { 130.0 - it * 1.0 })
