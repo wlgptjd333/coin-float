@@ -401,6 +401,13 @@ window.CF_CLOUD = {
     }
 };
 // the web version's account-deletion link (delete-account.html) opens this sheet
-if (/[?&]account=1\b/.test(location.search)) setTimeout(function () { if (CF.openSync) CF.openSync(); }, 1500);
+if (/[?&]account=1\b/.test(location.search)) setTimeout(function () {
+    try {
+        var u = new URLSearchParams(location.search); u.delete('account');
+        var qs = u.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    } catch (e) { /* ignore */ }
+    if (CF.openSync) CF.openSync();
+}, 1500);
 window.__cloud = { syncAll: syncAll, get session() { return session ? { uid: session.uid, email: session.email } : null; }, get state() { return state; }, hashOf: hashOf };
 })();

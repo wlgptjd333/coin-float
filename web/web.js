@@ -214,11 +214,15 @@ function openSearch() {
         row.appendChild(s);
     }
     function render() {
-        var q = clean(inp.value), cur = CF.symbol(), n = 0;
+        var tokens = String(inp.value || '').trim().toUpperCase().split(/[\s:/-]+/).filter(Boolean), cur = CF.symbol(), n = 0;
+        tabsWrap.style.display = tokens.length ? 'none' : '';
         list.innerHTML = '';
         // a search looks through everything; the tabs rank what is shown without one
-        (q ? tickers || [] : ranked(sort, fav)).some(function (t) {
-            if (q && t.symbol.indexOf(q) < 0 && t.name.toUpperCase().indexOf(q) < 0) return false;
+        (tokens.length ? tickers || [] : ranked(sort, fav)).some(function (t) {
+            if (tokens.length) {
+                var hay = (t.symbol + ' ' + t.name + ' ' + t.venue).toUpperCase();
+                for (var ti = 0; ti < tokens.length; ti++) if (hay.indexOf(tokens[ti]) < 0) return false;
+            }
             var chg = +t.priceChangePercent, row = document.createElement('div');
             row.className = 'row-opt';
             row.setAttribute('role', 'button');
@@ -233,7 +237,7 @@ function openSearch() {
             list.appendChild(row);
             return ++n >= 80;
         });
-        if (!n) list.appendChild(CF.noteRow(!tickers ? '불러오는 중…' : !q && sort === 'fav' ? '☆를 눌러 관심 종목을 모아 두세요' : '찾는 종목이 없어요'));
+        if (!n) list.appendChild(CF.noteRow(!tickers ? '불러오는 중…' : !tokens.length && sort === 'fav' ? '☆를 눌러 관심 종목을 모아 두세요' : '찾는 종목이 없어요'));
     }
     inp.onfocus = function () { var bg = document.getElementById('sheet_bg'), sh = document.getElementById('sheet'); if (bg) bg.classList.add('find'); if (sh) sh.scrollTop = 0; };
     inp.oninput = render;
@@ -241,7 +245,7 @@ function openSearch() {
     CF.openSheet('종목 선택', [searchWrap, tabsWrap, list]);
     render();
     loadTickers().then(render, function () { list.innerHTML = ''; list.appendChild(CF.noteRow('목록을 불러오지 못했어요')); });
-    setTimeout(function () { inp.focus(); }, 50);
+    if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(function () { inp.focus(); }, 50);
 }
 
 window.AndroidBridge = {
@@ -269,6 +273,16 @@ window.addEventListener('load', function () {
     window.loadSymbol(s, i || '15m', i);
     setTimeout(syncUrl, 0);
     // ?wiki opens the wiki (?wiki=levels: the support / resistance ranking), so it can be linked from anywhere
-    if (p.has('wiki') && window.CF && window.CF.openGuide) setTimeout(function () { window.CF.openGuide(null, p.get('wiki') || null); }, 0);
+    if (p.has('wiki') && window.CF && window.CF.openGuide) {
+        var wikiTab = p.get('wiki') || null;
+        setTimeout(function () {
+            try {
+                var u = new URLSearchParams(location.search); u.delete('wiki');
+                var qs = u.toString();
+                history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+            } catch (e) { /* ignore */ }
+            window.CF.openGuide(null, wikiTab);
+        }, 0);
+    }
 });
 })();

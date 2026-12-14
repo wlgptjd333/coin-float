@@ -55,15 +55,16 @@ function exhCompute() {
     var key = CF.symbol() + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : 0) + '|' + CF.interval() + '|' + JSON.stringify(p);
     if (key === exh.key) return;
     exh.key = key; exh.list = []; exh.byTime = {};
-    var hz = horizons(), len = p.len, i, j;
+    var hz = horizons(), len = p.len, i, j, volSum = 0;
+    for (i = 0; i < Math.min(len, n - 1); i++) volSum += cs[i].volume;
     // closed candles only: the last one is still forming
     for (i = len; i < n - 1; i++) {
-        var c = cs[i], rng = c.high - c.low;
+        var c = cs[i], rng = c.high - c.low, avg = volSum / len;
+        volSum += c.volume - cs[i - len].volume;
         if (!(rng > 0) || !(c.open > 0) || rng / c.open * 100 < p.range) continue;
-        var sum = 0, lo = Infinity, hi = -Infinity;
-        for (j = i - len; j < i; j++) { sum += cs[j].volume; if (cs[j].low < lo) lo = cs[j].low; if (cs[j].high > hi) hi = cs[j].high; }
-        var avg = sum / len;
         if (!(avg > 0) || c.volume < p.mult * avg) continue;
+        var lo = Infinity, hi = -Infinity;
+        for (j = i - len; j < i; j++) { if (cs[j].low < lo) lo = cs[j].low; if (cs[j].high > hi) hi = cs[j].high; }
         var dir = 0, back = 0;
         if (p.low && c.low < lo && (c.close - c.low) / rng >= p.wick) { dir = 1; back = (c.close - c.low) / rng; }
         else if (p.high && c.high > hi && (c.high - c.close) / rng >= p.wick) { dir = -1; back = (c.high - c.close) / rng; }
@@ -132,7 +133,14 @@ function scCompute() {
         } else at = bsIndexAt(cs, hs[i].t);
         if (at < 0) continue;
         var m = { i: at, time: cs[at].time, hour: hs[i].t, dp: dp[i], vr: vr, usd: hs[i].q };
-        sc.list.push(m); sc.byTime[m.time] = m;
+        var prev = sc.byTime[m.time];
+        if (prev) {
+            if (m.vr > prev.vr || (m.vr === prev.vr && m.dp < prev.dp)) {
+                var idx = sc.list.indexOf(prev);
+                if (idx >= 0) sc.list[idx] = m;
+                sc.byTime[m.time] = m;
+            }
+        } else { sc.list.push(m); sc.byTime[m.time] = m; }
     }
 }
 // first candle at or after t
@@ -425,7 +433,7 @@ function bsRow(c, hl) {
 // come from the closed candles, are kept.
 function bsData() {
     var cs = CF.candles(), n = cs.length, lq = bsLiqMinutes(), hl = CF.venue() !== 'bn', sec = Math.floor(Date.now() / 1000);
-    var key = n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + lq.ver + '|' + bs.oi.length + ':' + bs.oiAt + '|' + CF.S('bstat').gain;
+    var key = CF.symbol() + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + lq.ver + '|' + bs.oi.length + ':' + bs.oiAt + '|' + CF.S('bstat').gain;
     if (bs.key === key && bs.rows) {
         if (bs.sec !== sec && n) {
             bs.sec = sec;
@@ -458,7 +466,10 @@ function bsData() {
             var v = r.k === 'liq' ? rows[j].liqL + rows[j].liqS : rows[j][r.k];
             if (v != null && v !== 0) buf[m++] = Math.abs(v);
         }
-        ref[r.k] = bsQuantile(buf.subarray(0, m), q);
+        if (m === 0 && n > 0) {
+            var fv = r.k === 'liq' ? rows[n - 1].liqL + rows[n - 1].liqS : rows[n - 1][r.k];
+            ref[r.k] = fv != null && fv !== 0 ? Math.abs(fv) : 0;
+        } else ref[r.k] = bsQuantile(buf.subarray(0, m), q);
     });
     bs.key = key; bs.rows = rows; bs.ref = ref; bs.sec = sec;
     return rows;
@@ -581,7 +592,7 @@ CF.registerFeature('bstat', {
         // the 청산 row needs the liquidation stream even when 실시간 청산 itself is off
         var FL = window.__flow; if (FL && FL.liqCollect) FL.liqCollect('bstat', true);
         // open interest and the saved liquidations come in slowly: look again every 20 s
-        bs.timer = setInterval(function () { if (document.hidden) return; bsLoadOi(); bsRepaint(); }, 20000);
+        bs.timer = setInterval(function () { if (document.hidden || !CF.active()) return; bsLoadOi(); bsRepaint(); }, 20000);
     },
     stop: function () { var FL = window.__flow; if (FL && FL.liqCollect) FL.liqCollect('bstat', false); clearInterval(bs.timer); bs.timer = 0; bs.oiSeq++; bs.oi = []; bs.oiSym = ''; bs.rows = null; bs.key = ''; }
 });

@@ -48,7 +48,10 @@ function whRows() {
     if (wh.key === key) return wh.rows;
     var from = Math.floor(Date.now() / 1000) - (OF.histHours() + 1) * 3600 - CF.secs(), start = n, i, k;
     for (i = n - 1; i >= 0 && cs[i].time >= from; i--) {
-        if (OF.coverOf(cs[i].time * 1000, candleEnd(cs, i) * 1000) < 0.9) break;
+        if (OF.coverOf(cs[i].time * 1000, candleEnd(cs, i) * 1000) < 0.9) {
+            if (i === n - 1 && OF.sizes(cs[i].time, candleEnd(cs, i))) start = i;
+            break;
+        }
         start = i;
     }
     var cum = [0, 0, 0, 0, 0], rows = [], byTime = {};
@@ -105,7 +108,7 @@ CF.registerFeature('whale', {
         // trades arrive many times a second: the lines are rebuilt at most every 2 s, and only when something came in
         wh.timer = setInterval(function () {
             var v = (OF.E.szVer || 0) + OF.E.cov.length * 1e9;
-            if (v === wh.ver || document.hidden) return;
+            if (v === wh.ver || document.hidden || !CF.active()) return;
             wh.ver = v; CF.refreshSub('whale');
         }, 2000);
     },
@@ -170,13 +173,22 @@ function briefData(sym) {
         if (prem) { d.fund = +prem.lastFundingRate * 100; d.fundNext = +prem.nextFundingTime; d.basis = +prem.indexPrice > 0 ? (+prem.markPrice / +prem.indexPrice - 1) * 100 : null; }
         if (Array.isArray(lsA) && lsA[0]) d.longAcc = +lsA[0].longAccount * 100;
         if (Array.isArray(lsT) && lsT[0]) d.longTop = +lsT[0].longAccount * 100;
-        // 15m candles out of the 5m ones (aligned to the quarter hour) for the RSI and the forming candle's volume
-        var c15 = [], v15 = [], cur = -1;
+        // 15m candles out of the 5m ones (aligned to the quarter hour) for RSI, 15m ATR, and the forming candle's volume
+        var c15 = [], h15 = [], l15 = [], v15 = [], cur = -1;
         k.forEach(function (row) {
-            var b = Math.floor(row[0] / 900000);
-            if (b !== cur) { c15.push(+row[4]); v15.push(+row[5]); cur = b; } else { c15[c15.length - 1] = +row[4]; v15[v15.length - 1] += +row[5]; }
+            var b = Math.floor(row[0] / 900000), hi = +row[2], lo = +row[3], cl = +row[4], vol = +row[5];
+            if (b !== cur) { c15.push(cl); h15.push(hi); l15.push(lo); v15.push(vol); cur = b; }
+            else {
+                var idx = c15.length - 1;
+                c15[idx] = cl; if (hi > h15[idx]) h15[idx] = hi; if (lo < l15[idx]) l15[idx] = lo; v15[idx] += vol;
+            }
         });
         d.rsi15 = rsi(c15, 14);
+        if (c15.length >= 16) {
+            var atrSum = 0, cn = c15.length;
+            for (var ai = cn - 15; ai < cn - 1; ai++) atrSum += Math.max(h15[ai] - l15[ai], Math.abs(h15[ai] - c15[ai - 1]), Math.abs(l15[ai] - c15[ai - 1]));
+            d.atr15 = atrSum / 14;
+        } else d.atr15 = null;
         var m = v15.length, sum = 0, cnt = 0;
         for (var i = Math.max(0, m - 21); i < m - 1; i++) { sum += v15[i]; cnt++; }
         d.vol15x = cnt && sum > 0 ? v15[m - 1] / (sum / cnt) : null;
@@ -331,7 +343,7 @@ function addThesis(d, dir) {
         iv: CF.interval ? CF.interval() : '',
         dir: dir,
         px: px,
-        atr: curAtr(px),
+        atr: d && d.atr15 > 0 ? d.atr15 : curAtr(px),
         at: Date.now(),
         rsi: d && d.rsi15 != null ? Math.round(d.rsi15) : null,
         fund: d && d.fund != null ? +d.fund.toFixed(4) : null,
