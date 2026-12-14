@@ -11,12 +11,14 @@ function clean(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9-]/g, 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function shortName(s) { return /^HL-/.test(s) ? (hlNames[s] || hlGuess(s)) : /^VAR-/.test(s) ? s.slice(4) : s.replace(/USDT$/, ''); }
 
-// coin and interval live in the address (?s=ETHUSDT&i=1h), so a link opens the same chart
+// coin and interval live in the address (?s=ETHUSDT&i=1h), preserving deep-link params like ?wiki=... or ?account=1
 function syncUrl() {
     if (!window.CF) return;
     var s = window.CF.symbol(), i = window.CF.interval();
-    var url = location.pathname + '?s=' + encodeURIComponent(s) + '&i=' + encodeURIComponent(i);
-    if (location.search !== url.slice(location.pathname.length)) history.replaceState(null, '', url);
+    var p = new URLSearchParams(location.search);
+    p.set('s', s); p.set('i', i);
+    var qs = '?' + p.toString();
+    if (location.search !== qs) history.replaceState(null, '', location.pathname + qs);
     saveLast(s, i);
     titleFeed(s);
 }
@@ -136,7 +138,9 @@ function loadTickers() {
     }, function () { return []; });
     return Promise.all([bn, loadHl()]).then(function (r) {
         var byVol = function (x, y) { return y.quoteVolume - x.quoteVolume; };
-        tickers = r[0].sort(byVol).concat(r[1].sort(byVol));
+        var combined = r[0].sort(byVol).concat(r[1].sort(byVol));
+        if (!combined.length) throw new Error('empty');
+        tickers = combined;
         tickersAt = Date.now();
         return tickers;
     });
@@ -162,16 +166,18 @@ function ranked(sort, fav) {
 
 function openSearch() {
     var CF = window.CF; if (!CF) return;
-    var box = document.createElement('div');
-    box.style.cssText = 'padding:0 20px';
+    var searchWrap = document.createElement('div');
+    searchWrap.className = 'isearch';
     var inp = document.createElement('input');
-    inp.type = 'search'; inp.placeholder = '종목 검색 (예: BTC, TSLA, GOLD)'; inp.autocomplete = 'off';
-    inp.style.cssText = 'width:100%;padding:10px 12px;margin:4px 0 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:15px;user-select:text;-webkit-user-select:text';
+    inp.type = 'search'; inp.placeholder = '종목 검색 (예: BTC, TSLA, GOLD)'; inp.autocomplete = 'off'; inp.spellcheck = false;
+    searchWrap.appendChild(inp);
+    var tabsWrap = document.createElement('div');
+    tabsWrap.style.cssText = 'padding:0 16px 8px';
     var tabs = document.createElement('div');
-    tabs.className = 'seg'; tabs.style.cssText = 'margin:0 0 6px';
+    tabs.className = 'seg'; tabs.style.cssText = 'margin:0';
+    tabsWrap.appendChild(tabs);
     var list = document.createElement('div');
-    list.style.cssText = 'margin:0 -20px';
-    box.appendChild(inp); box.appendChild(tabs); box.appendChild(list);
+    list.className = 'card-wrap';
     var fav = readFav(), sort = readSort();
     if (sort === 'fav' && !fav.length) sort = 'vol';
     [['fav', '★ 관심'], ['vol', '거래대금'], ['up', '상승'], ['down', '하락']].forEach(function (o) {
@@ -184,19 +190,28 @@ function openSearch() {
         };
         tabs.appendChild(b);
     });
-    function star(t, b) {
-        var s = document.createElement('span'), on = fav.indexOf(t.symbol) >= 0;
-        s.textContent = on ? '★' : '☆'; s.title = on ? '관심 종목에서 빼기' : '관심 종목에 추가';
-        s.style.cssText = 'flex:0 0 auto;padding:6px 2px 6px 8px;font-size:18px;color:' + (on ? 'var(--gold)' : 'var(--muted)');
+    function star(t, row) {
+        var s = document.createElement('button'), on = fav.indexOf(t.symbol) >= 0;
+        s.type = 'button';
+        s.textContent = on ? '★' : '☆';
+        s.title = on ? '관심 종목에서 빼기' : '관심 종목에 추가';
+        s.setAttribute('aria-label', s.title);
+        s.style.cssText = 'flex:0 0 auto;min-width:34px;min-height:34px;padding:4px 2px 4px 8px;font-size:18px;color:' + (on ? 'var(--gold)' : 'var(--muted)');
         s.onclick = function (e) {
             e.stopPropagation();
             var i = fav.indexOf(t.symbol);
             if (i >= 0) fav.splice(i, 1); else fav.push(t.symbol);
             saveFav(fav);
             if (sort === 'fav') render();
-            else { var now = fav.indexOf(t.symbol) >= 0; s.textContent = now ? '★' : '☆'; s.style.color = now ? 'var(--gold)' : 'var(--muted)'; s.title = now ? '관심 종목에서 빼기' : '관심 종목에 추가'; }
+            else {
+                var now = fav.indexOf(t.symbol) >= 0;
+                s.textContent = now ? '★' : '☆';
+                s.style.color = now ? 'var(--gold)' : 'var(--muted)';
+                s.title = now ? '관심 종목에서 빼기' : '관심 종목에 추가';
+                s.setAttribute('aria-label', s.title);
+            }
         };
-        b.appendChild(s);
+        row.appendChild(s);
     }
     function render() {
         var q = clean(inp.value), cur = CF.symbol(), n = 0;
@@ -204,20 +219,26 @@ function openSearch() {
         // a search looks through everything; the tabs rank what is shown without one
         (q ? tickers || [] : ranked(sort, fav)).some(function (t) {
             if (q && t.symbol.indexOf(q) < 0 && t.name.toUpperCase().indexOf(q) < 0) return false;
-            var chg = +t.priceChangePercent, b = document.createElement('button');
-            b.className = 'row-opt';
-            b.innerHTML = '<span style="flex:1 1 auto;min-width:0"><b>' + esc(t.name) + '</b>' + (t.symbol === cur ? ' <span class="check">✓</span>' : '') + '<small>' + esc(t.venue) + ' · 거래대금 ' + fmtVol(t.quoteVolume) + '</small></span>' +
-                '<span style="text-align:right">' + fmtLast(t.lastPrice) + '<small style="color:' + (chg >= 0 ? 'var(--up)' : 'var(--down)') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</small></span>';
-            star(t, b);
-            b.onclick = function () { CF.closeSheet(); window.loadSymbol(t.symbol); setTimeout(syncUrl, 0); };
-            list.appendChild(b);
+            var chg = +t.priceChangePercent, row = document.createElement('div');
+            row.className = 'row-opt';
+            row.setAttribute('role', 'button');
+            row.tabIndex = 0;
+            row.style.cursor = 'pointer';
+            row.innerHTML = '<span style="flex:1 1 auto;min-width:0"><b>' + esc(t.name) + '</b>' + (t.symbol === cur ? ' <span class="check">✓</span>' : '') + '<small>' + esc(t.venue) + ' · 거래대금 ' + fmtVol(t.quoteVolume) + '</small></span>' +
+                '<span style="flex:0 0 auto;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">' + fmtLast(t.lastPrice) + '<small style="color:' + (chg >= 0 ? 'var(--up)' : 'var(--down)') + '">' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%</small></span>';
+            star(t, row);
+            var pick = function () { CF.closeSheet(); window.loadSymbol(t.symbol); setTimeout(syncUrl, 0); };
+            row.onclick = pick;
+            row.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+            list.appendChild(row);
             return ++n >= 80;
         });
         if (!n) list.appendChild(CF.noteRow(!tickers ? '불러오는 중…' : !q && sort === 'fav' ? '☆를 눌러 관심 종목을 모아 두세요' : '찾는 종목이 없어요'));
     }
+    inp.onfocus = function () { var bg = document.getElementById('sheet_bg'), sh = document.getElementById('sheet'); if (bg) bg.classList.add('find'); if (sh) sh.scrollTop = 0; };
     inp.oninput = render;
-    inp.onkeydown = function (e) { if (e.key === 'Enter') { var b = list.querySelector('button'); if (b) b.click(); } };
-    CF.openSheet('종목 선택', [box]);
+    inp.onkeydown = function (e) { if (e.key === 'Enter') { var r = list.querySelector('.row-opt'); if (r) r.click(); } };
+    CF.openSheet('종목 선택', [searchWrap, tabsWrap, list]);
     render();
     loadTickers().then(render, function () { list.innerHTML = ''; list.appendChild(CF.noteRow('목록을 불러오지 못했어요')); });
     setTimeout(function () { inp.focus(); }, 50);

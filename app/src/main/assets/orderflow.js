@@ -137,7 +137,7 @@ function pump() {
     bf.timer = setTimeout(function () {
         bf.timer = 0;
         var job = bf.q.shift(); if (!job) return;
-        bf.busy = true; bf.last = Date.now();
+        bf.busy = true; bf.cur = job; bf.last = Date.now();
         var gen = E.gen, sym = E.sym;
         getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + sym + '&fromId=' + job.from + '&limit=' + Math.min(1000, job.to - job.from + 1)).then(function (rows) {
             if (gen !== E.gen || !Array.isArray(rows)) return;
@@ -154,20 +154,24 @@ function pump() {
         }).catch(function () {
             if (gen === E.gen) { bf.q.push(job); bf.q.sort(function (p, q) { return q.to - p.to; }); bf.pauseUntil = Math.max(bf.pauseUntil, Date.now() + 5000); }
         }).then(function () {
-            bf.busy = false;
+            bf.busy = false; bf.cur = null;
             if (gen === E.gen) { if (!bf.q.length) { bf.done = bf.total = 0; saveSoon(); CF.scheduleLegend(); } pump(); }
         });
     }, wait);
 }
 function histHours() { return +CF.S('fp').hist || 4; }
-// what is missing between the start of the history window and the first live trade, minus what the phone already has
+// what is missing between the start of the history window and the first live trade, minus what the phone already has or already queued
 function startHistory(firstLive) {
     E.histStarted = true;
     var gen = E.gen, from = Date.now() - histHours() * 3600000;
     getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + E.sym + '&startTime=' + from + '&limit=1').then(function (r) {
         if (gen !== E.gen || !Array.isArray(r) || !r.length) return;
         var cur = r[0].a, end = firstLive - 1;
-        E.cov.slice().sort(function (x, y) { return x.a0 - y.a0; }).forEach(function (rg) {
+        var busy = E.cov.map(function (rg) { return { a0: rg.a0, a1: rg.a1 }; });
+        for (var qi = 0; qi < E.bf.q.length; qi++) busy.push({ a0: E.bf.q[qi].from, a1: E.bf.q[qi].to });
+        if (E.bf.cur) busy.push({ a0: E.bf.cur.from, a1: E.bf.cur.to });
+        busy.sort(function (x, y) { return x.a0 - y.a0; });
+        busy.forEach(function (rg) {
             if (rg.a1 < cur || rg.a0 > end) return;
             if (rg.a0 > cur) queueIds(cur, Math.min(end, rg.a0 - 1));
             cur = Math.max(cur, rg.a1 + 1);
@@ -282,8 +286,8 @@ function engineUse(history) {
     if (++E.users > 1) return;
     E.histStarted = false;
     var sym = CF.symbol(), gen = ++E.gen;
-    E.sym = sym; E.min = new Map(); E.cov = []; E.ver++; E.liveFirst = E.liveLast = 0; E.dirty = new Set(); sizeChan = {};
-    E.bf = { q: [], busy: false, timer: 0, done: 0, total: 0, pauseUntil: 0 };
+    E.sym = sym; E.min = new Map(); E.cov = []; E.liveR = null; E.ver++; E.szVer = (E.szVer || 0) + 1; E.liveFirst = E.liveLast = 0; E.dirty = new Set(); sizeChan = {};
+    E.bf = { q: [], cur: null, busy: false, timer: 0, done: 0, total: 0, pauseUntil: 0 };
     tickFor(sym).then(function (tick) {
         if (gen !== E.gen) return;
         E.tick = tick;
@@ -317,8 +321,9 @@ function engineRelease(history) {
     E.handler = null;
     xSync();                                                              // the CVD may still want the other exchanges
     clearInterval(E.pruneT); E.pruneT = 0;
-    clearTimeout(E.bf.timer); E.bf.timer = 0; E.bf.q = [];
+    clearTimeout(E.bf.timer); E.bf.timer = 0; E.bf.q = []; E.bf.cur = null;
     save();
+    E.liveR = null;
     E.gen++;
 }
 // trades of [t0, t1) seconds summed over the minutes, per tick: Map(tickIdx -> [buy, sell]); cached per candle

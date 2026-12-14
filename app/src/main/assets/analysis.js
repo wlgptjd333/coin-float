@@ -250,7 +250,7 @@ var TF_NAME = { '1h': '1시간', '4h': '4시간', '1d': '일봉', '1w': '주봉'
 var big = { key: '', at: 0, r: null, iv: '', busy: false, seq: 0 };
 function bigFetch() {
     var iv = UP_TF[CF.interval()], key = CF.symbol() + '|' + iv;
-    if (!iv || !CF.klines || !CF.S('auto').htf) { big.r = null; big.iv = ''; return; }
+    if (!iv || !CF.klines || !CF.S('auto').htf) { big.r = null; big.iv = ''; big.key = ''; big.at = 0; return; }
     if ((big.busy && key === big.key) || (key === big.key && Date.now() - big.at < 5 * 60000)) return;
     if (key !== big.key) { big.r = null; big.iv = ''; }
     var seq = ++big.seq;
@@ -266,7 +266,7 @@ function bigFetch() {
         } else big.r = null;
         big.iv = iv;
         st.show = pick(); CF.redrawNow();
-    }, function () { if (seq === big.seq) { big.busy = false; big.at = Date.now(); } });
+    }, function () { if (seq === big.seq) { big.busy = false; big.at = Date.now() - 4.5 * 60000; } });
 }
 // One fixed basis, whatever the price axis shows (L on or off), so switching the axis never changes which lines are found:
 // sloped lines (trend lines, channels) are straight in log price (a steady % rise), the way long crypto trends are drawn;
