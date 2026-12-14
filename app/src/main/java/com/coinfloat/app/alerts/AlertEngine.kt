@@ -377,9 +377,11 @@ object AlertEngine {
         }
         if (down && last.close < lo && prev.close >= loPrev && (trend.isNaN() || last.close < trend)) {
             if (dq != null && !(dp < 0.0 && dp <= dq.first)) return null
+            val isBanLong = !trend.isNaN() && dq != null
+            val title = if (isBanLong) "🚫 롱 금지 · ${len}봉 델타 저점 이탈 (숏)" else "${len}봉 저점 이탈"
             val extra = (if (!trend.isNaN()) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 하위 10%" else "") +
-                (if (!trend.isNaN() && dq != null) " · 🚫 역추세 롱 금지" else "")
-            return Signal(last.openTime, "brk-dn-${last.openTime}", "${len}봉 저점 이탈", "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감$extra", "이탈↓", dir = -1)
+                (if (isBanLong) " · 🚫 역추세 롱 금지" else "")
+            return Signal(last.openTime, "brk-dn-${last.openTime}", title, "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감$extra", "이탈↓", dir = -1)
         }
         return null
     }

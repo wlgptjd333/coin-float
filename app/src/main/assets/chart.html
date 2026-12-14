@@ -118,6 +118,25 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #app.w-nop .wi .wp, #app.w-noc .wi .wc { display: none; }
 .wedit { flex: 0 0 auto; height: 22px; padding: 0 8px; color: var(--muted); font-size: 14px; letter-spacing: 1px; }
 #wstrip .note { padding: 0 6px; font-size: 11px; }
+/* ---- top news-briefing style alert & Do-Not-Trade ticker bar (hidden 0px unless active) ---- */
+#alert_ticker {
+    display: none; flex: 0 0 26px; align-items: center; gap: 4px; padding: 0 6px 0 10px;
+    border-bottom: 1px solid var(--line); font-size: 11.5px; line-height: 1;
+    background: rgba(var(--accent-rgb, 41,98,255), .10); color: var(--text);
+}
+#alert_ticker.show { display: flex; }
+#alert_ticker.danger { background: rgba(239, 83, 80, .12); border-bottom-color: rgba(239, 83, 80, .32); }
+#alert_ticker.up { background: rgba(14, 203, 129, .11); border-bottom-color: rgba(14, 203, 129, .30); }
+#alert_ticker.dn { background: rgba(246, 70, 93, .11); border-bottom-color: rgba(246, 70, 93, .30); }
+#at_body { flex: 1 1 auto; min-width: 0; height: 24px; display: flex; align-items: center; gap: 6px; text-align: left; overflow: hidden; }
+#at_body .at-tag { flex: 0 0 auto; padding: 2px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; background: rgba(var(--fg-rgb), .12); color: var(--strong); }
+#alert_ticker.danger .at-tag { background: rgba(239, 83, 80, .24); color: var(--down); }
+#alert_ticker.up .at-tag { background: rgba(14, 203, 129, .22); color: var(--up); }
+#alert_ticker.dn .at-tag { background: rgba(246, 70, 93, .22); color: var(--down); }
+#at_body .at-msg { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--strong); }
+#at_body .at-cta { flex: 0 0 auto; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+#at_close { flex: 0 0 auto; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: var(--muted); font-size: 11px; }
+#at_close:active { background: rgba(var(--fg-rgb), .1); }
 #wside { display: none; flex: 0 0 148px; border-left: 1px solid var(--line); overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
 #app.w-side #wside { display: block; }
 #wside .wh { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 10px; font-size: 11px; color: var(--muted);
@@ -689,6 +708,7 @@ html.light .seg:not(.acts) > button.on { background: #fff; }
         <span id="ms_vol" class="ms-it off" title="24시간 거래대금"><span class="ms-k">거래대금</span><b id="ms_q"></b></span>
     </div>
     <div id="wstrip"></div>
+    <div id="alert_ticker" role="status" aria-live="polite"><button id="at_body" type="button"></button><button id="at_close" type="button" aria-label="닫기">✕</button></div>
     <div id="main">
         <div id="rail"></div>
         <button id="rail_toggle" aria-label="그리기 도구 접기/펼치기"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
