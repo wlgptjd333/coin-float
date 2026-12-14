@@ -4,11 +4,14 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.selection.selectable
@@ -41,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,18 +82,14 @@ fun SettingsScreen(
     val regionBlocked by viewModel.regionBlocked.collectAsState()
     val hasOverlayPermission by viewModel.hasOverlayPermission.collectAsState()
     val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val searchResults by viewModel.searchResults.collectAsState()
-    val isLoadingSymbols by viewModel.isLoadingSymbols.collectAsState()
     val symbolInfoMap by viewModel.symbolInfoMap.collectAsState()
     val isServiceActive by viewModel.isServiceActive.collectAsState()
-    val ticker24hMap by viewModel.ticker24hMap.collectAsState()
-    val fundingInfoMap by viewModel.fundingInfoMap.collectAsState()
     val selectedTab by viewModel.selectedTabIndex.collectAsState()
     val activeChartSymbol by viewModel.activeChartSymbol.collectAsState()
     val pendingChartInterval by viewModel.pendingChartInterval.collectAsState()
 
     var isChartFullscreen by rememberSaveable { mutableStateOf(false) }
+    var returnTab by rememberSaveable { mutableIntStateOf(SettingsViewModel.TAB_HOME) }
     // the chart page survives tab switches; it is torn down with the activity
     val chartWeb = remember { ChartWebHolder() }
     DisposableEffect(Unit) { onDispose { chartWeb.destroy() } }
@@ -143,8 +143,12 @@ fun SettingsScreen(
     val settingsScroll = rememberScrollState()
     val symbolsScroll = rememberScrollState()
     val cutoutHoriz = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-    androidx.activity.compose.BackHandler(enabled = selectedTab == SettingsViewModel.TAB_SYMBOLS) {
-        viewModel.selectTab(SettingsViewModel.TAB_HOME)
+    // Registered before TradingViewChartScreen so chart sheets / immersive mode consume Back first,
+    // then Back returns to Settings (if opened via 테마/계정) or Home instead of exiting the app immediately.
+    BackHandler(enabled = selectedTab != SettingsViewModel.TAB_HOME) {
+        val target = if (selectedTab == SettingsViewModel.TAB_CHART) returnTab else SettingsViewModel.TAB_HOME
+        returnTab = SettingsViewModel.TAB_HOME
+        viewModel.selectTab(target)
     }
     androidx.compose.runtime.CompositionLocalProvider(com.coinfloat.app.ui.theme.LocalUpDown provides upDown) {
     Scaffold(
@@ -171,7 +175,10 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 54.dp)
-                                .selectable(selected = sel, role = Role.Tab, onClick = { viewModel.selectTab(tab.index) })
+                                .selectable(selected = sel, role = Role.Tab, onClick = {
+                                    returnTab = SettingsViewModel.TAB_HOME
+                                    viewModel.selectTab(tab.index)
+                                })
                                 .padding(vertical = 4.dp),
                             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                             verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
@@ -199,8 +206,16 @@ fun SettingsScreen(
             }
         }
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
+        ) {
             if (selectedTab == SettingsViewModel.TAB_CHART) {
+                val ticker24hMap by viewModel.ticker24hMap.collectAsState()
+                val fundingInfoMap by viewModel.fundingInfoMap.collectAsState()
                 TradingViewChartScreen(
                     selectedSymbols = settings.selectedSymbols,
                     activeSymbol = activeChartSymbol,
@@ -233,20 +248,25 @@ fun SettingsScreen(
                 }
                 key(selectedTab) { Box(Modifier.fillMaxSize().windowInsetsPadding(cutoutHoriz).verticalScroll(tabScroll)) {
                     when (selectedTab) {
-                        SettingsViewModel.TAB_SYMBOLS -> SymbolsContent(
-                            onBack = { viewModel.selectTab(SettingsViewModel.TAB_HOME) },
-                            overlaySymbols = settings.overlaySymbols,
-                            onToggleOverlay = viewModel::setOnOverlay,
-                            selectedSymbols = settings.selectedSymbols,
-                            searchQuery = searchQuery,
-                            searchResults = searchResults,
-                            isLoadingSymbols = isLoadingSymbols,
-                            symbolInfo = symbolInfoMap,
-                            onSearchQueryChange = viewModel::onSearchQueryChanged,
-                            onAddSymbol = viewModel::addSymbol,
-                            onRemoveSymbol = viewModel::removeSymbol,
-                            onMoveTo = viewModel::moveSymbolTo
-                        )
+                        SettingsViewModel.TAB_SYMBOLS -> {
+                            val searchQuery by viewModel.searchQuery.collectAsState()
+                            val searchResults by viewModel.searchResults.collectAsState()
+                            val isLoadingSymbols by viewModel.isLoadingSymbols.collectAsState()
+                            SymbolsContent(
+                                onBack = { viewModel.selectTab(SettingsViewModel.TAB_HOME) },
+                                overlaySymbols = settings.overlaySymbols,
+                                onToggleOverlay = viewModel::setOnOverlay,
+                                selectedSymbols = settings.selectedSymbols,
+                                searchQuery = searchQuery,
+                                searchResults = searchResults,
+                                isLoadingSymbols = isLoadingSymbols,
+                                symbolInfo = symbolInfoMap,
+                                onSearchQueryChange = viewModel::onSearchQueryChanged,
+                                onAddSymbol = viewModel::addSymbol,
+                                onRemoveSymbol = viewModel::removeSymbol,
+                                onMoveTo = viewModel::moveSymbolTo
+                            )
+                        }
                         SettingsViewModel.TAB_SETTINGS -> SettingsContent(
                             settings = settings,
                             appVersion = appVersion,
@@ -268,6 +288,7 @@ fun SettingsScreen(
                             onOpenAppInfo = ::openAppInfo,
                             onShowStabilityHelp = { infoSheet = InfoSheet.STABILITY },
                             onOpenAccount = {
+                                returnTab = SettingsViewModel.TAB_SETTINGS
                                 viewModel.selectTab(SettingsViewModel.TAB_CHART)
                                 chartWeb.openAccount()
                             },
@@ -277,46 +298,55 @@ fun SettingsScreen(
                             prices = viewModel.marketPrices,
                             symbolInfo = symbolInfoMap,
                             onOpenTheme = {
+                                returnTab = SettingsViewModel.TAB_SETTINGS
                                 viewModel.selectTab(SettingsViewModel.TAB_CHART)
                                 chartWeb.openTheme()
                             },
                             upDownName = pal.upDownName,
                             onOpenUpDown = {
+                                returnTab = SettingsViewModel.TAB_SETTINGS
                                 viewModel.selectTab(SettingsViewModel.TAB_CHART)
                                 chartWeb.openTheme("updown")
                             }
                         )
-                        else -> HomeContent(
-                            settings = settings,
-                            isServiceActive = isServiceActive,
-                            connectionState = connectionState,
-                            regionBlocked = regionBlocked,
-                            hasOverlayPermission = hasOverlayPermission,
-                            hasNotificationPermission = hasNotificationPermission,
-                            prices = viewModel.marketPrices,
-                            tickers = ticker24hMap,
-                            symbolInfo = symbolInfoMap,
-                            onStartService = viewModel::startService,
-                            onStopService = viewModel::stopService,
-                            onShowOverlay = viewModel::showOverlay,
-                            onHideOverlay = viewModel::hideOverlay,
-                            onOpenOverlayPermission = {
-                                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                            },
-                            onShowPermissionHelp = { infoSheet = InfoSheet.PERMISSION },
-                            onRequestNotificationPermission = onRequestNotificationPermission,
-                            onOpenChart = viewModel::openChart,
-                            onOpenBrief = { sym ->
-                                viewModel.openChart(sym)
-                                chartWeb.openBrief(sym.uppercase())
-                            },
-                            onEditSymbols = { viewModel.selectTab(SettingsViewModel.TAB_SYMBOLS) },
-                            onRefreshTickers = { viewModel.refreshWatchlistTickers() },
-                            sparklines = viewModel.sparklines,
-                            onRefreshSparklines = { viewModel.refreshSparklines() },
-                            radarItems = viewModel.radarItems,
-                            onRefreshRadar = viewModel::refreshMarketRadar
-                        )
+                        else -> {
+                            val ticker24hMap by viewModel.ticker24hMap.collectAsState()
+                            HomeContent(
+                                settings = settings,
+                                isServiceActive = isServiceActive,
+                                connectionState = connectionState,
+                                regionBlocked = regionBlocked,
+                                hasOverlayPermission = hasOverlayPermission,
+                                hasNotificationPermission = hasNotificationPermission,
+                                prices = viewModel.marketPrices,
+                                tickers = ticker24hMap,
+                                symbolInfo = symbolInfoMap,
+                                onStartService = viewModel::startService,
+                                onStopService = viewModel::stopService,
+                                onShowOverlay = viewModel::showOverlay,
+                                onHideOverlay = viewModel::hideOverlay,
+                                onOpenOverlayPermission = {
+                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                                },
+                                onShowPermissionHelp = { infoSheet = InfoSheet.PERMISSION },
+                                onRequestNotificationPermission = onRequestNotificationPermission,
+                                onOpenChart = { sym ->
+                                    returnTab = SettingsViewModel.TAB_HOME
+                                    viewModel.openChart(sym)
+                                },
+                                onOpenBrief = { sym ->
+                                    returnTab = SettingsViewModel.TAB_HOME
+                                    viewModel.openChart(sym)
+                                    chartWeb.openBrief(sym.uppercase())
+                                },
+                                onEditSymbols = { viewModel.selectTab(SettingsViewModel.TAB_SYMBOLS) },
+                                onRefreshTickers = { viewModel.refreshWatchlistTickers() },
+                                sparklines = viewModel.sparklines,
+                                onRefreshSparklines = { viewModel.refreshSparklines() },
+                                radarItems = viewModel.radarItems,
+                                onRefreshRadar = viewModel::refreshMarketRadar
+                            )
+                        }
                     }
                 } }
             }

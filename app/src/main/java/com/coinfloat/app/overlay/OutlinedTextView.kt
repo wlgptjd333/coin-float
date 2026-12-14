@@ -16,6 +16,7 @@ class OutlinedTextView(context: Context) : TextView(context) {
     private var outlineColor = 0
     private var outlineWidth = 0f
     private var cache: StaticLayout? = null
+    private var lastTextRef: CharSequence? = null
     private var lastText: String? = null
     private var lastWidth = -1
     private var lastTextSize = -1f
@@ -25,31 +26,39 @@ class OutlinedTextView(context: Context) : TextView(context) {
 
     fun setOutline(color: Int, widthPx: Float) {
         if (color == outlineColor && widthPx == outlineWidth) return
-        outlineColor = color; outlineWidth = widthPx; cache = null
+        outlineColor = color; outlineWidth = widthPx; cache = null; lastTextRef = null
+        val pad = kotlin.math.ceil(widthPx / 2f).toInt().coerceAtLeast(0)
+        if (paddingLeft != pad || paddingRight != pad) setPadding(pad, 0, pad, 0)
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         val l = layout
         if (outlineWidth > 0f && l != null && text.isNotEmpty()) {
-            val plain = text.toString()
+            val cur = text
             val w = l.width
             val ts = textSize
-            val sl = if (cache != null && lastText == plain && lastWidth == w &&
-                lastTextSize == ts && lastOutlineColor == outlineColor && lastOutlineWidth == outlineWidth
+            val sl = if (cache != null && lastWidth == w &&
+                lastTextSize == ts && lastOutlineColor == outlineColor && lastOutlineWidth == outlineWidth &&
+                (cur === lastTextRef || cur.toString() == lastText)
             ) {
                 cache!!
             } else {
+                val plain = cur.toString()
                 outlinePaint.set(paint)
                 outlinePaint.style = Paint.Style.STROKE
                 outlinePaint.strokeWidth = outlineWidth
                 outlinePaint.strokeJoin = Paint.Join.ROUND
                 outlinePaint.color = outlineColor
                 outlinePaint.clearShadowLayer()
-                @Suppress("DEPRECATION")
-                StaticLayout(plain, outlinePaint, w, Layout.Alignment.ALIGN_NORMAL, lineSpacingMultiplier, lineSpacingExtra, includeFontPadding)
+                StaticLayout.Builder.obtain(plain, 0, plain.length, outlinePaint, w)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setLineSpacing(lineSpacingExtra, lineSpacingMultiplier)
+                    .setIncludePad(includeFontPadding)
+                    .build()
                     .also {
                         cache = it
+                        lastTextRef = cur
                         lastText = plain
                         lastWidth = w
                         lastTextSize = ts

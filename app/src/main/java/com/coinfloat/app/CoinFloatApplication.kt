@@ -23,10 +23,10 @@ class CoinFloatApplication : Application() {
         val marketRepo = MarketDataRepository.getInstance()
         marketRepo.symbolCacheFile = java.io.File(filesDir, "symbols_v1.tsv")
 
-        // Preload exchangeInfo and restore alarms off the main thread
+        // Restore alert alarms off the main thread (UI & overlay service load exchangeInfo on demand so background
+        // alarm wakeups never download 1.1 MB of Binance/Variational JSON or block Hyperliquid alert lookups).
         applicationScope.launch {
             com.coinfloat.app.alerts.AlertScheduler.schedule(this@CoinFloatApplication)
-            marketRepo.loadExchangeInfoIfNeeded()
         }
     }
 }

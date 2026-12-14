@@ -78,6 +78,49 @@ object CoinFloatNotification {
         return Content(title, text, lines + listOfNotNull(status))
     }
 
+    // Cache static PendingIntents so 1Hz-0.1Hz notification price updates avoid 3 synchronous Binder IPCs per tick.
+    @Volatile private var cachedOpenPi: PendingIntent? = null
+    @Volatile private var cachedStopPi: PendingIntent? = null
+    @Volatile private var cachedHidePi: PendingIntent? = null
+    @Volatile private var cachedShowPi: PendingIntent? = null
+
+    private fun openPi(context: Context): PendingIntent = cachedOpenPi ?: synchronized(this) {
+        cachedOpenPi ?: PendingIntent.getActivity(
+            context.applicationContext, 1,
+            Intent(context.applicationContext, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        ).also { cachedOpenPi = it }
+    }
+
+    private fun stopPi(context: Context): PendingIntent = cachedStopPi ?: synchronized(this) {
+        cachedStopPi ?: PendingIntent.getService(
+            context.applicationContext, 2,
+            Intent(context.applicationContext, FloatingOverlayService::class.java).setAction(FloatingOverlayService.ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        ).also { cachedStopPi = it }
+    }
+
+    private fun togglePi(context: Context, isOverlayVisible: Boolean): PendingIntent =
+        if (isOverlayVisible) {
+            cachedHidePi ?: synchronized(this) {
+                cachedHidePi ?: PendingIntent.getService(
+                    context.applicationContext, 3,
+                    Intent(context.applicationContext, FloatingOverlayService::class.java).setAction(FloatingOverlayService.ACTION_HIDE),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                ).also { cachedHidePi = it }
+            }
+        } else {
+            cachedShowPi ?: synchronized(this) {
+                cachedShowPi ?: PendingIntent.getService(
+                    context.applicationContext, 4,
+                    Intent(context.applicationContext, FloatingOverlayService::class.java).setAction(FloatingOverlayService.ACTION_SHOW),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                ).also { cachedShowPi = it }
+            }
+        }
+
     fun buildNotification(
         context: Context,
         symbols: List<String>,
@@ -85,35 +128,9 @@ object CoinFloatNotification {
         isOverlayVisible: Boolean,
         content: Content? = null
     ): Notification {
-        val openSettingsIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val openSettingsPendingIntent = PendingIntent.getActivity(
-            context,
-            1,
-            openSettingsIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val stopIntent = Intent(context, FloatingOverlayService::class.java).apply {
-            action = FloatingOverlayService.ACTION_STOP
-        }
-        val stopPendingIntent = PendingIntent.getService(
-            context,
-            2,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val toggleActionIntent = Intent(context, FloatingOverlayService::class.java).apply {
-            action = if (isOverlayVisible) FloatingOverlayService.ACTION_HIDE else FloatingOverlayService.ACTION_SHOW
-        }
-        val togglePendingIntent = PendingIntent.getService(
-            context,
-            3,
-            toggleActionIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val openSettingsPendingIntent = openPi(context)
+        val stopPendingIntent = stopPi(context)
+        val togglePendingIntent = togglePi(context, isOverlayVisible)
 
         val c = content ?: content(symbols, connectionState, isOverlayVisible, emptyMap(), emptyMap())
 

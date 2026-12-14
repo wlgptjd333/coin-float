@@ -10,16 +10,16 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.io.IOException
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "coinfloat_settings")
@@ -29,8 +29,6 @@ class SettingsRepository(
     scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 ) {
     companion object {
-        /** Placeholder until DataStore has been read (compared by identity). */
-        private val INITIAL = OverlaySettings()
         private val KEY_SELECTED_SYMBOLS = stringPreferencesKey("selected_symbols")
         private val KEY_SYMBOL_DISPLAY_MODE = stringPreferencesKey("symbol_display_mode")
         private val KEY_FONT_SIZE_SP = floatPreferencesKey("font_size_sp")
@@ -116,27 +114,40 @@ class SettingsRepository(
         )
     }
 
-    val settingsFlow: StateFlow<OverlaySettings> = context.dataStore.data
-        .catch { exception ->
-            if (exception is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw exception
+    private val _settingsFlow = MutableStateFlow(OverlaySettings())
+    val settingsFlow: StateFlow<OverlaySettings> = _settingsFlow.asStateFlow()
+    private val firstLoaded = CompletableDeferred<Unit>()
+
+    init {
+        scope.launch {
+            try {
+                context.dataStore.data
+                    .catch { exception ->
+                        if (exception is IOException) {
+                            emit(emptyPreferences())
+                        } else {
+                            throw exception
+                        }
+                    }
+                    .map { preferences -> fromPreferences(preferences) }
+                    .collect { s ->
+                        _settingsFlow.value = s
+                        firstLoaded.complete(Unit)
+                    }
+            } finally {
+                firstLoaded.complete(Unit)
             }
         }
-        .map { preferences -> fromPreferences(preferences) }
-        .stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = INITIAL
-        )
+    }
 
     /**
-     * The saved settings, waiting for DataStore's first read if needed. [settingsFlow] starts with plain defaults
-     * (BTC/ETH, default position and style) until the file is read; anything that acts on settings at startup (the
-     * overlay service) must not use those placeholders.
+     * The saved settings, waiting for DataStore's first read if needed. Uses an explicit [CompletableDeferred]
+     * instead of StateFlow equality so fresh installs whose stored defaults equal [OverlaySettings] never deadlock.
      */
-    suspend fun awaitSettings(): OverlaySettings = settingsFlow.first { it !== INITIAL }
+    suspend fun awaitSettings(): OverlaySettings {
+        firstLoaded.await()
+        return _settingsFlow.value
+    }
 
     /** Transactionally merges a synced JSON patch onto the latest stored settings without clobbering concurrent writes. */
     suspend fun mergeSynced(json: org.json.JSONObject) {
@@ -217,8 +228,10 @@ class SettingsRepository(
             transform(list)
             val cleaned = list.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("BTCUSDT") }
             preferences[KEY_SELECTED_SYMBOLS] = cleaned.joinToString(",")
-            // a removed symbol leaves the hidden set too, or adding it again later would bring it back hidden
-            preferences[KEY_HIDDEN_OVERLAY] = readHidden(preferences).intersect(cleaned.toSet()).joinToString(",")
+            // a removed symbol leaves the hidden set too, and at least one symbol always stays visible on the overlay
+            val hidden = readHidden(preferences).intersect(cleaned.toSet())
+            val safeHidden = if (hidden.size >= cleaned.size) hidden - cleaned.first() else hidden
+            preferences[KEY_HIDDEN_OVERLAY] = safeHidden.joinToString(",")
         }
     }
 

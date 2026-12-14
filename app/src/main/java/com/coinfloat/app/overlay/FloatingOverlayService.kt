@@ -39,7 +39,6 @@ class FloatingOverlayService : Service() {
         // Price refresh of the notification. Every post costs System UI ~30 ms of CPU (measured), plus every app that
         // listens to notifications. While the floating window is on screen it already shows the live price, so the
         // notification follows more slowly then.
-        private const val NOTIFICATION_PRICE_MS = 2_000L
         private const val NOTIFICATION_PRICE_OVERLAY_MS = 10_000L
         // On the lock screen the notification is the only price in view, and it is only looked at for a moment.
         private const val NOTIFICATION_PRICE_LOCKED_MS = 1_000L
@@ -302,6 +301,7 @@ class FloatingOverlayService : Service() {
 
     private fun handleHide() {
         Log.d(TAG, "Hiding overlay view, pausing the market feed")
+        val wasStarting = startJob?.isActive == true
         startJob?.cancel(); startJob = null
         pendingNotifyJob?.cancel(); pendingNotifyJob = null
         overlayController.hide()
@@ -311,7 +311,7 @@ class FloatingOverlayService : Service() {
         serviceScope.launch {
             settingsRepository.updateOverlayVisible(false)
         }
-        updateNotification(marketDataRepository.connectionState.value)
+        updateNotification(marketDataRepository.connectionState.value, force = wasStarting)
     }
 
     private fun handleShow() {
@@ -461,18 +461,17 @@ class FloatingOverlayService : Service() {
     /**
      * The ongoing notification shows the coins' prices. Re-posting a notification is relatively expensive for the
      * system (the shade redraws, Android rate-limits updates), so price-only changes go out at most every
-     * [NOTIFICATION_PRICE_MS] ([NOTIFICATION_PRICE_OVERLAY_MS] while the window is shown); state changes (connect / hide / coin list) go out at once. Nothing is re-posted when the
+     * [NOTIFICATION_PRICE_OVERLAY_MS] ([NOTIFICATION_PRICE_LOCKED_MS] on the lock screen); state changes (connect / hide / coin list) go out at once. Nothing is re-posted when the
      * text did not change, and with the screen off the feed is paused, so prices do not change either.
      */
-    private fun updateNotification(state: ConnectionState, priceOnly: Boolean = false) {
-        if (!isServiceRunning) return
+    private fun updateNotification(state: ConnectionState, priceOnly: Boolean = false, force: Boolean = false) {
+        if (!isServiceRunning && !force) return
         val settings = settingsRepository.settingsFlow.value
+        val effectiveVisible = pendingOverlayVisibility ?: settings.isOverlayVisible
+        // When hidden, the notification says "숨김 · 마지막 가격" — never spam SystemUI with live price refreshes.
+        if (priceOnly && !effectiveVisible) return
         if (priceOnly) {
-            val every = when {
-                keyguardLocked -> NOTIFICATION_PRICE_LOCKED_MS
-                settings.isOverlayVisible -> NOTIFICATION_PRICE_OVERLAY_MS
-                else -> NOTIFICATION_PRICE_MS
-            }
+            val every = if (keyguardLocked) NOTIFICATION_PRICE_LOCKED_MS else NOTIFICATION_PRICE_OVERLAY_MS
             val wait = every - (System.currentTimeMillis() - lastNotifyAt)
             if (wait > 0) {
                 // Skip expensive price formatting until the throttle window expires
@@ -486,10 +485,10 @@ class FloatingOverlayService : Service() {
             }
         }
         val content = CoinFloatNotification.content(
-            settings.overlaySymbols, state, settings.isOverlayVisible,
+            settings.overlaySymbols, state, effectiveVisible,
             marketDataRepository.marketPrices.value, marketDataRepository.symbolInfoCache.value
         )
-        val key = NotificationKey(settings.overlaySymbols, state, settings.isOverlayVisible, content)
+        val key = NotificationKey(settings.overlaySymbols, state, effectiveVisible, content)
         if (key == lastNotificationKey) return
         pendingNotifyJob?.cancel()
         lastNotificationKey = key
@@ -498,7 +497,7 @@ class FloatingOverlayService : Service() {
             context = this,
             symbols = settings.overlaySymbols,
             connectionState = state,
-            isOverlayVisible = settings.isOverlayVisible,
+            isOverlayVisible = effectiveVisible,
             content = content
         )
         notificationManager.notify(CoinFloatNotification.NOTIFICATION_ID, notification)

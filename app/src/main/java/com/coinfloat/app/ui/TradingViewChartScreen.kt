@@ -71,6 +71,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import com.coinfloat.app.market.dayChangePercent
@@ -79,7 +81,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -119,7 +120,10 @@ import com.coinfloat.app.market.Ticker24h
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.rememberCoroutineScope
+import java.math.BigDecimal
 import java.util.Locale
 
 // Colours of the chart page's theme (ChartTheme, state: reading them in a composable recomposes it on a theme change)
@@ -193,22 +197,20 @@ fun TradingViewChartScreen(
 
     val webViewHolder = webHolder
 
-    // The page stops its sockets/timers (and the WebView itself is frozen) whenever the app is not in the foreground.
+    // The page stops its sockets/timers (and the WebView itself is frozen) when the activity actually backgrounds
+    // (ON_STOP), not on transient ON_PAUSE dialogs like Google Sign-In, the Share Sheet, or the File Picker.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { source, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> webViewHolder.view?.let { view ->
+                Lifecycle.Event.ON_STOP -> webViewHolder.view?.let { view ->
                     view.evaluateJavascript("window.setActive && window.setActive(false);") {
-                        // The answer comes back asynchronously. A quick pause -> resume (an alert notification or the
-                        // floating window opening the chart on another coin) has resumed the WebView by then; freezing
-                        // it now would leave the chart frozen in the foreground until the tab is switched.
-                        if (!source.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        if (!source.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                             view.onPause()
                             view.pauseTimers()
                         }
                     }
                 }
-                Lifecycle.Event.ON_RESUME -> webViewHolder.view?.let { view ->
+                Lifecycle.Event.ON_START -> webViewHolder.view?.let { view ->
                     view.onResume()
                     view.resumeTimers()
                     view.syncNetworkState()
@@ -250,7 +252,11 @@ fun TradingViewChartScreen(
         val activity = context as? Activity ?: return
         val landscapeNow = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         activity.requestedOrientation = if (landscapeNow) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            if (activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            }
         } else {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
@@ -283,26 +289,20 @@ fun TradingViewChartScreen(
                 tickSize = tickSize,
                 statsExpanded = statsExpanded,
                 onToggleStats = { statsExpanded = !statsExpanded },
-                candleClose = webViewHolder.candleClose,
+                webHolder = webViewHolder,
                 onSymbolClick = { showSearchSheet = true },
                 onRotate = ::toggleOrientation,
                 onFullscreen = onToggleFullscreen
             )
         }
 
-        // an alert notification was tapped: show its interval (now if the page is loaded, else when it finishes loading)
-        LaunchedEffect(pendingInterval) {
-            val iv = pendingInterval ?: return@LaunchedEffect
-            val view = webViewHolder.view
-            if (view != null && webViewHolder.loaded) { view.tag = currentSymbol; view.loadChart(currentSymbol, chartInterval, iv) }
-            else webViewHolder.forceInterval = iv
-            onIntervalShown()
-        }
         ChartWebView(
             symbol = currentSymbol,
             defaultInterval = chartInterval,
             immersive = immersive,
             holder = webViewHolder,
+            pendingInterval = pendingInterval,
+            onIntervalShown = onIntervalShown,
             onOpenSymbolSearch = { showSearchSheet = true },
             onExitImmersive = ::leaveImmersive,
             onBackState = { webViewHolder.canGoBack = it },
@@ -338,7 +338,9 @@ fun TradingViewChartScreen(
     }
 }
 
-// The live price is collected here, so a price tick recomposes only the header, never the chart screen or its WebView.
+private fun StateFlow<Map<String, MarketPrice>>.peekPrice(symbol: String): MarketPrice? = value[symbol]
+
+// The live price and candle close are collected here, so ticks recompose only the header, never the chart screen or WebView.
 @Composable
 private fun LiveChartHeader(
     symbol: String,
@@ -349,29 +351,38 @@ private fun LiveChartHeader(
     tickSize: String?,
     statsExpanded: Boolean,
     onToggleStats: () -> Unit,
-    candleClose: CandleClose?,
+    webHolder: ChartWebHolder,
     onSymbolClick: () -> Unit,
     onRotate: () -> Unit,
     onFullscreen: () -> Unit
 ) {
-    val prices by marketPrices.collectAsState()
+    val marketPrice by key(symbol, marketPrices) {
+        remember(symbol, marketPrices) {
+            marketPrices.map { it[symbol] }.distinctUntilChanged()
+        }.collectAsState(initial = marketPrices.peekPrice(symbol))
+    }
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
-    val currentPrice = prices[symbol]?.price
-    val liveChange = prices[symbol]?.dayChangePercent() ?: ticker24h?.priceChangePercent
+    val currentPrice = marketPrice?.price
+    val liveChange = marketPrice?.dayChangePercent() ?: ticker24h?.priceChangePercent
     val formattedPrice = PriceFormatter.formatPrice(currentPrice, tickSize)
-    val livePriceFloat = currentPrice?.toFloat() ?: 0f
 
-    var prevPrice by remember(symbol) { mutableFloatStateOf(0f) }
-    var priceColor by remember(symbol, StrongText, updown) { mutableStateOf(StrongText) }
-    LaunchedEffect(livePriceFloat) {
-        if (livePriceFloat > 0f) {
-            if (prevPrice > 0f) {
-                if (livePriceFloat > prevPrice) priceColor = updown.up
-                else if (livePriceFloat < prevPrice) priceColor = updown.down
-            }
-            prevPrice = livePriceFloat
+    // Synchronous direction check with BigDecimal avoids Float precision loss and eliminates the 2nd recomposition per tick.
+    val tickTracker = remember(symbol, StrongText, updown) {
+        object {
+            var lastPrice: BigDecimal? = null
+            var color: Color = StrongText
         }
     }
+    if (currentPrice != null && currentPrice.signum() > 0) {
+        val prev = tickTracker.lastPrice
+        if (prev != null) {
+            val cmp = currentPrice.compareTo(prev)
+            if (cmp > 0) tickTracker.color = updown.up
+            else if (cmp < 0) tickTracker.color = updown.down
+        }
+        tickTracker.lastPrice = currentPrice
+    }
+    val priceColor = tickTracker.color
     // The color switches at once, like the floating window. A fade here ran ~14 animation frames a second (the price
     // flips direction several times a second), and every one of them redrew the whole window, the chart WebView included.
     ChartHeader(
@@ -385,7 +396,7 @@ private fun LiveChartHeader(
         tickSize = tickSize,
         statsExpanded = statsExpanded,
         onToggleStats = onToggleStats,
-        candleClose = candleClose,
+        candleClose = webHolder.candleClose,
         onSymbolClick = onSymbolClick,
         onRotate = onRotate,
         onFullscreen = onFullscreen
@@ -744,9 +755,10 @@ private fun SymbolSearchSheet(
     val symbolInfoCount = symbolInfoMap.size
     val tickers by marketTickers.collectAsState()
 
-    // symbolInfoCount re-runs the search once the exchange info finishes loading.
+    // symbolInfoCount re-runs the search once the exchange info finishes loading; offloaded off Main.
+    val searchFn by rememberUpdatedState(onSearchSymbols)
     LaunchedEffect(query, symbolInfoCount) {
-        results = if (query.isNotBlank()) onSearchSymbols(query) else emptyList()
+        results = if (query.isNotBlank()) withContext(Dispatchers.Default) { searchFn(query) } else emptyList()
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     val refresh by rememberUpdatedState(onRefreshMarket)
@@ -1068,6 +1080,21 @@ class ChartWebHolder {
     fun destroy() {
         view?.destroyChart()
         view = null
+        loaded = false
+        attached = false
+        accountWanted = false
+        themeWanted = null
+        briefWanted = null
+        upDownWanted = null
+        forceInterval = null
+        canGoBack = false
+        candleClose = null
+        onOpenSearch = {}
+        onExitImmersive = {}
+        onBackState = {}
+        onPickSymbol = {}
+        onPickFile = { it.onReceiveValue(null) }
+        onGoogleSignIn = { done -> done(false, "차트 화면을 다시 열어 주세요") }
     }
 }
 
@@ -1077,6 +1104,8 @@ private fun ChartWebView(
     defaultInterval: String,
     immersive: Boolean,
     holder: ChartWebHolder,
+    pendingInterval: String? = null,
+    onIntervalShown: () -> Unit = {},
     onOpenSymbolSearch: () -> Unit,
     onExitImmersive: () -> Unit,
     onBackState: (Boolean) -> Unit,
@@ -1089,6 +1118,7 @@ private fun ChartWebView(
     val latestSymbol by rememberUpdatedState(symbol)
     val latestInterval by rememberUpdatedState(defaultInterval)
     val latestImmersive by rememberUpdatedState(immersive)
+    val latestOnIntervalShown by rememberUpdatedState(onIntervalShown)
     val latestOpenSearch by rememberUpdatedState(onOpenSymbolSearch)
     val latestExit by rememberUpdatedState(onExitImmersive)
     val latestBackState by rememberUpdatedState(onBackState)
@@ -1097,6 +1127,12 @@ private fun ChartWebView(
     // <input type="file"> in the page (settings import): the picked file goes back to the page's callback; every
     // callback must be answered exactly once, or the page's file input stops working until it reloads
     var pendingFile by remember { mutableStateOf<android.webkit.ValueCallback<Array<android.net.Uri>>?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            pendingFile?.onReceiveValue(null)
+            pendingFile = null
+        }
+    }
     val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri ->
@@ -1184,16 +1220,31 @@ private fun ChartWebView(
                 }
             },
             update = { webView ->
-                if (webView.tag != symbol) {
+                val symbolChanged = webView.tag != symbol
+                if (pendingInterval != null) {
+                    if (holder.loaded) {
+                        webView.tag = symbol
+                        webView.loadChart(symbol, defaultInterval, pendingInterval)
+                    } else {
+                        holder.forceInterval = pendingInterval
+                        webView.tag = symbol
+                    }
+                    latestOnIntervalShown()
+                } else if (symbolChanged) {
                     webView.tag = symbol
-                    webView.loadChart(symbol, defaultInterval)
+                    if (holder.loaded) {
+                        webView.loadChart(symbol, defaultInterval)
+                    }
                 }
                 holder.flushPending(webView)
             },
             onRelease = { webView ->
-                // leaving the chart tab: pause the page (sockets, timers) after setActive(false) closes its sockets
+                // leaving the chart tab: drop unconsumed one-shot sheet intents and pause the page
                 if (holder.view === webView) {
                     holder.attached = false
+                    holder.accountWanted = false
+                    holder.themeWanted = null
+                    holder.briefWanted = null
                     runCatching {
                         webView.evaluateJavascript("window.setActive && window.setActive(false);") {
                             if (!holder.attached && holder.view === webView) {
@@ -1388,30 +1439,42 @@ private class ChartBridge(
     // a chart image from the page (PNG, base64) to Android's share sheet
     @JavascriptInterface
     fun shareImage(b64: String?) {
+        val raw = b64.orEmpty()
+        if (raw.isEmpty() || raw.length > 27_000_000) return
         val ctx = webView.context
-        val bytes = runCatching { android.util.Base64.decode(b64.orEmpty(), android.util.Base64.DEFAULT) }.getOrNull() ?: return
-        if (bytes.isEmpty() || bytes.size > 20_000_000) return
-        val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }
-        val file = java.io.File(dir, "coinfloat-chart.png")
-        runCatching { file.writeBytes(bytes) }.getOrElse { return }
-        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
-        val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        webView.post { runCatching { ctx.startActivity(Intent.createChooser(send, "차트 공유").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        chartBridgeIoScope.launch {
+            val bytes = runCatching { android.util.Base64.decode(raw, android.util.Base64.DEFAULT) }.getOrNull() ?: return@launch
+            if (bytes.isEmpty() || bytes.size > 20_000_000) return@launch
+            val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }
+            val file = java.io.File(dir, "coinfloat-chart.png")
+            runCatching { file.writeBytes(bytes) }.getOrElse { return@launch }
+            val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file) }.getOrNull() ?: return@launch
+            val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            webView.post { runCatching { ctx.startActivity(Intent.createChooser(send, "차트 공유").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        }
     }
 
     // settings backup from the page ("<file name>|<json>") to Android's share sheet (Files, Drive, messengers)
     @JavascriptInterface
     fun saveSettings(arg: String?) {
-        val ctx = webView.context
         val parts = arg.orEmpty().split("|", limit = 2)
         if (parts.size != 2 || parts[1].length > 5_000_000) return
-        val name = parts[0].filter { it.isLetterOrDigit() || it == '-' || it == '.' }.take(60).ifEmpty { "coinfloat-settings.json" }
-        val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }
-        val file = java.io.File(dir, name)
-        runCatching { file.writeText(parts[1]) }.getOrElse { return }
-        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
-        val send = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        webView.post { runCatching { ctx.startActivity(Intent.createChooser(send, "설정 파일 저장").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        val name = parts[0]
+            .filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }
+            .replace("..", "")
+            .trimStart('.')
+            .take(60)
+            .ifEmpty { "coinfloat-settings.json" }
+        val payload = parts[1]
+        val ctx = webView.context
+        chartBridgeIoScope.launch {
+            val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }
+            val file = java.io.File(dir, name)
+            runCatching { file.writeText(payload) }.getOrElse { return@launch }
+            val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file) }.getOrNull() ?: return@launch
+            val send = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            webView.post { runCatching { ctx.startActivity(Intent.createChooser(send, "설정 파일 저장").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        }
     }
 
     // ---- the signed-in account (assets/cloud.js): Google's account sheet, and the settings that live in the app ---------
@@ -1435,14 +1498,21 @@ private class ChartBridge(
     @JavascriptInterface
     fun appSettingsGet(arg: String?): String {
         val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(webView.context)
-        return com.coinfloat.app.settings.SettingsSync.toJson(kotlinx.coroutines.runBlocking { repo.awaitSettings() }).toString()
+        val settings = kotlinx.coroutines.runBlocking {
+            withTimeoutOrNull(2_000L) { repo.awaitSettings() }
+        } ?: repo.settingsFlow.value
+        return com.coinfloat.app.settings.SettingsSync.toJson(settings).toString()
     }
 
     @JavascriptInterface
     fun appSettingsPut(json: String?) {
         val o = runCatching { org.json.JSONObject(json.orEmpty()) }.getOrNull() ?: return
         val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(webView.context)
-        runCatching { kotlinx.coroutines.runBlocking { repo.mergeSynced(o) } }
+        runCatching {
+            kotlinx.coroutines.runBlocking {
+                withTimeoutOrNull(2_000L) { repo.mergeSynced(o) }
+            }
+        }
     }
 
     @JavascriptInterface
@@ -1581,7 +1651,9 @@ private fun createChartWebView(
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                view?.loadChart(symbol(), defaultInterval(), forceInterval())
+                val sym = symbol()
+                view?.tag = sym
+                view?.loadChart(sym, defaultInterval(), forceInterval())
                 view?.evaluateJavascript("window.setImmersive && window.setImmersive(${immersive()});", null)
                 if (view != null) onLoaded(view)
             }

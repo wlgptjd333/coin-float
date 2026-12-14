@@ -35,6 +35,7 @@ class OverlayView(context: Context) : LinearLayout(context) {
         orientation = VERTICAL
         gravity = Gravity.START or Gravity.TOP
         clipToPadding = false
+        clipChildren = false
         isClickable = true
         isFocusable = false
         background = bgDrawable

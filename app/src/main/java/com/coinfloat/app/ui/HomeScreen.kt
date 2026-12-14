@@ -203,9 +203,12 @@ fun HomeContent(
         val heroPart: @Composable () -> Unit = {
             if (hero != null) {
                 HeroCard(hero, prices, tickers, symbolInfo, lines[hero], onOpenChart)
+                val canBrief = Exchange.of(hero) == Exchange.BINANCE
                 summaryOf(symbolInfo[hero]?.baseAsset ?: Exchange.baseOf(hero), lines[hero])?.let { line ->
                     Spacer(Modifier.height(10.dp))
-                    OneLine(line) { onOpenBrief(hero) }
+                    OneLine(line, cta = if (canBrief) "브리핑 ›" else "차트 ›") {
+                        if (canBrief) onOpenBrief(hero) else onOpenChart(hero)
+                    }
                 }
             }
         }
@@ -427,22 +430,22 @@ private fun summaryOf(base: String, line: List<Float>?): String? {
 }
 
 @Composable
-private fun OneLine(text: String, onClick: () -> Unit) {
-    // tapping the summary opens the chart's market briefing (the longer reading of the same thing)
+private fun OneLine(text: String, cta: String = "브리핑 ›", onClick: () -> Unit) {
+    // tapping the summary opens the chart's market briefing (or the chart directly on non-Binance venues)
     Row(
         modifier = Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Cf.Surface)
-            .clickable(onClickLabel = "시장 브리핑 열기", onClick = onClick)
+            .clickable(onClickLabel = if (cta.startsWith("브리핑")) "시장 브리핑 열기" else "차트 열기", onClick = onClick)
             .padding(start = 18.dp, end = 10.dp, top = 13.dp, bottom = 13.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(Cf.Accent))
         Spacer(Modifier.width(10.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Cf.Text, modifier = Modifier.weight(1f))
-        Text("브리핑 ›", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
+        Text(cta, style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
     }
 }
 

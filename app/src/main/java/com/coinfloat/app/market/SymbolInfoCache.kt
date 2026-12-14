@@ -14,7 +14,7 @@ object SymbolInfoCache {
 
     data class Snapshot(val savedAt: Long, val symbols: List<SymbolInfo>)
 
-    private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ')
+    private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
     fun encode(symbols: List<SymbolInfo>, savedAt: Long): String = buildString {
         append(HEADER).append('\t').append(savedAt).append('\n')

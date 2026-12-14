@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleIntent(intent)
         }
-        requestNotificationPermissionIfNeeded()
+        requestNotificationPermissionOnce()
 
         // the saved theme colours, so the first frame is already in the user's theme
         com.coinfloat.app.ui.ChartTheme.syncSystemDark(this)
@@ -60,15 +60,19 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.setAppForegroundActive(true)
+    }
+
     override fun onResume() {
         super.onResume()
         com.coinfloat.app.ui.ChartTheme.syncSystemDark(this)
         viewModel.refreshPermissions()
-        viewModel.setAppForegroundActive(true)
     }
 
-    override fun onPause() {
-        super.onPause()
+    override fun onStop() {
+        super.onStop()
         viewModel.setAppForegroundActive(false)
     }
 
@@ -87,6 +91,14 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_TARGET_TAB)
         intent.removeExtra(EXTRA_TARGET_SYMBOL)
         intent.removeExtra(EXTRA_TARGET_INTERVAL)
+    }
+
+    private fun requestNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val prefs = getSharedPreferences("cf_ui", MODE_PRIVATE)
+        if (prefs.getBoolean("notif_prompted", false)) return
+        prefs.edit().putBoolean("notif_prompted", true).apply()
+        requestNotificationPermissionIfNeeded()
     }
 
     private fun requestNotificationPermissionIfNeeded() {
