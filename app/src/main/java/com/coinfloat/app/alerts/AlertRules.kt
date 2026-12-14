@@ -10,8 +10,10 @@ import org.json.JSONObject
  *  - "div"  divergence (src: rsi | macd | cvd | vol; reg / hid; bull / bear)
  *  - "brk"  close beyond the highest high / lowest low of the previous `len` candles
  *  - "line" close across a price level or a line drawn on the chart (t1, p1, t2, p2)
- *  - "exh"  exhaustion for counter-trend entries: climax volume (mult), a candle at least ange percent tall that made
- *           a new low (down) / high (up) and closed wick of its range back off it
+ *  - "exh"  exhaustion for counter-trend entries: climax volume (mult), a candle at least range percent tall that made
+ *           a new low (down) / high (up) and closed wick of its range back off it; optionally RSI(14) extreme (rsiFilter)
+ *  - "sc"   delta climax: new 20-bar high/low + climax volume (mult) + causal top/bottom 10% taker delta%;
+ *           high side ("매수 폭발 돌파") flips to LONG (never short this zone), low side ("SC 투매") is bounce LONG
  */
 data class AlertRule(
     val id: String,
@@ -47,8 +49,12 @@ data class AlertRule(
     // "exh": smallest candle height (percent of the open) and how far back off the extreme it has to close (share of the range)
     val range: Double = 0.4,
     val wick: Double = 0.4,
-    // "brk" / "line": filter signals to agree with EMA(200) direction
-    val emaFilter: Boolean = false
+    // "brk" / "line" / "sc": filter signals to agree with EMA(200) direction
+    val emaFilter: Boolean = false,
+    // "exh" / "sc": require RSI(14) extreme (exh: <35 low / >65 high; sc: <30 low / >70 high)
+    val rsiFilter: Boolean = false,
+    // "brk": require extreme bar delta% (top 10% for breakout up / bottom 10% for breakdown down)
+    val deltaFilter: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("symbol", symbol); put("interval", interval); put("kind", kind); put("on", on); put("once", once)
@@ -58,10 +64,11 @@ data class AlertRule(
         put("cond", cond); put("lvl", lvl); put("len2", len2); put("ma", ma); put("bbm", bbm)
         put("vlen", vlen); put("minBody", minBody); put("live", live)
         put("range", range); put("wick", wick); put("emaFilter", emaFilter)
+        put("rsiFilter", rsiFilter); put("deltaFilter", deltaFilter)
     }
 
     companion object {
-        val KINDS = setOf("vol", "div", "brk", "line", "ind", "exh")
+        val KINDS = setOf("vol", "div", "brk", "line", "ind", "exh", "sc")
         val CONDS = setOf("rsi", "pma", "mama", "macd", "macd0", "bb", "bbsq")
         val SOURCES = setOf("rsi", "macd", "cvd", "vol")
         private val SYMBOL = Regex("^[A-Z0-9][A-Z0-9-]{1,39}$")
@@ -94,10 +101,12 @@ data class AlertRule(
                 bbm = o.optDouble("bbm", 2.0).let { if (it.isFinite()) it.coerceIn(0.5, 5.0) else 2.0 },
                 vlen = o.optInt("vlen", 20).coerceIn(5, 200),
                 minBody = o.optDouble("minBody", 0.0).let { if (it.isFinite()) it.coerceIn(0.0, 10.0) else 0.0 },
-                live = o.optBoolean("live", false) && kind != "div" && kind != "exh",
-                range = o.optDouble("range", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 10.0) else 0.4 },
+                live = o.optBoolean("live", false) && kind != "div" && kind != "exh" && kind != "sc",
+                range = o.optDouble("range", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 20.0) else 0.4 },
                 wick = o.optDouble("wick", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 0.9) else 0.4 },
-                emaFilter = o.optBoolean("emaFilter", false) && (kind == "brk" || kind == "line")
+                emaFilter = o.optBoolean("emaFilter", false) && (kind == "brk" || kind == "line" || kind == "sc"),
+                rsiFilter = o.optBoolean("rsiFilter", false) && (kind == "exh" || kind == "sc"),
+                deltaFilter = o.optBoolean("deltaFilter", false) && kind == "brk"
             )
         }
 

@@ -211,8 +211,9 @@ object AlertRunner {
             when (rule.src) { "macd" -> AlertEngine.Source.MACD; "cvd" -> AlertEngine.Source.CVD; "vol" -> AlertEngine.Source.VOLUME; else -> AlertEngine.Source.RSI },
             regular = rule.reg, hidden = rule.hid, bull = rule.up, bear = rule.down, right = rule.right
         )
-        "brk" -> AlertEngine.breakout(bars, rule.len, rule.up, rule.down, rule.volMult, rule.emaFilter)
-        "exh" -> AlertEngine.exhaustion(bars, rule.mult, rule.range, rule.wick, low = rule.down, high = rule.up, len = rule.vlen)
+        "brk" -> AlertEngine.breakout(bars, rule.len, rule.up, rule.down, rule.volMult, rule.emaFilter, rule.deltaFilter)
+        "exh" -> AlertEngine.exhaustion(bars, rule.mult, rule.range, rule.wick, low = rule.down, high = rule.up, len = rule.vlen, rsiFilter = rule.rsiFilter)
+        "sc" -> AlertEngine.climax(bars, rule.mult, low = rule.down, high = rule.up, len = rule.vlen, rsiFilter = rule.rsiFilter, emaFilter = rule.emaFilter)
         "ind" -> AlertEngine.indicatorCross(bars, rule.cond, rule.up, rule.down, rule.len, rule.lvl, rule.len2, rule.ma != "sma", rule.bbm)
         "line" -> AlertEngine.lineCross(bars, rule.t1, rule.p1, rule.t2, rule.p2, AlertTime.length(rule.interval), rule.up, rule.down,
             rule.label.ifEmpty { if (rule.p1 == rule.p2) AlertEngine.fmtP(rule.p1) else "추세선" }, rule.log, rule.emaFilter)
