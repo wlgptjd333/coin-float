@@ -146,6 +146,56 @@ function emaLast(close, len) {
     for (i = len; i < close.length; i++) e = e + a * (close[i] - e);
     return e;
 }
+function analyze4hGuard(k4) {
+    var g = { ema200_4h: null, rsi4h: null, buyThrust4h: null, sellClimax4h: null, exhLow4h: null, deltaBreakDown4h: null, bigVol4h: null, barTime4h: 0 };
+    if (!Array.isArray(k4) || k4.length < 60) return g;
+    var c4 = k4.length - 1, closes4 = [], dps4 = [], j;
+    g.barTime4h = +k4[c4 - 1][0] || 0;
+    for (j = 0; j < c4; j++) {
+        closes4.push(+k4[j][4]);
+        var v4 = +k4[j][5], tb4 = +k4[j][9];
+        dps4.push(v4 > 0 ? (2 * tb4 - v4) / v4 : 0);
+    }
+    g.ema200_4h = emaLast(closes4, 200);
+    g.rsi4h = rsi(closes4, 14);
+    var qEnd = c4 - 2, qArr = dps4.slice(0, qEnd).sort(function (a, b) { return a - b; });
+    var lo10 = null, hi90 = null;
+    if (qArr.length >= 30) {
+        var a10 = qArr[Math.floor((qArr.length - 1) * 0.10)], a90 = qArr[Math.floor((qArr.length - 1) * 0.90)];
+        if (a90 > a10 + 1e-6) { lo10 = a10; hi90 = a90; }
+    }
+    for (var bi = c4 - 1; bi >= Math.max(20, c4 - 2); bi--) {
+        var row4 = k4[bi], op4 = +row4[1], hi4 = +row4[2], lo4 = +row4[3], cl4 = +row4[4], vol4 = +row4[5], dp4 = dps4[bi];
+        var hi20 = -Infinity, lo20 = Infinity, vSum20 = 0;
+        for (j = bi - 20; j < bi; j++) {
+            var jh = +k4[j][2], jl = +k4[j][3];
+            if (jh > hi20) hi20 = jh;
+            if (jl < lo20) lo20 = jl;
+            vSum20 += +k4[j][5];
+        }
+        var vAvg20 = vSum20 / 20, vr4 = vAvg20 > 0 ? vol4 / vAvg20 : 0;
+        var rng4 = op4 > 0 ? (hi4 - lo4) / op4 * 100 : 0;
+        var lw4 = hi4 > lo4 ? (cl4 - lo4) / (hi4 - lo4) : 0;
+        var rsiB = rsi(closes4.slice(0, bi + 1), 14);
+        var ago = c4 - 1 - bi;
+        if (bi === c4 - 1 && vr4 >= 3.5 && op4 > 0 && Math.abs(cl4 - op4) / op4 * 100 >= 0.2) {
+            g.bigVol4h = { dir: cl4 >= op4 ? 1 : -1, vRatio: vr4, t: +row4[0] };
+        }
+        if (!g.buyThrust4h && hi90 != null && hi4 > hi20 && dp4 > 0 && dp4 >= hi90 && vr4 >= 2.0) {
+            g.buyThrust4h = { vRatio: vr4, dp: dp4, rsi: rsiB, barsAgo: ago, t: +row4[0] };
+        }
+        if (!g.sellClimax4h && lo10 != null && lo4 < lo20 && dp4 < 0 && dp4 <= lo10 && vr4 >= 2.0 && rsiB != null && rsiB < 30) {
+            g.sellClimax4h = { vRatio: vr4, dp: dp4, rsi: rsiB, barsAgo: ago, t: +row4[0] };
+        }
+        if (!g.exhLow4h && lo4 < lo20 && vr4 >= 3.0 && rng4 >= 2.0 && lw4 >= 0.4 && rsiB != null && rsiB < 35) {
+            g.exhLow4h = { vRatio: vr4, wick: lw4, rsi: rsiB, barsAgo: ago, t: +row4[0] };
+        }
+        if (!g.deltaBreakDown4h && lo10 != null && cl4 < lo20 && dp4 < 0 && dp4 <= lo10 && g.ema200_4h != null && cl4 < g.ema200_4h) {
+            g.deltaBreakDown4h = { dp: dp4, barsAgo: ago, t: +row4[0] };
+        }
+    }
+    return g;
+}
 var WIN = [[1, '1시간'], [4, '4시간'], [24, '24시간']];
 // everything the briefing reads, as numbers (kept apart from the wording so it can be checked on its own)
 function briefData(sym) {
@@ -202,53 +252,10 @@ function briefData(sym) {
         for (var i = Math.max(0, m - 21); i < m - 1; i++) { sum += v15[i]; cnt++; }
         d.vol15x = cnt && sum > 0 ? v15[m - 1] / (sum / cnt) : null;
         // 4h higher-timeframe structure (closed candles only) for 7-year verified Do-Not-Trade guardrails
-        if (Array.isArray(k4) && k4.length >= 60) {
-            var c4 = k4.length - 1, closes4 = [], dps4 = [], j;
-            for (j = 0; j < c4; j++) {
-                closes4.push(+k4[j][4]);
-                var v4 = +k4[j][5], tb4 = +k4[j][9];
-                dps4.push(v4 > 0 ? (2 * tb4 - v4) / v4 : 0);
-            }
-            d.ema200_4h = emaLast(closes4, 200);
-            d.rsi4h = rsi(closes4, 14);
-            // Causal 10th/90th percentile of 4h delta% strictly prior to the last 2 closed bars
-            var qEnd = c4 - 2, qArr = dps4.slice(0, qEnd).sort(function (a, b) { return a - b; });
-            var lo10 = null, hi90 = null;
-            if (qArr.length >= 30) {
-                var a10 = qArr[Math.floor((qArr.length - 1) * 0.10)], a90 = qArr[Math.floor((qArr.length - 1) * 0.90)];
-                if (a90 > a10 + 1e-6) { lo10 = a10; hi90 = a90; }
-            }
-            for (var bi = c4 - 1; bi >= Math.max(20, c4 - 2); bi--) {
-                var row4 = k4[bi], op4 = +row4[1], hi4 = +row4[2], lo4 = +row4[3], cl4 = +row4[4], vol4 = +row4[5], dp4 = dps4[bi];
-                var hi20 = -Infinity, lo20 = Infinity, vSum20 = 0;
-                for (j = bi - 20; j < bi; j++) {
-                    var jh = +k4[j][2], jl = +k4[j][3];
-                    if (jh > hi20) hi20 = jh;
-                    if (jl < lo20) lo20 = jl;
-                    vSum20 += +k4[j][5];
-                }
-                var vAvg20 = vSum20 / 20, vr4 = vAvg20 > 0 ? vol4 / vAvg20 : 0;
-                var rng4 = op4 > 0 ? (hi4 - lo4) / op4 * 100 : 0;
-                var lw4 = hi4 > lo4 ? (cl4 - lo4) / (hi4 - lo4) : 0;
-                var rsiB = rsi(closes4.slice(0, bi + 1), 14);
-                var ago = c4 - 1 - bi;
-                if (bi === c4 - 1 && vr4 >= 3.5 && op4 > 0 && Math.abs(cl4 - op4) / op4 * 100 >= 0.2) {
-                    d.bigVol4h = { dir: cl4 >= op4 ? 1 : -1, vRatio: vr4 };
-                }
-                if (!d.buyThrust4h && hi90 != null && hi4 > hi20 && dp4 > 0 && dp4 >= hi90 && vr4 >= 2.0) {
-                    d.buyThrust4h = { vRatio: vr4, dp: dp4, rsi: rsiB, barsAgo: ago };
-                }
-                if (!d.sellClimax4h && lo10 != null && lo4 < lo20 && dp4 < 0 && dp4 <= lo10 && vr4 >= 2.0 && rsiB != null && rsiB < 30) {
-                    d.sellClimax4h = { vRatio: vr4, dp: dp4, rsi: rsiB, barsAgo: ago };
-                }
-                if (!d.exhLow4h && lo4 < lo20 && vr4 >= 3.0 && rng4 >= 2.0 && lw4 >= 0.4 && rsiB != null && rsiB < 35) {
-                    d.exhLow4h = { vRatio: vr4, wick: lw4, rsi: rsiB, barsAgo: ago };
-                }
-                if (!d.deltaBreakDown4h && lo10 != null && cl4 < lo20 && dp4 < 0 && dp4 <= lo10 && d.ema200_4h != null && cl4 < d.ema200_4h) {
-                    d.deltaBreakDown4h = { dp: dp4, barsAgo: ago };
-                }
-            }
-        }
+        var g4 = analyze4hGuard(k4);
+        d.ema200_4h = g4.ema200_4h; d.rsi4h = g4.rsi4h; d.buyThrust4h = g4.buyThrust4h;
+        d.sellClimax4h = g4.sellClimax4h; d.exhLow4h = g4.exhLow4h; d.deltaBreakDown4h = g4.deltaBreakDown4h;
+        d.bigVol4h = g4.bigVol4h; d.barTime4h = g4.barTime4h;
         // what the chart itself already holds (only while those indicators are on)
         d.sizes = sizeFlow(3600);
         var bands = FL.bookBands && FL.bookBands(); if (bands) d.bands = bands;
@@ -671,5 +678,67 @@ function renderBrief(d, base) {
 var btn = document.getElementById('brief_btn');
 if (btn) btn.onclick = openBrief;
 CF.openBrief = openBrief;
-window.__pro = { whRows: whRows, briefData: briefData, regime: regime, readings: readings, sizeFlow: sizeFlow, counterArgs: counterArgs };
+CF.openAdv = function (dir) { briefTab = 'adv'; advDir = dir === 'short' ? 'short' : 'long'; openBrief(); };
+
+// Lightweight 4h Do-Not-Trade guardrail scan for the top news-briefing ticker bar (cached 5m per symbol, zero background battery)
+var guardCache = {}, guardSeq = 0, guardTimer = 0;
+function applyGuardTicker(sym, g, lastClose) {
+    if (sym !== CF.symbol() || !CF.showTicker) return;
+    var base = sym.replace(/USDT$/, '');
+    var item = null;
+    if (g.buyThrust4h) {
+        item = { id: 'guard-s-bt-' + sym + '-' + g.buyThrust4h.t, tone: 'danger', tag: '숏 금지',
+            text: base + ' 4h 매수 폭발 돌파 (델타 +' + Math.round(g.buyThrust4h.dp * 100) + '% · 거래량 ' + g.buyThrust4h.vRatio.toFixed(1) + '×)',
+            cta: '반박기 ›', onClick: function () { CF.openAdv('short'); } };
+    } else if (g.exhLow4h) {
+        item = { id: 'guard-s-exh-' + sym + '-' + g.exhLow4h.t, tone: 'danger', tag: '숏 금지',
+            text: base + ' 4h EXH 저점 소진 완료 (꼬리 ' + Math.round(g.exhLow4h.wick * 100) + '% · RSI ' + Math.round(g.exhLow4h.rsi) + ')',
+            cta: '반박기 ›', onClick: function () { CF.openAdv('short'); } };
+    } else if (g.sellClimax4h) {
+        item = { id: 'guard-s-sc-' + sym + '-' + g.sellClimax4h.t, tone: 'danger', tag: '숏 금지',
+            text: base + ' 4h SC 과매도 투매 (델타 ' + Math.round(g.sellClimax4h.dp * 100) + '% · RSI ' + Math.round(g.sellClimax4h.rsi) + ')',
+            cta: '반박기 ›', onClick: function () { CF.openAdv('short'); } };
+    } else if (g.deltaBreakDown4h) {
+        item = { id: 'guard-l-bd-' + sym + '-' + g.deltaBreakDown4h.t, tone: 'danger', tag: '롱 금지',
+            text: base + ' 4h 델타 저점 이탈 + EMA200 하단 (델타 ' + Math.round(g.deltaBreakDown4h.dp * 100) + '%)',
+            cta: '반박기 ›', onClick: function () { CF.openAdv('long'); } };
+    } else if (g.bigVol4h && g.ema200_4h != null && lastClose > 0) {
+        if (g.bigVol4h.dir > 0 && lastClose > g.ema200_4h) {
+            item = { id: 'guard-s-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '숏 금지',
+                text: base + ' 4h 대량 양봉(' + g.bigVol4h.vRatio.toFixed(1) + '×) + EMA200 상단',
+                cta: '반박기 ›', onClick: function () { CF.openAdv('short'); } };
+        } else if (g.bigVol4h.dir < 0 && lastClose < g.ema200_4h) {
+            item = { id: 'guard-l-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '롱 금지',
+                text: base + ' 4h 대량 음봉(' + g.bigVol4h.vRatio.toFixed(1) + '×) + EMA200 하단',
+                cta: '반박기 ›', onClick: function () { CF.openAdv('long'); } };
+        }
+    }
+    if (item) CF.showTicker(item, 'guard');
+    else if (CF.clearTicker) CF.clearTicker('guard');
+}
+function scanGuardTicker() {
+    if (document.hidden || (CF.active && !CF.active())) return;
+    var sym = CF.symbol();
+    if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { if (CF.clearTicker) CF.clearTicker('guard'); return; }
+    var cs = CF.candles ? CF.candles() : [], px = cs.length ? cs[cs.length - 1].close : 0;
+    var cached = guardCache[sym];
+    if (cached && Date.now() - cached.at < 5 * 60000) { applyGuardTicker(sym, cached.g, px); return; }
+    var seq = ++guardSeq;
+    soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=210')).then(function (k4) {
+        if (!Array.isArray(k4) || k4.length < 60) return;
+        var g = analyze4hGuard(k4);
+        guardCache[sym] = { g: g, at: Date.now() };
+        if (seq !== guardSeq || sym !== CF.symbol()) return;
+        var curCs = CF.candles ? CF.candles() : [], curPx = curCs.length ? curCs[curCs.length - 1].close : (+k4[k4.length - 1][4] || 0);
+        applyGuardTicker(sym, g, curPx);
+    });
+}
+CF.onData(function (kind) {
+    if (kind === 'last') return;
+    clearTimeout(guardTimer);
+    guardTimer = setTimeout(scanGuardTicker, 800);
+});
+setInterval(function () { if (!document.hidden && (!CF.active || CF.active())) scanGuardTicker(); }, 5 * 60000);
+
+window.__pro = { whRows: whRows, briefData: briefData, regime: regime, readings: readings, sizeFlow: sizeFlow, counterArgs: counterArgs, analyze4hGuard: analyze4hGuard };
 })();

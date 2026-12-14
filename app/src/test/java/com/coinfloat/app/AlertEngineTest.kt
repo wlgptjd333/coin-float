@@ -367,6 +367,23 @@ class AlertEngineTest {
         assertNotNull(AlertEngine.breakout(prior + strongDn, 20, up = false, down = true, deltaFilter = true))
         assertNull(AlertEngine.breakout(prior + weakDn, 20, up = false, down = true, deltaFilter = true))
 
+        // Breakout down with both EMA200 + deltaFilter flags Do-Not-Long in title and detail
+        val longBear = (0 until 210).map { i ->
+            val p = 200.0 - i * 0.4
+            val tb = if (i % 2 == 0) 6.0 else 4.0
+            Bar(i * 60_000L, p + 0.2, p + 0.5, p - 0.5, p, 10.0, tb)
+        }
+        val flatBase = (0 until 22).map { i ->
+            val idx = 210 + i
+            val tb = if (i % 2 == 0) 6.0 else 4.0
+            Bar(idx * 60_000L, 116.0, 116.5, 115.5, 116.0, 10.0, tb)
+        }
+        val banLongBar = Bar(232 * 60_000L, 116.0, 116.1, 110.0, 111.0, 20.0, 2.0)
+        val banSig = AlertEngine.breakout(longBear + flatBase + banLongBar, 20, up = false, down = true, emaFilter = true, deltaFilter = true)
+        assertNotNull(banSig)
+        assertTrue(banSig!!.title, banSig.title.contains("롱 금지"))
+        assertTrue(banSig.detail, banSig.detail.contains("역추세 롱 금지"))
+
         // AlertRule JSON round-trip for sc, rsiFilter, deltaFilter, larger range, live=false on sc
         val scRule = AlertRule.fromJson(JSONObject("""{"id":"sc1","symbol":"BTCUSDT","interval":"12h","kind":"sc","mult":2.0,"up":true,"down":false,"rsiFilter":true,"emaFilter":true,"live":true}"""))!!
         assertTrue(!scRule.live)
