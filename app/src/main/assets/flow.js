@@ -534,10 +534,9 @@ function flashLoop() {
 }
 // the ring around bubble (x, y, r) when it is the one the newest event went into
 function flashRing(ctx, o, match, x, y, r, col, diamond) {
-    var f = o.flash; if (!f) return;
+    var f = o.flash; if (!f || !match(f)) return;
     var k = (Date.now() - f.ms) / FLASH_MS;
-    if (k < 0 || k >= 1) { o.flash = null; return; }
-    if (!match(f)) return;
+    if (k < 0 || k >= 1) return;
     f.seen = true; flashKick();
     var rr = r + 3 + k * 14;
     ctx.beginPath();
