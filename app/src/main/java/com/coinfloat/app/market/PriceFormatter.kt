@@ -112,10 +112,8 @@ object PriceFormatter {
             SymbolDisplayMode.SHORT -> {
                 if (!baseAsset.isNullOrBlank()) {
                     baseAsset.uppercase()
-                } else if (symbol.endsWith("USDT", ignoreCase = true) && symbol.length > 4) {
-                    symbol.substring(0, symbol.length - 4).uppercase()
                 } else {
-                    symbol.uppercase()
+                    Exchange.baseOf(symbol)
                 }
             }
             SymbolDisplayMode.HIDDEN -> ""

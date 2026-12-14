@@ -226,9 +226,21 @@ class SettingsRepository(
     suspend fun addSymbol(symbol: String, onOverlay: Boolean = true) {
         val upper = symbol.trim().uppercase()
         if (upper.isEmpty()) return
-        var added = false
-        editSymbols { if (!it.contains(upper)) { it.add(upper); added = true } }
-        if (added) setOnOverlay(upper, onOverlay)
+        // Single atomic transaction so chart-only favorites never flash on the overlay between commits.
+        context.dataStore.edit { preferences ->
+            val list = readSymbols(preferences).toMutableList()
+            if (list.contains(upper)) return@edit
+            list.add(upper)
+            val cleaned = list.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("BTCUSDT") }
+            preferences[KEY_SELECTED_SYMBOLS] = cleaned.joinToString(",")
+            val hidden = readHidden(preferences).intersect(cleaned.toSet()).toMutableSet()
+            if (onOverlay) {
+                hidden.remove(upper)
+            } else if (cleaned.count { it !in hidden && it != upper } > 0) {
+                hidden.add(upper)
+            }
+            preferences[KEY_HIDDEN_OVERLAY] = hidden.joinToString(",")
+        }
     }
 
     suspend fun removeSymbol(symbol: String) {

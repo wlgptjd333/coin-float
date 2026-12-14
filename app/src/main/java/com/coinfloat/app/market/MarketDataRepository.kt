@@ -1,6 +1,7 @@
 package com.coinfloat.app.market
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -87,6 +88,7 @@ class MarketDataRepository(
 
     private val priceCache = java.util.concurrent.ConcurrentHashMap<String, MarketPrice>()
     private val dayOpenCache = java.util.concurrent.ConcurrentHashMap<String, BigDecimal>()
+    private val publishPending = Channel<Unit>(Channel.CONFLATED)
 
     private val _marketPrices = MutableStateFlow<Map<String, MarketPrice>>(emptyMap())
     val marketPrices: StateFlow<Map<String, MarketPrice>> = _marketPrices.asStateFlow()
@@ -116,7 +118,6 @@ class MarketDataRepository(
         // The publisher is event driven: with no trades (screen off, feed paused) nothing is scheduled, so the process
         // does not wake up every 100 ms for nothing (the previous fixed-rate loop did exactly that, around the clock).
         clientScope.launch {
-            val publishPending = Channel<Unit>(Channel.CONFLATED)
             val lastPriceStr = java.util.concurrent.ConcurrentHashMap<String, String>()
             launch {
                 merge(binanceClient.tradeEvents, hyperliquidClient.tradeEvents, variationalClient.tradeEvents).collect { event ->
@@ -126,32 +127,43 @@ class MarketDataRepository(
                     if (prev != null && !prev.isStale && lastPriceStr[event.symbol] == event.price && prev.dayOpen == dayOpen) {
                         return@collect
                     }
-                    lastPriceStr[event.symbol] = event.price
                     val bdPrice = try {
                         BigDecimal(event.price)
                     } catch (_: Exception) {
                         null
                     }
-
-                    priceCache[event.symbol] = MarketPrice(
-                        symbol = event.symbol,
-                        price = bdPrice,
-                        eventTime = event.eventTime,
-                        isStale = false,
-                        dayOpen = dayOpen
-                    )
-                    publishPending.trySend(Unit)
+                    var updated = false
+                    priceCache.compute(event.symbol) { _, cur ->
+                        val latestOpen = dayOpenCache[event.symbol] ?: cur?.dayOpen
+                        if (cur != null && !cur.isStale && lastPriceStr[event.symbol] == event.price && cur.dayOpen == latestOpen) {
+                            cur
+                        } else {
+                            lastPriceStr[event.symbol] = event.price
+                            updated = true
+                            MarketPrice(
+                                symbol = event.symbol,
+                                price = bdPrice,
+                                eventTime = event.eventTime,
+                                isStale = false,
+                                dayOpen = latestOpen
+                            )
+                        }
+                    }
+                    if (updated) publishPending.trySend(Unit)
                 }
             }
             launch {
                 merge(binanceClient.dayEvents, hyperliquidClient.dayEvents).collect { event ->
                     val open = event.open.toBigDecimalOrNull() ?: return@collect
                     if (dayOpenCache.put(event.symbol, open) == open) return@collect     // unchanged: nothing to redraw
-                    val current = priceCache[event.symbol]
-                    if (current != null) {
-                        priceCache[event.symbol] = current.copy(dayOpen = open)
-                        publishPending.trySend(Unit)
+                    var updated = false
+                    priceCache.computeIfPresent(event.symbol) { _, cur ->
+                        if (cur.dayOpen == open) cur else {
+                            updated = true
+                            cur.copy(dayOpen = open)
+                        }
                     }
+                    if (updated) publishPending.trySend(Unit)
                 }
             }
 
@@ -189,7 +201,7 @@ class MarketDataRepository(
         for (sym in neededSymbols) {
             priceCache.putIfAbsent(sym, MarketPrice(symbol = sym, price = null))
         }
-        _marketPrices.value = priceCache.toMap()
+        publishPending.trySend(Unit)
 
         val byExchange = neededSymbols.groupBy { Exchange.of(it) }
         activeFeeds.value = byExchange.keys
@@ -207,10 +219,10 @@ class MarketDataRepository(
     }
 
     // Called by FloatingOverlayService
-    fun setOverlayRunning(running: Boolean, symbols: List<String>) {
+    fun setOverlayRunning(running: Boolean, symbols: List<String>, paused: Boolean = false) {
         synchronized(lock) {
             isOverlayRunning = running
-            isOverlayPaused = false
+            isOverlayPaused = paused
             overlaySymbols.clear()
             overlaySymbols.addAll(symbols.map { it.uppercase() })
         }
@@ -330,9 +342,9 @@ class MarketDataRepository(
                 appSymbols.any { Exchange.of(it) == Exchange.VARIATIONAL }
         }
         val parts = coroutineScope {
-            val b = async { runCatching { binanceClient.fetchAllTickers() }.getOrNull() }
-            val h = async { runCatching { hyperliquidClient.fetchAllTickers() }.getOrNull() }
-            val v = if (wantVar) async { runCatching { variationalClient.fetchAllTickers() }.getOrNull() } else null
+            val b = async { runCatching { binanceClient.fetchAllTickers() }.onFailure { if (it is CancellationException) throw it }.getOrNull() }
+            val h = async { runCatching { hyperliquidClient.fetchAllTickers() }.onFailure { if (it is CancellationException) throw it }.getOrNull() }
+            val v = if (wantVar) async { runCatching { variationalClient.fetchAllTickers() }.onFailure { if (it is CancellationException) throw it }.getOrNull() } else null
             buildMap {
                 put(Exchange.BINANCE, b.await())
                 put(Exchange.HYPERLIQUID, h.await())
@@ -358,7 +370,8 @@ class MarketDataRepository(
         if (System.currentTimeMillis() - varMarketLoadedAt < maxAgeMs &&
             _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.VARIATIONAL }
         ) return@withLock
-        val rows = runCatching { variationalClient.fetchAllTickers() }.getOrNull() ?: return@withLock
+        val rows = runCatching { variationalClient.fetchAllTickers() }
+            .onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return@withLock
         val known = _symbolInfoCache.value
         val hasVenueCache = known.values.any { it.exchange == Exchange.VARIATIONAL }
         val next = _marketTickers.value.toMutableMap()
@@ -382,7 +395,8 @@ class MarketDataRepository(
         val bnTickers = if (System.currentTimeMillis() - marketLoadedAt < 60_000L && _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.BINANCE }) {
             _marketTickers.value
         } else {
-            val rows = runCatching { binanceClient.fetchAllTickers() }.getOrNull()
+            val rows = runCatching { binanceClient.fetchAllTickers() }
+                .onFailure { if (it is CancellationException) throw it }.getOrNull()
             if (rows != null) {
                 val known = _symbolInfoCache.value
                 val hasBn = known.values.any { it.exchange == Exchange.BINANCE }
@@ -394,7 +408,8 @@ class MarketDataRepository(
                 _marketTickers.value
             }
         }
-        val funding = runCatching { binanceClient.fetchAllFundingRates() }.getOrDefault(emptyMap())
+        val funding = runCatching { binanceClient.fetchAllFundingRates() }
+            .onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
         val items = computeRadarItems(bnTickers, funding)
         if (items.isNotEmpty()) {
             _radarItems.value = items
@@ -438,6 +453,16 @@ class MarketDataRepository(
         Exchange.BINANCE in loadedVenues
     }
 
+    /** Loads only Hyperliquid's symbol list (used by background alert checks so they never wait on Binance/Variational). */
+    suspend fun loadHyperliquidInfoIfNeeded(): Boolean = exchangeInfoMutex.withLock {
+        if (Exchange.HYPERLIQUID in loadedVenues) return@withLock true
+        val now = System.currentTimeMillis()
+        if (now - (venueFailedAt[Exchange.HYPERLIQUID] ?: 0L) < 300_000L) return@withLock false
+        val ok = loadVenue(Exchange.HYPERLIQUID)
+        if (ok) loadedVenues.add(Exchange.HYPERLIQUID) else venueFailedAt[Exchange.HYPERLIQUID] = System.currentTimeMillis()
+        ok
+    }
+
     private suspend fun loadVenue(exchange: Exchange): Boolean {
         // 1) the copy saved on disk (fresh for a day)
         val file = cacheFileFor(exchange)
@@ -463,6 +488,8 @@ class MarketDataRepository(
                 runCatching { file.writeText(SymbolInfoCache.encode(list, System.currentTimeMillis())) }
             }
             true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load ${exchange.label} symbols: ${e.message}")
             cached != null

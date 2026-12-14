@@ -269,7 +269,8 @@ object AlertEngine {
         if (volMult > 0) {
             var sum = 0.0
             for (i in n - 1 - len until n - 1) sum += bars[i].volume
-            if (last.volume < volMult * sum / len) return null
+            val avg = sum / len
+            if (avg <= 0.0 || last.volume < volMult * avg) return null
         }
         val trend = if (emaFilter) ema200Trend(bars) else Double.NaN
         // the candle before must not have broken out already (beyond the range that came before it)

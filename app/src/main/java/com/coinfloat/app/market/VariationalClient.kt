@@ -97,36 +97,47 @@ class VariationalClient(
             isPaused = false
             activeSymbols.clear()
             activeSymbols.addAll(symbols.map { it.uppercase() })
+            startPollingLocked()
         }
-        startPolling()
     }
 
     override fun updateSubscriptions(newSymbols: List<String>) {
         val added: Set<String>
+        val needStart: Boolean
         synchronized(lock) {
             val next = newSymbols.map { it.uppercase() }.toSet()
             added = next - activeSymbols
             activeSymbols.clear()
             activeSymbols.addAll(next)
+            needStart = pollJob?.isActive != true
+            if (needStart) startPollingLocked()
         }
-        if (pollJob?.isActive != true) startPolling() else emit(added)      // new symbols show the last known price at once
+        if (!needStart) emit(added)      // new symbols show the last known price at once
     }
 
     override fun pause() {
-        synchronized(lock) { isPaused = true }
-        pollJob?.cancel()
-        pollJob = null
-        _connectionState.value = ConnectionState.DISCONNECTED
+        synchronized(lock) {
+            isPaused = true
+            pollJob?.cancel()
+            pollJob = null
+            _connectionState.value = ConnectionState.DISCONNECTED
+        }
     }
 
     override fun reconnectNow() {
-        if (synchronized(lock) { isPaused || activeSymbols.isEmpty() }) return
-        startPolling()
+        synchronized(lock) {
+            if (isPaused || activeSymbols.isEmpty()) return
+            startPollingLocked()
+        }
     }
 
-    private fun startPolling() {
+    private fun startPollingLocked() {
         pollJob?.cancel()
-        if (synchronized(lock) { isPaused || activeSymbols.isEmpty() }) return
+        pollJob = null
+        if (isPaused || activeSymbols.isEmpty()) {
+            _connectionState.value = ConnectionState.DISCONNECTED
+            return
+        }
         if (_connectionState.value != ConnectionState.CONNECTED) _connectionState.value = ConnectionState.CONNECTING
         pollJob = scope.launch {
             var failures = 0
@@ -140,14 +151,22 @@ class VariationalClient(
                     Log.e(TAG, "Stats failed: ${e.message}")
                     false
                 }
-                if (!isActive || synchronized(lock) { isPaused }) break
+                val activeSnapshot = synchronized(lock) {
+                    if (isPaused || activeSymbols.isEmpty()) {
+                        _connectionState.value = ConnectionState.DISCONNECTED
+                        null
+                    } else {
+                        if (ok) _connectionState.value = ConnectionState.CONNECTED
+                        else _connectionState.value = ConnectionState.RECONNECTING
+                        activeSymbols.toSet()
+                    }
+                }
+                if (!isActive || activeSnapshot == null) break
                 if (ok) {
                     failures = 0
-                    _connectionState.value = ConnectionState.CONNECTED
-                    emit(synchronized(lock) { activeSymbols.toSet() })
+                    emit(activeSnapshot)
                     delay(POLL_MS)
                 } else {
-                    _connectionState.value = ConnectionState.RECONNECTING
                     delay(RETRY_MS[failures.coerceAtMost(RETRY_MS.size - 1)])
                     failures++
                 }
@@ -164,7 +183,7 @@ class VariationalClient(
     }
 
     suspend fun fetchListings(): List<Listing> = withContext(Dispatchers.IO) {
-        httpClient.newCall(Request.Builder().url(STATS_URL).get().build()).execute().use { r ->
+        httpClient.newCall(Request.Builder().url(STATS_URL).get().build()).await().use { r ->
             if (!r.isSuccessful) throw Exception("Variational HTTP ${r.code}")
             parseStats(r.body?.string() ?: throw Exception("Empty body"))
         }
