@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.coinfloat.app.market.ConnectionState
+import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.MarketDataRepository
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.overlay.FloatingOverlayService
@@ -19,7 +20,9 @@ import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.settings.RefreshRateProfile
 import com.coinfloat.app.settings.SettingsRepository
 import com.coinfloat.app.settings.SymbolDisplayMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -30,7 +33,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -126,30 +133,57 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val sparklines: StateFlow<Map<String, List<Float>>> = _sparklines.asStateFlow()
 
     private val sparklineFetchedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val sparklinesInFlight = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val sparklineGate = Semaphore(4)
     private val tickerFetchedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val tickersInFlight = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private var searchJob: Job? = null
 
     fun refreshSparklines(maxAgeMs: Long = 120_000L) {
         val now = System.currentTimeMillis()
         val symbols = settings.value.selectedSymbols.map { it.uppercase() }
-        val stale = symbols.filter { s -> _sparklines.value[s] == null || now - (sparklineFetchedAt[s] ?: 0L) >= maxAgeMs }
+        val stale = symbols.filter { s ->
+            Exchange.of(s) != Exchange.VARIATIONAL &&
+                (_sparklines.value[s] == null || now - (sparklineFetchedAt[s] ?: 0L) >= maxAgeMs) &&
+                sparklinesInFlight.add(s)
+        }
         if (stale.isEmpty()) return
         viewModelScope.launch {
-            val fetched = coroutineScope {
-                stale.map { s ->
-                    async {
-                        val closes = runCatching { marketDataRepository.fetchKlines(s, "5m", 289) }
-                            .getOrNull()?.map { it.close }
-                        if (closes != null && closes.size >= 2) s to closes else null
+            try {
+                val fetched = coroutineScope {
+                    stale.map { s ->
+                        async {
+                            try {
+                                val closes = sparklineGate.withPermit {
+                                    marketDataRepository.fetchKlines(s, "5m", 289)
+                                }.map { it.close }
+                                if (closes.size >= 2) s to closes else null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            } finally {
+                                sparklinesInFlight.remove(s)
+                            }
+                        }
+                    }.awaitAll().filterNotNull()
+                }
+                val doneAt = System.currentTimeMillis()
+                val liveSymbols = settings.value.selectedSymbols.mapTo(HashSet()) { it.uppercase() }
+                _sparklines.update { cur ->
+                    val out = cur.filterKeys { it in liveSymbols }.toMutableMap()
+                    for ((s, closes) in fetched) {
+                        if (s in liveSymbols) {
+                            out[s] = closes
+                            sparklineFetchedAt[s] = doneAt
+                        }
                     }
-                }.awaitAll().filterNotNull()
+                    out
+                }
+            } catch (e: CancellationException) {
+                stale.forEach { sparklinesInFlight.remove(it) }
+                throw e
             }
-            val doneAt = System.currentTimeMillis()
-            val out = _sparklines.value.filterKeys { it in symbols }.toMutableMap()
-            for ((s, closes) in fetched) {
-                out[s] = closes
-                sparklineFetchedAt[s] = doneAt
-            }
-            _sparklines.value = out
         }
     }
 
@@ -158,9 +192,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val now = System.currentTimeMillis()
         settings.value.selectedSymbols.forEach { raw ->
             val s = raw.uppercase()
-            if (now - (tickerFetchedAt[s] ?: 0L) >= maxAgeMs) {
-                tickerFetchedAt[s] = now
-                load24hTicker(s)
+            if (Exchange.of(s) == Exchange.VARIATIONAL) return@forEach
+            if (now - (tickerFetchedAt[s] ?: 0L) >= maxAgeMs && tickersInFlight.add(s)) {
+                viewModelScope.launch {
+                    try {
+                        val res = marketDataRepository.load24hTicker(s)
+                        if (res != null) tickerFetchedAt[s] = System.currentTimeMillis()
+                    } finally {
+                        tickersInFlight.remove(s)
+                    }
+                }
             }
         }
     }
@@ -314,10 +355,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
+        searchJob?.cancel()
         if (query.isBlank()) {
             _searchResults.value = emptyList()
         } else {
-            _searchResults.value = marketDataRepository.searchSymbols(query)
+            searchJob = viewModelScope.launch {
+                val hits = withContext(Dispatchers.Default) { marketDataRepository.searchSymbols(query) }
+                if (_searchQuery.value == query) _searchResults.value = hits
+            }
         }
     }
 
@@ -407,15 +452,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             symbolInfoMap.collectLatest {
                 val q = _searchQuery.value
-                if (q.isNotBlank()) _searchResults.value = marketDataRepository.searchSymbols(q)
+                if (q.isNotBlank()) {
+                    val hits = withContext(Dispatchers.Default) { marketDataRepository.searchSymbols(q) }
+                    if (_searchQuery.value == q) _searchResults.value = hits
+                }
+            }
+        }
+        // One-shot startup restore: never re-runs on later setting edits so an explicit stop cannot be undone by a race.
+        viewModelScope.launch {
+            val s = settingsRepository.awaitSettings()
+            if (s.isServiceEnabled && s.isOverlayVisible && !FloatingOverlayService.isServiceActive.value && !isStartingService && checkOverlayPermission()) {
+                startService(announce = false)
             }
         }
         viewModelScope.launch {
-            settings.collectLatest { s ->
+            settings.collectLatest {
                 if (_selectedTabIndex.value == TAB_HOME) publishAppActive()     // watchlist edits change what the home screen streams
-                if (s.isServiceEnabled && s.isOverlayVisible && !FloatingOverlayService.isServiceActive.value && !isStartingService && checkOverlayPermission()) {
-                    startService(announce = false)        // restoring a window that was on: no toast every time the app opens
-                }
             }
         }
     }

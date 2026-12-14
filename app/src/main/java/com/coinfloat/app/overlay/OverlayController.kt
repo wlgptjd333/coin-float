@@ -329,7 +329,13 @@ class OverlayController(private val context: Context) {
             val info = symbolInfoMap[currentChartSymbol] ?: symbolInfoMap[currentChartSymbol.uppercase()]
             val formattedPrice = PriceFormatter.formatPrice(marketPrice?.price, info?.tickSize)
             val livePrice = marketPrice?.price?.toFloat()
-            miniChartView?.updateHeader(com.coinfloat.app.market.displaySymbol(currentChartSymbol, info), formattedPrice, livePrice, marketPrice?.dayChangePercent())
+            miniChartView?.updateHeader(
+                com.coinfloat.app.market.displaySymbol(currentChartSymbol, info),
+                formattedPrice,
+                livePrice,
+                marketPrice?.dayChangePercent(),
+                canCycle = latestSettings.selectedSymbols.size > 1
+            )
 
             if (livePrice != null && livePrice > 0f) {
                 miniChartView?.updateLivePrice(livePrice)
@@ -509,23 +515,25 @@ class OverlayController(private val context: Context) {
                 },
                 onSymbolToggleClicked = {
                     val symbols = latestSettings.selectedSymbols
-                    if (symbols.isNotEmpty()) {
+                    if (symbols.size > 1) {
                         val currentIdx = symbols.indexOf(currentChartSymbol)
                         val nextIdx = (currentIdx + 1) % symbols.size
-                        currentChartSymbol = symbols[nextIdx]
-                        loadChartData()
+                        val nextSym = symbols[nextIdx]
+                        if (nextSym != currentChartSymbol) {
+                            currentChartSymbol = nextSym
+                            loadChartData()
+                        }
                     }
                 },
                 onExpandClicked = {
-                    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-                        putExtra(MainActivity.EXTRA_TARGET_TAB, 1)
+                    val intent = android.content.Intent(context, MainActivity::class.java).apply {
+                        putExtra(MainActivity.EXTRA_TARGET_TAB, com.coinfloat.app.ui.SettingsViewModel.TAB_CHART)
                         putExtra(MainActivity.EXTRA_TARGET_SYMBOL, currentChartSymbol)
+                        putExtra(MainActivity.EXTRA_TARGET_INTERVAL, currentChartInterval)
                         addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     }
-                    if (intent != null) {
-                        context.startActivity(intent)
-                        hideMiniChart()
-                    }
+                    runCatching { context.startActivity(intent) }
+                    hideMiniChart()
                 },
                 onCloseClicked = {
                     hideMiniChart()
@@ -570,9 +578,9 @@ class OverlayController(private val context: Context) {
                 if (p != null) {
                     val (sW, sH) = getRealScreenSize()
                     val minW = (160 * density).toInt()
-                    val maxW = (sW - (16 * density).toInt()).coerceAtLeast(minW)
+                    val maxW = minOf(sW - (16 * density).toInt(), (420 * density).toInt()).coerceAtLeast(minW)
                     val minH = (110 * density).toInt()
-                    val maxH = (sH - (32 * density).toInt()).coerceAtLeast(minH)
+                    val maxH = minOf(sH - (32 * density).toInt(), (360 * density).toInt()).coerceAtLeast(minH)
 
                     val newW = (startResizeW + dx).coerceIn(minW, maxW)
                     val newH = (startResizeH + dy).coerceIn(minH, maxH)
@@ -650,7 +658,13 @@ class OverlayController(private val context: Context) {
         val info = latestSymbolInfoMap[currentChartSymbol] ?: latestSymbolInfoMap[currentChartSymbol.uppercase()]
         val formattedPrice = PriceFormatter.formatPrice(marketPrice?.price, info?.tickSize)
         val livePrice = marketPrice?.price?.toFloat()
-        chart.updateHeader(com.coinfloat.app.market.displaySymbol(currentChartSymbol, info), formattedPrice, livePrice, marketPrice?.dayChangePercent())
+        chart.updateHeader(
+            com.coinfloat.app.market.displaySymbol(currentChartSymbol, info),
+            formattedPrice,
+            livePrice,
+            marketPrice?.dayChangePercent(),
+            canCycle = latestSettings.selectedSymbols.size > 1
+        )
         chart.setActiveInterval(currentChartInterval)
         chart.setChartLoading()
 

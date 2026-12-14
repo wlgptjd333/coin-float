@@ -21,8 +21,10 @@ class OverlayRestoreReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED && intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val app = context.applicationContext
+        // Fast-path skip before goAsync() / DataStore cold read when permission is absent or service is already up.
+        if (!Settings.canDrawOverlays(app) || FloatingOverlayService.isServiceActive.value) return
         val done = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val settings = withTimeoutOrNull(5_000L) { SettingsRepository.getInstance(app).awaitSettings() } ?: return@launch
                 // a window the user hid stays hidden; without the permission the service would only stop again

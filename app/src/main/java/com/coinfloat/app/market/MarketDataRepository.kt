@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -300,9 +301,8 @@ class MarketDataRepository(
             Exchange.VARIATIONAL -> null
         }
         if (ticker != null) {
-            val current = _ticker24hMap.value.toMutableMap()
-            current[symbol.uppercase()] = ticker
-            _ticker24hMap.value = current
+            val key = symbol.uppercase()
+            _ticker24hMap.update { it + (key to ticker) }
         }
         return ticker
     }
@@ -314,9 +314,8 @@ class MarketDataRepository(
             Exchange.VARIATIONAL -> null
         }
         if (info != null) {
-            val current = _fundingInfoMap.value.toMutableMap()
-            current[symbol.uppercase()] = info
-            _fundingInfoMap.value = current
+            val key = symbol.uppercase()
+            _fundingInfoMap.update { it + (key to info) }
         }
         return info
     }
@@ -352,15 +351,17 @@ class MarketDataRepository(
             }
         }
         val known = _symbolInfoCache.value
-        val next = _marketTickers.value.toMutableMap()
-        for ((exchange, rows) in parts) {
-            rows ?: continue
-            next.keys.removeAll { Exchange.of(it) == exchange }
-            // only what the app lists: Binance also reports settling, quarterly and USDC contracts
-            val hasVenueCache = known.values.any { it.exchange == exchange }
-            rows.filter { !hasVenueCache || it.symbol in known }.forEach { next[it.symbol] = it }
+        _marketTickers.update { cur ->
+            val next = cur.toMutableMap()
+            for ((exchange, rows) in parts) {
+                rows ?: continue
+                next.keys.removeAll { Exchange.of(it) == exchange }
+                // only what the app lists: Binance also reports settling, quarterly and USDC contracts
+                val hasVenueCache = known.values.any { it.exchange == exchange }
+                rows.filter { !hasVenueCache || it.symbol in known }.forEach { next[it.symbol] = it }
+            }
+            next
         }
-        _marketTickers.value = next
         if (parts.values.any { it != null }) marketLoadedAt = System.currentTimeMillis()
         if (parts[Exchange.VARIATIONAL] != null) varMarketLoadedAt = System.currentTimeMillis()
     }
@@ -374,10 +375,12 @@ class MarketDataRepository(
             .onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return@withLock
         val known = _symbolInfoCache.value
         val hasVenueCache = known.values.any { it.exchange == Exchange.VARIATIONAL }
-        val next = _marketTickers.value.toMutableMap()
-        next.keys.removeAll { Exchange.of(it) == Exchange.VARIATIONAL }
-        rows.filter { !hasVenueCache || it.symbol in known }.forEach { next[it.symbol] = it }
-        _marketTickers.value = next
+        _marketTickers.update { cur ->
+            val next = cur.toMutableMap()
+            next.keys.removeAll { Exchange.of(it) == Exchange.VARIATIONAL }
+            rows.filter { !hasVenueCache || it.symbol in known }.forEach { next[it.symbol] = it }
+            next
+        }
         varMarketLoadedAt = System.currentTimeMillis()
     }
 
@@ -388,33 +391,44 @@ class MarketDataRepository(
     private val radarMutex = kotlinx.coroutines.sync.Mutex()
     @Volatile
     private var radarLoadedAt = 0L
+    @Volatile
+    private var radarFailedAt = 0L
 
     suspend fun loadMarketRadar(maxAgeMs: Long = 180_000L) = radarMutex.withLock {
-        if (System.currentTimeMillis() - radarLoadedAt < maxAgeMs && _radarItems.value.isNotEmpty()) return@withLock
-        // Radar only inspects Binance USDT contracts: fetch Binance tickers + funding directly without hitting HL/Variational.
-        val bnTickers = if (System.currentTimeMillis() - marketLoadedAt < 60_000L && _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.BINANCE }) {
-            _marketTickers.value
-        } else {
-            val rows = runCatching { binanceClient.fetchAllTickers() }
-                .onFailure { if (it is CancellationException) throw it }.getOrNull()
-            if (rows != null) {
-                val known = _symbolInfoCache.value
-                val hasBn = known.values.any { it.exchange == Exchange.BINANCE }
-                val filtered = rows.filter { !hasBn || it.symbol in known }.associateBy { it.symbol }
-                val merged = _marketTickers.value.toMutableMap().apply { putAll(filtered) }
-                _marketTickers.value = merged
-                merged
-            } else {
-                _marketTickers.value
+        val now = System.currentTimeMillis()
+        if (now - radarLoadedAt < maxAgeMs) return@withLock
+        if (now - radarFailedAt < 30_000L) return@withLock
+        // Radar only inspects Binance USDT contracts: fetch Binance tickers + funding in parallel.
+        val useCachedTickers = now - marketLoadedAt < 60_000L &&
+            _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.BINANCE }
+        val (fetchedRows, fetchedFunding) = coroutineScope {
+            val tDef = if (useCachedTickers) null else async {
+                runCatching { binanceClient.fetchAllTickers() }
+                    .onFailure { if (it is CancellationException) throw it }.getOrNull()
             }
+            val fDef = async {
+                runCatching { binanceClient.fetchAllFundingRates() }
+                    .onFailure { if (it is CancellationException) throw it }.getOrNull()
+            }
+            tDef?.await() to fDef.await()
         }
-        val funding = runCatching { binanceClient.fetchAllFundingRates() }
-            .onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
-        val items = computeRadarItems(bnTickers, funding)
-        if (items.isNotEmpty()) {
-            _radarItems.value = items
-            radarLoadedAt = System.currentTimeMillis()
+        val hasBnTickers = fetchedRows != null || _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.BINANCE }
+        if (!hasBnTickers || (!useCachedTickers && fetchedRows == null && fetchedFunding == null)) {
+            radarFailedAt = System.currentTimeMillis()
+            return@withLock
         }
+        val bnTickers = if (fetchedRows != null) {
+            val known = _symbolInfoCache.value
+            val hasBn = known.values.any { it.exchange == Exchange.BINANCE }
+            val filtered = fetchedRows.filter { !hasBn || it.symbol in known }.associateBy { it.symbol }
+            _marketTickers.update { cur -> cur + filtered }
+            filtered
+        } else {
+            _marketTickers.value
+        }
+        val items = computeRadarItems(bnTickers, fetchedFunding.orEmpty())
+        _radarItems.value = items
+        radarLoadedAt = System.currentTimeMillis()
     }
 
     /** Where the compact Binance symbol list is kept between app starts (set by the Application); the other venues'
@@ -427,41 +441,41 @@ class MarketDataRepository(
         return if (exchange == Exchange.BINANCE) f else java.io.File(f.parentFile, f.nameWithoutExtension + "-" + exchange.name.lowercase() + ".tsv")
     }
 
-    // App, service and screens all ask for the symbol list at start-up; without the lock each of them downloaded and
-    // parsed the full 1.1 MB exchangeInfo at the same time.
-    private val exchangeInfoMutex = kotlinx.coroutines.sync.Mutex()
+    // Per-venue mutexes so Hyperliquid alert lookups never wait on Binance (1.1 MB) or Variational downloads.
+    private val venueMutex = Exchange.entries.associateWith { kotlinx.coroutines.sync.Mutex() }
     private val loadedVenues = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Exchange, Boolean>())
     private val venueFailedAt = java.util.concurrent.ConcurrentHashMap<Exchange, Long>()
+    private val activeSymbolLoads = java.util.concurrent.atomic.AtomicInteger(0)
+
+    private suspend fun ensureVenueLoaded(exchange: Exchange): Boolean = venueMutex.getValue(exchange).withLock {
+        if (exchange in loadedVenues) return@withLock true
+        val now = System.currentTimeMillis()
+        if (now - (venueFailedAt[exchange] ?: 0L) < 300_000L) return@withLock false
+        val ok = loadVenue(exchange)
+        if (ok) loadedVenues.add(exchange) else venueFailedAt[exchange] = System.currentTimeMillis()
+        ok
+    }
 
     /** Loads every venue's symbol list (disk copy first, then the network once a day). True when Binance's is there. */
-    suspend fun loadExchangeInfoIfNeeded(): Boolean = exchangeInfoMutex.withLock {
-        if (loadedVenues.size == Exchange.entries.size) return@withLock true
+    suspend fun loadExchangeInfoIfNeeded(): Boolean {
+        if (loadedVenues.size == Exchange.entries.size) return true
         val now = System.currentTimeMillis()
         val missing = Exchange.entries.filter { it !in loadedVenues && now - (venueFailedAt[it] ?: 0L) >= 300_000L }
-        if (missing.isEmpty()) return@withLock Exchange.BINANCE in loadedVenues
+        if (missing.isEmpty()) return Exchange.BINANCE in loadedVenues
+        activeSymbolLoads.incrementAndGet()
         if (_symbolInfoCache.value.isEmpty()) _isLoadingSymbols.value = true
         try {
             coroutineScope {
-                missing.map { exchange -> async { exchange to loadVenue(exchange) } }.forEach { job ->
-                    val (exchange, ok) = job.await()
-                    if (ok) loadedVenues.add(exchange) else venueFailedAt[exchange] = System.currentTimeMillis()
-                }
+                missing.map { exchange -> async { ensureVenueLoaded(exchange) } }.forEach { it.await() }
             }
         } finally {
-            _isLoadingSymbols.value = false
+            if (activeSymbolLoads.decrementAndGet() == 0) _isLoadingSymbols.value = false
         }
-        Exchange.BINANCE in loadedVenues
+        return Exchange.BINANCE in loadedVenues
     }
 
     /** Loads only Hyperliquid's symbol list (used by background alert checks so they never wait on Binance/Variational). */
-    suspend fun loadHyperliquidInfoIfNeeded(): Boolean = exchangeInfoMutex.withLock {
-        if (Exchange.HYPERLIQUID in loadedVenues) return@withLock true
-        val now = System.currentTimeMillis()
-        if (now - (venueFailedAt[Exchange.HYPERLIQUID] ?: 0L) < 300_000L) return@withLock false
-        val ok = loadVenue(Exchange.HYPERLIQUID)
-        if (ok) loadedVenues.add(Exchange.HYPERLIQUID) else venueFailedAt[Exchange.HYPERLIQUID] = System.currentTimeMillis()
-        ok
-    }
+    suspend fun loadHyperliquidInfoIfNeeded(): Boolean = ensureVenueLoaded(Exchange.HYPERLIQUID)
 
     private suspend fun loadVenue(exchange: Exchange): Boolean {
         // 1) the copy saved on disk (fresh for a day)
@@ -485,7 +499,14 @@ class MarketDataRepository(
             publishVenue(exchange, list)
             Log.d(TAG, "Loaded ${list.size} ${exchange.label} symbols")
             if (file != null) withContext(Dispatchers.IO) {
-                runCatching { file.writeText(SymbolInfoCache.encode(list, System.currentTimeMillis())) }
+                runCatching {
+                    val tmp = java.io.File(file.parentFile, "${file.name}.tmp")
+                    tmp.writeText(SymbolInfoCache.encode(list, System.currentTimeMillis()))
+                    if (!tmp.renameTo(file)) {
+                        file.delete()
+                        tmp.renameTo(file)
+                    }
+                }
             }
             true
         } catch (e: CancellationException) {

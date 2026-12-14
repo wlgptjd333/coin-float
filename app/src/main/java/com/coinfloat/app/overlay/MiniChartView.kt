@@ -47,6 +47,7 @@ class MiniChartView(
     private var lastPriceFloat: Float? = null
     private var lastColor: Int = UP
     private var shownSymbol: String? = null
+    private var shownCanCycle: Boolean? = null
     private var shownPrice: String? = null
     private var shownPriceColor: Int = 0
     private var shownChangeBps: Int? = null
@@ -293,29 +294,38 @@ class MiniChartView(
     private fun setupResizeTouch(view: View) {
         var startX = 0f
         var startY = 0f
+        var moved = false
 
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = event.rawX
                     startY = event.rawY
+                    moved = false
                     view.alpha = 1f
                     // Visual feedback: gold highlight border during resize
                     bgDrawable.setStroke((2 * density).toInt().coerceAtLeast(2), Color.parseColor("#F0B90B"))
-                    onResizeStart?.invoke()
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - startX).toInt()
                     val dy = (event.rawY - startY).toInt()
-                    onResizeDelta?.invoke(dx, dy)
+                    if (!moved && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        moved = true
+                        onResizeStart?.invoke()
+                    }
+                    if (moved) {
+                        onResizeDelta?.invoke(dx, dy)
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     view.alpha = 0.5f
                     // Restore normal border
                     bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())
-                    onResizeEnd?.invoke()
+                    if (moved) {
+                        onResizeEnd?.invoke()
+                    }
                     true
                 }
                 else -> false
@@ -324,11 +334,19 @@ class MiniChartView(
     }
 
     // Called on every price tick: only touches the TextViews when what they show changed (setText re-lays them out).
-    fun updateHeader(symbol: String, priceStr: String?, currentPrice: Float? = null, changePercent: Float? = null) {
-        if (symbol != shownSymbol) {
+    fun updateHeader(
+        symbol: String,
+        priceStr: String?,
+        currentPrice: Float? = null,
+        changePercent: Float? = null,
+        canCycle: Boolean = true
+    ) {
+        if (symbol != shownSymbol || canCycle != shownCanCycle) {
+            val symbolChanged = symbol != shownSymbol
             shownSymbol = symbol
-            tvSymbol.text = "$symbol ›"          // tap the name to switch to the next coin
-            lastPriceFloat = null
+            shownCanCycle = canCycle
+            tvSymbol.text = if (canCycle) "$symbol ›" else symbol // tap the name to switch to the next coin
+            if (symbolChanged) lastPriceFloat = null
         }
         if (currentPrice != null) {
             val prev = lastPriceFloat
