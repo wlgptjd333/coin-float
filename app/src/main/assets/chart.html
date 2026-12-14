@@ -501,9 +501,7 @@ textarea.memo { height: 112px; font: 14px/1.55 inherit; white-space: pre-wrap; b
 /* ---- sheets, quieter (1.39.0 + 1.84.0 polish): unified 16px alignment, crisp light/dark cards ----------------------- */
 #sheet_bg { background: rgba(0, 0, 0, .5); }
 html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
-#sheet { background: var(--sheet); border-radius: 20px 20px 0 0; padding: 0 0 calc(14px + env(safe-area-inset-bottom, 0px)); scroll-padding-top: calc(var(--h3h, 52px) + 6px); touch-action: pan-y; overscroll-behavior: contain; }
-#sheet:has(> .dtabs) { scroll-padding-top: calc(var(--h3h, 52px) + 46px); }
-#sheet:has(> .dfoot) { scroll-padding-bottom: 74px; }
+#sheet { background: var(--sheet); border-radius: 20px 20px 0 0; padding: 0 0 calc(14px + env(safe-area-inset-bottom, 0px)); touch-action: pan-y; overscroll-behavior: contain; }
 #sheet h3 { font-size: 17px; font-weight: 700; letter-spacing: -.01em; padding: 12px 16px 10px; background: var(--sheet); }
 #sheet h3 .back { font-size: 24px; padding: 0 10px 2px 0; }
 #sheet h3 .x { width: 30px; height: 30px; padding: 0; border-radius: 15px; background: rgba(var(--fg-rgb), .08); font-size: 13px; display: flex; align-items: center; justify-content: center; }
