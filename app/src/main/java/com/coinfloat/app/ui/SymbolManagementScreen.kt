@@ -1,6 +1,10 @@
 package com.coinfloat.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -52,11 +57,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.market.subtitleOf
-import com.coinfloat.app.ui.components.Segmented
 import com.coinfloat.app.ui.components.Caption
 import com.coinfloat.app.ui.components.CoinAvatar
 import com.coinfloat.app.ui.components.Group
@@ -93,14 +99,37 @@ fun SymbolsContent(
         SearchField(searchQuery, onSearchQueryChange)
 
         if (searchQuery.isNotBlank()) {
-            // the same ticker often trades on several venues: narrow the list to one
+            // the same ticker often trades on several venues: scrollable chips never clip long venue names on 360dp
             var venue by rememberSaveable { mutableStateOf("") }
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                Segmented(
-                    options = listOf("" to "전체") + Exchange.entries.map { it.name to it.label },
-                    selected = venue,
-                    onSelect = { venue = it }
-                )
+            val venues = remember { listOf("" to "전체") + Exchange.entries.map { it.name to it.label } }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                venues.forEach { (value, label) ->
+                    val on = venue == value
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (on) Cf.AccentSoft else Cf.Surface)
+                            .border(1.dp, if (on) Cf.Accent else Cf.Line, RoundedCornerShape(10.dp))
+                            .clickable { venue = value }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (on) Cf.Text else Cf.TextMuted,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
             val shown = if (venue.isEmpty()) searchResults else searchResults.filter { it.exchange.name == venue }
             SectionLabel(if (shown.isEmpty()) "검색 결과" else "검색 결과 ${shown.size}")
@@ -113,28 +142,34 @@ fun SymbolsContent(
                     }
                 }
                 shown.isEmpty() -> Caption("'$searchQuery'와 일치하는 종목이 없어요.")
-                else -> Group {
-                    shown.take(40).forEachIndexed { i, info ->
-                        val added = selectedSymbols.contains(info.symbol)
-                        ListRow(
-                            title = info.baseAsset,
-                            subtitle = info.subtitle(),
-                            onClick = if (added) null else ({ onAddSymbol(info.symbol) }),
-                            leading = { CoinAvatar(info.baseAsset) },
-                            trailing = {
-                                if (added) {
-                                    Icon(Icons.Default.Check, contentDescription = "추가됨", tint = Cf.TextMuted, modifier = Modifier.size(20.dp))
-                                } else {
-                                    Box(
-                                        Modifier.size(30.dp).clip(CircleShape).background(Cf.AccentSoft),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Default.Add, contentDescription = "추가", tint = Cf.Accent, modifier = Modifier.size(18.dp))
+                else -> {
+                    Group {
+                        shown.take(40).forEachIndexed { i, info ->
+                            val added = selectedSymbols.contains(info.symbol)
+                            ListRow(
+                                title = info.baseAsset,
+                                subtitle = info.subtitle(),
+                                subtitleMaxLines = 1,
+                                onClick = if (added) null else ({ onAddSymbol(info.symbol) }),
+                                leading = { CoinAvatar(info.baseAsset) },
+                                trailing = {
+                                    if (added) {
+                                        Icon(Icons.Default.Check, contentDescription = "추가됨", tint = Cf.TextMuted, modifier = Modifier.size(20.dp))
+                                    } else {
+                                        Box(
+                                            Modifier.size(30.dp).clip(CircleShape).background(Cf.AccentSoft),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Default.Add, contentDescription = "추가", tint = Cf.Accent, modifier = Modifier.size(18.dp))
+                                        }
                                     }
                                 }
-                            }
-                        )
-                        if (i < minOf(shown.size, 40) - 1) GroupDivider(startInset = 64)
+                            )
+                            if (i < minOf(shown.size, 40) - 1) GroupDivider(startInset = 64)
+                        }
+                    }
+                    if (shown.size > 40) {
+                        Caption("상위 40개만 표시했어요. 검색어를 더 입력해 보세요.")
                     }
                 }
             }
@@ -142,7 +177,7 @@ fun SymbolsContent(
             SectionLabel("내 종목 ${selectedSymbols.size}") {
                 Text("✓ 시세창에 표시", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(end = 4.dp))
             }
-            // reorder by dragging the handle (≡); one row, one remove button: the old ↑ ↓ ✕ trio was crowded
+            // reorder by dragging the handle (≡); compact horizontal spacing keeps coin names wide on 360dp phones
             var dragKey by remember { mutableStateOf<String?>(null) }
             var dragDy by remember { mutableFloatStateOf(0f) }
             var rowH by remember { mutableIntStateOf(1) }
@@ -155,34 +190,63 @@ fun SymbolsContent(
                     // the last coin on the floating window stays (the window never goes empty)
                     val canUncheck = !shown || overlaySymbols.size > 1
                     val dragging = dragKey == symbol
+                    val minDy = -index * rowH.toFloat()
+                    val maxDy = (selectedSymbols.size - 1 - index).coerceAtLeast(0) * rowH.toFloat()
                     Box(
                         Modifier
                             .onSizeChanged { if (it.height > 0) rowH = it.height }
-                            .zIndex(if (dragging) 1f else 0f)
-                            .graphicsLayer { translationY = if (dragging) dragDy else 0f }
+                            .zIndex(if (dragging) 2f else 0f)
+                            .graphicsLayer {
+                                translationY = if (dragging) dragDy.coerceIn(minDy, maxDy) else 0f
+                                shadowElevation = if (dragging) 6.dp.toPx() else 0f
+                            }
                             .background(if (dragging) Cf.SurfaceHigh else Color.Transparent)
                     ) {
-                    ListRow(
-                        title = base,
-                        subtitle = subtitleOf(symbol, info),
-                        leading = {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 58.dp)
+                                .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Checkbox(
                                 checked = shown,
                                 onCheckedChange = { onToggleOverlay(symbol.uppercase(), it) },
                                 enabled = canUncheck,
-                                colors = CheckboxDefaults.colors(checkedColor = Cf.Accent, uncheckedColor = Cf.TextMuted, checkmarkColor = Cf.OnAccent, disabledCheckedColor = Cf.Accent.copy(alpha = 0.5f)),
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = Cf.Accent,
+                                    uncheckedColor = Cf.TextMuted,
+                                    checkmarkColor = Cf.OnAccent,
+                                    disabledCheckedColor = Cf.Accent.copy(alpha = 0.5f)
+                                ),
                                 modifier = Modifier.semantics { contentDescription = "$base 시세창에 표시" }
                             )
-                            CoinAvatar(base)
-                        },
-                        trailing = {
+                            CoinAvatar(base, size = 30)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    base,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Cf.Text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    subtitleOf(symbol, info),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Cf.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
                             SmallIcon(Icons.Default.Close, "삭제", selectedSymbols.size > 1) { onRemoveSymbol(symbol) }
                             if (selectedSymbols.size > 1) {
-                                // a gap so a drag that starts a little off the handle doesn't hit 삭제
-                                androidx.compose.foundation.layout.Spacer(Modifier.width(20.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Box(
                                     Modifier
-                                        .size(40.dp)
+                                        .size(44.dp)
                                         .pointerInput(symbol) {
                                             detectDragGestures(
                                                 onDragStart = { dragKey = symbol; dragDy = 0f },
@@ -194,7 +258,14 @@ fun SymbolsContent(
                                                     dragKey = null; dragDy = 0f
                                                 },
                                                 onDragCancel = { dragKey = null; dragDy = 0f },
-                                                onDrag = { change, amount -> change.consume(); dragDy += amount.y }
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    val list = current
+                                                    val from = list.indexOf(symbol).coerceAtLeast(0)
+                                                    val lo = -from * rowH.toFloat()
+                                                    val hi = (list.size - 1 - from).coerceAtLeast(0) * rowH.toFloat()
+                                                    dragDy = (dragDy + amount.y).coerceIn(lo, hi)
+                                                }
                                             )
                                         }
                                         .semantics { contentDescription = "$base 순서 바꾸기 (끌기)" },
@@ -204,7 +275,6 @@ fun SymbolsContent(
                                 }
                             }
                         }
-                    )
                     }
                     if (index < selectedSymbols.size - 1) GroupDivider(startInset = 16)
                 } }
@@ -216,7 +286,7 @@ fun SymbolsContent(
 
 @Composable
 private fun SmallIcon(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(36.dp)) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
         Icon(icon, contentDescription = description, tint = if (enabled) Cf.TextMuted else Cf.Line, modifier = Modifier.size(20.dp))
     }
 }
@@ -237,7 +307,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) {
-                Text("종목 검색 (예: SOL, TSLA, GOLD)", style = MaterialTheme.typography.bodyLarge, color = Cf.TextFaint)
+                Text("종목 검색 (예: SOL, TSLA, GOLD)", style = MaterialTheme.typography.bodyLarge, color = Cf.TextMuted)
             }
             BasicTextField(
                 value = query,
@@ -249,7 +319,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             )
         }
         if (query.isNotEmpty()) {
-            IconButton(onClick = { onChange("") }, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = { onChange("") }, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Default.Close, contentDescription = "지우기", tint = Cf.TextMuted, modifier = Modifier.size(18.dp))
             }
         }

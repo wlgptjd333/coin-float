@@ -116,7 +116,7 @@ fun Caption(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
-        color = Cf.TextFaint,
+        color = Cf.TextMuted,
         modifier = modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp)
     )
 }
@@ -126,6 +126,7 @@ fun ListRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleMaxLines: Int = Int.MAX_VALUE,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -153,7 +154,13 @@ fun ListRow(
             )
             if (subtitle != null) {
                 Spacer(Modifier.height(2.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Cf.TextMuted)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Cf.TextMuted,
+                    maxLines = subtitleMaxLines,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         if (trailing != null) {
@@ -225,10 +232,11 @@ fun <T> Segmented(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 34.dp)
+                    .heightIn(min = 38.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (on) Cf.SurfaceHigh else Color.Transparent)
-                    .clickable { onSelect(value) },
+                    .clickable { onSelect(value) }
+                    .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -236,7 +244,8 @@ fun <T> Segmented(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (on) Cf.Text else Cf.TextMuted,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -270,14 +279,14 @@ fun SmoothSlider(
 ) {
     var local by remember { mutableFloatStateOf(value) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(value) { if (!dragging) local = value }
+    LaunchedEffect(value, dragging) { if (!dragging) local = value }
     Slider(
         value = local,
         onValueChange = { dragging = true; local = it; onValueChange(it) },
         onValueChangeFinished = { dragging = false },
         valueRange = valueRange,
         steps = steps,
-        modifier = modifier.height(28.dp),
+        modifier = modifier.heightIn(min = 44.dp),
         colors = SliderDefaults.colors(
             thumbColor = Cf.Accent,
             activeTrackColor = Cf.Accent,
@@ -392,7 +401,7 @@ fun Notice(
     title: String,
     body: String,
     tint: Color = Cf.Warn,
-    actions: @Composable RowScope.() -> Unit = {}
+    actions: (@Composable RowScope.() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -410,8 +419,10 @@ fun Notice(
         }
         Spacer(Modifier.height(6.dp))
         Text(body, style = MaterialTheme.typography.bodySmall, color = Cf.TextMuted)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
+        if (actions != null) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
+        }
     }
 }
 
@@ -419,11 +430,11 @@ fun Notice(
 fun PillButton(text: String, onClick: () -> Unit, primary: Boolean = true, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .heightIn(min = 38.dp)
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (primary) Cf.Accent else Cf.SurfaceHigh)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = if (primary) Cf.OnAccent else Cf.Text)

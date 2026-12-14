@@ -28,7 +28,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -160,7 +162,7 @@ fun HomeContent(
         // turning it on shows it again (or starts the service). Off stops the service entirely.
         val overlayOn = isServiceActive && settings.isOverlayVisible
         // landscape / tablet: the switch moves under the big card (left column), so the list starts right under the header
-        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600 && settings.selectedSymbols.size > 1
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 680 && settings.selectedSymbols.size > 1
         val switchPart: @Composable () -> Unit = { Group {
             SwitchRow(
                 title = "시세창",
@@ -181,15 +183,20 @@ fun HomeContent(
         }
 
         SectionLabel("관심 종목") {
-            Text(
-                "편집",
-                style = MaterialTheme.typography.labelLarge,
-                color = Cf.Accent,
+            Box(
                 modifier = Modifier
+                    .heightIn(min = 40.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onEditSymbols)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "편집",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Cf.Accent
+                )
+            }
         }
         // The first coin of the watchlist, big: what most people open the app to see.
         val hero = settings.selectedSymbols.firstOrNull()?.uppercase()
@@ -277,11 +284,14 @@ private fun MarketRadarCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = item.value,
                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
-                    color = valColor
+                    color = valColor,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -343,13 +353,22 @@ private fun HeroCard(
                 Text("차트 ›", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
             }
             Spacer(Modifier.height(4.dp))
+            val priceText = PriceFormatter.formatPrice(mp?.price ?: line?.lastOrNull()?.toBigDecimal(), info?.tickSize)
+            val heroSize = when {
+                priceText.length > 12 -> 26.sp
+                priceText.length > 10 -> 30.sp
+                else -> 36.sp
+            }
             Text(
-                PriceFormatter.formatPrice(mp?.price ?: line?.lastOrNull()?.toBigDecimal(), info?.tickSize),
-                fontSize = 36.sp,
-                lineHeight = 40.sp,
+                priceText,
+                fontSize = heroSize,
+                lineHeight = heroSize * 1.12f,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.5).sp,
                 color = Cf.Text,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
             )
             Spacer(Modifier.height(4.dp))
@@ -375,7 +394,10 @@ private fun HeroCard(
         if (line != null) {
             Sparkline(line, dirColor, fill = true, modifier = Modifier.fillMaxWidth().height(56.dp))
         } else {
-            Spacer(Modifier.height(14.dp))
+            // Reserve the sparkline height while loading so the Watchlist below never jumps mid-tap.
+            Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(1.dp).background(Cf.Line))
+            }
         }
     }
 }
@@ -501,26 +523,28 @@ private fun Watchlist(
             ) {
                 CoinAvatar(base, size = 30)
                 Spacer(Modifier.width(10.dp))
-                Column(Modifier.width(72.dp)) {
+                Column(Modifier.weight(1f)) {
                     Text(base, style = MaterialTheme.typography.titleSmall, color = Cf.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(shortSubtitleOf(upper, info), style = MaterialTheme.typography.labelSmall, color = Cf.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shortSubtitleOf(upper, info), style = MaterialTheme.typography.labelSmall, color = Cf.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val line = lines[upper]
-                Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                    if (line != null) {
-                        Sparkline(
-                            line,
-                            if (change == null) Cf.TextMuted else if (change >= 0f) updown.up else updown.down,
-                            modifier = Modifier.width(60.dp).height(22.dp)
-                        )
-                    }
+                if (line != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Sparkline(
+                        line,
+                        if (change == null) Cf.TextMuted else if (change >= 0f) updown.up else updown.down,
+                        modifier = Modifier.width(50.dp).height(22.dp)
+                    )
                 }
+                Spacer(Modifier.width(10.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         PriceFormatter.formatPrice(price, info?.tickSize),
                         // fixed-width digits: prices do not jitter as they tick
                         style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontSize = 15.sp),
-                        color = Cf.Text
+                        color = Cf.Text,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Spacer(Modifier.height(2.dp))
                     ChangeTag(change)
@@ -535,7 +559,7 @@ private fun Watchlist(
 private fun ChangeTag(change: Float?) {
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     val color = when {
-        change == null -> Cf.TextFaint
+        change == null -> Cf.TextMuted
         change >= 0f -> updown.up
         else -> updown.down
     }
@@ -578,12 +602,19 @@ fun OverlayPreview(
     val bgOpacity = settings.backgroundOpacity.coerceIn(0f, 1f)
     val stroke = parse(settings.backgroundColorHex, if (bgOpacity <= 0.005f) 0f else (bgOpacity * 1.5f).coerceIn(0.2f, 0.85f), Color.Gray)
 
+    var lightWallpaper by remember { mutableStateOf(false) }
+    val wallpaperBrush = if (lightWallpaper) {
+        Brush.linearGradient(listOf(Color(0xFFE5ECF5), Color(0xFFF4F6FA), Color(0xFFE3E7F0)))
+    } else {
+        Brush.linearGradient(listOf(Color(0xFF2B3A55), Color(0xFF1B2333), Color(0xFF3A2F45)))
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 96.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF2B3A55), Color(0xFF1B2333), Color(0xFF3A2F45))))
+            .background(wallpaperBrush)
     ) {
         Box(
             modifier = Modifier
@@ -601,12 +632,13 @@ fun OverlayPreview(
                     val info = symbolInfo[key]
                     Triple(key, info?.baseAsset ?: Exchange.baseOf(key), PriceFormatter.formatPrice(p, info?.tickSize)) to (mp.dayChangePercent() ?: 0f)
                 }
-                (real.ifEmpty {
+                val rows = real.ifEmpty {
                     listOf(
                         Triple("BTCUSDT", "BTC", "85,136.70") to 0.99f,
                         Triple("ETHUSDT", "ETH", "3,240.20") to -1.42f
                     )
-                }).forEach { (row, change) ->
+                }
+                rows.take(3).forEach { (row, change) ->
                     val (full, short, p) = row
                     val label = when (settings.symbolDisplayMode) {
                         SymbolDisplayMode.FULL -> "$full "
@@ -631,6 +663,8 @@ fun OverlayPreview(
                             fontSize = settings.fontSizeSp.sp,
                             fontFamily = FontFamily.Monospace,
                             lineHeight = settings.fontSizeSp.sp * 1.25f,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             style = androidx.compose.ui.text.TextStyle(
                                 drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, join = androidx.compose.ui.graphics.StrokeJoin.Round)
                             )
@@ -640,11 +674,36 @@ fun OverlayPreview(
                             color = text,
                             fontSize = settings.fontSizeSp.sp,
                             fontFamily = FontFamily.Monospace,
-                            lineHeight = settings.fontSizeSp.sp * 1.25f
+                            lineHeight = settings.fontSizeSp.sp * 1.25f,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+                if (rows.size > 3) {
+                    Text(
+                        "+${rows.size - 3}개 더",
+                        color = text.copy(alpha = (text.alpha * 0.72f).coerceAtLeast(0.35f)),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (lightWallpaper) Color(0xCC1B2333) else Color(0x99FFFFFF))
+                .clickable { lightWallpaper = !lightWallpaper }
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Text(
+                if (lightWallpaper) "어두운 배경" else "밝은 배경",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (lightWallpaper) Color.White else Color(0xFF15181E)
+            )
         }
     }
 }

@@ -29,10 +29,10 @@ object Cf {
     val Line: Color get() = p.line
     val Text: Color get() = lerp(p.text, p.strong, 0.55f)
     val TextMuted: Color get() = p.muted
-    val TextFaint: Color get() = lerp(p.muted, p.bg, 0.28f)
+    val TextFaint: Color get() = lerp(p.muted, p.bg, 0.12f)
     val Accent: Color get() = p.accent
-    /** Text and icons on an [Accent] fill: dark on bright accents (Ayu's yellow), white on the rest. */
-    val OnAccent: Color get() = if (p.accent.luminance() > 0.5f) Color(0xFF15181E) else Color.White
+    /** Text and icons on an [Accent] fill: dark on bright/mid-bright accents, white on dark accents. */
+    val OnAccent: Color get() = if (p.accent.luminance() > 0.22f) Color(0xFF15181E) else Color.White
     val AccentSoft: Color get() = lerp(p.bg, p.accent, 0.18f)
     /** "live" green; a deeper green on light themes so it reads on white. */
     val Brand: Color get() = if (p.light) Color(0xFF0E9F72) else Color(0xFF3DDC97)

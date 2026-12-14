@@ -212,7 +212,8 @@ class CandleStickChartView @JvmOverloads constructor(
 
     // ---- geometry shared by drawing and touch ----------------------------------------------------------------------
     private val padLeft get() = 4f * density
-    private val padRight get() = 44f * density
+    private var dynamicPadRight = 46f * density
+    private val padRight get() = dynamicPadRight
     private fun chartWidth() = width - padLeft - padRight
     private fun visibleStart(): Int {
         val fit = max(8, (chartWidth() / (MIN_SLOT_DP * density)).toInt())
@@ -263,9 +264,25 @@ class CandleStickChartView @JvmOverloads constructor(
 
         val padTop = 8f * density
         val padBottom = 4f * density
-        val cw = chartWidth()
         val fullH = h - padTop - padBottom
-        if (cw <= 0 || fullH <= 0) return
+        if (fullH <= 0) return
+        // Measure max/min labels first so sub-dollar (0.00001234) and 6-digit prices never clip the right axis.
+        val approxStart = max(0, klines.size - max(8, ((w - padLeft - 46f * density) / (MIN_SLOT_DP * density)).toInt()))
+        var minPrice = Float.MAX_VALUE
+        var maxPrice = -Float.MAX_VALUE
+        for (i in approxStart until klines.size) {
+            val k = klines[i]
+            if (k.low < minPrice) minPrice = k.low
+            if (k.high > maxPrice) maxPrice = k.high
+        }
+        if (minPrice >= maxPrice) maxPrice = minPrice + 1f
+        if (maxPrice != cachedMaxPrice) { cachedMaxPrice = maxPrice; cachedMaxLabel = formatLabelPrice(maxPrice) }
+        if (minPrice != cachedMinPrice) { cachedMinPrice = minPrice; cachedMinLabel = formatLabelPrice(minPrice) }
+        val maxLblW = max(textPaint.measureText(cachedMaxLabel), textPaint.measureText(cachedMinLabel))
+        dynamicPadRight = max(46f * density, maxLblW + 10f * density).coerceAtMost(w * 0.34f)
+
+        val cw = chartWidth()
+        if (cw <= 0) return
         // candles on top, a thin volume strip below
         val candleH = fullH * 0.80f
         val volTop = padTop + fullH * 0.84f
@@ -274,8 +291,8 @@ class CandleStickChartView @JvmOverloads constructor(
         val start = visibleStart()
         val count = klines.size - start
 
-        var minPrice = Float.MAX_VALUE
-        var maxPrice = -Float.MAX_VALUE
+        minPrice = Float.MAX_VALUE
+        maxPrice = -Float.MAX_VALUE
         var maxVol = 0f
         for (i in start until klines.size) {
             val k = klines[i]
@@ -337,19 +354,36 @@ class CandleStickChartView @JvmOverloads constructor(
         val left = padLeft + cw + 2f * density
         badgeRect.set(left, cy - bh / 2f, left + bw, cy + bh / 2f)
         canvas.drawRoundRect(badgeRect, 3f * density, 3f * density, paint)
+        if (txtPaint === badgeTextPaint) {
+            val c = paint.color
+            val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
+            txtPaint.color = if (lum > 0.56) Color.parseColor("#15181E") else Color.WHITE
+        }
+        canvas.save()
+        canvas.clipRect(badgeRect)
         canvas.drawText(text, left + 3f * density, cy + 3.5f * density, txtPaint)
+        canvas.restore()
     }
 
     // time + OHLC of the touched candle, in a small box at the top-left of the chart
     private fun drawReadout(canvas: Canvas, c: KlineItem, cw: Float) {
         readoutDate.time = c.openTime
         val time = (if (intervalMs >= 86_400_000L) dateFmt else timeFmt).format(readoutDate)
-        val text = "$time  O ${formatLabelPrice(c.open)}  H ${formatLabelPrice(c.high)}  L ${formatLabelPrice(c.low)}  C ${formatLabelPrice(c.close)}"
-        val tw = min(readoutPaint.measureText(text), cw - 4f * density)
+        val full = "$time  O ${formatLabelPrice(c.open)}  H ${formatLabelPrice(c.high)}  L ${formatLabelPrice(c.low)}  C ${formatLabelPrice(c.close)}"
+        val maxW = (cw - 8f * density).coerceAtLeast(24f * density)
+        val text = if (readoutPaint.measureText(full) <= maxW) {
+            full
+        } else {
+            "$time  H ${formatLabelPrice(c.high)}  L ${formatLabelPrice(c.low)}  C ${formatLabelPrice(c.close)}"
+        }
+        val tw = min(readoutPaint.measureText(text), maxW)
         val top = 2f * density
         badgeRect.set(padLeft, top, padLeft + tw + 8f * density, top + 14f * density)
         canvas.drawRoundRect(badgeRect, 3f * density, 3f * density, readoutBgPaint)
+        canvas.save()
+        canvas.clipRect(badgeRect)
         canvas.drawText(text, padLeft + 4f * density, top + 10f * density, readoutPaint)
+        canvas.restore()
     }
 
     private fun formatLabelPrice(price: Float): String = PriceFormatter.formatLabelPrice(price)

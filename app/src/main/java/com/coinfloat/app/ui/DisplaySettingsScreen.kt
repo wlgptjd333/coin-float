@@ -1,5 +1,6 @@
 package com.coinfloat.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.coinfloat.app.settings.ChartSizeProfile
 import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.settings.RefreshRateProfile
@@ -122,8 +125,8 @@ fun SettingsContent(
         Group {
             OverlayPreview(settings, Modifier.padding(12.dp), prices, symbolInfo)
             GroupDivider(startInset = 0)
-            ControlBlock("글자 크기", "${settings.fontSizeSp.toInt()}") {
-                SmoothSlider(settings.fontSizeSp, { onFontSizeChange(it.toInt().toFloat()) }, 3f..24f, steps = 20)
+            ControlBlock("글자 크기", "${settings.fontSizeSp.roundToInt()}sp") {
+                SmoothSlider(settings.fontSizeSp, { onFontSizeChange(it.roundToInt().toFloat()) }, 3f..24f, steps = 20)
             }
             GroupDivider()
             ControlBlock("종목 이름") {
@@ -144,7 +147,8 @@ fun SettingsContent(
                     )
                 }
             )
-            if (more) {
+            AnimatedVisibility(visible = more) {
+                Column {
                 GroupDivider()
             SwitchRow(
                 title = "24시간 등락률 함께 표시",
@@ -163,7 +167,7 @@ fun SettingsContent(
                 ColorRow(TEXT_COLORS, settings.textColorHex, colorLabel, onTextColorChange)
             }
             GroupDivider()
-            ControlBlock("글자 진하기", "${(settings.textOpacity * 100).toInt()}%") {
+            ControlBlock("글자 진하기", "${(settings.textOpacity * 100).roundToInt()}%") {
                 SmoothSlider(settings.textOpacity, onTextOpacityChange, 0.1f..1f)
             }
             GroupDivider()
@@ -177,12 +181,12 @@ fun SettingsContent(
                 ColorRow(BG_COLORS, settings.backgroundColorHex, "배경 색", onBackgroundColorChange)
             }
             GroupDivider()
-            ControlBlock("배경 진하기", "${(settings.backgroundOpacity * 100).toInt()}%") {
+            ControlBlock("배경 진하기", "${(settings.backgroundOpacity * 100).roundToInt()}%") {
                 SmoothSlider(settings.backgroundOpacity, onBackgroundOpacityChange, 0f..1f)
             }
             GroupDivider()
-            ControlBlock("여백", "${settings.paddingDp}") {
-                SmoothSlider(settings.paddingDp.toFloat(), { onPaddingChange(it.toInt()) }, 0f..16f, steps = 15)
+            ControlBlock("여백", "${settings.paddingDp}dp") {
+                SmoothSlider(settings.paddingDp.toFloat(), { onPaddingChange(it.roundToInt()) }, 0f..16f, steps = 15)
             }
                 GroupDivider()
             ControlBlock("초당 갱신 횟수", when (settings.refreshRateProfile) {
@@ -227,14 +231,17 @@ fun SettingsContent(
                     )
                 }
                 if (settings.chartSizeProfile == ChartSizeProfile.CUSTOM) {
-                    ControlBlock("가로", "${settings.customChartWidthDp}") {
-                        SmoothSlider(settings.customChartWidthDp.toFloat(), { onCustomChartSizeChange(it.toInt(), settings.customChartHeightDp) }, 160f..400f, steps = 23)
+                    GroupDivider()
+                    ControlBlock("가로", "${settings.customChartWidthDp}dp") {
+                        SmoothSlider(settings.customChartWidthDp.toFloat(), { onCustomChartSizeChange(it.roundToInt(), settings.customChartHeightDp) }, 160f..420f)
                     }
-                    ControlBlock("세로", "${settings.customChartHeightDp}") {
-                        SmoothSlider(settings.customChartHeightDp.toFloat(), { onCustomChartSizeChange(settings.customChartWidthDp, it.toInt()) }, 110f..350f, steps = 23)
+                    GroupDivider()
+                    ControlBlock("세로", "${settings.customChartHeightDp}dp") {
+                        SmoothSlider(settings.customChartHeightDp.toFloat(), { onCustomChartSizeChange(settings.customChartWidthDp, it.roundToInt()) }, 110f..360f)
                     }
                 }
             }
+                }
             }
         }
 
@@ -294,11 +301,13 @@ private fun UpDownSwatch() {
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
+            .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) Cf.AccentSoft else Cf.Bg)
             .border(1.dp, if (selected) Cf.Accent else Cf.Line, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) Cf.Text else Cf.TextMuted)
     }
@@ -311,33 +320,36 @@ private fun ColorRow(presets: List<String>, current: String, title: String, onPi
     // wraps (the 직접 chip was cut off at the right edge on a narrow phone)
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         presets.forEach { hex ->
             val color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
             val on = current.equals(hex, ignoreCase = true)
             Box(
                 Modifier
-                    .size(30.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable { onPick(hex) }
+                    .padding(5.dp)
                     .clip(CircleShape)
                     .border(2.dp, if (on) Cf.Accent else Color.Transparent, CircleShape)
                     .padding(3.dp)
                     .clip(CircleShape)
                     .background(color)
                     .border(1.dp, Cf.TextMuted.copy(alpha = 0.45f), CircleShape)
-                    .clickable { onPick(hex) }
             )
         }
         // a custom color shows as its own swatch next to the "직접" button
         val isCustom = presets.none { it.equals(current, ignoreCase = true) }
         Row(
             Modifier
+                .heightIn(min = 38.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (isCustom) Cf.AccentSoft else Cf.Bg)
                 .border(1.dp, if (isCustom) Cf.Accent else Cf.Line, RoundedCornerShape(8.dp))
                 .clickable { showPicker = true }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isCustom) {
