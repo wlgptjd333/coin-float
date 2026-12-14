@@ -33,8 +33,22 @@ class AlertStore(context: Context) {
 
     fun rules(): List<AlertRule> {
         if (prefs.contains("rules")) return AlertRule.listFromJson(prefs.getString("rules", "[]"))
-        // First run: start from the unified 8-rule proven combination (scalping + 7y swing) on BTC and ETH
-        return (defaultRules("BTCUSDT") + defaultRules("ETHUSDT")).also(::saveRules)
+        synchronized(LOCK) {
+            if (prefs.contains("rules")) return AlertRule.listFromJson(prefs.getString("rules", "[]"))
+            // First run: start from the unified 8-rule proven combination (scalping + 7y swing) on BTC and ETH.
+            // Mark already-closed candles as seen so 4h/1d rules don't fire stale pre-install notifications.
+            val defaults = defaultRules("BTCUSDT") + defaultRules("ETHUSDT")
+            saveRules(defaults)
+            val now = System.currentTimeMillis()
+            val st = state()
+            defaults.forEach { r ->
+                if (!st.has(r.id)) {
+                    st.put(r.id, JSONObject().put("last", AlertTime.lastClosedOpen(r.interval, now)))
+                }
+            }
+            saveState(st)
+            return defaults
+        }
     }
 
     private fun defaultRules(symbol: String): List<AlertRule> {
@@ -81,7 +95,7 @@ class AlertStore(context: Context) {
         val a = JSONArray(); all.forEach { a.put(it.toJson()) }
         prefs.edit().putString("history", a.toString()).apply()
     }
-    fun clearHistory() { prefs.edit().putString("history", "[]").apply() }
+    fun clearHistory() { synchronized(LOCK) { prefs.edit().putString("history", "[]").apply() } }
 
     companion object {
         const val MAX_HISTORY = 100
@@ -174,7 +188,13 @@ object AlertRunner {
     private suspend fun fetchHyperliquidBars(symbol: String, interval: String, now: Long): List<Bar> {
         val hl = com.coinfloat.app.market.HyperliquidClient
         val repo = com.coinfloat.app.market.MarketDataRepository.getInstance()
-        if (repo.getSymbolInfo(symbol) == null) runCatching { repo.loadExchangeInfoIfNeeded() }
+        if (repo.getSymbolInfo(symbol) == null) {
+            try {
+                withTimeoutOrNull(3_000L) { repo.loadHyperliquidInfoIfNeeded() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {}
+        }
         val coin = repo.getSymbolInfo(symbol)?.pair ?: hl.guessCoin(symbol)
         if (interval !in hl.INTERVALS) throw IllegalStateException("Hyperliquid has no $interval candles")
         val iv = interval
@@ -231,9 +251,10 @@ object AlertRunner {
     private fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>) {
         val state = store.state()
         val disable = HashSet<String>()
-        val stillOn = store.rules().filter { it.on }.map { it.id }.toSet()     // a one-shot rule the live monitor just used up
-        for (r in due) {
-            if (r.id !in stillOn) continue
+        val latestById = store.rules().filter { it.on }.associateBy { it.id }     // re-read latest params & one-shot disables
+        for (orig in due) {
+            val r = latestById[orig.id] ?: continue
+            if (r.symbol != orig.symbol || r.interval != orig.interval) continue
             val bars = fetched[r.symbol to r.interval] ?: continue        // network down: try again at the next close
             if (bars.isEmpty()) continue
             val st = state.optJSONObject(r.id) ?: JSONObject()

@@ -45,8 +45,11 @@ class OverlayController(private val context: Context) {
     private var miniChartParams: WindowManager.LayoutParams? = null
     @Volatile
     private var isMiniChartShowing = false
+    @Volatile
     private var currentChartSymbol: String = "BTCUSDT"
+    @Volatile
     private var currentChartInterval: String = "15m"
+    private val chartLoadGen = java.util.concurrent.atomic.AtomicInteger(0)
     private var chartRefreshJob: Job? = null
     private var chartLoadJob: Job? = null
 
@@ -130,6 +133,7 @@ class OverlayController(private val context: Context) {
 
     // CoinFloat's own screens show the prices themselves: while the app is in front the window steps aside
     // (it covered the home card title and the chart legend). It comes back the moment the app is left.
+    @Volatile
     private var suppressed = false
     private var lastAppliedOverlayX = Int.MIN_VALUE
     private var lastAppliedOverlayY = Int.MIN_VALUE
@@ -144,12 +148,18 @@ class OverlayController(private val context: Context) {
             suppressed = on
             applySuppressed()
             if (on) {
+                chartLoadGen.incrementAndGet()
+                chartLoadJob?.cancel(); chartLoadJob = null
                 stopChartRefreshLoop()
+                if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
                 if (latestPriceMap.isNotEmpty()) {
                     applyPricesToViews(latestPriceMap, latestSymbolInfoMap)
                 }
-                if (isMiniChartShowing && isScreenOn) startChartRefreshLoop()
+                if (isMiniChartShowing && isScreenOn) {
+                    loadChartData()
+                    startChartRefreshLoop()
+                }
             }
         }
     }
@@ -275,12 +285,21 @@ class OverlayController(private val context: Context) {
                 com.coinfloat.app.ui.UpDown.colors(context, settings).let { (u, d) -> miniChartView?.setUpDownColors(u, d) }
                 val (wDp, hDp) = settings.getChartDimensionsDp()
                 val density = context.resources.displayMetrics.density
-                val targetW = (wDp * density).toInt()
-                val targetH = (hDp * density).toInt()
+                val (sW, sH) = getRealScreenSize()
+                val minW = (160 * density).toInt()
+                val maxW = (sW - (16 * density).toInt()).coerceAtLeast(minW)
+                val minH = (110 * density).toInt()
+                val maxH = (sH - (32 * density).toInt()).coerceAtLeast(minH)
+                val targetW = (wDp * density).toInt().coerceIn(minW, maxW)
+                val targetH = (hDp * density).toInt().coerceIn(minH, maxH)
                 val p = mp
-                if (p.width != targetW || p.height != targetH) {
+                val clampedX = p.x.coerceIn(0, (sW - targetW).coerceAtLeast(0))
+                val clampedY = p.y.coerceIn(0, (sH - targetH).coerceAtLeast(0))
+                if (p.width != targetW || p.height != targetH || p.x != clampedX || p.y != clampedY) {
                     p.width = targetW
                     p.height = targetH
+                    p.x = clampedX
+                    p.y = clampedY
                     try {
                         windowManager.updateViewLayout(miniChartView, p)
                     } catch (e: Exception) {
@@ -449,9 +468,13 @@ class OverlayController(private val context: Context) {
             val baseParams = layoutParams ?: return@runOnMainThread
             val density = context.resources.displayMetrics.density
             val (wDp, hDp) = latestSettings.getChartDimensionsDp()
-            val chartWidth = (wDp * density).toInt()
-            val chartHeight = (hDp * density).toInt()
             val (screenWidth, screenHeight) = getRealScreenSize()
+            val minW = (160 * density).toInt()
+            val maxW = (screenWidth - (16 * density).toInt()).coerceAtLeast(minW)
+            val minH = (110 * density).toInt()
+            val maxH = (screenHeight - (32 * density).toInt()).coerceAtLeast(minH)
+            val chartWidth = (wDp * density).toInt().coerceIn(minW, maxW)
+            val chartHeight = (hDp * density).toInt().coerceIn(minH, maxH)
 
             var chartX = baseParams.x
             if (chartX + chartWidth > screenWidth - (8 * density).toInt()) {
@@ -599,6 +622,7 @@ class OverlayController(private val context: Context) {
 
     fun hideMiniChart() {
         runOnMainThread {
+            chartLoadGen.incrementAndGet()
             chartLoadJob?.cancel()
             chartLoadJob = null
             stopChartRefreshLoop()
@@ -631,16 +655,21 @@ class OverlayController(private val context: Context) {
         chart.setChartLoading()
 
         // A newer request (user switched symbol/interval) supersedes this one: cancel it and, as
-        // a safety net for responses already in flight, drop any result that no longer matches.
+        // a safety net for responses already in flight, drop any result whose generation no longer matches.
         chartLoadJob?.cancel()
+        val gen = chartLoadGen.incrementAndGet()
         val symbol = currentChartSymbol
         val interval = currentChartInterval
-        onChartStreamChanged?.invoke(symbol, interval)
+        if (!suppressed && isScreenOn) {
+            onChartStreamChanged?.invoke(symbol, interval)
+        }
         chartLoadJob = coroutineScope?.launch(Dispatchers.IO) {
             try {
                 val klines = klineFetcher?.invoke(symbol, interval) ?: emptyList()
                 mainHandler.post {
-                    if (symbol != currentChartSymbol || interval != currentChartInterval) return@post
+                    if (gen != chartLoadGen.get() || !isMiniChartShowing ||
+                        symbol != currentChartSymbol || interval != currentChartInterval
+                    ) return@post
                     miniChartView?.setChartData(klines)
                     val currentPrice = latestPriceMap[symbol] ?: latestPriceMap[symbol.uppercase()]
                     val latestLivePrice = currentPrice?.price?.toFloat()
@@ -653,7 +682,9 @@ class OverlayController(private val context: Context) {
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load klines: ${e.message}")
                 mainHandler.post {
-                    if (symbol != currentChartSymbol || interval != currentChartInterval) return@post
+                    if (gen != chartLoadGen.get() || !isMiniChartShowing ||
+                        symbol != currentChartSymbol || interval != currentChartInterval
+                    ) return@post
                     miniChartView?.setChartError("차트 로드 실패")
                 }
             }
@@ -667,9 +698,12 @@ class OverlayController(private val context: Context) {
         runOnMainThread {
             isScreenOn = screenOn
             if (!screenOn) {
+                chartLoadGen.incrementAndGet()
+                chartLoadJob?.cancel(); chartLoadJob = null
                 stopChartRefreshLoop()
+                if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
-                if (isMiniChartShowing) {
+                if (isMiniChartShowing && !suppressed) {
                     loadChartData()
                     startChartRefreshLoop()
                 }

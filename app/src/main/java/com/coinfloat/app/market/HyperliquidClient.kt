@@ -1,6 +1,7 @@
 package com.coinfloat.app.market
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -125,13 +126,14 @@ class HyperliquidClient(
             for (i in 0 until minOf(universe.length(), ctxs.length())) {
                 val u = universe.optJSONObject(i) ?: continue
                 if (u.optBoolean("isDelisted", false)) continue
+                val coinName = u.optString("name").takeIf { it.isNotEmpty() } ?: continue
                 val c = ctxs.optJSONObject(i) ?: continue
                 fun d(key: String) = if (c.isNull(key)) null else c.optString(key).toDoubleOrNull()
                 val price = d("midPx") ?: d("markPx") ?: continue
                 val prev = d("prevDayPx")
                 out.add(
                     MarketTicker(
-                        symbol = Exchange.hyperliquidKey(u.optString("name")),
+                        symbol = Exchange.hyperliquidKey(coinName),
                         price = price,
                         changePercent = if (prev != null && prev > 0.0) (price - prev) / prev * 100.0 else null,
                         quoteVolume = d("dayNtlVlm") ?: 0.0
@@ -147,12 +149,12 @@ class HyperliquidClient(
             val out = ArrayList<DoubleArray>(a.length())
             for (i in 0 until a.length()) {
                 val c = a.optJSONObject(i) ?: continue
-                out.add(
-                    doubleArrayOf(
-                        c.optLong("t").toDouble(), c.optString("o").toDouble(), c.optString("h").toDouble(),
-                        c.optString("l").toDouble(), c.optString("c").toDouble(), c.optString("v").toDouble()
-                    )
-                )
+                val o = c.optString("o").toDoubleOrNull() ?: continue
+                val h = c.optString("h").toDoubleOrNull() ?: continue
+                val l = c.optString("l").toDoubleOrNull() ?: continue
+                val cl = c.optString("c").toDoubleOrNull() ?: continue
+                val v = c.optString("v").toDoubleOrNull() ?: 0.0
+                out.add(doubleArrayOf(c.optLong("t").toDouble(), o, h, l, cl, v))
             }
             return out.sortedBy { it[0] }
         }
@@ -218,9 +220,9 @@ class HyperliquidClient(
             isPaused = false
             activeSymbols.clear()
             activeSymbols.addAll(symbols.map { it.uppercase() })
+            reconnectAttempt = 0
+            cancelReconnectJobLocked()
         }
-        reconnectAttempt = 0
-        cancelReconnectJob()
         initiateConnection()
     }
 
@@ -239,22 +241,23 @@ class HyperliquidClient(
     }
 
     override fun pause() {
+        val oldWs: WebSocket?
         synchronized(lock) {
             isPaused = true
-            cancelReconnectJob()
+            cancelReconnectJobLocked()
             _connectionState.value = ConnectionState.DISCONNECTED
+            oldWs = detachWebSocketLocked()
         }
-        closeWebSocket()
+        runCatching { oldWs?.close(1000, "Normal closure") }
     }
 
     override fun reconnectNow() {
-        val allowed = synchronized(lock) { !isPaused && activeSymbols.isNotEmpty() }
-        if (!allowed) return
-        cancelReconnectJob()
-        closeWebSocket()
-        _connectionState.value = ConnectionState.RECONNECTING
-        reconnectAttempt = 0
-        initiateConnection()
+        synchronized(lock) {
+            if (isPaused || activeSymbols.isEmpty()) return
+            cancelReconnectJobLocked()
+            reconnectAttempt = 0
+        }
+        initiateConnection(force = true)
     }
 
     /** The mini chart that is open on a Hyperliquid coin (or null): its candles stream only while it is on screen. */
@@ -281,7 +284,12 @@ class HyperliquidClient(
 
     /** The listing arrived: reconnect only if a subscription went out under a guessed name that was wrong ("kPEPE"). */
     fun listingLoaded() {
-        val wrong = synchronized(lock) { activeSymbols.any { k -> coinOf(k)?.let { it != sentCoins[k] } == true } }
+        val wrong = synchronized(lock) {
+            activeSymbols.any { k ->
+                val sent = sentCoins[k]
+                sent != null && coinOf(k)?.let { it != sent } == true
+            }
+        }
         if (wrong) reconnectNow()
     }
     private fun candleSubscription(s: CandleStream) = JSONObject().put("type", "candle").put("coin", coin(s.key)).put("interval", s.hlInterval)
@@ -291,47 +299,63 @@ class HyperliquidClient(
         ws.send(JSONObject().put("method", method).put("subscription", subscription).toString())
     }
 
-    private fun initiateConnection() {
-        if (_connectionState.value == ConnectionState.CONNECTING) return
-        closeWebSocket()
-        _connectionState.value = if (reconnectAttempt > 0) ConnectionState.RECONNECTING else ConnectionState.CONNECTING
+    private fun initiateConnection(force: Boolean = false) {
+        val oldWs: WebSocket?
+        synchronized(lock) {
+            if (isPaused || activeSymbols.isEmpty()) {
+                _connectionState.value = ConnectionState.DISCONNECTED
+                return
+            }
+            if (!force && _connectionState.value == ConnectionState.CONNECTING) return
+            oldWs = detachWebSocketLocked()
+            _connectionState.value = if (reconnectAttempt > 0) ConnectionState.RECONNECTING else ConnectionState.CONNECTING
 
-        val generation = socketGeneration.get()
-        fun isCurrent() = generation == socketGeneration.get()
+            val generation = socketGeneration.get()
+            fun isCurrent() = generation == socketGeneration.get()
 
-        webSocket = httpClient.newWebSocket(Request.Builder().url(WS_URL).build(), object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                if (!isCurrent()) return
-                _connectionState.value = ConnectionState.CONNECTED
-                reconnectAttempt = 0
-                lastMessageAt = System.currentTimeMillis()
-                val (keys, candles) = synchronized(lock) { activeSymbols.toList() to candleStream }
-                for (key in keys) {
-                    webSocket.send(JSONObject().put("method", "subscribe").put("subscription", ctxSubscription(key)).toString())
+            webSocket = httpClient.newWebSocket(Request.Builder().url(WS_URL).build(), object : WebSocketListener() {
+                override fun onOpen(ws: WebSocket, response: Response) {
+                    val keys: List<String>
+                    val candles: CandleStream?
+                    synchronized(lock) {
+                        if (!isCurrent() || isPaused || activeSymbols.isEmpty()) {
+                            runCatching { ws.close(1000, "Stale or paused") }
+                            return
+                        }
+                        _connectionState.value = ConnectionState.CONNECTED
+                        reconnectAttempt = 0
+                        lastMessageAt = System.currentTimeMillis()
+                        keys = activeSymbols.toList()
+                        candles = candleStream
+                        startPingLocked(generation)
+                    }
+                    for (key in keys) {
+                        ws.send(JSONObject().put("method", "subscribe").put("subscription", ctxSubscription(key)).toString())
+                    }
+                    candles?.let { ws.send(JSONObject().put("method", "subscribe").put("subscription", candleSubscription(it)).toString()) }
                 }
-                candles?.let { webSocket.send(JSONObject().put("method", "subscribe").put("subscription", candleSubscription(it)).toString()) }
-                startPing(generation)
-            }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                if (!isCurrent()) return
-                lastMessageAt = System.currentTimeMillis()
-                handleMessage(text)
-            }
+                override fun onMessage(ws: WebSocket, text: String) {
+                    if (!isCurrent()) return
+                    lastMessageAt = System.currentTimeMillis()
+                    handleMessage(text)
+                }
 
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(1000, null)
-            }
+                override fun onClosing(ws: WebSocket, code: Int, reason: String) {
+                    ws.close(1000, null)
+                }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (isCurrent()) handleDisconnect()
-            }
+                override fun onClosed(ws: WebSocket, code: Int, reason: String) {
+                    if (isCurrent()) handleDisconnect()
+                }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                Log.e(TAG, "WebSocket failure: ${t.message}")
-                if (isCurrent()) handleDisconnect()
-            }
-        })
+                override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                    Log.e(TAG, "WebSocket failure: ${t.message}")
+                    if (isCurrent()) handleDisconnect()
+                }
+            })
+        }
+        runCatching { oldWs?.close(1000, "Normal closure") }
     }
 
     private fun handleDisconnect() {
@@ -341,21 +365,16 @@ class HyperliquidClient(
                 return
             }
             _connectionState.value = ConnectionState.RECONNECTING
-            cancelReconnectJob()
+            cancelReconnectJobLocked()
             reconnectJob = scope.launch {
                 delay(BACKOFF_DELAYS_MS[reconnectAttempt.coerceIn(0, BACKOFF_DELAYS_MS.size - 1)] + Random.nextLong(0, 500))
                 reconnectAttempt++
-                val allowed = synchronized(lock) {
-                    val ok = !isPaused && activeSymbols.isNotEmpty()
-                    if (!ok) _connectionState.value = ConnectionState.DISCONNECTED
-                    ok
-                }
-                if (isActive && allowed) initiateConnection()
+                if (isActive) initiateConnection(force = true)
             }
         }
     }
 
-    private fun startPing(generation: Int) {
+    private fun startPingLocked(generation: Int) {
         pingJob?.cancel()
         pingJob = scope.launch {
             while (isActive && generation == socketGeneration.get()) {
@@ -371,16 +390,18 @@ class HyperliquidClient(
         }
     }
 
-    private fun cancelReconnectJob() {
+    private fun cancelReconnectJobLocked() {
         reconnectJob?.cancel()
         reconnectJob = null
     }
 
-    private fun closeWebSocket() {
+    private fun detachWebSocketLocked(): WebSocket? {
         socketGeneration.incrementAndGet()
         pingJob?.cancel()
-        runCatching { webSocket?.close(1000, "Normal closure") }
+        pingJob = null
+        val old = webSocket
         webSocket = null
+        return old
     }
 
     private fun handleMessage(text: String) {
@@ -432,7 +453,7 @@ class HyperliquidClient(
                     runCatching {
                         val name = d.optString("name")
                         parseMeta(post(JSONObject().put("type", "meta").put("dex", name).toString(), httpClient), d.optString("fullName", name).ifEmpty { name })
-                    }.getOrElse { emptyList() }
+                    }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
                 }
             }.awaitAll().flatten()
         }
@@ -441,7 +462,8 @@ class HyperliquidClient(
 
     /** 24 h change and turnover of every market (main and HIP-3) for the market list. A group that fails is left out. */
     suspend fun fetchAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
-        val dexes = runCatching { JSONArray(post("{\"type\":\"perpDexs\"}", httpClient)) }.getOrNull()
+        val dexes = runCatching { JSONArray(post("{\"type\":\"perpDexs\"}", httpClient)) }
+            .onFailure { if (it is CancellationException) throw it }.getOrNull()
         val names = listOf("") + (0 until (dexes?.length() ?: 0)).mapNotNull { dexes?.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotEmpty() } }
         coroutineScope {
             names.map { dex ->
@@ -449,7 +471,7 @@ class HyperliquidClient(
                     runCatching {
                         val body = JSONObject().put("type", "metaAndAssetCtxs").apply { if (dex.isNotEmpty()) put("dex", dex) }.toString()
                         parseAssetCtxs(post(body, httpClient))
-                    }.getOrElse { emptyList() }
+                    }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
                 }
             }.awaitAll().flatten()
         }
@@ -502,7 +524,8 @@ class HyperliquidClient(
             volume = num(ctx, "dayBaseVlm")?.toFloat() ?: 0f,
             quoteVolume = num(ctx, "dayNtlVlm")?.toFloat() ?: 0f
         )
-    }.getOrElse { Log.e(TAG, "24h stats failed for $symbol: ${it.message}"); null }
+    }.onFailure { if (it is CancellationException) throw it }
+        .getOrElse { Log.e(TAG, "24h stats failed for $symbol: ${it.message}"); null }
 
     /** Hyperliquid pays funding every hour, on the hour. */
     suspend fun fetchFundingInfo(symbol: String): FundingInfo? = runCatching {
@@ -515,5 +538,6 @@ class HyperliquidClient(
             markPrice = num(ctx, "markPx")?.toFloat() ?: 0f,
             indexPrice = num(ctx, "oraclePx")?.toFloat() ?: 0f
         )
-    }.getOrElse { Log.e(TAG, "Funding failed for $symbol: ${it.message}"); null }
+    }.onFailure { if (it is CancellationException) throw it }
+        .getOrElse { Log.e(TAG, "Funding failed for $symbol: ${it.message}"); null }
 }

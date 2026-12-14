@@ -1,6 +1,7 @@
 package com.coinfloat.app.market
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -145,43 +146,47 @@ class BinanceFuturesClient(
             isPaused = false
             activeSymbols.clear()
             activeSymbols.addAll(symbols.map { it.uppercase() })
+            reconnectAttempt = 0
+            cancelReconnectJobLocked()
         }
-        reconnectAttempt = 0
-        cancelReconnectJob()
         initiateConnection()
     }
 
     fun disconnect() {
+        val oldWs: WebSocket?
         synchronized(lock) {
             isExplicitDisconnect = true
             isPaused = false
             activeSymbols.clear()
-            cancelReconnectJob()
+            cancelReconnectJobLocked()
             _connectionState.value = ConnectionState.DISCONNECTED
+            oldWs = detachWebSocketLocked()
         }
-        closeWebSocket()
+        closeQuietly(oldWs)
     }
 
     override fun pause() {
+        val oldWs: WebSocket?
         synchronized(lock) {
             isPaused = true
-            cancelReconnectJob()
+            cancelReconnectJobLocked()
             _connectionState.value = ConnectionState.DISCONNECTED
+            oldWs = detachWebSocketLocked()
         }
-        closeWebSocket()
+        closeQuietly(oldWs)
         Log.d(TAG, "BinanceFuturesClient paused (screen off/conserving battery)")
     }
 
     fun resume() {
-        val symbols: List<String>
+        val shouldConnect: Boolean
         synchronized(lock) {
             if (!isPaused) return
             isPaused = false
-            symbols = activeSymbols.toList()
+            shouldConnect = activeSymbols.isNotEmpty()
+            if (shouldConnect) reconnectAttempt = 0
         }
-        Log.d(TAG, "BinanceFuturesClient resumed with symbols: $symbols")
-        if (symbols.isNotEmpty()) {
-            reconnectAttempt = 0
+        Log.d(TAG, "BinanceFuturesClient resumed")
+        if (shouldConnect) {
             initiateConnection()
         }
     }
@@ -207,75 +212,90 @@ class BinanceFuturesClient(
         }
     }
 
-    private fun initiateConnection() {
-        if (_connectionState.value == ConnectionState.CONNECTING) return
-
-        closeWebSocket() // also invalidates callbacks of the previous socket
-        _connectionState.value = if (reconnectAttempt > 0) ConnectionState.RECONNECTING else ConnectionState.CONNECTING
-
-        Log.d(TAG, "Initiating WebSocket connection to $WS_URL")
+    private fun initiateConnection(force: Boolean = false) {
+        val oldWs: WebSocket?
         val request = Request.Builder().url(WS_URL).build()
-        val generation = socketGeneration.get()
-        fun isCurrent() = generation == socketGeneration.get()
+        synchronized(lock) {
+            if (isPaused || isExplicitDisconnect || activeSymbols.isEmpty()) {
+                _connectionState.value = ConnectionState.DISCONNECTED
+                return
+            }
+            if (!force && _connectionState.value == ConnectionState.CONNECTING) return
+            oldWs = detachWebSocketLocked() // bumps generation and invalidates prior socket callbacks
+            _connectionState.value = if (reconnectAttempt > 0) ConnectionState.RECONNECTING else ConnectionState.CONNECTING
+            val generation = socketGeneration.get()
+            fun isCurrent() = generation == socketGeneration.get()
 
-        webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                if (!isCurrent()) return
-                Log.d(TAG, "WebSocket connected successfully")
-                _connectionState.value = ConnectionState.CONNECTED
-                _regionBlocked.value = false
-                reconnectAttempt = 0
-                lastMessageAt = System.currentTimeMillis()
-                startWatchdog(generation)
+            Log.d(TAG, "Initiating WebSocket connection to $WS_URL")
+            webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
+                override fun onOpen(ws: WebSocket, response: Response) {
+                    val currentSymbols: List<String>
+                    val extraToSub: String?
+                    synchronized(lock) {
+                        if (!isCurrent() || isPaused || isExplicitDisconnect) {
+                            runCatching { ws.close(1000, "Stale or paused") }
+                            return
+                        }
+                        Log.d(TAG, "WebSocket connected successfully")
+                        _connectionState.value = ConnectionState.CONNECTED
+                        _regionBlocked.value = false
+                        reconnectAttempt = 0
+                        lastMessageAt = System.currentTimeMillis()
+                        startWatchdogLocked(generation)
+                        currentSymbols = activeSymbols.toList()
+                        val extra = extraStream
+                        extraToSub = if (extra != null && currentSymbols.none { priceStream(it) == extra }) extra else null
+                    }
 
-                val currentSymbols = synchronized(lock) { activeSymbols.toList() }
-                if (currentSymbols.isNotEmpty()) {
-                    sendSubscriptionCommand("SUBSCRIBE", currentSymbols)
+                    if (currentSymbols.isNotEmpty()) {
+                        sendSubscriptionCommand("SUBSCRIBE", currentSymbols)
+                    }
+                    if (extraToSub != null) {
+                        sendStreams("SUBSCRIBE", listOf(extraToSub))
+                    }
                 }
-                synchronized(lock) { extraStream }?.let { extra ->
-                    if (extra !in synchronized(lock) { activeSymbols.map { priceStream(it) } }) sendStreams("SUBSCRIBE", listOf(extra))
+
+                override fun onMessage(ws: WebSocket, text: String) {
+                    if (!isCurrent()) return
+                    lastMessageAt = System.currentTimeMillis()
+                    handleMessage(text)
                 }
-            }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                if (!isCurrent()) return
-                lastMessageAt = System.currentTimeMillis()
-                handleMessage(text)
-            }
-
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                Log.d(TAG, "WebSocket closing: $code / $reason")
-                webSocket.close(1000, null)
-            }
-
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                Log.d(TAG, "WebSocket closed: $code / $reason")
-                if (isCurrent()) handleDisconnect()
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                Log.e(TAG, "WebSocket failure: ${t.message}")
-                if (isCurrent()) {
-                    if (isRegionBlock(response?.code)) _regionBlocked.value = true
-                    handleDisconnect()
+                override fun onClosing(ws: WebSocket, code: Int, reason: String) {
+                    Log.d(TAG, "WebSocket closing: $code / $reason")
+                    ws.close(1000, null)
                 }
-            }
-        })
+
+                override fun onClosed(ws: WebSocket, code: Int, reason: String) {
+                    Log.d(TAG, "WebSocket closed: $code / $reason")
+                    if (isCurrent()) handleDisconnect()
+                }
+
+                override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                    Log.e(TAG, "WebSocket failure: ${t.message}")
+                    if (isCurrent()) {
+                        if (isRegionBlock(response?.code)) _regionBlocked.value = true
+                        handleDisconnect()
+                    }
+                }
+            })
+        }
+        closeQuietly(oldWs)
     }
 
     private fun handleDisconnect() {
         synchronized(lock) {
             if (!isExplicitDisconnect && !isPaused) {
                 _connectionState.value = ConnectionState.RECONNECTING
-                scheduleReconnect()
+                scheduleReconnectLocked()
             } else {
                 _connectionState.value = ConnectionState.DISCONNECTED
             }
         }
     }
 
-    private fun scheduleReconnect() {
-        cancelReconnectJob()
+    private fun scheduleReconnectLocked() {
+        cancelReconnectJobLocked()
         reconnectJob = scope.launch {
             val baseDelay = calculateBackoff(reconnectAttempt)
             val jitter = Random.nextLong(0, 500)
@@ -283,13 +303,8 @@ class BinanceFuturesClient(
             Log.d(TAG, "Reconnecting in ${totalDelay}ms (attempt $reconnectAttempt)")
             delay(totalDelay)
             reconnectAttempt++
-            val allowed = synchronized(lock) {
-                val ok = !isExplicitDisconnect && !isPaused
-                if (!ok) _connectionState.value = ConnectionState.DISCONNECTED
-                ok
-            }
-            if (isActive && allowed) {
-                initiateConnection()
+            if (isActive) {
+                initiateConnection(force = true)
             }
         }
     }
@@ -299,7 +314,7 @@ class BinanceFuturesClient(
         return BACKOFF_DELAYS_MS[index]
     }
 
-    private fun cancelReconnectJob() {
+    private fun cancelReconnectJobLocked() {
         reconnectJob?.cancel()
         reconnectJob = null
     }
@@ -311,7 +326,7 @@ class BinanceFuturesClient(
     private var lastMessageAt = 0L
     private var watchdogJob: Job? = null
 
-    private fun startWatchdog(generation: Int) {
+    private fun startWatchdogLocked(generation: Int) {
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
             while (isActive && generation == socketGeneration.get()) {
@@ -329,23 +344,27 @@ class BinanceFuturesClient(
 
     /** Replaces the socket right away (keeps the subscriptions). Ignored while paused or disconnected on purpose. */
     override fun reconnectNow() {
-        val allowed = synchronized(lock) { !isPaused && !isExplicitDisconnect && activeSymbols.isNotEmpty() }
-        if (!allowed) return
-        cancelReconnectJob()
-        closeWebSocket()
-        _connectionState.value = ConnectionState.RECONNECTING
-        reconnectAttempt = 0
-        initiateConnection()
+        synchronized(lock) {
+            if (isPaused || isExplicitDisconnect || activeSymbols.isEmpty()) return
+            cancelReconnectJobLocked()
+            reconnectAttempt = 0
+        }
+        initiateConnection(force = true)
     }
 
-    private fun closeWebSocket() {
+    private fun detachWebSocketLocked(): WebSocket? {
         socketGeneration.incrementAndGet()
         watchdogJob?.cancel()
         watchdogJob = null
-        try {
-            webSocket?.close(1000, "Normal closure")
-        } catch (_: Exception) {}
+        val old = webSocket
         webSocket = null
+        return old
+    }
+
+    private fun closeQuietly(ws: WebSocket?) {
+        try {
+            ws?.close(1000, "Normal closure")
+        } catch (_: Exception) {}
     }
 
     // Price source. Every trade (aggTrade) arrives as its own message: a handful per second when the market is calm,
@@ -500,7 +519,7 @@ class BinanceFuturesClient(
             .get()
             .build()
 
-        httpClient.newCall(request).execute().use { response ->
+        httpClient.newCall(request).await().use { response ->
             noteHttp(response.code)
             if (!response.isSuccessful) {
                 throw Exception("Failed to fetch exchangeInfo: HTTP ${response.code}")
@@ -564,7 +583,7 @@ class BinanceFuturesClient(
     ): List<KlineItem> = withContext(Dispatchers.IO) {
         val url = "https://fapi.binance.com/fapi/v1/klines?symbol=${symbol.uppercase()}&interval=$interval&limit=$limit"
         val request = Request.Builder().url(url).get().build()
-        httpClient.newCall(request).execute().use { response ->
+        httpClient.newCall(request).await().use { response ->
             if (!response.isSuccessful) {
                 throw Exception("Failed to fetch klines: HTTP ${response.code}")
             }
@@ -596,12 +615,14 @@ class BinanceFuturesClient(
         val url = "https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol.uppercase()}"
         val request = Request.Builder().url(url).get().build()
         try {
-            httpClient.newCall(request).execute().use { response ->
+            httpClient.newCall(request).await().use { response ->
                 noteHttp(response.code)
                 if (!response.isSuccessful) return@withContext null
                 val body = response.body?.string() ?: return@withContext null
                 parse24hTicker(body)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to fetch 24h ticker for $symbol: ${e.message}")
             null
@@ -611,7 +632,7 @@ class BinanceFuturesClient(
     /** Every contract's 24 h price change and turnover in one request (the market list). */
     suspend fun fetchAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("https://fapi.binance.com/fapi/v1/ticker/24hr").get().build()
-        httpClient.newCall(request).execute().use { response ->
+        httpClient.newCall(request).await().use { response ->
             noteHttp(response.code)
             if (!response.isSuccessful) throw Exception("Failed to fetch tickers: HTTP ${response.code}")
             parseAllTickers(response.body?.string() ?: throw Exception("Empty body"))
@@ -635,7 +656,7 @@ class BinanceFuturesClient(
     /** Every contract's current funding rate (in %, e.g. 0.01 = 0.01%) in one request, for the home market radar. */
     suspend fun fetchAllFundingRates(): Map<String, Double> = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("https://fapi.binance.com/fapi/v1/premiumIndex").get().build()
-        httpClient.newCall(request).execute().use { response ->
+        httpClient.newCall(request).await().use { response ->
             noteHttp(response.code)
             if (!response.isSuccessful) throw Exception("Failed to fetch premiumIndex: HTTP ${response.code}")
             parseAllFundingRates(response.body?.string() ?: throw Exception("Empty body"))
@@ -682,11 +703,13 @@ class BinanceFuturesClient(
         val url = "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol.uppercase()}"
         val request = Request.Builder().url(url).get().build()
         try {
-            httpClient.newCall(request).execute().use { response ->
+            httpClient.newCall(request).await().use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val body = response.body?.string() ?: return@withContext null
                 parseFundingInfo(body)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to fetch funding info for $symbol: ${e.message}")
             null

@@ -64,15 +64,19 @@ object LiveAlertMonitor {
     private val feeds = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Feed>()
     // the live rules, read once per change instead of on every check (the store parses JSON)
     @Volatile private var rules: List<AlertRule> = emptyList()
-    private var bnSocket: WebSocket? = null
-    private var hlSocket: WebSocket? = null
+    @Volatile private var bnSocket: WebSocket? = null
+    @Volatile private var hlSocket: WebSocket? = null
     private val bnGen = java.util.concurrent.atomic.AtomicInteger(0)
     private val hlGen = java.util.concurrent.atomic.AtomicInteger(0)
-    private var retryMs = 3_000L
-    @Volatile private var lastMsg = 0L
+    private var bnRetryMs = 3_000L
+    private var hlRetryMs = 3_000L
+    private var bnRetryJob: Job? = null
+    private var hlRetryJob: Job? = null
+    @Volatile private var bnLastMsg = 0L
+    @Volatile private var hlLastMsg = 0L
     private var watchdog: Job? = null
     private var screenOn = true
-    private var paused = false
+    @Volatile private var paused = false
     @Volatile var running = false
         private set
 
@@ -128,14 +132,15 @@ object LiveAlertMonitor {
         paused = pause
         if (!running || feeds.isEmpty()) return
         if (pause) { Log.d(TAG, "screen off: paused"); watchdog?.cancel(); watchdog = null; closeSockets() }
-        else { Log.d(TAG, "resumed"); retryMs = 3_000L; feeds.values.forEach { it.forming = null; loadHistory(it, force = true) }; openSockets(); ensureWatchdog() }
+        else { Log.d(TAG, "resumed"); bnRetryMs = 3_000L; hlRetryMs = 3_000L; feeds.values.forEach { it.forming = null; loadHistory(it, force = true) }; openSockets(); ensureWatchdog() }
     }
 
     /** The default network changed (Wi-Fi <-> mobile): the old sockets would hang until a ping times out. */
     @Synchronized
     fun reconnectNow() {
         if (!running || paused || feeds.isEmpty()) return
-        retryMs = 3_000L
+        bnRetryMs = 3_000L
+        hlRetryMs = 3_000L
         reconnect()
     }
 
@@ -166,7 +171,11 @@ object LiveAlertMonitor {
             var ticks = 0
             while (isActive) {
                 delay(10_000L)
-                if (!paused && System.currentTimeMillis() - lastMsg > SILENCE_MS) reconnect()
+                if (!paused) {
+                    val now = System.currentTimeMillis()
+                    if (bnSocket != null && now - bnLastMsg > SILENCE_MS) reconnectVenue(isHl = false)
+                    if (hlSocket != null && now - hlLastMsg > SILENCE_MS) reconnectVenue(isHl = true)
+                }
                 // Hyperliquid closes sockets that send nothing for a minute; it wants its own ping message (its pong
                 // also counts as a message for the silence check)
                 if (++ticks % 2 == 0) hlSocket?.send("{\"method\":\"ping\"}")
@@ -189,17 +198,55 @@ object LiveAlertMonitor {
         openSockets()
     }
 
-    /** After a failure: try again with a growing pause (3 s .. 1 min), so a phone without network does not spin. */
-    private fun retryLater(current: () -> Boolean) {
-        val wait: Long
-        synchronized(this) { wait = retryMs; retryMs = (retryMs * 2).coerceAtMost(60_000L) }
-        scope?.launch { delay(wait); if (current()) reconnect() }
+    @Synchronized
+    private fun reconnectVenue(isHl: Boolean) {
+        if (!running || paused || feeds.isEmpty()) return
+        Log.d(TAG, "reconnecting ${if (isHl) "Hyperliquid" else "Binance"}")
+        if (isHl) {
+            closeHyperliquidSocket()
+            feeds.values.filter { it.hlCoin != null }.forEach { it.forming = null; loadHistory(it, force = true) }
+            openHyperliquidSocket()
+        } else {
+            closeBinanceSocket()
+            feeds.values.filter { it.hlCoin == null }.forEach { it.forming = null; loadHistory(it, force = true) }
+            openBinanceSocket()
+        }
+    }
+
+    /** After a failure: try again per venue with independent backoff (3 s .. 1 min), so one venue outage never storms the other. */
+    private fun retryLater(isHl: Boolean, current: () -> Boolean) {
+        synchronized(this) {
+            if (!running || paused) return
+            val wait: Long
+            if (isHl) {
+                wait = hlRetryMs
+                hlRetryMs = (hlRetryMs * 2).coerceAtMost(60_000L)
+                hlRetryJob?.cancel()
+                hlRetryJob = scope?.launch { delay(wait); if (current()) reconnectVenue(isHl = true) }
+            } else {
+                wait = bnRetryMs
+                bnRetryMs = (bnRetryMs * 2).coerceAtMost(60_000L)
+                bnRetryJob?.cancel()
+                bnRetryJob = scope?.launch { delay(wait); if (current()) reconnectVenue(isHl = false) }
+            }
+        }
+    }
+
+    private fun closeBinanceSocket() {
+        bnGen.incrementAndGet()
+        bnRetryJob?.cancel(); bnRetryJob = null
+        bnSocket?.cancel(); bnSocket = null
+    }
+
+    private fun closeHyperliquidSocket() {
+        hlGen.incrementAndGet()
+        hlRetryJob?.cancel(); hlRetryJob = null
+        hlSocket?.cancel(); hlSocket = null
     }
 
     private fun closeSockets() {
-        bnGen.incrementAndGet(); hlGen.incrementAndGet()
-        bnSocket?.cancel(); bnSocket = null
-        hlSocket?.cancel(); hlSocket = null
+        closeBinanceSocket()
+        closeHyperliquidSocket()
     }
 
     private fun loadHistory(f: Feed, force: Boolean = false) {
@@ -211,6 +258,8 @@ object LiveAlertMonitor {
             try {
                 val bars = AlertRunner.fetchBars(f.symbol, f.interval, System.currentTimeMillis())
                 if (bars.isNotEmpty()) f.closed = bars
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "history ${f.symbol} ${f.interval}: ${e.message}")
             } finally { f.loading = false }
@@ -218,64 +267,81 @@ object LiveAlertMonitor {
     }
 
     private fun openSockets() {
-        lastMsg = System.currentTimeMillis()
-        val bn = feeds.values.filter { it.hlCoin == null }
-        if (bn.isNotEmpty()) {
-            val gen = bnGen.incrementAndGet()
-            val streams = bn.joinToString("/") { it.symbol.lowercase() + "@kline_" + it.interval }
-            bnSocket = http.newWebSocket(Request.Builder().url(BN_WS + streams).build(), listener({ gen == bnGen.get() }) { text ->
-                val o = JSONObject(text)
-                val d = o.optJSONObject("data") ?: return@listener
-                val k = d.optJSONObject("k") ?: return@listener
-                val f = feeds[d.optString("s") to k.optString("i")] ?: return@listener
-                val bar = Bar(k.getLong("t"), k.getString("o").toDouble(), k.getString("h").toDouble(), k.getString("l").toDouble(),
-                    k.getString("c").toDouble(), k.getString("v").toDouble(), k.getString("V").toDouble())
-                onCandle(f, bar, k.optBoolean("x"))
-            })
-        }
-        val hl = feeds.values.filter { it.hlCoin != null }
-        if (hl.isNotEmpty()) {
-            val gen = hlGen.incrementAndGet()
-            hlSocket = http.newWebSocket(Request.Builder().url(HL_WS).build(), object : WebSocketListener() {
-                val inner = listener({ gen == hlGen.get() }) { text ->
-                    val o = JSONObject(text)
-                    if (o.optString("channel") != "candle") return@listener
-                    val d = o.optJSONObject("data") ?: return@listener
-                    val f = hl.firstOrNull { it.hlCoin == d.optString("s") && it.interval == d.optString("i") } ?: return@listener
-                    val v = d.optString("v").toDoubleOrNull() ?: 0.0
-                    onCandle(f, Bar(d.getLong("t"), d.getString("o").toDouble(), d.getString("h").toDouble(), d.getString("l").toDouble(),
-                        d.getString("c").toDouble(), v, v / 2), false)
-                }
-                override fun onOpen(webSocket: WebSocket, response: Response) {
-                    hl.forEach { f ->
-                        webSocket.send(JSONObject().put("method", "subscribe").put("subscription",
-                            JSONObject().put("type", "candle").put("coin", f.hlCoin).put("interval", f.interval)).toString())
-                    }
-                    inner.onOpen(webSocket, response)
-                }
-                override fun onMessage(webSocket: WebSocket, text: String) = inner.onMessage(webSocket, text)
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = inner.onFailure(webSocket, t, response)
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = inner.onClosed(webSocket, code, reason)
-            })
-        }
+        openBinanceSocket()
+        openHyperliquidSocket()
     }
 
-    private fun listener(current: () -> Boolean, handle: (String) -> Unit) = object : WebSocketListener() {
-        override fun onOpen(webSocket: WebSocket, response: Response) { lastMsg = System.currentTimeMillis() }
+    private fun openBinanceSocket() {
+        val bn = feeds.values.filter { it.hlCoin == null }
+        if (bn.isEmpty()) return
+        bnLastMsg = System.currentTimeMillis()
+        val gen = bnGen.incrementAndGet()
+        val streams = bn.joinToString("/") { it.symbol.lowercase() + "@kline_" + it.interval }
+        bnSocket = http.newWebSocket(Request.Builder().url(BN_WS + streams).build(), listener(isHl = false, current = { gen == bnGen.get() }) { text ->
+            val o = JSONObject(text)
+            val d = o.optJSONObject("data") ?: return@listener
+            val k = d.optJSONObject("k") ?: return@listener
+            val f = feeds[d.optString("s") to k.optString("i")] ?: return@listener
+            val bar = Bar(k.getLong("t"), k.getString("o").toDouble(), k.getString("h").toDouble(), k.getString("l").toDouble(),
+                k.getString("c").toDouble(), k.getString("v").toDouble(), k.getString("V").toDouble())
+            onCandle(f, bar, k.optBoolean("x"))
+        })
+    }
+
+    private fun openHyperliquidSocket() {
+        val hl = feeds.values.filter { it.hlCoin != null }
+        if (hl.isEmpty()) return
+        hlLastMsg = System.currentTimeMillis()
+        val gen = hlGen.incrementAndGet()
+        hlSocket = http.newWebSocket(Request.Builder().url(HL_WS).build(), object : WebSocketListener() {
+            val inner = listener(isHl = true, current = { gen == hlGen.get() }) { text ->
+                val o = JSONObject(text)
+                if (o.optString("channel") != "candle") return@listener
+                val d = o.optJSONObject("data") ?: return@listener
+                val f = hl.firstOrNull { it.hlCoin == d.optString("s") && it.interval == d.optString("i") } ?: return@listener
+                val v = d.optString("v").toDoubleOrNull() ?: 0.0
+                onCandle(f, Bar(d.getLong("t"), d.getString("o").toDouble(), d.getString("h").toDouble(), d.getString("l").toDouble(),
+                    d.getString("c").toDouble(), v, v / 2), false)
+            }
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (gen != hlGen.get()) return
+                hl.forEach { f ->
+                    webSocket.send(JSONObject().put("method", "subscribe").put("subscription",
+                        JSONObject().put("type", "candle").put("coin", f.hlCoin).put("interval", f.interval)).toString())
+                }
+                inner.onOpen(webSocket, response)
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) = inner.onMessage(webSocket, text)
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = inner.onFailure(webSocket, t, response)
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = inner.onClosed(webSocket, code, reason)
+        })
+    }
+
+    private fun listener(isHl: Boolean, current: () -> Boolean, handle: (String) -> Unit) = object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (!current()) return
+            if (isHl) hlLastMsg = System.currentTimeMillis() else bnLastMsg = System.currentTimeMillis()
+        }
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (!current()) return
-            lastMsg = System.currentTimeMillis()
-            retryMs = 3_000L
+            val now = System.currentTimeMillis()
+            if (isHl) {
+                hlLastMsg = now
+                synchronized(this@LiveAlertMonitor) { hlRetryMs = 3_000L }
+            } else {
+                bnLastMsg = now
+                synchronized(this@LiveAlertMonitor) { bnRetryMs = 3_000L }
+            }
             try { handle(text) } catch (e: Exception) { Log.w(TAG, "bad message: ${e.message}") }
         }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             if (!current()) return
             Log.w(TAG, "socket failed: ${t.message}")
-            retryLater(current)
+            retryLater(isHl, current)
         }
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             if (!current()) return
-            retryLater(current)
+            retryLater(isHl, current)
         }
     }
 
@@ -366,7 +432,7 @@ object LiveAlertMonitor {
                 changed = true
             }
         }
-        if (changed && !paused) reconnect()
+        if (changed && !paused) reconnectVenue(isHl = true)
     }
 
     private fun resolveHlCoin(symbol: String): String {

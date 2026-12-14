@@ -69,6 +69,7 @@ class FloatingOverlayService : Service() {
     private var feedOverlayVisible = true
     private var feedRunning: Boolean? = null
     private var keyguardLocked = false
+    private var pendingOverlayVisibility: Boolean? = null
 
     private fun syncFeed() {
         if (!isServiceRunning) return
@@ -139,6 +140,7 @@ class FloatingOverlayService : Service() {
         // The service can be (re)started while the screen is off; no screen event will arrive to tell us.
         feedScreenOn = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
         keyguardLocked = isKeyguardLocked()
+        overlayController.onScreenStateChanged(feedScreenOn && !keyguardLocked)
 
         CoinFloatNotification.createNotificationChannel(this)
 
@@ -202,7 +204,7 @@ class FloatingOverlayService : Service() {
 
         // A stale "hide" (e.g. from an old notification) must not leave a foreground service running
         // with nothing to show.
-        if (action == ACTION_HIDE && !isServiceRunning) {
+        if (action == ACTION_HIDE && !isServiceRunning && startJob?.isActive != true) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -273,6 +275,7 @@ class FloatingOverlayService : Service() {
         startJob?.cancel()
         _isServiceActive.value = true
         feedOverlayVisible = true
+        pendingOverlayVisibility = true
         feedRunning = null
 
         startJob = serviceScope.launch {
@@ -287,9 +290,9 @@ class FloatingOverlayService : Service() {
             marketDataRepository.setFastTrades(currentSettings.refreshRateProfile == com.coinfloat.app.settings.RefreshRateProfile.FPS_10)
 
             updateNotification(marketDataRepository.connectionState.value)
-            marketDataRepository.start(currentSettings.overlaySymbols)
-            feedRunning = true
-            syncFeed()
+            val shouldRun = feedScreenOn && feedOverlayVisible
+            marketDataRepository.setOverlayRunning(true, currentSettings.overlaySymbols, paused = !shouldRun)
+            feedRunning = shouldRun
             showOverlay(currentSettings)
             startPriceObserving()
             com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(feedScreenOn)
@@ -299,9 +302,11 @@ class FloatingOverlayService : Service() {
 
     private fun handleHide() {
         Log.d(TAG, "Hiding overlay view, pausing the market feed")
+        startJob?.cancel(); startJob = null
         pendingNotifyJob?.cancel(); pendingNotifyJob = null
         overlayController.hide()
         feedOverlayVisible = false
+        pendingOverlayVisibility = false
         syncFeed()
         serviceScope.launch {
             settingsRepository.updateOverlayVisible(false)
@@ -315,6 +320,7 @@ class FloatingOverlayService : Service() {
             handleStart()
             return
         }
+        pendingOverlayVisibility = true
         serviceScope.launch {
             settingsRepository.updateOverlayVisible(true)
         }
@@ -393,8 +399,17 @@ class FloatingOverlayService : Service() {
             marketDataRepository.updateSymbols(settings.overlaySymbols)
         }
 
-        // Update overlay view with new styling/symbols
-        if (settings.isOverlayVisible) {
+        // Update overlay view with new styling/symbols (respect pending hide/show until DataStore catches up)
+        val pendingVis = pendingOverlayVisibility
+        if (pendingVis != null && settings.isOverlayVisible == pendingVis) {
+            pendingOverlayVisibility = null
+        }
+        val effectiveVisible = pendingOverlayVisibility ?: settings.isOverlayVisible
+        if (feedOverlayVisible != effectiveVisible) {
+            feedOverlayVisible = effectiveVisible
+            syncFeed()
+        }
+        if (effectiveVisible) {
             if (!overlayController.isShowing()) {
                 showOverlay(settings)
             } else {
@@ -517,6 +532,7 @@ class FloatingOverlayService : Service() {
     // Wi-Fi <-> mobile switches leave the old socket half-open until a ping times out (tens of seconds of frozen
     // prices). Reconnect as soon as a different network becomes the default one.
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    @Volatile
     private var currentNetwork: android.net.Network? = null
 
     private fun registerNetworkCallback() {
@@ -525,11 +541,17 @@ class FloatingOverlayService : Service() {
             override fun onAvailable(network: android.net.Network) {
                 val previous = currentNetwork
                 currentNetwork = network
-                if (previous != null && previous != network) {
-                    Log.d(TAG, "Default network changed: reconnecting the market feed")
+                val recoveredFromOffline = previous == null && isServiceRunning &&
+                    marketDataRepository.connectionState.value != ConnectionState.CONNECTED
+                if ((previous != null && previous != network) || recoveredFromOffline) {
+                    Log.d(TAG, "Default network available/changed: reconnecting the market feed")
                     marketDataRepository.reconnectNow()
                     com.coinfloat.app.alerts.LiveAlertMonitor.reconnectNow()
                 }
+            }
+
+            override fun onLost(network: android.net.Network) {
+                if (currentNetwork == network) currentNetwork = null
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { networkCallback = cb }
