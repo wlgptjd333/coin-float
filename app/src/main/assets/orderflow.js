@@ -35,9 +35,10 @@ function minuteOf(T) { return Math.floor(T / 60000) * 60; }
 // together and the order's dollar size picks its class. Per minute and class: taker buys and sells in dollars
 // (m.sz[2 * class] = buys, [2 * class + 1] = sells). Binance only: the other exchanges' trades carry other id schemes.
 var SIZE_EDGES = [1e3, 1e4, 1e5, 1e6];           // < $1K | $1K-10K | $10K-100K | $100K-1M | $1M+
-var sizeChan = {};                               // 'l' live, 'h' history: the order being put together
+var sizeChan = {}, sizeT = 0;                    // 'l' live, 'h' history: the order being put together
 function sizeClass(usd) { for (var i = 0; i < SIZE_EDGES.length; i++) if (usd < SIZE_EDGES[i]) return i; return SIZE_EDGES.length; }
 function sizeFlush(chan) {
+    if (chan === 'l') { clearTimeout(sizeT); sizeT = 0; }
     var p = sizeChan[chan]; if (!p) return;
     sizeChan[chan] = null;
     var mt = minuteOf(p.T), m = E.min.get(mt);
@@ -51,6 +52,7 @@ function sizeFeed(chan, T, price, qty, buy) {
     if (p && p.T === T && p.buy === buy) { p.usd += price * qty; return; }
     if (p) sizeFlush(chan);
     sizeChan[chan] = { T: T, buy: buy, usd: price * qty };
+    if (chan === 'l' && !sizeT) sizeT = setTimeout(function () { sizeT = 0; sizeFlush('l'); }, 500);
 }
 // dollars per class over [t0, t1) seconds: [buy0, sell0, buy1, sell1 ...], or null when no minute of it is held
 function sizes(t0, t1) {
@@ -152,7 +154,15 @@ function pump() {
             bf.done += job.to - job.from + 1;
             CF.redraw(); CF.scheduleLegend();
         }).catch(function () {
-            if (gen === E.gen) { bf.q.push(job); bf.q.sort(function (p, q) { return q.to - p.to; }); bf.pauseUntil = Math.max(bf.pauseUntil, Date.now() + 5000); }
+            if (gen === E.gen) {
+                job.tries = (job.tries || 0) + 1;
+                if (job.tries <= 5) {
+                    bf.q.push(job); bf.q.sort(function (p, q) { return q.to - p.to; });
+                    bf.pauseUntil = Math.max(bf.pauseUntil, Date.now() + 5000 * Math.min(4, job.tries));
+                } else {
+                    bf.done += job.to - job.from + 1;
+                }
+            }
         }).then(function () {
             bf.busy = false; bf.cur = null;
             if (gen === E.gen) { if (!bf.q.length) { bf.done = bf.total = 0; saveSoon(); CF.scheduleLegend(); } pump(); }
@@ -322,6 +332,7 @@ function engineRelease(history) {
     xSync();                                                              // the CVD may still want the other exchanges
     clearInterval(E.pruneT); E.pruneT = 0;
     clearTimeout(E.bf.timer); E.bf.timer = 0; E.bf.q = []; E.bf.cur = null;
+    sizeFlush('l');
     save();
     E.liveR = null;
     E.gen++;
@@ -631,7 +642,7 @@ CF.defineSettings('dom', {
         { t: 'note', label: '바이낸스 선물의 실시간 호가와 체결입니다. 맨 위 막대는 보이는 호가의 매수·매도 잔량 비율입니다. 호가 줄을 누르면 그 가격에 수평선이나 알람을 만들 수 있어요. 보기 전용이며 주문 기능은 없습니다.' }
     ]
 });
-var dom = { on: false, el: null, cv: null, list: null, tab: LS.get('domTab', 'book'), shut: LS.get('domShut', false), recent: [], orders: [], pend: null, ver: -1, tver: 0, over: 0, tapeDrawn: -1, w: 0, h: 0, sizeDirty: true, timer: 0, fastOn: false };
+var dom = { on: false, el: null, cv: null, list: null, tab: LS.get('domTab', 'book'), shut: LS.get('domShut', false), recent: [], orders: [], pend: null, ver: -1, tver: 0, over: 0, tapeDrawn: -1, w: 0, h: 0, sizeDirty: true, timer: 0, timerMs: 0, fastOn: false };
 var STEP_NICE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500, 5000, 10000];
 function domStep() {
     var c = CF.S('dom'), q = FL.Book.quotes(), t = E.tick || Math.pow(10, -CF.precision());
@@ -687,9 +698,20 @@ function domLayout() {
     dom.cv.style.display = dom.tab === 'book' && !dom.shut ? 'block' : 'none';
     dom.list.style.display = dom.tab === 'tape' && !dom.shut ? 'block' : 'none';
 }
+function domSyncTimer() {
+    if (!dom.on || dom.shut) { clearInterval(dom.timer); dom.timer = 0; dom.timerMs = 0; return; }
+    var ms = dom.fastOn ? 100 : 200;
+    if (dom.timer && dom.timerMs === ms) return;
+    clearInterval(dom.timer); dom.timerMs = ms;
+    dom.timer = setInterval(function () {
+        if (dom.pend && Date.now() - dom.pend.T > 300) { domOrder(dom.pend); dom.pend = null; dom.tver++; }
+        domDraw(false);
+    }, ms);
+}
 function domFast() {                                    // 100 ms book only while the ladder is on screen and asked for
     var want = dom.on && !dom.shut && dom.tab === 'book' && !!CF.S('dom').fast;
     if (want !== dom.fastOn) { dom.fastOn = want; FL.Book.setFast(want); }
+    domSyncTimer();
 }
 // trades for the tape (the 5-minute traded-at-price column reads E.min directly, eliminating the 20,000-trade buffer)
 function domTrade(t) {
@@ -892,15 +914,11 @@ CF.registerFeature('dom', {
         FL.Book.start(); engineUse(false);
         E.listeners.push(domHandler = domTrade);
         domFast(); domLayout();
-        dom.timer = setInterval(function () {
-            if (dom.pend && Date.now() - dom.pend.T > 300) { domOrder(dom.pend); dom.pend = null; dom.tver++; }
-            domDraw(false);
-        }, 200);
         window.addEventListener('resize', domLayout);
     },
     stop: function () {
         dom.on = false; dom.snaps = []; dom.geo = [];
-        clearInterval(dom.timer); dom.timer = 0;
+        clearInterval(dom.timer); dom.timer = 0; dom.timerMs = 0;
         var i = E.listeners.indexOf(domHandler); if (i >= 0) E.listeners.splice(i, 1);
         if (dom.fastOn) { dom.fastOn = false; FL.Book.setFast(false); }
         FL.Book.stop(); engineRelease(false);

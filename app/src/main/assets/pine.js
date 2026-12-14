@@ -31,14 +31,17 @@ var workerP = null, worker = null, reqs = {}, rid = 0;
 var BUILD = (/[?&]v=([\w-]+)/.exec((document.currentScript && document.currentScript.src) || '') || [])[1];
 function loadScript(src) {
     return new Promise(function (res, rej) {
-        var el = document.createElement('script'); el.src = BUILD ? src + '?v=' + BUILD : src; el.onload = res; el.onerror = function () { rej(new Error('load ' + src)); };
+        var el = document.createElement('script');
+        el.src = BUILD ? src + '?v=' + BUILD : src;
+        el.onload = function () { if (el.parentNode) el.parentNode.removeChild(el); res(); };
+        el.onerror = function () { if (el.parentNode) el.parentNode.removeChild(el); rej(new Error('load ' + src)); };
         document.head.appendChild(el);
     });
 }
 // PineTS runs in a Web Worker, so a heavy script never stalls panning or the live price. The page is a file:// URL,
 // which cannot start worker files: the worker is built from PineTS's source (pinets_src.js) plus workerMain below.
 function workerMain() {
-    var cache = {}, htf = {};
+    var cache = {}, htf = {}, htfPend = {};
     // Market data for PineTS: the chart's own candles for the chart's symbol and interval; any other interval
     // (request.security) comes from Binance USD-M futures, cached for 30 s.
     var BINANCE_TF = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', '30': '30m', '60': '1h', '120': '2h', '240': '4h', '360': '6h',
@@ -63,8 +66,10 @@ function workerMain() {
                 var iv = BINANCE_TF[t]; if (!iv) return Promise.reject(new Error('지원하지 않는 시간대: ' + t));
                 var key = sym + '|' + iv + '|' + (eDate || ''), c = htf[key];
                 if (c && Date.now() - c.at < 30000) return Promise.resolve(c.data);
+                if (htfPend[key]) return htfPend[key];
                 var url = 'https://fapi.binance.com/fapi/v1/klines?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&limit=1500' + (eDate ? '&endTime=' + Math.floor(eDate) : '');
-                return fetch(url).then(function (r) { if (!r.ok) throw new Error('Binance ' + r.status); return r.json(); }).then(function (raw) {
+                htfPend[key] = fetch(url).then(function (r) { if (!r.ok) throw new Error('Binance ' + r.status); return r.json(); }).then(function (raw) {
+                    delete htfPend[key];
                     var data = raw.map(function (k) { return { openTime: k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5], closeTime: k[6] + 1,
                         quoteAssetVolume: +k[7], numberOfTrades: k[8], takerBuyBaseAssetVolume: +k[9], takerBuyQuoteAssetVolume: +k[10], ignore: 0 }; });
                     htf[key] = { at: Date.now(), data: data };
@@ -77,7 +82,8 @@ function workerMain() {
                         }
                     }
                     return data;
-                });
+                }, function (err) { delete htfPend[key]; throw err; });
+                return htfPend[key];
             }
         };
     }
@@ -113,10 +119,10 @@ function ensureWorker() {
         var code = window.PINETS_SRC + '\n;(' + workerMain.toString() + ')();';
         var blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
         worker = new Worker(blobUrl);
-        URL.revokeObjectURL(blobUrl);
+        setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 10000);
         window.PINETS_SRC = null;                                          // the worker has it; free the page's copy
         worker.onmessage = function (e) { var r = reqs[e.data.rid]; if (r) { delete reqs[e.data.rid]; clearTimeout(r.t); r.res(e.data); } };
-        worker.onerror = function (e) { console.error('pine worker', e.message); };
+        worker.onerror = function (e) { console.error('pine worker', e.message); restartWorker(); };
         return worker;
     }).catch(function (e) { workerP = null; throw e; }));
 }
@@ -158,7 +164,7 @@ function feed() {
         out.push({ openTime: k.time * 1000, open: k.open, high: k.high, low: k.low, close: k.close, volume: k.volume, closeTime: (k.time * 1000) + ms,
             quoteAssetVolume: 0, numberOfTrades: 0, takerBuyBaseAssetVolume: k.buy || 0, takerBuyQuoteAssetVolume: 0, ignore: 0 });
     }
-    return { start: start, data: out };
+    return { start: start, firstTime: out.length ? c[start].time : 0, data: out };
 }
 function schedule(kind) {
     if (!scripts.some(function (s) { return s.on; })) return;
@@ -191,12 +197,15 @@ function runOne(s, f) {
     var sym = CF.symbol(), iv = CF.interval();
     return ask({ type: 'run', id: s.id, src: srcOf(s), inputs: Object.assign({}, s.inputs || {}), candles: f.data, symbol: sym, tf: tfOf(iv), mintick: Math.pow(10, -CF.precision()) }).then(function (ctx) {
         if (!s.on || !rts[s.id] || sym !== CF.symbol() || iv !== CF.interval()) return;   // switched off / chart moved on meanwhile
-        rt.err = null; rt.feedStart = f.start; rt.n = f.data.length;
+        var liveStart = f.firstTime && CF.indexOfTime ? CF.indexOfTime(f.firstTime) : f.start;
+        rt.err = null; rt.feedStart = liveStart >= 0 ? liveStart : f.start; rt.n = f.data.length;
         rt.title = (ctx.indicator && (ctx.indicator.shorttitle || ctx.indicator.title)) || '스크립트';
         rt.fullTitle = (ctx.indicator && ctx.indicator.title) || rt.title;
         rt.overlay = !!(ctx.indicator && ctx.indicator.overlay);
         render(s, rt, ctx.plots || {});
     }, function (e) {
+        if (!s.on || !rts[s.id] || sym !== CF.symbol() || iv !== CF.interval()) return;
+        detachVisuals(rt); CF.barTint(s.id, null);
         rt.err = String(e && e.message || e).slice(0, 400);
         console.error('pine', rt.err);
     });
@@ -544,8 +553,9 @@ function legendOf(s, rt, ci) {
     Object.keys(rt.series).forEach(function (k) {
         if (k === '__carrier') return;
         var p = rt.plots[k]; if (!p) return;
-        var v = p.values[ci - rt.feedStart - (p.offset || 0)];
-        if (typeof v === 'number' && isFinite(v)) vals.push('<span style="color:' + hex6((s.style && s.style[k] && s.style[k].c) || p.color) + '">' + fmt(v) + '</span>');
+        var idx = ci - rt.feedStart - (p.offset || 0), v = p.values[idx];
+        var col = (s.style && s.style[k] && s.style[k].c) || (p.colors && colorOk(p.colors[idx]) ? p.colors[idx] : p.color);
+        if (typeof v === 'number' && isFinite(v)) vals.push('<span style="color:' + hex6(col) + '">' + fmt(v) + '</span>');
     });
     return '<span style="color:' + CF.C.inkDim + '">' + esc(rt.title || titleOf(s)) + '</span>' + (vals.length ? ' ' + vals.join(' ') : '');
 }
@@ -554,7 +564,7 @@ function legendOf(s, rt, ci) {
 CF.legendItems(function (ci) {
     return scripts.filter(function (s) {
         var rt = rts[s.id];
-        return s.on ? !!rt && (!rt.member || !!rt.err) : !!s.hidden;
+        return s.on ? !!rt && !rt.member : !!s.hidden;
     }).map(function (s) {
         var rt = rts[s.id], name = '<b>' + esc((rt && rt.title) || titleOf(s)) + '</b>';
         var html = !s.on ? name : rt.err ? name + ' <span style="color:#F6465D">오류</span>' : name + legendOf(s, rt, ci).replace(/^<span[^>]*>[^<]*<\/span>/, '');
@@ -638,6 +648,8 @@ CF.indicatorRows(function () {
 function libRow(l) {
     var has = scripts.filter(function (s) { return s.lib === l.id; })[0];
     var b = el('div', 'row-opt', '<span style="flex:1">' + esc(l.name) + '<small>' + esc(l.desc) + '</small></span><span class="switch' + (has && has.on ? ' on' : '') + '"></span>');
+    var st = /shorttitle\s*=\s*"([^"]+)"/.exec(l.src || '');
+    b.setAttribute('data-kw', (l.id + ' ' + (st ? st[1] : '') + ' ' + l.cat).toLowerCase());
     b.setAttribute('role', 'button');
     b.onclick = function () {
         var cur = scripts.filter(function (s) { return s.lib === l.id; })[0];
@@ -687,19 +699,20 @@ function helpOf(s) {
 function openScriptSettings(s, tried) {
     if (helpScriptId !== s.id) { helpScriptId = s.id; helpTab = false; }
     if (!tried && ((s.lib && !window.PINE_LIB) || !s.__meta || s.__metaSrc !== srcOf(s))) {
-        var my = ++settingsSeq, bg = document.getElementById('sheet_bg');
-        var wasOpen = bg && bg.classList.contains('show');
-        CF.openSheet(esc(titleOf(s)), [CF.noteRow('설정을 불러오는 중…')]);
+        var my = ++settingsSeq, bg = document.getElementById('sheet_bg'), initTitle = titleOf(s);
+        CF.openSheet(esc(initTitle), [CF.noteRow('설정을 불러오는 중…')]);
         backBtn(CF.openIndicators);
         ensureLib().then(function () { return ask({ type: 'meta', src: srcOf(s) }); }).then(function (d) {
             s.__meta = d.inputs || []; s.__metaSrc = srcOf(s);
-            if (my !== settingsSeq || (wasOpen && bg && !bg.classList.contains('show'))) return;
+            if (my !== settingsSeq || !bg || !bg.classList.contains('show')) return;
             var h = document.querySelector('#sheet h3 span');
-            if (h && h.textContent !== titleOf(s)) return;
+            if (h && h.textContent !== initTitle && h.textContent !== titleOf(s)) return;
             openScriptSettings(s, true);
         }, function () {
             s.__meta = []; s.__metaSrc = srcOf(s);
-            if (my !== settingsSeq || (wasOpen && bg && !bg.classList.contains('show'))) return;
+            if (my !== settingsSeq || !bg || !bg.classList.contains('show')) return;
+            var h = document.querySelector('#sheet h3 span');
+            if (h && h.textContent !== initTitle && h.textContent !== titleOf(s)) return;
             openScriptSettings(s, true);
         });
         return;
@@ -828,7 +841,8 @@ function openEditor(s) {
                 var added = addScript(code);
                 ok = !!(added && added.on);
             }
-            CF.closeSheet();
+            var bg = document.getElementById('sheet_bg');
+            if (ta.isConnected && bg && bg.classList.contains('show')) CF.closeSheet();
             if (ok) CF.toast('스크립트를 적용했어요');
         }, function (e) {
             runBusy = false; runBtn.disabled = false;

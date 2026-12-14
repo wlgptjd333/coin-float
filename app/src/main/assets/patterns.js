@@ -23,6 +23,7 @@ function atrAt(cs, from, to, n) {
 // swings of at least `dev` (a price distance); the last one is still running (live) and may move
 function zigzag(cs, from, to, dev) {
     var pts = [], dir = 0, ext = null, i, c;
+    if (!(dev > 0) || from > to) return { pts: pts, live: null };
     for (i = from; i <= to; i++) {
         c = cs[i];
         if (!ext) { ext = { i: i, hi: c.high, lo: c.low, hiI: i, loI: i }; continue; }
@@ -30,7 +31,7 @@ function zigzag(cs, from, to, dev) {
             if (c.high > ext.hi) { ext.hi = c.high; ext.hiI = i; }
             if (c.low < ext.lo) { ext.lo = c.low; ext.loI = i; }
             if (ext.hi - ext.lo >= dev) {
-                if (ext.hiI > ext.loI) { pts.push({ i: ext.loI, p: ext.lo, hi: false, c: i }); dir = 1; ext = { i: ext.hiI, p: ext.hi }; }
+                if (ext.hiI > ext.loI || (ext.hiI === ext.loI && cs[ext.hiI].close >= cs[ext.hiI].open)) { pts.push({ i: ext.loI, p: ext.lo, hi: false, c: i }); dir = 1; ext = { i: ext.hiI, p: ext.hi }; }
                 else { pts.push({ i: ext.hiI, p: ext.hi, hi: true, c: i }); dir = -1; ext = { i: ext.loI, p: ext.lo }; }
             }
             continue;
@@ -49,15 +50,18 @@ function zigzag(cs, from, to, dev) {
 // ---- channels, triangles, wedges --------------------------------------------------------------------------------------
 // line through two points as {a, s, log}: price at index i = exp(a + s * i) when log, else a + s * i
 function lineOf(p, q, isLog) {
+    var di = q.i - p.i;
+    if (!di) return { a: isLog && p.p > 0 ? Math.log(p.p) : p.p, s: 0, log: !!(isLog && p.p > 0) };
     if (isLog && p.p > 0 && q.p > 0) {
-        var lp = Math.log(p.p), lq = Math.log(q.p), s = (lq - lp) / (q.i - p.i);
+        var lp = Math.log(p.p), lq = Math.log(q.p), s = (lq - lp) / di;
         return { a: lp - s * p.i, s: s, log: true };
     }
-    var sl = (q.p - p.p) / (q.i - p.i);
+    var sl = (q.p - p.p) / di;
     return { a: p.p - sl * p.i, s: sl, log: false };
 }
 function at(L, i) { return L.log ? Math.exp(L.a + L.s * i) : L.a + L.s * i; }
 function channel(cs, z, last, A, isLog) {
+    if (!(A > 0)) return null;
     var P = z.pts, n = P.length, tol = A * 0.35;
     if (n < 4) return null;
     var four = P.slice(n - 4), H = four.filter(function (p) { return p.hi; }), Lo = four.filter(function (p) { return !p.hi; });
@@ -69,6 +73,7 @@ function channel(cs, z, last, A, isLog) {
     var r, kind;
     if (useLog) {
         var lw0 = (up.a + up.s * start) - (dn.a + dn.s * start), lw1 = (up.a + up.s * last) - (dn.a + dn.s * last);
+        if (!(lw0 > 0)) return null;
         r = lw1 / lw0;
     } else {
         r = w1 / w0;
@@ -84,6 +89,7 @@ function channel(cs, z, last, A, isLog) {
             Lo.forEach(function (p) { loA = Math.min(loA, p.p - s * p.i); });
             up = { a: hiA, s: s, log: false }; dn = { a: loA, s: s, log: false };
         }
+        if (!(hiA > loA)) return null;
         var drift = s * (last - start) / (hiA - loA);                    // how far it climbs, in channel widths
         kind = drift > 0.35 ? 'chup' : drift < -0.35 ? 'chdn' : 'range';
     } else if (r <= 0.8) {
@@ -95,6 +101,7 @@ function channel(cs, z, last, A, isLog) {
         else if (up.s < 0 && dn.s < 0) kind = 'wedgedn';
         else return null;
         // lines that meet within the swings, or before the price gets there, are not a pattern any more
+        if (up.s === dn.s) return null;
         var apex = (dn.a - up.a) / (up.s - dn.s);
         if (!(apex > last + 3)) return null;
     } else kind = 'broad';
@@ -198,7 +205,7 @@ function fib(cs, z, last, A, isLog) {
         var a = P[k - 1], b = P[k], up = b.p > a.p, size = Math.abs(b.p - a.p), lo = Math.min(a.p, b.p) - A * 0.1, hi = Math.max(a.p, b.p) + A * 0.1;
         var inside = true;
         for (j = b.i + 1; j <= last && inside; j++) if (cs[j].low < lo || cs[j].high > hi) inside = false;
-        if (!inside) return null;                                       // price has left it: older swings are left too
+        if (!inside) continue;                                          // price left this swing: check larger enclosing swings
         if (size < A * 4) continue;
         var useLog = !!isLog && a.p > 0 && b.p > 0;
         return { a: a, b: b, up: up, log: useLog, levels: FIB.map(function (r) {
@@ -252,6 +259,7 @@ var ZZ = 2.5;                                                           // swing
 // usual convention), so they do not change with the chart's axis.
 function find(cs, last, look, isLog) {
     var from = Math.max(1, last - (look || 300)), A = atrAt(cs, Math.max(1, last - 100), last, 14);
+    if (!(A > 0)) return { atr: 0, zz: { pts: [], live: null }, channel: null, harmonic: [], done: [], classic: [], fib: null, smc: { events: [], obs: [], sweeps: [], trend: 0 } };
     var z = zigzag(cs, from, last, A * ZZ), lg = !!isLog;
     return { atr: A, zz: z, channel: channel(cs, z, last, A, lg), harmonic: harmonic(z, last, A, false, false), done: harmonic(z, last, A, true, false), classic: classic(cs, z, last, A),
         fib: fib(cs, z, last, A, false), smc: smc(cs, z, from, last, A) };

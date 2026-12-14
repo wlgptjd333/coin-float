@@ -50,7 +50,7 @@ function when(t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getD
 function left(ms) {
     if (ms <= 0) return '정산 중';
     var dd = Math.floor(ms / D), hh = Math.floor(ms % D / H), mm = Math.floor(ms % H / 60000);
-    return dd ? dd + '일 ' + hh + '시간' : hh ? hh + '시간 ' + mm + '분' : mm + '분';
+    return (dd ? dd + '일 ' + hh + '시간' : hh ? hh + '시간 ' + mm + '분' : mm + '분') + ' 남음';
 }
 
 // ---- data -----------------------------------------------------------------------------------------------------------
@@ -101,39 +101,52 @@ function load(cur, force) {
     });
     var settle = function (pr) { return pr.then(function () { return true; }, function () { return false; }); };
     busy[cur] = Promise.all([settle(der), settle(okx), settle(byb)]).then(function (ok) {
-        delete busy[cur];
         var list = Object.keys(exps).map(function (t) { return exps[t]; }).sort(function (a, b) { return a.t - b.t; });
         if (!(spot > 0) && curOf(CF.symbol()) === cur) {
             var cs = CF.candles();
             if (cs.length && cs[cs.length - 1].close > 0) spot = cs[cs.length - 1].close;
         }
-        if (!ok.some(Boolean) || !list.length || !(spot > 0)) { failAt[cur] = Date.now(); throw new Error('no data'); }
-        var all = { t: 0, k: {}, c: 0, p: 0 };
-        list.forEach(function (e) {
-            e.kind = kindOf(e.t);
-            summarize(e, spot);
-            Object.keys(e.k).forEach(function (k) { var s = all.k[k] || (all.k[k] = [0, 0]); s[0] += e.k[k][0]; s[1] += e.k[k][1]; });
-            all.c += e.c; all.p += e.p;
+        if (!(spot > 0) && OPT[cur] && OPT[cur].spot > 0) spot = OPT[cur].spot;
+        var spotP = spot > 0 || !ok.some(Boolean) || !list.length
+            ? Promise.resolve(spot)
+            : getJson('https://fapi.binance.com/fapi/v1/ticker/price?symbol=' + cur + 'USDT').then(function (r) { return r && +r.price > 0 ? +r.price : null; }, function () { return null; });
+        return spotP.then(function (sp) {
+            delete busy[cur];
+            if (sp > 0) spot = sp;
+            if (!ok.some(Boolean) || !list.length || !(spot > 0)) { failAt[cur] = Date.now(); throw new Error('no data'); }
+            var all = { t: 0, k: {}, c: 0, p: 0 };
+            list.forEach(function (e) {
+                e.kind = kindOf(e.t);
+                summarize(e, spot);
+                Object.keys(e.k).forEach(function (k) { var s = all.k[k] || (all.k[k] = [0, 0]); s[0] += e.k[k][0]; s[1] += e.k[k][1]; });
+                all.c += e.c; all.p += e.p;
+            });
+            summarize(all, spot);
+            OPT[cur] = { cur: cur, at: Date.now(), spot: spot, exps: list, all: all, src: src, ok: ok };
+            CF.redrawNow(); CF.scheduleLegend();
+            return OPT[cur];
         });
-        summarize(all, spot);
-        OPT[cur] = { cur: cur, at: Date.now(), spot: spot, exps: list, all: all, src: src, ok: ok };
-        CF.redrawNow(); CF.scheduleLegend();
-        return OPT[cur];
     }, function (e) { delete busy[cur]; failAt[cur] = Date.now(); throw e; });
     return busy[cur];
 }
 // size, max pain (the settlement price at which the option holders, calls and puts together, get the least), put/call
 // ratio and the biggest call and put strikes of one expiry (or of all of them)
 function summarize(e, spot) {
-    var ks = Object.keys(e.k).map(Number).sort(function (a, b) { return a - b; }), best = Infinity, mp = null, cw = null, pw = null;
-    ks.forEach(function (K) {
-        var pay = 0;
-        ks.forEach(function (k) { var s = e.k[k]; if (K > k) pay += s[0] * (K - k); else if (K < k) pay += s[1] * (k - K); });
+    var ks = Object.keys(e.k).map(Number).sort(function (a, b) { return a - b; }), n = ks.length;
+    var best = Infinity, mp = null, cw = null, pw = null, i;
+    // O(K) prefix/suffix sums: call payout at K = K * sum_{k<K} c_k - sum_{k<K} (c_k * k);
+    // put payout at K = sum_{k>K} (p_k * k) - K * sum_{k>K} p_k
+    var pSum = 0, pkSum = 0, cSum = 0, ckSum = 0;
+    for (i = 0; i < n; i++) { var k0 = ks[i], s0 = e.k[k0]; pSum += s0[1]; pkSum += s0[1] * k0; }
+    for (i = 0; i < n; i++) {
+        var K = ks[i], s = e.k[K];
+        pSum -= s[1]; pkSum -= s[1] * K;
+        var pay = (K * cSum - ckSum) + (pkSum - K * pSum);
         if (pay < best) { best = pay; mp = K; }
-        var s = e.k[K];
+        cSum += s[0]; ckSum += s[0] * K;
         if (s[0] > 0 && (cw == null || s[0] > e.k[cw][0])) cw = K;
         if (s[1] > 0 && (pw == null || s[1] > e.k[pw][1])) pw = K;
-    });
+    }
     e.strikes = ks; e.mp = mp; e.cw = cw; e.pw = pw;
     e.usd = (e.c + e.p) * spot; e.pcr = e.c > 0 ? e.p / e.c : null;
 }
@@ -206,7 +219,7 @@ function exLegend() {
     if (!cur) return muted('BTC · ETH 차트에서만');
     var now = Date.now(), t = fridays(now, now + 8 * D)[0], k = kindOf(t), o = OPT[cur], e = null;
     if (o) for (var i = 0; i < o.exps.length; i++) if (o.exps[i].t === t) { e = o.exps[i]; break; }
-    return span(k === 'm' || k === 'q' ? violet() : CF.C.inkDim, (k === 'w' ? '' : KIND[k] + ' ') + when(t)) + ' ' + muted(left(t - now) + ' 남음') +
+    return span(k === 'm' || k === 'q' ? violet() : CF.C.inkDim, (k === 'w' ? '' : KIND[k] + ' ') + when(t)) + ' ' + muted(left(t - now)) +
         (e ? ' ' + muted('·') + ' ' + usd(e.usd) : '');
 }
 
@@ -257,8 +270,11 @@ function lvPaint(ctx, w, h, text) {
         }
         if (!c.labels) return;
         ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif';
-        var tw = ctx.measureText(l.n).width + 6, free = function (yy) { return clear(yy) && !(CF.legendHit && CF.legendHit(4, yy - 7, 6 + tw, yy + 7)); };
-        var ty = free(y - 7) ? y - 7 : free(y + 8) ? y + 8 : null;   // never on the legend's lines: the legend lists it
+        var tw = ctx.measureText(l.n).width + 6;
+        var claim = function (yy) {
+            return clear(yy) && !(CF.legendHit && CF.legendHit(4, yy - 7, 6 + tw, yy + 7)) && (!CF.claimBox || CF.claimBox(4, yy - 7, 6 + tw, yy + 7, 'optlv'));
+        };
+        var ty = claim(y - 7) ? y - 7 : claim(y + 8) ? y + 8 : null;   // never on the legend's lines: the legend lists it
         if (ty == null) return;
         used.push(ty);
         // left side, so they keep clear of the key levels and the profile at the right edge
@@ -343,7 +359,7 @@ function openOptions(cur, force) {
         var t = document.getElementById('op_left');
         if (!t || !mine()) { clearInterval(sh.timer); return; }
         if (document.hidden || (window.CF && !window.CF.active())) return;
-        t.textContent = left(+t.getAttribute('data-t') - Date.now()) + ' 남음';
+        t.textContent = left(+t.getAttribute('data-t') - Date.now());
     }, 30000);
 }
 function tabs() {
@@ -365,7 +381,7 @@ function render() {
         var big = next.kind === 'm' || next.kind === 'q';
         rows.push(el('div', 'bf-head op-head',
             '<div class="t"><span>' + esc(when(next.t)) + '</span><small>' + KIND[next.kind] + ' 만기</small></div>' +
-            '<div class="s"><b id="op_left" data-t="' + next.t + '">' + esc(left(next.t - now)) + ' 남음</b> · 미결제약정 ' + usd(next.usd) +
+            '<div class="s"><b id="op_left" data-t="' + next.t + '">' + esc(left(next.t - now)) + '</b> · 미결제약정 ' + usd(next.usd) +
             ' · <span class="nw">맥스 페인 ' + num(next.mp) + ' <small>(' + pctS((next.mp / spot - 1) * 100) + ')</small></span></div>' +
             (big ? '<div class="t2">월말 · 분기 만기 시각 뒤 1시간은 평소보다 움직임이 컸어요(백테스트 약 1.7배, 방향은 일정하지 않음).</div>' : '')));
     }

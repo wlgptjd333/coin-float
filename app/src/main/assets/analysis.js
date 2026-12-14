@@ -130,8 +130,13 @@ function analyze(cs, last, isLog) {
 
 // ---- what is shown: the nearest of each kind, within reach of the price ---------------------------------------------
 var CNT = [['0', '끔'], ['1', '1'], ['2', '2'], ['3', '3'], ['5', '5']];
+var STYLE_ONLY_KEYS = { pos: 1, srStyle: 1, srW: 1, srA: 1, srBand: 1, fibAll: 1 };
 CF.defineSettings('auto', {
-    title: '자동 분석', onChange: function () { st.key = ''; compute(); CF.redrawNow(); CF.scheduleLegend(); },
+    title: '자동 분석', onChange: function (c, k) {
+        if (!CF.ind.auto) return;
+        if (k && STYLE_ONLY_KEYS[k]) { CF.redrawNow(); CF.scheduleLegend(); return; }
+        st.key = ''; compute(); CF.redrawNow(); CF.scheduleLegend();
+    },
     fields: [
         { t: 'sec', label: '개수 (위 · 아래 각각)' },
         { k: 'nSR', t: 'sel', label: '지지 · 저항', def: '1', opts: CNT },
@@ -185,7 +190,12 @@ function pick() {
         });
     }
     var P = st.p, ch = P && c.ch ? P.channel : null;
-    if (ch && ch.kind !== 'broad') { out.ch = ch; out.lines = out.lines.slice(nTL > 1 ? 0 : out.lines.length); }   // its sides already are the nearest trend lines
+    if (ch && ch.kind !== 'broad') {
+        out.ch = ch;
+        out.lines = nTL > 1 ? out.lines.filter(function (L) {
+            return !L.pts.some(function (p) { return ch.pts.some(function (q) { return Math.abs(p.i - q.i) <= 2 && Math.abs(p.p - q.p) <= A * 0.5; }); });
+        }) : [];   // its sides already are the nearest trend lines
+    }
     if (P && c.harm) {
         var h = P.harmonic[0], live = P.zz.live;
         // forming: price has not run through the zone (by more than an ATR) yet
@@ -427,11 +437,16 @@ function paintTop(ctx, w, h) {
     });
     if (s.ch) {
         var L = s.ch, P = CF.patterns, ac = CF.C.accent;
+        var projEnd = n - 1 + 20;
+        if (L.up.s !== L.dn.s) {
+            var apex = (L.dn.a - L.up.a) / (L.up.s - L.dn.s);
+            if (isFinite(apex) && apex > n - 1 && apex < projEnd) projEnd = apex;
+        }
         [L.up, L.dn].forEach(function (ln, k) {
             var f = function (i) { return P.at(ln, i); };
             ctx.strokeStyle = CF.hexA(ac, T.key); ctx.lineWidth = 1.25; ctx.setLineDash([]);
             ctx.beginPath(); if (!trace(ctx, f, L.start, n - 1)) return; ctx.stroke();
-            ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, T.ctx); ctx.beginPath(); if (trace(ctx, f, n - 1, n - 1 + 20)) ctx.stroke(); ctx.setLineDash([]);
+            ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, T.ctx); ctx.beginPath(); if (projEnd > n - 1 && trace(ctx, f, n - 1, projEnd)) ctx.stroke(); ctx.setLineDash([]);
             // the name sits just right of the last candle, above the top side, where there are no candles to cover
             var xn = xi(n - 1 + 2), pn = P.at(ln, n - 1 + 2), yn = pn > 0 ? CF.yOf(pn) : null;
             if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.min(xn, w - 52), yn - 10, CF.hexA(ac, T.label), 'left');
@@ -559,6 +574,7 @@ function sync(animate) {
 }
 if (btn) btn.onclick = function () {
     var on = !CF.ind.auto;
+    if (on) st.anim = Date.now();
     CF.setInd('auto', on); sync(on);
     if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length && !st.show.ch && !st.show.harm && !st.show.fib && !st.show.obs.length && !st.show.big.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
 };

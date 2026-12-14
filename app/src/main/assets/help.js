@@ -189,17 +189,38 @@ var GUIDE_TABS = [
 
 // The wiki: the guide's tabs plus every indicator's 설명 text, searchable in one box. The same file runs in the app and on
 // the website, so both show the same text. Search matches every word, in titles first.
-var guideTab = 'levels';
+var guideTab = 'levels', wikiCacheKey = '', wikiCache = null;
+function wikiPrep(e) {
+    e.lcTitle = e.title.toLowerCase();
+    e.words = (e.lcTitle + ' ' + (e.kw || '').toLowerCase()).split(/[^0-9a-z가-힣%]+/);
+    e.lcText = e.text.toLowerCase();
+    return e;
+}
 function wikiEntries() {
-    var out = GUIDE_TABS.map(function (t) { return { id: 'g:' + t[0], title: t[1], kw: t[2], text: t[3], tab: t[0] }; });
+    var hKeys = CF.helpKeys ? CF.helpKeys() : Object.keys(H);
+    var pHelp = window.PINE_HELP || {}, pLib = window.PINE_LIB || [];
+    var key = hKeys.length + ':' + Object.keys(pHelp).length + ':' + pLib.length;
+    if (wikiCache && wikiCacheKey === key) return wikiCache;
+    var out = GUIDE_TABS.map(function (t) { return wikiPrep({ id: 'g:' + t[0], title: t[1], kw: t[2], text: t[3], tab: t[0] }); });
     var seen = {};
-    [H, window.PINE_HELP || {}].forEach(function (src) {
-        Object.keys(src).forEach(function (k) {
-            var text = String((src === H && CF.helpTextOf ? CF.helpTextOf(k) : src[k]) || ''), title = text.split('\n')[0];
-            if (!title || seen[title]) return;
-            seen[title] = 1; out.push({ id: 'h:' + k, title: title, text: text });
-        });
+    hKeys.forEach(function (k) {
+        var text = String((CF.helpTextOf ? CF.helpTextOf(k) : H[k]) || ''), title = text.split('\n')[0];
+        if (!title || seen[title]) return;
+        seen[title] = 1; out.push(wikiPrep({ id: 'h:' + k, title: title, kw: k, text: text }));
     });
+    Object.keys(pHelp).forEach(function (k) {
+        var text = String(pHelp[k] || ''), title = text.split('\n')[0];
+        if (!title || seen[title]) return;
+        seen[title] = 1; out.push(wikiPrep({ id: 'h:' + k, title: title, kw: k, text: text }));
+    });
+    pLib.forEach(function (l) {
+        if (!l || !l.name || seen[l.name]) return;
+        var text = l.help || pHelp[l.id] || (l.name + '\n\n' + (l.desc || ''));
+        var title = text.split('\n')[0];
+        if (!title || seen[title]) return;
+        seen[title] = 1; out.push(wikiPrep({ id: 'h:' + l.id, title: title, kw: l.id + ' ' + (l.cat || ''), text: text }));
+    });
+    wikiCacheKey = key; wikiCache = out;
     return out;
 }
 function wikiFind(q) {
@@ -207,7 +228,7 @@ function wikiFind(q) {
     if (!w.length) return [];
     return wikiEntries().map(function (e) {
         // a whole word of the title or the keywords counts most, then part of the title, then the text
-        var t = e.title.toLowerCase(), words = (t + ' ' + (e.kw || '')).split(/[^0-9a-z가-힣%]+/), b = e.text.toLowerCase(), sc = 0;
+        var t = e.lcTitle, words = e.words, b = e.lcText, sc = 0;
         for (var i = 0; i < w.length; i++) {
             if (words.indexOf(w[i]) >= 0) sc += 4; else if (t.indexOf(w[i]) >= 0) sc += 2; else if (b.indexOf(w[i]) >= 0) sc += 1; else return null;
         }
@@ -227,10 +248,13 @@ CF.openGuide = function (backFn, initialTab, entryId) {
         h.insertBefore(bk, h.firstChild);
     }
     function render() {
+        var shEl = document.getElementById('sheet'), bgEl = document.getElementById('sheet_bg');
         if (open) {                                                      // one article, opened from the search results
             var e = wikiEntries().filter(function (x) { return x.id === open; })[0];
             if (e) {
+                if (bgEl) bgEl.classList.remove('find');
                 CF.openSheet('위키', [CF.helpBox(e.text)]);
+                if (shEl) shEl.scrollTop = 0;
                 addBack(function () { open = null; render(); });
                 return;
             }
@@ -241,13 +265,15 @@ CF.openGuide = function (backFn, initialTab, entryId) {
         var inp = box.querySelector('input'), body = document.createElement('div');
         body.className = 'card-wrap';
         inp.value = query;
+        var activeTabBtn = null;
         function fill() {
             body.innerHTML = '';
+            activeTabBtn = null;
             if (query.trim()) {
                 var res = wikiFind(query);
                 if (!res.length) { body.appendChild(CF.noteRow('찾는 내용이 없어요')); return; }
                 res.slice(0, 30).forEach(function (e) {
-                    body.appendChild(CF.navRow(e.title, '', function () { if (e.tab) { guideTab = e.tab; query = ''; } else open = e.id; render(); }));
+                    body.appendChild(CF.navRow(e.title, '', function () { if (e.tab) { guideTab = e.tab; query = ''; if (bgEl) bgEl.classList.remove('find'); } else open = e.id; render(); }));
                 });
                 return;
             }
@@ -256,16 +282,20 @@ CF.openGuide = function (backFn, initialTab, entryId) {
             GUIDE_TABS.forEach(function (t) {
                 var b = document.createElement('button');
                 b.className = guideTab === t[0] ? 'on' : '';
+                if (guideTab === t[0]) activeTabBtn = b;
                 b.textContent = t[1];
-                b.onclick = function () { guideTab = t[0]; var sh = document.getElementById('sheet'); if (sh) sh.scrollTop = 0; fill(); };
+                b.onclick = function () { guideTab = t[0]; if (bgEl) bgEl.classList.remove('find'); var sh = document.getElementById('sheet'); if (sh) sh.scrollTop = 0; fill(); if (activeTabBtn && activeTabBtn.scrollIntoView) activeTabBtn.scrollIntoView({ inline: 'center', block: 'nearest' }); };
                 tabs.appendChild(b);
             });
             var cur = GUIDE_TABS.filter(function (t) { return t[0] === guideTab; })[0] || GUIDE_TABS[0];
             body.appendChild(tabs); body.appendChild(CF.helpBox(cur[3]));
         }
+        inp.onfocus = function () { var bg = document.getElementById('sheet_bg'), sh = document.getElementById('sheet'); if (bg) bg.classList.add('find'); if (sh) sh.scrollTop = 0; };
         inp.oninput = function () { query = inp.value; fill(); };
         fill();
         CF.openSheet('위키', [box, body]);
+        if (shEl) shEl.scrollTop = 0;
+        if (activeTabBtn && activeTabBtn.scrollIntoView) requestAnimationFrame(function () { if (activeTabBtn && activeTabBtn.scrollIntoView) activeTabBtn.scrollIntoView({ inline: 'center', block: 'nearest' }); });
         addBack(backFn);
     }
     render();

@@ -512,6 +512,14 @@ function renderForm() {
     };
     if (info.length) rows.push(infoRow(info));
     CF.openSheet(draft.orig ? '알람 수정' : '알람 추가 · ' + base(r.symbol), rows, foot);
+    if (!fromLine) {
+        var h = document.querySelector('#sheet h3');
+        if (h && !h.querySelector('.back')) {
+            var bk = el('button', 'back', '‹'); bk.setAttribute('aria-label', '뒤로');
+            bk.onclick = function () { draft = null; openList(); };
+            h.insertBefore(bk, h.firstChild);
+        }
+    }
 }
 
 // ---- lines drawn on the chart --------------------------------------------------------------------------------------------
