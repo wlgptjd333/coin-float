@@ -498,3 +498,22 @@ test('zoomed far out (thousands of candles): indicator lines catch up with every
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('market briefing: the 7-year edge card sits on top and the AI snapshot copies through the app bridge', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.CF.openBrief(true));
+    await page.waitForSelector('#sheet .bf-card.edge', { timeout: 8000 });
+    const first = await page.evaluate(() => { const c = document.querySelector('#sheet .dtabs').nextElementSibling; return c.className + ' | ' + c.innerText; });
+    assert.ok(/bf-card edge/.test(first), 'edge card right under the tabs: ' + first);
+    assert.ok(/7년 실측/.test(first));
+    assert.deepStrictEqual(await sheetProblems(page, '브리핑'), []);
+    await click(await page.$('#brief_ai'));
+    const copied = await page.evaluate(() => (window.__bridgeCalls.filter(c => c[0] === 'copyText').pop() || [])[1] || '');
+    assert.ok(copied.indexOf('[CoinFloat 시장 스냅샷] BTCUSDT') === 0, copied.slice(0, 80));
+    for (const part of ['## 1. 실시간 수치', '## 2. 7년 실측 신호', '## 3. 진입 금지 경고', '## 4. 계산된 기준 가격', '## 5. 답변 규칙']) assert.ok(copied.indexOf(part) > 0, 'missing ' + part);
+    assert.ok(!/undefined|NaN/.test(copied), 'no undefined / NaN in the snapshot');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
