@@ -53,3 +53,7 @@ perm_watch.log
 # backtest candles (downloaded, ~15 MB a coin)
 tools/backtest/data/
 .claude/
+
+# collector prototype recordings
+tools/collector/data/
+tools/collector/*.log

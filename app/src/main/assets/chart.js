@@ -269,7 +269,7 @@ var chartType = LS.get('type', 'candle');                       // candle | ha |
 var DEFAULT_IND = {
     vol: true, ma: false, ema: true, boll: false, rsi: false, macd: false,
     cvd: true, oi: true, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: true,
-    vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false,
+    vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false, obd: false,
     exh: false, levels: false, bstat: false
 };
 var ind = Object.assign({}, DEFAULT_IND, LS.get('ind', {}));
@@ -3080,7 +3080,7 @@ var IND_KW = {
     vwap: 'volume weighted average price', st: 'supertrend 슈퍼트랜드', vp: 'volume profile poc 매물대 vpvr', rsi: 'relative strength index',
     macd: 'moving average convergence divergence', cvd: 'cumulative volume delta 델타', oi: 'open interest 미결제', fund: 'funding rate 펀딩',
     lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', liq: 'liquidation 청산', trades: 'large trades whale 고래 체결', fp: 'footprint 풋프린트',
-    dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
+    dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵', obd: 'order book depth imbalance ob depth 호가 깊이 불균형',
     liqmap: 'liquidation map heatmap 청산맵', bidask: 'bid ask spread 호가', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
     exh: 'exhaustion capitulation climax reversal 반전 투매 바닥 고점 신호 마커', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제',
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨'
@@ -3532,7 +3532,8 @@ function openIndicators() {
         switchRow('다른 거래소 체결 합산', 'CVD · 풋프린트 · 호가·체결 패널에 Bybit · OKX · Hyperliquid · Bitfinex 체결을 더함 (⚙ 에서 거래소 선택)', 'xex', true),
         sectionTitle('호가창 · 청산맵'),
         switchRow('호가 벽', '매수/매도 벽 · 우측 깊이 막대', 'depth', true),
-        switchRow('호가 히트맵', '유동성 변화를 시간별 색으로', 'heat', true),
+        switchRow('호가 히트맵', '유동성 변화를 시간별 색으로 · 칸에 커서를 올리면 수량', 'heat', true),
+        switchRow('호가 깊이 불균형', '현재가 ±0.5 · 1 · 2 · 5% 안의 매수 대기 vs 매도 대기 · 별도 창', 'obd', true),
         switchRow('추정 청산맵', 'OI·레버리지 기반 추정(모델)', 'liqmap', true),
         switchRow('Bid / Ask 라인', '최우선 매수·매도 호가 · 스프레드 (무료 공개 데이터)', 'bidask', true),
     ].concat(indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, [])).concat([
