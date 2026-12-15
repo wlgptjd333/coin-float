@@ -594,6 +594,18 @@ html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
 .bf-card.tap { cursor: pointer; }
 .bf-card .ct { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--strong); }
 .bf-card .cs { margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.bf-card.edge.up { box-shadow: inset 0 0 0 1px rgba(var(--up-rgb, 38, 166, 154), .45); }
+.bf-card.edge.down { box-shadow: inset 0 0 0 1px rgba(var(--down-rgb, 239, 83, 80), .45); }
+.bf-card .ct .up, .bf-card .cs .up { color: var(--up); } .bf-card .ct .down, .bf-card .cs .down { color: var(--down); }
+.edge-big { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+.edge-big b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.edge-big b.up { color: var(--up); } .edge-big b.down { color: var(--down); }
+.edge-g { position: relative; height: 6px; margin: 8px 0 6px; border-radius: 3px; background: rgba(var(--fg-rgb), .08); }
+.edge-g i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--up); }
+.edge-g.down i { background: var(--down); }
+.edge-g b { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.bf-card .cs.edge-ck { font-size: 12px; }
+.bf-card .cs.edge-warn { color: #F0B90B; font-weight: 600; }
 .bf-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(var(--fg-rgb), .08); color: var(--muted); }
 .bf-badge.up { color: var(--up); } .bf-badge.down { color: var(--down); }
 .bf-del { padding: 2px 6px; font-size: 12px; color: var(--muted); border-radius: 6px; }
@@ -735,6 +747,7 @@ html.light .seg:not(.acts) > button.on { background: #fff; }
 <script src="chart.js"></script>
 <script src="flow.js"></script>
 <script src="orderflow.js"></script>
+<script src="edge.js"></script>
 <script src="pro.js"></script>
 <script src="signals.js"></script>
 <script src="patterns.js"></script>
