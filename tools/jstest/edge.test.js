@@ -78,3 +78,19 @@ test('no verified signal means no hit (the card says "no edge"), never a made-up
     var out = E.evaluate({ '4h': rows.map(function (r) { return kline(r, step); }) }, 1000 * step + H);
     out.hits.forEach(function (h) { assert.ok(h.k.indexOf('brk') === 0, 'only price-breakout rules can fire on a flat feed: ' + h.k); });
 });
+
+test('a hit whose +/-1 ATR target or stop was already touched is marked over (stop first inside a bar)', function () {
+    var E = edge(), P = [{ c: 100 }, { h: 101, l: 99.5 }, { h: 103, l: 100 }];
+    assert.equal(E.resolved(P, 0, null, 1, 102, 98), 'tp');
+    assert.equal(E.resolved(P, 0, null, 1, 104, 98), null);
+    assert.equal(E.resolved(P, 0, { h: 105, l: 97 }, 1, 104, 98), 'sl');
+    assert.equal(E.resolved(P, 0, null, -1, 98, 102.5), 'sl');
+    var step = 12 * H, rows = walk(1001, 11, step, 0), i = 999;
+    var prev = rows.slice(i - 20, i), hi = Math.max.apply(null, prev.map(function (r) { return r.h; }));
+    var avg = prev.reduce(function (a, r) { return a + r.v; }, 0) / 20, b = rows[i];
+    b.o = rows[i - 1].c; b.c = hi * 1.05; b.h = hi * 1.06; b.l = b.o * 0.995; b.v = avg * 4; b.tb = b.v * 0.95;
+    rows[i + 1].o = b.c; rows[i + 1].c = b.c; rows[i + 1].l = b.c * 0.999; rows[i + 1].h = b.c * 1.5;
+    var out = E.evaluate({ '12h': rows.map(function (r) { return kline(r, step); }) }, 1000 * step + 5 * H);
+    var hit = out.hits.filter(function (h) { return h.k === 'bt'; })[0];
+    assert.ok(hit && hit.done === 'tp', 'the forming candle already reached +1 ATR');
+});
