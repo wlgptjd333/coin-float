@@ -547,12 +547,17 @@ function wickZone(h) {
     var lo = h.wick.lo, c = h.wick.c;
     return { a: c - (c - lo) * 0.5, b: c - (c - lo) * 0.75 };
 }
+function endedWord(h) {
+    return esc(window.CF_EDGE.TF[h.tf].name + ' ' + h.name) + ' (' + (h.barsAgo ? h.barsAgo + '봉 전' : '방금') + ', ' + (h.done === 'tp' ? '목표 도달' : '손절 도달') + ')';
+}
 function edgeCards(d, base, onAdv) {
     var E = window.CF_EDGE, ed = d.edge, out = [];
     if (!E || !ed) return out;
     // one line per rule family (the buy thrust and its RSI / EMA variants fire together): the best-measured one
     function fams(list) { var seen = {}; return list.filter(function (x) { if (seen[x.fam]) return false; seen[x.fam] = 1; return true; }); }
-    var hits = fams(ed.hits), forming = fams(ed.forming);
+    // a signal whose target or stop was already touched is over: it is not shown as live odds
+    var hits = fams(ed.hits.filter(function (x) { return !x.done; })), forming = fams(ed.forming);
+    var ended = fams(ed.hits.filter(function (x) { return !!x.done; }));
     if (hits.length) {
         var h = hits[0], s = h.s, up = h.dir > 0, cfg = E.TF[h.tf], against = counterArgs(d, up ? 'long' : 'short');
         var blk = against.filter(function (a) { return !!a[2]; }).length;
@@ -573,7 +578,7 @@ function edgeCards(d, base, onAdv) {
         out.push(card);
     } else {
         out.push(el('div', 'bf-card edge', '<div class="ct"><span>관망 · 엣지 없음 (~50%)</span><span class="bf-badge">7년 실측</span></div>' +
-            '<div class="cs">4시간 · 12시간 · 일봉 모두 검증된 신호가 없어요</div>'));
+            '<div class="cs">' + (ended.length ? '최근 신호는 이미 끝났어요 · ' + ended.slice(0, 2).map(endedWord).join(' · ') : '4시간 · 12시간 · 일봉 모두 검증된 신호가 없어요') + '</div>'));
     }
     // forming candles: only when every condition (or all but one) is already met, with how often such a candle really closed with it
     forming.slice(0, 2).forEach(function (f) {
@@ -615,8 +620,12 @@ function aiText(d, base) {
     if (d.vol15x != null) L.push('- 현재 15분봉 거래량 평균의 ' + n(d.vol15x, 1) + '배' + (d.rvol != null ? ' · 최근 1시간 거래대금 평소의 ' + n(d.rvol, 1) + '배' : ''));
     L.push('');
     L.push('## 2. 7년 실측 신호 (2020~2026, 8개 코인, 수수료 0.1% 차감, 전·후반기 모두 플러스인 것만)');
-    if (d.edge && d.edge.hits.length) {
-        d.edge.hits.forEach(function (h) {
+    var live = d.edge ? d.edge.hits.filter(function (h) { return !h.done; }) : [];
+    if (d.edge) d.edge.hits.forEach(function (h) {
+        if (h.done) L.push('- [종료] ' + E.TF[h.tf].name + ' ' + h.name + ' (' + h.barsAgo + '봉 전): 이미 ' + (h.done === 'tp' ? '목표(+1 ATR) 도달' : '손절(−1 ATR) 도달') + ' → 지금 진입 근거 아님');
+    });
+    if (live.length) {
+        live.forEach(function (h) {
             var cfg = E.TF[h.tf];
             L.push('- [확정] ' + dirWord(h.dir) + ' · ' + cfg.name + ' ' + h.name + (h.barsAgo ? ' (' + h.barsAgo + '봉 전)' : ' (방금 마감)') + ': ±1 ATR 먼저 닿을 확률 ' + Math.round(h.s.a) + '%, ' + edgeStatLine(h.s, h.tf) +
                 ' · 기준 종가 ' + f(h.close) + ' / 목표(+1 ATR) ' + f(h.tp) + ' / 손절(−1 ATR) ' + f(h.sl));
