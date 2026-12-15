@@ -179,7 +179,8 @@ function evaluate(kl, now) {
         var k = kl[tf];
         if (!Array.isArray(k) || k.length < TF[tf].q + 30) return;
         var rows = rowsOf(k), last = rows[rows.length - 1], closed = last.ct >= now ? rows.slice(0, -1) : rows;
-        var P = prep(closed, TF[tf].q, closed.length - TF[tf].mB - 2);
+        // quantiles for the last 40 closed bars: the hit window (mB bars) plus the 4h bars a 12h / 1d hit looks inside
+        var P = prep(closed, TF[tf].q, closed.length - Math.max(TF[tf].mB + 2, 40));
         byTf[tf] = P;
         if (closed.length < rows.length) form[tf] = last;
         var lb = P[P.length - 1];
@@ -196,7 +197,7 @@ function evaluate(kl, now) {
                 var i = n - 1 - a, b = P[i];
                 if (!fires(d, b, P[i - 1], cfg.h, X, tf)) continue;
                 var atr = b.atr;
-                out.hits.push({ tf: tf, k: d.k, fam: tf + ':' + d.c[0], dir: d.dir, name: d.name, barsAgo: a, t: b.t, close: b.c, atr: atr,
+                out.hits.push({ tf: tf, k: d.k, fam: tf + ':' + d.c[0] + '+' + d.c[1], dir: d.dir, done: resolved(P, i, form[tf], d.dir, b.c + d.dir * atr, b.c - d.dir * atr), name: d.name, barsAgo: a, t: b.t, close: b.c, atr: atr,
                     tp: b.c + d.dir * atr, sl: b.c - d.dir * atr, wick: d.c.indexOf('wick') >= 0 ? { lo: b.l, hi: b.h, c: b.c } : null, s: s,
                     conds: d.c.map(function (key) { return { n: C[key].n, ok: true, v: C[key].v ? C[key].v(b) : '' }; }).concat((d.x || []).map(function (key) { return { n: XC[key].n, ok: true, v: '' }; })) });
                 break;
@@ -215,16 +216,29 @@ function evaluate(kl, now) {
                 if (met < d.c.length - 1) return;
                 var fk = frac >= 0.75 ? '75' : frac >= 0.5 ? '50' : '';
                 var fr = fk && FORM[tf] && FORM[tf][d.k] && FORM[tf][d.k][fk];
-                out.forming.push({ tf: tf, k: d.k, fam: tf + ':' + d.c[0], dir: d.dir, name: d.name, met: met, total: d.c.length, frac: frac, s: s,
+                out.forming.push({ tf: tf, k: d.k, fam: tf + ':' + d.c[0] + '+' + d.c[1], dir: d.dir, name: d.name, met: met, total: d.c.length, frac: frac, s: s,
                     conf: fr ? (met === d.c.length ? fr.all : fr.miss1) : null,
                     conds: d.c.map(function (key) { return { n: C[key].n, ok: C[key].f(fb, P[n - 1], cfg.h), v: C[key].v ? C[key].v(fb) : '' }; }) });
             });
         }
     });
     // strongest first: just-closed before older, then by the measured +/-1 ATR odds
-    out.hits.sort(function (a, b) { return a.barsAgo - b.barsAgo || b.s.a - a.s.a; });
+    // (a hit whose +/-1 ATR race already ended goes after the live ones)
+    out.hits.sort(function (a, b) { return (a.done ? 1 : 0) - (b.done ? 1 : 0) || a.barsAgo - b.barsAgo || b.s.a - a.s.a; });
     out.forming.sort(function (a, b) { return (b.met / b.total) - (a.met / a.total) || b.s.a - a.s.a; });
     return out;
+}
+// has the +/-1 ATR race of the hit at bar i already ended? The closed bars after it, then the forming candle; the stop
+// is checked first inside a bar, as in the backtest. 'tp', 'sl' or null (still open).
+function resolved(P, i, row, dir, tp, sl) {
+    var bars = P.slice(i + 1), k, f;
+    if (row) bars.push(row);
+    for (k = 0; k < bars.length; k++) {
+        f = bars[k];
+        if (dir > 0 ? f.l <= sl : f.h >= sl) return 'sl';
+        if (dir > 0 ? f.h >= tp : f.l <= tp) return 'tp';
+    }
+    return null;
 }
 // the forming candle as bar n after the closed bars P, built the way prep() builds a bar (extremes, average volume and
 // delta quantiles from the bars before it; RSI / EMA / ATR carried from the last closed bar)
@@ -238,6 +252,6 @@ function formingView(P, row, cfg) {
 }
 
 root.CF_EDGE = { TF: TF, TFS: TFS, C: C, XC: XC, DEFS: DEFS, defsFor: defsFor, prep: prep, partial: partial, quant: quant,
-    condsMet: condsMet, fires: fires, makeX: makeX, evaluate: evaluate, stat: stat, formingView: formingView,
+    condsMet: condsMet, fires: fires, resolved: resolved, makeX: makeX, evaluate: evaluate, stat: stat, formingView: formingView,
     TABLE: TABLE, FORM: FORM, META: META };
 })(typeof window !== 'undefined' ? window : this);
