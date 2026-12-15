@@ -1,0 +1,130 @@
+7-year edge table (2020-01-01 .. 2026-12-14, 8 coins, NET of 0.10 % fee, halves split 2023-07-01)
+ok = n>=30, both halves: mean > 0 and +/-1 ATR win > 50 %
+
+== 4h  (mid = 24시간, long = 4일, +/-1 ATR race within 4일)
+bt           OK  n=723  (442d)  mid +0.57% t+2.3 win 50.6% [50.9/50.4] halves +0.62%/+0.52%  long +1.73%  ATR 55.7% [56.6/54.8]  매수 폭발 돌파
+             forming @50%: all met -> closes with signal 45.9% (n=194), one short -> 11.1% (n=2712)
+             forming @75%: all met -> closes with signal 70.4% (n=406), one short -> 8.4% (n=3510)
+bt70         OK  n=362  (253d)  mid +1.04% t+2.4 win 53.6% [50.9/55.7] halves +1.29%/+0.84%  long +1.61%  ATR 57.5% [56.5/58.2]  매수 폭발 돌파 + RSI>70
+             forming @50%: all met -> closes with signal 46.3% (n=123), one short -> 10.4% (n=1051)
+             forming @75%: all met -> closes with signal 67.2% (n=238), one short -> 7.8% (n=1423)
+bt75         OK  n=191  (140d)  mid +0.88% t+2.1 win 51.8% [48.1/54.5] halves +0.42%/+1.21%  long +2.43%  ATR 58.1% [53.2/61.6]  매수 폭발 돌파 + RSI>75
+             forming @50%: all met -> closes with signal 45.5% (n=77), one short -> 9% (n=589)
+             forming @75%: all met -> closes with signal 67.6% (n=136), one short -> 5.9% (n=937)
+btUp         OK  n=549  (356d)  mid +0.76% t+2.5 win 51% [48.8/52.8] halves +0.76%/+0.76%  long +2.33%  ATR 55.7% [55.8/55.7]  매수 폭발 돌파 + EMA200 위
+             forming @50%: all met -> closes with signal 42.6% (n=155), one short -> 11.4% (n=1937)
+             forming @75%: all met -> closes with signal 68.6% (n=303), one short -> 8.7% (n=2578)
+exh              n=589  (215d)  mid +0.78% t+2.1 win 57.2% [61.4/53.7] halves +0.83%/+0.74%  long +0.35%  ATR 44.8% [47.4/42.7]  EXH 저점 소진
+             forming @50%: all met -> closes with signal 82.9% (n=117), one short -> 8.1% (n=2722)
+             forming @75%: all met -> closes with signal 89.8% (n=325), one short -> 4.9% (n=4161)
+exh35            n=389  (148d)  mid +1.19% t+2.2 win 59.4% [62.7/56.6] halves +1.22%/+1.16%  long +0.68%  ATR 43.8% [44.6/43.1]  EXH 저점 소진 + RSI<35
+             forming @50%: all met -> closes with signal 79.1% (n=91), one short -> 9.3% (n=1314)
+             forming @75%: all met -> closes with signal 82.5% (n=228), one short -> 7.2% (n=1806)
+exhUp            n=138  (69 d)  mid +0.25% t+0.6 win 51.4% [60.6/43.1] halves -0.12%/+0.59%  long +0.36%  ATR 41.3% [48.5/34.7]  EXH 저점 소진 + EMA200 위
+             forming @50%: all met -> closes with signal 81.5% (n=27), one short -> 5.6% (n=876)
+             forming @75%: all met -> closes with signal 90.7% (n=75), one short -> 2.7% (n=1607)
+exhDn            n=451  (176d)  mid +0.94% t+2.1 win 59% [61.7/56.8] halves +1.14%/+0.78%  long +0.35%  ATR 45.9% [47/45]  EXH 저점 소진 + EMA200 아래
+             forming @50%: all met -> closes with signal 77.8% (n=90), one short -> 8.9% (n=1963)
+             forming @75%: all met -> closes with signal 88% (n=250), one short -> 5.7% (n=2879)
+sc30             n=416  (175d)  mid +0.63% t+2.7 win 55.5% [57.2/54.2] halves +0.40%/+0.81%  long +0.52%  ATR 42.7% [36.9/47]  SC 투매 반등 + RSI<30
+             forming @50%: all met -> closes with signal 56.9% (n=144), one short -> 14.5% (n=788)
+             forming @75%: all met -> closes with signal 65.8% (n=278), one short -> 9% (n=1194)
+brk20        OK  n=1252 (655d)  mid +1.42% t+3.5 win 49.8% [48/51.5] halves +2.12%/+0.79%  long +3.44%  ATR 52.9% [54.1/51.8]  20봉 고점 돌파 + 거래량 2배 + EMA200 위
+             forming @50%: all met -> closes with signal 85.5% (n=221), one short -> 21.5% (n=2170)
+             forming @75%: all met -> closes with signal 89.4% (n=593), one short -> 13.3% (n=3706)
+brk50        OK  n=1478 (701d)  mid +1.40% t+4.0 win 49.1% [46.3/51.7] halves +1.98%/+0.83%  long +3.39%  ATR 53% [53.8/52.2]  50봉 고점 돌파 + 거래량 1.5배 + EMA200 위
+             forming @50%: all met -> closes with signal 83.5% (n=370), one short -> 19.5% (n=2404)
+             forming @75%: all met -> closes with signal 86.5% (n=877), one short -> 8.3% (n=5189)
+bd20             n=1073 (469d)  mid -0.26% t-1.9 win 46.5% [45.5/47.4] halves -0.18%/-0.34%  long -0.14%  ATR 56% [56.4/55.6]  20봉 저점 이탈 + 매도 델타 + EMA200 아래
+             forming @50%: all met -> closes with signal 41.9% (n=849), one short -> 2.8% (n=9947)
+             forming @75%: all met -> closes with signal 60.7% (n=954), one short -> 3.1% (n=8050)
+bt70_d1Up    OK  n=187  (143d)  mid +0.83% t+2.1 win 52.4% [40.6/58.5] halves +0.33%/+1.08%  long +1.76%  ATR 62.6% [57.8/65]  매수 폭발 + RSI>70 + 일봉 EMA200 위
+bt70_h12Up   OK  n=221  (171d)  mid +1.54% t+2.3 win 53.4% [45.7/58.9] halves +1.88%/+1.30%  long +2.47%  ATR 61.1% [58.7/62.8]  매수 폭발 + RSI>70 + 12시간봉 EMA200 위
+exh35_d1Dn       n=213  (94 d)  mid +0.45% t+0.8 win 56.3% [61.3/53.4] halves +0.02%/+0.70%  long +0.32%  ATR 43.9% [47.5/41.7]  EXH + RSI<35 + 일봉 EMA200 아래
+exh35_d1Up       n=153  (65 d)  mid +2.13% t+2.0 win 61.4% [60.8/62] halves +2.33%/+1.94%  long +1.76%  ATR 43.8% [41.9/45.6]  EXH + RSI<35 + 일봉 EMA200 위
+brk20_d1Up       n=753  (449d)  mid +1.62% t+2.6 win 51.3% [46.9/54.5] halves +2.76%/+0.76%  long +3.92%  ATR 52.1% [49.1/54.3]  20봉 돌파 + 거래량 2배 + 일봉 EMA200 위
+
+== 12h  (mid = 2일, long = 7일, +/-1 ATR race within 7일)
+bt           OK  n=192  (146d)  mid +1.97% t+3.0 win 58.3% [57.1/59.1] halves +1.76%/+2.11%  long +2.84%  ATR 64.1% [66.2/62.6]  매수 폭발 돌파
+             forming @50%: all met -> closes with signal 47.7% (n=65), one short -> 9% (n=882)
+             forming @75%: all met -> closes with signal 72% (n=118), one short -> 6.5% (n=1115)
+bt70         OK  n=103  (84 d)  mid +3.18% t+3.4 win 66% [65.8/66.2] halves +3.18%/+3.18%  long +5.01%  ATR 66% [68.4/64.6]  매수 폭발 돌파 + RSI>70
+             forming @50%: all met -> closes with signal 46.3% (n=41), one short -> 8.3% (n=326)
+             forming @75%: all met -> closes with signal 67.1% (n=76), one short -> 7.6% (n=463)
+bt75         OK  n=58   (47 d)  mid +3.73% t+2.9 win 70.7% [77.8/67.5] halves +6.72%/+2.38%  long +6.59%  ATR 67.2% [77.8/62.5]  매수 폭발 돌파 + RSI>75
+             forming @50%: all met -> closes with signal 40% (n=25), one short -> 6.2% (n=209)
+             forming @75%: all met -> closes with signal 54.8% (n=42), one short -> 6.9% (n=320)
+btUp         OK  n=124  (104d)  mid +2.32% t+2.8 win 62.9% [63.2/62.8] halves +2.80%/+2.10%  long +2.84%  ATR 61.3% [60.5/61.6]  매수 폭발 돌파 + EMA200 위
+             forming @50%: all met -> closes with signal 42.9% (n=49), one short -> 7% (n=574)
+             forming @75%: all met -> closes with signal 67.4% (n=89), one short -> 5.4% (n=784)
+exh              n=132  (47 d)  mid +0.59% t+0.6 win 57.6% [50.9/62.7] halves -0.31%/+1.26%  long +1.62%  ATR 55% [49.1/59.5]  EXH 저점 소진
+             forming @50%: all met -> closes with signal 84.2% (n=19), one short -> 6.1% (n=839)
+             forming @75%: all met -> closes with signal 85.7% (n=42), one short -> 4.9% (n=1278)
+exh35        OK  n=103  (38 d)  mid +1.40% t+1.6 win 62.1% [60.5/63.1] halves +1.41%/+1.39%  long +2.24%  ATR 58.8% [60.5/57.8]  EXH 저점 소진 + RSI<35
+             forming @50%: all met -> closes with signal 83.3% (n=18), one short -> 8.4% (n=356)
+             forming @75%: all met -> closes with signal 84.8% (n=33), one short -> 9.4% (n=519)
+exhUp            n=24   (13 d)  mid +3.54% t+2.2 win 54.2% [35.7/80] halves +1.62%/+6.22%  long +5.49%  ATR 52.2% [28.6/88.9]  EXH 저점 소진 + EMA200 위
+             forming @50%: all met -> closes with signal 100% (n=2), one short -> 4.2% (n=289)
+             forming @75%: all met -> closes with signal 100% (n=7), one short -> 1.8% (n=487)
+exhDn            n=108  (41 d)  mid -0.07% t-0.1 win 58.3% [55.8/60] halves -0.94%/+0.50%  long +0.76%  ATR 55.6% [55.8/55.4]  EXH 저점 소진 + EMA200 아래
+             forming @50%: all met -> closes with signal 82.4% (n=17), one short -> 6.5% (n=569)
+             forming @75%: all met -> closes with signal 82.9% (n=35), one short -> 6% (n=833)
+sc30         OK  n=92   (52 d)  mid +1.28% t+2.4 win 68.5% [83.3/63.2] halves +1.70%/+1.13%  long +0.84%  ATR 54.9% [60.9/52.9]  SC 투매 반등 + RSI<30
+             forming @50%: all met -> closes with signal 42.9% (n=35), one short -> 12.9% (n=232)
+             forming @75%: all met -> closes with signal 62.5% (n=64), one short -> 8% (n=402)
+brk20        OK  n=321  (244d)  mid +2.56% t+3.4 win 55.8% [58/53.7] halves +3.44%/+1.73%  long +7.93%  ATR 55.1% [58/52.4]  20봉 고점 돌파 + 거래량 2배 + EMA200 위
+             forming @50%: all met -> closes with signal 92.3% (n=65), one short -> 18.6% (n=769)
+             forming @75%: all met -> closes with signal 92.6% (n=163), one short -> 10.5% (n=1240)
+brk50            n=460  (318d)  mid +2.09% t+3.8 win 51.7% [54.3/49.6] halves +3.18%/+1.18%  long +6.18%  ATR 51.3% [57.1/46.4]  50봉 고점 돌파 + 거래량 1.5배 + EMA200 위
+             forming @50%: all met -> closes with signal 87% (n=123), one short -> 17.9% (n=872)
+             forming @75%: all met -> closes with signal 90.5% (n=275), one short -> 7.9% (n=1715)
+bd20             n=359  (177d)  mid +0.18% t+0.6 win 44% [43.2/44.6] halves +0.65%/-0.14%  long +1.15%  ATR 52.8% [51.1/54]  20봉 저점 이탈 + 매도 델타 + EMA200 아래
+             forming @50%: all met -> closes with signal 50.7% (n=288), one short -> 3.7% (n=2854)
+             forming @75%: all met -> closes with signal 70.1% (n=331), one short -> 3% (n=2303)
+bt70_d1Up    OK  n=66   (60 d)  mid +2.59% t+2.3 win 65.2% [73.3/62.7] halves +5.59%/+1.71%  long +3.67%  ATR 65.2% [73.3/62.7]  매수 폭발 + RSI>70 + 일봉 EMA200 위
+bt_h4bt      OK  n=121  (99 d)  mid +1.89% t+3.0 win 57.9% [59.2/56.9] halves +2.19%/+1.68%  long +1.92%  ATR 64.5% [71.4/59.7]  매수 폭발 + 안쪽 4시간봉도 매수 폭발
+exh35_d1Dn   OK  n=74   (32 d)  mid +0.63% t+0.6 win 56.8% [55.2/57.8] halves +0.19%/+0.91%  long +1.93%  ATR 56.8% [58.6/55.6]  EXH + RSI<35 + 일봉 EMA200 아래
+exh35_d1Up       n=29   (15 d)  mid +3.36% t+3.4 win 75.9% [77.8/75] halves +5.32%/+2.48%  long +3.04%  ATR 64.3% [66.7/63.2]  EXH + RSI<35 + 일봉 EMA200 위
+exh_d1exh        n=18   (9  d)  mid +2.51% t+0.9 win 61.1% [60/61.5] halves +2.10%/+2.67%  long +1.95%  ATR 61.1% [60/61.5]  12시간봉 EXH + 같은 날 일봉 EXH
+brk20_d1Up       n=250  (196d)  mid +2.57% t+2.7 win 53.2% [56.4/50.7] halves +4.07%/+1.39%  long +9.01%  ATR 53.6% [58.2/50]  20봉 돌파 + 거래량 2배 + 일봉 EMA200 위
+
+== 1d  (mid = 5일, long = 20일, +/-1 ATR race within 20일)
+bt               n=67   (63 d)  mid +0.60% t+0.3 win 55.2% [52.2/56.8] halves -3.11%/+2.55%  long +5.59%  ATR 64.2% [52.2/70.5]  매수 폭발 돌파
+             forming @50%: all met -> closes with signal 46.2% (n=13), one short -> 11.6% (n=319)
+             forming @75%: all met -> closes with signal 88.4% (n=43), one short -> 4% (n=453)
+bt70             n=40   (37 d)  mid +0.58% t+0.3 win 52.5% [50/53.6] halves -5.42%/+3.15%  long +8.91%  ATR 65% [50/71.4]  매수 폭발 돌파 + RSI>70
+             forming @50%: all met -> closes with signal 66.7% (n=6), one short -> 12.1% (n=132)
+             forming @75%: all met -> closes with signal 80.8% (n=26), one short -> 5.8% (n=191)
+bt75             n=19   (18 d)  mid -0.75% t-0.3 win 57.9% [33.3/62.5] halves -13.57%/+1.66%  long +9.11%  ATR 68.4% [0/81.3]  매수 폭발 돌파 + RSI>75
+             forming @50%: all met -> closes with signal 66.7% (n=3), one short -> 6.9% (n=87)
+             forming @75%: all met -> closes with signal 83.3% (n=12), one short -> 2.8% (n=141)
+btUp             n=47   (46 d)  mid -0.38% t-0.2 win 48.9% [40/51.4] halves -6.83%/+1.36%  long +7.39%  ATR 61.7% [40/67.6]  매수 폭발 돌파 + EMA200 위
+             forming @50%: all met -> closes with signal 50% (n=8), one short -> 11.8% (n=212)
+             forming @75%: all met -> closes with signal 89.3% (n=28), one short -> 4.2% (n=312)
+exh          OK  n=67   (31 d)  mid +3.75% t+2.4 win 61.2% [48.3/71.1] halves +2.05%/+5.05%  long +6.68%  ATR 59.1% [55.2/62.2]  EXH 저점 소진
+             forming @50%: all met -> closes with signal 100% (n=5), one short -> 10.6% (n=311)
+             forming @75%: all met -> closes with signal 97.1% (n=34), one short -> 3.2% (n=555)
+exh35        OK  n=51   (25 d)  mid +5.31% t+2.9 win 70.6% [56.5/82.1] halves +3.64%/+6.67%  long +7.89%  ATR 64% [56.5/70.4]  EXH 저점 소진 + RSI<35
+             forming @50%: all met -> closes with signal 100% (n=4), one short -> 14.5% (n=165)
+             forming @75%: all met -> closes with signal 92.6% (n=27), one short -> 6.8% (n=207)
+exhUp            n=7    (5  d)  mid +0.28% t+0.1 win 42.9% [100/33.3] halves +18.16%/-2.70%  long +4.94%  ATR 28.6% [100/16.7]  EXH 저점 소진 + EMA200 위
+             forming @50%: all met -> closes with signal 0% (n=0), one short -> 2.5% (n=79)
+             forming @75%: all met -> closes with signal 100% (n=2), one short -> 0% (n=208)
+exhDn        OK  n=60   (30 d)  mid +4.15% t+2.5 win 63.3% [46.4/78.1] halves +1.47%/+6.50%  long +6.89%  ATR 62.7% [53.6/71]  EXH 저점 소진 + EMA200 아래
+             forming @50%: all met -> closes with signal 100% (n=5), one short -> 12.7% (n=237)
+             forming @75%: all met -> closes with signal 96.9% (n=32), one short -> 4.7% (n=381)
+sc30             n=35   (21 d)  mid -3.45% t-2.2 win 51.4% [50/51.9] halves -1.77%/-3.95%  long -2.62%  ATR 40% [62.5/33.3]  SC 투매 반등 + RSI<30
+             forming @50%: all met -> closes with signal 20% (n=10), one short -> 11.4% (n=70)
+             forming @75%: all met -> closes with signal 85.7% (n=7), one short -> 11.8% (n=144)
+brk20            n=125  (111d)  mid +7.80% t+2.0 win 47.2% [55.8/41.1] halves +15.48%/+2.33%  long +20.57%  ATR 47.2% [42.3/50.7]  20봉 고점 돌파 + 거래량 2배 + EMA200 위
+             forming @50%: all met -> closes with signal 76.9% (n=13), one short -> 16.8% (n=309)
+             forming @75%: all met -> closes with signal 91.4% (n=58), one short -> 9.4% (n=554)
+brk50            n=201  (168d)  mid +7.61% t+2.9 win 53.2% [61.3/47.9] halves +15.05%/+2.68%  long +18.75%  ATR 50.2% [53.8/47.9]  50봉 고점 돌파 + 거래량 1.5배 + EMA200 위
+             forming @50%: all met -> closes with signal 90% (n=20), one short -> 28.5% (n=312)
+             forming @75%: all met -> closes with signal 94.2% (n=104), one short -> 10.4% (n=795)
+bd20             n=150  (84 d)  mid +1.49% t+2.0 win 54.7% [52.9/55.6] halves +1.49%/+1.49%  long +4.12%  ATR 57.1% [49/61.2]  20봉 저점 이탈 + 매도 델타 + EMA200 아래
+             forming @50%: all met -> closes with signal 35.9% (n=92), one short -> 3.7% (n=1324)
+             forming @75%: all met -> closes with signal 64.8% (n=125), one short -> 3.2% (n=1085)
+bt_h4bt          n=43   (41 d)  mid +0.78% t+0.4 win 58.1% [63.6/56.3] halves -0.32%/+1.16%  long +5.73%  ATR 69.8% [54.5/75]  매수 폭발 + 안쪽 4시간봉도 매수 폭발
+
+wrote the table into app/src/main/assets/edge.js
