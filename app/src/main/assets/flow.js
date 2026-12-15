@@ -117,14 +117,20 @@ CF.defineSettings('depth', {
     ]
 });
 CF.defineSettings('heat', {
-    title: '호가 히트맵 설정', onChange: function () { heatRecolor(); redraw(); },
+    title: '호가 히트맵 설정', onChange: function (c, k) {
+        if ((k === 'range' || k == null) && Heat.timer && Heat.frac !== heatFrac()) { HEAT.stop(); HEAT.start(); return; }   // a new price grid: start over
+        heatRecolor(); heatBarSync(); redraw();
+    },
     fields: [
         { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', '열화상'], ['ice', '아이스'], ['mono', '흑백']] },
-        { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
+        { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 0.5 },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 100, min: 20, max: 100, step: 1, unit: '%' },
+        { k: 'range', t: 'sel', label: '가격 범위', def: 'auto', opts: [['auto', '자동 (긴 봉일수록 넓게)'], ['narrow', '좁게 (현재가 ±2.9%)'], ['wide', '넓게 (현재가 ±8%)']] },
+        { k: 'bar', t: 'bool', label: '차트 위 민감도 슬라이더', sub: '차트 왼쪽 아래의 막대를 밀어 바로 조절합니다', def: true },
+        { k: 'hover', t: 'bool', label: '커서 위치의 대기 수량 표', sub: '마우스를 올리거나 길게 누른 곳의 가격별 코인 수량과 금액', def: true },
         { k: 'extend', t: 'bool', label: '현재 호가를 좌우로 연장해 표시', sub: '쌓인 기록이 없는 구간을 현재 대기 물량으로 채웁니다', def: true },
         { k: 'legend', t: 'bool', label: '켤 때 색상 안내 잠깐 보여주기', def: true },
-        { t: 'note', label: '호가창에 쌓여 있는 대기 주문 물량을 색으로 보여줍니다. 밝고 뜨거운 색일수록 대기 물량이 많아 지지·저항이 되기 쉬운 가격대입니다. 앱을 켜 둔 동안 기록이 쌓이며, 봉 주기에 맞춰 기록 간격이 자동 조절됩니다.' }
+        { t: 'note', label: '호가창에 쌓여 있는 대기 주문 물량을 색으로 보여줍니다. 밝고 뜨거운 색일수록 대기 물량이 많아 지지·저항이 되기 쉬운 가격대입니다. 앱을 켜 둔 동안 기록이 쌓이며, 봉 주기에 맞춰 기록 간격이 자동 조절됩니다. 거래소가 처음 보내 주는 호가는 현재가 근처뿐이라, 먼 가격대(±2% 밖)는 켜 둔 뒤 몇 분에 걸쳐 채워집니다.' }
     ]
 });
 CF.defineSettings('bidask', {
@@ -261,8 +267,12 @@ function liqSave() {
     liq.saveT = setTimeout(function () { liqPrune(); LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }, 3000);
 }
 // one liquidation from any source. side: 'L' = a long position was liquidated (forced sell), 'S' = a short (forced buy)
+// OKX's liquidation-orders also replays events hours old: they would land on old candles, and their bubble at today's
+// price. Every caller is a live stream, so anything older than a few minutes (room for a phone clock that is off) is dropped.
+var LIQ_MAX_AGE_MS = 5 * 60000;
 function liqAdd(src, tMs, side, price, usd) {
     if (!(usd > 0) || !(price > 0)) return;
+    if (Date.now() - tMs > LIQ_MAX_AGE_MS) { liq.stale = (liq.stale || 0) + 1; return; }
     var t = Math.floor(tMs / 1000), m = t - t % 60, b = liq.min[m] || (liq.min[m] = { L: 0, S: 0 });
     b[side] += usd;
     if (src !== 'bn') b.x = (b.x || 0) + usd;                                          // part from the other exchanges
@@ -1062,7 +1072,17 @@ CF.registerFeature('depth', {
 // Each ~1.5 s the resting liquidity per price cell is sampled into one pixel column of an off-screen canvas. The canvas
 // is stretched over the chart (time → x, price → y), so panning/zooming is a single drawImage call. Raw intensities are
 // kept per column, so palette/sensitivity changes recolor the whole history, and a price re-centering keeps it too.
-var Heat = { COLS: 1200, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 1.5, cols: 0, med: 0, timer: null, off: null, buf: [] };
+// buf: one byte per cell (the color), raw: the dollars behind it (for the readout; null for columns restored from storage)
+var Heat = { COLS: 1200, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 1.5, cols: 0, med: 0, timer: null, off: null, buf: [], raw: [], frac: 0.00018 };
+// Row height as a share of the price. 320 rows of 0.018 % cover ±2.9 %: right for 1-minute candles, but a 1-hour chart
+// moves past that in a day and the walls that matter sit further out. Longer candles get taller rows, up to ±8 % (as far
+// as the kept book reaches, see Book.prune).
+function heatFrac() {
+    var r = CF.S('heat').range, s = CF.secs();
+    if (r === 'narrow') return 0.00018;
+    if (r === 'wide') return 0.0005;
+    return s <= 60 ? 0.00018 : s <= 300 ? 0.00025 : s <= 900 ? 0.00035 : 0.0005;
+}
 var HEAT_PAL = {
     fire: [[0.04, 20, 40, 110, 70], [0.25, 30, 100, 210, 130], [0.5, 0, 200, 200, 170], [0.75, 250, 215, 0, 200], [1, 255, 90, 50, 235]],
     ice: [[0.04, 10, 25, 70, 60], [0.3, 25, 80, 190, 130], [0.6, 0, 185, 230, 180], [1, 235, 250, 255, 235]],
@@ -1071,8 +1091,8 @@ var HEAT_PAL = {
 function heatInit(mid) {
     Heat.cv = document.createElement('canvas'); Heat.cv.width = Heat.COLS; Heat.cv.height = Heat.ROWS;
     Heat.cx = Heat.cv.getContext('2d', { willReadFrequently: true });
-    Heat.step = mid * 0.00018; Heat.low = mid - Heat.step * Heat.ROWS / 2; Heat.high = Heat.low + Heat.step * Heat.ROWS;
-    Heat.cols = 0; Heat.t0 = 0; Heat.med = 0; Heat.buf = [];
+    Heat.step = mid * Heat.frac; Heat.low = mid - Heat.step * Heat.ROWS / 2; Heat.high = Heat.low + Heat.step * Heat.ROWS;
+    Heat.cols = 0; Heat.t0 = 0; Heat.med = 0; Heat.buf = []; Heat.raw = [];
 }
 // q: cell liquidity relative to the book's 90th-percentile cell, ×64 (0..255). Only cells well above that (real walls)
 // get warm colors; the dense band right around the price no longer saturates the whole map.
@@ -1101,11 +1121,13 @@ function heatRecolor() {
 function heatRecenter(mid) {
     var d = Math.round((mid - Heat.step * Heat.ROWS / 2 - Heat.low) / Heat.step);
     if (!d) return;
-    Heat.buf = Heat.buf.map(function (col) {
-        var n = new Uint8Array(Heat.ROWS);
+    function shift(col) {
+        if (!col) return col;
+        var n = new col.constructor(Heat.ROWS);
         for (var j = 0; j < Heat.ROWS; j++) { var o = j + d; if (o >= 0 && o < Heat.ROWS) n[j] = col[o]; }
         return n;
-    });
+    }
+    Heat.buf = Heat.buf.map(shift); Heat.raw = Heat.raw.map(shift);
     Heat.low += d * Heat.step; Heat.high = Heat.low + Heat.step * Heat.ROWS;
     heatRecolor();
 }
@@ -1124,9 +1146,9 @@ function heatSample() {
     for (i = 0; i < rows; i++) col[i] = Math.min(255, Math.round(vals[i] / base * 64));
     var cfg = CF.S('heat'), pal = HEAT_PAL[cfg.palette] || HEAT_PAL.fire, span = heatSpan(cfg.gain), img = Heat.cx.createImageData(1, rows);
     for (var r = 0; r < rows; r++) heatPixel(col[rows - 1 - r], pal, span, img.data, r * 4);
-    if (Heat.cols >= Heat.COLS) { Heat.cx.drawImage(Heat.cv, -1, 0); Heat.t0 += Heat.dt; Heat.buf.shift(); }       // scroll left by one column
+    if (Heat.cols >= Heat.COLS) { Heat.cx.drawImage(Heat.cv, -1, 0); Heat.t0 += Heat.dt; Heat.buf.shift(); Heat.raw.shift(); }   // scroll left by one column
     else { if (Heat.cols === 0) Heat.t0 = Date.now() / 1000; Heat.cols++; }
-    Heat.buf.push(col);
+    Heat.buf.push(col); Heat.raw.push(new Float32Array(vals));
     Heat.cx.putImageData(img, Heat.cols - 1, 0);
     CF.redraw();
     return true;
@@ -1146,7 +1168,8 @@ function paintHeat(ctx, w, h) {
     ctx.globalAlpha = a;
     ctx.drawImage(Heat.cv, 0, 0, Heat.cols, Heat.ROWS, x0, y0, x1 - x0, y1 - y0);
     ctx.restore();
-    if (cfg.legend && Date.now() - Heat.startedAt < 8000) {                 // color key for a few seconds after switching on
+    if (heatBar) heatBarPlace(h);
+    if (cfg.legend && !heatBar && Date.now() - Heat.startedAt < 8000) {     // color key for a few seconds after switching on (the slider shows it itself)
         var pal = HEAT_PAL[cfg.palette] || HEAT_PAL.fire, gw = 64, gx = 28;      // clear of the rail's collapse handle
         var volTop = CF.ind.vol ? h * (1 - CF.S('vol').height / 100) : h, gy = Math.max(30, volTop - 22);
         var g = ctx.createLinearGradient(gx, 0, gx + gw, 0);
@@ -1154,8 +1177,98 @@ function paintHeat(ctx, w, h) {
         pal.forEach(function (st) { g.addColorStop(st[0], 'rgba(' + (st[1] | 0) + ',' + (st[2] | 0) + ',' + (st[3] | 0) + ',' + Math.min(1, st[4] / 255 + 0.15).toFixed(2) + ')'); });
         ctx.fillStyle = 'rgba(19,23,34,.55)'; ctx.fillRect(gx - 2, gy - 2, gw + 4, 9);
         ctx.fillStyle = g; ctx.fillRect(gx, gy, gw, 5);
-        tag(ctx, '호가 대기물량  적음 → 많음', gx, gy - 8, '#9aa3b2', 'left');
+        tag(ctx, '호가 대기물량  적음 → 많음' + (Heat.src === 'collector' ? '  · 수집기 기록' : ''), gx, gy - 8, '#9aa3b2', 'left');
     }
+}
+// ---- reading the map: amounts under the cursor, sensitivity slider -----------------------------------------------------
+// The colors only say "more than usual here". With the crosshair on the map (mouse over it, or a long press on a phone) a
+// small table next to it lists the cells around that price at that moment: price, coins resting there, dollars.
+var heatHover = null;
+chart.subscribeCrosshairMove(function (p) {
+    var pt = p && p.point && !p.paneIndex ? { x: p.point.x, y: p.point.y } : null;   // main pane only
+    var had = heatHover; heatHover = pt;
+    if (Heat.offTop && (pt || had)) CF.redraw();
+});
+function heatCellAt(x, y) {
+    var x0 = CF.xOf(Heat.t0), x1 = CF.xOf(Heat.t0 + Heat.cols * Heat.dt), p = CF.priceAt(y);
+    if (x0 == null || x1 == null || x1 <= x0 || p == null) return null;
+    if ((x < x0 || x >= x1) && !CF.S('heat').extend) return null;
+    // over the stretched edges (no record there) the nearest recorded column is read; the table says its time
+    var c = clamp(Math.floor((x - x0) / (x1 - x0) * Heat.cols), 0, Heat.cols - 1), r = Math.floor((p - Heat.low) / Heat.step);
+    return c >= 0 && c < Heat.cols && r >= 0 && r < Heat.ROWS ? { c: c, r: r, x0: x0, x1: x1 } : null;
+}
+// dollars resting in one cell. Columns restored from the device kept only the color byte: theirs is an estimate (≈), and
+// a byte at its ceiling means "at least" (≥).
+function heatUsd(c, r) {
+    var raw = Heat.raw[c]; if (raw) return { v: raw[r] };
+    var q = Heat.buf[c] ? Heat.buf[c][r] : 0;
+    return { v: q / 64 * Math.max(Heat.med || 0, 1), est: q > 0, cap: q >= 255 };
+}
+function fmtQty(v) { return v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e4 ? (v / 1e3).toFixed(1) + 'K' : v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toPrecision(2); }
+function paintHeatTip(ctx, w, h) {
+    var hv = heatHover; if (!hv || !Heat.cols || !CF.S('heat').hover) return;
+    var at = heatCellAt(hv.x, hv.y); if (!at) return;
+    var cw = (at.x1 - at.x0) / Heat.cols, rows = [], coin = CF.symbol().replace(/(USDT|USDC|USD)$/, ''), r;
+    for (r = at.r + 2; r >= at.r - 2; r--) {
+        if (r < 0 || r >= Heat.ROWS) continue;
+        var lo = Heat.low + r * Heat.step, u = heatUsd(at.c, r), pre = (u.est ? '≈' : '') + (u.cap ? '≥' : '');
+        rows.push({ me: r === at.r, p: CF.fmtPrice(lo), q: u.v > 0 ? pre + fmtQty(u.v / (lo + Heat.step / 2)) : '–', usd: u.v > 0 ? '$' + fmtAmt(u.v) : '' });
+    }
+    var yTop = CF.yOf(Heat.low + (at.r + 1) * Heat.step), yBot = CF.yOf(Heat.low + at.r * Heat.step);
+    if (yTop != null && yBot != null && hv.x >= at.x0 && hv.x < at.x1) {         // outline the cell under the cursor
+        ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(at.x0 + at.c * cw) + 0.5, Math.round(yTop) + 0.5, Math.max(3, Math.round(cw)), Math.max(2, Math.round(yBot - yTop)));
+    }
+    var d = new Date((Heat.t0 + (at.c + 1) * Heat.dt) * 1000), utc = CF.S('chart').tz === 'utc';
+    var head = CF.pad2(utc ? d.getUTCHours() : d.getHours()) + ':' + CF.pad2(utc ? d.getUTCMinutes() : d.getMinutes()) + ':' + CF.pad2(utc ? d.getUTCSeconds() : d.getSeconds()) + ' · ' + coin + ' 수량';
+    ctx.font = '600 10.5px -apple-system, Roboto, sans-serif';
+    var wP = 0, wQ = 0, wU = 0;
+    rows.forEach(function (o) { wP = Math.max(wP, ctx.measureText(o.p).width); wQ = Math.max(wQ, ctx.measureText(o.q).width); wU = Math.max(wU, ctx.measureText(o.usd).width); });
+    var lh = 15, bw = Math.max(ctx.measureText(head).width, wP + wQ + wU + 24) + 14, bh = lh * (rows.length + 1) + 8;
+    var bx = hv.x + 16, by = hv.y - bh / 2;
+    if (bx + bw > w - 4) bx = hv.x - 16 - bw;                                   // flip to the left near the right edge
+    by = clamp(by, 4, Math.max(4, h - bh - 4));
+    ctx.fillStyle = 'rgba(19,23,34,.93)'; ctx.strokeStyle = 'rgba(120,123,134,.5)';
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 6); else ctx.rect(bx, by, bw, bh); ctx.fill(); ctx.stroke();
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = '#848E9C'; ctx.fillText(head, bx + 7, by + 4 + lh / 2);
+    rows.forEach(function (o, i) {
+        var y = by + 4 + lh * (i + 1.5);
+        if (o.me) { ctx.fillStyle = 'rgba(41,98,255,.28)'; ctx.fillRect(bx + 3, y - lh / 2, bw - 6, lh); }
+        ctx.textAlign = 'left'; ctx.fillStyle = o.me ? '#D1D4DC' : '#9aa3b2'; ctx.fillText(o.p, bx + 7, y);
+        ctx.textAlign = 'right'; ctx.fillStyle = o.me ? '#F0B90B' : '#D1D4DC'; ctx.fillText(o.q, bx + 7 + wP + 12 + wQ, y);
+        ctx.fillStyle = '#848E9C'; ctx.fillText(o.usd, bx + bw - 7, y);
+    });
+    ctx.textAlign = 'start';
+}
+// a slider at the lower left of the price pane, its track in the map's own colors: sensitivity without opening settings
+var heatBar = null, heatBarRaf = 0;
+function heatBarSync() {
+    var wrap = document.getElementById('chart_wrap'), want = !!Heat.timer && !!CF.S('heat').bar && !!wrap;
+    if (!want) { if (heatBar) { heatBar.remove(); heatBar = null; } return; }
+    var cfg = CF.S('heat'), pal = HEAT_PAL[cfg.palette] || HEAT_PAL.fire;
+    if (!heatBar) {
+        heatBar = document.createElement('div'); heatBar.id = 'heat_bar';
+        heatBar.innerHTML = '<button class="hb-n" aria-label="호가 히트맵 설정"></button><input type="range" min="1" max="10" step="0.5" aria-label="히트맵 민감도">';
+        var inp = heatBar.querySelector('input');
+        inp.addEventListener('input', function () {
+            var v = +inp.value;
+            clearTimeout(heatBarRaf);
+            heatBarRaf = setTimeout(function () { heatBarRaf = 0; CF.setCfg('heat', 'gain', v); }, 40);   // recolors the whole map: not on every pixel of a drag
+        });
+        heatBar.querySelector('.hb-n').onclick = function () { CF.openSettings('heat'); };
+        ['pointerdown', 'mousedown', 'touchstart', 'wheel'].forEach(function (ev) { heatBar.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
+        heatBar._top = null; wrap.appendChild(heatBar);
+    }
+    var inp2 = heatBar.querySelector('input');
+    if (+inp2.value !== cfg.gain) inp2.value = cfg.gain;
+    heatBar.querySelector('.hb-n').textContent = '히트맵' + (Heat.src === 'collector' ? ' · 수집기' : '');
+    inp2.style.background = 'linear-gradient(90deg, rgba(0,0,0,0) 0%, ' + pal.map(function (st) {
+        return 'rgba(' + (st[1] | 0) + ',' + (st[2] | 0) + ',' + (st[3] | 0) + ',' + Math.min(1, st[4] / 255 + 0.2).toFixed(2) + ') ' + Math.round(st[0] * 100) + '%';
+    }).join(', ') + ')';
+}
+function heatBarPlace(h) {                                                      // just above the bottom of the price pane
+    var top = Math.max(30, Math.round(h - 30));
+    if (heatBar._top !== top) { heatBar._top = top; heatBar.style.top = top + 'px'; }
 }
 // ---- heatmap history across pauses and restarts ------------------------------------------------------------------------
 // The map only exists while the page records it (Binance has no order-book history), and leaving the chart stops the
@@ -1206,32 +1319,75 @@ function heatRestore(rec) {
     if (!rec || rec.rows !== Heat.ROWS || rec.dt !== Heat.dt || Date.now() - rec.at > HEAT_KEEP_MS) return false;
     var gap = Math.max(0, Math.floor((now - (rec.t0 + rec.cols * rec.dt)) / rec.dt));
     if (gap >= Heat.COLS) return false;                                       // nothing of it would still be on the map
-    var buf = [], c;
-    for (c = 0; c < rec.cols; c++) buf.push(rec.buf.slice(c * rec.rows, (c + 1) * rec.rows));
-    for (c = 0; c < gap; c++) buf.push(new Uint8Array(rec.rows));
+    var buf = [], raw = [], c;
+    for (c = 0; c < rec.cols; c++) { buf.push(rec.buf.slice(c * rec.rows, (c + 1) * rec.rows)); raw.push(rec.raw ? rec.raw[c] : null); }
+    for (c = 0; c < gap; c++) { buf.push(new Uint8Array(rec.rows)); raw.push(null); }
     var drop = Math.max(0, buf.length - Heat.COLS);
     Heat.cv = document.createElement('canvas'); Heat.cv.width = Heat.COLS; Heat.cv.height = Heat.ROWS;
     Heat.cx = Heat.cv.getContext('2d', { willReadFrequently: true });
-    Heat.buf = buf.slice(drop); Heat.cols = Heat.buf.length; Heat.t0 = rec.t0 + drop * rec.dt;
+    Heat.buf = buf.slice(drop); Heat.raw = raw.slice(drop); Heat.cols = Heat.buf.length; Heat.t0 = rec.t0 + drop * rec.dt;
     Heat.low = rec.low; Heat.step = rec.step; Heat.high = Heat.low + Heat.step * Heat.ROWS; Heat.med = rec.med;
     heatRecolor();
     CF.redraw();
     return true;
 }
-CF.registerFeature('heat', {
+// ---- heatmap history from a collector (prototype, docs/collector.md) ----------------------------------------------------
+// A collector running around the clock records the Binance book as dollars per fixed price cell every few seconds. When
+// one is set (?collector=<url> once, kept on this device), the map starts from its recording instead of empty: the
+// samples are re-binned onto this map's grid, normalized the same way as live columns, and handed to heatRestore.
+function heatCollector() {
+    var q = /[?&]collector=([^&#]*)/.exec(location.search);
+    if (q) LS.set('collector', decodeURIComponent(q[1]) === 'off' ? null : decodeURIComponent(q[1]));
+    var u = LS.get('collector', null);
+    return typeof u === 'string' && /^https?:\/\/[^\s]+$/.test(u) ? u.replace(/\/+$/, '') : null;
+}
+heatCollector();                                                               // read ?collector= before the web page rewrites the address
+function heatFromRows(rows, dt) {
+    if (!rows || rows.length < 2) return null;
+    rows.sort(function (a, b) { return a.t - b.t; });
+    var last = rows[rows.length - 1], rowsN = Heat.ROWS, step = last.m * Heat.frac, low = last.m - step * rowsN / 2;
+    var t1 = Math.floor(Date.now() / 1000), n = Math.min(Heat.COLS, Math.ceil((t1 - rows[0].t) / dt)), t0 = t1 - n * dt;
+    var gap = Math.max(15, dt * 3), med = 0, flat = new Uint8Array(n * rowsN), raw = [], k = 0, c, i, j;
+    for (c = 0; c < n; c++) {
+        var tc = t0 + (c + 1) * dt;                                              // the latest sample inside this column
+        while (k + 1 < rows.length && rows[k + 1].t <= tc) k++;
+        var r = rows[k]; raw.push(null); if (r.t > tc || tc - r.t > gap) continue;   // nothing recorded then: empty column
+        var vals = new Float64Array(rowsN), nz = [];
+        for (j = 0; j < r.v.length; j++) if (r.v[j]) {
+            i = Math.floor(((r.i0 + j + 0.5) * r.c - low) / step);
+            if (i >= 0 && i < rowsN) vals[i] += r.v[j] * 1000;
+        }
+        for (i = 0; i < rowsN; i++) if (vals[i] > 0) nz.push(vals[i]);
+        if (nz.length) { nz.sort(function (a, b) { return a - b; }); var ref = nz[Math.floor(nz.length * 0.9)]; med = med ? med * 0.85 + ref * 0.15 : ref; }
+        var base = Math.max(med || 1, 1);
+        for (i = 0; i < rowsN; i++) flat[c * rowsN + i] = Math.min(255, Math.round(vals[i] / base * 64));
+        raw[c] = new Float32Array(vals);
+    }
+    return { at: Date.now(), low: low, step: step, t0: t0, dt: dt, cols: n, med: med, rows: rowsN, buf: flat, raw: raw };
+}
+function heatLoadCollector(base, sym, dt) {
+    var now = Math.floor(Date.now() / 1000);
+    return getJson(base + '/v1/book?sym=' + encodeURIComponent(sym) + '&from=' + (now - Math.ceil(Heat.COLS * dt)) + '&to=' + now)
+        .then(function (j) { return heatFromRows(j && j.rows, dt); })
+        .catch(function () { return null; });                                // collector not reachable: the device's own map
+}
+var HEAT = {
     byInterval: true,                                                          // sampling step follows the candle interval
     start: function () {
-        Heat.dt = clamp(CF.secs() / 30, 1.5, 20);
-        Book.start(); Heat.cv = null; Heat.cols = 0; Heat.buf = [];
-        Heat.key = CF.symbol() + '|' + Heat.dt; Heat.savedCols = null; Heat.loading = true;
-        Heat.off = CF.layer('bottom', paintHeat);
+        Heat.dt = clamp(CF.secs() / 30, 1.5, 20); Heat.frac = heatFrac();
+        Book.start(); Heat.cv = null; Heat.cols = 0; Heat.buf = []; Heat.raw = [];
+        // (the original grid keeps its old key, so maps stored before the wider grids existed still load)
+        Heat.key = CF.symbol() + '|' + Heat.dt + (Heat.frac !== 0.00018 ? '|' + Heat.frac : ''); Heat.savedCols = null; Heat.loading = true;
+        Heat.off = CF.layer('bottom', paintHeat); Heat.offTop = CF.layer('top', paintHeatTip);
         Heat.last = 0; Heat.startedAt = Date.now();                            // first column as soon as the book is ready, then every dt
         setTimeout(function () { CF.redraw(); }, 8100);                          // repaint once to clear the color key
-        var key = Heat.key;
-        heatLoad(key).then(function (rec) {
+        var key = Heat.key, col = heatCollector(); Heat.src = null;
+        Promise.all([heatLoad(key), col ? heatLoadCollector(col, CF.symbol(), Heat.dt) : null]).then(function (got) {
             if (Heat.key !== key || !Heat.timer) return;                         // stopped or switched meanwhile
+            var rec = got[0], fromCol = got[1];
+            if (fromCol && (!rec || fromCol.t0 < rec.t0 || Date.now() - rec.at > 120000)) { rec = fromCol; Heat.src = 'collector'; }   // the longer / fresher one
             if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
-            Heat.loading = false;
+            Heat.loading = false; heatBarSync();
         });
         Heat.timer = setInterval(function () {
             var n = Date.now();
@@ -1239,12 +1395,121 @@ CF.registerFeature('heat', {
             if ((Heat.cols === 0 || n - Heat.last >= Heat.dt * 1000 - 100) && heatSample()) Heat.last = n;
             if (n - (Heat.savedAt || 0) > 60000) { Heat.savedAt = n; heatSave(); }  // the app can be killed without a stop
         }, 1000);
+        heatBarSync();
     },
     stop: function () {
         clearInterval(Heat.timer); Heat.timer = null;
         heatSave();
         if (Heat.off) { Heat.off(); Heat.off = null; }
-        Heat.cv = null; Heat.cols = 0; Heat.buf = []; Heat.key = null; Book.stop();
+        if (Heat.offTop) { Heat.offTop(); Heat.offTop = null; }
+        heatBarSync();
+        Heat.cv = null; Heat.cols = 0; Heat.buf = []; Heat.raw = []; Heat.key = null; Book.stop();
+    }
+};
+CF.registerFeature('heat', HEAT);
+
+// =====================================================================================================
+// Order-book depth imbalance (own pane): dollars resting on the bid vs the ask within ±0.5 / 1 / 2 / 5 % of the price,
+// sampled every 2 s while it is on and averaged per minute. Exchanges publish no history of this, so the minutes are kept
+// on the device (one day per coin). All four ranges are kept, so switching the range shows its own history at once.
+// =====================================================================================================
+var OBD_PCTS = [0.005, 0.01, 0.02, 0.05], OBD_KEEP = 86400, OBD_FILL_MS = 10 * 60000;
+var obd = { min: {}, cur: null, timer: null, key: null, saveT: null, ver: 0, cache: null };
+CF.defineSettings('obd', {
+    title: '호가 깊이 불균형 설정', onChange: function () { obd.cache = null; CF.styleSubs(); CF.refreshSub('obd'); },
+    fields: [
+        { k: 'pct', t: 'sel', label: '범위', def: '1', opts: [['0.5', '현재가 ±0.5%'], ['1', '현재가 ±1%'], ['2', '현재가 ±2%'], ['5', '현재가 ±5%']] },
+        { k: 'mode', t: 'sel', label: '표시', def: 'ratio', opts: [['ratio', '불균형 % (매수 - 매도) ÷ 합계'], ['usd', '금액 차이 (매수 - 매도, $)']] },
+        { t: 'note', label: '초록 막대 = 그 범위 안에 매수 대기 주문이 더 많음, 빨강 = 매도 대기가 더 많음. 봉마다 그 시간 동안의 평균입니다. 호가 기록은 거래소가 주지 않아서 이 지표를 켜 둔 동안만 쌓이고(분 단위로 하루 보관), 끈 동안의 봉은 비어 있습니다. 처음 받는 호가는 현재가 근처뿐이라 ±2 · 5%는 켠 뒤 10분쯤 지나야 정확해집니다. "Bybit · OKX 호가 합산"(호가 벽 설정)이 켜져 있으면 함께 더합니다.' }
+    ]
+});
+function obdIdx() { return Math.max(0, OBD_PCTS.indexOf(+CF.S('obd').pct / 100)); }
+function obdSave() {
+    if (obd.saveT) return;
+    obd.saveT = setTimeout(function () {
+        obd.saveT = null; if (!obd.key) return;
+        var cut = Date.now() / 1000 - OBD_KEEP;
+        Object.keys(obd.min).forEach(function (k) { if (+k < cut) delete obd.min[k]; });
+        LS.set(obd.key, obd.min);
+    }, 30000);
+}
+function obdClose() {                                                           // a finished minute: its averages, in $K
+    var c = obd.cur; obd.cur = null;
+    if (!c || !c.n) return;
+    obd.min[c.t] = c.s.map(function (v) { return Math.round(v / c.n / 1000); });
+    obdSave();
+}
+function obdSample() {
+    if (!Book.has) return;
+    var q = Book.quotes(); if (!q) return;
+    var mid = (q.bid + q.ask) / 2, s = [0, 0, 0, 0, 0, 0, 0, 0], i;
+    eachLevel(function (p, qty, bid) {
+        if (bid ? p > q.bid : p < q.ask) return;                               // another exchange's level across Binance's quote
+        var d = Math.abs(p / mid - 1), v = p * qty;
+        for (i = 0; i < 4; i++) if (d <= OBD_PCTS[i]) s[bid ? i : 4 + i] += v;
+    });
+    var t = Math.floor(Date.now() / 1000), m = t - t % 60;
+    if (obd.cur && obd.cur.t !== m) obdClose();
+    var c = obd.cur || (obd.cur = { t: m, n: 0, s: [0, 0, 0, 0, 0, 0, 0, 0] });
+    c.n++; for (i = 0; i < 8; i++) c.s[i] += s[i];
+    obd.ver++; CF.refreshSub('obd');
+}
+// candle open time -> averaged bid / ask $ (all four ranges) over the loaded candles
+function obdBuckets() {
+    var cs = CF.candles(), ck = obd.ver + '|' + cs.length + '|' + (cs.length ? cs[0].time + ':' + cs[cs.length - 1].time : '') + '|' + CF.interval();
+    if (obd.cache && obd.cache.k === ck) return obd.cache.m;
+    var m = {};
+    function add(t, s) {
+        var c = candleStartOf(t); if (c == null) return;
+        var b = m[c] || (m[c] = { n: 0, s: [0, 0, 0, 0, 0, 0, 0, 0] });
+        b.n++; for (var i = 0; i < 8; i++) b.s[i] += s[i] * 1000;
+    }
+    Object.keys(obd.min).forEach(function (k) { add(+k, obd.min[k]); });
+    var c = obd.cur;
+    if (c && c.n && !obd.min[c.t]) add(c.t, c.s.map(function (v) { return v / c.n / 1000; }));
+    obd.cache = { k: ck, m: m };
+    return m;
+}
+function obdOf(b, i) { var bid = b.s[i] / b.n, ask = b.s[4 + i] / b.n; return { bid: bid, ask: ask, r: bid + ask > 0 ? (bid - ask) / (bid + ask) * 100 : 0 }; }
+function obdPoints() {
+    var m = obdBuckets(), i = obdIdx(), usd = CF.S('obd').mode === 'usd';
+    return Object.keys(m).map(Number).sort(function (a, b) { return a - b; }).map(function (t) {
+        var o = obdOf(m[t], i), v = usd ? o.bid - o.ask : o.r;
+        return { time: t, value: v, color: CF.hexA(v >= 0 ? UP() : DOWN(), 0.75) };
+    });
+}
+var OBD_PCT_FMT = { type: 'custom', minMove: 0.1, formatter: function (v) { return (v > 0 ? '+' : '') + v.toFixed(Math.abs(v) < 10 ? 1 : 0) + '%'; } };
+CF.registerSub('obd', {
+    name: '호가 불균형',
+    color: function () { return '#B2B5BE'; },
+    create: function (pane, sid) {
+        return { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: true, priceFormat: OBD_PCT_FMT }, sid ? { priceScaleId: sid } : {}), pane) };
+    },
+    style: function (o) { o.bars.applyOptions({ priceFormat: CF.S('obd').mode === 'usd' ? CF.compactFormat : OBD_PCT_FMT }); },
+    setData: function (o) { o.bars.setData(obdPoints()); },
+    legend: function (i) {
+        var cs = CF.candles(), c = cs[i], pct = CF.S('obd').pct, b = c && obdBuckets()[c.time];
+        var head = '<span style="color:#B2B5BE">호가 불균형 ±' + pct + '%</span>';
+        if (!b) return head + ' <span style="color:#848E9C">' + (obd.timer ? (Book.has ? '기록 없음' : '호가 불러오는 중…') : '') + '</span>';
+        var o = obdOf(b, obdIdx()), buy = o.r >= 0;
+        var filling = i === cs.length - 1 && +pct >= 2 && Date.now() - Book.snapAt < OBD_FILL_MS ? ' <span style="color:#848E9C">· 먼 호가 채우는 중</span>' : '';
+        return head + ' <b style="color:' + (buy ? UP() : DOWN()) + '">' + (buy ? '매수 ' : '매도 ') + Math.round(50 + Math.abs(o.r) / 2) + '%</b> ' +
+            '<span style="color:' + UP() + '">' + fmtAmt(o.bid) + '</span>/<span style="color:' + DOWN() + '">' + fmtAmt(o.ask) + '</span>' + filling;
+    }
+});
+CF.registerFeature('obd', {
+    start: function () {
+        obd.key = 'obd.' + CF.symbol(); obd.min = LS.get(obd.key, {}) || {}; obd.cur = null; obd.cache = null; obd.ver++;
+        Book.start();
+        obd.timer = setInterval(obdSample, 2000);
+        CF.refreshSub('obd');
+    },
+    stop: function () {
+        clearInterval(obd.timer); obd.timer = null;
+        obdClose(); clearTimeout(obd.saveT); obd.saveT = null;
+        if (obd.key) LS.set(obd.key, obd.min);
+        Book.stop();
+        obd.key = null; obd.min = {}; obd.cache = null; obd.ver++;
     }
 });
 
