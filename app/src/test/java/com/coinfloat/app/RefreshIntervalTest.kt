@@ -46,4 +46,20 @@ class RefreshIntervalTest {
         assertTrue(RefreshInterval.pulses(10_000L))
         assertTrue(RefreshInterval.pulses(30_000L))
     }
+
+    @Test
+    fun `the mini chart draws live updates once per interval`() {
+        assertEquals(500L, RefreshInterval.chartFrameMs(500L))
+        assertEquals(2_000L, RefreshInterval.chartFrameMs(2_000L))
+        assertEquals(1_000L, RefreshInterval.chartFrameMs(15_000L))      // pulse: one frame per burst
+        assertEquals(250L, RefreshInterval.chartFrameMs(100L))          // the candle stream comes every 250 ms
+        assertEquals(250L, RefreshInterval.CHART_DEFAULT_MS)
+        assertEquals(250L, RefreshInterval.parseChartSeconds("0.1"))
+        assertEquals(2_000L, RefreshInterval.parseChartSeconds("2"))
+        assertEquals(null, RefreshInterval.parseChartSeconds("abc"))
+        // candle messages every 250 ms with a 0.5 s interval: every other one waits for the next frame
+        assertTrue(RefreshInterval.frameWait(lastFrameAt = 1_000L, minFrameMs = 500L, now = 1_250L) > 0L)
+        assertTrue(RefreshInterval.frameWait(lastFrameAt = 1_000L, minFrameMs = 500L, now = 1_500L) <= 0L)
+        assertTrue(RefreshInterval.frameWait(lastFrameAt = 0L, minFrameMs = 0L, now = 1L) <= 0L)
+    }
 }

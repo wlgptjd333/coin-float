@@ -548,5 +548,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             settingsRepository.updateRefreshMs(ms)
         }
     }
+
+    fun updateChartRefreshMs(ms: Long) {
+        viewModelScope.launch {
+            settingsRepository.updateChartRefreshMs(ms)
+        }
+    }
 }
 

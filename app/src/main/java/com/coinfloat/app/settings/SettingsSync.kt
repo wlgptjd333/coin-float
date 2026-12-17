@@ -27,6 +27,7 @@ object SettingsSync {
         .put("chartW", s.customChartWidthDp)
         .put("chartH", s.customChartHeightDp)
         .put("refreshMs", s.refreshMs)
+        .put("chartMs", s.chartRefreshMs)
         .put("refresh", RefreshRateProfile.nearest(s.refreshMs).name)      // for devices still on 1.88.1 or older
         .put("upDown", s.upDownScheme.name)
         .put("hidden", JSONArray(s.hiddenOverlaySymbols.toList()))
@@ -63,6 +64,7 @@ object SettingsSync {
             refreshMs = number(o, "refreshMs", RefreshInterval.MIN_MS.toDouble(), RefreshInterval.MAX_MS.toDouble())?.toLong()
                 ?: runCatching { enumValueOf<RefreshRateProfile>(o.optString("refresh")).intervalMs }.getOrNull()
                 ?: base.refreshMs,
+            chartRefreshMs = number(o, "chartMs", RefreshInterval.CHART_MIN_MS.toDouble(), RefreshInterval.MAX_MS.toDouble())?.toLong() ?: base.chartRefreshMs,
             upDownScheme = enumOr(o, "upDown", base.upDownScheme),
             // older app versions send no "hidden": keep what this device has
             hiddenOverlaySymbols = safeHidden

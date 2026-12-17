@@ -89,13 +89,16 @@ class FloatingOverlayService : Service() {
     // A socket that stays open keeps the phone's radio awake: on mobile data the modem stays in its high-power state
     // for about 10 s after every packet, and Binance pushes a mini ticker every 500 ms, so it never gets to rest. With a
     // long interval the window gains nothing from that, so the feed is opened once per interval, closed again as soon
-    // as every shown coin has been heard from, and the radio can drop to idle in between. Not while the mini chart is
-    // open (it shows live candles), and the overlay keeps looking live between pulses as long as the last one worked.
+    // as every shown coin has been heard from, and the radio can drop to idle in between. The overlay keeps looking live
+    // between pulses as long as the last one worked. An open mini chart pulses too when its own interval is that long
+    // (1.91.1; it kept the socket open before): its candle stream is subscribed with the prices, and a pulse also waits
+    // for that candle.
     private var feedWanted = false
     @Volatile private var feedPulseOpen = true
     private var pulseJob: Job? = null
     private var pulseMs = 0L
-    private var miniChartOpen = false
+    @Volatile private var miniChartOpen = false
+    @Volatile private var lastKlineAt = 0L
     private val pulseKick = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private val pulseHealthy = MutableStateFlow(false)
     private val pulsing = MutableStateFlow(false)
@@ -114,9 +117,11 @@ class FloatingOverlayService : Service() {
         feedWanted = false
     }
 
-    private fun updatePulse(refreshMs: Long) {
-        val want = com.coinfloat.app.settings.RefreshInterval.pulses(refreshMs) && !miniChartOpen
-        val ms = if (want) refreshMs else 0L
+    private fun updatePulse(refreshMs: Long, chartMs: Long) {
+        // with the mini chart open, the faster of the two intervals decides whether the feed may close in between
+        val every = if (miniChartOpen) minOf(refreshMs, chartMs) else refreshMs
+        val want = com.coinfloat.app.settings.RefreshInterval.pulses(every)
+        val ms = if (want) every else 0L
         if (ms == pulseMs && (pulseJob?.isActive == true) == want) return
         pulseMs = ms
         pulseJob?.cancel()
@@ -146,7 +151,7 @@ class FloatingOverlayService : Service() {
                     val now = System.currentTimeMillis()
                     val connected = marketDataRepository.connectionState.value == ConnectionState.CONNECTED
                     if (connected && connectedAt == 0L) connectedAt = now
-                    val heard = symbols.all { marketDataRepository.heardSince(it, start) }
+                    val heard = symbols.all { marketDataRepository.heardSince(it, start) } && (!miniChartOpen || lastKlineAt >= start)
                     if (heard || (connectedAt > 0L && now - connectedAt >= PULSE_QUIET_GRACE_MS) || now - start >= PULSE_OPEN_MAX_MS) break
                     delay(100L)
                 }
@@ -214,7 +219,7 @@ class FloatingOverlayService : Service() {
             onChartStreamChanged = { symbol, interval ->
                 marketDataRepository.setMiniChartStream(symbol, interval)
                 miniChartOpen = symbol != null
-                if (isServiceRunning) updatePulse(settingsRepository.settingsFlow.value.refreshMs)
+                if (isServiceRunning) settingsRepository.settingsFlow.value.let { updatePulse(it.refreshMs, it.chartRefreshMs) }
             }
             onMiniChartResizedListener = { wDp, hDp ->
                 serviceScope.launch {
@@ -280,7 +285,7 @@ class FloatingOverlayService : Service() {
 
         // Live candles for the open mini chart
         serviceScope.launch {
-            marketDataRepository.klineEvents.collect { overlayController.onKline(it) }
+            marketDataRepository.klineEvents.collect { lastKlineAt = System.currentTimeMillis(); overlayController.onKline(it) }
         }
 
         // Preload exchangeInfo in background
@@ -391,7 +396,7 @@ class FloatingOverlayService : Service() {
             feedPulseOpen = true
             marketDataRepository.setOverlayRunning(true, currentSettings.overlaySymbols, paused = !shouldRun)
             feedRunning = shouldRun
-            updatePulse(currentSettings.refreshMs)
+            updatePulse(currentSettings.refreshMs, currentSettings.chartRefreshMs)
             showOverlay(currentSettings)
             startPriceObserving()
             com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(feedScreenOn)
@@ -494,7 +499,7 @@ class FloatingOverlayService : Service() {
     private fun handleSettingsChanged(settings: OverlaySettings) {
         if (!isServiceRunning) return
         marketDataRepository.setPriceFeed(com.coinfloat.app.settings.RefreshInterval.priceFeed(settings.refreshMs))
-        updatePulse(settings.refreshMs)
+        updatePulse(settings.refreshMs, settings.chartRefreshMs)
 
         // Update WebSocket subscriptions only when the symbol list changes (not on every style tweak / slider tick)
         if (settings.overlaySymbols != lastSubscribedSymbols) {
