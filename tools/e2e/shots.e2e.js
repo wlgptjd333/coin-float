@@ -17,7 +17,14 @@ test('settings screenshots (phone size, light and dark)', async () => {
     const { browser, page, errors } = await open({ app: true, iv: '15m', viewport: PHONE, dsf: 2, mobile: true,
       storage: { 'cf.cfg': JSON.stringify({ chart: { theme: scheme === 'dark' ? 'soft' : 'paper' } }) } });
     try {
-      const shot = async name => { await page.waitForTimeout(350); await page.screenshot({ path: path.join(OUT, scheme + '-' + name + '.png') }); };
+      const shot = async name => {
+        await page.waitForTimeout(350); await page.screenshot({ path: path.join(OUT, scheme + '-' + name + '.png') });
+        // in CI also a small JPEG in the log (base64, in lines), for reviewers who can read the log but not the artifact
+        if (process.env.CI) {
+          const b = (await page.screenshot({ type: 'jpeg', quality: 70, scale: 'css' })).toString('base64'), n = Math.ceil(b.length / 16000);
+          for (let i = 0; i < n; i++) console.log('SHOTB64 ' + scheme + '-' + name + ' ' + (i + 1) + '/' + n + ' ' + b.slice(i * 16000, (i + 1) * 16000));
+        }
+      };
       const sheet = async (key, name) => { await page.evaluate(k => window.__cf.openSettings(k), key); await shot(name); await page.evaluate(() => window.cfBack()); await page.waitForTimeout(200); };
       await shot('00-chart');
       await sheet('chart', '01-chart-settings');
