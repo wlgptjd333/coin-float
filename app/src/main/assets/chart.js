@@ -125,6 +125,7 @@ defineSettings('chart', {
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
+        { k: 'live', t: 'sel', label: '갱신 간격', def: 400, opts: [[250, '0.25초'], [400, '0.4초'], [1000, '1초'], [2000, '2초']] },
         { t: 'sec', label: '가격 축 · 이동' },
         { k: 'scale', t: 'sel', label: '스케일', def: 'normal', opts: [['normal', '일반'], ['log', '로그'], ['pct', '퍼센트']] },
         { k: 'vdrag', adv: true, t: 'bool', label: '차트를 위아래로 끌어 가격 이동', def: true },
@@ -956,7 +957,7 @@ function histPts() {
 // indGap() ms, which only grows past the tick rate once thousands of older candles are loaded (zoomed far out). Their
 // values (D) are always current, so the legend reads the same numbers; a candle that opens always draws at once.
 var indLast = 0, indPend = -1, indTimer = 0;
-function indGap() { return Math.max(KLINE_MIN_MS, Math.min(2000, candles.length / 10)); }
+function indGap() { return Math.max(klineMinMs(), Math.min(2000, candles.length / 10)); }
 function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLast = 0; }
 function flushInd() {
     indTimer = 0;
@@ -6307,9 +6308,13 @@ function resync(fromHook) {
         })
         .catch(function () { /* the websocket will keep us going */ });
 }
-var KLINE_MIN_MS = 400, klinePending = null, klineTimer = 0, klineLast = 0;
+// the forming candle is redrawn at most once per 차트 설정 › 갱신 간격 (Binance sends it every 250 ms); a new candle
+// and a closed one are drawn at once
+var klinePending = null, klineTimer = 0, klineLast = 0;
+function klineMinMs() { return S('chart').live; }
 function onKline(k) {
     if (RP && !RP.picking) return;
+    var KLINE_MIN_MS = klineMinMs();
     var n = candles.length; if (!n) return;
     var t = Math.floor(k.t / 1000), last = candles[n - 1];
     if (t < last.time) return;
