@@ -40,6 +40,10 @@ class FloatingOverlayService : Service() {
         // listens to notifications. While the floating window is on screen it already shows the live price, so the
         // notification follows more slowly then.
         private const val NOTIFICATION_PRICE_OVERLAY_MS = 10_000L
+        // pulse mode: a brief connection ends once every coin was heard from, this long after it is up, or at the cap
+        private const val PULSE_QUIET_GRACE_MS = 1_500L
+        private const val PULSE_OPEN_MAX_MS = 8_000L
+        private const val PULSE_MIN_REST_MS = 2_000L
         // On the lock screen the notification is the only price in view, and it is only looked at for a moment.
         private const val NOTIFICATION_PRICE_LOCKED_MS = 1_000L
 
@@ -72,10 +76,87 @@ class FloatingOverlayService : Service() {
 
     private fun syncFeed() {
         if (!isServiceRunning) return
-        val shouldRun = feedScreenOn && feedOverlayVisible
+        val wanted = feedScreenOn && feedOverlayVisible
+        if (wanted && !feedWanted) pulseKick.trySend(Unit)      // just shown / screen on: fetch now, not at the next pulse
+        feedWanted = wanted
+        val shouldRun = wanted && feedPulseOpen
         if (shouldRun == feedRunning) return
         feedRunning = shouldRun
         if (shouldRun) marketDataRepository.resume() else marketDataRepository.pause()
+    }
+
+    // --- Pulse mode (refresh interval of RefreshInterval.PULSE_FROM_MS or more) ---
+    // A socket that stays open keeps the phone's radio awake: on mobile data the modem stays in its high-power state
+    // for about 10 s after every packet, and Binance pushes a mini ticker every 500 ms, so it never gets to rest. With a
+    // long interval the window gains nothing from that, so the feed is opened once per interval, closed again as soon
+    // as every shown coin has been heard from, and the radio can drop to idle in between. Not while the mini chart is
+    // open (it shows live candles), and the overlay keeps looking live between pulses as long as the last one worked.
+    private var feedWanted = false
+    @Volatile private var feedPulseOpen = true
+    private var pulseJob: Job? = null
+    private var pulseMs = 0L
+    private var miniChartOpen = false
+    private val pulseKick = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val pulseHealthy = MutableStateFlow(false)
+    private val pulsing = MutableStateFlow(false)
+
+    /** The feed's state as the window and notification show it (see the combine in onCreate). */
+    private fun shownState(): ConnectionState =
+        if (pulsing.value && pulseHealthy.value) ConnectionState.CONNECTED else marketDataRepository.connectionState.value
+
+    private fun stopPulse() {
+        pulseJob?.cancel()
+        pulseJob = null
+        pulseMs = 0L
+        pulsing.value = false
+        pulseHealthy.value = false
+        feedPulseOpen = true
+        feedWanted = false
+    }
+
+    private fun updatePulse(refreshMs: Long) {
+        val want = com.coinfloat.app.settings.RefreshInterval.pulses(refreshMs) && !miniChartOpen
+        val ms = if (want) refreshMs else 0L
+        if (ms == pulseMs && (pulseJob?.isActive == true) == want) return
+        pulseMs = ms
+        pulseJob?.cancel()
+        pulseJob = null
+        pulsing.value = want
+        if (!want) {
+            feedPulseOpen = true
+            syncFeed()
+            return
+        }
+        pulseJob = serviceScope.launch {
+            while (true) {
+                if (!(feedScreenOn && feedOverlayVisible)) {
+                    feedPulseOpen = false
+                    syncFeed()
+                    pulseKick.receive()                 // nothing to show: wait until the screen / window comes back
+                    continue
+                }
+                val start = System.currentTimeMillis()
+                feedPulseOpen = true
+                syncFeed()
+                val symbols = settingsRepository.settingsFlow.value.overlaySymbols
+                // done once every shown coin has a fresh message; a quiet coin (a stock out of hours) may send none,
+                // so a pulse also ends a moment after the feed is up, and never stays open long
+                var connectedAt = 0L
+                while (true) {
+                    val now = System.currentTimeMillis()
+                    val connected = marketDataRepository.connectionState.value == ConnectionState.CONNECTED
+                    if (connected && connectedAt == 0L) connectedAt = now
+                    val heard = symbols.all { marketDataRepository.heardSince(it, start) }
+                    if (heard || (connectedAt > 0L && now - connectedAt >= PULSE_QUIET_GRACE_MS) || now - start >= PULSE_OPEN_MAX_MS) break
+                    delay(100L)
+                }
+                pulseHealthy.value = connectedAt > 0L
+                feedPulseOpen = false
+                syncFeed()
+                val rest = (pulseMs - (System.currentTimeMillis() - start)).coerceAtLeast(PULSE_MIN_REST_MS)
+                kotlinx.coroutines.withTimeoutOrNull(rest) { pulseKick.receive() }
+            }
+        }
     }
 
     private val screenStateReceiver = object : android.content.BroadcastReceiver() {
@@ -128,7 +209,11 @@ class FloatingOverlayService : Service() {
             klineFetcher = { symbol, interval ->
                 marketDataRepository.fetchKlines(symbol, interval, limit = 80)
             }
-            onChartStreamChanged = { symbol, interval -> marketDataRepository.setMiniChartStream(symbol, interval) }
+            onChartStreamChanged = { symbol, interval ->
+                marketDataRepository.setMiniChartStream(symbol, interval)
+                miniChartOpen = symbol != null
+                if (isServiceRunning) updatePulse(settingsRepository.settingsFlow.value.refreshMs)
+            }
             onMiniChartResizedListener = { wDp, hDp ->
                 serviceScope.launch {
                     settingsRepository.updateCustomChartSize(wDp, hDp)
@@ -171,7 +256,10 @@ class FloatingOverlayService : Service() {
 
         // Observe connection state to update notification and dim the overlay while the feed is down
         serviceScope.launch {
-            marketDataRepository.connectionState.collectLatest { state ->
+            kotlinx.coroutines.flow.combine(marketDataRepository.connectionState, pulsing, pulseHealthy) { state, p, ok ->
+                // between two working pulses the feed is closed on purpose: still live, not "paused"
+                if (p && ok) ConnectionState.CONNECTED else state
+            }.collectLatest { state ->
                 overlayController.setLive(state == ConnectionState.CONNECTED)
                 updateNotification(state)
             }
@@ -286,12 +374,15 @@ class FloatingOverlayService : Service() {
             val currentSettings = saved.copy(isServiceEnabled = true, isOverlayVisible = true)
             lastSubscribedSymbols = currentSettings.overlaySymbols
             isServiceRunning = true
-            marketDataRepository.setFastTrades(currentSettings.refreshRateProfile == com.coinfloat.app.settings.RefreshRateProfile.FPS_10)
+            marketDataRepository.setPriceFeed(com.coinfloat.app.settings.RefreshInterval.priceFeed(currentSettings.refreshMs))
 
-            updateNotification(marketDataRepository.connectionState.value)
+            updateNotification(shownState())
             val shouldRun = feedScreenOn && feedOverlayVisible
+            feedWanted = shouldRun
+            feedPulseOpen = true
             marketDataRepository.setOverlayRunning(true, currentSettings.overlaySymbols, paused = !shouldRun)
             feedRunning = shouldRun
+            updatePulse(currentSettings.refreshMs)
             showOverlay(currentSettings)
             startPriceObserving()
             com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(feedScreenOn)
@@ -311,7 +402,7 @@ class FloatingOverlayService : Service() {
         serviceScope.launch {
             settingsRepository.updateOverlayVisible(false)
         }
-        updateNotification(marketDataRepository.connectionState.value, force = wasStarting)
+        updateNotification(shownState(), force = wasStarting)
     }
 
     private fun handleShow() {
@@ -328,7 +419,7 @@ class FloatingOverlayService : Service() {
         syncFeed()
         val currentSettings = settingsRepository.settingsFlow.value.copy(isOverlayVisible = true)
         showOverlay(currentSettings)
-        updateNotification(marketDataRepository.connectionState.value)
+        updateNotification(shownState())
     }
 
     /** Stops like [handleStop] but leaves "service enabled" as it is (used when the permission is missing). */
@@ -339,6 +430,7 @@ class FloatingOverlayService : Service() {
         pendingNotifyJob?.cancel(); pendingNotifyJob = null
         com.coinfloat.app.alerts.LiveAlertMonitor.stop()
         overlayController.hide()
+        stopPulse()
         marketDataRepository.stop()
         priceUpdateJob?.cancel()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -358,6 +450,7 @@ class FloatingOverlayService : Service() {
         pendingNotifyJob?.cancel(); pendingNotifyJob = null
         com.coinfloat.app.alerts.LiveAlertMonitor.stop()
         overlayController.hide()
+        stopPulse()
         marketDataRepository.stop()
         priceUpdateJob?.cancel()
 
@@ -391,7 +484,8 @@ class FloatingOverlayService : Service() {
 
     private fun handleSettingsChanged(settings: OverlaySettings) {
         if (!isServiceRunning) return
-        marketDataRepository.setFastTrades(settings.refreshRateProfile == com.coinfloat.app.settings.RefreshRateProfile.FPS_10)
+        marketDataRepository.setPriceFeed(com.coinfloat.app.settings.RefreshInterval.priceFeed(settings.refreshMs))
+        updatePulse(settings.refreshMs)
 
         // Update WebSocket subscriptions only when the symbol list changes (not on every style tweak / slider tick)
         if (settings.overlaySymbols != lastSubscribedSymbols) {
@@ -422,7 +516,7 @@ class FloatingOverlayService : Service() {
             overlayController.hide()
         }
 
-        updateNotification(marketDataRepository.connectionState.value)
+        updateNotification(shownState())
     }
 
     private fun startPriceObserving() {
@@ -440,9 +534,10 @@ class FloatingOverlayService : Service() {
                             symbolInfoMap = marketDataRepository.symbolInfoCache.value
                         )
                     }
-                    updateNotification(marketDataRepository.connectionState.value, priceOnly = true)
-                    val refreshDelay = settingsRepository.settingsFlow.value.refreshRateProfile.intervalMs
-                    delay(refreshDelay)
+                    updateNotification(shownState(), priceOnly = true)
+                    val refreshMs = settingsRepository.settingsFlow.value.refreshMs
+                    // in pulse mode prices only arrive once per interval anyway: draw them as soon as they come
+                    delay(if (pulsing.value) 150L else refreshMs)
                 }
         }
     }
@@ -478,7 +573,7 @@ class FloatingOverlayService : Service() {
                 if (pendingNotifyJob?.isActive != true) {
                     pendingNotifyJob = serviceScope.launch {
                         delay(wait)
-                        updateNotification(marketDataRepository.connectionState.value, priceOnly = true)
+                        updateNotification(shownState(), priceOnly = true)
                     }
                 }
                 return
