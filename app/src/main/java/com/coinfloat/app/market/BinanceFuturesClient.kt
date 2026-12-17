@@ -490,7 +490,7 @@ class BinanceFuturesClient(
         return if (vEnd > vStart) text.substring(vStart, vEnd) else null
     }
 
-    private fun handleMessage(text: String) {
+    internal fun handleMessage(text: String) {          // internal for tests
         if (text.contains("\"e\":\"kline\"")) {
             val needFullKline = synchronized(lock) { extraStream != null }
             val candlePrices = priceFeed == RefreshInterval.Feed.CANDLE
@@ -516,7 +516,11 @@ class BinanceFuturesClient(
         }
         // cheap pre-check instead of parsing every message twice
         if (text.contains("\"24hrMiniTicker\"")) {
-            val day = parseDayTicker(text) ?: return
+            // read the three fields straight from the text (twice a second per coin; no JSONObject)
+            val sym = extractJsonString(text, "s")
+            val open = extractJsonString(text, "o")
+            val day = if (sym != null && !open.isNullOrEmpty()) DayTickerEvent(sym, open, extractJsonString(text, "c"))
+                else parseDayTicker(text) ?: return
             _dayEvents.tryEmit(day)
             if (priceFeed == RefreshInterval.Feed.TICKER && !day.close.isNullOrEmpty()) {
                 val now = System.currentTimeMillis()
