@@ -58,6 +58,14 @@ object AlertBatch {
         if (batched(it, batchMs)) nextBoundary(now, batchMs) else AlertTime.nextClose(it, now)
     }
 
+    /**
+     * How far back a screen-off check has to look: one batch period, or longer when the last batched check is further
+     * back (a download failed, or the phone slept through a boundary), up to four periods, so a long outage does not
+     * end in a flood of old alerts.
+     */
+    fun coverMs(lastShort: Long, now: Long, batchMs: Long): Long =
+        if (batchMs <= 0) 0L else (now - lastShort).coerceIn(batchMs, 4 * batchMs)
+
     /** Closed candles a check looks back over: enough to cover a whole batch period. */
     fun catchUp(interval: String, batchMs: Long, base: Int): Int {
         if (batchMs <= 0) return base
