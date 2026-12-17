@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import com.coinfloat.app.settings.ChartSizeProfile
 import com.coinfloat.app.settings.OverlaySettings
-import com.coinfloat.app.settings.RefreshRateProfile
+import com.coinfloat.app.settings.RefreshInterval
 import com.coinfloat.app.settings.SymbolDisplayMode
 import com.coinfloat.app.ui.components.Caption
 import com.coinfloat.app.ui.components.Chevron
@@ -79,7 +79,7 @@ fun SettingsContent(
     onChartIntervalChange: (String) -> Unit,
     onChartSizeProfileChange: (ChartSizeProfile) -> Unit,
     onCustomChartSizeChange: (widthDp: Int, heightDp: Int) -> Unit,
-    onRefreshRateProfileChange: (RefreshRateProfile) -> Unit,
+    onRefreshMsChange: (Long) -> Unit,
     onOpenAppInfo: () -> Unit,
     onShowStabilityHelp: () -> Unit,
     onOpenAccount: () -> Unit,
@@ -189,22 +189,7 @@ fun SettingsContent(
                 SmoothSlider(settings.paddingDp.toFloat(), { onPaddingChange(it.roundToInt()) }, 0f..16f, steps = 15)
             }
                 GroupDivider()
-            ControlBlock("초당 갱신 횟수", when (settings.refreshRateProfile) {
-                RefreshRateProfile.FPS_10 -> "배터리 많이 씀"
-                RefreshRateProfile.FPS_5 -> "추천"
-                else -> "배터리 절약"
-            }) {
-                Segmented(
-                    options = listOf(
-                        RefreshRateProfile.FPS_10 to "10회",
-                        RefreshRateProfile.FPS_5 to "5회",
-                        RefreshRateProfile.FPS_2 to "2회",
-                        RefreshRateProfile.FPS_1 to "1회"
-                    ),
-                    selected = settings.refreshRateProfile,
-                    onSelect = onRefreshRateProfileChange
-                )
-            }
+            RefreshIntervalBlock(settings.refreshMs, onRefreshMsChange)
                 GroupDivider()
             SwitchRow(
                 title = "시세창을 누르면 미니 차트",
@@ -295,6 +280,74 @@ private fun UpDownSwatch() {
             Box(Modifier.size(width = 18.dp, height = 28.dp).background(c))
         }
     }
+}
+
+/**
+ * How often the floating window redraws: presets plus any value typed in seconds. The line under it says what the
+ * chosen interval does, so the trade-off is visible where it is picked.
+ */
+@Composable
+private fun RefreshIntervalBlock(ms: Long, onChange: (Long) -> Unit) {
+    var typing by rememberSaveable { mutableStateOf(false) }
+    val custom = ms !in RefreshInterval.PRESETS
+    val tag = when {
+        ms < 200L -> "배터리 많이 씀"
+        ms < 500L -> "빠름"
+        ms <= 1_000L -> "추천"
+        ms < RefreshInterval.PULSE_FROM_MS -> "절약"
+        else -> "최대 절약"
+    }
+    ControlBlock("시세 갱신 간격", "${RefreshInterval.label(ms)} · $tag") {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            RefreshInterval.PRESETS.forEach { preset ->
+                Chip(RefreshInterval.label(preset), ms == preset && !typing) { typing = false; onChange(preset) }
+            }
+            Chip(if (custom && !typing) "직접 ${RefreshInterval.label(ms)}" else "직접", typing || custom) { typing = true }
+        }
+        if (typing) {
+            Spacer(Modifier.height(8.dp))
+            var text by rememberSaveable { mutableStateOf((ms / 1000.0).toString().removeSuffix(".0")) }
+            val parsed = RefreshInterval.parseSeconds(text)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Cf.Bg)
+                    .border(1.dp, if (text.isNotBlank() && parsed == null) Cf.Down else Cf.Line, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BasicTextField(
+                    value = text,
+                    onValueChange = { v ->
+                        text = v.take(6)
+                        RefreshInterval.parseSeconds(text)?.let(onChange)
+                    },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { typing = false }),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Cf.Text, fontFamily = FontFamily.Monospace),
+                    cursorBrush = SolidColor(Cf.Accent),
+                    modifier = Modifier.weight(1f)
+                )
+                Text("초  (0.1 ~ 60)", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(refreshIntervalNote(ms), style = MaterialTheme.typography.bodySmall, color = Cf.TextMuted)
+    }
+}
+
+/** One line on what [ms] does to freshness and battery, in the words the setting is picked by. */
+internal fun refreshIntervalNote(ms: Long): String = when {
+    ms < 200L -> "체결마다 받아요. 가장 빠르지만 데이터와 배터리를 가장 많이 써요."
+    ms < 500L -> "바이낸스 시세를 0.25초마다 받아요. 0.5초보다 데이터를 약 3배 받아요."
+    ms < RefreshInterval.PULSE_FROM_MS -> "바이낸스 시세를 0.5초마다 받고, 가격이 바뀐 줄만 ${RefreshInterval.label(ms)}마다 다시 그려요."
+    else -> "${RefreshInterval.label(ms)}마다 잠깐 연결해 새 가격을 받고 바로 끊어요. 통신을 쉬는 동안 배터리가 덜 들어요."
 }
 
 @Composable

@@ -2,7 +2,6 @@ package com.coinfloat.app
 
 import com.coinfloat.app.settings.ChartSizeProfile
 import com.coinfloat.app.settings.OverlaySettings
-import com.coinfloat.app.settings.RefreshRateProfile
 import com.coinfloat.app.settings.SettingsSync
 import com.coinfloat.app.settings.SymbolDisplayMode
 import com.coinfloat.app.settings.UpDownScheme
@@ -27,7 +26,7 @@ class SettingsSyncTest {
         chartSizeProfile = ChartSizeProfile.LARGE,
         customChartWidthDp = 300,
         customChartHeightDp = 200,
-        refreshRateProfile = RefreshRateProfile.FPS_2,
+        refreshMs = 1_500L,
         upDownScheme = UpDownScheme.RED_BLUE
     )
 
@@ -51,6 +50,25 @@ class SettingsSyncTest {
         val bad = JSONObject("""{"symbols":[],"mode":"NOPE","font":999,"textColor":"red","padding":-3,"interval":"x","refresh":1,"chartW":"wide"}""")
         val base = OverlaySettings()
         assertEquals(base, SettingsSync.merge(base, bad))
+    }
+
+    @Test
+    fun `a backup from an older version brings its fixed refresh choice`() {
+        val merged = SettingsSync.merge(OverlaySettings(), JSONObject("""{"refresh":"FPS_1"}"""))
+        assertEquals(1_000L, merged.refreshMs)
+    }
+
+    @Test
+    fun `older versions get the closest fixed refresh choice`() {
+        assertEquals("FPS_1", SettingsSync.toJson(OverlaySettings(refreshMs = 15_000L)).getString("refresh"))
+        assertEquals("FPS_5", SettingsSync.toJson(OverlaySettings(refreshMs = 250L)).getString("refresh"))
+    }
+
+    @Test
+    fun `a refresh interval out of range keeps what the device has`() {
+        val base = OverlaySettings(refreshMs = 2_000L)
+        assertEquals(2_000L, SettingsSync.merge(base, JSONObject("""{"refreshMs":5}""")).refreshMs)
+        assertEquals(2_000L, SettingsSync.merge(base, JSONObject("""{"refreshMs":3600000}""")).refreshMs)
     }
 
     @Test

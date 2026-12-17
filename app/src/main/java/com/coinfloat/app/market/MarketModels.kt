@@ -42,7 +42,8 @@ fun MarketPrice.dayChangePercent(): Float? {
 data class KlineEvent(val symbol: String, val interval: String, val item: KlineItem, val closeText: String = "")
 
 /** Mini-ticker (1/s per symbol): only what the app uses. */
-data class DayTickerEvent(val symbol: String, val open: String)
+/** [close] is the latest price (Binance mini ticker only). */
+data class DayTickerEvent(val symbol: String, val open: String, val close: String? = null)
 
 /**
  * Where a symbol's prices come from. Binance keys are the plain contract ("BTCUSDT"); the others carry a prefix

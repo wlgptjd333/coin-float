@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CompletableDeferred
@@ -50,6 +51,7 @@ class SettingsRepository(
         private val KEY_CUSTOM_CHART_WIDTH_DP = intPreferencesKey("custom_chart_width_dp")
         private val KEY_CUSTOM_CHART_HEIGHT_DP = intPreferencesKey("custom_chart_height_dp")
         private val KEY_REFRESH_RATE_PROFILE = stringPreferencesKey("refresh_rate_profile")
+        private val KEY_REFRESH_MS = longPreferencesKey("refresh_ms")
         private val KEY_UPDOWN_SCHEME = stringPreferencesKey("updown_scheme")
         private val KEY_HIDDEN_OVERLAY = stringPreferencesKey("overlay_hidden_symbols")
 
@@ -80,12 +82,10 @@ class SettingsRepository(
             ChartSizeProfile.CUSTOM
         }
 
-        val rateStr = preferences[KEY_REFRESH_RATE_PROFILE] ?: RefreshRateProfile.FPS_2.name
-        val rate = try {
-            RefreshRateProfile.valueOf(rateStr)
-        } catch (_: Exception) {
-            RefreshRateProfile.FPS_2
-        }
+        // since 1.88.2 any interval in ms; before, one of four fixed choices (kept for those who picked one)
+        val refreshMs = preferences[KEY_REFRESH_MS]?.let { RefreshInterval.clamp(it) }
+            ?: runCatching { RefreshRateProfile.valueOf(preferences[KEY_REFRESH_RATE_PROFILE] ?: "").intervalMs }.getOrNull()
+            ?: RefreshInterval.DEFAULT_MS
 
         return OverlaySettings(
             selectedSymbols = symbols,
@@ -108,7 +108,7 @@ class SettingsRepository(
             chartSizeProfile = profile,
             customChartWidthDp = preferences[KEY_CUSTOM_CHART_WIDTH_DP] ?: 274,
             customChartHeightDp = preferences[KEY_CUSTOM_CHART_HEIGHT_DP] ?: 283,
-            refreshRateProfile = rate,
+            refreshMs = refreshMs,
             upDownScheme = runCatching { UpDownScheme.valueOf(preferences[KEY_UPDOWN_SCHEME] ?: "") }.getOrDefault(UpDownScheme.GREEN_RED),
             hiddenOverlaySymbols = readHidden(preferences).intersect(symbols.toSet())
         )
@@ -169,7 +169,7 @@ class SettingsRepository(
             preferences[KEY_CHART_SIZE_PROFILE] = s.chartSizeProfile.name
             preferences[KEY_CUSTOM_CHART_WIDTH_DP] = s.customChartWidthDp
             preferences[KEY_CUSTOM_CHART_HEIGHT_DP] = s.customChartHeightDp
-            preferences[KEY_REFRESH_RATE_PROFILE] = s.refreshRateProfile.name
+            preferences[KEY_REFRESH_MS] = RefreshInterval.clamp(s.refreshMs)
             preferences[KEY_UPDOWN_SCHEME] = s.upDownScheme.name
             preferences[KEY_HIDDEN_OVERLAY] = s.hiddenOverlaySymbols.joinToString(",")
         }
@@ -194,7 +194,7 @@ class SettingsRepository(
             preferences[KEY_CHART_SIZE_PROFILE] = s.chartSizeProfile.name
             preferences[KEY_CUSTOM_CHART_WIDTH_DP] = s.customChartWidthDp
             preferences[KEY_CUSTOM_CHART_HEIGHT_DP] = s.customChartHeightDp
-            preferences[KEY_REFRESH_RATE_PROFILE] = s.refreshRateProfile.name
+            preferences[KEY_REFRESH_MS] = RefreshInterval.clamp(s.refreshMs)
             preferences[KEY_UPDOWN_SCHEME] = s.upDownScheme.name
             preferences[KEY_HIDDEN_OVERLAY] = s.hiddenOverlaySymbols.joinToString(",")
         }
@@ -414,9 +414,9 @@ class SettingsRepository(
         }
     }
 
-    suspend fun updateRefreshRateProfile(profile: RefreshRateProfile) {
+    suspend fun updateRefreshMs(ms: Long) {
         context.dataStore.edit { preferences ->
-            preferences[KEY_REFRESH_RATE_PROFILE] = profile.name
+            preferences[KEY_REFRESH_MS] = RefreshInterval.clamp(ms)
         }
     }
 }
