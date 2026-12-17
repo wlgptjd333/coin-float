@@ -332,11 +332,16 @@ function curSec() { return SEC[interval] || 900; }
 // =====================================================================================================
 // The engine calls the price formatter for every axis label, every frame. toLocaleString() with options builds a new
 // formatter on each call and was the single biggest cost of a frame (measured), so one formatter per precision is kept.
-var priceFmts = {};
+// Even a kept formatter costs about a microsecond a call, and a frame asks for the same few axis and legend prices over and
+// over (the axis ticks stay put while the chart scrolls), so the strings are kept too: the same number gives the same
+// text, so the output is exactly what the formatter says. Bounded: cleared at 1,500 strings or a new precision.
+var priceFmts = {}, priceMemo = new Map(), priceMemoP = -1;
 function fmtPrice(p) {
     if (p == null || isNaN(p)) return '—';
+    if (priceMemoP !== precision || priceMemo.size > 1500) { priceMemo.clear(); priceMemoP = precision; }
+    var t = p === 0 ? undefined : priceMemo.get(p); if (t !== undefined) return t;   // 0 and -0 share a Map key
     var f = priceFmts[precision] || (priceFmts[precision] = new Intl.NumberFormat('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision }));
-    return f.format(p);
+    t = f.format(p); if (p !== 0) priceMemo.set(p, t); return t;
 }
 function fmtVol(v) {
     if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
@@ -2347,6 +2352,7 @@ function makeLayerPrimitive(z) {
         attached: function (p) { prim._req = p.requestUpdate; },
         detached: function () { prim._req = null; },
         updateAllViews: function () { if (z === 'top') { cachedAx = axisViews(); cachedFut = futureTimeViews(); } },
+        autoscaleInfo: function (a, b) { return z === 'top' ? cmpAutoscale(a, b) : null; },   // the compare lines are in the price axis range
         paneViews: function () { return [view]; },
         priceAxisViews: function () { return z === 'top' ? cachedAx : []; },
         priceAxisPaneViews: function () { return z === 'top' ? [lastPriceAxisView] : []; },
@@ -3026,17 +3032,64 @@ addLayer('top', function (ctx, w, h) {
 });
 
 
+// ---- MinMax: min and max of any index range of a series, in about constant time ------------------------------------------
+// For the compare lines' price axis range on every frame and on every zoom level up to MAX_BARS candles. Values are kept in
+// blocks of MM_B; a sparse table over the block minima / maxima answers any run of whole blocks with two lookups, and at
+// most two partial blocks are read directly, so a query reads at most 2 * MM_B values whatever its length. Memory is the
+// values plus 2 * (n / MM_B) * log2(n / MM_B) numbers (about 7 KB for 20,000 candles), not the n * log2(n) of a plain
+// sparse table (about 5 MB). The last block is never in the table: it is the one live prices change, and it is read
+// directly, so a live tick costs nothing here. NaN = no value (skipped).
+var MM_B = 32;
+function MinMax(v) {
+    var n = v.length, nb = Math.max(0, Math.floor((n - 1) / MM_B)), lo = [], hi = [], L0 = new Float64Array(nb), H0 = new Float64Array(nb);
+    for (var b = 0; b < nb; b++) {
+        var mn = Infinity, mx = -Infinity;
+        for (var i = b * MM_B, e = i + MM_B; i < e; i++) { var x = v[i]; if (x < mn) mn = x; if (x > mx) mx = x; }   // NaN fails both
+        L0[b] = mn; H0[b] = mx;
+    }
+    lo.push(L0); hi.push(H0);
+    for (var k = 1; (1 << k) <= nb; k++) {
+        var h = 1 << (k - 1), m = nb - (1 << k) + 1, pl = lo[k - 1], ph = hi[k - 1], L = new Float64Array(m), H = new Float64Array(m);
+        for (var j = 0; j < m; j++) { L[j] = pl[j] < pl[j + h] ? pl[j] : pl[j + h]; H[j] = ph[j] > ph[j + h] ? ph[j] : ph[j + h]; }
+        lo.push(L); hi.push(H);
+    }
+    this.v = v; this.nb = nb; this.lo = lo; this.hi = hi;
+}
+// min and max of v[a..b] (inclusive, clamped) into out[0], out[1]; Infinity / -Infinity when there is no value
+MinMax.prototype.q = function (a, b, out) {
+    var v = this.v, mn = Infinity, mx = -Infinity, i, x;
+    if (a < 0) a = 0; if (b > v.length - 1) b = v.length - 1;
+    var ba = Math.ceil(a / MM_B), bb = Math.min(this.nb, Math.floor((b + 1) / MM_B)) - 1;      // whole blocks inside a..b in the table
+    if (ba <= bb) {
+        var k = 31 - Math.clz32(bb - ba + 1), j = bb - (1 << k) + 1, L = this.lo[k], H = this.hi[k];
+        mn = L[ba] < L[j] ? L[ba] : L[j]; mx = H[ba] > H[j] ? H[ba] : H[j];
+        for (i = a; i < ba * MM_B; i++) { x = v[i]; if (x < mn) mn = x; if (x > mx) mx = x; }
+        for (i = (bb + 1) * MM_B; i <= b; i++) { x = v[i]; if (x < mn) mn = x; if (x > mx) mx = x; }
+    } else for (i = a; i <= b; i++) { x = v[i]; if (x < mn) mn = x; if (x > mx) mx = x; }
+    out[0] = mn; out[1] = mx; return out;
+};
+// ---- end MinMax
+
 // ---- compare: up to three other coins, rebased to this chart's first visible candle (their % moves on one axis) -------
-// Like TradingView's compare: the base is the first visible candle, so it moves with every scroll, zoom and new candle.
-// The lines follow it on the next frame (they used to wait 250 ms and then jump), and only the candles on screen are
-// drawn: a rebase changes every point, and redrawing up to MAX_BARS points per coin on every frame of a scroll is heavy.
+// Like TradingView's compare, the base is the first visible candle: at the base every line meets this chart's close, and
+// each line then shows how far its coin moved from there. Two choices of ours:
+// - The base holds while the screen moves and moves once the screen has been still for CMP_SETTLE ms, gliding there in
+//   CMP_GLIDE ms. Rebasing on every frame of a scroll (as TradingView does) also moved the price axis here, since the
+//   lines are in its range, and the whole chart shook.
+// - The lines are painted by the chart's top paint layer from the closes we keep, only for the candles on screen, and
+//   are not chart series. Series data goes through the engine's merged timeline of every series (all loaded candles,
+//   up to MAX_BARS), so each rebase used to cost a pass over that timeline per coin; now a rebase or a glide frame is a
+//   repaint of the visible points. The lines still count in the price axis range (the layer's autoscale).
 // Like TradingView's Compare, each coin keeps the colour it was given when added (cf.compareCol: coin -> slot), so
 // removing another coin, reordering or opening a chart of one of them never repaints the rest, and the sheet's dot, the
 // dashed line and the legend always show the same colour. The slots avoid the colours on the main pane by default
 // (EMA 20 orange, EMA 50 blue, EMA 200 / text, VWAP cyan, rising / falling candles: the old orange, cyan and pink were
 // each mistaken for one of those) and go through lineInk / legCol like every other line, so they stay visible on light themes.
 var CMP_COLORS = ['#E040FB', '#FFD600', '#CE93D8'];               // magenta, yellow, orchid
-var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), col: {}, data: {}, series: {}, subs: {}, i0: -1, hi: -1, raf: 0 };
+var CMP_SETTLE = 150, CMP_GLIDE = 120;
+// i0/t0: the base candle (index, time; -1/null: none yet), raf: the scroll check this frame, st: the rebase waiting for the
+// screen to be still, glide: { from, e, raf } while gliding (e: progress 0..1 of the scale from `from` to each coin's f)
+var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), col: {}, data: {}, subs: {}, i0: -1, t0: null, raf: 0, st: 0, glide: null, painted: 0, span: null, ys: null, inks: {} };
 (function () {
     var saved = LS.get('compareCol', {}) || {}, used = {};
     // keep each listed coin's saved slot (first one wins a clash), then give the others the free slots in list order
@@ -3060,16 +3113,6 @@ function cmpBase0(sym) { return CMP_COLORS[(cmp.col[sym] || 0) % 3]; }
 function cmpLine(sym) { return lineInk(cmpBase0(sym)); }          // the dashed line (at least Lc 45, like indicator lines)
 function cmpText(sym) { return legCol(cmpBase0(sym)); }           // legend values and the sheet's dot (at least Lc 60)
 function cmpSyms() { return cmp.list.filter(function (s) { return s !== symbol; }); }
-function cmpSeries(sym) {
-    var col = cmpLine(sym), se = cmp.series[sym];
-    if (!se) {
-        se = cmp.series[sym] = chart.addSeries(LW.LineSeries, { color: col, lineWidth: 1.5, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: PRICE_FMT });
-        se.__col = col;
-    } else if (se.__col !== col) {
-        se.applyOptions({ color: col }); se.__col = col;
-    }
-    return se;
-}
 // fetch the other coin's closes for the loaded candles (older pages too), then draw
 function cmpFill(sym) {
     var d = cmp.data[sym];
@@ -3087,34 +3130,176 @@ function cmpFill(sym) {
         d.from = rows.length ? Math.floor(rows[0][0] / 1000) : candles[0].time;
         if (rows.length < 1500) d.from = Math.min(d.from, candles[0].time);
     }).catch(function () { /* try again with the next data change */ }).then(function () {
-        d.busy = false; cmp.i0 = -1; cmpDraw();
+        d.busy = false; cmpDraw();
         if (fetched && cmp.data[sym] === d && seq === d.seq && active && !d.bad && d.from > candles[0].time) cmpFill(sym);
     });
 }
-// base = the first candle fully on screen; drawn = one candle before it (it reaches the left edge) to one past the right edge
+// base = the first candle fully on screen; hi = one past the right edge
 function cmpWin() {
     var n = candles.length, r = chart.timeScale().getVisibleLogicalRange();
     if (!r) return { i0: 0, hi: n - 1 };
     var i0 = clampN(Math.ceil(r.from), 0, n - 1);
     return { i0: i0, hi: clampN(Math.ceil(r.to) + 1, i0, n - 1) };
 }
-function cmpClear(se) { if (se.__n) { se.setData([]); se.__n = 0; } }
+// base each coin on the first candle in w (a coin listed later: its own first candle on screen)
+function cmpRebase(w) {
+    var i0 = w.i0, hi = w.hi;
+    cmp.i0 = i0; cmp.t0 = candles[i0].time;
+    cmpSyms().forEach(function (sym) {
+        var d = cmp.data[sym]; if (!d || d.iv !== interval) { if (d) { d.j = null; d.f = 0; } return; }
+        var j = i0; while (j <= hi && !d.map.has(candles[j].time)) j++;
+        if (j > hi) { d.j = null; d.f = 0; return; }
+        d.f = candles[j].close / d.map.get(candles[j].time); d.j = j; d.tj = candles[j].time;
+    });
+}
+// while a rebase waits, a redraw keeps the base: found again by time, since older history shifts the indices
+function cmpKeep() {
+    var i0 = cmp.t0 == null ? -1 : indexOfTime(cmp.t0), ok = i0 >= 0;
+    if (ok) cmpSyms().forEach(function (sym) {
+        var d = cmp.data[sym]; if (!d || !d.f || d.iv !== interval) { if (d) { d.j = null; d.f = 0; } return; }
+        var j = indexOfTime(d.tj); if (j < 0) ok = false; else d.j = j;
+    });
+    if (ok) cmp.i0 = i0;
+    return ok;
+}
+function cmpGlideEnd() { if (cmp.glide) { cancelAnimationFrame(cmp.glide.raf); cmp.glide = null; } }
+function cmpStop() { clearTimeout(cmp.st); cmp.st = 0; cmpGlideEnd(); }
+// coin data, coin list, candles or interval changed: rebase to the screen now (or keep the base while one is waiting)
 function cmpDraw() {
     var syms = cmpSyms();
-    Object.keys(cmp.series).forEach(function (s) { if (syms.indexOf(s) < 0) { try { chart.removeSeries(cmp.series[s]); } catch (e) { /* gone */ } delete cmp.series[s]; } });
-    Object.keys(cmp.data).forEach(function (s) { if (syms.indexOf(s) < 0) { clearTimeout(cmp.data[s].updT); delete cmp.data[s]; } });
-    if (!candles.length) { cmp.i0 = cmp.hi = -1; return; }
-    var w = cmpWin(), i0 = w.i0, lo = Math.max(0, i0 - 1), hi = w.hi;
-    cmp.i0 = i0; cmp.hi = hi;
-    syms.forEach(function (sym, k) {
-        var d = cmp.data[sym], se = cmpSeries(sym); if (!d || d.iv !== interval) { if (d) { d.j = null; d.f = 0; } cmpClear(se); return; }
-        var j = i0; while (j <= hi && !d.map.has(candles[j].time)) j++;   // a coin listed later starts at its own first candle
-        if (j > hi) { d.j = null; d.f = 0; cmpClear(se); return; }
-        var f = candles[j].close / d.map.get(candles[j].time), out = [];
-        for (var i = lo; i <= hi; i++) { var t = candles[i].time, v = d.map.get(t); if (v != null) out.push({ time: t, value: v * f }); }
-        se.setData(out); se.__n = out.length; d.f = f; d.j = j;
+    Object.keys(cmp.data).forEach(function (s) { if (syms.indexOf(s) < 0) delete cmp.data[s]; });
+    cmpGlideEnd();
+    if (!candles.length) { cmpStop(); cmp.i0 = -1; cmp.t0 = null; }
+    else if (!(cmp.st && cmpKeep())) { cmpStop(); cmpRebase(cmpWin()); }
+    redrawLayers(); scheduleLegend();
+}
+// the screen has been still: move the base to its first candle, gliding from the old scales unless now is set
+function cmpSettle(now) {
+    cmp.st = 0; if (!candles.length || !cmpSyms().length) return;
+    var w = cmpWin(); if (w.i0 === cmp.i0) return;
+    var from = {}, glide = false;
+    cmpSyms().forEach(function (s) { var d = cmp.data[s]; from[s] = d && d.f || 0; });
+    cmpRebase(w);
+    cmpSyms().forEach(function (s) { var d = cmp.data[s], f = d && d.f || 0; if (from[s] && f && from[s] !== f) glide = true; });
+    cmpGlideEnd();
+    if (glide && !now && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        var g = cmp.glide = { from: from, e: 0, raf: 0 }, t0 = 0;
+        var step = function (ts) {
+            if (cmp.glide !== g) return;
+            if (!t0) t0 = ts;
+            var p = Math.min(1, (ts - t0) / CMP_GLIDE);
+            g.e = 1 - (1 - p) * (1 - p) * (1 - p);                       // ease out
+            if (p >= 1) cmp.glide = null; else g.raf = requestAnimationFrame(step);
+            redrawLayers();
+        };
+        g.raf = requestAnimationFrame(step);
+    }
+    redrawLayers(); scheduleLegend();
+}
+// the scale each coin is painted at now: its f, or on the way there during a glide (scales multiply: glide in ratio)
+function cmpScale(sym, d) {
+    var f = d && d.iv === interval ? d.f : 0, g = cmp.glide;
+    if (!f || !g || !g.from[sym]) return f;
+    return g.e >= 1 ? f : g.from[sym] * Math.pow(f / g.from[sym], g.e);
+}
+// The visible candles as [lo, hi] (one beyond each edge, so the lines reach both), or null
+function cmpVisible(a, b) {
+    var n = candles.length; if (!n) return null;
+    var lo = Math.max(0, Math.floor(a) - 1), hi = Math.min(n - 1, Math.ceil(b) + 1);
+    return lo > hi ? null : [lo, hi];
+}
+// A coin's closes as an array aligned to this chart's candles (NaN where it has none) with its MinMax: a paint or an
+// autoscale reads array slots instead of looking each candle's time up in the coin's map. Rebuilt when the candles or the
+// coin's data change (a new candle, older history, another interval: once per candle at most); a live price on the last
+// candle is written in place (cmpTick).
+function cmpSer(d) {
+    var n = candles.length, s = d.ser;
+    if (s && s.c === candles && s.n === n && s.t0 === candles[0].time && s.size === d.map.size && s.tl === candles[n - 1].time) return s;
+    var v = new Float64Array(n), map = d.map;
+    for (var i = 0; i < n; i++) { var c = map.get(candles[i].time); v[i] = c == null ? NaN : c; }
+    return (d.ser = { c: candles, n: n, t0: candles[0].time, tl: candles[n - 1].time, size: map.size, v: v, mm: new MinMax(v) });
+}
+// price -> y for the main price axis: two engine calls a paint, then a straight line (in log space on a log axis; a %
+// axis is a straight line in price too), instead of an engine call for every point
+function cmpYMap(ms, p0) {
+    var p1 = p0 * 1.25, y0 = ms.priceToCoordinate(p0), y1 = ms.priceToCoordinate(p1);
+    if (y0 == null || y1 == null || y0 === y1) return null;
+    if (S('chart').scale === 'log') { var l0 = Math.log(p0), k = (y1 - y0) / (Math.log(p1) - l0); return function (p) { return p > 0 ? y0 + (Math.log(p) - l0) * k : null; }; }
+    var s = (y1 - y0) / (p1 - p0); return function (p) { return y0 + (p - p0) * s; };
+}
+addLayer('top', function (ctx, w, h) {
+    var syms = cmpSyms(), n = candles.length, ext = [Infinity, -Infinity]; cmp.painted = 0; cmp.span = cmp.ys = null; cmp.inks = {};
+    if (!syms.length || !n || cmp.i0 < 0) return;
+    var ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), vis = r && cmpVisible(r.from, r.to); if (!vis) return;
+    var lo = vis[0], hi = vis[1], x0 = ts.logicalToCoordinate(lo), bs = barSpacingPx(), ms = mainSeries();
+    if (x0 == null || !bs) return;
+    cmp.span = [lo, hi];
+    var y = cmpYMap(ms, candles[Math.min(n - 1, Math.max(0, cmp.i0))].close); if (!y) return;
+    ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+    syms.forEach(function (sym) {
+        var d = cmp.data[sym], f = cmpScale(sym, d); if (!f) return;
+        ctx.beginPath();
+        cmp.painted += bs >= 1 ? cmpPath(ctx, cmpSer(d).v, lo, hi, x0, bs, f, y, ext) : cmpPathM4(ctx, cmpSer(d).v, lo, hi, x0, bs, f, y, ext);
+        ctx.strokeStyle = cmp.inks[sym] = cmpLine(sym); ctx.stroke();
     });
-    scheduleLegend();
+    ctx.setLineDash([]);
+    if (ext[0] <= ext[1]) cmp.ys = [ext[0], ext[1], h];                     // for the tests: the lines' extent on screen
+});
+// one point per candle (a candle is a pixel wide or more); a missing close leaves a gap. ext gets the y extent of the
+// candles themselves (not the two edge extras). Returns the points drawn.
+function cmpPath(ctx, v, lo, hi, x0, bs, f, y, ext) {
+    var pen = false, k = 0;
+    for (var i = lo; i <= hi; i++) {
+        var c = v[i]; if (c !== c) { pen = false; continue; }
+        var yy = y(c * f); if (yy == null) { pen = false; continue; }
+        var xx = x0 + (i - lo) * bs;
+        if (pen) ctx.lineTo(xx, yy); else { ctx.moveTo(xx, yy); pen = true; }
+        k++; if (i > lo && i < hi) { if (yy < ext[0]) ext[0] = yy; if (yy > ext[1]) ext[1] = yy; }
+    }
+    return k;
+}
+// Zoomed out, many candles share a pixel column. M4 (Jugel et al., VLDB 2014): per column the first, lowest, highest and
+// last value draw exactly the pixels the full line would, so the path holds at most four points per column (about 1,500 on
+// a phone) instead of one per candle (up to MAX_BARS). The scan is one pass over a typed array; y is mapped only for the
+// four kept values.
+function cmpPathM4(ctx, v, lo, hi, x0, bs, f, y, ext) {
+    var pen = false, k = 0, col = NaN, first = NaN, last = NaN, mn = Infinity, mx = -Infinity, cx = 0, inner = false;
+    function flush() {
+        if (first !== first) return;
+        var y1 = y(first * f), y2 = y(mn * f), y3 = y(mx * f), y4 = y(last * f);
+        if (y1 == null || y2 == null || y3 == null || y4 == null) { pen = false; return; }
+        if (pen) ctx.lineTo(cx, y1); else { ctx.moveTo(cx, y1); pen = true; }
+        if (y2 !== y1) ctx.lineTo(cx, y2);
+        if (y3 !== y2) ctx.lineTo(cx, y3);
+        if (y4 !== y3) ctx.lineTo(cx, y4);
+        k += 4;
+        if (inner) { var a = y2 < y3 ? y2 : y3, b = y2 < y3 ? y3 : y2; if (a < ext[0]) ext[0] = a; if (b > ext[1]) ext[1] = b; }
+    }
+    for (var i = lo; i <= hi; i++) {
+        var xx = x0 + (i - lo) * bs, c2 = Math.floor(xx);
+        if (c2 !== col) { flush(); col = c2; cx = xx; first = NaN; mn = Infinity; mx = -Infinity; inner = false; }
+        var c = v[i];
+        if (c !== c) { flush(); first = NaN; mn = Infinity; mx = -Infinity; pen = false; continue; }   // a gap stays a gap
+        if (first !== first) { first = c; cx = xx; }
+        last = c; if (c < mn) mn = c; if (c > mx) mx = c;
+        if (i > lo && i < hi) inner = true;
+    }
+    flush();
+    return k;
+}
+layers.top.unshift(layers.top.pop());                                  // under the drawings, like the series it replaced
+// the lines' price range on candles a..b (logical), for the price axis: the top layer's autoscale
+var cmpQ = [0, 0];
+function cmpAutoscale(a, b) {
+    var syms = cmpSyms(); if (!syms.length || cmp.i0 < 0) return null;
+    var v = cmpVisible(a, b); if (!v) return null;
+    var lo = Infinity, hi = -Infinity;
+    for (var s = 0; s < syms.length; s++) {
+        var d = cmp.data[syms[s]], f = cmpScale(syms[s], d); if (!f) continue;
+        cmpSer(d).mm.q(v[0] + 1, v[1] - 1, cmpQ);                          // the candles themselves, not the edge extras
+        if (cmpQ[0] * f < lo) lo = cmpQ[0] * f; if (cmpQ[1] * f > hi) hi = cmpQ[1] * f;
+    }
+    return lo <= hi ? { priceRange: { minValue: lo, maxValue: hi } } : null;
 }
 function cmpSync() {
     var syms = cmpSyms();
@@ -3125,24 +3310,13 @@ function cmpSync() {
             if (cmp.subs[sym]) streams.market.unsub(cmp.subs[sym].name, cmp.subs[sym].fn);
             var fn = function (m) {
                 var k = m && m.k, d = cmp.data[sym]; if (!k || !d || d.iv !== interval) return;
-                var t = Math.floor(k.t / 1000), close = +k.c; d.map.set(t, close);
-                var se = cmp.series[sym];
-                // only while the lines reach the last candle: otherwise update() would add a point after a gap
-                if (!se || !d.f || !candles.length || candles[candles.length - 1].time !== t || cmp.hi !== candles.length - 1) return;
-                var now = Date.now(), gap = indGap();
-                if (now - (d.updLast || 0) >= gap) {
-                    clearTimeout(d.updT); d.updT = 0; d.updLast = now;
-                    se.update({ time: t, value: close * d.f });
-                } else if (!d.updT) {
-                    d.updT = setTimeout(function () {
-                        d.updT = 0; d.updLast = Date.now();
-                        var curD = cmp.data[sym], curSe = cmp.series[sym], n2 = candles.length;
-                        if (active && curD && curSe && curD.f && n2 && cmp.hi === n2 - 1) {
-                            var lt = candles[n2 - 1].time, lv = curD.map.get(lt);
-                            if (lv != null) curSe.update({ time: lt, value: lv * curD.f });
-                        }
-                    }, Math.max(0, gap - (now - (d.updLast || 0))));
-                }
+                var t = Math.floor(k.t / 1000), c = +k.c, had = d.map.has(t); d.map.set(t, c);
+                // the last candle's slot is written in place (it is outside the MinMax table); anything else rebuilds
+                var sr = d.ser, n0 = candles.length;
+                if (sr && had && n0 && sr.n === n0 && t === candles[n0 - 1].time) sr.v[n0 - 1] = c;
+                else if (sr && had) d.ser = null;
+                // on screen: a repaint (merged with the other feeds, a few a second at most)
+                var n = candles.length; if (n && d.f && t >= candles[0].time && cmpLastVisible()) requestDataRedraw();
             };
             cmp.subs[sym] = { name: name, fn: fn }; streams.market.sub(name, fn);
         }
@@ -3150,12 +3324,17 @@ function cmpSync() {
     Object.keys(cmp.subs).forEach(function (s) { if (syms.indexOf(s) < 0) { streams.market.unsub(cmp.subs[s].name, cmp.subs[s].fn); delete cmp.subs[s]; } });
     cmpDraw();
 }
-// once per frame at most: redraw when the base moved or the screen reaches past the candles drawn (zoom out, a new candle)
+function cmpLastVisible() { var r = chart.timeScale().getVisibleLogicalRange(); return !!r && r.to >= candles.length - 1; }
+// once per frame at most: a moved base waits for the screen to be still (the lines follow the screen by themselves)
 chart.timeScale().subscribeVisibleLogicalRangeChange(function () {
     if (!cmpSyms().length || cmp.raf) return;
     cmp.raf = requestAnimationFrame(function () {
         cmp.raf = 0; if (!candles.length) return;
-        var w = cmpWin(); if (w.i0 !== cmp.i0 || w.hi > cmp.hi) cmpDraw();
+        if (cmp.i0 < 0 || cmp.i0 >= candles.length) { cmpDraw(); return; }
+        if (cmp.glide) { cmpGlideEnd(); redrawLayers(); }                // moved again mid-glide: at the target now
+        var w = cmpWin();
+        if (w.i0 !== cmp.i0) { clearTimeout(cmp.st); cmp.st = setTimeout(cmpSettle, CMP_SETTLE); }
+        else if (cmp.st) { clearTimeout(cmp.st); cmp.st = 0; }
     });
 });
 function cmpLegend(i) {
@@ -6005,7 +6184,8 @@ window.setActive = function (on) {
         clearTimeout(klineTimer); klineTimer = 0; klinePending = null;
         indReset();
         cancelAnimationFrame(cmp.raf); cmp.raf = 0;
-        Object.keys(cmp.data).forEach(function (s) { clearTimeout(cmp.data[s].updT); cmp.data[s].updT = 0; });
+        if (cmp.st) { clearTimeout(cmp.st); cmpSettle(true); }     // no rebase left waiting or half done
+        cmpGlideEnd();
         if (RP && RP.timer) replayPause();
         stopTimers(); streams.market.shutdown(false); streams.pub.shutdown(false); hlShutdown(false); syncFeatures();
     }

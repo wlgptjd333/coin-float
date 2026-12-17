@@ -222,7 +222,7 @@ function refreshBadge() {
     var btn = document.getElementById('alert_btn'); if (!btn) return;
     btn.classList.toggle('has', data.rules.some(function (r) { return r.on && r.symbol === CF.symbol(); }));
 }
-var markers = null, markersOn = null;
+var markers = null, markersOn = null, markersSig = null;
 function refreshMarkers() {
     var ms = CF.mainSeries(), sym = CF.symbol(), iv = CF.interval();
     if (markers && markersOn !== ms) { try { markers.detach(); } catch (e) { /* gone */ } markers = null; }
@@ -238,8 +238,12 @@ function refreshMarkers() {
             text: '' };
     });
     if (!list.length && !markers) return;
-    if (!markers) { markers = CF.LW.createSeriesMarkers(ms, []); markersOn = ms; }
-    markers.setMarkers(list);
+    if (!markers) { markers = CF.LW.createSeriesMarkers(ms, []); markersOn = ms; markersSig = null; }
+    // load() runs every minute and on every data change; most times nothing about the dots changed, and setMarkers makes
+    // the chart lay its markers out and redraw. Only hand it a list that differs from the one it has.
+    var sig = list.map(function (m) { return m.time + m.position + m.color; }).join();
+    if (sig === markersSig) return;
+    markersSig = sig; markers.setMarkers(list);
 }
 CF.onData(function (kind) { if (kind === 'all') { refreshMarkers(); refreshBadge(); } });
 
@@ -970,6 +974,9 @@ function webCheckAlerts() {
                 var fk = r.id + '|' + sig.key;
                 if (webFired[fk]) return;
                 webFired[fk] = 1;
+                // one key per fired signal: an open tab would keep every one forever. Keep the newest 200 (keys stay in
+                // the order they were added); a signal that old is far behind webSeen and is never checked again.
+                var fks = Object.keys(webFired); if (fks.length > 400) fks.slice(0, fks.length - 200).forEach(function (x) { delete webFired[x]; });
                 var ev = { ruleId: r.id, symbol: r.symbol, interval: r.interval, t: sig.t, at: Date.now(), title: sig.title, detail: sig.detail, marker: '', dir: sig.dir, live: false };
                 data.history.unshift(ev);
                 if (data.history.length > 50) data.history.length = 50;
