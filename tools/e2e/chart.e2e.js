@@ -563,3 +563,42 @@ test('coin compare: the base holds while the screen moves and settles on the fir
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('코인 비교: each coin keeps its colour (line, legend and sheet dot) when another is removed or added', async () => {
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.compare': JSON.stringify(['ETHUSDT', 'SOLUSDT']) } });
+  try {
+    const { page } = o;
+    const state = () => page.evaluate(() => {
+      const cmp = window.__cf.cmp, out = {};
+      Object.keys(cmp.inks).forEach(s => { out[s] = { line: cmp.inks[s] }; });   // the colour each line was painted in
+      document.querySelectorAll('span').forEach(e => {
+        const m = /^(ETH|SOL|BNB) [+-]/.exec(e.textContent || ''); if (m && e.style.color && out[m[1] + 'USDT']) out[m[1] + 'USDT'].legend = e.style.color;
+      });
+      return out;
+    });
+    await page.waitForTimeout(500);
+    const before = await state();
+    assert.ok(before.ETHUSDT && before.SOLUSDT, 'both compare lines drawn');
+    assert.notStrictEqual(before.ETHUSDT.line, before.SOLUSDT.line, 'two coins, two colours');
+    // remove ETH from the sheet: SOL keeps its colour (it used to take ETH's, the list position decided the colour)
+    await page.evaluate(() => window.__cf.openCompare()); await page.waitForTimeout(200);
+    const dots = () => page.evaluate(() => [...document.querySelectorAll('#sheet .row-opt')].map(r => [r.innerText.replace(/[●✕\s]/g, ''), r.querySelector('span span').style.color]));
+    const d0 = await dots();
+    await page.evaluate(() => { [...document.querySelectorAll('#sheet .row-opt')].find(r => /ETHUSDT/.test(r.innerText)).querySelector('button').click(); });
+    await page.waitForTimeout(500);
+    const after = await state();
+    assert.ok(!after.ETHUSDT, 'ETH line removed');
+    assert.strictEqual(after.SOLUSDT.line, before.SOLUSDT.line, 'SOL keeps its line colour');
+    // a new coin takes the freed colour, not SOL's
+    await page.evaluate(() => { [...document.querySelectorAll('#sheet .seg.acts button')].find(b => b.textContent === 'BNB').click(); });
+    await page.waitForTimeout(800);
+    const added = await state();
+    assert.strictEqual(added.SOLUSDT.line, before.SOLUSDT.line, 'SOL still keeps its colour');
+    assert.strictEqual(added.BNBUSDT.line, before.ETHUSDT.line, 'BNB gets the colour ETH left');
+    if (before.SOLUSDT.legend && added.SOLUSDT.legend) assert.strictEqual(added.SOLUSDT.legend, before.SOLUSDT.legend, 'SOL keeps its legend colour');
+    const d1 = await dots();
+    assert.strictEqual(d1.find(r => r[0] === 'SOLUSDT')[1], d0.find(r => r[0] === 'SOLUSDT')[1], 'SOL dot unchanged');
+    assert.deepStrictEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('cf.compareCol'))), { SOLUSDT: 1, BNBUSDT: 0 });
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

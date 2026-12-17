@@ -3037,11 +3037,38 @@ addLayer('top', function (ctx, w, h) {
 //   are not chart series. Series data goes through the engine's merged timeline of every series (all loaded candles,
 //   up to MAX_BARS), so each rebase used to cost a pass over that timeline per coin; now a rebase or a glide frame is a
 //   repaint of the visible points. The lines still count in the price axis range (the layer's autoscale).
-var CMP_COLORS = ['#FF6D00', '#18FFFF', '#FF4081'];               // dashed, in colors no indicator uses
+// Like TradingView's Compare, each coin keeps the colour it was given when added (cf.compareCol: coin -> slot), so
+// removing another coin, reordering or opening a chart of one of them never repaints the rest, and the sheet's dot, the
+// dashed line and the legend always show the same colour. The slots avoid the colours on the main pane by default
+// (EMA 20 orange, EMA 50 blue, EMA 200 / text, VWAP cyan, rising / falling candles: the old orange, cyan and pink were
+// each mistaken for one of those) and go through lineInk / legCol like every other line, so they stay visible on light themes.
+var CMP_COLORS = ['#E040FB', '#FFD600', '#CE93D8'];               // magenta, yellow, orchid
 var CMP_SETTLE = 150, CMP_GLIDE = 120;
 // i0/t0: the base candle (index, time; -1/null: none yet), raf: the scroll check this frame, st: the rebase waiting for the
 // screen to be still, glide: { from, e, raf } while gliding (e: progress 0..1 of the scale from `from` to each coin's f)
-var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), data: {}, subs: {}, i0: -1, t0: null, raf: 0, st: 0, glide: null, painted: 0, span: null, ys: null };
+var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), col: {}, data: {}, subs: {}, i0: -1, t0: null, raf: 0, st: 0, glide: null, painted: 0, span: null, ys: null, inks: {} };
+(function () {
+    var saved = LS.get('compareCol', {}) || {}, used = {};
+    // keep each listed coin's saved slot (first one wins a clash), then give the others the free slots in list order
+    cmp.list.forEach(function (s) { var k = saved[s]; if (k === 0 || k === 1 || k === 2) { if (!used[k]) { cmp.col[s] = k; used[k] = 1; } } });
+    cmp.list.forEach(function (s) { if (cmp.col[s] == null) for (var k = 0; k < 3; k++) if (!used[k]) { cmp.col[s] = k; used[k] = 1; break; } });
+})();
+function cmpSaveCol() {
+    var out = {}; cmp.list.forEach(function (s) { if (cmp.col[s] != null) out[s] = cmp.col[s]; });
+    cmp.col = out; LS.set('compareCol', out);
+}
+function cmpAdd(sym) {
+    var used = {}; cmp.list.forEach(function (s) { used[cmp.col[s]] = 1; });
+    for (var k = 0; k < 3; k++) if (!used[k]) break;
+    cmp.list.push(sym); cmp.col[sym] = k % 3; LS.set('compare', cmp.list); cmpSaveCol();
+}
+function cmpRemove(sym) {
+    var k = cmp.list.indexOf(sym); if (k < 0) return;
+    cmp.list.splice(k, 1); LS.set('compare', cmp.list); cmpSaveCol();
+}
+function cmpBase0(sym) { return CMP_COLORS[(cmp.col[sym] || 0) % 3]; }
+function cmpLine(sym) { return lineInk(cmpBase0(sym)); }          // the dashed line (at least Lc 45, like indicator lines)
+function cmpText(sym) { return legCol(cmpBase0(sym)); }           // legend values and the sheet's dot (at least Lc 60)
 function cmpSyms() { return cmp.list.filter(function (s) { return s !== symbol; }); }
 // fetch the other coin's closes for the loaded candles (older pages too), then draw
 function cmpFill(sym) {
@@ -3147,7 +3174,7 @@ function cmpYMap(ms, p0) {
     var s = (y1 - y0) / (p1 - p0); return function (p) { return y0 + (p - p0) * s; };
 }
 addLayer('top', function (ctx, w, h) {
-    var syms = cmpSyms(), n = candles.length, ylo = Infinity, yhi = -Infinity; cmp.painted = 0; cmp.span = cmp.ys = null;
+    var syms = cmpSyms(), n = candles.length, ylo = Infinity, yhi = -Infinity; cmp.painted = 0; cmp.span = cmp.ys = null; cmp.inks = {};
     if (!syms.length || !n || cmp.i0 < 0) return;
     var ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), v = r && cmpVisible(r.from, r.to); if (!v) return;
     var lo = v[0], hi = v[1], x0 = ts.logicalToCoordinate(lo), bs = barSpacingPx(), ms = mainSeries();
@@ -3155,7 +3182,7 @@ addLayer('top', function (ctx, w, h) {
     cmp.span = [lo, hi];
     var y = cmpYMap(ms, candles[Math.min(n - 1, Math.max(0, cmp.i0))].close); if (!y) return;
     ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
-    syms.forEach(function (sym, k) {
+    syms.forEach(function (sym) {
         var d = cmp.data[sym], f = cmpScale(sym, d); if (!f) return;
         var map = d.map, pen = false;
         ctx.beginPath();
@@ -3166,7 +3193,7 @@ addLayer('top', function (ctx, w, h) {
             if (pen) ctx.lineTo(xx, yy); else { ctx.moveTo(xx, yy); pen = true; }
             cmp.painted++; if (i > lo && i < hi) { if (yy < ylo) ylo = yy; if (yy > yhi) yhi = yy; }
         }
-        ctx.strokeStyle = CMP_COLORS[k % 3]; ctx.stroke();
+        ctx.strokeStyle = cmp.inks[sym] = cmpLine(sym); ctx.stroke();
     });
     ctx.setLineDash([]);
     if (ylo <= yhi) cmp.ys = [ylo, yhi, h];                                // for the tests: the lines' extent on screen
@@ -3222,19 +3249,19 @@ function cmpLegend(i) {
     var syms = cmpSyms(); if (!syms.length || !candles.length) return '';
     var i0 = cmp.i0 >= 0 && cmp.i0 < candles.length ? cmp.i0 : cmpWin().i0, parts = [], c0 = candles[i0], c = candles[i];   // the lines' base
     if (c0 && c) { var pm = (c.close / c0.close - 1) * 100; parts.push('<span style="color:' + C.ink + '">' + symbol.replace(/USDT$/, '') + ' ' + (pm >= 0 ? '+' : '') + pm.toFixed(2) + '%</span>'); }
-    syms.forEach(function (sym, k) {
+    syms.forEach(function (sym) {
         var d = cmp.data[sym]; if (!d || !d.map.size || d.j == null || !candles[d.j] || !c) return;
         var a = d.map.get(candles[d.j].time), b = d.map.get(c.time); if (a == null || b == null) return;
-        var p = (b / a - 1) * 100; parts.push('<span style="color:' + CMP_COLORS[k % 3] + '">' + sym.replace(/USDT$/, '') + ' ' + (p >= 0 ? '+' : '') + p.toFixed(2) + '%</span>');
+        var p = (b / a - 1) * 100; parts.push('<span style="color:' + cmpText(sym) + '">' + sym.replace(/USDT$/, '') + ' ' + (p >= 0 ? '+' : '') + p.toFixed(2) + '%</span>');
     });
     return parts.join(' ');
 }
 function openCompare() {
     var rows = [noteRow('다른 코인을 겹쳐서, 화면 첫 봉부터 얼마나 오르고 내렸는지 비교합니다(최대 3개). 위쪽 수치에 각 코인의 % 변화가 나옵니다.')];
-    cmp.list.forEach(function (sym, k) {
+    cmp.list.forEach(function (sym) {
         var r = document.createElement('div'); r.className = 'row-opt';
-        r.innerHTML = '<span style="flex:1"><span style="color:' + CMP_COLORS[k % 3] + '">●</span> ' + sym + '</span><button class="tag" aria-label="빼기" style="color:' + C.down + '">✕</button>';
-        r.querySelector('button').onclick = function () { cmp.list.splice(k, 1); LS.set('compare', cmp.list); cmpSync(); openCompare(); };
+        r.innerHTML = '<span style="flex:1"><span style="color:' + cmpText(sym) + '">●</span> ' + sym + '</span><button class="tag" aria-label="빼기" style="color:' + C.down + '">✕</button>';
+        r.querySelector('button').onclick = function () { cmpRemove(sym); cmpSync(); openCompare(); };
         rows.push(r);
     });
     if (cmp.list.length < 3) {
@@ -3247,7 +3274,7 @@ function openCompare() {
             v = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!v) return;
             if (!/USDT$/.test(v)) v += 'USDT';
             if (v === symbol || cmp.list.indexOf(v) >= 0) { toast('이미 보고 있는 코인이에요'); return; }
-            cmp.list.push(v); LS.set('compare', cmp.list); cmpSync(); openCompare();
+            cmpAdd(v); cmpSync(); openCompare();
         }
         add.querySelector('.sv').onclick = function () { addSym(inp.value); };
         ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT'].filter(function (s) { return s !== symbol && cmp.list.indexOf(s) < 0; }).forEach(function (s) {
@@ -6639,5 +6666,5 @@ function boot() {
 window.addEventListener('DOMContentLoaded', boot);
 window.__rp = { start: replayStart, step: replayStep, trade: replayTrade, end: function () { replayEnd(false); }, state: function () { return RP; } };
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
-window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; } };
+window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare };
 })();
