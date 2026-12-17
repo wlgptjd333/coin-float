@@ -1,7 +1,7 @@
 name: bt-overlap-tmp
 on: push
 jobs:
-  run:
+  big:
     if: github.ref == 'refs/heads/claude/bt-overlap-tmp'
     runs-on: ubuntu-latest
     steps:
@@ -16,6 +16,24 @@ jobs:
               curl -sfL -o z.zip https://data.binance.vision/data/futures/um/daily/aggTrades/$s/$s-aggTrades-$d.zip && unzip -o -q z.zip -d data && rm z.zip || echo "missing $s $d"
             done
           done
-          ls -la data | head -20
       - name: run
         run: python3 tools/backtest/bigtrades.py data BTCUSDT ETHUSDT | tee out.txt
+  vola:
+    if: github.ref == 'refs/heads/claude/bt-overlap-tmp'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: data
+        run: |
+          mkdir -p data raw
+          for s in BTCUSDT ETHUSDT; do
+            for m in 2026-06 2026-07 2026-08 2026-09 2026-10 2026-11; do
+              curl -sfL -o z.zip https://data.binance.vision/data/futures/um/monthly/klines/$s/1m/$s-1m-$m.zip && unzip -o -q z.zip -d raw && rm z.zip || echo "missing $s $m"
+            done
+            cat raw/$s-1m-*.csv | awk -F, '$1 ~ /^[0-9]+$/ {print $1","$2","$3","$4","$5","$6","$10}' | sort -t, -k1,1n -u > data/${s}_1m.csv
+            wc -l data/${s}_1m.csv
+          done
+      - name: run
+        run: java -Xmx5g tools/backtest/Bt.java data vola BTCUSDT ETHUSDT | tee vola.txt

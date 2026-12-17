@@ -6,9 +6,9 @@ FEE = 0.10
 def load(d, s):
     parts = []
     for f in sorted(glob.glob(f"{d}/{s}-aggTrades-*.csv")):
-        x = pd.read_csv(f, header=None, usecols=[1, 2, 5, 6], names=['p', 'q', 't', 'm'], dtype={1: 'float64', 2: 'float64'},
-                        low_memory=False, skiprows=lambda i: False)
-        x = x[pd.to_numeric(x['t'], errors='coerce').notna()]
+        with open(f) as fh: hdr = 0 if fh.readline()[:1].isalpha() else None
+        x = pd.read_csv(f, header=hdr, usecols=[1, 2, 5, 6], low_memory=False)
+        x.columns = ['p', 'q', 't', 'm']
         x['t'] = x['t'].astype('int64'); x['p'] = x['p'].astype('float64'); x['q'] = x['q'].astype('float64')
         x['m'] = x['m'].astype(str).str.lower().eq('true')
         parts.append(x)

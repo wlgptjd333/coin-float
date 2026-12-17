@@ -425,6 +425,96 @@ public class Bt {
         }
     }
 
+    /** Real-time move: the forming candle has moved `mult` times its usual body (mean |body| of the `look` candles before) from
+     *  its open; optional volume condition (running volume >= vmult x average). Fires once per candle. */
+    static List<Sig> moveLive(Sym s, Tf t, double mult, int look, double vmult) {
+        List<Sig> out = new ArrayList<>();
+        double bsum = 0, vsum = 0;
+        for (int k = 0; k < t.n; k++) {
+            if (k >= look) {
+                double avgB = bsum / look, avgV = vsum / look;
+                int a = t.end[k] - t.m + 1; double run = 0;
+                for (int j = a; j <= t.end[k]; j++) {
+                    run += s.v[j];
+                    double mv = Math.abs(s.c[j] - t.o[k]) / t.o[k] * 100;
+                    if (avgB > 0 && mv >= mult * avgB && (vmult <= 0 || run >= vmult * avgV)) { out.add(new Sig(j, s.c[j] >= t.o[k] ? 1 : -1, 0)); break; }
+                }
+                bsum -= Math.abs(t.c[k - look] - t.o[k - look]) / t.o[k - look] * 100; vsum -= t.v[k - look];
+            }
+            bsum += Math.abs(t.c[k] - t.o[k]) / t.o[k] * 100; vsum += t.v[k];
+        }
+        return out;
+    }
+
+    static double[] fwdRange(Sym s, int h) {
+        double[] r = new double[s.n]; Arrays.fill(r, Double.NaN);
+        for (int i = 0; i + h < s.n; i++) {
+            double hi = -1e300, lo = 1e300;
+            for (int j = i + 1; j <= i + h; j++) { if (s.h[j] > hi) hi = s.h[j]; if (s.l[j] < lo) lo = s.l[j]; }
+            r[i] = (hi - lo) / s.c[i] * 100;
+        }
+        return r;
+    }
+    static double pctl(double[] a, double p) { double[] b = Arrays.stream(a).filter(x -> !Double.isNaN(x)).sorted().toArray(); return b[(int) Math.min(b.length - 1, Math.floor(p * b.length))]; }
+
+    /** Alerts as "look now" signals: after the alert, how often the next 15 min / 1 h is among the busiest 10 % (high - low),
+     *  against 10 % at any minute; and how many of the busiest hours had an alert within 15 min of their start. */
+    static void vola(List<Sym> syms) {
+        LinkedHashMap<String, Rule> rules = new LinkedHashMap<>();
+        rules.put("vol5m 4x b0.2 LIVE (default)", (s, tf) -> volLive(s, tf.get(5), 4, 0.2, 20, false));
+        rules.put("vol5m 4x b0.4 LIVE", (s, tf) -> volLive(s, tf.get(5), 4, 0.4, 20, false));
+        rules.put("vol5m 6x b0.2 LIVE", (s, tf) -> volLive(s, tf.get(5), 6, 0.2, 20, false));
+        rules.put("vol5m 8x b0.3 LIVE", (s, tf) -> volLive(s, tf.get(5), 8, 0.3, 20, false));
+        rules.put("vol15m 4x b0.3 LIVE", (s, tf) -> volLive(s, tf.get(15), 4, 0.3, 20, false));
+        rules.put("move5m 3x body (1d) LIVE", (s, tf) -> moveLive(s, tf.get(5), 3, 288, 0));
+        rules.put("move5m 4x body (1d) LIVE", (s, tf) -> moveLive(s, tf.get(5), 4, 288, 0));
+        rules.put("move5m 5x body (1d) LIVE", (s, tf) -> moveLive(s, tf.get(5), 5, 288, 0));
+        rules.put("move5m 3x body + vol 3x LIVE", (s, tf) -> moveLive(s, tf.get(5), 3, 288, 3));
+        rules.put("move5m 4x body + vol 3x LIVE", (s, tf) -> moveLive(s, tf.get(5), 4, 288, 3));
+        rules.put("exh3m 2x 1.2 long", (s, tf) -> longOnly(exh(tf.get(3), 2, 1.2, 0.4, 20, 0, 0, 20)));
+        rules.put("exh15m 3x 0.8 long", (s, tf) -> longOnly(exh(tf.get(15), 3, 0.8, 0.4, 20, 0, 0, 20)));
+        System.out.println("look-now test: P(next 15m / 1h range in the top 10 % of all minutes) after the alert (base 10 %), median range after it vs at any minute, busiest hours (top 10 % of clock hours) with an alert from 15 min before to 15 min after the hour began, and what random alerts at the same rate would catch");
+        List<Map<Integer, Tf>> tfl = new ArrayList<>();
+        int[] tfs = { 3, 5, 15, 60 };
+        for (Sym s : syms) { Map<Integer, Tf> tf = new HashMap<>(); for (int m : tfs) tf.put(m, agg(s, m)); tfl.add(tf); }
+        List<double[]> r15 = new ArrayList<>(), r60 = new ArrayList<>(); double[] q15 = new double[syms.size()], q60 = new double[syms.size()], m60 = new double[syms.size()];
+        List<boolean[]> bigH = new ArrayList<>();
+        for (int i = 0; i < syms.size(); i++) {
+            Sym s = syms.get(i);
+            double[] a = fwdRange(s, 15), b = fwdRange(s, 60); r15.add(a); r60.add(b);
+            q15[i] = pctl(a, 0.9); q60[i] = pctl(b, 0.9); m60[i] = pctl(b, 0.5);
+            Tf h = tfl.get(i).get(60); double[] hr = new double[h.n];
+            for (int k = 0; k < h.n; k++) hr[k] = (h.h[k] - h.l[k]) / h.o[k] * 100;
+            double cut = pctl(hr, 0.9); boolean[] big = new boolean[h.n];
+            for (int k = 0; k < h.n; k++) big[k] = hr[k] >= cut;
+            bigH.add(big);
+            System.out.printf("%s: top 10%% = 15m range >= %.2f%%, 1h range >= %.2f%%, busiest hours >= %.2f%%, median 1h range %.2f%%%n", s.name, q15[i], q60[i], cut, m60[i]);
+        }
+        for (Map.Entry<String, Rule> r : rules.entrySet()) {
+            System.out.println(r.getKey());
+            for (int i = 0; i < syms.size(); i++) {
+                Sym s = syms.get(i); Tf h = tfl.get(i).get(60); double days = s.n / 1440.0;
+                List<Sig> sg = r.getValue().run(s, tfl.get(i));
+                int n = 0, b15 = 0, b60 = 0; List<Double> rr = new ArrayList<>();
+                boolean[] hit = new boolean[h.n];
+                for (Sig g : sg) {
+                    if (Double.isNaN(r60.get(i)[g.e])) continue;
+                    n++; if (r15.get(i)[g.e] >= q15[i]) b15++; if (r60.get(i)[g.e] >= q60[i]) b60++; rr.add(r60.get(i)[g.e]);
+                    // the hour this alert warns about: its own hour, or the next one when it fires in the last 15 min
+                    int first = h.end[0] - 59;
+                    int k = (g.e - first) / 60, inHour = (g.e - first) % 60;
+                    if (k >= 0 && k < h.n) hit[k] = true;
+                    if (inHour >= 45 && k + 1 < h.n) hit[k + 1] = true;
+                }
+                int bigN = 0, caught = 0; boolean[] big = bigH.get(i);
+                for (int k = 0; k < h.n; k++) if (big[k]) { bigN++; if (hit[k]) caught++; }
+                double perHour = n / (days * 24.0), randomCatch = 100 * (1 - Math.exp(-perHour * 1.25));
+                System.out.printf("   %s %5.2f/d | next 15m top10%% %3.0f%% | next 1h top10%% %3.0f%% | median 1h range after %.2f%% (any %.2f%%) | busiest hours caught %3.0f%% (random %3.0f%%)%n",
+                    s.name, n / days, n == 0 ? 0 : 100.0 * b15 / n, n == 0 ? 0 : 100.0 * b60 / n, rr.isEmpty() ? 0 : med(rr), m60[i], bigN == 0 ? 0 : 100.0 * caught / bigN, randomCatch);
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         String dir = args[0];
         String mode = args[1];
@@ -439,6 +529,7 @@ public class Bt {
             return;
         }
         if (mode.equals("overlap")) { overlap(syms); return; }
+        if (mode.equals("vola")) { vola(syms); return; }
         if (mode.equals("trend")) {
             // the trend-following rules of the other built-in profiles, judged in their own direction (follow)
             for (int m : new int[] { 15, 60 }) { final int mm = m;
