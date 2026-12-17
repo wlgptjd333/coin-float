@@ -663,3 +663,27 @@ test('Delete key removes the selected drawing (with the undo toast), and does no
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('차트 설정 › 갱신 간격: the forming candle is drawn at most once per interval, a new candle at once', async () => {
+  const socks = [];
+  const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); },
+    storage: { 'cf.cfg': JSON.stringify({ chart: { live: 2000 } }) } });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => window.__cf.candles.length > 50, null, { timeout: 15000 });
+    const last = await page.evaluate(() => { const a = window.__cf.candles; const x = a[a.length - 1]; return { t: x.time, c: x.close }; });
+    const send = (t, c) => { const p = c.toFixed(2), k = { t: t * 1000, T: t * 1000 + 899999, s: 'BTCUSDT', i: '15m', o: p, h: p, l: p, c: p, v: '10', x: false, q: '1000', V: '5', Q: '500', n: 10 };
+      const m = JSON.stringify({ stream: 'btcusdt@kline_15m', data: { e: 'kline', s: 'BTCUSDT', k } }); socks.forEach(ws => { try { ws.send(m); } catch (e) { /* closed */ } }); };
+    const close = () => page.evaluate(() => { const a = window.__cf.candles; return { t: a[a.length - 1].time, c: a[a.length - 1].close }; });
+    const p = j => +(last.c * (1 + j * 0.001)).toFixed(2);
+    send(last.t, p(1)); await page.waitForTimeout(250);
+    assert.strictEqual((await close()).c, p(1), 'the first tick draws at once');
+    for (let j = 2; j <= 4; j++) { send(last.t, p(j)); await page.waitForTimeout(250); }
+    assert.strictEqual((await close()).c, p(1), 'within 2 s the next ticks wait');
+    await page.waitForTimeout(1800);
+    assert.strictEqual((await close()).c, p(4), 'then the newest one is drawn');
+    send(last.t + 900, p(5)); await page.waitForTimeout(250);
+    assert.deepStrictEqual(await close(), { t: last.t + 900, c: p(5) }, 'a new candle is drawn at once');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

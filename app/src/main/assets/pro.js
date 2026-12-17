@@ -747,7 +747,7 @@ function renderBrief(d, base) {
                 rows.push(card);
             });
         }
-        rows.push(CF.noteRow('열 때마다 1시간 이상 지난 미채점 기록만 공개 캔들로 확인해요 · 백그라운드 배터리 소모 없음'));
+        rows.push(CF.noteRow('열 때마다 1시간 이상 지난 미채점 기록만 공개 캔들로 확인해요'));
         CF.openSheet('시장 브리핑 · ' + esc(base), rows);
         gradeTheses(function () {
             if (briefTab === 'th' && briefOpen()) renderBrief(d, base);
