@@ -40,8 +40,8 @@ class AlertBatchTest {
         assertEquals(day0 + 15 * min, AlertBatch.nextWake(defaults, now, q))
         // a 10-minute batch: the boundary comes before the 15m close
         assertEquals(day0 + 10 * min, AlertBatch.nextWake(defaults, now, 10 * min))
-        // an hour batch: the 15m rule keeps its own close
-        assertEquals(day0 + 15 * min, AlertBatch.nextWake(defaults, now, 60 * min))
+        // an hour batch: 3m, 5m and 15m all wait for the hour
+        assertEquals(day0 + 60 * min, AlertBatch.nextWake(defaults, now, 60 * min))
     }
 
     @Test fun wakeUpsPerDayWithTheDefaults() {
