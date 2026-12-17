@@ -116,17 +116,25 @@ object AlertScheduler {
     fun schedule(context: Context) {
         val rules = AlertStore(context).rules().filter { it.on }
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = pending(context)
-        if (rules.isEmpty()) { am.cancel(pi); return }
+        val pi = pending(context, 7301)
+        val soft = pending(context, 7302)
+        if (rules.isEmpty()) { am.cancel(pi); am.cancel(soft); return }
         val now = System.currentTimeMillis()
-        val at = rules.minOf { AlertTime.nextClose(it.interval, now) } + SETTLE_MS
+        val intervals = rules.map { it.interval }.toSet()
+        val batchMs = AlertBatch.activeMs(context)
+        val at = (AlertBatch.nextWake(intervals, now, batchMs) ?: return) + SETTLE_MS
+        val everyClose = (AlertBatch.nextWake(intervals, now, 0L) ?: return) + SETTLE_MS
         try {
             if (canExact(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } catch (e: SecurityException) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         }
-        Log.d(TAG, "next check in ${(at - now) / 1000}s for ${rules.size} rules")
+        // Batching with the screen off: also a plain alarm at the next close that does not wake the phone. It goes off
+        // as soon as the phone is awake anyway (the screen is turned on), so the short rules are back on their own
+        // closes right away instead of at the next batch boundary.
+        if (everyClose < at) am.set(AlarmManager.RTC, everyClose, soft) else am.cancel(soft)
+        Log.d(TAG, "next check in ${(at - now) / 1000}s for ${rules.size} rules" + if (batchMs > 0) " (screen off, batch ${batchMs / 60_000}m)" else "")
     }
 
     fun canExact(context: Context): Boolean {
@@ -134,8 +142,8 @@ object AlertScheduler {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
     }
 
-    private fun pending(context: Context): PendingIntent = PendingIntent.getBroadcast(
-        context, 7301, Intent(context, AlertReceiver::class.java).setAction(ACTION_CHECK),
+    private fun pending(context: Context, code: Int): PendingIntent = PendingIntent.getBroadcast(
+        context, code, Intent(context, AlertReceiver::class.java).setAction(ACTION_CHECK),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 }
@@ -165,14 +173,32 @@ object AlertRunner {
     private const val BARS = 500
     private const val MAX_CATCHUP = 6
 
-    /** Closed candles only (the forming one is dropped). Cancellable so BroadcastReceiver timeouts abort promptly. */
+    /**
+     * The newest [BARS] closed candles (the forming one is dropped). Only the candles that closed since the last check
+     * are downloaded when [BarCache] has the rest; otherwise the full history. Cancellable so BroadcastReceiver timeouts
+     * abort promptly.
+     */
     suspend fun fetchBars(symbol: String, interval: String, now: Long): List<Bar> {
-        when (com.coinfloat.app.market.Exchange.of(symbol)) {
-            com.coinfloat.app.market.Exchange.HYPERLIQUID -> return fetchHyperliquidBars(symbol, interval, now)
-            com.coinfloat.app.market.Exchange.VARIATIONAL -> throw IllegalStateException("Variational publishes no candles")
-            else -> Unit
+        if (com.coinfloat.app.market.Exchange.of(symbol) == com.coinfloat.app.market.Exchange.VARIATIONAL) {
+            throw IllegalStateException("Variational publishes no candles")
         }
-        val url = "https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=${BARS + 1}"
+        val cached = BarCache.get(symbol, interval)
+        val tail = BarCache.tailLimit(cached, interval, now, BARS)
+        if (cached != null && tail != null) {
+            val merged = BarCache.merge(cached, download(symbol, interval, now, tail), BARS)
+            if (merged != null) { BarCache.put(symbol, interval, merged); return merged }
+        }
+        val bars = download(symbol, interval, now, BARS + 1)
+        if (bars.isNotEmpty()) BarCache.put(symbol, interval, bars)
+        return bars
+    }
+
+    /** The newest [limit] candles, the forming one included in the count but dropped from the result. */
+    private suspend fun download(symbol: String, interval: String, now: Long, limit: Int): List<Bar> {
+        if (com.coinfloat.app.market.Exchange.of(symbol) == com.coinfloat.app.market.Exchange.HYPERLIQUID) {
+            return fetchHyperliquidBars(symbol, interval, now, limit)
+        }
+        val url = "https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=$limit"
         com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).get().build())).use { r ->
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
             val a = JSONArray(r.body?.string() ?: "[]")
@@ -185,7 +211,7 @@ object AlertRunner {
     }
 
     // Hyperliquid candles have no taker-buy volume: half of it, so CVD-based rules see no imbalance rather than a wrong one.
-    private suspend fun fetchHyperliquidBars(symbol: String, interval: String, now: Long): List<Bar> {
+    private suspend fun fetchHyperliquidBars(symbol: String, interval: String, now: Long, limit: Int): List<Bar> {
         val hl = com.coinfloat.app.market.HyperliquidClient
         val repo = com.coinfloat.app.market.MarketDataRepository.getInstance()
         if (repo.getSymbolInfo(symbol) == null) {
@@ -198,7 +224,7 @@ object AlertRunner {
         val coin = repo.getSymbolInfo(symbol)?.pair ?: hl.guessCoin(symbol)
         if (interval !in hl.INTERVALS) throw IllegalStateException("Hyperliquid has no $interval candles")
         val iv = interval
-        val rows = hl.parseCandles(hl.post(hl.candleSnapshotBody(coin, iv, now - hl.intervalMs(iv) * (BARS + 1), now), http))
+        val rows = hl.parseCandles(hl.post(hl.candleSnapshotBody(coin, iv, now - hl.intervalMs(iv) * limit, now), http))
         val cur = AlertTime.currentOpen(interval, now)
         return rows.filter { it[0].toLong() < cur }.map { Bar(it[0].toLong(), it[1], it[2], it[3], it[4], it[5], it[5] / 2) }
     }
@@ -221,13 +247,19 @@ object AlertRunner {
     }
 
     suspend fun run(context: Context) {
+        BarCache.init(context)
         val store = AlertStore(context)
         val rules = store.rules().filter { it.on }
         if (rules.isEmpty()) return
         val now = System.currentTimeMillis()
         val snapshot = store.state()
         // rules whose interval closed a candle they have not seen yet, grouped so each chart is fetched once
-        val due = rules.filter { r -> (snapshot.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L) < AlertTime.lastClosedOpen(r.interval, now) }
+        val unseen = rules.filter { r -> (snapshot.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L) < AlertTime.lastClosedOpen(r.interval, now) }
+        // screen off: rules on short candles only once a batch boundary has passed (see AlertBatch)
+        val batchMs = AlertBatch.activeMs(context)
+        val shortTurn = batchMs <= 0 || AlertBatch.boundaryPassed(AlertBatch.lastShortCheck(context), now, batchMs)
+        val due = if (shortTurn) unseen else unseen.filter { !AlertBatch.batched(it.interval, batchMs) }
+        if (shortTurn && rules.any { AlertBatch.batched(it.interval, AlertBatch.minutes(context) * 60_000L) }) AlertBatch.setLastShortCheck(context, now)
         if (due.isEmpty()) return
         val groups = due.groupBy { it.symbol to it.interval }
         val fetched = kotlinx.coroutines.coroutineScope {
@@ -245,11 +277,11 @@ object AlertRunner {
         }.toMap()
         // the live monitor may have sent something meanwhile: read the state again and hold the lock while checking
         val events = ArrayList<AlertEvent>()
-        synchronized(AlertStore.LOCK) { checkDue(store, due, fetched, now, events) }
+        synchronized(AlertStore.LOCK) { checkDue(store, due, fetched, now, events, batchMs) }
         if (events.isNotEmpty()) events.forEach { AlertNotifier.post(context, it) }
     }
 
-    private fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>) {
+    private fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>, batchMs: Long) {
         val state = store.state()
         val disable = HashSet<String>()
         val latestById = store.rules().filter { it.on }.associateBy { it.id }     // re-read latest params & one-shot disables
@@ -264,7 +296,7 @@ object AlertRunner {
             // Every closed candle the rule has not seen is checked as it stood when it closed (an alarm that came late,
             // after the phone dozed through a candle or two, still catches what happened), oldest first.
             val fresh = if (seen <= 0L) listOf(bars.lastIndex)
-            else bars.indices.filter { bars[it].openTime > seen }.takeLast(MAX_CATCHUP)
+            else bars.indices.filter { bars[it].openTime > seen }.takeLast(AlertBatch.catchUp(r.interval, batchMs, MAX_CATCHUP))
             for (k in fresh) {
                 val sig = evaluate(r, bars.subList(0, k + 1)) ?: continue
                 if ((0 until sent.length()).any { sent.optString(it) == sig.key }) continue

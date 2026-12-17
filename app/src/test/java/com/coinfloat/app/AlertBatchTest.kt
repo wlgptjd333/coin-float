@@ -1,0 +1,79 @@
+package com.coinfloat.app
+
+import com.coinfloat.app.alerts.AlertBatch
+import com.coinfloat.app.alerts.AlertTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AlertBatchTest {
+    private val min = 60_000L
+    private val q = 15 * min
+    private val defaults = setOf("3m", "5m", "15m", "4h", "1d")
+    private val day0 = 20_000L * 86_400_000L          // a UTC midnight
+
+    @Test fun clampKeepsTheRangeAndOff() {
+        assertEquals(0, AlertBatch.clamp(0))
+        assertEquals(0, AlertBatch.clamp(-5))
+        assertEquals(10, AlertBatch.clamp(3))
+        assertEquals(10, AlertBatch.clamp(9))
+        assertEquals(45, AlertBatch.clamp(45))
+        assertEquals(240, AlertBatch.clamp(1000))
+    }
+
+    @Test fun onlyShorterCandlesWait() {
+        assertTrue(AlertBatch.batched("3m", q))
+        assertTrue(AlertBatch.batched("5m", q))
+        assertFalse(AlertBatch.batched("15m", q))
+        assertFalse(AlertBatch.batched("4h", q))
+        assertFalse(AlertBatch.batched("3m", 0))
+    }
+
+    @Test fun screenOnWakesAtEveryClose() {
+        val now = day0 + 7 * min + 1_000
+        assertEquals(day0 + 9 * min, AlertBatch.nextWake(defaults, now, 0))
+    }
+
+    @Test fun screenOffWakesAtTheBoundary() {
+        val now = day0 + 7 * min + 1_000
+        assertEquals(day0 + 15 * min, AlertBatch.nextWake(defaults, now, q))
+        // a 10-minute batch: the boundary comes before the 15m close
+        assertEquals(day0 + 10 * min, AlertBatch.nextWake(defaults, now, 10 * min))
+        // an hour batch: the 15m rule keeps its own close
+        assertEquals(day0 + 15 * min, AlertBatch.nextWake(defaults, now, 60 * min))
+    }
+
+    @Test fun wakeUpsPerDayWithTheDefaults() {
+        fun count(batchMs: Long): Int {
+            var t = day0; var n = 0
+            while (true) {
+                t = AlertBatch.nextWake(defaults, t, batchMs)!!
+                if (t >= day0 + 86_400_000L) return n
+                n++
+            }
+        }
+        assertEquals(671, count(0))          // every 3m and 5m close (the first one after midnight up to the next midnight)
+        assertEquals(191, count(10 * min))   // every 10 minutes, plus the 15m closes that fall between them
+        assertEquals(95, count(q))           // the 15m closes only: the batch adds no wake-up of its own
+        assertEquals(47, count(30 * min))
+        assertEquals(23, count(60 * min))
+    }
+
+    @Test fun boundaryPassedOncePerPeriod() {
+        val last = day0 + 14 * min
+        assertFalse(AlertBatch.boundaryPassed(last, day0 + 14 * min + 50_000, q))
+        assertTrue(AlertBatch.boundaryPassed(last, day0 + 15 * min + 2_500, q))
+        assertFalse(AlertBatch.boundaryPassed(day0 + 15 * min + 2_500, day0 + 18 * min + 2_500, q))
+    }
+
+    @Test fun catchUpCoversTheWholePeriod() {
+        assertEquals(6, AlertBatch.catchUp("3m", 0, 6))
+        assertEquals(6, AlertBatch.catchUp("3m", q, 6))        // 5 candles in 15 minutes, +1
+        assertEquals(21, AlertBatch.catchUp("3m", 60 * min, 6))
+        assertEquals(6, AlertBatch.catchUp("4h", 60 * min, 6))
+        assertEquals(81, AlertBatch.catchUp("3m", 240 * min, 6))
+        assertTrue(AlertBatch.catchUp("1m", 240 * min, 6) <= 241)
+        assertEquals(AlertTime.length("3m"), 3 * min)
+    }
+}

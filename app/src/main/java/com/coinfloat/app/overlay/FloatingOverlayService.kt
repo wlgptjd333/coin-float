@@ -168,6 +168,7 @@ class FloatingOverlayService : Service() {
                     feedScreenOn = false
                     syncFeed()
                     com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(false)
+                    com.coinfloat.app.alerts.AlertScheduler.schedule(applicationContext)    // short rules move to the batch
                     overlayController.onScreenStateChanged(false)
                 }
                 Intent.ACTION_SCREEN_ON -> {
@@ -179,6 +180,7 @@ class FloatingOverlayService : Service() {
                     feedScreenOn = true
                     syncFeed()
                     com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(true)
+                    com.coinfloat.app.alerts.AlertScheduler.schedule(applicationContext)    // back to every close
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     Log.d(TAG, "Unlocked: resuming market data")
