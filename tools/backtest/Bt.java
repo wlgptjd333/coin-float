@@ -466,6 +466,11 @@ public class Bt {
         rules.put("vol5m 6x b0.2 LIVE", (s, tf) -> volLive(s, tf.get(5), 6, 0.2, 20, false));
         rules.put("vol5m 8x b0.3 LIVE", (s, tf) -> volLive(s, tf.get(5), 8, 0.3, 20, false));
         rules.put("vol15m 4x b0.3 LIVE", (s, tf) -> volLive(s, tf.get(15), 4, 0.3, 20, false));
+        rules.put("vol5m 4x b0.2 CLOSE", (s, tf) -> volClose(tf.get(5), 4, 0.2, 20, false));
+        rules.put("vol5m 4x b0.4 CLOSE", (s, tf) -> volClose(tf.get(5), 4, 0.4, 20, false));
+        rules.put("vol5m 3x b0.4 CLOSE", (s, tf) -> volClose(tf.get(5), 3, 0.4, 20, false));
+        rules.put("vol15m 4x b0.3 CLOSE", (s, tf) -> volClose(tf.get(15), 4, 0.3, 20, false));
+        rules.put("vol15m 3x b0.5 CLOSE", (s, tf) -> volClose(tf.get(15), 3, 0.5, 20, false));
         rules.put("move5m 3x body (1d) LIVE", (s, tf) -> moveLive(s, tf.get(5), 3, 288, 0));
         rules.put("move5m 4x body (1d) LIVE", (s, tf) -> moveLive(s, tf.get(5), 4, 288, 0));
         rules.put("move5m 5x body (1d) LIVE", (s, tf) -> moveLive(s, tf.get(5), 5, 288, 0));
