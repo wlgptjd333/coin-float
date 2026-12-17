@@ -84,6 +84,12 @@ test('prefetch: a few seconds after a load, the watchlist coins at this interval
     await page.evaluate(() => window.CF.changeInterval('1h')); await page.waitForTimeout(300);
     await page.evaluate(() => window.CF.changeInterval('15m')); await page.waitForTimeout(6000);
     assert.deepStrictEqual(asked.slice(before).filter(k => /15m$/.test(k) && !/^BTC/.test(k)), [], 'no second prefetch of the same coins');
+    // ten minutes later (the per-coin wait forgotten): the coins already in the cache are still not asked again
+    await page.evaluate(() => { window.__cf.pf.at = {}; });
+    const before2 = asked.length;
+    await page.evaluate(() => window.CF.changeInterval('1h')); await page.waitForTimeout(300);
+    await page.evaluate(() => window.CF.changeInterval('15m')); await page.waitForTimeout(6000);
+    assert.deepStrictEqual(asked.slice(before2).filter(k => /15m$/.test(k) && !/^BTC/.test(k)), [], 'cached coins are not prefetched again');
     slow = 2500;
     await page.evaluate(() => window.loadSymbol('SOLUSDT', '', '')); await page.waitForTimeout(400);
     const s = await page.evaluate(() => { const a = window.__cf.candles; return { n: a.length, close: a[a.length - 1].close, loading: document.getElementById('loading').className !== 'hide' }; });
