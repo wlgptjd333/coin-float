@@ -72,7 +72,7 @@ function ticker() {
           const k = { t: last.t * 1000, T: last.t * 1000 + 899999, s: 'BTCUSDT', i: '15m', o: p, h: p, l: p, c: p, v: '10', x: false, q: '1000', V: '5', Q: '500', n: 10 };
           const tr = JSON.stringify({ stream: 'btcusdt@aggTrade', data: { e: 'aggTrade', s: 'BTCUSDT', p, q: '0.01', T: last.t * 1000 + n, m: n % 2 === 0 } });
           socks.forEach(ws => { try { ws.send(q(k, 'BTCUSDT')); ws.send(tr); } catch (e) { /* closed */ } });
-        };
+    };
         const iv = setInterval(send, 1000 / perSec);
         setTimeout(() => { clearInterval(iv); res({ ticks: n }); }, seconds * 1000);
       });
@@ -180,10 +180,8 @@ test('perf report: leaks and idle wake-ups over a session with the default indic
       });
       return Object.assign({ heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(2), nodes: m.Nodes, listeners: m.JSEventListeners }, p);
     };
-    const a = await snap();
-    console.log('PERF LEAK start ' + JSON.stringify(a));
     const ivs = ['1h', '5m', '15m'], coins = ['SOLUSDT', 'ETHUSDT', 'BTCUSDT'];
-    for (let k = 0; k < 6; k++) {
+    const cycle = async k => {
       await page.evaluate(iv => window.CF.changeInterval(iv), ivs[k % 3]); await page.waitForTimeout(700);
       await page.evaluate(s => window.loadSymbol(s, '', ''), coins[k % 3]); await page.waitForTimeout(700);
       await page.evaluate(() => { window.CF.openIndicators(); }); await page.waitForTimeout(200);
@@ -192,7 +190,15 @@ test('perf report: leaks and idle wake-ups over a session with the default indic
       await page.evaluate(() => { window.setActive(true); }); await page.waitForTimeout(500);
       await page.evaluate(() => window.__cf.chart.timeScale().setVisibleLogicalRange({ from: -50, to: 150 })); await page.waitForTimeout(500);
       await page.evaluate(() => window.__cf.chart.timeScale().scrollToRealTime()); await page.waitForTimeout(300);
-    }
+    };
+    // one round of every interval and coin first: the history each one loads and the sheets built on first use are
+    // caches, made once; a leak is what keeps growing after that
+    for (let k = 0; k < 3; k++) await cycle(k);
+    await page.evaluate(() => window.CF.changeInterval('15m')); await page.waitForTimeout(700);
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '', '')); await page.waitForTimeout(1500);
+    const a = await snap();
+    console.log('PERF LEAK start ' + JSON.stringify(a));
+    for (let k = 0; k < 6; k++) await cycle(k);
     await page.evaluate(() => window.CF.changeInterval('15m')); await page.waitForTimeout(700);
     await page.evaluate(() => window.loadSymbol('BTCUSDT', '', '')); await page.waitForTimeout(1500);
     const b = await snap();

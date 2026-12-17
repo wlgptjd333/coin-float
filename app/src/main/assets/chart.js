@@ -3214,10 +3214,10 @@ function cmpVisible(a, b) {
 // candle is written in place (cmpTick).
 function cmpSer(d) {
     var n = candles.length, s = d.ser;
-    if (s && s.n === n && s.t0 === candles[0].time && s.size === d.map.size && s.tl === candles[n - 1].time) return s;
+    if (s && s.c === candles && s.n === n && s.t0 === candles[0].time && s.size === d.map.size && s.tl === candles[n - 1].time) return s;
     var v = new Float64Array(n), map = d.map;
     for (var i = 0; i < n; i++) { var c = map.get(candles[i].time); v[i] = c == null ? NaN : c; }
-    return (d.ser = { n: n, t0: candles[0].time, tl: candles[n - 1].time, size: map.size, v: v, mm: new MinMax(v) });
+    return (d.ser = { c: candles, n: n, t0: candles[0].time, tl: candles[n - 1].time, size: map.size, v: v, mm: new MinMax(v) });
 }
 // price -> y for the main price axis: two engine calls a paint, then a straight line (in log space on a log axis; a %
 // axis is a straight line in price too), instead of an engine call for every point

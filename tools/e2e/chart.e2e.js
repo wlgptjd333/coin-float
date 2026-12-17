@@ -602,3 +602,44 @@ test('코인 비교: each coin keeps its colour (line, legend and sheet dot) whe
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('coin compare: zoomed far out, switching to a compared coin, another interval and a narrower screen all keep the lines right', async () => {
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.compare': JSON.stringify(['ETHUSDT', 'SOLUSDT']) } });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => window.__cf.cmp.painted > 0, null, { timeout: 5000 });
+    const read = () => page.evaluate(() => new Promise(res => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const cf = window.__cf, m = cf.cmp, w = cf.chart.panes()[0].getHTMLElement().getBoundingClientRect().width;
+      res({ painted: m.painted, ys: m.ys, inks: Object.keys(m.inks).sort(), span: m.span, n: cf.candles.length, w,
+        series: cf.chart.panes()[0].getSeries().length, sym: window.CF.symbol ? window.CF.symbol() : null });
+    })), 600)));
+    const inside = (r, what) => assert.ok(r.ys && r.ys[0] >= 0 && r.ys[1] <= r.ys[2], what + ': the lines are inside the pane: ' + r.ys);
+    // every candle on screen: several per pixel, so the path keeps at most four points per pixel column per coin
+    await page.evaluate(() => { const ts = window.__cf.chart.timeScale(); ts.applyOptions({ minBarSpacing: 0.01 }); ts.setVisibleLogicalRange({ from: 0, to: window.__cf.candles.length }); });
+    let r = await read();
+    assert.ok(r.n / r.w > 1.2, 'several candles per pixel: ' + r.n + ' on ' + r.w);
+    assert.deepStrictEqual(r.inks, ['ETHUSDT', 'SOLUSDT']);
+    assert.ok(r.painted > 0 && r.painted <= 2 * 4 * (Math.ceil(r.w) + 2), 'at most four points per column: ' + r.painted);
+    inside(r, 'zoomed out');
+    const series = r.series;
+    // the main chart becomes ETH: ETH's own line goes, SOL stays; back to BTC: both again
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await page.waitForTimeout(1200);
+    r = await read();
+    assert.deepStrictEqual(r.inks, ['SOLUSDT'], 'no line for the coin on the chart itself');
+    inside(r, 'on ETH');
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '', '')); await page.waitForTimeout(1200);
+    r = await read();
+    assert.deepStrictEqual(r.inks, ['ETHUSDT', 'SOLUSDT']);
+    // another interval: the lines come back for the new candles
+    await page.evaluate(() => window.CF.changeInterval('1h'));
+    await page.waitForFunction(() => window.__cf.cmp.painted > 0 && Object.keys(window.__cf.cmp.inks).length === 2, null, { timeout: 5000 });
+    r = await read();
+    inside(r, '1h');
+    // a narrower screen (rotation, split screen): still inside the pane, still no extra series
+    await page.setViewportSize({ width: 300, height: 640 }); await page.waitForTimeout(400);
+    r = await read();
+    inside(r, 'narrow');
+    assert.strictEqual(r.series, series, 'no chart series are added for the lines');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

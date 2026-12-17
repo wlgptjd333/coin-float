@@ -1,4 +1,4 @@
-// Leak finder: each thing a user repeats (interval, coin, indicator sheet, background/foreground, older history) is done
+// Leak gate: each thing a user repeats (interval, coin, indicator sheet, background/foreground, older history) is done
 // several times, and after a forced GC we list what stayed: detached DOM elements still referenced (by tag and class),
 // window/document listeners added and never removed (by event and the line that added them), running intervals.
 // Run: node --test --test-concurrency=1 tools/e2e/leak.e2e.js
@@ -66,6 +66,12 @@ test('leaks: repeated actions leave no detached DOM, window listeners or interva
       const b = await state(page, cdp);
       res[name] = diff(a, b);
       console.log('LEAK ' + name + ' x5 ' + JSON.stringify(res[name]));
+    }
+    // a leak grows with every repeat; one element kept for the next opening of a sheet is a cache, not a leak
+    for (const [name, d] of Object.entries(res)) {
+      assert.ok(d.detached <= 2, name + ': detached elements left after 5 repeats: ' + JSON.stringify(d.detachedTop));
+      assert.strictEqual(d.intervals, 0, name + ': intervals left running');
+      assert.deepStrictEqual(d.listenersAdded, {}, name + ': window / document listeners never removed');
     }
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
