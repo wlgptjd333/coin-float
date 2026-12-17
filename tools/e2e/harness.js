@@ -27,7 +27,12 @@ const BASE = { BTCUSDT: 92000, ETHUSDT: 3100, SOLUSDT: 140 };
 function mockBody(url, opts) {
   const { u, q } = parse(url); const p = u.pathname; const base = BASE[q.symbol] || 50;
   if (opts.fail && opts.fail(url)) return null;
-  if (p.endsWith('/klines')) return opts.klines ? opts.klines(q, base) : klines(q, base);
+  if (p.endsWith('/klines')) {
+    const rows = opts.klines ? opts.klines(q, base) : klines(q, base);
+    const share = opts.buy && opts.buy(u);              // taker-buy share per host, e.g. futures 0.7 against spot 0.55
+    if (share != null) rows.forEach(r => { r[9] = (+r[5] * share).toFixed(3); r[10] = (+r[7] * share).toFixed(2); });
+    return rows;
+  }
   // Coinbase Exchange candles (코인베이스 프리미엄): [time(s), low, high, open, close, volume], newest first, +0.05 % over Binance
   let cbm = /^\/products\/([A-Z0-9]+)-USD\/candles$/.exec(p);
   if (cbm) {
