@@ -132,6 +132,10 @@ test('perf report: scroll, zoom, crosshair, live ticks and idle with default ind
     });
     await page.waitForTimeout(500);
     R.live = await measure(cdp, 'live ticks 10/s for 10 s', () => t.run(page, 10, 10));
+    // the same with every indicator point sent (no pixel gate), on the same machine and run: what the gate saves
+    await page.waitForTimeout(1500); await page.evaluate(() => { window.__cf.gate.on = false; });
+    R.liveRaw = await measure(cdp, 'live ticks 10/s for 10 s, every indicator point sent', () => t.run(page, 10, 10));
+    await page.evaluate(() => { window.__cf.gate.on = true; });
     await page.waitForTimeout(1500);
     R.idle = await measure(cdp, 'idle 10 s (no ticks)', () => page.waitForTimeout(10000));
     // the same at phone speed: the CPU slowed 4× (Chrome's CPU throttling), where a frame over 16.7 ms is a dropped frame
@@ -142,6 +146,9 @@ test('perf report: scroll, zoom, crosshair, live ticks and idle with default ind
     R.zoom4 = await measure(cdp, 'phone speed (CPU 4× slower): zoom 200 frames', () => frames('zoom', 200));
     await page.evaluate(() => window.__cf.chart.timeScale().scrollToRealTime()); await page.waitForTimeout(800);
     R.live4 = await measure(cdp, 'phone speed (CPU 4× slower): live ticks 10/s for 10 s', () => t.run(page, 10, 10));
+    await page.waitForTimeout(1500); await page.evaluate(() => { window.__cf.gate.on = false; });
+    R.live4raw = await measure(cdp, 'phone speed (CPU 4× slower): live ticks 10/s for 10 s, every indicator point sent', () => t.run(page, 10, 10));
+    await page.evaluate(() => { window.__cf.gate.on = true; });
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     console.log('PERF SUMMARY ' + JSON.stringify(Object.fromEntries(Object.entries(R).map(([k, v]) => [k, { task: v.task, script: v.script, ours: v.ours, lib: v.lib, cpuPct: v.cpuPct, perFrameMs: v.frames ? +(v.task / v.frames).toFixed(2) : undefined, oursPerFrame: v.oursPerFrame, late: v.late }]))));
     assert.deepStrictEqual(o.errors, []);

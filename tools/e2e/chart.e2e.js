@@ -664,6 +664,34 @@ test('Delete key removes the selected drawing (with the undo toast), and does no
   } finally { await o.browser.close(); }
 });
 
+test('indicator lines: a tick under a pixel is held back, and the closing candle still gets its exact values', async () => {
+  const socks = [];
+  const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); } });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => window.__cf.candles.length > 50 && window.__cf.emaS.length > 0, null, { timeout: 15000 });
+    const last = await page.evaluate(() => { const a = window.__cf.candles; const x = a[a.length - 1]; return { t: x.time, c: x.close }; });
+    const send = (t, c) => { const p = c.toFixed(2), k = { t: t * 1000, T: t * 1000 + 899999, s: 'BTCUSDT', i: '15m', o: p, h: p, l: p, c: p, v: '10', x: false, q: '1000', V: '5', Q: '500', n: 10 };
+      const m = JSON.stringify({ stream: 'btcusdt@kline_15m', data: { e: 'kline', s: 'BTCUSDT', k } }); socks.forEach(ws => { try { ws.send(m); } catch (e) { /* closed */ } }); };
+    // ticks a cent apart: the averages move far less than a pixel
+    for (let j = 1; j <= 4; j++) { send(last.t, last.c + j * 0.01); await page.waitForTimeout(600); }
+    assert.ok(await page.evaluate(() => window.__cf.gate.held) > 0, 'some points were held back');
+    send(last.t + 900, last.c + 0.05); await page.waitForTimeout(400);
+    const r = await page.evaluate(t => {
+      const cf = window.__cf, i = cf.candles.findIndex(c => c.time === t), out = [];
+      cf.emaS.forEach((s, k) => {
+        if (!cf.P || !s.options().visible) return;
+        const d = s.data().find(x => x.time === t);
+        if (d && cf.D.ema[k][i] != null) out.push([d.value, cf.D.ema[k][i]]);
+      });
+      return out;
+    }, last.t);
+    assert.ok(r.length > 0, 'an EMA line is on');
+    r.forEach(([drawn, want]) => assert.strictEqual(drawn, want, 'the closed candle shows its final value'));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('차트 설정 › 갱신 간격: the forming candle is drawn at most once per interval, a new candle at once', async () => {
   const socks = [];
   const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); },
