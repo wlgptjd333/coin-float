@@ -60,6 +60,7 @@ test('candle cache: seen coin and interval draw at once, the network replaces th
     await page.waitForFunction(() => window.__cf.fresh === true, null, { timeout: 5000 });
     s = await state(page);
     assert.ok(!s.stale && s.close > 2500 && s.close < 3800, 'fresh after the retry: ' + JSON.stringify(s));
-    assert.deepStrictEqual(o.errors, []);
+    // the two 503s are the failures this test made on purpose
+    assert.deepStrictEqual(o.errors.filter(e => !/status of 503/.test(e)), []);
   } finally { await o.browser.close(); }
 });
