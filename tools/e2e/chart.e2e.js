@@ -644,6 +644,26 @@ test('coin compare: zoomed far out, switching to a compared coin, another interv
   } finally { await o.browser.close(); }
 });
 
+test('Delete key removes the selected drawing (with the undo toast), and does nothing with no selection', async () => {
+  const o = await open({ viewport: PHONE, app: false });
+  try {
+    const { page } = o;
+    await page.evaluate(() => {
+      const DR = window.__cf.DR, t = window.__cf.candles[window.__cf.candles.length - 1].time;
+      DR.list.push({ id: DR.nextId++, type: 'hline', a: { time: t, price: window.__cf.candles[window.__cf.candles.length - 1].close } });
+      DR.sel = DR.list[DR.list.length - 1].id; DR.save(); DR.redraw();
+    });
+    const before = await page.evaluate(() => window.__cf.DR.list.length);
+    await page.keyboard.press('Delete'); await page.waitForTimeout(200);
+    assert.strictEqual(await page.evaluate(() => window.__cf.DR.list.length), before - 1, 'selected drawing deleted');
+    assert.strictEqual(await page.evaluate(() => window.__cf.DR.sel), null, 'selection cleared');
+    // no selection: Delete must not arm the delete-all trash
+    await page.keyboard.press('Delete'); await page.waitForTimeout(200);
+    assert.strictEqual(await page.evaluate(() => window.__cf.DR.list.length), before - 1, 'nothing else deleted');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('차트 설정 › 갱신 간격: the forming candle is drawn at most once per interval, a new candle at once', async () => {
   const socks = [];
   const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); },
