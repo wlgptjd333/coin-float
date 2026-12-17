@@ -17,7 +17,6 @@ import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.overlay.FloatingOverlayService
 import com.coinfloat.app.settings.ChartSizeProfile
 import com.coinfloat.app.settings.OverlaySettings
-import com.coinfloat.app.settings.RefreshRateProfile
 import com.coinfloat.app.settings.SettingsRepository
 import com.coinfloat.app.settings.SymbolDisplayMode
 import kotlinx.coroutines.CancellationException
@@ -542,9 +541,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun updateRefreshRateProfile(profile: RefreshRateProfile) {
+    fun updateRefreshMs(ms: Long) {
         viewModelScope.launch {
-            settingsRepository.updateRefreshRateProfile(profile)
+            settingsRepository.updateRefreshMs(ms)
         }
     }
 }

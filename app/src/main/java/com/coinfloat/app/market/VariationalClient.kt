@@ -91,6 +91,8 @@ class VariationalClient(
     private var pollJob: Job? = null
     @Volatile
     private var last: Map<String, Listing> = emptyMap()
+    @Volatile
+    private var lastFetchAt = 0L
 
     override fun connect(symbols: List<String>) {
         synchronized(lock) {
@@ -141,9 +143,22 @@ class VariationalClient(
         if (_connectionState.value != ConnectionState.CONNECTED) _connectionState.value = ConnectionState.CONNECTING
         pollJob = scope.launch {
             var failures = 0
+            // Resuming (screen on, overlay shown, a brief connection in pulse mode) within a poll period of the last
+            // fetch: show what was fetched and wait out the rest, so resumes never poll more often than POLL_MS.
+            val since = System.currentTimeMillis() - lastFetchAt
+            val cached = synchronized(lock) { activeSymbols.toSet() }
+            if (since in 0 until POLL_MS && cached.isNotEmpty() && cached.all { it in last }) {
+                synchronized(lock) {
+                    if (isPaused || activeSymbols.isEmpty()) return@launch
+                    _connectionState.value = ConnectionState.CONNECTED
+                }
+                emit(cached)
+                delay(POLL_MS - since)
+            }
             while (isActive) {
                 val ok = try {
                     last = fetchListings().associateBy { Exchange.variationalKey(it.ticker) }
+                    lastFetchAt = System.currentTimeMillis()
                     true
                 } catch (e: CancellationException) {
                     throw e

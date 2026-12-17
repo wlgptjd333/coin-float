@@ -74,8 +74,14 @@ class MarketDataRepository(
     /** Live candles of the floating mini chart's symbol/interval (see [setMiniChartStream]). */
     val klineEvents: Flow<KlineEvent> = merge(binanceClient.klineEvents, hyperliquidClient.klineEvents)
 
-    /** true: every trade (fastest, most messages); false: latest price every 250 ms (default, far fewer messages). */
-    fun setFastTrades(fast: Boolean) = binanceClient.setFastTrades(fast)
+    /** Which Binance stream carries prices; follows the floating window's refresh interval (RefreshInterval.priceFeed). */
+    fun setPriceFeed(feed: com.coinfloat.app.settings.RefreshInterval.Feed) = binanceClient.setPriceFeed(feed)
+
+    // When each symbol last got a price message, changed or not (a brief connection in pulse mode is done once every
+    // shown symbol has been heard from).
+    private val heardAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun heardSince(symbol: String, since: Long): Boolean = (heardAt[symbol.uppercase()] ?: 0L) >= since
 
     /** Drops the current sockets and connects again right away (network changed). No-op while paused/stopped. */
     fun reconnectNow() = feeds.values.forEach { it.reconnectNow() }
@@ -122,6 +128,7 @@ class MarketDataRepository(
             val lastPriceStr = java.util.concurrent.ConcurrentHashMap<String, String>()
             launch {
                 merge(binanceClient.tradeEvents, hyperliquidClient.tradeEvents, variationalClient.tradeEvents).collect { event ->
+                    heardAt[event.symbol] = System.currentTimeMillis()
                     val dayOpen = dayOpenCache[event.symbol]
                     val prev = priceCache[event.symbol]
                     // Fast path: identical price string & dayOpen (40-70% of ticks) -> zero BigDecimal/MarketPrice allocations

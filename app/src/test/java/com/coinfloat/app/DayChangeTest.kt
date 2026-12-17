@@ -19,6 +19,7 @@ class DayChangeTest {
         val event = client.parseDayTicker(msg)!!
         assertEquals("BTCUSDT", event.symbol)
         assertEquals("82208.00", event.open)
+        assertEquals("83021.10", event.close)
         assertNull(client.parseDayTicker("""{"e":"aggTrade","s":"BTCUSDT","p":"1"}"""))
         assertNull(client.parseAggTrade(msg))
     }

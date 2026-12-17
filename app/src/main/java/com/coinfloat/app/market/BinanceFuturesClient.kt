@@ -1,6 +1,7 @@
 package com.coinfloat.app.market
 
 import android.util.Log
+import com.coinfloat.app.settings.RefreshInterval
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -367,29 +368,38 @@ class BinanceFuturesClient(
         } catch (_: Exception) {}
     }
 
-    // Price source. Every trade (aggTrade) arrives as its own message: a handful per second when the market is calm,
-    // dozens to hundreds when it moves, while the floating window only redraws a few times a second. The 1m candle
-    // stream carries the latest price at most every 250 ms whatever the activity, so it is used unless the user picked
-    // the fastest (10 FPS) refresh.
+    // Price source, chosen from the floating window's refresh interval (RefreshInterval.priceFeed). Every trade
+    // (aggTrade) arrives as its own message: a handful per second when the market is calm, dozens to hundreds when it
+    // moves. The 1m candle stream carries the latest price at most every 250 ms whatever the activity. The mini ticker,
+    // subscribed anyway for the 24 h open, also carries the latest price ("c") every 500 ms; for an interval of half a
+    // second or more it is the only stream, which removes up to 4 of every 6 messages per coin with nothing visible lost.
     @Volatile
-    var fastTrades = false
+    var priceFeed = RefreshInterval.Feed.CANDLE
         private set
 
-    private fun priceStream(symbol: String) = symbol.lowercase() + if (fastTrades) "@aggTrade" else "@kline_1m"
+    val fastTrades: Boolean get() = priceFeed == RefreshInterval.Feed.TRADES
 
-    fun setFastTrades(fast: Boolean) {
-        if (fast == fastTrades) return
-        fastTrades = fast
+    private fun priceStream(symbol: String): String? = when (priceFeed) {
+        RefreshInterval.Feed.TRADES -> symbol.lowercase() + "@aggTrade"
+        RefreshInterval.Feed.CANDLE -> symbol.lowercase() + "@kline_1m"
+        RefreshInterval.Feed.TICKER -> null
+    }
+
+    fun setPriceFeed(feed: RefreshInterval.Feed) {
+        if (feed == priceFeed) return
+        priceFeed = feed
         reconnectNow()                 // resubscribe with the other stream; harmless when not connected
     }
+
+    fun setFastTrades(fast: Boolean) = setPriceFeed(if (fast) RefreshInterval.Feed.TRADES else RefreshInterval.Feed.CANDLE)
 
     fun buildSubscriptionPayload(method: String, symbols: List<String>, id: Int): String {
         val json = JSONObject()
         json.put("method", method)
         val params = JSONArray()
         for (symbol in symbols) {
-            params.put(priceStream(symbol))
-            // one message per second with the rolling 24 h open: live 24 h change for the floating window and home
+            priceStream(symbol)?.let { params.put(it) }
+            // every 500 ms with the rolling 24 h open (live 24 h change) and, in TICKER mode, the price itself
             params.put("${symbol.lowercase()}@miniTicker")
         }
         json.put("params", params)
@@ -440,7 +450,7 @@ class BinanceFuturesClient(
             val json = JSONObject(text)
             val data = json.optJSONObject("data") ?: json
             if (data.optString("e", "") != "24hrMiniTicker") return null
-            DayTickerEvent(symbol = data.getString("s"), open = data.getString("o"))
+            DayTickerEvent(symbol = data.getString("s"), open = data.getString("o"), close = data.optString("c").ifEmpty { null })
         } catch (_: Exception) {
             null
         }
@@ -480,10 +490,11 @@ class BinanceFuturesClient(
         return if (vEnd > vStart) text.substring(vStart, vEnd) else null
     }
 
-    private fun handleMessage(text: String) {
+    internal fun handleMessage(text: String) {          // internal for tests
         if (text.contains("\"e\":\"kline\"")) {
             val needFullKline = synchronized(lock) { extraStream != null }
-            if (!needFullKline && !fastTrades) {
+            val candlePrices = priceFeed == RefreshInterval.Feed.CANDLE
+            if (!needFullKline && candlePrices) {
                 val sym = extractJsonString(text, "s")
                 val kPos = text.indexOf("\"k\":")
                 val iv = if (kPos >= 0) extractJsonString(text, "i", kPos) else null
@@ -496,7 +507,8 @@ class BinanceFuturesClient(
             }
             val k = parseKline(text) ?: return
             _klineEvents.tryEmit(k)
-            if (!fastTrades && k.interval == "1m" && k.closeText.isNotEmpty()) {
+            // the mini chart's own candles carry prices only in CANDLE mode, so one source never races another
+            if (candlePrices && k.interval == "1m" && k.closeText.isNotEmpty()) {
                 val now = System.currentTimeMillis()
                 _tradeEvents.tryEmit(AggTradeEvent("kline", now, k.symbol, k.closeText, now))
             }
@@ -504,7 +516,16 @@ class BinanceFuturesClient(
         }
         // cheap pre-check instead of parsing every message twice
         if (text.contains("\"24hrMiniTicker\"")) {
-            parseDayTicker(text)?.let { _dayEvents.tryEmit(it) }
+            // read the three fields straight from the text (twice a second per coin; no JSONObject)
+            val sym = extractJsonString(text, "s")
+            val open = extractJsonString(text, "o")
+            val day = if (sym != null && !open.isNullOrEmpty()) DayTickerEvent(sym, open, extractJsonString(text, "c"))
+                else parseDayTicker(text) ?: return
+            _dayEvents.tryEmit(day)
+            if (priceFeed == RefreshInterval.Feed.TICKER && !day.close.isNullOrEmpty()) {
+                val now = System.currentTimeMillis()
+                _tradeEvents.tryEmit(AggTradeEvent("ticker", now, day.symbol.uppercase(), day.close, now))
+            }
             return
         }
         val event = parseAggTrade(text)

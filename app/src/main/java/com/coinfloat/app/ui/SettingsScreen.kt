@@ -284,7 +284,7 @@ fun SettingsScreen(
                             onChartIntervalChange = viewModel::updateChartInterval,
                             onChartSizeProfileChange = viewModel::updateChartSizeProfile,
                             onCustomChartSizeChange = viewModel::updateCustomChartSize,
-                            onRefreshRateProfileChange = viewModel::updateRefreshRateProfile,
+                            onRefreshMsChange = viewModel::updateRefreshMs,
                             onOpenAppInfo = ::openAppInfo,
                             onShowStabilityHelp = { infoSheet = InfoSheet.STABILITY },
                             onOpenAccount = {

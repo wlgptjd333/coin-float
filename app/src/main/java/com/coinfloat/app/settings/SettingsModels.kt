@@ -13,11 +13,71 @@ enum class ChartSizeProfile(val label: String, val widthDp: Int, val heightDp: I
     CUSTOM("커스텀 프로필", 260, 170)
 }
 
-enum class RefreshRateProfile(val label: String, val intervalMs: Long, val fpsText: String) {
-    FPS_10("10 FPS (100ms - 가장 빠름, 발열 증가)", 100L, "10 FPS"),
-    FPS_5("5 FPS (200ms - 추천: 실시간 체감 + 저발열)", 200L, "5 FPS"),
-    FPS_2("2 FPS (500ms - 배터리 절약)", 500L, "2 FPS"),
-    FPS_1("1 FPS (1000ms - 초절전)", 1000L, "1 FPS")
+/** The fixed choices of versions up to 1.88: read from old settings and old synced backups only. */
+enum class RefreshRateProfile(val intervalMs: Long) {
+    FPS_10(100L),
+    FPS_5(200L),
+    FPS_2(500L),
+    FPS_1(1000L);
+
+    companion object {
+        /** The old choice closest to [ms], sent along for devices still on an older version. */
+        fun nearest(ms: Long): RefreshRateProfile = values().minByOrNull { kotlin.math.abs(it.intervalMs - ms) } ?: FPS_2
+    }
+}
+
+/**
+ * How often the floating window redraws its prices, in milliseconds, picked by the user (presets or typed).
+ *
+ * What an interval costs (see the comments at [priceFeed] and [PULSE_FROM_MS]):
+ *  - redraws: at most one frame per interval, and none while no shown price changed;
+ *  - data: Binance pushes its mini ticker every 500 ms, its 1 m candle every 250 ms and trades as they happen. The
+ *    feed follows the interval, so a slower interval also receives fewer messages, down to 2 per second per coin;
+ *  - radio: from [PULSE_FROM_MS] the sockets are only opened briefly once per interval, so the phone's radio can
+ *    drop to idle in between (on mobile data it stays awake for roughly 10 s after the last packet).
+ */
+object RefreshInterval {
+    const val MIN_MS = 100L
+    const val MAX_MS = 60_000L
+    const val DEFAULT_MS = 500L
+
+    /** From here on the feed opens once per interval instead of staying connected. */
+    const val PULSE_FROM_MS = 10_000L
+
+    /** Presets shown as chips; any other value in [MIN_MS]..[MAX_MS] can be typed. */
+    val PRESETS = listOf(200L, 500L, 1_000L, 2_000L, 5_000L, 15_000L, 30_000L)
+
+    fun clamp(ms: Long): Long = ms.coerceIn(MIN_MS, MAX_MS)
+
+    enum class Feed { TRADES, CANDLE, TICKER }
+
+    /**
+     * Which Binance stream carries the price: every trade only for the fastest settings, the 1 m candle (every 250 ms)
+     * below half a second, and from half a second the mini ticker alone (every 500 ms), which arrives no less often
+     * than the window redraws, so nothing visible is lost while a third of the messages remain.
+     */
+    fun priceFeed(ms: Long): Feed = when {
+        ms < 200L -> Feed.TRADES
+        ms < 500L -> Feed.CANDLE
+        else -> Feed.TICKER
+    }
+
+    fun pulses(ms: Long): Boolean = ms >= PULSE_FROM_MS
+
+    /** "0.5초", "1초", "1.5초", "15초" */
+    fun label(ms: Long): String {
+        val s = ms / 1000.0
+        val text = if (ms % 1000L == 0L) (ms / 1000L).toString()
+        else java.math.BigDecimal(s).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        return text + "초"
+    }
+
+    /** Seconds typed by the user ("0.5", "2", "1,5") as milliseconds, or null when it is not a number. */
+    fun parseSeconds(text: String): Long? {
+        val v = text.trim().replace(',', '.').removeSuffix("초").trim().toDoubleOrNull() ?: return null
+        if (v.isNaN() || v.isInfinite() || v <= 0.0) return null
+        return clamp(kotlin.math.round(v * 1000.0).toLong())
+    }
 }
 
 /** Colors for "up" and "down" on home and the floating window; kept equal to the chart's 상승 / 하락 색 (1.58.2). */
@@ -54,7 +114,8 @@ data class OverlaySettings(
     val chartSizeProfile: ChartSizeProfile = ChartSizeProfile.CUSTOM,
     val customChartWidthDp: Int = 274,
     val customChartHeightDp: Int = 283,
-    val refreshRateProfile: RefreshRateProfile = RefreshRateProfile.FPS_2,
+    /** Floating window refresh interval in ms ([RefreshInterval]). */
+    val refreshMs: Long = RefreshInterval.DEFAULT_MS,
     val upDownScheme: UpDownScheme = UpDownScheme.GREEN_RED,
     /** Watchlist symbols kept off the floating window (the eye on the home screen); they stay in the watchlist. */
     val hiddenOverlaySymbols: Set<String> = emptySet()
