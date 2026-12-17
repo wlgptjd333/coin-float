@@ -1368,6 +1368,7 @@ private class ChartBridge(
         // real-time alerts run inside the floating window's service; without it they are checked at the close only
         o.put("liveOk", com.coinfloat.app.alerts.LiveAlertMonitor.running)
         o.put("liveScreenOff", com.coinfloat.app.alerts.LiveAlertMonitor.screenOffAllowed(ctx))
+        o.put("batchMin", com.coinfloat.app.alerts.AlertBatch.minutes(ctx))
         // Doze cuts the network of apps that are battery-optimized, even with a foreground service running
         o.put("battOk", runCatching {
             (ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(ctx.packageName)
@@ -1409,6 +1410,10 @@ private class ChartBridge(
             }
             "notif" -> runCatching {
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            else -> if (arg != null && arg.startsWith("batch:")) arg.removePrefix("batch:").toIntOrNull()?.let {
+                com.coinfloat.app.alerts.AlertBatch.setMinutes(ctx, it)
+                com.coinfloat.app.alerts.AlertScheduler.schedule(ctx)
             }
         }
     }

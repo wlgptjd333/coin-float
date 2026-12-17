@@ -102,6 +102,7 @@ object LiveAlertMonitor {
     @Synchronized
     fun start(context: Context) {
         app = context.applicationContext
+        BarCache.init(context)
         if (scope == null) scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         running = true
         refresh(context)
