@@ -962,7 +962,7 @@ function histPts() {
 var indLast = 0, indPend = -1, indTimer = 0;
 function indGap() { return Math.max(klineMinMs(), Math.min(2000, candles.length / 10)); }
 function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLast = 0; ungate(); }
-// A forming candle's indicator point goes to the chart only when it moves its line by a screen pixel or more: every
+// A forming candle's indicator point (and its volume, CVD delta and MACD bar) goes to the chart only when it moves its line or bar by a screen pixel or more: every
 // update makes the library rebuild that line's whole drawing list (one entry per loaded candle), and a long average
 // moves far less than a pixel per tick. What is held back is sent when the candle closes (pushLast) and as soon as the
 // line has drifted a pixel from what is drawn. Lines whose value shows on the price axis are always sent.
@@ -988,8 +988,17 @@ function pushLast() {
     if (chartType === 'ha') haBars[i] = haAt(i);
     if (isValueType()) mainSeries().update({ time: c.time, value: c.close });
     else mainSeries().update(mainBar(i));
-    if (ind.vol) volSeries.update(volOf(c));
     var isNew = c.time !== lastPushTime, now = Date.now(); lastPushTime = c.time;
+    if (ind.vol) {
+        // the volume bar grows by far less than a pixel per trade: held back like the indicator lines, and the closing
+        // candle's exact bar goes first when the next one opens (an older bar cannot be updated after a newer one)
+        var vg = volSeries.__g;
+        if (isNew && i > 0 && vg && vg.gen === gate.gen && vg.t === candles[i - 1].time) {
+            var pv = volOf(candles[i - 1]);
+            if (pv.value !== vg.v || pv.color !== vg.c) volSeries.update(pv);
+        }
+        liveUpd(volSeries, volOf(c));
+    }
     if (isNew) {
         // the closing candle's last values first (a held-back update, or points under a pixel), then the new one
         if (i > 0 && (indPend === i - 1 || gate.held)) { var on = gate.on; gate.on = false; pushInd(i - 1); gate.on = on; }
@@ -1451,7 +1460,7 @@ SUBS.macd = {
     setData: function (o) { o.macd.setData(pts(D.macd)); o.sig.setData(pts(D.sig)); o.hist.setData(histPts()); },
     update: function (o, i) {
         var m = ptAt(D.macd, i);
-        if (m) { liveUpd(o.macd, m); var sg = ptAt(D.sig, i); if (sg) liveUpd(o.sig, sg); if (D.hist[i] != null) o.hist.update({ time: candles[i].time, value: D.hist[i], color: histColor(D.hist[i], D.hist[i - 1]) }); }
+        if (m) { liveUpd(o.macd, m); var sg = ptAt(D.sig, i); if (sg) liveUpd(o.sig, sg); if (D.hist[i] != null) liveUpd(o.hist, { time: candles[i].time, value: D.hist[i], color: histColor(D.hist[i], D.hist[i - 1]) }); }
     },
     legend: function (i) {
         var c = S('macd');
@@ -1488,7 +1497,7 @@ SUBS.cvd = {
     },
     update: function (o, i) {
         o.line.update({ time: candles[i].time, value: D.cvd[i] });
-        o.delta.update({ time: candles[i].time, value: D.delta[i], color: D.delta[i] >= 0 ? upFill() : downFill() });
+        liveUpd(o.delta, { time: candles[i].time, value: D.delta[i], color: D.delta[i] >= 0 ? upFill() : downFill() });
         if (spotOn() && spot.vals) {
             if (spot.vals[i] == null) {
                 var sk = spot.map.get(candles[i].time);
@@ -7098,5 +7107,5 @@ function boot() {
 window.addEventListener('DOMContentLoaded', boot);
 window.__rp = { start: replayStart, step: replayStep, trade: replayTrade, end: function () { replayEnd(false); }, state: function () { return RP; } };
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
-window.__cf = { gate: gate, moveRead: moveRead, moveLines: moveLines, get emaS() { return emaS; }, chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
+window.__cf = { gate: gate, vol: volSeries, moveRead: moveRead, moveLines: moveLines, get emaS() { return emaS; }, chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
 })();
