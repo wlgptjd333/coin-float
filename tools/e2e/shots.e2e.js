@@ -1,0 +1,48 @@
+// Screenshots of the settings sheets on a phone-sized page, saved to tools/e2e/shots/ (CI keeps them as an artifact),
+// so how the settings look can be checked by eye after a change. Not a pass/fail gate beyond "no page errors".
+// Run: node --test --test-concurrency=1 tools/e2e/shots.e2e.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { open } = require('./harness');
+
+const OUT = path.join(__dirname, 'shots');
+const PHONE = { width: 412, height: 860 };
+
+test('settings screenshots (phone size, light and dark)', async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  for (const scheme of ['dark', 'light']) {
+    const { browser, page, errors } = await open({ app: true, iv: '15m', viewport: PHONE, dsf: 2, mobile: true,
+      storage: { 'cf.cfg': JSON.stringify({ chart: { theme: scheme === 'dark' ? 'soft' : 'paper' } }) } });
+    try {
+      const shot = async name => { await page.waitForTimeout(350); await page.screenshot({ path: path.join(OUT, scheme + '-' + name + '.png') }); };
+      const sheet = async (key, name) => { await page.evaluate(k => window.__cf.openSettings(k), key); await shot(name); await page.evaluate(() => window.cfBack()); await page.waitForTimeout(200); };
+      await shot('00-chart');
+      await sheet('chart', '01-chart-settings');
+      await sheet('trades', '02-big-trades');
+      await sheet('dom', '03-dom');
+      await sheet('vwap', '04-vwap');
+      await page.evaluate(() => {
+        const st = { rules: window.__alerts.data().rules.slice(), notif: true, exact: true, liveOk: true, battOk: true, batchMin: 15, liveScreenOff: false, history: [] };
+        window.AndroidBridge.alertsGet = () => JSON.stringify(st);
+        window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+        window.__alerts.openList();
+      });
+      await shot('10-alerts');
+      // the folded settings row, opened
+      await page.evaluate(() => { const r = Array.from(document.querySelectorAll('#sheet .row-opt')).find(e => /알람 설정/.test(e.innerText)); if (r) r.click(); });
+      await shot('11-alerts-settings');
+      const kinds = [['vol', { interval: '5m', mult: 3, minBody: 0.4 }], ['exh', { interval: '15m', mult: 3, range: 0.8, wick: 0.4 }], ['sc', { interval: '12h' }],
+        ['brk', { interval: '4h', len: 50 }], ['div', { interval: '1d' }], ['ind', { interval: '4h', cond: 'bbsq' }]];
+      for (const [kind, extra] of kinds) {
+        await page.evaluate(([k, x]) => { window.cfBack(); window.__alerts.openForm(null, Object.assign({ kind: k }, x)); }, [kind, extra]);
+        await shot('2' + kinds.findIndex(e => e[0] === kind) + '-alert-' + kind);
+        await page.evaluate(() => { const f = document.querySelector('#sheet'); if (f) f.scrollTop = f.scrollHeight; });
+        await shot('2' + kinds.findIndex(e => e[0] === kind) + '-alert-' + kind + '-bottom');
+      }
+      assert.deepStrictEqual(errors, []);
+    } finally { await browser.close(); }
+  }
+});
