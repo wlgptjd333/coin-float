@@ -317,6 +317,7 @@ var candles = [];            // { time(sec), open, high, low, close, volume, buy
 var haBars = [];             // heikin-ashi view of candles (same indexes)
 var loadSeq = 0, loadingOlder = false, noMoreOlder = false;
 var loadedKey = '';         // symbol|interval the candles on screen belong to ('' = none)
+var provisional = false;    // the candles on screen came from the candle cache: the exchange's answer is still on its way
 
 function normInterval(v) { v = String(v || '').trim(); if (SEC[v]) return v; v = v.toLowerCase(); return SEC[v] ? v : '15m'; }
 // open time of the candle after the one opening at t (months have different lengths)
@@ -1603,7 +1604,7 @@ function syncFeatures() {
     Object.keys(features).forEach(function (key) {
         var f = features[key], on = !!(FEATURE_IND[key] ? FEATURE_IND[key]() : ind[key]);
         if (on && !binance && active && candles.length && featureNote !== symbol) { featureNote = symbol; toast('호가·청산·미결제약정 같은 오더플로우 지표는 Binance 종목에서만 나와요'); }
-        var want = on && binance && active && candles.length > 0 && !(RP && !RP.picking);
+        var want = on && binance && active && candles.length > 0 && !provisional && !(RP && !RP.picking);
         if (want && !f.running) { f.running = true; try { f.start(); } catch (e) { console.error(e); } }
         else if (!want && f.running) { f.running = false; try { f.stop(); } catch (e) { console.error(e); } }
     });
@@ -3386,7 +3387,7 @@ function openCompare() {
 var RP = null;          // { full, k, timer, speed, pos: { side, entry, t }, trades: [], markers }
 var RP_SPEEDS = [[1000, '1x'], [330, '3x'], [100, '10x']];
 function replayPick() {
-    if (!candles.length) return;
+    if (!candles.length || provisional) return;
     closeSheet(); setTool(null);
     RP = { picking: true };
     showHint('리플레이를 시작할 봉을 누르세요');
@@ -5872,6 +5873,75 @@ function hlShutdown(reset) {
 }
 
 function showLoading(on) { $('loading').className = on ? '' : 'hide'; }
+
+// ---- Candle cache ----------------------------------------------------------------------------------------------------
+// The last candles of each coin and interval seen on this device (IndexedDB cf_bars, never synced), so a coin, an
+// interval or the chart opened again draws at once instead of after a round trip to the exchange. The exchange's
+// candles always replace them a moment later; until then the header price is dimmed and nothing live (streams,
+// order-flow features, older history, replay) starts on the copy.
+var BC = { F: 10, ROWS: 1500, MAX: 24, STALE: 1000, p: null };
+function bcDb() {
+    if (BC.p) return BC.p;
+    BC.p = new Promise(function (res, rej) {
+        if (!window.indexedDB) { rej(new Error('no indexedDB')); return; }
+        var r = indexedDB.open('cf_bars', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('b'); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { rej(r.error); };
+    });
+    return BC.p;
+}
+function bcGet(key) {
+    return bcDb().then(function (db) {
+        return new Promise(function (res) {
+            var q = db.transaction('b').objectStore('b').get(key);
+            q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); };
+        });
+    }).catch(function () { return null; });
+}
+// rows <-> one Float64Array of time, open, high, low, close, volume, buy, qv, qb, n per candle (copied in a few ms
+// and stored without JSON)
+function bcPack(rows) {
+    var F = BC.F, a = new Float64Array(rows.length * F);
+    for (var i = 0, o = 0; i < rows.length; i++, o += F) {
+        var c = rows[i];
+        a[o] = c.time; a[o + 1] = c.open; a[o + 2] = c.high; a[o + 3] = c.low; a[o + 4] = c.close;
+        a[o + 5] = c.volume; a[o + 6] = c.buy; a[o + 7] = c.qv; a[o + 8] = c.qb; a[o + 9] = c.n;
+    }
+    return a;
+}
+function bcRows(a) {
+    var F = BC.F, out = new Array(a.length / F);
+    for (var i = 0, o = 0; i < out.length; i++, o += F) {
+        out[i] = { time: a[o], open: a[o + 1], high: a[o + 2], low: a[o + 3], close: a[o + 4], volume: a[o + 5], buy: a[o + 6], qv: a[o + 7], qb: a[o + 8], n: a[o + 9] };
+    }
+    return out;
+}
+// the candles on screen, if they are the exchange's (not a copy, not a replay); the newest MAX entries are kept
+function bcSave() {
+    if (!loadedKey || provisional || (RP && !RP.picking) || candles.length < 30) return;
+    var key = loadedKey, rec = { t: Date.now(), dec: precision, a: bcPack(candles.slice(-BC.ROWS)) };
+    bcDb().then(function (db) {
+        var tx = db.transaction('b', 'readwrite'), st = tx.objectStore('b'), q = st.get('_idx');
+        q.onsuccess = function () {
+            var idx = (Array.isArray(q.result) ? q.result : []).filter(function (k) { return k !== key; });
+            idx.unshift(key);
+            idx.splice(BC.MAX).forEach(function (k) { st.delete(k); });
+            st.put(rec, key); st.put(idx, '_idx');
+        };
+    }).catch(function () { /* no storage: nothing to keep */ });
+}
+// after a load, once the first frames are drawn
+var bcTimer = 0;
+function bcSaveSoon(seq) {
+    clearTimeout(bcTimer);
+    bcTimer = setTimeout(function () { bcTimer = 0; if (seq === loadSeq) bcSave(); }, 2000);
+}
+function setProvisional(on) {
+    if (provisional === on) return;
+    provisional = on;
+    var tp = $('top_price'); if (tp) tp.classList.toggle('stale', on);
+}
 // stays on the empty chart (a toast would leave it blank with no reason); empty text hides it
 // retry: a "다시 시도" button in the box (the box replaces the toast: both at once said the same thing twice)
 var loadRetryable = false;
@@ -5887,44 +5957,68 @@ function showLoadError(text, retry) {
 
 // nothing to draw: empty every series (Heikin-Ashi keeps its own bars) and the header price
 function clearChart() {
-    loadedKey = '';
+    loadedKey = ''; setProvisional(false);
     lastPriceTxt = ''; lastPriceCol = '';
     try { candles = []; haBars = []; D = newD(); computeAllInd(); setAllData(); DR.redraw(); scheduleLegend(); } catch (err) { console.error(err); }
     var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.style.color = ''; }
 }
 
+// Draw a fresh set of candles (a new coin or interval, or the exchange's answer after the cached ones).
+// keepView: cached candles of the same coin and interval are already on screen; the user may have zoomed or scrolled
+// in the moment between, so their zoom and scroll stay and only a view at the latest candle follows the new ones.
+function paintRows(rows, dec, keepView) {
+    var ts = chart.timeScale(), r = keepView && ts.getVisibleLogicalRange(), atEdge = !r || r.to >= candles.length - 2;
+    candles = rows; setPrecision(dec); loadedKey = symbol + '|' + interval;
+    axisHighW = 0; lastInsetAw = 0;
+    D = newD();
+    computeAllInd(); if (chartType === 'ha') toHA();
+    setAllData();
+    var n = candles.length;
+    if (!keepView) {
+        // every pane fits itself again on a new coin or interval: a range stretched by hand on the old one (82,000-85,000
+        // for a coin at 0.004, or an OI pane zoomed for 15m data) showed the new data off-screen or blown up
+        autoFitAll();
+        // the user's zoom; the first time ~64 candles across, like exchange apps
+        ts.applyOptions({ barSpacing: savedBarSpacing() || Math.max(3.5, Math.min(10, ts.width() / 64)) });
+    }
+    showLoading(false);
+    if (atEdge) ts.scrollToRealTime();
+    scheduleLegend(); DR.redraw();
+    showPrice(candles[n - 1].close, 0);
+}
+
 function reload(symbolChanged) {
-    var seq = ++loadSeq;
+    var seq = ++loadSeq, key = symbol + '|' + interval, fresh = false;
+    if (loadedKey && loadedKey !== key && !provisional) bcSave();   // the coin we leave, as it is now (live candles included)
+    setProvisional(false);
     unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false;
     if (symbolChanged !== false) { lastPriceTxt = ''; lastPriceCol = ''; var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.style.color = ''; } }
     showLoading(true); crossTime = null; pinch = null;
     if (closeReported) { closeReported = ''; bridge('candleClose', ''); }     // the header hides it until the data is in
+    // seen before: the cached candles go on screen at once (usually long before the network answers) and the
+    // exchange's candles replace them when they come. Too old a copy would only jump: it waits for the network.
+    if (loadedKey !== key) bcGet(key).then(function (e) {
+        if (seq !== loadSeq || fresh || !e || !e.a || e.a.length < BC.F * 30) return;
+        var rows = bcRows(e.a), age = Date.now() / 1000 - rows[rows.length - 1].time;
+        if (age > curSec() * BC.STALE) return;
+        try { paintRows(rows, e.dec, false); setProvisional(true); } catch (err) { console.error(err); }
+    });
     getKlines(symbol, interval, { limit: PAGE })
         .then(function (raw) {
             if (seq !== loadSeq) return;
+            fresh = true;
             if (!Array.isArray(raw) || !raw.length) throw new Error('empty');
             showLoadError('');
-            var res = parseRows(raw);
-            candles = res.rows; setPrecision(res.dec); loadedKey = symbol + '|' + interval;
-            axisHighW = 0; lastInsetAw = 0;
-            D = newD();
-            computeAllInd(); if (chartType === 'ha') toHA();
-            setAllData();
-            var n = candles.length, ts = chart.timeScale();
-            // every pane fits itself again on a new coin or interval: a range stretched by hand on the old one (82,000-85,000
-            // for a coin at 0.004, or an OI pane zoomed for 15m data) showed the new data off-screen or blown up
-            autoFitAll();
-            // the user's zoom; the first time ~64 candles across, like exchange apps
-            ts.applyOptions({ barSpacing: savedBarSpacing() || Math.max(3.5, Math.min(10, ts.width() / 64)) });
-            showLoading(false);
-            ts.scrollToRealTime();
-            scheduleLegend(); DR.redraw();
-            showPrice(candles[n - 1].close, 0);
+            var res = parseRows(raw), keep = provisional && loadedKey === key;
+            paintRows(res.rows, res.dec, keep);
+            setProvisional(false);
             if (active) subscribeKline();
             syncFeatures();
+            bcSaveSoon(seq);
         })
         .catch(function (e) {
             if (seq !== loadSeq) return;
+            fresh = true;
             showLoading(false);
             var why = e && e.message || '';
             // the candles on screen are another coin's (or interval's): never leave them under this name. A failed retry of
@@ -5949,7 +6043,7 @@ function reload(symbolChanged) {
 // the view still is not filled the next batch follows at once instead of waiting for the next touch.
 function loadOlder() {
     if (RP && !RP.picking) return;                                   // replay: the history is fixed
-    if (loadingOlder || noMoreOlder || !candles.length || candles.length >= MAX_BARS) return;
+    if (provisional || loadingOlder || noMoreOlder || !candles.length || candles.length >= MAX_BARS) return;
     var r = chart.timeScale().getVisibleLogicalRange(); if (!r) return;
     var want = Math.max(1, Math.max(25, (r.to - r.from) * 0.25) - r.from + PAGE / 2);
     var pages = interval === '1M' ? 1 : Math.max(1, Math.min(4, Math.ceil(want / PAGE), Math.ceil((MAX_BARS - candles.length) / PAGE)));
@@ -6089,7 +6183,7 @@ function subscribeKline() {
 var resyncAt = 0;
 function resync(fromHook) {
     if (RP && !RP.picking) return;                                   // replay: no live candles
-    if (!candles.length) return;
+    if (!candles.length || provisional) return;                      // cached candles: the full answer is on its way
     var now = Date.now();
     if (fromHook && now - resyncAt < 2500) return;
     resyncAt = now;
@@ -6173,13 +6267,14 @@ window.setActive = function (on) {
     if (active) {
         if (S('chart').theme === 'auto') scheduleChartCfg();   // the phone may have switched dark mode meanwhile
         startTimers();
-        if (candles.length) {
+        if (provisional) reload(false);                              // cached candles whose update never came: ask again
+        else if (candles.length) {
             resync();
             if (!klineName && !klineHl && (!RP || RP.picking)) subscribeKline();
             streams.market.connect(); streams.pub.connect(); hlConnect(); syncFeatures();
         }
     } else {
-        flushCfg();
+        flushCfg(); bcSave();
         clearTimeout(dataRedrawT); dataRedrawT = 0;
         clearTimeout(klineTimer); klineTimer = 0; klinePending = null;
         indReset();
@@ -6758,5 +6853,5 @@ function boot() {
 window.addEventListener('DOMContentLoaded', boot);
 window.__rp = { start: replayStart, step: replayStep, trade: replayTrade, end: function () { replayEnd(false); }, state: function () { return RP; } };
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
-window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare };
+window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC };
 })();
