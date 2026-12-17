@@ -521,41 +521,44 @@ test('coin compare: the base holds while the screen moves and settles on the fir
   const o = await open({ viewport: PHONE, app: true, storage: { 'cf.compare': JSON.stringify(['ETHUSDT']) } });
   try {
     const { page } = o;
-    await page.waitForFunction(() => { const s = window.__cf.cmp.series.ETHUSDT; return s && s.data().length > 0; }, null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__cf.cmp.painted > 0, null, { timeout: 5000 });
     // move the screen; wait two frames, or until the base has settled (CMP_SETTLE + CMP_GLIDE and some), then read
     const at = (from, to, wait) => page.evaluate(([from, to, wait]) => new Promise(res => {
       const cf = window.__cf, c = cf.candles, n = c.length;
       cf.chart.timeScale().setVisibleLogicalRange({ from: n - from, to: n - to });
       const read = () => {
-        const se = cf.cmp.series.ETHUSDT, d = se.data(), b = cf.cmp.i0, p = d.find(x => x.time === c[b].time);
-        const vis = Math.ceil(n - from), hi = Math.min(n - 1, Math.ceil(n - to) + 1), e = cf.cmp.data.ETHUSDT, q = d.find(x => x.time === c[vis].time);
-        res({ n, vis, hi, base: b, close: c[b].close, line: p ? p.value : null, count: d.length,
-          first: d.length ? d[0].time : null, last: d.length ? d[d.length - 1].time : null,
-          before: c[vis - 1].time, hiTime: c[hi].time, gliding: !!cf.cmp.anim, waiting: !!cf.cmp.st,
-          f: e.f, atVis: q ? q.value : null, ethVis: e.map.get(c[vis].time) });
+        const m = cf.cmp, b = m.i0, e = m.data.ETHUSDT, vis = Math.ceil(n - from);
+        res({ n, vis, lo: Math.max(0, Math.floor(n - from) - 1), hi: Math.min(n - 1, Math.ceil(n - to) + 1), base: b,
+          close: c[b].close, eth: e.map.get(c[b].time), f: e.f, painted: m.painted, span: m.span, ys: m.ys,
+          gliding: !!m.glide, waiting: !!m.st, series: cf.chart.panes()[0].getSeries().length });
       };
-      if (wait) setTimeout(() => requestAnimationFrame(read), wait);
+      if (wait) setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(read)), wait);
       else requestAnimationFrame(() => requestAnimationFrame(read));
     }), [from, to, wait]);
-    const settled = (r, from, to) => {
+    const onScreen = (r, what) => {
+      assert.deepStrictEqual(r.span, [r.lo, r.hi], what + ': painted from one candle before the left edge to one past the right');
+      assert.ok(r.painted >= r.hi - r.lo - 1 && r.painted <= r.hi - r.lo + 1, what + ': only the screen is painted: ' + r.painted);
+      assert.ok(r.ys && r.ys[0] >= 0 && r.ys[1] <= r.ys[2], what + ': the lines are inside the pane (in the price axis range): ' + r.ys);
+    };
+    const settled = r => {
       assert.ok(r.n >= 400, 'candles: ' + r.n);
       assert.strictEqual(r.base, r.vis, 'base is the first fully visible candle');
       assert.ok(!r.gliding && !r.waiting, 'nothing left to do');
-      assert.ok(r.line != null && Math.abs(r.line / r.close - 1) < 1e-9, 'line meets the candle at the base: ' + r.line + ' vs ' + r.close);
-      assert.strictEqual(r.first, r.before, 'drawn from one candle before the base (reaches the left edge)');
-      assert.ok(r.count <= Math.ceil(from - to) + 3, 'only the screen is drawn: ' + r.count + ' points');
+      assert.ok(Math.abs(r.eth * r.f / r.close - 1) < 1e-9, 'the line meets the candle at the base');
+      onScreen(r, 'settled');
     };
     let prev = await at(80.4, -5, 600);
-    settled(prev, 80.4, -5);
+    settled(prev);
+    const series = prev.series;
     for (const [from, to] of [[300.6, 220], [150.2, 60], [170.7, 80]]) {
       const moving = await at(from, to, 0);
       assert.strictEqual(moving.base, prev.base, 'the base holds while the screen moves');
       assert.ok(moving.waiting, 'the rebase waits for the screen to be still');
       assert.strictEqual(moving.f, prev.f, 'same scale as before the move');
-      assert.ok(moving.atVis != null && Math.abs(moving.atVis / (moving.ethVis * prev.f) - 1) < 1e-9, 'new candles drawn at that scale');
-      assert.ok(moving.first <= moving.before && moving.last >= moving.hiTime, 'the lines already reach the whole screen');
+      onScreen(moving, 'moving');
       prev = await at(from, to, 600);
-      settled(prev, from, to);
+      settled(prev);
+      assert.strictEqual(prev.series, series, 'no chart series are added or removed for the lines');
     }
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
