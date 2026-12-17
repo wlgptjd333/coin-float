@@ -3027,8 +3027,12 @@ addLayer('top', function (ctx, w, h) {
 
 
 // ---- compare: up to three other coins, rebased to this chart's first visible candle (their % moves on one axis) -------
+// Like TradingView's compare: the base is the first visible candle, so it moves with every scroll, zoom and new candle.
+// The lines follow it on the next frame (they used to wait 250 ms and then jump), and only the candles on screen are
+// drawn: a rebase changes every point, and redrawing up to MAX_BARS points per coin on every frame of a scroll is heavy.
 var CMP_COLORS = ['#FF6D00', '#18FFFF', '#FF4081'];               // dashed, in colors no indicator uses
-var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), data: {}, series: {}, subs: {}, i0: -1, raf: 0 };
+// i0: the base candle the lines were drawn for, hi: the last candle drawn (-1: not drawn)
+var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), data: {}, series: {}, subs: {}, i0: -1, hi: -1, raf: 0 };
 function cmpSyms() { return cmp.list.filter(function (s) { return s !== symbol; }); }
 function cmpSeries(sym, k) {
     var col = CMP_COLORS[k % 3], se = cmp.series[sym];
@@ -3061,20 +3065,28 @@ function cmpFill(sym) {
         if (fetched && cmp.data[sym] === d && seq === d.seq && active && !d.bad && d.from > candles[0].time) cmpFill(sym);
     });
 }
-function cmpBase() { var r = chart.timeScale().getVisibleLogicalRange(); return r ? clampN(Math.ceil(r.from), 0, candles.length - 1) : 0; }
+// base = the first candle fully on screen; drawn = one candle before it (it reaches the left edge) to one past the right edge
+function cmpWin() {
+    var n = candles.length, r = chart.timeScale().getVisibleLogicalRange();
+    if (!r) return { i0: 0, hi: n - 1 };
+    var i0 = clampN(Math.ceil(r.from), 0, n - 1);
+    return { i0: i0, hi: clampN(Math.ceil(r.to) + 1, i0, n - 1) };
+}
+function cmpClear(se) { if (se.__n) { se.setData([]); se.__n = 0; } }
 function cmpDraw() {
     var syms = cmpSyms();
     Object.keys(cmp.series).forEach(function (s) { if (syms.indexOf(s) < 0) { try { chart.removeSeries(cmp.series[s]); } catch (e) { /* gone */ } delete cmp.series[s]; } });
     Object.keys(cmp.data).forEach(function (s) { if (syms.indexOf(s) < 0) { clearTimeout(cmp.data[s].updT); delete cmp.data[s]; } });
-    if (!candles.length) return;
-    var i0 = cmpBase(); cmp.i0 = i0;
+    if (!candles.length) { cmp.i0 = cmp.hi = -1; return; }
+    var w = cmpWin(), i0 = w.i0, lo = Math.max(0, i0 - 1), hi = w.hi;
+    cmp.i0 = i0; cmp.hi = hi;
     syms.forEach(function (sym, k) {
-        var d = cmp.data[sym], se = cmpSeries(sym, k); if (!d || d.iv !== interval) { if (d) { d.j = null; d.f = 0; } se.setData([]); return; }
-        var j = i0; while (j < candles.length && !d.map.has(candles[j].time)) j++;
-        if (j >= candles.length) { d.j = null; d.f = 0; se.setData([]); return; }
+        var d = cmp.data[sym], se = cmpSeries(sym, k); if (!d || d.iv !== interval) { if (d) { d.j = null; d.f = 0; } cmpClear(se); return; }
+        var j = i0; while (j <= hi && !d.map.has(candles[j].time)) j++;   // a coin listed later starts at its own first candle
+        if (j > hi) { d.j = null; d.f = 0; cmpClear(se); return; }
         var f = candles[j].close / d.map.get(candles[j].time), out = [];
-        candles.forEach(function (c) { var v = d.map.get(c.time); if (v != null) out.push({ time: c.time, value: v * f }); });
-        se.setData(out); d.f = f; d.j = j;
+        for (var i = lo; i <= hi; i++) { var t = candles[i].time, v = d.map.get(t); if (v != null) out.push({ time: t, value: v * f }); }
+        se.setData(out); se.__n = out.length; d.f = f; d.j = j;
     });
     scheduleLegend();
 }
@@ -3089,7 +3101,8 @@ function cmpSync() {
                 var k = m && m.k, d = cmp.data[sym]; if (!k || !d || d.iv !== interval) return;
                 var t = Math.floor(k.t / 1000), close = +k.c; d.map.set(t, close);
                 var se = cmp.series[sym];
-                if (!se || !d.f || !candles.length || candles[candles.length - 1].time !== t) return;
+                // only while the lines reach the last candle: otherwise update() would add a point after a gap
+                if (!se || !d.f || !candles.length || candles[candles.length - 1].time !== t || cmp.hi !== candles.length - 1) return;
                 var now = Date.now(), gap = indGap();
                 if (now - (d.updLast || 0) >= gap) {
                     clearTimeout(d.updT); d.updT = 0; d.updLast = now;
@@ -3098,7 +3111,7 @@ function cmpSync() {
                     d.updT = setTimeout(function () {
                         d.updT = 0; d.updLast = Date.now();
                         var curD = cmp.data[sym], curSe = cmp.series[sym], n2 = candles.length;
-                        if (active && curD && curSe && curD.f && n2) {
+                        if (active && curD && curSe && curD.f && n2 && cmp.hi === n2 - 1) {
                             var lt = candles[n2 - 1].time, lv = curD.map.get(lt);
                             if (lv != null) curSe.update({ time: lt, value: lv * curD.f });
                         }
@@ -3111,13 +3124,17 @@ function cmpSync() {
     Object.keys(cmp.subs).forEach(function (s) { if (syms.indexOf(s) < 0) { streams.market.unsub(cmp.subs[s].name, cmp.subs[s].fn); delete cmp.subs[s]; } });
     cmpDraw();
 }
+// once per frame at most: redraw when the base moved or the screen reaches past the candles drawn (zoom out, a new candle)
 chart.timeScale().subscribeVisibleLogicalRangeChange(function () {
     if (!cmpSyms().length || cmp.raf) return;
-    cmp.raf = setTimeout(function () { cmp.raf = 0; if (cmpBase() !== cmp.i0) cmpDraw(); }, 250);
+    cmp.raf = requestAnimationFrame(function () {
+        cmp.raf = 0; if (!candles.length) return;
+        var w = cmpWin(); if (w.i0 !== cmp.i0 || w.hi > cmp.hi) cmpDraw();
+    });
 });
 function cmpLegend(i) {
     var syms = cmpSyms(); if (!syms.length || !candles.length) return '';
-    var i0 = cmpBase(), parts = [], c0 = candles[i0], c = candles[i];
+    var i0 = cmp.i0 >= 0 && cmp.i0 < candles.length ? cmp.i0 : cmpWin().i0, parts = [], c0 = candles[i0], c = candles[i];   // the lines' base
     if (c0 && c) { var pm = (c.close / c0.close - 1) * 100; parts.push('<span style="color:' + C.ink + '">' + symbol.replace(/USDT$/, '') + ' ' + (pm >= 0 ? '+' : '') + pm.toFixed(2) + '%</span>'); }
     syms.forEach(function (sym, k) {
         var d = cmp.data[sym]; if (!d || !d.map.size || d.j == null || !candles[d.j] || !c) return;
@@ -5961,7 +5978,7 @@ window.setActive = function (on) {
         clearTimeout(dataRedrawT); dataRedrawT = 0;
         clearTimeout(klineTimer); klineTimer = 0; klinePending = null;
         indReset();
-        clearTimeout(cmp.raf); cmp.raf = 0;
+        cancelAnimationFrame(cmp.raf); cmp.raf = 0;
         Object.keys(cmp.data).forEach(function (s) { clearTimeout(cmp.data[s].updT); cmp.data[s].updT = 0; });
         if (RP && RP.timer) replayPause();
         stopTimers(); streams.market.shutdown(false); streams.pub.shutdown(false); hlShutdown(false); syncFeatures();
@@ -6535,5 +6552,5 @@ function boot() {
 window.addEventListener('DOMContentLoaded', boot);
 window.__rp = { start: replayStart, step: replayStep, trade: replayTrade, end: function () { replayEnd(false); }, state: function () { return RP; } };
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
-window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings };
+window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; } };
 })();
