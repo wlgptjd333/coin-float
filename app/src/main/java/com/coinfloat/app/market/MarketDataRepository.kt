@@ -47,6 +47,18 @@ class MarketDataRepository(
             states.any { it == ConnectionState.CONNECTING } -> ConnectionState.CONNECTING
             else -> ConnectionState.DISCONNECTED
         }
+
+        /**
+         * The symbols to stream. While one of the app's own screens is in front the floating window is hidden
+         * (FloatingOverlayService.appInFront), so its coins are not streamed for it: only what the visible screen shows is
+         * (the settings tab passes the window's coins for its preview). On leaving the app they come back with the next tick.
+         */
+        fun symbolsToStream(overlayLive: Boolean, overlay: Collection<String>, appActive: Boolean, app: Collection<String>): List<String> =
+            when {
+                appActive -> app.toList()
+                overlayLive -> overlay.toList()
+                else -> emptyList()
+            }
     }
 
     private val binanceClient = BinanceFuturesClient(clientScope)
@@ -188,15 +200,7 @@ class MarketDataRepository(
         val neededSymbols: List<String>
 
         synchronized(lock) {
-            val set = mutableSetOf<String>()
-            if (isOverlayRunning && !isOverlayPaused) {
-                set.addAll(overlaySymbols)
-            }
-            if (isAppActive) {
-                set.addAll(overlaySymbols)
-                set.addAll(appSymbols)
-            }
-            neededSymbols = set.toList()
+            neededSymbols = symbolsToStream(isOverlayRunning && !isOverlayPaused, overlaySymbols, isAppActive, appSymbols)
         }
 
         if (neededSymbols.isEmpty()) {
