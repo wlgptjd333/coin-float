@@ -53,3 +53,4 @@ perm_watch.log
 # backtest candles (downloaded, ~15 MB a coin)
 tools/backtest/data/
 .claude/
+tools/e2e/shots/
