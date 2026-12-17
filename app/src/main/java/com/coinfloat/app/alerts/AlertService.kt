@@ -257,10 +257,12 @@ object AlertRunner {
         val unseen = rules.filter { r -> (snapshot.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L) < AlertTime.lastClosedOpen(r.interval, now) }
         // screen off: rules on short candles only once a batch boundary has passed (see AlertBatch)
         val batchMs = AlertBatch.activeMs(context)
-        val shortTurn = batchMs <= 0 || AlertBatch.boundaryPassed(AlertBatch.lastShortCheck(context), now, batchMs)
+        val lastShort = AlertBatch.lastShortCheck(context)
+        val shortTurn = batchMs <= 0 || AlertBatch.boundaryPassed(lastShort, now, batchMs)
         val due = if (shortTurn) unseen else unseen.filter { !AlertBatch.batched(it.interval, batchMs) }
-        if (shortTurn && rules.any { AlertBatch.batched(it.interval, AlertBatch.minutes(context) * 60_000L) }) AlertBatch.setLastShortCheck(context, now)
-        if (due.isEmpty()) return
+        val periodMs = AlertBatch.minutes(context) * 60_000L
+        val markShort = shortTurn && rules.any { AlertBatch.batched(it.interval, periodMs) }
+        if (due.isEmpty()) { if (markShort) AlertBatch.setLastShortCheck(context, now); return }
         val groups = due.groupBy { it.symbol to it.interval }
         val fetched = kotlinx.coroutines.coroutineScope {
             groups.keys.map { k ->
@@ -275,13 +277,19 @@ object AlertRunner {
                 }
             }.awaitAll()
         }.toMap()
+        // A batched chart that failed to download keeps the turn open: the next wake-up tries again, and the check that
+        // succeeds looks back to this one (coverMs) instead of only one period, so its candles are not dropped.
+        if (markShort && due.none { AlertBatch.batched(it.interval, periodMs) && fetched[it.symbol to it.interval] == null }) {
+            AlertBatch.setLastShortCheck(context, now)
+        }
+        val coverMs = if (batchMs > 0) AlertBatch.coverMs(lastShort, now, batchMs) else 0L
         // the live monitor may have sent something meanwhile: read the state again and hold the lock while checking
         val events = ArrayList<AlertEvent>()
-        synchronized(AlertStore.LOCK) { checkDue(store, due, fetched, now, events, batchMs) }
+        synchronized(AlertStore.LOCK) { checkDue(store, due, fetched, now, events, coverMs) }
         if (events.isNotEmpty()) events.forEach { AlertNotifier.post(context, it) }
     }
 
-    private fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>, batchMs: Long) {
+    private fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>, coverMs: Long) {
         val state = store.state()
         val disable = HashSet<String>()
         val latestById = store.rules().filter { it.on }.associateBy { it.id }     // re-read latest params & one-shot disables
@@ -296,7 +304,7 @@ object AlertRunner {
             // Every closed candle the rule has not seen is checked as it stood when it closed (an alarm that came late,
             // after the phone dozed through a candle or two, still catches what happened), oldest first.
             val fresh = if (seen <= 0L) listOf(bars.lastIndex)
-            else bars.indices.filter { bars[it].openTime > seen }.takeLast(AlertBatch.catchUp(r.interval, batchMs, MAX_CATCHUP))
+            else bars.indices.filter { bars[it].openTime > seen }.takeLast(AlertBatch.catchUp(r.interval, coverMs, MAX_CATCHUP))
             for (k in fresh) {
                 val sig = evaluate(r, bars.subList(0, k + 1)) ?: continue
                 if ((0 until sent.length()).any { sent.optString(it) == sig.key }) continue
