@@ -5773,15 +5773,19 @@ $('to_latest').onclick = function () { chart.timeScale().scrollToRealTime(); };
 // Data: REST history + live WebSocket
 // =====================================================================================================
 function parseRows(raw) {
-    var out = [], dec = 0;
+    var out = [];
     for (var i = 0; i < raw.length; i++) {
         var k = raw[i];
         out.push({ time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5], buy: +k[9], qv: +k[7], qb: +k[10], n: +k[8] });
-        // decimals actually used, sampled from the closes and OHLC: Binance pads prices to the contract's precision
-        // ("83043.60" for a 0.1 tick), and keeping the padding widened the price axis and every price label
-        if (i < 100) for (var f = 1; f <= 4; f++) { var s = String(k[f]).replace(/0+$/, ''), dot = s.indexOf('.'); if (dot >= 0) dec = Math.max(dec, s.length - dot - 1); }
     }
-    return { rows: out, dec: dec };
+    return { rows: out, dec: rawDec(raw) };
+}
+// decimals actually used, sampled from the first 100 candles' OHLC: Binance pads prices to the contract's precision
+// ("83043.60" for a 0.1 tick), and keeping the padding widened the price axis and every price label
+function rawDec(raw) {
+    var dec = 0;
+    for (var i = 0; i < raw.length && i < 100; i++) for (var f = 1; f <= 4; f++) { var s = String(raw[i][f]).replace(/0+$/, ''), dot = s.indexOf('.'); if (dot >= 0) dec = Math.max(dec, s.length - dot - 1); }
+    return dec;
 }
 function setPrecision(dec) {
     dec = Math.max(0, Math.min(8, dec));
@@ -5929,17 +5933,35 @@ function bcSave() {
     BC.lastKey = loadedKey; BC.lastAt = Date.now();
     bcPut(loadedKey, candles.slice(-BC.ROWS), precision);
 }
-function bcPut(key, rows, dec) {
-    var rec = { t: Date.now(), dec: dec, a: bcPack(rows) };
+function bcPut(key, rows, dec) { bcWrite(key, { t: Date.now(), dec: dec, a: bcPack(rows) }, false); }
+// behind: a prefetched copy. It never pushes out what the user opened: it keeps its place in the order, or takes a
+// free place at the end, or is not kept when every place is taken.
+function bcWrite(key, rec, behind) {
     bcDb().then(function (db) {
         var tx = db.transaction('b', 'readwrite'), st = tx.objectStore('b'), q = st.get('_idx');
         q.onsuccess = function () {
-            var idx = (Array.isArray(q.result) ? q.result : []).filter(function (k) { return k !== key; });
-            idx.unshift(key);
-            idx.splice(BC.MAX).forEach(function (k) { st.delete(k); });
+            var idx = Array.isArray(q.result) ? q.result : [], at = idx.indexOf(key);
+            if (behind) {
+                if (at < 0) { if (idx.length >= BC.MAX) return; idx.push(key); }
+            } else {
+                if (at >= 0) idx.splice(at, 1);
+                idx.unshift(key);
+                idx.splice(BC.MAX).forEach(function (k) { st.delete(k); });
+            }
             st.put(rec, key); st.put(idx, '_idx');
         };
     }).catch(function () { /* no storage: nothing to keep */ });
+}
+// the exchange's answer straight into the stored form, without the candle objects a chart needs (a prefetch only
+// stores it): one typed array filled in one pass
+function bcPackRaw(raw) {
+    var F = BC.F, a = new Float64Array(raw.length * F);
+    for (var i = 0, o = 0; i < raw.length; i++, o += F) {
+        var k = raw[i];
+        a[o] = Math.floor(k[0] / 1000); a[o + 1] = +k[1]; a[o + 2] = +k[2]; a[o + 3] = +k[3]; a[o + 4] = +k[4];
+        a[o + 5] = +k[5]; a[o + 6] = +k[9]; a[o + 7] = +k[7]; a[o + 8] = +k[10]; a[o + 9] = +k[8];
+    }
+    return a;
 }
 // after a load, once the first frames are drawn
 var bcTimer = 0;
@@ -5950,8 +5972,10 @@ function bcSaveSoon(seq) {
 // ---- Prefetch: the coins likely to be opened next, at this interval ---------------------------------------------------
 // A few seconds after a chart has loaded and nothing else is happening, the coins seen lately and the first ones of the
 // watchlist get their candles at the current interval into the cache, one request at a time, so the first switch to them
-// is instant too. Each at most once in 10 minutes, none when the browser asks to save data or the battery is low and not
-// charging, stops on any switch or when the app is hidden. The requests go back to back, about 4 s after the load's own
+// is instant too. Only what the cache lacks: a coin with a copy it can still draw is not asked again (the exchange's
+// answer replaces any copy on opening anyway), so after the first time a chart opens with no prefetch at all. A coin
+// tried at most once in 10 minutes, none when the browser asks to save data or the battery is low and not charging,
+// stops on any switch or when the app is hidden. The requests go back to back, about 4 s after the load's own
 // request, so the phone's radio is still awake from it and goes to sleep again as soon as they are done.
 var PF = { MAX: 4, EVERY: 600000, WAIT: 4000, t: 0, at: {} };
 function prefetchSoon(seq) {
@@ -5980,9 +6004,10 @@ function prefetch(seq) {
             if (Date.now() - (PF.at[key] || 0) < PF.EVERY) { next(); return; }
             PF.at[key] = Date.now();
             bcGet(key).then(function (e) {
-                if (e && Date.now() - e.t < PF.EVERY) return null;      // a fresh enough copy is there already
+                // a copy the chart would still draw (half the age limit, so it is not one about to expire)
+                if (e && (Date.now() - e.t) / 1000 < curSec() * BC.STALE / 2) return null;
                 return getKlines(sym, iv, { limit: PAGE }).then(function (raw) {
-                    if (Array.isArray(raw) && raw.length >= 30) { var r = parseRows(raw); bcPut(key, r.rows, r.dec); }
+                    if (Array.isArray(raw) && raw.length >= 30) bcWrite(key, { t: Date.now(), dec: rawDec(raw), a: bcPackRaw(raw) }, true);
                 });
             }).catch(function () { /* the next load tries again */ }).then(next);
         })();

@@ -82,10 +82,13 @@ async function run(off) {
       let req = 0; const on = r => { if (/^https?:/.test(r.url()) && !/127\.0\.0\.1/.test(r.url())) req++; };
       const g = async () => { const m = (await cdp.send('Performance.getMetrics')).metrics; return [m.find(x => x.name === 'TaskDuration').value, m.find(x => x.name === 'ScriptDuration').value]; };
       page.on('request', on); const a = await g();
+      // long tasks (> 50 ms): moments the screen could not move
+      await page.evaluate(() => { window.__lt = []; try { window.__ltPo = new PerformanceObserver(l => l.getEntries().forEach(e => window.__lt.push(e.duration))); window.__ltPo.observe({ type: 'longtask' }); } catch (e) { /* none */ } });
       if (act) await page.evaluate(act);
       await page.waitForTimeout(ms);
       const b = await g(); page.off('request', on);
-      B[k] = { requests: req, taskMs: +((b[0] - a[0]) * 1000).toFixed(0), scriptMs: +((b[1] - a[1]) * 1000).toFixed(0) };
+      const lt = await page.evaluate(() => { if (window.__ltPo) window.__ltPo.disconnect(); return window.__lt; });
+      B[k] = { requests: req, taskMs: +((b[0] - a[0]) * 1000).toFixed(0), scriptMs: +((b[1] - a[1]) * 1000).toFixed(0), longTasks: lt.length, longestMs: +Math.max(0, ...lt).toFixed(0) };
       console.log('PERF OPEN ' + (tag + ' ' + label).padEnd(62) + ' ' + JSON.stringify(B[k]));
     };
     await quiet('firstLoad', 'battery: the 8 s after the chart loaded (prefetch included)', '', 8000);
@@ -114,6 +117,6 @@ async function run(off) {
 
 test('perceived speed: coin and interval changes and reopening, cache off vs on, at phone speed with a 300 ms network', async () => {
   const x = await run(true), y = await run(false), a = x.R, b = y.R;
-  Object.keys(x.B).forEach(k => console.log('PERF OPEN COMPARE ' + k.padEnd(11) + ' requests ' + x.B[k].requests + ' → ' + y.B[k].requests + ', task ' + x.B[k].taskMs + ' → ' + y.B[k].taskMs + ' ms, script ' + x.B[k].scriptMs + ' → ' + y.B[k].scriptMs + ' ms'));
+  Object.keys(x.B).forEach(k => console.log('PERF OPEN COMPARE ' + k.padEnd(11) + ' requests ' + x.B[k].requests + ' → ' + y.B[k].requests + ', task ' + x.B[k].taskMs + ' → ' + y.B[k].taskMs + ' ms, script ' + x.B[k].scriptMs + ' → ' + y.B[k].scriptMs + ' ms, long tasks ' + x.B[k].longTasks + ' → ' + y.B[k].longTasks + ' (longest ' + x.B[k].longestMs + ' → ' + y.B[k].longestMs + ' ms)'));
   Object.keys(a).forEach(k => console.log('PERF OPEN COMPARE ' + k.padEnd(10) + ' shown ' + a[k].shownMs + ' → ' + b[k].shownMs + ' ms, blocked ' + a[k].blockedMs + ' → ' + b[k].blockedMs + ' ms, longest ' + a[k].longestMs + ' → ' + b[k].longestMs + ' ms, script ' + a[k].scriptMs + ' → ' + b[k].scriptMs + ' ms'));
 });
