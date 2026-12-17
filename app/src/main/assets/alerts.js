@@ -403,7 +403,7 @@ function openList() {
         if (hasBridge && data.rules.some(function (r) { return r.on && ivMin(r.interval) < BATCH_MAX; })) rows.push(batchBox());
         if (hasBridge && anyLive) {
             var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간 감시<small>' +
-                (so ? '배터리를 더 써요' : '화면이 꺼지면 봉 마감 때만 확인') + '</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
+                '끄면 화면이 꺼진 동안은 봉 마감 때만 확인' + '</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
             lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openList(); };
             rows.push(lr);
         }
@@ -479,7 +479,8 @@ function infoRow(paras) {
     return row;
 }
 function toggle(label, on, set, sub) {
-    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + '</span><span class="switch' + (on ? ' on' : '') + '"></span></div>');
+    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') +
+        '</span><span class="switch' + (on ? ' on' : '') + '"></span></div>');
     f.onclick = function () { set(!on); };
     return f;
 }
@@ -543,10 +544,10 @@ function renderForm() {
         var scPre = r.interval === '12h' && r.up && !r.down && !!r.rsiFilter ? '12h_buy'
             : r.interval === '4h' && r.up && !r.down && !r.rsiFilter ? '4h_buy'
             : r.interval === '12h' && !r.up && r.down && !!r.rsiFilter ? '12h_sell' : '';
-        rows.push(seg('검증 프리셋', [
-            ['12h_buy', '12h 매수폭발 롱 (69%)'],
+        rows.push(seg('프리셋', [
+            ['12h_buy', '12h 매수폭발 롱'],
             ['4h_buy', '4h 매수폭발 롱 (BTC·ETH)'],
-            ['12h_sell', '12h 투매 반등 롱 (67%)']
+            ['12h_sell', '12h 투매 반등 롱']
         ], scPre, function (v) {
             r.mult = 2; r.vlen = 20; r.emaFilter = false;
             if (v === '12h_buy') { r.interval = '12h'; r.up = true; r.down = false; r.rsiFilter = true; }
@@ -555,9 +556,9 @@ function renderForm() {
             rr();
         }));
         rows.push(seg('거래량이 평균의 몇 배 이상', [[1.5, '1.5배'], [2, '2배'], [2.5, '2.5배'], [3, '3배']], r.mult, function (m) { r.mult = m; rr(); }));
-        rows.push(toggle('매수 폭발 돌파 롱 (신고가+델타 상위10% · 숏 금지)', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-        rows.push(toggle('SC 투매 반등 롱 (신저가+델타 하위10%)', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
-        rows.push(toggle('RSI 극단 필터 (매수폭발 >70 · 투매 <30 · 추천)', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }));
+        rows.push(toggle('매수 폭발 돌파 롱', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '신고가 · 델타 상위 10% · 숏 금지 구간'));
+        rows.push(toggle('SC 투매 반등 롱', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '신저가 · 델타 하위 10%'));
+        rows.push(toggle('RSI 극단 필터 (추천)', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '매수 폭발은 RSI 70 초과, 투매는 30 미만'));
         rows.push(toggle('EMA 200 위에서만 (상승장 필터)', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
         info.push(SC_NOTE);
     } else if (r.kind === 'exh') {
@@ -565,11 +566,11 @@ function renderForm() {
             : r.interval === '15m' && r.range === 0.8 && r.mult === 3 ? '15m'
             : r.interval === '12h' && r.range === 3 && !!r.rsiFilter ? '12h'
             : r.interval === '1d' && r.range === 4 && !!r.rsiFilter ? '1d' : '';
-        rows.push(seg('프리셋 (빠르기 · 승률)', [
+        rows.push(seg('프리셋', [
             ['3m', '3분봉 급소진'],
             ['15m', '15분봉 (단타)'],
-            ['12h', '12시간봉 (62%)'],
-            ['1d', '일봉 (71%)']
+            ['12h', '12시간봉'],
+            ['1d', '일봉']
         ], exhPre, function (v) {
             if (v === '3m') { r.interval = '3m'; r.mult = 2; r.range = 1.2; r.wick = 0.4; r.rsiFilter = false; }
             else if (v === '15m') { r.interval = '15m'; r.mult = 3; r.range = 0.8; r.wick = 0.4; r.rsiFilter = false; }
@@ -582,15 +583,15 @@ function renderForm() {
         rows.push(seg('극단에서 되돌린 꼬리', [[0.3, '30%'], [0.4, '40%'], [0.5, '50%']], r.wick, function (v) { r.wick = v; rr(); }));
         rows.push(toggle('저점 소진', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
         rows.push(toggle('고점 소진', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-        rows.push(toggle('RSI 극단 필터 (저점 <35 · 고점 >65 · 12h/일봉 추천)', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }));
+        rows.push(toggle('RSI 극단 필터', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '저점은 RSI 35 미만, 고점은 65 초과 · 12시간봉 · 일봉 추천'));
         info.push((EXH_NOTE));
     } else if (r.kind === 'div') {
         var divOpts = [['rsi', 'RSI']];
         if (r.src && r.src !== 'rsi') divOpts.push([r.src, SRC_LABEL[r.src] || r.src]);
         if (divOpts.length > 1) rows.push(seg('지표', divOpts, r.src, function (s) { r.src = s; if (s === 'vol') { r.reg = true; r.hid = false; } rr(); }));
-        else rows.push(CF.noteRow('RSI 다이버전스 (MACD · CVD · 거래량 다이버전스는 7년 검증에서 우위가 없어 새 알람에서 뺐어요)'));
-        if (r.src !== 'vol') rows.push(toggle('히든 다이버전스 (일봉 추세 지속 · 추천)', r.hid, function (v) { r.hid = v; if (!v && !r.reg) r.reg = true; rr(); }));
-        rows.push(toggle('일반 다이버전스 (참고 · 단독 진입 비추)', r.reg, function (v) { r.reg = v; if (!v && !r.hid) r.hid = true; rr(); }));
+        else { rows.push(CF.noteRow('RSI 다이버전스')); info.push('MACD · CVD · 거래량 다이버전스는 7년 검증에서 우위가 없어 새 알람에서 뺐어요.'); }
+        if (r.src !== 'vol') rows.push(toggle('히든 다이버전스 (추천)', r.hid, function (v) { r.hid = v; if (!v && !r.reg) r.reg = true; rr(); }, '추세가 이어질 때 · 일봉'));
+        rows.push(toggle('일반 다이버전스', r.reg, function (v) { r.reg = v; if (!v && !r.hid) r.hid = true; rr(); }, '참고용 · 이것만 보고 진입하긴 약해요'));
         rows.push(toggle('상승(강세) 다이버전스', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
         rows.push(toggle('하락(약세) 다이버전스', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
         rows.push(seg('고점·저점 확인에 필요한 봉 수', [[2, '2'], [3, '3'], [5, '5']], r.right, function (n) { r.right = n; rr(); }));
@@ -624,11 +625,11 @@ function renderForm() {
         info.push(('봉이 마감된 값으로 판단하고, 조건이 새로 만들어진 봉에서 한 번만 울립니다. 4시간봉 이상에서 신뢰도가 높아요.'));
     } else if (r.kind === 'brk') {
         rows.push(seg('기준 기간', [[20, '20봉'], [50, '50봉'], [100, '100봉'], [200, '200봉']], r.len, function (n) { r.len = n; rr(); }));
-        rows.push(toggle('고점 돌파 (직전 최고가 위로 마감)', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-        rows.push(toggle('저점 이탈 (직전 최저가 아래로 마감)', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
+        rows.push(toggle('고점 돌파', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '직전 최고가 위로 마감'));
+        rows.push(toggle('저점 이탈', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '직전 최저가 아래로 마감'));
         rows.push(seg('거래량 확인', [[0, '사용 안 함'], [1.5, '1.5배 이상'], [2, '2배 이상']], r.volMult || 0, function (v) { r.volMult = v; rr(); }));
         rows.push(toggle('EMA 200 추세 방향만 (추천)', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
-        rows.push(toggle('델타 극단 확인 (1d 저점이탈 숏 · 승률 64%)', !!r.deltaFilter, function (v) { r.deltaFilter = v; rr(); }));
+        rows.push(toggle('델타 극단 확인', !!r.deltaFilter, function (v) { r.deltaFilter = v; rr(); }, '돌파 봉의 델타가 상위 · 하위 10%일 때만'));
         info.push(('7년 검증: 12h 20봉 고점돌파+거래량 2배+EMA200(2일 +2.56%·7일 +7.93%), 4h 50봉+1.5배+EMA200(+1.10%), 1d 20봉 저점이탈+델타 하위10%+EMA200(유일한 검증 숏 · 20일 +4.05% · 승률 63.8%). 15분봉 돌파는 수수료 대비 손해였어요.'));
     } else if (r.kind === 'line') {
         var sloped = !(r.t1 === r.t2 || r.p1 === r.p2);

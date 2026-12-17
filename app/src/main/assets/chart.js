@@ -125,13 +125,14 @@ defineSettings('chart', {
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
+        { k: 'live', t: 'sel', label: '갱신 간격', def: 400, opts: [[250, '0.25초'], [400, '0.4초'], [1000, '1초'], [2000, '2초']] },
         { t: 'sec', label: '가격 축 · 이동' },
         { k: 'scale', t: 'sel', label: '스케일', def: 'normal', opts: [['normal', '일반'], ['log', '로그'], ['pct', '퍼센트']] },
         { k: 'vdrag', adv: true, t: 'bool', label: '차트를 위아래로 끌어 가격 이동', def: true },
         { k: 'top', adv: true, t: 'range', label: '위쪽 여백', def: 8, min: 0, max: 40, step: 1, unit: '%' },
         { k: 'bottom', adv: true, t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
-        { k: AXK, t: 'range', label: '가격 축 숫자 크기 (축 왼쪽 가장자리를 끌어도 돼요)', def: AXK === 'axisFontW' ? 11 : 9, min: 8, max: 16, step: 1, unit: 'px' },
+        { k: AXK, t: 'range', label: '가격 축 숫자 크기', sub: '축 왼쪽 가장자리를 끌어도 돼요', def: AXK === 'axisFontW' ? 11 : 9, min: 8, max: 16, step: 1, unit: 'px' },
         { t: 'sec', label: '화면' },
         { k: 'theme', t: 'themes', label: '테마', def: 'soft', main: 5, opts: [['auto', 'Auto'], ['soft', 'Soft Dark'], ['paper', 'Paper'], ['night', 'Night'], ['day', 'Daylight'], ['dark', 'Vivid Dark'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', 'Black'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
@@ -956,7 +957,7 @@ function histPts() {
 // indGap() ms, which only grows past the tick rate once thousands of older candles are loaded (zoomed far out). Their
 // values (D) are always current, so the legend reads the same numbers; a candle that opens always draws at once.
 var indLast = 0, indPend = -1, indTimer = 0;
-function indGap() { return Math.max(KLINE_MIN_MS, Math.min(2000, candles.length / 10)); }
+function indGap() { return Math.max(klineMinMs(), Math.min(2000, candles.length / 10)); }
 function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLast = 0; }
 function flushInd() {
     indTimer = 0;
@@ -4719,7 +4720,7 @@ function buildField(key, f, rerender) {
         inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = f.def; n = clampN(n, f.min, f.max); inp.value = n; setCfg(key, f.k, n); };
     } else if (f.t === 'range') {
         var fmt = function (n) { return (f.step < 1 ? n.toFixed(1) : String(Math.round(n))) + (f.unit || ''); };
-        el.innerHTML = '<div class="top"><span>' + f.label + '</span><span class="val">' + fmt(v) + '</span></div>' +
+        el.innerHTML = '<div class="top"><span>' + f.label + sub + '</span><span class="val">' + fmt(v) + '</span></div>' +
             '<input type="range" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + v + '">';
         var rg = el.querySelector('input'), vl = el.querySelector('.val');
         rg.oninput = function () { var n = parseFloat(rg.value); vl.textContent = fmt(n); setCfg(key, f.k, n); };
@@ -6312,9 +6313,13 @@ function resync(fromHook) {
         })
         .catch(function () { /* the websocket will keep us going */ });
 }
-var KLINE_MIN_MS = 400, klinePending = null, klineTimer = 0, klineLast = 0;
+// the forming candle is redrawn at most once per 차트 설정 › 갱신 간격 (Binance sends it every 250 ms); a new candle
+// and a closed one are drawn at once
+var klinePending = null, klineTimer = 0, klineLast = 0;
+function klineMinMs() { return S('chart').live; }
 function onKline(k) {
     if (RP && !RP.picking) return;
+    var KLINE_MIN_MS = klineMinMs();
     var n = candles.length; if (!n) return;
     var t = Math.floor(k.t / 1000), last = candles[n - 1];
     if (t < last.time) return;
