@@ -1,0 +1,62 @@
+data: Binance USD-M 1m, 2026-06-01 .. 2026-11-30 (183 days), BTCUSDT ETHUSDT. exh rules long only, as in the app. Fees 0.1 %.
+overlap: share of a coin's alerts with an alert of the same rule on the other coin within one candle
+exh3m 2x 1.2 w40 long
+   BTCUSDT all                     n=    8  0.04/d | +0.409(t+2.5) +0.450(t+2.1) +0.448(t+2.1) +0.643(t+1.8) | A 75%/13% net+0.227 | B 63%/25% net+0.299 | mae 0.38 mfe 1.12 t 3m | R n8 win50% +0.15R
+   BTCUSDT other coin too          n=    5  0.03/d | +0.540(t+2.2) +0.649(t+2.2) +0.784(t+4.4) +0.516(t+1.2) | A 100%/ 0% net+0.400 | B 100%/ 0% net+0.900 | mae 0.29 mfe 1.36 t 3m | R n5 win80% +0.92R
+   BTCUSDT alone                   n=    3  0.02/d | +0.192(t+11.9) +0.118(t+1.4) -0.113(t-0.5) +0.854(t+1.5) | A 33%/33% net-0.062 | B  0%/67% net-0.703 | mae 0.45 mfe 0.47 t 2m | R n3 win 0% -1.14R
+   BTCUSDT: 8 alerts, 5 (63%) with the other coin
+   ETHUSDT all                     n=   33  0.18/d | +0.157(t+1.5) +0.230(t+1.8) +0.238(t+1.2) +0.537(t+1.4) | A 45%/52% net-0.133 | B 55%/45% net-0.009 | mae 0.76 mfe 0.86 t11m | R n32 win41% +0.08R
+   ETHUSDT other coin too          n=    5  0.03/d | +0.682(t+2.0) +0.806(t+1.6) +0.908(t+3.4) +0.971(t+1.2) | A 80%/20% net+0.200 | B 80%/20% net+0.500 | mae 0.44 mfe 1.62 t 4m | R n4 win75% +0.81R
+   ETHUSDT alone                   n=   28  0.15/d | +0.063(t+0.7) +0.128(t+1.1) +0.119(t+0.5) +0.459(t+1.1) | A 39%/57% net-0.193 | B 50%/50% net-0.100 | mae 0.83 mfe 0.85 t22m | R n28 win36% -0.02R
+   ETHUSDT: 33 alerts, 5 (15%) with the other coin
+   either coin: 0.20/d (BTC only would be 0.04/d)
+exh15m 3x 0.8 w40 long
+   BTCUSDT all                     n=   59  0.32/d | +0.004(t+0.1) -0.002(t-0.0) +0.112(t+1.0) +0.220(t+1.3) | A 41%/39% net-0.087 | B 32%/39% net-0.159 | mae 0.49 mfe 0.42 t20m | R n59 win22% -0.26R
+   BTCUSDT other coin too          n=   42  0.23/d | -0.011(t-0.3) -0.033(t-0.4) +0.090(t+0.7) +0.321(t+1.7) | A 40%/43% net-0.115 | B 36%/40% net-0.144 | mae 0.53 mfe 0.53 t20m | R n42 win21% -0.30R
+   BTCUSDT alone                   n=   17  0.09/d | +0.041(t+1.0) +0.074(t+1.0) +0.167(t+0.9) -0.030(t-0.1) | A 41%/29% net-0.016 | B 24%/35% net-0.194 | mae 0.36 mfe 0.36 t28m | R n17 win24% -0.15R
+   BTCUSDT: 59 alerts, 42 (71%) with the other coin
+   ETHUSDT all                     n=  120  0.66/d | +0.005(t+0.2) -0.027(t-0.7) +0.003(t+0.0) +0.288(t+1.9) | A 37%/45% net-0.145 | B 35%/37% net-0.102 | mae 0.51 mfe 0.49 t21m | R n119 win26% -0.13R
+   ETHUSDT other coin too          n=   42  0.23/d | +0.013(t+0.3) +0.033(t+0.4) +0.147(t+0.9) +0.693(t+2.6) | A 36%/57% net-0.204 | B 38%/40% net-0.136 | mae 0.68 mfe 0.57 t22m | R n42 win24% -0.19R
+   ETHUSDT alone                   n=   78  0.43/d | +0.001(t+0.1) -0.059(t-1.3) -0.074(t-0.6) +0.069(t+0.4) | A 37%/38% net-0.114 | B 33%/35% net-0.084 | mae 0.44 mfe 0.48 t20m | R n77 win27% -0.11R
+   ETHUSDT: 120 alerts, 42 (35%) with the other coin
+   either coin: 0.75/d (BTC only would be 0.32/d)
+vol5m 4x b0.2 LIVE follow
+   BTCUSDT all                     n=  772  4.22/d | -0.009(t-0.8) +0.007(t+0.4) -0.008(t-0.3) -0.030(t-0.7) | A 34%/30% net-0.104 | B 29%/27% net-0.109 | mae 0.35 mfe 0.34 t26m
+   BTCUSDT other coin too          n=  515  2.81/d | +0.019(t+1.1) +0.035(t+1.5) +0.028(t+0.9) +0.012(t+0.2) | A 38%/29% net-0.077 | B 32%/26% net-0.052 | mae 0.36 mfe 0.38 t25m
+   BTCUSDT alone                   n=  257  1.40/d | -0.065(t-5.5) -0.047(t-2.3) -0.081(t-2.1) -0.115(t-1.5) | A 26%/31% net-0.158 | B 22%/30% net-0.224 | mae 0.34 mfe 0.24 t29m
+   BTCUSDT: 773 alerts, 515 (67%) with the other coin
+   ETHUSDT all                     n= 1078  5.89/d | -0.001(t-0.1) +0.004(t+0.2) +0.009(t+0.3) -0.030(t-0.7) | A 39%/36% net-0.098 | B 38%/33% net-0.077 | mae 0.43 mfe 0.41 t25m
+   ETHUSDT other coin too          n=  540  2.95/d | +0.044(t+1.9) +0.067(t+2.2) +0.078(t+1.8) +0.059(t+0.9) | A 48%/36% net-0.043 | B 46%/33% net+0.024 | mae 0.45 mfe 0.56 t21m
+   ETHUSDT alone                   n=  538  2.94/d | -0.047(t-4.4) -0.058(t-3.2) -0.061(t-1.5) -0.120(t-2.0) | A 30%/36% net-0.153 | B 30%/33% net-0.179 | mae 0.43 mfe 0.32 t29m
+   ETHUSDT: 1079 alerts, 540 (50%) with the other coin
+   either coin: 7.17/d (BTC only would be 4.22/d)
+brk4h 50 vol1.5 follow
+   BTCUSDT all                     n=   23  0.13/d | +0.027(t+0.7) -0.033(t-0.6) +0.126(t+1.4) -0.054(t-0.4) | A 39%/35% net-0.110 | B 30%/30% net-0.126 | mae 0.41 mfe 0.45 t21m
+   BTCUSDT other coin too          n=   15  0.08/d | +0.059(t+1.2) -0.026(t-0.3) +0.208(t+1.5) -0.070(t-0.4) | A 47%/40% net-0.080 | B 47%/27% net+0.016 | mae 0.47 mfe 0.67 t22m
+   BTCUSDT alone                   n=    8  0.04/d | -0.034(t-0.7) -0.045(t-0.5) -0.028(t-0.5) -0.024(t-0.1) | A 25%/25% net-0.165 | B  0%/38% net-0.393 | mae 0.41 mfe 0.29 t21m
+   BTCUSDT: 23 alerts, 15 (65%) with the other coin
+   ETHUSDT all                     n=   28  0.15/d | +0.085(t+1.5) -0.014(t-0.2) +0.265(t+2.1) +0.030(t+0.1) | A 43%/32% net-0.033 | B 36%/39% net-0.186 | mae 0.36 mfe 0.58 t17m
+   ETHUSDT other coin too          n=   15  0.08/d | +0.097(t+1.0) -0.012(t-0.1) +0.394(t+2.0) -0.000(t-0.0) | A 53%/33% net-0.023 | B 53%/33% net+0.087 | mae 0.36 mfe 0.69 t14m
+   ETHUSDT alone                   n=   13  0.07/d | +0.071(t+1.4) -0.016(t-0.2) +0.116(t+0.8) +0.065(t+0.2) | A 31%/31% net-0.044 | B 15%/46% net-0.501 | mae 0.25 mfe 0.44 t21m
+   ETHUSDT: 28 alerts, 15 (54%) with the other coin
+   either coin: 0.20/d (BTC only would be 0.13/d)
+vol4h 4x b0.2 close follow
+   BTCUSDT all                     n=   13  0.07/d | +0.068(t+2.3) +0.028(t+0.5) +0.220(t+2.3) -0.173(t-1.2) | A 46%/15% net+0.096 | B 15%/31% net-0.330 | mae 0.33 mfe 0.51 t12m
+   BTCUSDT other coin too          n=    8  0.04/d | +0.083(t+2.2) -0.051(t-0.7) +0.216(t+1.5) -0.262(t-2.7) | A 50%/25% net+0.051 | B 13%/38% net-0.429 | mae 0.47 mfe 0.67 t21m
+   BTCUSDT alone                   n=    5  0.03/d | +0.043(t+1.0) +0.153(t+2.5) +0.227(t+2.5) -0.032(t-0.1) | A 40%/ 0% net+0.167 | B 20%/20% net-0.171 | mae 0.26 mfe 0.43 t 3m
+   BTCUSDT: 13 alerts, 8 (62%) with the other coin
+   ETHUSDT all                     n=   14  0.08/d | +0.149(t+2.0) +0.009(t+0.1) +0.236(t+1.7) -0.324(t-1.8) | A 57%/21% net+0.071 | B 21%/50% net-0.475 | mae 0.36 mfe 0.78 t12m
+   ETHUSDT other coin too          n=    8  0.04/d | +0.173(t+1.5) -0.018(t-0.2) +0.338(t+1.8) -0.113(t-0.5) | A 63%/25% net+0.078 | B 25%/50% net-0.447 | mae 0.60 mfe 0.83 t12m
+   ETHUSDT alone                   n=    6  0.03/d | +0.116(t+1.4) +0.046(t+0.4) +0.099(t+0.5) -0.605(t-3.1) | A 50%/17% net+0.060 | B 17%/50% net-0.514 | mae 0.30 mfe 0.53 t20m
+   ETHUSDT: 14 alerts, 8 (57%) with the other coin
+   either coin: 0.10/d (BTC only would be 0.07/d)
+brk1d 20 follow
+   BTCUSDT all                     n=    8  0.04/d | -0.012(t-0.2) +0.041(t+0.6) +0.020(t+0.1) +0.568(t+0.9) | A 38%/13% net-0.043 | B 38%/13% net-0.018 | mae 0.37 mfe 0.28 t40m
+   BTCUSDT other coin too          n=    6  0.03/d | -0.006(t-0.1) +0.035(t+0.4) +0.039(t+0.2) +0.885(t+1.1) | A 50%/17% net-0.012 | B 50%/17% net+0.138 | mae 0.38 mfe 0.66 t44m
+   BTCUSDT alone                   n=    2  0.01/d | -0.029(t-0.3) +0.057(t+0.6) -0.037(t-0.4) -0.384(t-4.0) | A  0%/ 0% net-0.137 | B  0%/ 0% net-0.484 | mae 0.37 mfe 0.28 t40m
+   BTCUSDT: 8 alerts, 6 (75%) with the other coin
+   ETHUSDT all                     n=    8  0.04/d | +0.022(t+0.3) -0.125(t-1.2) -0.026(t-0.1) +0.412(t+0.8) | A 25%/50% net-0.240 | B 38%/63% net-0.350 | mae 0.75 mfe 0.28 t38m
+   ETHUSDT other coin too          n=    6  0.03/d | -0.006(t-0.1) +0.007(t+0.1) +0.061(t+0.2) +0.664(t+1.0) | A 33%/33% net-0.119 | B 50%/50% net-0.100 | mae 0.46 mfe 0.24 t38m
+   ETHUSDT alone                   n=    2  0.01/d | +0.106(t+0.6) -0.521(t-12.2) -0.286(t-0.8) -0.343(t-1.7) | A  0%/100% net-0.600 | B  0%/100% net-1.100 | mae 1.08 mfe 0.48 t52m
+   ETHUSDT: 8 alerts, 6 (75%) with the other coin
+   either coin: 0.05/d (BTC only would be 0.04/d)

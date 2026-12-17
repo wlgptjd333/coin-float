@@ -35,7 +35,7 @@ class AlertStore(context: Context) {
         if (prefs.contains("rules")) return AlertRule.listFromJson(prefs.getString("rules", "[]"))
         synchronized(LOCK) {
             if (prefs.contains("rules")) return AlertRule.listFromJson(prefs.getString("rules", "[]"))
-            // First run: start from the unified 8-rule proven combination (scalping + 7y swing) on BTC and ETH.
+            // First run: the one built-in profile (alerts.js BUILTIN_ALERT_PROFILES[0]) on BTC and ETH.
             // Mark already-closed candles as seen so 4h/1d rules don't fire stale pre-install notifications.
             val defaults = defaultRules("BTCUSDT") + defaultRules("ETHUSDT")
             saveRules(defaults)
@@ -55,10 +55,10 @@ class AlertStore(context: Context) {
         val s = symbol.uppercase()
         val id = "def-${s.lowercase()}"
         return listOf(
-            // heads-up: a 5m volume burst, the moment it happens (real-time pager)
-            AlertRule(id = "$id-vol5m", symbol = s, interval = "5m", kind = "vol", mult = 4.0, vlen = 20, minBody = 0.2, live = true),
-            // fastest bounce candidate: violent 3m low flush that was absorbed (highs omitted: no short edge)
-            AlertRule(id = "$id-exh3m", symbol = s, interval = "3m", kind = "exh", mult = 2.0, vlen = 20, range = 1.2, wick = 0.4, up = false, down = true),
+            // "look now": a 5m volume burst with a real move, at the close (no live socket). 2026-06..11: the next 15 min were
+            // among the busiest 10 % 64 % (BTC) / 53 % (ETH) of the time, 2.0 / 3.8 a day (results-2026-12-17-vola.txt).
+            // No 3m rule: about once in 5 days for both coins, and a check every 3 min while the screen is on.
+            AlertRule(id = "$id-vol5m", symbol = s, interval = "5m", kind = "vol", mult = 3.0, vlen = 20, minBody = 0.4),
             // bounce candidate: 15m low flush absorbed at close
             AlertRule(id = "$id-exh15m", symbol = s, interval = "15m", kind = "exh", mult = 3.0, vlen = 20, range = 0.8, wick = 0.4, up = false, down = true),
             // S-tier #1: 4h 50-bar breakout confirmed by volume + EMA200 direction

@@ -1,0 +1,60 @@
+# "Look now" test of the 5m / 15m / 3m alerts, BTCUSDT + ETHUSDT 1m candles 2026-06..2026-11 (Binance futures, monthly files)
+# java -Xmx5g tools/backtest/Bt.java data vola BTCUSDT ETHUSDT   (data/<SYM>_1m.csv)
+# LIVE = fires while the candle is forming (the app's live rules), CLOSE = at the candle's close (no socket).
+# 1.91.0 picked "vol5m 3x b0.4 CLOSE" for the one built-in profile: as good as the 4x LIVE rule's best variant, about half as
+# many alerts, no live socket. exh3m stays out: very accurate but about once in 5 days, catching 3-8 % of the busiest hours.
+
+look-now test: P(next 15m / 1h range in the top 10 % of all minutes) after the alert (base 10 %), median range after it vs at any minute, busiest hours (top 10 % of clock hours) with an alert from 15 min before to 15 min after the hour began, and what random alerts at the same rate would catch
+BTCUSDT: top 10% = 15m range >= 0.54%, 1h range >= 1.12%, busiest hours >= 1.12%, median 1h range 0.47%
+ETHUSDT: top 10% = 15m range >= 0.72%, 1h range >= 1.46%, busiest hours >= 1.45%, median 1h range 0.63%
+vol5m 4x b0.2 LIVE (default)
+   BTCUSDT  4.22/d | next 15m top10%  42% | next 1h top10%  31% | median 1h range after 0.81% (any 0.47%) | busiest hours caught  55% (random  20%)
+   ETHUSDT  5.90/d | next 15m top10%  39% | next 1h top10%  28% | median 1h range after 1.00% (any 0.63%) | busiest hours caught  65% (random  26%)
+vol5m 4x b0.4 LIVE
+   BTCUSDT  1.86/d | next 15m top10%  64% | next 1h top10%  50% | median 1h range after 1.13% (any 0.47%) | busiest hours caught  48% (random   9%)
+   ETHUSDT  3.45/d | next 15m top10%  54% | next 1h top10%  39% | median 1h range after 1.20% (any 0.63%) | busiest hours caught  61% (random  16%)
+vol5m 6x b0.2 LIVE
+   BTCUSDT  2.27/d | next 15m top10%  41% | next 1h top10%  32% | median 1h range after 0.78% (any 0.47%) | busiest hours caught  37% (random  11%)
+   ETHUSDT  3.13/d | next 15m top10%  40% | next 1h top10%  28% | median 1h range after 1.01% (any 0.63%) | busiest hours caught  45% (random  15%)
+vol5m 8x b0.3 LIVE
+   BTCUSDT  1.02/d | next 15m top10%  52% | next 1h top10%  44% | median 1h range after 1.02% (any 0.47%) | busiest hours caught  25% (random   5%)
+   ETHUSDT  1.67/d | next 15m top10%  47% | next 1h top10%  31% | median 1h range after 1.12% (any 0.63%) | busiest hours caught  33% (random   8%)
+vol15m 4x b0.3 LIVE
+   BTCUSDT  1.95/d | next 15m top10%  51% | next 1h top10%  43% | median 1h range after 1.00% (any 0.47%) | busiest hours caught  44% (random  10%)
+   ETHUSDT  2.48/d | next 15m top10%  49% | next 1h top10%  35% | median 1h range after 1.18% (any 0.63%) | busiest hours caught  48% (random  12%)
+vol5m 4x b0.2 CLOSE
+   BTCUSDT  3.60/d | next 15m top10%  41% | next 1h top10%  31% | median 1h range after 0.82% (any 0.47%) | busiest hours caught  53% (random  17%)
+   ETHUSDT  5.37/d | next 15m top10%  37% | next 1h top10%  27% | median 1h range after 1.00% (any 0.63%) | busiest hours caught  63% (random  24%)
+vol5m 4x b0.4 CLOSE
+   BTCUSDT  1.49/d | next 15m top10%  63% | next 1h top10%  50% | median 1h range after 1.12% (any 0.47%) | busiest hours caught  43% (random   7%)
+   ETHUSDT  2.86/d | next 15m top10%  53% | next 1h top10%  39% | median 1h range after 1.21% (any 0.63%) | busiest hours caught  57% (random  14%)
+vol5m 3x b0.4 CLOSE
+   BTCUSDT  2.02/d | next 15m top10%  64% | next 1h top10%  50% | median 1h range after 1.12% (any 0.47%) | busiest hours caught  53% (random  10%)
+   ETHUSDT  3.79/d | next 15m top10%  53% | next 1h top10%  40% | median 1h range after 1.24% (any 0.63%) | busiest hours caught  68% (random  18%)
+vol15m 4x b0.3 CLOSE
+   BTCUSDT  1.68/d | next 15m top10%  50% | next 1h top10%  43% | median 1h range after 1.01% (any 0.47%) | busiest hours caught  41% (random   8%)
+   ETHUSDT  2.21/d | next 15m top10%  40% | next 1h top10%  32% | median 1h range after 1.19% (any 0.63%) | busiest hours caught  46% (random  11%)
+vol15m 3x b0.5 CLOSE
+   BTCUSDT  1.47/d | next 15m top10%  61% | next 1h top10%  52% | median 1h range after 1.16% (any 0.47%) | busiest hours caught  44% (random   7%)
+   ETHUSDT  2.42/d | next 15m top10%  47% | next 1h top10%  36% | median 1h range after 1.25% (any 0.63%) | busiest hours caught  55% (random  12%)
+move5m 3x body (1d) LIVE
+   BTCUSDT 19.85/d | next 15m top10%  32% | next 1h top10%  26% | median 1h range after 0.73% (any 0.47%) | busiest hours caught  92% (random  64%)
+   ETHUSDT 18.77/d | next 15m top10%  36% | next 1h top10%  26% | median 1h range after 1.01% (any 0.63%) | busiest hours caught  94% (random  62%)
+move5m 4x body (1d) LIVE
+   BTCUSDT  9.36/d | next 15m top10%  39% | next 1h top10%  31% | median 1h range after 0.81% (any 0.47%) | busiest hours caught  78% (random  39%)
+   ETHUSDT  8.98/d | next 15m top10%  45% | next 1h top10%  32% | median 1h range after 1.10% (any 0.63%) | busiest hours caught  81% (random  37%)
+move5m 5x body (1d) LIVE
+   BTCUSDT  4.86/d | next 15m top10%  45% | next 1h top10%  34% | median 1h range after 0.85% (any 0.47%) | busiest hours caught  59% (random  22%)
+   ETHUSDT  5.10/d | next 15m top10%  52% | next 1h top10%  36% | median 1h range after 1.17% (any 0.63%) | busiest hours caught  66% (random  23%)
+move5m 3x body + vol 3x LIVE
+   BTCUSDT  8.82/d | next 15m top10%  42% | next 1h top10%  33% | median 1h range after 0.84% (any 0.47%) | busiest hours caught  75% (random  37%)
+   ETHUSDT  8.98/d | next 15m top10%  47% | next 1h top10%  32% | median 1h range after 1.12% (any 0.63%) | busiest hours caught  81% (random  37%)
+move5m 4x body + vol 3x LIVE
+   BTCUSDT  6.04/d | next 15m top10%  47% | next 1h top10%  36% | median 1h range after 0.90% (any 0.47%) | busiest hours caught  68% (random  27%)
+   ETHUSDT  6.36/d | next 15m top10%  50% | next 1h top10%  35% | median 1h range after 1.15% (any 0.63%) | busiest hours caught  73% (random  28%)
+exh3m 2x 1.2 long
+   BTCUSDT  0.04/d | next 15m top10%  88% | next 1h top10%  75% | median 1h range after 1.62% (any 0.47%) | busiest hours caught   3% (random   0%)
+   ETHUSDT  0.18/d | next 15m top10%  91% | next 1h top10%  79% | median 1h range after 2.03% (any 0.63%) | busiest hours caught   8% (random   1%)
+exh15m 3x 0.8 long
+   BTCUSDT  0.32/d | next 15m top10%  63% | next 1h top10%  63% | median 1h range after 1.28% (any 0.47%) | busiest hours caught  13% (random   2%)
+   ETHUSDT  0.66/d | next 15m top10%  40% | next 1h top10%  38% | median 1h range after 1.22% (any 0.63%) | busiest hours caught  18% (random   3%)
