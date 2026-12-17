@@ -80,6 +80,7 @@ async function open(opts = {}) {
     if (b === null) return route.fulfill({ status: 503, body: 'down' });
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(b) });
   });
+  if (opts.init) await ctx.addInitScript(opts.init);                // e.g. counters wrapped around timers, before any page script
   if (opts.clock) await page.clock.install({ time: opts.clock });
   if (opts.storage) await ctx.addInitScript(s => { if (!sessionStorage.__init) { sessionStorage.__init = 1; for (const k in s) localStorage.setItem(k, s[k]); } }, opts.storage);
   if (opts.app) {

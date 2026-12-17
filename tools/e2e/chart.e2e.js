@@ -517,27 +517,48 @@ test('market briefing: the 7-year edge card sits on top and the AI snapshot copi
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
-test('coin compare: lines follow the first visible candle on the next frame, drawn for the screen only', async () => {
+test('coin compare: the base holds while the screen moves and settles on the first visible candle once it is still', async () => {
   const o = await open({ viewport: PHONE, app: true, storage: { 'cf.compare': JSON.stringify(['ETHUSDT']) } });
   try {
     const { page } = o;
-    await page.waitForFunction(() => { const s = window.__cf.cmp.series.ETHUSDT; return s && s.data().length > 0; }, null, { timeout: 5000 });
-    // the base candle's close, the line's value there, how many points are drawn and the first one's time
-    const at = (from, to) => page.evaluate(([from, to]) => new Promise(res => {
+    await page.waitForFunction(() => window.__cf.cmp.painted > 0, null, { timeout: 5000 });
+    // move the screen; wait two frames, or until the base has settled (CMP_SETTLE + CMP_GLIDE and some), then read
+    const at = (from, to, wait) => page.evaluate(([from, to, wait]) => new Promise(res => {
       const cf = window.__cf, c = cf.candles, n = c.length;
       cf.chart.timeScale().setVisibleLogicalRange({ from: n - from, to: n - to });
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const se = cf.cmp.series.ETHUSDT, d = se.data(), i0 = Math.ceil(n - from), p = d.find(x => x.time === c[i0].time);
-        res({ n, i0, base: cf.cmp.i0, close: c[i0].close, line: p ? p.value : null, count: d.length, first: d[0].time, before: c[i0 - 1].time });
-      }));
-    }), [from, to]);
-    for (const [from, to] of [[80.4, -5], [300.6, 220], [150.2, 60]]) {
-      const r = await at(from, to);
+      const read = () => {
+        const m = cf.cmp, b = m.i0, e = m.data.ETHUSDT, vis = Math.ceil(n - from);
+        res({ n, vis, lo: Math.max(0, Math.floor(n - from) - 1), hi: Math.min(n - 1, Math.ceil(n - to) + 1), base: b,
+          close: c[b].close, eth: e.map.get(c[b].time), f: e.f, painted: m.painted, span: m.span, ys: m.ys,
+          gliding: !!m.glide, waiting: !!m.st, series: cf.chart.panes()[0].getSeries().length });
+      };
+      if (wait) setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(read)), wait);
+      else requestAnimationFrame(() => requestAnimationFrame(read));
+    }), [from, to, wait]);
+    const onScreen = (r, what) => {
+      assert.deepStrictEqual(r.span, [r.lo, r.hi], what + ': painted from one candle before the left edge to one past the right');
+      assert.ok(r.painted >= r.hi - r.lo - 1 && r.painted <= r.hi - r.lo + 1, what + ': only the screen is painted: ' + r.painted);
+      assert.ok(r.ys && r.ys[0] >= 0 && r.ys[1] <= r.ys[2], what + ': the lines are inside the pane (in the price axis range): ' + r.ys);
+    };
+    const settled = r => {
       assert.ok(r.n >= 400, 'candles: ' + r.n);
-      assert.strictEqual(r.base, r.i0, 'base is the first fully visible candle');
-      assert.ok(r.line != null && Math.abs(r.line / r.close - 1) < 1e-9, 'line meets the candle at the base: ' + r.line + ' vs ' + r.close);
-      assert.strictEqual(r.first, r.before, 'drawn from one candle before the base (reaches the left edge)');
-      assert.ok(r.count <= Math.ceil(from - to) + 3, 'only the screen is drawn: ' + r.count + ' points');
+      assert.strictEqual(r.base, r.vis, 'base is the first fully visible candle');
+      assert.ok(!r.gliding && !r.waiting, 'nothing left to do');
+      assert.ok(Math.abs(r.eth * r.f / r.close - 1) < 1e-9, 'the line meets the candle at the base');
+      onScreen(r, 'settled');
+    };
+    let prev = await at(80.4, -5, 600);
+    settled(prev);
+    const series = prev.series;
+    for (const [from, to] of [[300.6, 220], [150.2, 60], [170.7, 80]]) {
+      const moving = await at(from, to, 0);
+      assert.strictEqual(moving.base, prev.base, 'the base holds while the screen moves');
+      assert.ok(moving.waiting, 'the rebase waits for the screen to be still');
+      assert.strictEqual(moving.f, prev.f, 'same scale as before the move');
+      onScreen(moving, 'moving');
+      prev = await at(from, to, 600);
+      settled(prev);
+      assert.strictEqual(prev.series, series, 'no chart series are added or removed for the lines');
     }
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
@@ -549,7 +570,7 @@ test('코인 비교: each coin keeps its colour (line, legend and sheet dot) whe
     const { page } = o;
     const state = () => page.evaluate(() => {
       const cmp = window.__cf.cmp, out = {};
-      Object.keys(cmp.series).forEach(s => { out[s] = { line: cmp.series[s].options().color }; });
+      Object.keys(cmp.inks).forEach(s => { out[s] = { line: cmp.inks[s] }; });   // the colour each line was painted in
       document.querySelectorAll('span').forEach(e => {
         const m = /^(ETH|SOL|BNB) [+-]/.exec(e.textContent || ''); if (m && e.style.color && out[m[1] + 'USDT']) out[m[1] + 'USDT'].legend = e.style.color;
       });
@@ -578,6 +599,47 @@ test('코인 비교: each coin keeps its colour (line, legend and sheet dot) whe
     const d1 = await dots();
     assert.strictEqual(d1.find(r => r[0] === 'SOLUSDT')[1], d0.find(r => r[0] === 'SOLUSDT')[1], 'SOL dot unchanged');
     assert.deepStrictEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('cf.compareCol'))), { SOLUSDT: 1, BNBUSDT: 0 });
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('coin compare: zoomed far out, switching to a compared coin, another interval and a narrower screen all keep the lines right', async () => {
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.compare': JSON.stringify(['ETHUSDT', 'SOLUSDT']) } });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => window.__cf.cmp.painted > 0, null, { timeout: 5000 });
+    const read = () => page.evaluate(() => new Promise(res => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const cf = window.__cf, m = cf.cmp, w = cf.chart.panes()[0].getHTMLElement().getBoundingClientRect().width;
+      res({ painted: m.painted, ys: m.ys, inks: Object.keys(m.inks).sort(), span: m.span, n: cf.candles.length, w,
+        series: cf.chart.panes()[0].getSeries().length, sym: window.CF.symbol ? window.CF.symbol() : null });
+    })), 600)));
+    const inside = (r, what) => assert.ok(r.ys && r.ys[0] >= 0 && r.ys[1] <= r.ys[2], what + ': the lines are inside the pane: ' + r.ys);
+    // every candle on screen: several per pixel, so the path keeps at most four points per pixel column per coin
+    await page.evaluate(() => { const ts = window.__cf.chart.timeScale(); ts.applyOptions({ minBarSpacing: 0.01 }); ts.setVisibleLogicalRange({ from: 0, to: window.__cf.candles.length }); });
+    let r = await read();
+    assert.ok(r.n / r.w > 1.2, 'several candles per pixel: ' + r.n + ' on ' + r.w);
+    assert.deepStrictEqual(r.inks, ['ETHUSDT', 'SOLUSDT']);
+    assert.ok(r.painted > 0 && r.painted <= 2 * 4 * (Math.ceil(r.w) + 2), 'at most four points per column: ' + r.painted);
+    inside(r, 'zoomed out');
+    const series = r.series;
+    // the main chart becomes ETH: ETH's own line goes, SOL stays; back to BTC: both again
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await page.waitForTimeout(1200);
+    r = await read();
+    assert.deepStrictEqual(r.inks, ['SOLUSDT'], 'no line for the coin on the chart itself');
+    inside(r, 'on ETH');
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '', '')); await page.waitForTimeout(1200);
+    r = await read();
+    assert.deepStrictEqual(r.inks, ['ETHUSDT', 'SOLUSDT']);
+    // another interval: the lines come back for the new candles
+    await page.evaluate(() => window.CF.changeInterval('1h'));
+    await page.waitForFunction(() => window.__cf.cmp.painted > 0 && Object.keys(window.__cf.cmp.inks).length === 2, null, { timeout: 5000 });
+    r = await read();
+    inside(r, '1h');
+    // a narrower screen (rotation, split screen): still inside the pane, still no extra series
+    await page.setViewportSize({ width: 300, height: 640 }); await page.waitForTimeout(400);
+    r = await read();
+    inside(r, 'narrow');
+    assert.strictEqual(r.series, series, 'no chart series are added for the lines');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
