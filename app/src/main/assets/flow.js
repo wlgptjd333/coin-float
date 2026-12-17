@@ -97,12 +97,12 @@ CF.defineSettings('trades', {
     title: '대형 체결 설정', onChange: redraw,
     fields: [
         { t: 'sec', label: '어떤 체결을 보일까' },
-        { k: 'mode', t: 'sel', label: '기준', def: 'auto', opts: [['auto', '자동 (상위 0.5%)'], ['fixed', '직접 지정']] },
-        { k: 'floor', t: 'num', label: '자동일 때 최소 금액 ($)', def: 30000, min: 1000, max: 5000000, step: 1000, showIf: function (c) { return c.mode === 'auto'; } },
+        { k: 'mode', t: 'sel', label: '기준', def: 'auto', opts: [['auto', '자동 · 큰 것만 (상위 0.1%)'], ['auto5', '자동 · 많이 (상위 0.5%)'], ['fixed', '직접 지정']] },
+        { k: 'floor', t: 'num', label: '자동일 때 최소 금액 ($)', def: 30000, min: 1000, max: 5000000, step: 1000, showIf: function (c) { return c.mode !== 'fixed'; } },
         { k: 'fixed', t: 'num', label: '표시 기준 금액 ($)', def: 100000, min: 1000, max: 20000000, step: 10000, showIf: function (c) { return c.mode === 'fixed'; } },
         { t: 'sec', label: '어떻게 보일까' },
         { k: 'group', t: 'sel', label: '묶기', def: 'candle', opts: [['off', '개별 체결'], ['candle', '봉마다 합산 (매수·매도 각 1개)']] },
-        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.group === 'off'; } },
+        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']] },
         { k: 'flash', t: 'bool', label: '새 대형 체결이 들어오면 잠깐 반짝', def: true },
         { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 3, min: 0, max: 20, step: 1 },
         { k: 'lpos', t: 'sel', label: '금액 위치', def: 'out', opts: [['out', '봉 바깥'], ['hover', '십자선만'], ['center', '버블 안']], showIf: function (c) { return c.labelN > 0; } },
@@ -479,9 +479,9 @@ CF.registerSub('liq', {
     }
 });
 var bCache = { liq: null, big: null, clearP: false };
-function bubbleFrame(slot, items, cfg, lim, rOf, w, h, noTtl) {
+function bubbleFrame(slot, items, cfg, lim, rOf, w, h, noTtl, perCandle) {
     if (!bCache.clearP) { bCache.clearP = true; Promise.resolve().then(function () { bCache.liq = null; bCache.big = null; bCache.clearP = false; }); }
-    return bCache[slot] || (bCache[slot] = bubbleSet(items, cfg, lim, rOf, w, h, noTtl));
+    return bCache[slot] || (bCache[slot] = bubbleSet(items, cfg, lim, rOf, w, h, noTtl, perCandle));
 }
 // One long and one short bubble per candle, from the same per-minute totals as the bars below (so the numbers agree),
 // at the volume-weighted price of what was liquidated (older minutes saved without prices: the candle's low for longs,
@@ -549,7 +549,8 @@ function flashRing(ctx, o, match, x, y, r, col, diamond) {
 // only the biggest N in view are drawn, smaller bubbles are fainter, and old ones fade out. 'auto' lifetime = 30 candles
 // (5 min .. 1 day), so a 1h chart does not lose its bubbles after 15 minutes and a 1m chart does not fill up.
 function bubbleTtl(v) { return v === 'auto' ? clamp(CF.secs() * 30, 300, 86400) : +v || 0; }
-function bubbleSet(items, cfg, lim, rOf, w, h, noTtl) {
+// perCandle: items are candle sums stamped with the candle's start; their age counts from the candle's close
+function bubbleSet(items, cfg, lim, rOf, w, h, noTtl, perCandle) {
     var ttl = noTtl ? 0 : bubbleTtl(cfg.ttl), now = Date.now() / 1000, cap = Math.max(5, Math.min(cfg.maxR, h * 0.045)), out = [];
     var cs = CF.candles(), vr = cs.length ? chart.timeScale().getVisibleLogicalRange() : null;
     var tMin = -Infinity, tMax = Infinity;
@@ -561,7 +562,7 @@ function bubbleSet(items, cfg, lim, rOf, w, h, noTtl) {
     for (var i = 0; i < items.length; i++) {
         var e = items[i]; if (e.usd < lim) continue;
         if (e.t < tMin || e.t > tMax) continue;
-        var age = now - e.t; if (ttl && age > ttl) continue;
+        var age = Math.max(0, now - e.t - (perCandle ? CF.secs() : 0)); if (ttl && age > ttl) continue;
         var bar = candleAt(e.t);
         var x = CF.xOf(bar ? bar.time : e.t);
         if (x == null || x < -30 || x > w + 30) continue;
@@ -794,15 +795,20 @@ CF.registerFeature('liq', {
 CF.onData(function (kind) { if (liq.onNew) liq.onNew(kind); });
 
 // =====================================================================================================
-// Large trades (aggTrade) as bubbles. Auto mode: roughly the biggest 0.5 % of recent prints.
+// Large trades (aggTrade) as bubbles. Auto mode: the biggest 0.1 % of recent orders ("auto5": 0.5 %).
+// 7 days of Binance BTC / ETH orders (tools/backtest/bigtrades.py): 0.5 % is about 220 / 170 bubbles an hour, a bubble
+// on nearly every 1-minute candle; 0.1 % is about 40 / 30 an hour (BTC near $0.9M, ETH near $0.5M). No size followed
+// through after fees, so the setting is about how busy the chart looks, not about better signals.
 // =====================================================================================================
-var big = { list: [], ver: 0, recent: new Float64Array(2000), filled: 0, pos: 0, thr: 0, n: 0, off: null, name: null };
+var big = { list: [], ver: 0, recent: new Float64Array(10000), filled: 0, pos: 0, thr: 0, thr5: 0, n: 0, off: null, name: null };
 function updateThreshold() {
     var a = big.recent.slice(0, big.filled).sort();                     // a typed array sorts by number, natively
-    big.thr = a[Math.floor(a.length * 0.995)] || 0;
+    big.thr5 = a[Math.floor(a.length * 0.995)] || 0;
+    // 0.1 % needs about 1,000 orders to mean anything (BTC: 1.5 min); until then the 0.5 % line stands in
+    big.thr = a.length >= 1000 ? a[Math.floor(a.length * 0.999)] || 0 : big.thr5;
     big.thrReady = a.length >= 50;
 }
-function bigLimit(cfg) { return cfg.mode === 'fixed' ? cfg.fixed : Math.max(cfg.floor, big.thr); }
+function bigLimit(cfg) { return cfg.mode === 'fixed' ? cfg.fixed : Math.max(cfg.floor, cfg.mode === 'auto5' ? big.thr5 : big.thr); }
 // one buy and one sell bubble per candle (volume-weighted price), for a calm picture on busy markets
 function groupBig(lim) {
     var key = (big.ver || 0) + '|' + lim + '|' + CF.candles().length + '|' + CF.interval();
@@ -822,7 +828,7 @@ function groupBig(lim) {
 // outlined so they read on any background. Each bubble is one taker order (see the stream handler).
 function bigItems(w, h, fn) {
     var cfg = CF.S('trades'), lim = bigLimit(cfg), grouped = cfg.group === 'candle';
-    bubbleFrame('big', grouped ? groupBig(lim) : big.list, cfg, lim, function (e) { return (3.5 + Math.sqrt(e.usd / lim) * 5) * cfg.size; }, w, h, grouped)
+    bubbleFrame('big', grouped ? groupBig(lim) : big.list, cfg, lim, function (e) { return (3.5 + Math.sqrt(e.usd / lim) * 5) * cfg.size; }, w, h, false, grouped)
         .forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank, b.bar); });
 }
 function paintBig(ctx, w, h) {
@@ -854,12 +860,12 @@ CF.registerFeature('trades', {
     start: function () {
         var sym = CF.symbol();
         big.name = sym.toLowerCase() + '@aggTrade';
-        big.list = []; big.ver = 0; big.filled = 0; big.pos = 0; big.n = 0; big.thr = 15000; big.thrReady = false;
+        big.list = []; big.ver = 0; big.filled = 0; big.pos = 0; big.n = 0; big.thr = big.thr5 = 15000; big.thrReady = false;
         var offB = CF.layer('bottom', paintBig), offL = CF.layer('top', paintBigLabels);
         big.off = function () { offB(); offL(); };
         big.fade = setInterval(function () {
             if (document.hidden || !CF.active()) return;
-            var c = CF.S('trades'), ttl = c.group === 'off' ? bubbleTtl(c.ttl) : 0;
+            var c = CF.S('trades'), ttl = bubbleTtl(c.ttl);
             if (!ttl || !big.list.length) return;
             var cut = Date.now() / 1000 - ttl - 5;
             for (var i = big.list.length - 1; i >= 0; i--) if (big.list[i].t >= cut) { CF.redraw(); return; }
@@ -878,7 +884,9 @@ CF.registerFeature('trades', {
             big.ver = (big.ver || 0) + 1;
             if (!seeding && cfg.flash !== false) flashStart(big, { t: Math.floor(o.T / 1000), buy: o.buy });
             var ttl = bubbleTtl(cfg.ttl), nowS = Date.now() / 1000;
-            while (big.list.length && ((ttl && cfg.group === 'off' && nowS - big.list[0].t > ttl) || big.list.length > 400)) big.list.shift();
+            // a candle's bubble goes when its candle is older than the lifetime (it is drawn at the candle's start)
+            var age0 = function () { return nowS - (cfg.group === 'candle' ? (candleStartOf(big.list[0].t) || big.list[0].t) : big.list[0].t); };
+            while (big.list.length && ((ttl && age0() > ttl + (cfg.group === 'candle' ? CF.secs() : 0)) || big.list.length > 400)) big.list.shift();
             return true;
         }
         function onOrder(o) {
