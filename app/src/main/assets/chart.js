@@ -650,7 +650,9 @@ var chart = LW.createChart($('chart'), {
     grid: { vertLines: { color: C.grid, visible: S('chart').grid === 'both' }, horzLines: { color: C.grid, visible: S('chart').grid !== 'none' } },
     crosshair: { mode: S('chart').cross === 'magnet' ? LW.CrosshairMode.Magnet : LW.CrosshairMode.Normal, vertLine: { labelBackgroundColor: C.crossBg }, horzLine: { labelBackgroundColor: C.crossBg } },
     rightPriceScale: { borderColor: C.border, scaleMargins: { top: S('chart').top / 100, bottom: S('chart').bottom / 100 } },
-    timeScale: { borderColor: C.border, timeVisible: true, secondsVisible: false, rightOffset: 6, barSpacing: 8, minBarSpacing: MIN_BAR_SPACING, maxBarSpacing: MAX_BAR_SPACING, tickMarkFormatter: tickFmt },
+    // enableConflation: zoomed out past one candle per screen pixel, the library merges the candles that share a pixel
+    // before drawing (what shows is the same, the work per frame is not)
+    timeScale: { borderColor: C.border, timeVisible: true, secondsVisible: false, rightOffset: 6, barSpacing: 8, minBarSpacing: MIN_BAR_SPACING, maxBarSpacing: MAX_BAR_SPACING, tickMarkFormatter: tickFmt, enableConflation: true },
     localization: { timeFormatter: crosshairTimeFmt },
     kineticScroll: { touch: true, mouse: false },
     // touch, like TradingView: a long press shows the crosshair, dragging moves it (instead of the chart), it stays

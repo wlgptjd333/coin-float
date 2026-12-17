@@ -140,6 +140,10 @@ test('perf report: scroll, zoom, crosshair, live ticks and idle with default ind
     R.pan4 = await measure(cdp, 'phone speed (CPU 4× slower): pan 300 frames', () => frames('pan', 300));
     await page.waitForTimeout(500);
     R.zoom4 = await measure(cdp, 'phone speed (CPU 4× slower): zoom 200 frames', () => frames('zoom', 200));
+    // the same zoom with the library's conflation off, on the same machine and run: what conflation saves
+    await page.evaluate(() => window.__cf.chart.applyOptions({ timeScale: { enableConflation: false } })); await page.waitForTimeout(300);
+    R.zoom4raw = await measure(cdp, 'phone speed (CPU 4× slower): zoom 200 frames, conflation off', () => frames('zoom', 200));
+    await page.evaluate(() => window.__cf.chart.applyOptions({ timeScale: { enableConflation: true } }));
     await page.evaluate(() => window.__cf.chart.timeScale().scrollToRealTime()); await page.waitForTimeout(800);
     R.live4 = await measure(cdp, 'phone speed (CPU 4× slower): live ticks 10/s for 10 s', () => t.run(page, 10, 10));
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
