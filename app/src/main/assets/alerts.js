@@ -34,48 +34,15 @@ var B = window.AndroidBridge;
 var hasBridge = !!(B && typeof B.alertsGet === 'function');
 var data = { rules: [], history: [], exact: true, notif: true };
 var ALERT_PROFILES = LS.get('alertProfiles', []); if (!Array.isArray(ALERT_PROFILES)) ALERT_PROFILES = [];
+// One built-in profile: the essentials. Earlier builds offered four, but people keep using one (the user's call, 1.91.0).
+// Saved profiles of your own stay. Backtests: tools/backtest/results-2026-12-17-overlap.txt and -vola.txt.
 var BUILTIN_ALERT_PROFILES = [
     {
-        n: '⚡ 기본 통합 · 단타 + 고신뢰 스윙 (8개)',
-        d: '기본값(BTC·ETH) · 단타(5m 거래량 4배 ⚡실시간 · 3m/15m 저점 소진) + 7년 검증 4h·1d 5종(4h 50봉 돌파+EMA200 · 볼린저 스퀴즈 · 4h 거래량 4배 · 1d 20봉 돌파+EMA200 · 1d RSI 히든 다이버전스). 4h·1d 5종은 모두 합쳐 주 1~2회만 울려 소음이 적어요',
+        n: '⚡ 기본 · 변동성 + 소진 + 스윙 (7개)',
+        d: '기본값(BTC·ETH) · 5m 거래량 3배 + 몸통 0.4%(지금 차트 볼 때: 다음 15분이 가장 크게 움직이는 10%에 들 확률 BTC 64% · ETH 53%) · 15m 저점 소진 + 7년 검증 4h·1d 5종(4h 50봉 돌파+EMA200 · 볼린저 스퀴즈 · 4h 거래량 4배 · 1d 20봉 돌파+EMA200 · 1d RSI 히든 다이버전스). BTC·ETH 합쳐 하루 약 7번, 3분봉은 안 봐요',
         rules: [
-            { interval: '5m', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, live: true },
-            { interval: '3m', kind: 'exh', mult: 2, vlen: 20, range: 1.2, wick: 0.4, up: false, down: true },
+            { interval: '5m', kind: 'vol', mult: 3, vlen: 20, minBody: 0.4, up: true, down: true },
             { interval: '15m', kind: 'exh', mult: 3, vlen: 20, range: 0.8, wick: 0.4, up: false, down: true },
-            { interval: '4h', kind: 'brk', len: 50, volMult: 1.5, up: true, down: true, emaFilter: true },
-            { interval: '4h', kind: 'ind', cond: 'bbsq', len: 20, bbm: 2, up: true, down: true },
-            { interval: '4h', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true },
-            { interval: '1d', kind: 'brk', len: 20, volMult: 0, up: true, down: true, emaFilter: true },
-            { interval: '1d', kind: 'div', src: 'rsi', reg: false, hid: true, right: 3, up: true, down: true }
-        ]
-    },
-    {
-        n: '🔥 7년 검증 고승률 · 델타/소진 (7개)',
-        d: '7년 8코인(2020~2026) 실측 승률 62~71% 엄선 · 12h/4h 매수폭발 롱(숏금지 반전) · 12h SC투매+RSI<30 · 12h/1d EXH+RSI<35 · 12h 20봉 고점돌파 · 1d 저점이탈+델타+EMA200(유일한 검증 숏)',
-        rules: [
-            { interval: '12h', kind: 'sc', mult: 2, vlen: 20, up: true, down: false, rsiFilter: true, emaFilter: false },
-            { interval: '4h', kind: 'sc', mult: 2, vlen: 20, up: true, down: false, rsiFilter: false, emaFilter: false },
-            { interval: '12h', kind: 'sc', mult: 2, vlen: 20, up: false, down: true, rsiFilter: true, emaFilter: false },
-            { interval: '12h', kind: 'exh', mult: 3, vlen: 20, range: 3, wick: 0.4, up: false, down: true, rsiFilter: true },
-            { interval: '1d', kind: 'exh', mult: 3, vlen: 20, range: 4, wick: 0.4, up: false, down: true, rsiFilter: true },
-            { interval: '12h', kind: 'brk', len: 20, volMult: 2, up: true, down: false, emaFilter: true, deltaFilter: false },
-            { interval: '1d', kind: 'brk', len: 20, volMult: 0, up: false, down: true, emaFilter: true, deltaFilter: true }
-        ]
-    },
-    {
-        n: '🚫 매매 금지 경고 전용 (4개)',
-        d: '진입 말림 전용 · 4h/12h 매수폭발(절대 숏 금지) · 12h EXH 저점소진(추격 숏 금지) · 1d 델타 저점이탈+EMA200(역추세 롱 금지)',
-        rules: [
-            { interval: '4h', kind: 'sc', mult: 2, vlen: 20, up: true, down: false, rsiFilter: false, emaFilter: false },
-            { interval: '12h', kind: 'sc', mult: 2, vlen: 20, up: true, down: false, rsiFilter: true, emaFilter: false },
-            { interval: '12h', kind: 'exh', mult: 3, vlen: 20, range: 3, wick: 0.4, up: false, down: true, rsiFilter: true },
-            { interval: '1d', kind: 'brk', len: 20, volMult: 0, up: false, down: true, emaFilter: true, deltaFilter: true }
-        ]
-    },
-    {
-        n: '🎯 초저빈도 · 스윙 큰 자리만 (5개)',
-        d: '단타 제외 · 7년 검증 4h·1d S·A등급 5종만 남겨 하루 0~1회(주 1~2회) 조용히 확인',
-        rules: [
             { interval: '4h', kind: 'brk', len: 50, volMult: 1.5, up: true, down: true, emaFilter: true },
             { interval: '4h', kind: 'ind', cond: 'bbsq', len: 20, bbm: 2, up: true, down: true },
             { interval: '4h', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true },
@@ -138,21 +105,8 @@ function load() {
             LS.set('alertDefaultsV165', true);
         }
     }
-    // 1.39.0: the counter-trend profile gained the fast (3m) exhaustion rule. Coins that still carry that profile's two
-    // rules untouched get it once; anything the user changed is left alone.
-    if (!LS.get('alertFast139', false)) {
-        LS.set('alertFast139', true);
-        var fastTpl = BUILTIN_ALERT_PROFILES[0].rules[1], fastSyms = [], fastAdded = 0;
-        data.rules.forEach(function (r) { if (r.symbol && fastSyms.indexOf(r.symbol) < 0) fastSyms.push(r.symbol); });
-        fastSyms.forEach(function (s) {
-            var mine = data.rules.filter(function (r) { return r.symbol === s; });
-            var head = mine.some(function (r) { return r.kind === 'vol' && r.interval === '5m' && +r.mult === 4 && isLive(r); });
-            var exh = mine.some(function (r) { return r.kind === 'exh' && r.interval === '15m' && +r.mult === 3 && +r.range === 0.8; });
-            var fast = mine.some(function (r) { return r.kind === 'exh' && r.interval === '3m'; });
-            if (head && exh && !fast && data.rules.length < 100) { data.rules.push(makeRule(s, fastTpl)); fastAdded++; }
-        });
-        if (fastAdded) { store(); setTimeout(function () { CF.toast('🎯 역추세 알람에 3분봉 급소진이 추가됐어요 (🔔에서 끌 수 있어요)'); }, 2500); }
-    }
+    // 1.39.0 added a 3m exhaustion rule to old setups once; the 3m rule left the defaults in 1.91.0, so only the flag remains
+    if (!LS.get('alertFast139', false)) LS.set('alertFast139', true);
     // 1.65.1: replace previous alert set with the unified 8-rule proven combination on BTC & ETH (preserving drawn lines + backup)
     if (!LS.get('alertDefaultsV165', false)) {
         LS.set('alertDefaultsV165', true);
@@ -176,8 +130,32 @@ function load() {
             data.rules = data.rules.filter(function (r) { return !!r.drawing; });
             applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT', 'ETHUSDT'], true);
             if (CF.markSyncDirty) CF.markSyncDirty();
-            if (hadNonDef) setTimeout(function () { CF.toast('⚡ BTC · ETH 기본 알람을 검증된 8개 통합 조합으로 교체했어요 (이전 알람 백업됨)'); }, 2200);
+            if (hadNonDef) setTimeout(function () { CF.toast('⚡ BTC · ETH 기본 알람을 검증된 조합으로 교체했어요 (이전 알람 백업됨)'); }, 2200);
         }
+    }
+    // 1.91.0: the old defaults' 5m volume alert (4x, live) becomes the closed-candle 3x + 0.4 % body alert, and the 3m
+    // exhaustion rule is switched off (not deleted). As a "look now" alert the new 5m rule's next 15 min were among the
+    // busiest 10 % 64 % (BTC) / 53 % (ETH) of the time vs 42 / 39 % (2026-06..11, results-2026-12-17-vola.txt), with no
+    // live socket; the 3m rule fired about once in 5 days for both coins and needs a check every 3 min with the screen on.
+    if (!LS.get('alertLeanV191', false)) {
+        LS.set('alertLeanV191', true);
+        var changed = 0, maj = function (r) { return !r.drawing && (r.symbol === 'BTCUSDT' || r.symbol === 'ETHUSDT'); };
+        data.rules.forEach(function (r) {
+            if (!r.on || !maj(r)) return;
+            if (r.kind === 'vol' && r.interval === '5m' && +r.mult === 4 && +r.minBody === 0.2 && !!r.live) {
+                r.mult = 3; r.minBody = 0.4; r.live = false; changed++;
+            } else if (r.kind === 'exh' && r.interval === '3m' && +r.mult === 2 && +r.range === 1.2) { r.on = false; changed++; }
+        });
+        if (changed) {
+            store();
+            if (CF.markSyncDirty) CF.markSyncDirty();
+            setTimeout(function () { CF.toast('🔋 기본 알람을 바꿨어요: 5분 거래량은 봉 마감 3배 + 몸통 0.4%, 3분봉 알람은 꺼짐 (🔔에서 바꿀 수 있어요)'); }, 2600);
+        }
+    }
+    if (!BUILTIN_ALERT_PROFILES.concat(ALERT_PROFILES).some(function (p) { return p.n === curAlertProfile; }) && curAlertProfile !== '내 알람') {
+        // a removed built-in: the old default became the new one (see above), the others' rules stay as the user's own
+        curAlertProfile = curAlertProfile.indexOf('⚡ 기본') === 0 ? BUILTIN_ALERT_PROFILES[0].n : '내 알람';
+        LS.set('curAlertProfile', curAlertProfile);
     }
     refreshBadge(); refreshMarkers();
 }
@@ -558,7 +536,7 @@ function renderForm() {
         rows.push(seg('평균을 낼 직전 봉 수', [[10, '10'], [20, '20'], [50, '50'], [100, '100']], r.vlen, function (n) { r.vlen = n; rr(); }));
         rows.push(toggle('양봉일 때', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '오르는 쪽 거래량 폭발'));
         rows.push(toggle('음봉일 때', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '내리는 쪽 거래량 폭발'));
-        rows.push(seg('캔들 몸통이 최소', [[0, '제한 없음'], [0.1, '0.1%'], [0.2, '0.2%'], [0.5, '0.5%']], r.minBody, function (v) { r.minBody = v; rr(); }));
+        rows.push(seg('캔들 몸통이 최소', [[0, '제한 없음'], [0.1, '0.1%'], [0.2, '0.2%'], [0.4, '0.4%'], [0.5, '0.5%']], r.minBody, function (v) { r.minBody = v; rr(); }));
         info.push(('거래량만 크고 가격이 거의 안 움직인 봉(도지 · 흡수)을 거르려면 몸통 조건을 켜세요. 3배 신호의 약 3분의 1이 몸통 0.2% 미만이었습니다.'));
         info.push((VOL_GUIDE));
     } else if (r.kind === 'sc') {
