@@ -274,8 +274,8 @@ function alertProfilesBox() {
         var mine = i >= BUILTIN_ALERT_PROFILES.length, r = el('div', 'tplrow');
         var isCur = curAlertProfile === prof.n;
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
-        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:' + gold() + '">● </span>' : '') + esc(prof.n) +
-            '<small style="display:block;color:var(--muted);font-size:11px">' + esc(prof.d || ((prof.rules ? prof.rules.length : 0) + '개 알람 규칙')) + '</small>';
+        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:' + gold() + '">● </span>' : '') + esc(prof.n);
+        r.querySelector('.ap').title = prof.d || '';
         r.querySelector('.ap').onclick = function () { alertProfOpen = false; applyAlertProfile(prof, [sym]); openList(); };
         if (mine) r.querySelector('.rm').onclick = function () {
             ALERT_PROFILES.splice(i - BUILTIN_ALERT_PROFILES.length, 1);
@@ -309,87 +309,133 @@ function alertProfilesBox() {
     box.appendChild(menu);
     return box;
 }
-function ruleRow(r, showSym) {
-    var row = el('div', 'row-opt');
-    row.innerHTML = '<span style="flex:1;min-width:0">' + (showSym ? '<b>' + esc(base(r.symbol)) + '</b> ' : '') + esc(IV_LABEL[r.interval] || r.interval) + ' · ' + esc(describe(r)) +
-        (r.once ? '<small>한 번 울리면 꺼짐</small>' : '') + '</span><span class="switch' + (r.on ? ' on' : '') + '"></span><button class="x" aria-label="삭제" style="padding:4px 6px;color:var(--muted)">✕</button>';
+// ---- the list: one line per alert (short name + switch); details, settings and older history open on tap -----------------
+var openRule = null, openCoin = null, setOpen = false, histAll = false;
+function ivName(r) { return IV_LABEL[r.interval] || r.interval; }
+// a few words that tell the alerts apart in the list; the full condition shows when the row is opened
+function shortName(r) {
+    var n;
+    if (r.kind === 'vol') n = '거래량 ' + r.mult + '배';
+    else if (r.kind === 'exh') n = dirText(r, '고점', '저점') + ' 소진';
+    else if (r.kind === 'sc') n = r.up && r.down ? '매수 폭발·투매 반등' : r.up ? '매수 폭발' : '투매 반등';
+    else if (r.kind === 'div') n = (SRC_LABEL[r.src] || '') + ' ' + (r.hid && !r.reg ? '히든 ' : '') + '다이버전스';
+    else if (r.kind === 'brk') n = r.len + '봉 ' + dirText(r, '고점', '저점') + (r.up && r.down ? '' : r.up ? ' 돌파' : ' 이탈');
+    else if (r.kind === 'line') n = r.label || CF.fmtPrice(r.p1);
+    else if (r.kind === 'ind') {
+        var ma = r.ma === 'sma' ? 'SMA' : 'EMA';
+        n = ({ bbsq: '볼린저 스퀴즈', bb: '볼린저 밴드', rsi: 'RSI ' + r.lvl, pma: '가격 × ' + ma + r.len, mama: ma + r.len + ' × ' + ma + r.len2, macd: 'MACD 교차', macd0: 'MACD 0선' })[r.cond] || '지표';
+    }
+    else n = r.kind;
+    return (isLive(r) ? '⚡ ' : '') + ivName(r) + ' ' + n;
+}
+function ruleRow(r) {
+    var open = openRule === r.id, row = el('div', 'row-opt');
+    row.setAttribute('role', 'button');
+    row.innerHTML = '<span style="flex:1;min-width:0">' + esc(shortName(r)) +
+        (open ? '<small>' + esc(describeCond(r)) + (r.once ? ' · 한 번 울리면 꺼짐' : '') + '</small>' : '') + '</span>' +
+        (open ? '<button class="tag ed" style="color:var(--accent);white-space:nowrap">편집</button>' : '') +
+        '<span class="switch' + (r.on ? ' on' : '') + '"></span>';
     row.querySelector('.switch').onclick = function (e) {
         e.stopPropagation();
         var live = data.rules.filter(function (x) { return x.id === r.id; })[0];
         if (live) live.on = !live.on;
         store(); openList();
     };
-    row.querySelector('.x').onclick = function (e) { e.stopPropagation(); data.rules = data.rules.filter(function (x) { return x.id !== r.id; }); store(); openList(); };
-    row.onclick = function () { openForm(r); };
+    if (open) row.querySelector('.ed').onclick = function (e) { e.stopPropagation(); openRule = null; openForm(r); };
+    row.onclick = function () { openRule = open ? null : r.id; openList(); };
+    return row;
+}
+// a row that folds a group open and shut
+function foldRow(title, value, open, onClick) {
+    var row = CF.navRow(title, value, onClick);
+    row.querySelector('.chev').style.transform = open ? 'rotate(135deg)' : '';
     return row;
 }
 function openList() {
     var sb = document.getElementById('sheet_bg');
-    if (!sb || !sb.classList.contains('show')) alertProfOpen = false;
+    if (!sb || !sb.classList.contains('show')) { alertProfOpen = false; openRule = null; openCoin = null; setOpen = false; histAll = false; }
     load();
-    var sym = CF.symbol(), rows = [];
+    var sym = CF.symbol(), rows = [], anyLive = data.rules.some(function (r) { return r.on && isLive(r); });
+    var so = data.liveScreenOff === true;                              // off by default (1.77.0)
+    // only what is wrong shows above the list
     if (!data.notif) rows.push(warnRow('알림이 꺼져 있어 알람이 와도 보이지 않아요', '알림 켜기', 'notif'));
     if (!data.exact) rows.push(warnRow('정확한 시간 알람이 꺼져 있어 몇 분 늦게 울릴 수 있어요', '허용하기', 'exact'));
-    if (!hasBridge) {
-        var nPerm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
-        if (nPerm === 'default') {
-            var wr = el('div', 'row-opt', '<span style="flex:1;min-width:0">브라우저 데스크톱 알림<small>탭을 열어 둔 동안 PC 팝업 + 상단 속보 바로 알림</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">허용하기</button>');
-            wr.querySelector('button').onclick = function () {
-                try {
-                    Notification.requestPermission().then(function (p) {
-                        CF.toast(p === 'granted' ? '브라우저 데스크톱 알림을 켰어요' : '브라우저 알림이 허용되지 않았어요 (상단 속보 바는 계속 표시)');
-                        openList();
-                    });
-                } catch (e) { openList(); }
-            };
-            rows.push(wr);
-        } else if (nPerm === 'granted') {
-            var gr = el('div', 'row-opt', '<span style="flex:1;min-width:0">웹 알람 작동 중<small>상단 속보 바 + 데스크톱 팝업 (탭을 닫으면 중단)</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">테스트</button>');
-            gr.querySelector('button').onclick = function () { webTestNotify(); };
-            rows.push(gr);
-        } else if (nPerm === 'denied') {
-            rows.push(CF.noteRow('브라우저 알림이 차단돼 있어요 · 탭이 열려 있는 동안 화면 상단 속보 바로 알람이 표시됩니다.'));
-        } else {
-            rows.push(CF.noteRow('탭이 열려 있는 동안 봉 마감마다 화면 상단 속보 바로 알람이 표시됩니다.'));
-        }
-    }
-    if (hasBridge && data.liveOk === false && data.rules.some(function (r) { return r.on && isLive(r); }))
+    var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    if (nPerm === 'default') {
+        var wr = el('div', 'row-opt', '<span style="flex:1;min-width:0">브라우저 데스크톱 알림<small>탭을 열어 둔 동안 PC 팝업 + 상단 속보 바로 알림</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">허용하기</button>');
+        wr.querySelector('button').onclick = function () {
+            try {
+                Notification.requestPermission().then(function (p) {
+                    CF.toast(p === 'granted' ? '브라우저 데스크톱 알림을 켰어요' : '브라우저 알림이 허용되지 않았어요 (상단 속보 바는 계속 표시)');
+                    openList();
+                });
+            } catch (e) { openList(); }
+        };
+        rows.push(wr);
+    } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 차단돼 있어요 · 탭이 열려 있는 동안 화면 상단 속보 바로 알람이 표시됩니다.'));
+    if (hasBridge && data.liveOk === false && anyLive)
         rows.push(CF.noteRow('⚡ 실시간 알람은 시세창이 켜져 있어야 울려요. 지금은 봉 마감 때만 확인해요.'));
-    if (hasBridge && data.rules.some(function (r) { return r.on && isLive(r); })) {
-        var so = data.liveScreenOff === true;                          // off by default (1.77.0)
-        var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간 감시<small>' +
-            (so ? '배터리를 더 써요' : '화면이 꺼지면 봉 마감 때만 확인') +
-            '</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
-        lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openList(); };
-        rows.push(lr);
-        // Doze cuts the network of every app that is not exempt, foreground service or not: a phone left still for an hour
-        // (overnight) loses the candle stream, and the close check comes minutes late
-        if (so && data.battOk === false) {
-            var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">가만히 둔 폰에서도 바로 울리게<small>배터리 최적화 해제 필요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
-            br.onclick = function () { action('battery'); };
-            rows.push(br);
-        }
+    // Doze cuts the network of every app that is not exempt, foreground service or not: a phone left still for an hour
+    // (overnight) loses the candle stream, and the close check comes minutes late
+    if (hasBridge && anyLive && so && data.battOk === false) {
+        var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">가만히 둔 폰에서도 바로 울리게<small>배터리 최적화 해제 필요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
+        br.onclick = function () { action('battery'); };
+        rows.push(br);
     }
-    if (hasBridge && data.rules.some(function (r) { return r.on && ivMin(r.interval) < BATCH_MAX; })) rows.push(batchBox());
-    rows.push(alertProfilesBox());
-    rows.push(CF.navRow('알람 신뢰도 · 사용 가이드', '등급표 · 단타/스윙 · 메이저 vs 알트', function () { if (CF.openGuide) CF.openGuide(openList, 'alerts'); }));
+
     rows.push(CF.sectionTitle(base(sym) + ' 알람'));
     var mine = data.rules.filter(function (r) { return r.symbol === sym; });
-    mine.forEach(function (r) { rows.push(ruleRow(r, false)); });
+    mine.forEach(function (r) { rows.push(ruleRow(r)); });
     if (!mine.length) rows.push(CF.noteRow('알람이 없어요'));
-    var add = el('button', 'reset', '＋ 알람 추가'); add.onclick = function () { openForm(null); }; rows.push(add);
-    var others = data.rules.filter(function (r) { return r.symbol !== sym; });
-    if (others.length) { rows.push(CF.sectionTitle('다른 코인')); others.forEach(function (r) { rows.push(ruleRow(r, true)); }); }
+    var add = el('button', 'reset', '＋ 알람 추가'); add.onclick = function () { openRule = null; openForm(null); }; rows.push(add);
+
+    // other coins: one line each, their alerts open under it
+    var coins = [];
+    data.rules.forEach(function (r) { if (r.symbol !== sym && coins.indexOf(r.symbol) < 0) coins.push(r.symbol); });
+    if (coins.length) {
+        rows.push(CF.sectionTitle('다른 코인'));
+        coins.forEach(function (c) {
+            var list = data.rules.filter(function (r) { return r.symbol === c; });
+            var on = list.filter(function (r) { return r.on; }).length;
+            rows.push(foldRow(base(c), on + ' / ' + list.length + '개 켜짐', openCoin === c, function () { openCoin = openCoin === c ? null : c; openRule = null; openList(); }));
+            if (openCoin === c) list.forEach(function (r) { rows.push(ruleRow(r)); });
+        });
+    }
+
     if (data.history.length) {
         rows.push(CF.sectionTitle('최근 울린 알람'));
-        data.history.slice(0, 15).forEach(function (e) {
+        data.history.slice(0, histAll ? 15 : 3).forEach(function (e) {
             var hr = el('div', 'row-opt', '<span style="flex:1;min-width:0">' + (e.live ? '<span style="color:' + gold() + '">⚡</span>' : '') + '<b>' + esc(base(e.symbol)) + '</b> ' + esc(IV_LABEL[e.interval] || e.interval) + ' · ' + esc(e.title) +
-                '<small>' + esc(e.detail) + '</small><small>' + fmtTime(e.t) + (e.live ? ' 봉 진행 중 (실시간)' : ' 봉 마감') + '</small></span>');
+                '<small>' + fmtTime(e.t) + (e.live ? ' 봉 진행 중' : ' 봉 마감') + '</small></span>');
             hr.onclick = function () { showEvent(e); };
             rows.push(hr);
         });
-        var clr = el('button', 'reset', '기록 지우기'); clr.onclick = function () { action('clear'); data.history = []; if (!hasBridge) store(); refreshMarkers(); openList(); };
-        rows.push(clr);
+        if (!histAll && data.history.length > 3) {
+            var more = el('button', 'reset', '더 보기 (' + Math.min(15, data.history.length) + ')'); more.onclick = function () { histAll = true; openList(); }; rows.push(more);
+        } else {
+            var clr = el('button', 'reset', '기록 지우기'); clr.onclick = function () { action('clear'); data.history = []; histAll = false; if (!hasBridge) store(); refreshMarkers(); openList(); };
+            rows.push(clr);
+        }
+    }
+
+    // settings: folded behind one row
+    rows.push(CF.sectionTitle('설정'));
+    rows.push(foldRow('알람 설정', '', setOpen, function () { setOpen = !setOpen; if (!setOpen) alertProfOpen = false; openList(); }));
+    if (setOpen) {
+        if (hasBridge && data.rules.some(function (r) { return r.on && ivMin(r.interval) < BATCH_MAX; })) rows.push(batchBox());
+        if (hasBridge && anyLive) {
+            var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간 감시<small>' +
+                (so ? '배터리를 더 써요' : '화면이 꺼지면 봉 마감 때만 확인') + '</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
+            lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openList(); };
+            rows.push(lr);
+        }
+        if (nPerm === 'granted') {
+            var gr = el('div', 'row-opt', '<span style="flex:1;min-width:0">웹 알람 테스트<small>탭을 닫으면 웹 알람도 멈춰요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">테스트</button>');
+            gr.querySelector('button').onclick = function () { webTestNotify(); };
+            rows.push(gr);
+        }
+        rows.push(alertProfilesBox());
+        rows.push(CF.navRow('알람 신뢰도 · 사용 가이드', '', function () { if (CF.openGuide) CF.openGuide(openList, 'alerts'); }));
     }
     CF.openSheet('알람', rows);
 }
@@ -637,6 +683,16 @@ function renderForm() {
         CF.toast(base(rule.symbol) + ' ' + (IV_LABEL[rule.interval] || rule.interval) + ' 알람을 켰어요 · ' + (isLive(rule) ? '지금부터 실시간 확인' : '다음 봉 마감부터 확인'));
     };
     if (info.length) rows.push(infoRow(info));
+    if (draft.orig) {
+        var del = el('button', 'reset', '이 알람 삭제'), armed = false;
+        del.style.color = (CF.C && CF.C.down) || '#F6465D';
+        del.onclick = function () {
+            if (!armed) { armed = true; del.textContent = '한 번 더 누르면 삭제'; return; }
+            var id = draft.orig.id; data.rules = data.rules.filter(function (x) { return x.id !== id; });
+            store(); draft = null; openList(); CF.toast('알람을 삭제했어요');
+        };
+        rows.push(del);
+    }
     CF.openSheet(draft.orig ? '알람 수정' : '알람 추가 · ' + base(r.symbol), rows, foot);
     if (!fromLine) {
         var h = document.querySelector('#sheet h3');
