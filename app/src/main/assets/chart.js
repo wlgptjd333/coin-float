@@ -4019,7 +4019,8 @@ window.cfBack = function () {
     backState();
     return true;
 };
-// Desktop keyboard shortcuts: Escape closes active sheet/tool/selection; '/' opens symbol search
+// Desktop keyboard shortcuts: Escape closes active sheet/tool/selection; '/' opens symbol search;
+// Delete/Backspace removes the selected drawing (same undo toast as the trash button)
 document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var el = document.activeElement, tag = el && el.tagName;
@@ -4033,6 +4034,10 @@ document.addEventListener('keydown', function (e) {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el && el.isContentEditable)) return;
     if (e.key === '/' && !$('sheet_bg').classList.contains('show') && window.AndroidBridge && typeof window.AndroidBridge.openSymbolSearch === 'function') {
         window.AndroidBridge.openSymbolSearch();
+        e.preventDefault();
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && DR.sel != null && !$('sheet_bg').classList.contains('show')) {
+        onTrash();
         e.preventDefault();
     }
 });
