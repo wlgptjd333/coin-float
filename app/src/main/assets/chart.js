@@ -929,6 +929,7 @@ function vwapPts(arr, color) {
     return out;
 }
 function setVwapData() {
+    ungate();
     var vw = S('vwap'), on = ind.vwap, b1 = hexA(vw.bandColor, 0.85), b2 = hexA(vw.bandColor, 0.6);
     vwS.setData(on ? vwapPts(D.vw, ink(vw.color)) : []);
     vwU1.setData(on && vw.b1 ? vwapPts(D.vwU1, b1) : []); vwL1.setData(on && vw.b1 ? vwapPts(D.vwL1, b1) : []);
@@ -940,6 +941,7 @@ function stPoint(i, last) {
     return { time: candles[i].time, value: dir === 1 ? D.stUp[i] : D.stDn[i], color: flip ? CLEAR : dir === 1 ? c.up : c.down };
 }
 function setStData() {
+    ungate();
     var out = [], n = candles.length;
     if (ind.st) for (var i = 0; i < n; i++) if (D.stDir[i] != null) out.push(stPoint(i, i === n - 1));
     stS.setData(out);
@@ -958,7 +960,22 @@ function histPts() {
 // values (D) are always current, so the legend reads the same numbers; a candle that opens always draws at once.
 var indLast = 0, indPend = -1, indTimer = 0;
 function indGap() { return Math.max(klineMinMs(), Math.min(2000, candles.length / 10)); }
-function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLast = 0; }
+function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLast = 0; ungate(); }
+// A forming candle's indicator point goes to the chart only when it moves its line by a screen pixel or more: every
+// update makes the library rebuild that line's whole drawing list (one entry per loaded candle), and a long average
+// moves far less than a pixel per tick. What is held back is sent when the candle closes (pushLast) and as soon as the
+// line has drifted a pixel from what is drawn. Lines whose value shows on the price axis are always sent.
+var gate = { on: true, gen: 0, held: 0 };
+function ungate() { gate.gen++; gate.held = 0; }
+function liveUpd(s, p) {
+    if (!p) return;
+    var g = s.__g;
+    if (gate.on && g && g.gen === gate.gen && g.t === p.time && g.c === p.color) {
+        var a = s.priceToCoordinate(g.v), b = s.priceToCoordinate(p.value);
+        if (a != null && b != null && Math.abs(a - b) < 1 / (window.devicePixelRatio || 1) && !s.options().lastValueVisible) { gate.held++; return; }
+    }
+    s.update(p); s.__g = { gen: gate.gen, t: p.time, v: p.value, c: p.color };
+}
 function flushInd() {
     indTimer = 0;
     var i = indPend; indPend = -1;
@@ -973,8 +990,9 @@ function pushLast() {
     if (ind.vol) volSeries.update(volOf(c));
     var isNew = c.time !== lastPushTime, now = Date.now(); lastPushTime = c.time;
     if (isNew) {
-        // the closing candle's last values first (a held-back update), then the new one
-        if (indPend === i - 1 && i > 0) pushInd(i - 1);
+        // the closing candle's last values first (a held-back update, or points under a pixel), then the new one
+        if (i > 0 && (indPend === i - 1 || gate.held)) { var on = gate.on; gate.on = false; pushInd(i - 1); gate.on = on; }
+        gate.held = 0;
         clearTimeout(indTimer); indTimer = 0; indPend = -1;
         pushInd(i); indLast = now;
     } else if (now - indLast >= indGap()) {
@@ -988,18 +1006,18 @@ function pushLast() {
 }
 function pushInd(i) {
     var c = candles[i];
-    if (ind.ma) maS.forEach(function (s, k) { var p = P.ma[k].on ? ptAt(D.ma[k], i) : null; if (p) s.update(p); });
-    if (ind.ema) emaS.forEach(function (s, k) { var p = P.ema[k].on ? ptAt(D.ema[k], i) : null; if (p) s.update(p); });
-    if (ind.boll) { var u = ptAt(D.bUp, i); if (u) { bUpS.update(u); if (S('boll').midOn) bMidS.update(ptAt(D.bMid, i)); bLoS.update(ptAt(D.bLo, i)); } }
-    if (ind.vol && P.volMa) { var vm = ptAt(D.volMa, i); if (vm) volMaS.update(vm); }
+    if (ind.ma) maS.forEach(function (s, k) { var p = P.ma[k].on ? ptAt(D.ma[k], i) : null; if (p) liveUpd(s, p); });
+    if (ind.ema) emaS.forEach(function (s, k) { var p = P.ema[k].on ? ptAt(D.ema[k], i) : null; if (p) liveUpd(s, p); });
+    if (ind.boll) { var u = ptAt(D.bUp, i); if (u) { liveUpd(bUpS, u); if (S('boll').midOn) liveUpd(bMidS, ptAt(D.bMid, i)); liveUpd(bLoS, ptAt(D.bLo, i)); } }
+    if (ind.vol && P.volMa) { var vm = ptAt(D.volMa, i); if (vm) liveUpd(volMaS, vm); }
     if (ind.vwap) {
         // the first candle of a new period clears the previous point: rebuild once, otherwise just move the last point
         if (i > vwDrawn && i > 0 && vwapPeriod(c.time) !== vwapPeriod(candles[i - 1].time)) setVwapData();
         else {
             var vc = S('vwap'), b1 = hexA(vc.bandColor, 0.85), b2 = hexA(vc.bandColor, 0.6);
-            vwS.update({ time: c.time, value: D.vw[i], color: ink(vc.color) });
-            if (vc.b1) { vwU1.update({ time: c.time, value: D.vwU1[i], color: b1 }); vwL1.update({ time: c.time, value: D.vwL1[i], color: b1 }); }
-            if (vc.b2) { vwU2.update({ time: c.time, value: D.vwU2[i], color: b2 }); vwL2.update({ time: c.time, value: D.vwL2[i], color: b2 }); }
+            liveUpd(vwS, { time: c.time, value: D.vw[i], color: ink(vc.color) });
+            if (vc.b1) { liveUpd(vwU1, { time: c.time, value: D.vwU1[i], color: b1 }); liveUpd(vwL1, { time: c.time, value: D.vwL1[i], color: b1 }); }
+            if (vc.b2) { liveUpd(vwU2, { time: c.time, value: D.vwU2[i], color: b2 }); liveUpd(vwL2, { time: c.time, value: D.vwL2[i], color: b2 }); }
             vwDrawn = i;
         }
     }
@@ -1047,7 +1065,7 @@ function subMember(key) {
             var o = subLive[key] = SUBS[key].create(pane, sid);
             if (sid && pane) eachSeries(o, function (se) { try { se.priceScale().applyOptions({ scaleMargins: PANE_MARGINS }); } catch (e) { /* ignore */ } });
             if (SUBS[key].style) SUBS[key].style(o);
-            if (candles.length) SUBS[key].setData(o);
+            if (candles.length) { ungate(); SUBS[key].setData(o); }
             bandMain(key);
         },
         unmount: function () { if (subLive[key]) { removeSubSeries(subLive[key]); delete subLive[key]; } }
@@ -1360,7 +1378,7 @@ function openPaneMenu(k) {
 }
 function escHtml(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function removeSubSeries(o) { eachSeries(o, function (se) { try { chart.removeSeries(se); } catch (e) { /* ignore */ } }); }
-function subsSetData() { Object.keys(subLive).forEach(function (key) { SUBS[key].setData(subLive[key]); }); }
+function subsSetData() { ungate(); Object.keys(subLive).forEach(function (key) { SUBS[key].setData(subLive[key]); }); }
 function subsUpdate(i) { Object.keys(subLive).forEach(function (key) { if (SUBS[key].update) SUBS[key].update(subLive[key], i); }); }
 function lineOpts(color, last, sid) { return Object.assign({ color: color, lineWidth: 1, priceLineVisible: false, lastValueVisible: !!last, crosshairMarkerVisible: false }, sidOpt(sid)); }
 function signedVol(v) { return (v < 0 ? '-' : '+') + fmtVol(Math.abs(v)); }
@@ -1408,7 +1426,7 @@ SUBS.rsi = {
         if (o.band._req) o.band._req();
     },
     setData: function (o) { o.line.setData(pts(D.rsi)); o.ma.setData(S('rsi').maOn ? pts(D.rsiMa) : []); },
-    update: function (o, i) { var r = ptAt(D.rsi, i); if (r) o.line.update(r); var m = S('rsi').maOn && ptAt(D.rsiMa, i); if (m) o.ma.update(m); },
+    update: function (o, i) { var r = ptAt(D.rsi, i); if (r) liveUpd(o.line, r); var m = S('rsi').maOn && ptAt(D.rsiMa, i); if (m) liveUpd(o.ma, m); },
     legend: function (i) {
         var c = S('rsi'); if (D.rsi[i] == null) return '';
         return '<span style="color:' + legCol(c.color) + '">RSI ' + c.period + ' ' + D.rsi[i].toFixed(1) + '</span>' +
@@ -1432,7 +1450,7 @@ SUBS.macd = {
     setData: function (o) { o.macd.setData(pts(D.macd)); o.sig.setData(pts(D.sig)); o.hist.setData(histPts()); },
     update: function (o, i) {
         var m = ptAt(D.macd, i);
-        if (m) { o.macd.update(m); var sg = ptAt(D.sig, i); if (sg) o.sig.update(sg); if (D.hist[i] != null) o.hist.update({ time: candles[i].time, value: D.hist[i], color: histColor(D.hist[i], D.hist[i - 1]) }); }
+        if (m) { liveUpd(o.macd, m); var sg = ptAt(D.sig, i); if (sg) liveUpd(o.sig, sg); if (D.hist[i] != null) o.hist.update({ time: candles[i].time, value: D.hist[i], color: histColor(D.hist[i], D.hist[i - 1]) }); }
     },
     legend: function (i) {
         var c = S('macd');
@@ -6780,7 +6798,7 @@ window.CF = {
     subSeries: function (key) { return subLive[key]; },
     compactFormat: COMPACT,
     mainBand: mainBand,
-    refreshSub: function (key) { if (subLive[key]) SUBS[key].setData(subLive[key]); scheduleLegend(); },
+    refreshSub: function (key) { if (subLive[key]) { ungate(); SUBS[key].setData(subLive[key]); } scheduleLegend(); },
     scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol, txtCol: txtCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
     styleSubs: function () { applySubs(); scheduleLegend(); },
@@ -6965,5 +6983,5 @@ function boot() {
 window.addEventListener('DOMContentLoaded', boot);
 window.__rp = { start: replayStart, step: replayStep, trade: replayTrade, end: function () { replayEnd(false); }, state: function () { return RP; } };
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
-window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
+window.__cf = { gate: gate, get emaS() { return emaS; }, chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
 })();
