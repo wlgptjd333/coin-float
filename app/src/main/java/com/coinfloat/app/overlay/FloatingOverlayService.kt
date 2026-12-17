@@ -263,12 +263,19 @@ class FloatingOverlayService : Service() {
                 if (p && ok) ConnectionState.CONNECTED else state
             }.collectLatest { state ->
                 overlayController.setLive(state == ConnectionState.CONNECTED)
-                updateNotification(state)
+                // in the app the feed follows the visible screen, not the window: its state says nothing about the window
+                if (!appInFront.value) updateNotification(state)
             }
         }
 
         serviceScope.launch {
-            appInFront.collectLatest { overlayController.setSuppressed(it) }
+            appInFront.collectLatest { front ->
+                overlayController.setSuppressed(front)
+                if (!front) {
+                    pulseKick.trySend(Unit)         // pulse mode: fetch the window's coins now, not at the next pulse
+                    updateNotification(shownState())
+                }
+            }
         }
 
         // Live candles for the open mini chart
@@ -536,7 +543,7 @@ class FloatingOverlayService : Service() {
                             symbolInfoMap = marketDataRepository.symbolInfoCache.value
                         )
                     }
-                    updateNotification(shownState(), priceOnly = true)
+                    if (!appInFront.value) updateNotification(shownState(), priceOnly = true)
                     val refreshMs = settingsRepository.settingsFlow.value.refreshMs
                     // in pulse mode prices only arrive once per interval anyway: draw them as soon as they come
                     delay(if (pulsing.value) 150L else refreshMs)
