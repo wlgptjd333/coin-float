@@ -28,6 +28,20 @@ function mockBody(url, opts) {
   const { u, q } = parse(url); const p = u.pathname; const base = BASE[q.symbol] || 50;
   if (opts.fail && opts.fail(url)) return null;
   if (p.endsWith('/klines')) return opts.klines ? opts.klines(q, base) : klines(q, base);
+  // Coinbase Exchange candles (코인베이스 프리미엄): [time(s), low, high, open, close, volume], newest first, +0.05 % over Binance
+  let cbm = /^\/products\/([A-Z0-9]+)-USD\/candles$/.exec(p);
+  if (cbm) {
+    const cb = BASE[cbm[1] + 'USDT']; if (!cb) return { message: 'NotFound' };
+    const g = (+q.granularity || 60) * 1000, end = Math.min(q.end ? Date.parse(q.end) : NOW, NOW), st = q.start ? Date.parse(q.start) : end - 299 * g, out = [];
+    for (let t = Math.floor(end / g) * g; t >= st && out.length < 300; t -= g) { const c = priceAt(t + g, cb) * 1.0005; out.push([t / 1000, c * 0.999, c * 1.001, c, c, 10]); }
+    return out;
+  }
+  if (p.endsWith('get_volatility_index_data')) {   // Deribit DVOL: [ts(ms), o, h, l, c]
+    if (q.currency !== 'BTC' && q.currency !== 'ETH') return { jsonrpc: '2.0', result: { data: [], continuation: null } };
+    const r = q.resolution === '1D' ? 864e5 : (+q.resolution || 60) * 1000, end = Math.min(+q.end_timestamp || NOW, NOW), st = +q.start_timestamp || end - 1000 * r, data = [];
+    for (let t = Math.max(Math.floor(st / r) * r, Math.floor(end / r) * r - 999 * r); t <= end; t += r) { const v = 50 + 5 * Math.sin(t / 36e5 / 9); data.push([t, v, v + 0.5, v - 0.5, v]); }
+    return { jsonrpc: '2.0', result: { data, continuation: null } };
+  }
   if (p.endsWith('openInterestHist')) {
     const iv = IVMS[q.period] || 36e5, n = +q.limit || 30, out = [];
     for (let i = n - 1; i >= 0; i--) { const t = Math.floor(NOW / iv) * iv - i * iv; const oi = 80000 * (1 + 0.03 * Math.sin(t / 36e5 / 7)); out.push({ symbol: q.symbol, sumOpenInterest: String(oi), sumOpenInterestValue: String(oi * priceAt(t, base)), timestamp: t }); }
