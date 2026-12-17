@@ -29,7 +29,8 @@ async function detached(cdp) {
   await cdp.send('HeapProfiler.collectGarbage');
   const proto = await cdp.send('Runtime.evaluate', { expression: 'HTMLElement.prototype' });
   const objs = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.result.objectId });
-  const r = await cdp.send('Runtime.callFunctionOn', { objectId: objs.objects.objectId, returnByValue: true, functionDeclaration: 'function () { var c = {}, n = 0; this.forEach(function (e) { if (e.isConnected) return; var r = e; while (r.parentNode) r = r.parentNode; if (r.isConnected) return; n++; var k = e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\\s+/).join(".") : ""); c[k] = (c[k] || 0) + 1; }); return { n: n, top: Object.entries(c).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 12) }; }' });
+  const r = await cdp.send('Runtime.callFunctionOn', { objectId: objs.objects.objectId, returnByValue: true, functionDeclaration: 'function () { var c = {}, n = 0; this.forEach(function (e) { try { if (e.isConnected) return; } catch (x) { return; } var r = e; while (r.parentNode) r = r.parentNode; if (r.isConnected) return; n++; var k = e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\\s+/).join(".") : ""); c[k] = (c[k] || 0) + 1; }); return { n: n, top: Object.entries(c).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 12) }; }' });
+  if (r.exceptionDetails) throw new Error('detached count failed: ' + JSON.stringify(r.exceptionDetails).slice(0, 400));
   await cdp.send('Runtime.releaseObject', { objectId: objs.objects.objectId }).catch(() => {});
   return r.result.value;
 }
