@@ -80,6 +80,24 @@ async function run(off) {
     await go('coinBack', 'coin, seen before (ETH → BTC)', "window.loadSymbol('BTCUSDT', '', '')", 'BTCUSDT', '15m');
     await go('ivNew', 'interval, first time (15m → 1h)', "window.CF.changeInterval('1h')", 'BTCUSDT', '1h');
     await go('ivBack', 'interval, seen before (1h → 15m)', "window.CF.changeInterval('15m')", 'BTCUSDT', '15m');
+    // battery: requests to the exchanges and main-thread time with nobody touching the screen, after a switch (the
+    // cache saves, a prefetch), on an untouched chart and in the background. Radio and CPU time are what a phone's
+    // battery pays for here; this counts them in the browser, not on a phone.
+    const B = {};
+    const quiet = async (k, label, act, ms) => {
+      let req = 0; const on = r => { if (/^https?:/.test(r.url()) && !/127\.0\.0\.1/.test(r.url())) req++; };
+      const g = async () => { const m = (await cdp.send('Performance.getMetrics')).metrics; return [m.find(x => x.name === 'TaskDuration').value, m.find(x => x.name === 'ScriptDuration').value]; };
+      page.on('request', on); const a = await g();
+      if (act) await page.evaluate(act);
+      await page.waitForTimeout(ms);
+      const b = await g(); page.off('request', on);
+      B[k] = { requests: req, taskMs: +((b[0] - a[0]) * 1000).toFixed(0), scriptMs: +((b[1] - a[1]) * 1000).toFixed(0) };
+      console.log('PERF OPEN ' + (tag + ' ' + label).padEnd(62) + ' ' + JSON.stringify(B[k]));
+    };
+    await quiet('afterSwitch', 'battery: a switch and the 15 s after it (BTC → SOL)', pre + "window.loadSymbol('SOLUSDT', '', '')", 15000);
+    await quiet('idle', 'battery: chart open, untouched, 20 s', '', 20000);
+    await quiet('background', 'battery: the app in the background, 20 s', 'window.setActive(false)', 20000);
+    await page.evaluate(() => window.setActive(true)); await page.waitForTimeout(1500);
     // the app opened again: a new page with the same storage; the app hands it the coin when the page has loaded,
     // counted from the page's start
     await page.evaluate(() => window.setActive && window.setActive(false)); await page.waitForTimeout(500);
@@ -87,12 +105,14 @@ async function run(off) {
     R.reopen = await timeIt(page, cdp, tag + ' chart opened again, from page start (BTC 15m)', pre + "window.loadSymbol('BTCUSDT', '15m', ''); window.setImmersive && window.setImmersive(false)", 'BTCUSDT', '15m', true);
     console.log('PERF OPEN SUMMARY ' + tag + ' ' + JSON.stringify(R));
     Object.entries(R).forEach(([k, r]) => assert.ok(r.shownMs > 0, 'candles never showed: ' + k));
+    assert.strictEqual(B.background.requests, 0, 'no request in the background');
     assert.deepStrictEqual(o.errors, []);
-    return R;
+    return { R, B };
   } finally { await o.browser.close(); }
 }
 
 test('perceived speed: coin and interval changes and reopening, cache off vs on, at phone speed with a 300 ms network', async () => {
-  const a = await run(true), b = await run(false);
+  const x = await run(true), y = await run(false), a = x.R, b = y.R;
+  Object.keys(x.B).forEach(k => console.log('PERF OPEN COMPARE ' + k.padEnd(11) + ' requests ' + x.B[k].requests + ' → ' + y.B[k].requests + ', task ' + x.B[k].taskMs + ' → ' + y.B[k].taskMs + ' ms, script ' + x.B[k].scriptMs + ' → ' + y.B[k].scriptMs + ' ms'));
   Object.keys(a).forEach(k => console.log('PERF OPEN COMPARE ' + k.padEnd(10) + ' shown ' + a[k].shownMs + ' → ' + b[k].shownMs + ' ms, blocked ' + a[k].blockedMs + ' → ' + b[k].blockedMs + ' ms, longest ' + a[k].longestMs + ' → ' + b[k].longestMs + ' ms, script ' + a[k].scriptMs + ' → ' + b[k].scriptMs + ' ms'));
 });

@@ -5879,7 +5879,7 @@ function showLoading(on) { $('loading').className = on ? '' : 'hide'; }
 // interval or the chart opened again draws at once instead of after a round trip to the exchange. The exchange's
 // candles always replace them a moment later; until then the header price is dimmed and nothing live (streams,
 // order-flow features, older history, replay) starts on the copy.
-var BC = { F: 10, ROWS: 1500, MAX: 24, STALE: 1000, p: null };
+var BC = { F: 10, ROWS: 1500, MAX: 24, STALE: 1000, p: null, lastKey: '', lastAt: 0 };
 function bcDb() {
     if (BC.p) return BC.p;
     BC.p = new Promise(function (res, rej) {
@@ -5920,6 +5920,10 @@ function bcRows(a) {
 // the candles on screen, if they are the exchange's (not a copy, not a replay); the newest MAX entries are kept
 function bcSave() {
     if (!loadedKey || provisional || (RP && !RP.picking) || candles.length < 30) return;
+    // the app going to the background and back again, or a switch right after a load: the copy from seconds ago is
+    // enough (one write of about 120 KB less to the phone's storage each time)
+    if (loadedKey === BC.lastKey && Date.now() - BC.lastAt < 30000) return;
+    BC.lastKey = loadedKey; BC.lastAt = Date.now();
     var key = loadedKey, rec = { t: Date.now(), dec: precision, a: bcPack(candles.slice(-BC.ROWS)) };
     bcDb().then(function (db) {
         var tx = db.transaction('b', 'readwrite'), st = tx.objectStore('b'), q = st.get('_idx');
@@ -6004,18 +6008,22 @@ function mergeTail(rows, dec) {
         if (i === k) candles[n - 1] = rows[i]; else candles.push(rows[i]);
         pushLast();
     }
-    scheduleLegend(); if (m - 1 > k) DR.redraw();
+    showLoading(false); scheduleLegend(); if (m - 1 > k) DR.redraw();
     showPrice(candles[candles.length - 1].close, 0);
     return true;
 }
 
 function reload(symbolChanged) {
     var seq = ++loadSeq, key = symbol + '|' + interval, fresh = false;
+    // asking again for the copy on screen (back from the background, or 다시 시도 after a failure): it stays dimmed and
+    // where it is, with no loading screen over it, until the exchange answers
+    var again = provisional && loadedKey === key;
     if (loadedKey && loadedKey !== key && !provisional) bcSave();   // the coin we leave, as it is now (live candles included)
-    setProvisional(false);
+    setProvisional(again);
     unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false;
     if (symbolChanged !== false) { lastPriceTxt = ''; lastPriceCol = ''; var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.style.color = ''; } }
-    showLoading(true); crossTime = null; pinch = null;
+    if (!again) showLoading(true);
+    crossTime = null; pinch = null;
     if (closeReported) { closeReported = ''; bridge('candleClose', ''); }     // the header hides it until the data is in
     // seen before: the cached candles go on screen at once (usually long before the network answers) and the
     // exchange's candles replace them when they come. Too old a copy would only jump: it waits for the network.

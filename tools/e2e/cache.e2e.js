@@ -55,8 +55,10 @@ test('candle cache: seen coin and interval draw at once, the network replaces th
     await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await page.waitForTimeout(1200);
     s = await state(page);
     assert.ok(s.n === 1500 && s.close > 2500 && s.close < 3800 && s.fresh === false && s.stale && s.toast, 'copy kept with a retry: ' + JSON.stringify(s));
-    down = false;
-    await page.evaluate(() => { window.setActive(false); window.setActive(true); });
+    down = false; slow = 1500;
+    await page.evaluate(() => { window.setActive(false); window.setActive(true); }); await page.waitForTimeout(400);
+    s = await state(page);
+    assert.ok(!s.loading && s.stale && s.fresh === false && s.n === 1500, 'while it asks again the copy stays up, dimmed, with no loading screen: ' + JSON.stringify(s));
     await page.waitForFunction(() => window.__cf.fresh === true, null, { timeout: 5000 });
     s = await state(page);
     assert.ok(!s.stale && s.close > 2500 && s.close < 3800, 'fresh after the retry: ' + JSON.stringify(s));
