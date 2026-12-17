@@ -74,7 +74,7 @@ async function run(off) {
     if (off) await page.evaluate(OFF);
     await slow(); await page.waitForTimeout(8000);                  // the watchlist prefetch (4 s after the load) is done
     const R = {};
-    const go = async (k, label, act, sym, iv) => { R[k] = await timeIt(page, cdp, tag + ' ' + label, pre + act, sym, iv); await page.waitForTimeout(2500); };
+    const go = async (k, label, act, sym, iv) => { R[k] = await timeIt(page, cdp, tag + ' ' + label, pre + act, sym, iv); await page.waitForTimeout(7000); };    // the prefetch after a load (4 s, then a few requests) is over before the next
     await go('coinOther', 'coin, first time, not in the watchlist (BTC → DOGE)', "window.loadSymbol('DOGEUSDT', '', '')", 'DOGEUSDT', '15m');
     await go('coinList', 'coin, first time, in the watchlist (DOGE → ETH)', "window.loadSymbol('ETHUSDT', '', '')", 'ETHUSDT', '15m');
     await go('coinBack', 'coin, seen before (ETH → BTC)', "window.loadSymbol('BTCUSDT', '', '')", 'BTCUSDT', '15m');
