@@ -76,4 +76,13 @@ class SettingsSyncTest {
         val merged = SettingsSync.merge(OverlaySettings(), JSONObject("""{"symbols":[" btcusdt ","BTCUSDT","<script>","ETHUSDT"]}"""))
         assertEquals(listOf("BTCUSDT", "ETHUSDT"), merged.selectedSymbols)
     }
+
+    @Test
+    fun `the mini chart interval syncs on its own and stays at 0_25 s or more`() {
+        val base = OverlaySettings(refreshMs = 2_000L, chartRefreshMs = 250L)
+        assertEquals(1_000L, SettingsSync.merge(base, SettingsSync.toJson(OverlaySettings(chartRefreshMs = 1_000L))).chartRefreshMs)
+        assertEquals(250L, SettingsSync.merge(base, JSONObject("""{"chartMs":100}""")).chartRefreshMs)
+        assertEquals(250L, SettingsSync.merge(base, JSONObject("""{"refreshMs":500}""")).chartRefreshMs)     // older versions send none
+        assertEquals(2_000L, SettingsSync.merge(base, JSONObject("""{"chartMs":500}""")).refreshMs)
+    }
 }

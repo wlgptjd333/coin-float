@@ -267,6 +267,7 @@ class OverlayController(private val context: Context) {
         runOnMainThread {
             this.latestSettings = settings
             this.latestSymbolInfoMap = symbolInfoMap
+            miniChartView?.setFrameInterval(com.coinfloat.app.settings.RefreshInterval.chartFrameMs(settings.chartRefreshMs))
             if (!isOverlayAttached || overlayView == null) return@runOnMainThread
             overlayView?.applySettings(settings, symbolInfoMap)
             if (settings.overlayX != lastAppliedOverlayX || settings.overlayY != lastAppliedOverlayY) {
@@ -613,6 +614,7 @@ class OverlayController(private val context: Context) {
             try {
                 windowManager.addView(view, params)
                 miniChartView = view
+                view.setFrameInterval(com.coinfloat.app.settings.RefreshInterval.chartFrameMs(latestSettings.chartRefreshMs))
                 applySuppressed()
                 miniChartParams = params
                 isMiniChartShowing = true

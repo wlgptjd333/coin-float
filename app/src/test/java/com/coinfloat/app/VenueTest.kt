@@ -121,6 +121,19 @@ class VenueTest {
     }
 
     @Test
+    fun inTheAppOnlyTheVisibleScreensCoinsStream() {
+        val window = listOf("BTCUSDT", "ETHUSDT", "HL-HYPE", "VAR-SOXL")
+        // app closed: the floating window's coins
+        assertEquals(window, MarketDataRepository.symbolsToStream(true, window, false, emptyList()))
+        // window paused (hidden, screen off, between pulses) and app closed: nothing
+        assertEquals(emptyList<String>(), MarketDataRepository.symbolsToStream(false, window, false, emptyList()))
+        // chart on BTC: the window is hidden behind the app, so only BTC (was all four)
+        assertEquals(listOf("BTCUSDT"), MarketDataRepository.symbolsToStream(true, window, true, listOf("BTCUSDT")))
+        // a screen that shows no prices: nothing at all, the sockets close
+        assertEquals(emptyList<String>(), MarketDataRepository.symbolsToStream(true, window, true, emptyList()))
+    }
+
+    @Test
     fun overlayShowsTheWatchlistWithoutHiddenOnes() {
         val s = OverlaySettings(selectedSymbols = listOf("BTCUSDT", "HL-XYZ-TSLA", "ETHUSDT"), hiddenOverlaySymbols = setOf("HL-XYZ-TSLA"))
         assertEquals(listOf("BTCUSDT", "ETHUSDT"), s.overlaySymbols)

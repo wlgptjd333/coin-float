@@ -160,3 +160,13 @@ extreme. Data: `turnbuild.js` joins data.binance.vision futures + spot klines, 5
 coin (built by a temporary GitHub workflow, not committed). `results-2026-12-09-turn.txt`: everything within about +-2
 points except 4h RSI divergence and 4h funding extremes (+5..+7, both halves); volume spikes and OI flushes at a new
 extreme are worse than decoys. The pivot-hit column is biased (a random walk shows +3..+8), read the race columns.
+
+## Large trades (`bigtrades.py`, 2026-12-17)
+
+The chart's large-trade bubbles: 7 days of Binance BTC / ETH aggTrades (data.binance.vision, fetched by a temporary
+GitHub workflow), merged into taker orders as the app does. Per size line: orders an hour, follow-through at 1 / 5 / 15 /
+60 min, how often the price comes back to the order's level, and the share of candles carrying a bubble.
+`results-2026-12-17-bigtrades.txt`: no size followed through after fees (60 min about -0.09 % net for every line, the
+same as random orders), and levels came back about as often as random orders' levels. The app's 0.5 % line meant about
+220 (BTC) / 170 (ETH) bubbles an hour, one on most 1-minute candles; 1.90.4 made 0.1 % the default (about 40 / 30).
+The aggTrade stream itself averaged 29 (BTC) / 16 (ETH) messages a second, p99 252 / 120.

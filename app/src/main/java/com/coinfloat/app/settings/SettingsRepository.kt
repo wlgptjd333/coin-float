@@ -52,6 +52,7 @@ class SettingsRepository(
         private val KEY_CUSTOM_CHART_HEIGHT_DP = intPreferencesKey("custom_chart_height_dp")
         private val KEY_REFRESH_RATE_PROFILE = stringPreferencesKey("refresh_rate_profile")
         private val KEY_REFRESH_MS = longPreferencesKey("refresh_ms")
+        private val KEY_CHART_REFRESH_MS = longPreferencesKey("chart_refresh_ms")
         private val KEY_UPDOWN_SCHEME = stringPreferencesKey("updown_scheme")
         private val KEY_HIDDEN_OVERLAY = stringPreferencesKey("overlay_hidden_symbols")
 
@@ -109,6 +110,7 @@ class SettingsRepository(
             customChartWidthDp = preferences[KEY_CUSTOM_CHART_WIDTH_DP] ?: 274,
             customChartHeightDp = preferences[KEY_CUSTOM_CHART_HEIGHT_DP] ?: 283,
             refreshMs = refreshMs,
+            chartRefreshMs = preferences[KEY_CHART_REFRESH_MS]?.let { RefreshInterval.clampChart(it) } ?: RefreshInterval.CHART_DEFAULT_MS,
             upDownScheme = runCatching { UpDownScheme.valueOf(preferences[KEY_UPDOWN_SCHEME] ?: "") }.getOrDefault(UpDownScheme.GREEN_RED),
             hiddenOverlaySymbols = readHidden(preferences).intersect(symbols.toSet())
         )
@@ -170,6 +172,7 @@ class SettingsRepository(
             preferences[KEY_CUSTOM_CHART_WIDTH_DP] = s.customChartWidthDp
             preferences[KEY_CUSTOM_CHART_HEIGHT_DP] = s.customChartHeightDp
             preferences[KEY_REFRESH_MS] = RefreshInterval.clamp(s.refreshMs)
+            preferences[KEY_CHART_REFRESH_MS] = RefreshInterval.clampChart(s.chartRefreshMs)
             preferences[KEY_UPDOWN_SCHEME] = s.upDownScheme.name
             preferences[KEY_HIDDEN_OVERLAY] = s.hiddenOverlaySymbols.joinToString(",")
         }
@@ -195,6 +198,7 @@ class SettingsRepository(
             preferences[KEY_CUSTOM_CHART_WIDTH_DP] = s.customChartWidthDp
             preferences[KEY_CUSTOM_CHART_HEIGHT_DP] = s.customChartHeightDp
             preferences[KEY_REFRESH_MS] = RefreshInterval.clamp(s.refreshMs)
+            preferences[KEY_CHART_REFRESH_MS] = RefreshInterval.clampChart(s.chartRefreshMs)
             preferences[KEY_UPDOWN_SCHEME] = s.upDownScheme.name
             preferences[KEY_HIDDEN_OVERLAY] = s.hiddenOverlaySymbols.joinToString(",")
         }
@@ -417,6 +421,12 @@ class SettingsRepository(
     suspend fun updateRefreshMs(ms: Long) {
         context.dataStore.edit { preferences ->
             preferences[KEY_REFRESH_MS] = RefreshInterval.clamp(ms)
+        }
+    }
+
+    suspend fun updateChartRefreshMs(ms: Long) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_CHART_REFRESH_MS] = RefreshInterval.clampChart(ms)
         }
     }
 }

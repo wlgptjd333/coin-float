@@ -80,6 +80,7 @@ fun SettingsContent(
     onChartSizeProfileChange: (ChartSizeProfile) -> Unit,
     onCustomChartSizeChange: (widthDp: Int, heightDp: Int) -> Unit,
     onRefreshMsChange: (Long) -> Unit,
+    onChartRefreshMsChange: (Long) -> Unit,
     onOpenAppInfo: () -> Unit,
     onShowStabilityHelp: () -> Unit,
     onOpenAccount: () -> Unit,
@@ -208,6 +209,17 @@ fun SettingsContent(
                     }
                 }
                 GroupDivider()
+                IntervalBlock(
+                    title = "차트 갱신 간격",
+                    ms = settings.chartRefreshMs,
+                    presets = RefreshInterval.CHART_PRESETS,
+                    tag = if (settings.chartRefreshMs <= RefreshInterval.CHART_MIN_MS) "실시간" else null,
+                    rangeHint = "초  (0.25 ~ 60)",
+                    parse = RefreshInterval::parseChartSeconds,
+                    note = null,
+                    onChange = onChartRefreshMsChange
+                )
+                GroupDivider()
                 ControlBlock("창 크기") {
                     Segmented(
                         options = listOf(ChartSizeProfile.SMALL to "작게", ChartSizeProfile.MEDIUM to "보통", ChartSizeProfile.LARGE to "크게", ChartSizeProfile.CUSTOM to "직접"),
@@ -288,8 +300,6 @@ private fun UpDownSwatch() {
  */
 @Composable
 private fun RefreshIntervalBlock(ms: Long, onChange: (Long) -> Unit) {
-    var typing by rememberSaveable { mutableStateOf(false) }
-    val custom = ms !in RefreshInterval.PRESETS
     val tag = when {
         ms < 200L -> "배터리 많이 씀"
         ms < 500L -> "빠름"
@@ -297,18 +307,44 @@ private fun RefreshIntervalBlock(ms: Long, onChange: (Long) -> Unit) {
         ms < RefreshInterval.PULSE_FROM_MS -> "절약"
         else -> "최대 절약"
     }
-    ControlBlock("시세 갱신 간격", "${RefreshInterval.label(ms)} · $tag") {
+    IntervalBlock(
+        title = "시세 갱신 간격",
+        ms = ms,
+        presets = RefreshInterval.PRESETS,
+        tag = tag,
+        rangeHint = "초  (0.1 ~ 60)",
+        parse = RefreshInterval::parseSeconds,
+        note = refreshIntervalNote(ms),
+        onChange = onChange
+    )
+}
+
+/** Preset chips plus "직접" (typed seconds); only values [parse] accepts reach [onChange]. */
+@Composable
+private fun IntervalBlock(
+    title: String,
+    ms: Long,
+    presets: List<Long>,
+    tag: String?,
+    rangeHint: String,
+    parse: (String) -> Long?,
+    note: String?,
+    onChange: (Long) -> Unit
+) {
+    var typing by rememberSaveable(title) { mutableStateOf(false) }
+    val custom = ms !in presets
+    ControlBlock(title, RefreshInterval.label(ms) + (tag?.let { " · $it" } ?: "")) {
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            RefreshInterval.PRESETS.forEach { preset ->
+            presets.forEach { preset ->
                 Chip(RefreshInterval.label(preset), ms == preset && !typing) { typing = false; onChange(preset) }
             }
             Chip(if (custom && !typing) "직접 ${RefreshInterval.label(ms)}" else "직접", typing || custom) { typing = true }
         }
         if (typing) {
             Spacer(Modifier.height(8.dp))
-            var text by rememberSaveable { mutableStateOf((ms / 1000.0).toString().removeSuffix(".0")) }
-            val parsed = RefreshInterval.parseSeconds(text)
+            var text by rememberSaveable(title) { mutableStateOf((ms / 1000.0).toString().removeSuffix(".0")) }
+            val parsed = parse(text)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -322,7 +358,7 @@ private fun RefreshIntervalBlock(ms: Long, onChange: (Long) -> Unit) {
                     value = text,
                     onValueChange = { v ->
                         text = v.take(6)
-                        RefreshInterval.parseSeconds(text)?.let(onChange)
+                        parse(text)?.let(onChange)
                     },
                     singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -334,11 +370,13 @@ private fun RefreshIntervalBlock(ms: Long, onChange: (Long) -> Unit) {
                     cursorBrush = SolidColor(Cf.Accent),
                     modifier = Modifier.weight(1f)
                 )
-                Text("초  (0.1 ~ 60)", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
+                Text(rangeHint, style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(refreshIntervalNote(ms), style = MaterialTheme.typography.bodySmall, color = Cf.TextMuted)
+        if (note != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(note, style = MaterialTheme.typography.bodySmall, color = Cf.TextMuted)
+        }
     }
 }
 

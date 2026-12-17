@@ -89,6 +89,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val symbols = when (_selectedTabIndex.value) {
             TAB_CHART -> listOf(_activeChartSymbol.value)
             TAB_HOME -> settings.value.selectedSymbols
+            TAB_SETTINGS -> settings.value.overlaySymbols   // the floating window's live preview
             else -> emptyList()
         }
         marketDataRepository.setAppActive(active = isAppForeground, appSymbols = symbols)
@@ -466,7 +467,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch {
             settings.collectLatest {
-                if (_selectedTabIndex.value == TAB_HOME) publishAppActive()     // watchlist edits change what the home screen streams
+                // watchlist / window coin edits change what the home and settings screens stream
+                if (_selectedTabIndex.value == TAB_HOME || _selectedTabIndex.value == TAB_SETTINGS) publishAppActive()
             }
         }
     }
@@ -544,6 +546,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateRefreshMs(ms: Long) {
         viewModelScope.launch {
             settingsRepository.updateRefreshMs(ms)
+        }
+    }
+
+    fun updateChartRefreshMs(ms: Long) {
+        viewModelScope.launch {
+            settingsRepository.updateChartRefreshMs(ms)
         }
     }
 }
