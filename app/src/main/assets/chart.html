@@ -52,6 +52,8 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #sym_name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sym_btn .caret { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
 #top_price { font-weight: 700; font-size: 13px; padding: 0 8px 0 0; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+#top_price.stale { opacity: .45; }       /* cached candles on screen: the exchange's price is still on its way */
+#top_price { transition: opacity .2s; }
 #top_chg { font-weight: 600; font-size: 12px; padding: 0 8px 0 0; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 #app #top_chg:empty { display: none !important; }
 #intervals { flex: 1 1 auto; min-width: 0; display: flex; gap: 1px; overflow-x: auto; scrollbar-width: none;
