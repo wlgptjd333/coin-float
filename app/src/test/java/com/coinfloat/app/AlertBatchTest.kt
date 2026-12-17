@@ -67,6 +67,16 @@ class AlertBatchTest {
         assertFalse(AlertBatch.boundaryPassed(day0 + 15 * min + 2_500, day0 + 18 * min + 2_500, q))
     }
 
+    @Test fun coverReachesBackToTheLastBatchedCheck() {
+        val now = day0 + 45 * min + 2_000
+        assertEquals(0L, AlertBatch.coverMs(day0, now, 0))
+        assertEquals(q, AlertBatch.coverMs(now - 10 * min, now, q))         // never less than one period
+        assertEquals(45 * min + 2_000, AlertBatch.coverMs(day0, now, q))    // a failed check: back to the last good one
+        assertEquals(4 * q, AlertBatch.coverMs(0L, now, q))                 // never more than four periods
+        assertEquals(q, AlertBatch.coverMs(now + min, now, q))              // a clock that went back
+        assertEquals(17, AlertBatch.catchUp("3m", AlertBatch.coverMs(day0, now, q), 6))
+    }
+
     @Test fun catchUpCoversTheWholePeriod() {
         assertEquals(6, AlertBatch.catchUp("3m", 0, 6))
         assertEquals(6, AlertBatch.catchUp("3m", q, 6))        // 5 candles in 15 minutes, +1

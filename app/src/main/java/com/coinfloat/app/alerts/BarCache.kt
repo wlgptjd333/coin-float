@@ -44,7 +44,8 @@ object BarCache {
         val d = dir ?: return
         runCatching {
             d.mkdirs()
-            val tmp = File(d, "$k.tmp")
+            // its own temp file per write: the alarm and the live monitor can save the same chart at the same moment
+            val tmp = File(d, "$k.${Thread.currentThread().id}.${System.nanoTime()}.tmp")
             DataOutputStream(tmp.outputStream().buffered()).use { out ->
                 out.writeInt(VERSION); out.writeInt(bars.size)
                 for (b in bars) {
