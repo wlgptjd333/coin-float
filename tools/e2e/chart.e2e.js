@@ -517,27 +517,45 @@ test('market briefing: the 7-year edge card sits on top and the AI snapshot copi
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
-test('coin compare: lines follow the first visible candle on the next frame, drawn for the screen only', async () => {
+test('coin compare: the base holds while the screen moves and settles on the first visible candle once it is still', async () => {
   const o = await open({ viewport: PHONE, app: true, storage: { 'cf.compare': JSON.stringify(['ETHUSDT']) } });
   try {
     const { page } = o;
     await page.waitForFunction(() => { const s = window.__cf.cmp.series.ETHUSDT; return s && s.data().length > 0; }, null, { timeout: 5000 });
-    // the base candle's close, the line's value there, how many points are drawn and the first one's time
-    const at = (from, to) => page.evaluate(([from, to]) => new Promise(res => {
+    // move the screen; wait two frames, or until the base has settled (CMP_SETTLE + CMP_GLIDE and some), then read
+    const at = (from, to, wait) => page.evaluate(([from, to, wait]) => new Promise(res => {
       const cf = window.__cf, c = cf.candles, n = c.length;
       cf.chart.timeScale().setVisibleLogicalRange({ from: n - from, to: n - to });
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const se = cf.cmp.series.ETHUSDT, d = se.data(), i0 = Math.ceil(n - from), p = d.find(x => x.time === c[i0].time);
-        res({ n, i0, base: cf.cmp.i0, close: c[i0].close, line: p ? p.value : null, count: d.length, first: d[0].time, before: c[i0 - 1].time });
-      }));
-    }), [from, to]);
-    for (const [from, to] of [[80.4, -5], [300.6, 220], [150.2, 60]]) {
-      const r = await at(from, to);
+      const read = () => {
+        const se = cf.cmp.series.ETHUSDT, d = se.data(), b = cf.cmp.i0, p = d.find(x => x.time === c[b].time);
+        const vis = Math.ceil(n - from), hi = Math.min(n - 1, Math.ceil(n - to) + 1), e = cf.cmp.data.ETHUSDT, q = d.find(x => x.time === c[vis].time);
+        res({ n, vis, hi, base: b, close: c[b].close, line: p ? p.value : null, count: d.length,
+          first: d.length ? d[0].time : null, last: d.length ? d[d.length - 1].time : null,
+          before: c[vis - 1].time, hiTime: c[hi].time, gliding: !!cf.cmp.anim, waiting: !!cf.cmp.st,
+          f: e.f, atVis: q ? q.value : null, ethVis: e.map.get(c[vis].time) });
+      };
+      if (wait) setTimeout(() => requestAnimationFrame(read), wait);
+      else requestAnimationFrame(() => requestAnimationFrame(read));
+    }), [from, to, wait]);
+    const settled = (r, from, to) => {
       assert.ok(r.n >= 400, 'candles: ' + r.n);
-      assert.strictEqual(r.base, r.i0, 'base is the first fully visible candle');
+      assert.strictEqual(r.base, r.vis, 'base is the first fully visible candle');
+      assert.ok(!r.gliding && !r.waiting, 'nothing left to do');
       assert.ok(r.line != null && Math.abs(r.line / r.close - 1) < 1e-9, 'line meets the candle at the base: ' + r.line + ' vs ' + r.close);
       assert.strictEqual(r.first, r.before, 'drawn from one candle before the base (reaches the left edge)');
       assert.ok(r.count <= Math.ceil(from - to) + 3, 'only the screen is drawn: ' + r.count + ' points');
+    };
+    let prev = await at(80.4, -5, 600);
+    settled(prev, 80.4, -5);
+    for (const [from, to] of [[300.6, 220], [150.2, 60], [170.7, 80]]) {
+      const moving = await at(from, to, 0);
+      assert.strictEqual(moving.base, prev.base, 'the base holds while the screen moves');
+      assert.ok(moving.waiting, 'the rebase waits for the screen to be still');
+      assert.strictEqual(moving.f, prev.f, 'same scale as before the move');
+      assert.ok(moving.atVis != null && Math.abs(moving.atVis / (moving.ethVis * prev.f) - 1) < 1e-9, 'new candles drawn at that scale');
+      assert.ok(moving.first <= moving.before && moving.last >= moving.hiTime, 'the lines already reach the whole screen');
+      prev = await at(from, to, 600);
+      settled(prev, from, to);
     }
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
