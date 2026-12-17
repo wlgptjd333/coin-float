@@ -699,6 +699,30 @@ test('indicator lines: a tick under a pixel is held back, and the closing candle
   } finally { await o.browser.close(); }
 });
 
+test('volume bar: growth under a pixel is held back, and the closing candle still gets its exact volume', async () => {
+  const socks = [];
+  const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); } });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => window.__cf.candles.length > 50 && window.__cf.ind.vol, null, { timeout: 15000 });
+    const last = await page.evaluate(() => { const a = window.__cf.candles; const x = a[a.length - 1]; return { t: x.time, c: x.close, v: x.volume }; });
+    const send = (t, v) => { const p = last.c.toFixed(2), k = { t: t * 1000, T: t * 1000 + 899999, s: 'BTCUSDT', i: '15m', o: p, h: p, l: p, c: p, v: v.toFixed(4), x: false, q: '1000', V: (v / 2).toFixed(4), Q: '500', n: 10 };
+      const m = JSON.stringify({ stream: 'btcusdt@kline_15m', data: { e: 'kline', s: 'BTCUSDT', k } }); socks.forEach(ws => { try { ws.send(m); } catch (e) { /* closed */ } }); };
+    const held0 = await page.evaluate(() => window.__cf.gate.held);
+    // a trade or two a tick: the bar grows by a hair
+    for (let j = 1; j <= 4; j++) { send(last.t, last.v + j * 0.001); await page.waitForTimeout(600); }
+    assert.ok(await page.evaluate(() => window.__cf.gate.held) > held0, 'some volume updates were held back');
+    send(last.t + 900, 1); await page.waitForTimeout(400);
+    const r = await page.evaluate(t => {
+      const cf = window.__cf, c = cf.candles.find(x => x.time === t), d = cf.vol.data().find(x => x.time === t);
+      return { drawn: d && d.value, want: c && c.volume, n: cf.vol.data().length, len: cf.candles.length };
+    }, last.t);
+    assert.strictEqual(r.drawn, r.want, 'the closed candle shows its final volume');
+    assert.strictEqual(r.n, r.len, 'the new candle has its bar');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('차트 설정 › 갱신 간격: the forming candle is drawn at most once per interval, a new candle at once', async () => {
   const socks = [];
   const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); },
