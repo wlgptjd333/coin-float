@@ -715,3 +715,31 @@ test('차트 설정 › 갱신 간격: the forming candle is drawn at most once 
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('측정: a finished measurement says who moved the price (futures or spot, open interest, volume)', async () => {
+  const o = await open({ viewport: PHONE, app: true, buy: u => /fapi/.test(u.host) ? 0.7 : /api\.binance/.test(u.host) ? 0.55 : null });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => window.__cf.candles.length > 120, null, { timeout: 15000 });
+    await page.evaluate(() => {
+      const cf = window.__cf, a = cf.candles, n = a.length, x = a[n - 40], y = a[n - 10];
+      const d = { type: 'measure', a: { time: x.time, price: x.close }, b: { time: y.time, price: y.close * 1.02 } };
+      cf.DR.measure = d; cf.moveRead(d); window.__m = d;
+    });
+    await page.waitForFunction(() => window.__m.mv && window.__m.mv.sd != null && window.__m.mv.doi != null, null, { timeout: 10000 });
+    const r = await page.evaluate(() => { const m = window.__m.mv; return { m, lines: window.__cf.moveLines(m, true) }; });
+    assert.ok(Math.abs(r.m.pp - 0.4) < 1e-6, 'futures imbalance 2 x 0.7 - 1: ' + r.m.pp);
+    assert.ok(Math.abs(r.m.sp - 0.1) < 1e-6, 'spot imbalance 2 x 0.55 - 1: ' + r.m.sp);
+    assert.ok(r.m.vr > 0.2 && r.m.vr < 5, 'volume against the candles before: ' + r.m.vr);
+    assert.ok(/^선물 주도 매수/.test(r.lines[0]), r.lines[0]);
+    assert.ok(/선물 \+\$.* · 현물 \+\$.* · 미결제 [+-][\d.]+% · 거래량 [\d.]+배/.test(r.lines[1]), r.lines[1]);
+    // the words, case by case
+    const w = (pp, sp, doi, up) => page.evaluate(a => window.__cf.moveLines({ pp: a[0], sp: a[1], pd: 1, sd: a[1] == null ? null : 1, doi: a[2], vr: 1 }, a[3])[0], [pp, sp, doi, up]);
+    assert.strictEqual(await w(0.05, 0.2, 1, true), '현물 주도 매수 · 새 롱 유입');
+    assert.strictEqual(await w(-0.1, -0.1, -1, false), '현물 · 선물 함께 매도 · 롱 정리');
+    assert.strictEqual(await w(-0.1, 0.1, 0.1, true), '현물 매수 · 선물 매도');
+    assert.strictEqual(await w(0.01, null, -2, true), '매수 · 매도 비슷 · 숏 정리');
+    assert.strictEqual(await w(0.3, 0.01, 2, false), '선물 매수 우위 · 새 숏 유입');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
