@@ -74,8 +74,10 @@ test('prefetch: a few seconds after a load, the watchlist coins at this interval
   try {
     const { page } = o;
     page.on('request', r => { if (/\/klines/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('symbol') + '|' + new URL(r.url()).searchParams.get('interval')); });
-    await page.waitForFunction(() => new Promise(res => { const r = indexedDB.open('cf_bars'); r.onsuccess = () => { const q = r.result.transaction('b').objectStore('b').get('_idx'); q.onsuccess = () => res((q.result || []).length >= 5); }; }), null, { timeout: 12000, polling: 500 });
-    const idx = await page.evaluate(() => new Promise(res => { const r = indexedDB.open('cf_bars'); r.onsuccess = () => { const q = r.result.transaction('b').objectStore('b').get('_idx'); q.onsuccess = () => res(q.result); }; }));
+    // read from here, never by opening the database first (that would make an empty one before the page does)
+    const readIdx = () => page.evaluate(() => new Promise(res => { indexedDB.databases().then(ds => { if (!ds.some(d => d.name === 'cf_bars')) return res([]); const r = indexedDB.open('cf_bars'); r.onsuccess = () => { try { const q = r.result.transaction('b').objectStore('b').get('_idx'); q.onsuccess = () => { res(q.result || []); r.result.close(); }; } catch (e) { res([]); } }; }); }));
+    let idx = [];
+    for (let t = 0; t < 24 && idx.length < 5; t++) { await page.waitForTimeout(500); idx = await readIdx(); }
     assert.deepStrictEqual([...idx].sort(), ['BTCUSDT|15m', 'ETHUSDT|15m', 'SOLUSDT|15m', 'SOXLUSDT|15m', 'XRPUSDT|15m'], 'the shown coin plus four from the watchlist');
     const before = asked.length;
     // another load right away does not fetch them again (once in 10 minutes)
