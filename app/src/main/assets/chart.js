@@ -5924,7 +5924,10 @@ function bcSave() {
     // enough (one write of about 120 KB less to the phone's storage each time)
     if (loadedKey === BC.lastKey && Date.now() - BC.lastAt < 30000) return;
     BC.lastKey = loadedKey; BC.lastAt = Date.now();
-    var key = loadedKey, rec = { t: Date.now(), dec: precision, a: bcPack(candles.slice(-BC.ROWS)) };
+    bcPut(loadedKey, candles.slice(-BC.ROWS), precision);
+}
+function bcPut(key, rows, dec) {
+    var rec = { t: Date.now(), dec: dec, a: bcPack(rows) };
     bcDb().then(function (db) {
         var tx = db.transaction('b', 'readwrite'), st = tx.objectStore('b'), q = st.get('_idx');
         q.onsuccess = function () {
@@ -5940,6 +5943,47 @@ var bcTimer = 0;
 function bcSaveSoon(seq) {
     clearTimeout(bcTimer);
     bcTimer = setTimeout(function () { bcTimer = 0; if (seq === loadSeq) bcSave(); }, 2000);
+}
+// ---- Prefetch: the coins likely to be opened next, at this interval ---------------------------------------------------
+// A few seconds after a chart has loaded and nothing else is happening, the coins seen lately and the first ones of the
+// watchlist get their candles at the current interval into the cache, one request at a time, so the first switch to them
+// is instant too. Each at most once in 10 minutes, none when the browser asks to save data or the battery is low and not
+// charging, stops on any switch or when the app is hidden. The requests go back to back, about 4 s after the load's own
+// request, so the phone's radio is still awake from it and goes to sleep again as soon as they are done.
+var PF = { MAX: 4, EVERY: 600000, WAIT: 4000, t: 0, at: {} };
+function prefetchSoon(seq) {
+    clearTimeout(PF.t);
+    PF.t = setTimeout(function () { PF.t = 0; prefetch(seq); }, PF.WAIT);
+}
+function prefetch(seq) {
+    var net = navigator.connection;
+    if (net && (net.saveData || /2g/.test(net.effectiveType || ''))) return;
+    var iv = interval, live = function () { return seq === loadSeq && active && !document.hidden && !provisional && !(RP && !RP.picking); };
+    if (!live()) return;
+    var batt = navigator.getBattery ? navigator.getBattery().catch(function () { return null; }) : Promise.resolve(null);
+    batt.then(function (b) {
+        if (b && !b.charging && b.level <= 0.2) return false;           // low battery: only what the user opens
+        return bcGet('_idx');
+    }).then(function (idx) {
+        if (idx === false || !live()) return;
+        var want = [], seen = {}; seen[symbol] = 1;
+        var add = function (s) { if (s && !seen[s] && venueOf(s) !== 'var' && want.length < PF.MAX) { seen[s] = 1; want.push(s); } };
+        (Array.isArray(idx) ? idx : []).forEach(function (k) { add(String(k).split('|')[0]); });
+        watchList().forEach(add);
+        var i = 0;
+        (function next() {
+            if (!live() || i >= want.length) return;
+            var sym = want[i++], key = sym + '|' + iv;
+            if (Date.now() - (PF.at[key] || 0) < PF.EVERY) { next(); return; }
+            PF.at[key] = Date.now();
+            bcGet(key).then(function (e) {
+                if (e && Date.now() - e.t < PF.EVERY) return null;      // a fresh enough copy is there already
+                return getKlines(sym, iv, { limit: PAGE }).then(function (raw) {
+                    if (Array.isArray(raw) && raw.length >= 30) { var r = parseRows(raw); bcPut(key, r.rows, r.dec); }
+                });
+            }).catch(function () { /* the next load tries again */ }).then(next);
+        })();
+    });
 }
 function setProvisional(on) {
     if (provisional === on) return;
@@ -6044,7 +6088,7 @@ function reload(symbolChanged) {
             setProvisional(false);
             if (active) subscribeKline();
             syncFeatures();
-            bcSaveSoon(seq);
+            bcSaveSoon(seq); prefetchSoon(seq);
         })
         .catch(function (e) {
             if (seq !== loadSeq) return;
@@ -6883,5 +6927,5 @@ function boot() {
 window.addEventListener('DOMContentLoaded', boot);
 window.__rp = { start: replayStart, step: replayStep, trade: replayTrade, end: function () { replayEnd(false); }, state: function () { return RP; } };
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
-window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC };
+window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
 })();

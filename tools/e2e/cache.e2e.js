@@ -18,6 +18,7 @@ test('candle cache: seen coin and interval draw at once, the network replaces th
   const o = await open({ viewport: PHONE, app: true, latency: url => /\/klines/.test(url) ? slow : 0, fail: url => down && /\/klines/.test(url) });
   try {
     const { page } = o;
+    await page.evaluate(() => { window.__cf.pf.MAX = 0; });           // no prefetch here: its own test below
     const older = []; page.on('request', r => { if (/\/klines/.test(r.url()) && /endTime=/.test(r.url())) older.push(r.url()); });
     await page.waitForTimeout(2600);                                   // BTC 15m saved 2 s after it loaded
     await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await page.waitForTimeout(2600);
@@ -64,5 +65,42 @@ test('candle cache: seen coin and interval draw at once, the network replaces th
     assert.ok(!s.stale && s.close > 2500 && s.close < 3800, 'fresh after the retry: ' + JSON.stringify(s));
     // the two 503s are the failures this test made on purpose
     assert.deepStrictEqual(o.errors.filter(e => !/status of 503/.test(e)), []);
+  } finally { await o.browser.close(); }
+});
+
+test('prefetch: a few seconds after a load, the watchlist coins at this interval are cached, so the first switch is instant', async () => {
+  let slow = 0; const asked = [];
+  const o = await open({ viewport: PHONE, app: true, latency: url => /\/klines/.test(url) ? slow : 0 });
+  try {
+    const { page } = o;
+    page.on('request', r => { if (/\/klines/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('symbol') + '|' + new URL(r.url()).searchParams.get('interval')); });
+    // read from here, never by opening the database first (that would make an empty one before the page does)
+    const readIdx = () => page.evaluate(() => new Promise(res => { indexedDB.databases().then(ds => { if (!ds.some(d => d.name === 'cf_bars')) return res([]); const r = indexedDB.open('cf_bars'); r.onsuccess = () => { try { const q = r.result.transaction('b').objectStore('b').get('_idx'); q.onsuccess = () => { res(q.result || []); r.result.close(); }; } catch (e) { res([]); } }; }); }));
+    let idx = [];
+    for (let t = 0; t < 24 && idx.length < 5; t++) { await page.waitForTimeout(500); idx = await readIdx(); }
+    assert.deepStrictEqual([...idx].sort(), ['BTCUSDT|15m', 'ETHUSDT|15m', 'SOLUSDT|15m', 'SOXLUSDT|15m', 'XRPUSDT|15m'], 'the shown coin plus four from the watchlist');
+    const before = asked.length;
+    // another load right away does not fetch them again (once in 10 minutes)
+    await page.evaluate(() => window.CF.changeInterval('1h')); await page.waitForTimeout(300);
+    await page.evaluate(() => window.CF.changeInterval('15m')); await page.waitForTimeout(6000);
+    assert.deepStrictEqual(asked.slice(before).filter(k => /15m$/.test(k) && !/^BTC/.test(k)), [], 'no second prefetch of the same coins');
+    slow = 2500;
+    await page.evaluate(() => window.loadSymbol('SOLUSDT', '', '')); await page.waitForTimeout(400);
+    const s = await page.evaluate(() => { const a = window.__cf.candles; return { n: a.length, close: a[a.length - 1].close, loading: document.getElementById('loading').className !== 'hide' }; });
+    assert.ok(!s.loading && s.n === 1500 && s.close > 100 && s.close < 180, 'SOL never opened, shown at once from the prefetch: ' + JSON.stringify(s));
+    await page.waitForFunction(() => window.__cf.fresh === true, null, { timeout: 6000 });
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('prefetch: none while the battery is low and not charging', async () => {
+  const asked = [];
+  const o = await open({ viewport: PHONE, app: true, init: () => { navigator.getBattery = () => Promise.resolve({ charging: false, level: 0.15 }); } });
+  try {
+    const { page } = o;
+    page.on('request', r => { if (/\/klines/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('symbol')); });
+    await page.waitForTimeout(8000);                                  // the prefetch would have run 4 s after the load
+    assert.deepStrictEqual(asked.filter(x => x !== 'BTCUSDT'), [], 'only the coin on screen: ' + JSON.stringify(asked));
+    assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
