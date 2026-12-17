@@ -302,7 +302,7 @@ var chartType = LS.get('type', 'candle');                       // candle | ha |
 var DEFAULT_IND = {
     vol: true, ma: false, ema: true, boll: false, rsi: true, macd: false,
     cvd: true, oi: false, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: false,
-    vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false,
+    vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false, cbp: false, dvol: false,
     exh: true, levels: false, bstat: false, optexp: false, optlv: false, auto: false
 };
 var ind = Object.assign({}, DEFAULT_IND, LS.get('ind', {}));
@@ -4565,7 +4565,8 @@ var IND_KW = {
     vol: 'volume 볼륨', ma: 'sma moving average 이평 이동평균', ema: 'exponential moving average 이평', boll: 'bollinger bands bb 볼밴',
     vwap: 'volume weighted average price', st: 'supertrend 슈퍼트랜드', vp: 'volume profile poc 매물대 볼륨 프로파일 vpvr', rsi: 'relative strength index 변곡 과매수 과매도',
     macd: 'moving average convergence divergence', cvd: 'cumulative volume delta 델타', oi: 'open interest 미결제', fund: 'funding rate 펀딩',
-    lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', liq: 'liquidation 청산', trades: 'large trades whale 고래 대량 대형 체결 버블', fp: 'footprint 풋프린트',
+    lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', cbp: 'coinbase premium index 코인베이스 프리미엄 기관 미국 etf 현물 수요',
+    dvol: 'dvol deribit implied volatility iv vix 데리빗 내재 변동성 옵션 공포', liq: 'liquidation 청산', trades: 'large trades whale 고래 대량 대형 체결 버블', fp: 'footprint 풋프린트',
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
     liqmap: 'liquidation map heatmap 청산맵 추정', bidask: 'bid ask spread 호가 최우선', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
     exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진 변곡 전환', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제 변곡',
@@ -5077,12 +5078,14 @@ function indSpecs() {
             ['호가 · 체결 패널', '', 'dom'],
             ['거래소 합산', '', 'xex'],
             ['롱숏 비율', '', 'lsr'],
-            ['비트파이넥스 롱숏', '', 'bfx']
+            ['비트파이넥스 롱숏', '', 'bfx'],
+            ['코인베이스 프리미엄', '', 'cbp']
         ],
         tools: [
             ['자동 분석', '', 'auto'],
             ['옵션 만기', 'BTC · ETH', 'optexp'],
-            ['옵션 레벨', 'BTC · ETH', 'optlv']
+            ['옵션 레벨', 'BTC · ETH', 'optlv'],
+            ['DVOL (내재 변동성)', 'BTC · ETH', 'dvol']
         ]
     };
 }
@@ -5368,7 +5371,7 @@ function renderLegend() {
 var legendSel = null, legendSelT = 0, legendItemHooks = [];
 var LEG_NAME = { ma: 'MA', ema: 'EMA', boll: 'BB', vwap: 'VWAP', st: '슈퍼트렌드', vp: '매물대' };
 var FEAT_NAME = { fp: '풋프린트', bidask: '최우선 호가', trades: '대형 체결', depth: '호가 벽', heat: '호가 히트맵', liqmap: '예상 청산맵', dom: '호가 · 체결',
-    xex: '거래소 합산', liq: '실시간 청산', fund: '펀딩비', lsr: '롱숏 비율', bfx: '비트파이넥스 롱숏', oi: 'OI', cvd: 'CVD' };
+    xex: '거래소 합산', liq: '실시간 청산', fund: '펀딩비', lsr: '롱숏 비율', bfx: '비트파이넥스 롱숏', cbp: '코인베이스 프리미엄', dvol: 'DVOL', oi: 'OI', cvd: 'CVD' };
 var EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 var EYE_OFF = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>';
 var GRIP = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><circle cx="9" cy="5" r="1.7"/><circle cx="15" cy="5" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="19" r="1.7"/><circle cx="15" cy="19" r="1.7"/></svg>';
