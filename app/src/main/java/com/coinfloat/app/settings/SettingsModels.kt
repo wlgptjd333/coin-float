@@ -64,6 +64,22 @@ object RefreshInterval {
 
     fun pulses(ms: Long): Boolean = ms >= PULSE_FROM_MS
 
+    /** The floating mini chart's own redraw interval (its candle stream comes every 250 ms, so no faster). */
+    const val CHART_MIN_MS = 250L
+    const val CHART_DEFAULT_MS = 250L
+    val CHART_PRESETS = listOf(250L, 500L, 1_000L, 2_000L, 5_000L)
+
+    fun clampChart(ms: Long): Long = ms.coerceIn(CHART_MIN_MS, MAX_MS)
+
+    /**
+     * How often the mini chart may redraw live candles and prices. From [PULSE_FROM_MS] the messages of one pulse
+     * arrive within a second and are drawn as one frame.
+     */
+    fun chartFrameMs(chartMs: Long): Long = if (pulses(chartMs)) 1_000L else clampChart(chartMs)
+
+    /** Milliseconds until the next live frame may be drawn (0 or less: now). */
+    fun frameWait(lastFrameAt: Long, minFrameMs: Long, now: Long): Long = lastFrameAt + minFrameMs - now
+
     /** "0.5초", "1초", "1.5초", "15초" */
     fun label(ms: Long): String {
         val s = ms / 1000.0
@@ -78,6 +94,9 @@ object RefreshInterval {
         if (v.isNaN() || v.isInfinite() || v <= 0.0) return null
         return clamp(kotlin.math.round(v * 1000.0).toLong())
     }
+
+    /** As [parseSeconds], for the mini chart (0.25 s or more). */
+    fun parseChartSeconds(text: String): Long? = parseSeconds(text)?.let(::clampChart)
 }
 
 /** Colors for "up" and "down" on home and the floating window; kept equal to the chart's 상승 / 하락 색 (1.58.2). */
@@ -116,6 +135,8 @@ data class OverlaySettings(
     val customChartHeightDp: Int = 283,
     /** Floating window refresh interval in ms ([RefreshInterval]). */
     val refreshMs: Long = RefreshInterval.DEFAULT_MS,
+    /** The floating mini chart's redraw interval, apart from the prices' [refreshMs] (1.91.1). */
+    val chartRefreshMs: Long = RefreshInterval.CHART_DEFAULT_MS,
     val upDownScheme: UpDownScheme = UpDownScheme.GREEN_RED,
     /** Watchlist symbols kept off the floating window (the eye on the home screen); they stay in the watchlist. */
     val hiddenOverlaySymbols: Set<String> = emptySet()
