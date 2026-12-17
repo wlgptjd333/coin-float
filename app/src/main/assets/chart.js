@@ -3030,12 +3030,38 @@ addLayer('top', function (ctx, w, h) {
 // Like TradingView's compare: the base is the first visible candle, so it moves with every scroll, zoom and new candle.
 // The lines follow it on the next frame (they used to wait 250 ms and then jump), and only the candles on screen are
 // drawn: a rebase changes every point, and redrawing up to MAX_BARS points per coin on every frame of a scroll is heavy.
-var CMP_COLORS = ['#FF6D00', '#18FFFF', '#FF4081'];               // dashed, in colors no indicator uses
-// i0: the base candle the lines were drawn for, hi: the last candle drawn (-1: not drawn)
-var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), data: {}, series: {}, subs: {}, i0: -1, hi: -1, raf: 0 };
+// Like TradingView's Compare, each coin keeps the colour it was given when added (cf.compareCol: coin -> slot), so
+// removing another coin, reordering or opening a chart of one of them never repaints the rest, and the sheet's dot, the
+// dashed line and the legend always show the same colour. The slots avoid the colours on the main pane by default
+// (EMA 20 orange, EMA 50 blue, EMA 200 / text, VWAP cyan, rising / falling candles: the old orange, cyan and pink were
+// each mistaken for one of those) and go through lineInk / legCol like every other line, so they stay visible on light themes.
+var CMP_COLORS = ['#E040FB', '#FFD600', '#CE93D8'];               // magenta, yellow, orchid
+var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), col: {}, data: {}, series: {}, subs: {}, i0: -1, hi: -1, raf: 0 };
+(function () {
+    var saved = LS.get('compareCol', {}) || {}, used = {};
+    // keep each listed coin's saved slot (first one wins a clash), then give the others the free slots in list order
+    cmp.list.forEach(function (s) { var k = saved[s]; if (k === 0 || k === 1 || k === 2) { if (!used[k]) { cmp.col[s] = k; used[k] = 1; } } });
+    cmp.list.forEach(function (s) { if (cmp.col[s] == null) for (var k = 0; k < 3; k++) if (!used[k]) { cmp.col[s] = k; used[k] = 1; break; } });
+})();
+function cmpSaveCol() {
+    var out = {}; cmp.list.forEach(function (s) { if (cmp.col[s] != null) out[s] = cmp.col[s]; });
+    cmp.col = out; LS.set('compareCol', out);
+}
+function cmpAdd(sym) {
+    var used = {}; cmp.list.forEach(function (s) { used[cmp.col[s]] = 1; });
+    for (var k = 0; k < 3; k++) if (!used[k]) break;
+    cmp.list.push(sym); cmp.col[sym] = k % 3; LS.set('compare', cmp.list); cmpSaveCol();
+}
+function cmpRemove(sym) {
+    var k = cmp.list.indexOf(sym); if (k < 0) return;
+    cmp.list.splice(k, 1); LS.set('compare', cmp.list); cmpSaveCol();
+}
+function cmpBase0(sym) { return CMP_COLORS[(cmp.col[sym] || 0) % 3]; }
+function cmpLine(sym) { return lineInk(cmpBase0(sym)); }          // the dashed line (at least Lc 45, like indicator lines)
+function cmpText(sym) { return legCol(cmpBase0(sym)); }           // legend values and the sheet's dot (at least Lc 60)
 function cmpSyms() { return cmp.list.filter(function (s) { return s !== symbol; }); }
-function cmpSeries(sym, k) {
-    var col = CMP_COLORS[k % 3], se = cmp.series[sym];
+function cmpSeries(sym) {
+    var col = cmpLine(sym), se = cmp.series[sym];
     if (!se) {
         se = cmp.series[sym] = chart.addSeries(LW.LineSeries, { color: col, lineWidth: 1.5, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: PRICE_FMT });
         se.__col = col;
@@ -3081,7 +3107,7 @@ function cmpDraw() {
     var w = cmpWin(), i0 = w.i0, lo = Math.max(0, i0 - 1), hi = w.hi;
     cmp.i0 = i0; cmp.hi = hi;
     syms.forEach(function (sym, k) {
-        var d = cmp.data[sym], se = cmpSeries(sym, k); if (!d || d.iv !== interval) { if (d) { d.j = null; d.f = 0; } cmpClear(se); return; }
+        var d = cmp.data[sym], se = cmpSeries(sym); if (!d || d.iv !== interval) { if (d) { d.j = null; d.f = 0; } cmpClear(se); return; }
         var j = i0; while (j <= hi && !d.map.has(candles[j].time)) j++;   // a coin listed later starts at its own first candle
         if (j > hi) { d.j = null; d.f = 0; cmpClear(se); return; }
         var f = candles[j].close / d.map.get(candles[j].time), out = [];
@@ -3136,19 +3162,19 @@ function cmpLegend(i) {
     var syms = cmpSyms(); if (!syms.length || !candles.length) return '';
     var i0 = cmp.i0 >= 0 && cmp.i0 < candles.length ? cmp.i0 : cmpWin().i0, parts = [], c0 = candles[i0], c = candles[i];   // the lines' base
     if (c0 && c) { var pm = (c.close / c0.close - 1) * 100; parts.push('<span style="color:' + C.ink + '">' + symbol.replace(/USDT$/, '') + ' ' + (pm >= 0 ? '+' : '') + pm.toFixed(2) + '%</span>'); }
-    syms.forEach(function (sym, k) {
+    syms.forEach(function (sym) {
         var d = cmp.data[sym]; if (!d || !d.map.size || d.j == null || !candles[d.j] || !c) return;
         var a = d.map.get(candles[d.j].time), b = d.map.get(c.time); if (a == null || b == null) return;
-        var p = (b / a - 1) * 100; parts.push('<span style="color:' + CMP_COLORS[k % 3] + '">' + sym.replace(/USDT$/, '') + ' ' + (p >= 0 ? '+' : '') + p.toFixed(2) + '%</span>');
+        var p = (b / a - 1) * 100; parts.push('<span style="color:' + cmpText(sym) + '">' + sym.replace(/USDT$/, '') + ' ' + (p >= 0 ? '+' : '') + p.toFixed(2) + '%</span>');
     });
     return parts.join(' ');
 }
 function openCompare() {
     var rows = [noteRow('다른 코인을 겹쳐서, 화면 첫 봉부터 얼마나 오르고 내렸는지 비교합니다(최대 3개). 위쪽 수치에 각 코인의 % 변화가 나옵니다.')];
-    cmp.list.forEach(function (sym, k) {
+    cmp.list.forEach(function (sym) {
         var r = document.createElement('div'); r.className = 'row-opt';
-        r.innerHTML = '<span style="flex:1"><span style="color:' + CMP_COLORS[k % 3] + '">●</span> ' + sym + '</span><button class="tag" aria-label="빼기" style="color:' + C.down + '">✕</button>';
-        r.querySelector('button').onclick = function () { cmp.list.splice(k, 1); LS.set('compare', cmp.list); cmpSync(); openCompare(); };
+        r.innerHTML = '<span style="flex:1"><span style="color:' + cmpText(sym) + '">●</span> ' + sym + '</span><button class="tag" aria-label="빼기" style="color:' + C.down + '">✕</button>';
+        r.querySelector('button').onclick = function () { cmpRemove(sym); cmpSync(); openCompare(); };
         rows.push(r);
     });
     if (cmp.list.length < 3) {
@@ -3161,7 +3187,7 @@ function openCompare() {
             v = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!v) return;
             if (!/USDT$/.test(v)) v += 'USDT';
             if (v === symbol || cmp.list.indexOf(v) >= 0) { toast('이미 보고 있는 코인이에요'); return; }
-            cmp.list.push(v); LS.set('compare', cmp.list); cmpSync(); openCompare();
+            cmpAdd(v); cmpSync(); openCompare();
         }
         add.querySelector('.sv').onclick = function () { addSym(inp.value); };
         ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT'].filter(function (s) { return s !== symbol && cmp.list.indexOf(s) < 0; }).forEach(function (s) {
@@ -6552,5 +6578,5 @@ function boot() {
 window.addEventListener('DOMContentLoaded', boot);
 window.__rp = { start: replayStart, step: replayStep, trade: replayTrade, end: function () { replayEnd(false); }, state: function () { return RP; } };
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
-window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; } };
+window.__cf = { chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare };
 })();
