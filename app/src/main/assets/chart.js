@@ -5094,6 +5094,7 @@ function openIndicators() {
         return [
             navRow('시장 브리핑', '요약 · 반박기 · 내 가설', function () { if (CF.openBrief) CF.openBrief(); }),
             navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
+            navRow('코인 스캐너', '7년 실측 신호', function () { if (CF.openScan) CF.openScan(); }),
             navRow('코인 비교', cmpNames, openCompare),
             navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); })
         ];
@@ -6736,7 +6737,13 @@ function watchPaint() {
         }
     });
 }
-function watchPick(s) {
+// iv: also show this interval (the coin scanner opens a signal on its own timeframe); set before the switch, so the
+// new coin loads once, at that interval
+function watchPick(s, iv) {
+    if (iv && SEC[iv] && iv !== interval) {
+        if (s === symbol) { changeInterval(iv); return; }
+        interval = iv; LS.set('interval', iv); markInterval();
+    }
     if (s === symbol) return;
     if (window.AndroidBridge && typeof window.AndroidBridge.pickSymbol === 'function') bridge('pickSymbol', s);   // the app switches its header too
     else window.loadSymbol(s);
@@ -6804,6 +6811,7 @@ window.CF = {
     paneMember: function (key, m) { if (m) pineMembers[key] = m; else if (pineMembers[key]) delete pineMembers[key]; else return; relayout(); },
     paneForget: function (key) { forgetPaneKey(key); },
     axisLabels: function (fn) { axisHooks.push(fn); return function () { var i = axisHooks.indexOf(fn); if (i >= 0) axisHooks.splice(i, 1); redrawLayers(); }; },
+    pickSymbol: function (s, iv) { watchPick(s, iv); },
     _syncDirty: false,
     markSyncDirty: function () { CF._syncDirty = true; }
 };
