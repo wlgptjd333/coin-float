@@ -60,7 +60,10 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'gradle'
+
+      # Gradle's own cache action: restores the closest earlier cache even when a version bump changes build.gradle.kts
+      # (setup-java's cache key hashes the build files, so every release started cold and hit Maven Central's 429 limit)
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
