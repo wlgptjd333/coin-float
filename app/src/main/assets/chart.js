@@ -132,7 +132,7 @@ defineSettings('chart', {
         { k: 'top', adv: true, t: 'range', label: '위쪽 여백', def: 8, min: 0, max: 40, step: 1, unit: '%' },
         { k: 'bottom', adv: true, t: 'range', label: '아래쪽 여백', def: 20, min: 0, max: 50, step: 1, unit: '%' },
         { k: 'lastLine', t: 'bool', label: '현재가 선 · 라벨', def: true },
-        { k: AXK, t: 'range', label: '가격 축 숫자 크기 (축 왼쪽 가장자리를 끌어도 돼요)', def: AXK === 'axisFontW' ? 11 : 9, min: 8, max: 16, step: 1, unit: 'px' },
+        { k: AXK, t: 'range', label: '가격 축 숫자 크기', sub: '축 왼쪽 가장자리를 끌어도 돼요', def: AXK === 'axisFontW' ? 11 : 9, min: 8, max: 16, step: 1, unit: 'px' },
         { t: 'sec', label: '화면' },
         { k: 'theme', t: 'themes', label: '테마', def: 'soft', main: 5, opts: [['auto', 'Auto'], ['soft', 'Soft Dark'], ['paper', 'Paper'], ['night', 'Night'], ['day', 'Daylight'], ['dark', 'Vivid Dark'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', 'Black'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
@@ -4715,7 +4715,7 @@ function buildField(key, f, rerender) {
         inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = f.def; n = clampN(n, f.min, f.max); inp.value = n; setCfg(key, f.k, n); };
     } else if (f.t === 'range') {
         var fmt = function (n) { return (f.step < 1 ? n.toFixed(1) : String(Math.round(n))) + (f.unit || ''); };
-        el.innerHTML = '<div class="top"><span>' + f.label + '</span><span class="val">' + fmt(v) + '</span></div>' +
+        el.innerHTML = '<div class="top"><span>' + f.label + sub + '</span><span class="val">' + fmt(v) + '</span></div>' +
             '<input type="range" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + v + '">';
         var rg = el.querySelector('input'), vl = el.querySelector('.val');
         rg.oninput = function () { var n = parseFloat(rg.value); vl.textContent = fmt(n); setCfg(key, f.k, n); };
