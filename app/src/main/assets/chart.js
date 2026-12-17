@@ -2662,8 +2662,117 @@ function paint(ctx, d, selected, w, h) {
         var cx = mx + mw / 2, cy = up ? my - 14 : my + mh + 14;
         ctx.font = '600 10.5px -apple-system, Roboto, sans-serif';
         var tw = ctx.measureText(txt).width + 12, lx = Math.max(2, Math.min(w - tw - 2, cx - tw / 2));
-        label(ctx, txt, lx, Math.max(11, Math.min(h - 11, cy)), col, fgOn(col));
+        var ly = Math.max(11, Math.min(h - 11, cy));
+        label(ctx, txt, lx, ly, col, fgOn(col));
+        var mv = d.mv && moveLines(d.mv, d.b.price >= d.a.price);              // who moved it (moveRead), under the label
+        if (mv) {
+            ctx.font = '500 10.5px -apple-system, Roboto, sans-serif';
+            var dy = up ? -19 : 19, bg = hexA(C.panel || C.bg, 0.92);
+            if (up && ly - 19 * mv.length < 11) dy = 19;                   // no room above: under the box instead
+            mv.forEach(function (ln, k) {
+                var y2 = ly + dy * (k + 1), w2 = ctx.measureText(ln).width + 10;
+                if (y2 < 9 || y2 > h - 9) return;
+                label(ctx, ln, Math.max(2, Math.min(w - w2 - 2, cx - w2 / 2)), y2, bg, C.light ? '#1a1a1a' : '#E6E8EE');
+            });
+        }
     }
+}
+// ---- move reading (1.91.8, after GTE's "explain this move"): when a measurement is finished, a line under it says who
+// moved the price between the two points: futures (leveraged) or spot takers, and whether open interest grew (new
+// positions) or shrank (positions closed). Read from the candles on hand; spot candles and open interest are fetched
+// once per measurement (2 small REST calls), never in the background. It describes what happened; it does not predict.
+function moveSide(share) { return share == null || Math.abs(share) < 0.02 ? 0 : share > 0 ? 1 : -1; }
+// flow: perp and spot imbalance (delta / volume, -1..1, spot null when unknown) -> a few words
+function moveFlowWords(pp, sp) {
+    var ps = moveSide(pp), ss = moveSide(sp), wd = function (x) { return x > 0 ? '매수' : '매도'; };
+    if (sp == null) return ps ? '선물 ' + wd(ps) + ' 우위' : '매수 · 매도 비슷';
+    if (ps && ss && ps === ss) {
+        if (Math.abs(sp) > Math.abs(pp) * 1.25) return '현물 주도 ' + wd(ss);
+        if (Math.abs(pp) > Math.abs(sp) * 1.25) return '선물 주도 ' + wd(ps);
+        return '현물 · 선물 함께 ' + wd(ps);
+    }
+    if (ps && ss) return '현물 ' + wd(ss) + ' · 선물 ' + wd(ps);
+    if (ss) return '현물 ' + wd(ss) + ' 우위';
+    if (ps) return '선물 ' + wd(ps) + ' 우위';
+    return '매수 · 매도 비슷';
+}
+// open interest change in % with the price direction -> who was opening or closing
+function moveOiWords(doi, up) {
+    if (doi == null || Math.abs(doi) < 0.3) return '';
+    return doi > 0 ? (up ? '새 롱 유입' : '새 숏 유입') : (up ? '숏 정리' : '롱 정리');
+}
+function moveLines(mv, up) {
+    if (mv.pp == null && mv.vr == null) return null;
+    var head = [];
+    if (mv.pp != null) head.push(moveFlowWords(mv.pp, mv.sp));
+    var oiw = moveOiWords(mv.doi, up); if (oiw) head.push(oiw);
+    var f = [];
+    if (mv.pd != null) f.push('선물 ' + signedUsd(mv.pd));
+    if (mv.sd != null) f.push('현물 ' + signedUsd(mv.sd));
+    if (mv.doi != null) f.push('미결제 ' + (mv.doi >= 0 ? '+' : '') + mv.doi.toFixed(1) + '%');
+    if (mv.vr != null) f.push('거래량 ' + mv.vr.toFixed(1) + '배');
+    var out = [];
+    if (head.length) out.push(head.join(' · '));
+    if (f.length) out.push(f.join(' · '));
+    return out.length ? out : null;
+}
+function signedUsd(v) { return (v < 0 ? '-$' : '+$') + fmtVol(Math.abs(v)); }
+var OI_PERIODS = [['5m', 300], ['15m', 900], ['30m', 1800], ['1h', 3600], ['2h', 7200], ['4h', 14400], ['6h', 21600], ['12h', 43200], ['1d', 86400]];
+function moveRead(d) {
+    var n = candles.length; if (!n || !d || !d.b) return;
+    var t0 = Math.min(d.a.time, d.b.time), t1 = Math.max(d.a.time, d.b.time);
+    var i0 = firstIndexAtOrAfter(t0), i1 = firstIndexAtOrAfter(t1);
+    if (i0 < 0) return;
+    if (i1 < 0) i1 = n - 1; else if (candles[i1].time > t1) i1--;
+    if (i1 < i0) return;
+    var mv = { pp: null, pd: null, sp: null, sd: null, doi: null, vr: null }, qv = 0, pd = 0, has = true, i;
+    for (i = i0; i <= i1; i++) {
+        var c = candles[i], q = c.qv != null ? c.qv : c.volume * c.close;
+        qv += q;
+        if (c.qb == null || c.qv == null) has = false; else pd += 2 * c.qb - c.qv;
+    }
+    // volume against the 50 candles before it (as many as there are, 10 at least)
+    var k0 = Math.max(0, i0 - 50), bq = 0;
+    for (i = k0; i < i0; i++) bq += candles[i].qv != null ? candles[i].qv : candles[i].volume * candles[i].close;
+    if (i0 - k0 >= 10 && bq > 0) mv.vr = qv / (bq / (i0 - k0) * (i1 - i0 + 1));
+    var bn = venueOf(symbol) === 'bn';
+    if (bn && has && qv > 0) { mv.pd = pd; mv.pp = pd / qv; }       // Hyperliquid candles carry no taker side
+    d.mv = mv; DR.redraw();
+    if (!bn || mv.pp == null) return;
+    var sym = symbol, iv = interval, a = candles[i0].time, z = candles[i1].time, done = function () { if (DR.measure === d && symbol === sym && interval === iv) DR.redraw(); };
+    // spot: the spot CVD's candles when it already holds them, otherwise one request
+    var ssym = spotSymbol(), spotSum = function (get) {
+        var sq = 0, sdd = 0;
+        for (var j = i0; j <= i1; j++) { var s = get(candles[j].time); if (!s) return false; sq += s.qv; sdd += 2 * s.qb - s.qv; }
+        if (sq > 0) { mv.sd = sdd; mv.sp = sdd / sq; }
+        return true;
+    };
+    if (ssym && noSpot()[ssym] !== 1 && i1 - i0 < 1000) {
+        var own = spot.sym === ssym && spot.iv === iv;
+        if (!(own && spotSum(function (t) { return spot.map.get(t); }))) {
+            fetch('https://api.binance.com/api/v3/klines?symbol=' + ssym + '&interval=' + iv + '&startTime=' + a * 1000 + '&endTime=' + (z * 1000 + 999) + '&limit=1000').then(function (r) {
+                if (r.status === 400) { markNoSpot(ssym); return null; }
+                return r.ok ? r.json() : null;
+            }).then(function (rows) {
+                if (!Array.isArray(rows)) return;
+                var m = new Map(); rows.forEach(function (k) { m.set(Math.floor(k[0] / 1000), { qv: +k[7], qb: +k[10] }); });
+                if (spotSum(function (t) { return m.get(t); })) done();
+            }).catch(function () { /* the futures reading stands alone */ });
+        }
+    }
+    // open interest: Binance keeps 30 days of history; the finest period that covers the range in one request
+    var end = z + (SEC[iv] || 60), span = end - a;
+    if (a < candles[n - 1].time - 29.5 * 86400) return;                // (the newest candle is now)
+    var per = null;
+    for (i = 0; i < OI_PERIODS.length; i++) if (span / OI_PERIODS[i][1] <= 480) { per = OI_PERIODS[i]; break; }
+    if (!per) return;
+    fetch('https://fapi.binance.com/futures/data/openInterestHist?symbol=' + sym + '&period=' + per[0] + '&startTime=' + (a - per[1]) * 1000 + '&endTime=' + end * 1000 + '&limit=500').then(function (r) { return r.ok ? r.json() : null; }).then(function (rows) {
+        if (!Array.isArray(rows) || !rows.length) return;
+        var at = function (t) { var v = null; for (var j = 0; j < rows.length; j++) { if (+rows[j].timestamp <= t * 1000) v = +rows[j].sumOpenInterest; else break; } return v; };
+        var o0 = at(a), o1 = at(end);
+        if (o0 == null) o0 = +rows[0].sumOpenInterest;
+        if (o0 > 0 && o1 != null) { mv.doi = (o1 - o0) / o0 * 100; done(); }
+    }).catch(function () { /* no open interest: the line goes without it */ });
 }
 // ---- volume profile -----------------------------------------------------------------------------------------
 var vpCache = { key: '', base: '', at: 0, res: null }, vpTradeHook = null;
@@ -3801,7 +3910,7 @@ function onUp(e) {
         var dr = DR.draft;
         if (!ONE_POINT[dr.type] && !g.moved) { dr.awaiting = true; showHint('끝점을 누르세요'); DR.redraw(); return; }       // tap-tap flow
         DR.draft = null;
-        if (dr.type === 'measure') { DR.measure = dr; setTool(null); return; }
+        if (dr.type === 'measure') { DR.measure = dr; setTool(null); moveRead(dr); return; }
         dr.id = DR.nextId++; delete dr.awaiting; applyTemplate(dr); initDrawing(dr);
         if (dr.type === 'text') { setTool(null); openTextSheet(dr, true); return; }
         DR.list.push(dr); DR.sel = dr.id; DR.save(); setTool(null);
@@ -6983,5 +7092,5 @@ function boot() {
 window.addEventListener('DOMContentLoaded', boot);
 window.__rp = { start: replayStart, step: replayStep, trade: replayTrade, end: function () { replayEnd(false); }, state: function () { return RP; } };
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
-window.__cf = { gate: gate, get emaS() { return emaS; }, chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
+window.__cf = { gate: gate, moveRead: moveRead, moveLines: moveLines, get emaS() { return emaS; }, chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
 })();
