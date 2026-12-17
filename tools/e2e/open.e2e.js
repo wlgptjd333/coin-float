@@ -74,11 +74,31 @@ test('perceived speed: coin and interval changes and opening the chart again, at
     await page.waitForTimeout(2500);
     // the app opened again: a new page with the same storage, then the app hands it the coin as on start
     await page.evaluate(() => window.setActive && window.setActive(false)); await page.waitForTimeout(500);
-    await page.reload(); cdp = await o.ctx.newCDPSession(page); await slow(); await page.waitForTimeout(600);
+    await page.reload(); cdp = await o.ctx.newCDPSession(page); await slow();
+    // page start to its load event (scripts fetched, parsed and run): where the app hands it the coin. Measured at full
+    // speed here (throttling starts with the new page's session); the WebView's own start-up is not in it.
+    R.boot = await page.evaluate(() => { const n = performance.getEntriesByType('navigation')[0]; return { domReadyMs: +n.domContentLoadedEventEnd.toFixed(0), loadMs: +n.loadEventEnd.toFixed(0) }; });
+    console.log('PERF OPEN page start (full speed)            ' + JSON.stringify(R.boot));
+    await page.waitForTimeout(600);
     R.reopen = await timeIt(page, cdp, 'chart opened again (BTC 15m)', "window.loadSymbol('BTCUSDT', '15m', ''); window.setImmersive && window.setImmersive(false)", 'BTCUSDT', '15m');
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     console.log('PERF OPEN SUMMARY ' + JSON.stringify(R));
-    Object.values(R).forEach(r => assert.ok(r.shownMs > 0, 'candles never showed'));
+    Object.entries(R).forEach(([k, r]) => k === 'boot' || assert.ok(r.shownMs > 0, 'candles never showed: ' + k));
     assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+// the chart page started at phone speed: scripts parsed and run (load event), then the first candles (BTC 15m was seen
+// a moment before, so with the candle cache they come from it). Android starting the WebView itself is not in this number.
+test('perceived speed: the chart page started at phone speed', async () => {
+  const o = await open({ viewport: PHONE, app: true, latency: LATENCY });
+  try {
+    const page = await o.ctx.newPage(), cdp = await o.ctx.newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await page.goto(new URL('chart.html', o.page.url()).href, { waitUntil: 'load' });
+    const nav = await page.evaluate(() => { const n = performance.getEntriesByType('navigation')[0]; return { domReadyMs: +n.domContentLoadedEventEnd.toFixed(0), loadMs: +n.loadEventEnd.toFixed(0) }; });
+    await cdp.send('Performance.enable');
+    const r = await timeIt(page, cdp, 'first candles after the page loaded', "window.loadSymbol('BTCUSDT', '15m', ''); window.setImmersive && window.setImmersive(false)", 'BTCUSDT', '15m');
+    console.log('PERF OPEN COLD ' + JSON.stringify(Object.assign({}, nav, { thenShownMs: r.shownMs, totalMs: nav.loadMs + r.shownMs })));
   } finally { await o.browser.close(); }
 });

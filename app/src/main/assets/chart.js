@@ -5999,9 +5999,9 @@ function reload(symbolChanged) {
     // exchange's candles replace them when they come. Too old a copy would only jump: it waits for the network.
     if (loadedKey !== key) bcGet(key).then(function (e) {
         if (seq !== loadSeq || fresh || !e || !e.a || e.a.length < BC.F * 30) return;
-        var rows = bcRows(e.a), age = Date.now() / 1000 - rows[rows.length - 1].time;
-        if (age > curSec() * BC.STALE) return;
-        try { paintRows(rows, e.dec, false); setProvisional(true); } catch (err) { console.error(err); }
+        // candles missed since the copy was saved: the jump the real candles would make (the copy was current then)
+        if ((Date.now() - e.t) / 1000 > curSec() * BC.STALE) return;
+        try { paintRows(bcRows(e.a), e.dec, false); setProvisional(true); } catch (err) { console.error(err); }
     });
     getKlines(symbol, interval, { limit: PAGE })
         .then(function (raw) {
