@@ -517,3 +517,28 @@ test('market briefing: the 7-year edge card sits on top and the AI snapshot copi
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+test('coin compare: lines follow the first visible candle on the next frame, drawn for the screen only', async () => {
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.compare': JSON.stringify(['ETHUSDT']) } });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => { const s = window.__cf.cmp.series.ETHUSDT; return s && s.data().length > 0; }, null, { timeout: 5000 });
+    // the base candle's close, the line's value there, how many points are drawn and the first one's time
+    const at = (from, to) => page.evaluate(([from, to]) => new Promise(res => {
+      const cf = window.__cf, c = cf.candles, n = c.length;
+      cf.chart.timeScale().setVisibleLogicalRange({ from: n - from, to: n - to });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const se = cf.cmp.series.ETHUSDT, d = se.data(), i0 = Math.ceil(n - from), p = d.find(x => x.time === c[i0].time);
+        res({ n, i0, base: cf.cmp.i0, close: c[i0].close, line: p ? p.value : null, count: d.length, first: d[0].time, before: c[i0 - 1].time });
+      }));
+    }), [from, to]);
+    for (const [from, to] of [[80.4, -5], [300.6, 220], [150.2, 60]]) {
+      const r = await at(from, to);
+      assert.ok(r.n >= 400, 'candles: ' + r.n);
+      assert.strictEqual(r.base, r.i0, 'base is the first fully visible candle');
+      assert.ok(r.line != null && Math.abs(r.line / r.close - 1) < 1e-9, 'line meets the candle at the base: ' + r.line + ' vs ' + r.close);
+      assert.strictEqual(r.first, r.before, 'drawn from one candle before the base (reaches the left edge)');
+      assert.ok(r.count <= Math.ceil(from - to) + 3, 'only the screen is drawn: ' + r.count + ' points');
+    }
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
