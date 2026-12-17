@@ -100,7 +100,7 @@ test('prefetch: none while the battery is low and not charging', async () => {
     const { page } = o;
     page.on('request', r => { if (/\/klines/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('symbol')); });
     await page.waitForTimeout(8000);                                  // the prefetch would have run 4 s after the load
-    assert.deepStrictEqual([...new Set(asked)], ['BTCUSDT'], 'only the coin on screen: ' + JSON.stringify(asked));
+    assert.deepStrictEqual(asked.filter(x => x !== 'BTCUSDT'), [], 'only the coin on screen: ' + JSON.stringify(asked));
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });

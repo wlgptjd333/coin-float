@@ -72,14 +72,8 @@ async function run(off) {
     const slow = async () => { await cdp.send('Performance.enable'); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 }); };
     const pre = off ? OFF : '';
     if (off) await page.evaluate(OFF);
-    await slow(); await page.waitForTimeout(8000);                  // the watchlist prefetch (4 s after the load) is done
+    await slow();
     const R = {};
-    const go = async (k, label, act, sym, iv) => { R[k] = await timeIt(page, cdp, tag + ' ' + label, pre + act, sym, iv); await page.waitForTimeout(7000); };    // the prefetch after a load (4 s, then a few requests) is over before the next
-    await go('coinOther', 'coin, first time, not in the watchlist (BTC → DOGE)', "window.loadSymbol('DOGEUSDT', '', '')", 'DOGEUSDT', '15m');
-    await go('coinList', 'coin, first time, in the watchlist (DOGE → ETH)', "window.loadSymbol('ETHUSDT', '', '')", 'ETHUSDT', '15m');
-    await go('coinBack', 'coin, seen before (ETH → BTC)', "window.loadSymbol('BTCUSDT', '', '')", 'BTCUSDT', '15m');
-    await go('ivNew', 'interval, first time (15m → 1h)', "window.CF.changeInterval('1h')", 'BTCUSDT', '1h');
-    await go('ivBack', 'interval, seen before (1h → 15m)', "window.CF.changeInterval('15m')", 'BTCUSDT', '15m');
     // battery: requests to the exchanges and main-thread time with nobody touching the screen, after a switch (the
     // cache saves, a prefetch), on an untouched chart and in the background. Radio and CPU time are what a phone's
     // battery pays for here; this counts them in the browser, not on a phone.
@@ -94,6 +88,13 @@ async function run(off) {
       B[k] = { requests: req, taskMs: +((b[0] - a[0]) * 1000).toFixed(0), scriptMs: +((b[1] - a[1]) * 1000).toFixed(0) };
       console.log('PERF OPEN ' + (tag + ' ' + label).padEnd(62) + ' ' + JSON.stringify(B[k]));
     };
+    await quiet('firstLoad', 'battery: the 8 s after the chart loaded (prefetch included)', '', 8000);
+    const go = async (k, label, act, sym, iv) => { R[k] = await timeIt(page, cdp, tag + ' ' + label, pre + act, sym, iv); await page.waitForTimeout(7000); };    // the prefetch after a load (4 s, then a few requests) is over before the next
+    await go('coinOther', 'coin, first time, not in the watchlist (BTC → DOGE)', "window.loadSymbol('DOGEUSDT', '', '')", 'DOGEUSDT', '15m');
+    await go('coinList', 'coin, first time, in the watchlist (DOGE → ETH)', "window.loadSymbol('ETHUSDT', '', '')", 'ETHUSDT', '15m');
+    await go('coinBack', 'coin, seen before (ETH → BTC)', "window.loadSymbol('BTCUSDT', '', '')", 'BTCUSDT', '15m');
+    await go('ivNew', 'interval, first time (15m → 1h)', "window.CF.changeInterval('1h')", 'BTCUSDT', '1h');
+    await go('ivBack', 'interval, seen before (1h → 15m)', "window.CF.changeInterval('15m')", 'BTCUSDT', '15m');
     await quiet('afterSwitch', 'battery: a switch and the 15 s after it (BTC → SOL)', pre + "window.loadSymbol('SOLUSDT', '', '')", 15000);
     await quiet('idle', 'battery: chart open, untouched, 20 s', '', 20000);
     await quiet('background', 'battery: the app in the background, 20 s', 'window.setActive(false)', 20000);
