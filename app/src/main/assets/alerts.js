@@ -370,6 +370,7 @@ function openList() {
             rows.push(br);
         }
     }
+    if (hasBridge && data.rules.some(function (r) { return r.on && ivMin(r.interval) < BATCH_MAX; })) rows.push(batchBox());
     rows.push(alertProfilesBox());
     rows.push(CF.navRow('알람 신뢰도 · 사용 가이드', '등급표 · 단타/스윙 · 메이저 vs 알트', function () { if (CF.openGuide) CF.openGuide(openList, 'alerts'); }));
     rows.push(CF.sectionTitle(base(sym) + ' 알람'));
@@ -391,6 +392,39 @@ function openList() {
         rows.push(clr);
     }
     CF.openSheet('알람', rows);
+}
+// Screen off: alerts on candles shorter than this many minutes are checked together once per period (0 = every close).
+// The app keeps the value; the presets and the custom field match the floating window's refresh interval setting.
+var BATCH_PRESETS = [10, 15, 30, 60], BATCH_MIN = 10, BATCH_MAX = 240, batchCustom = false;
+function ivMin(iv) { var m = /^(\d+)([mhdw])$/.exec(iv || ''); return m ? +m[1] * ({ m: 1, h: 60, d: 1440, w: 10080 })[m[2]] : 0; }
+function batchLabel(n) { return n >= 60 && n % 60 === 0 ? (n / 60) + '시간' : n + '분'; }
+function batchNote(n) {
+    if (!n) return '화면이 꺼져 있어도 봉이 마감될 때마다 확인해요. 짧은 봉 알람이 많으면 폰을 자주 깨워요.';
+    return '화면이 꺼져 있으면 ' + batchLabel(n) + '보다 짧은 봉 알람을 ' + batchLabel(n) + '마다 모아서 확인해요. 그사이 마감된 봉도 빠짐없이 확인하고, 화면을 켜면 바로 봉마다 확인해요.';
+}
+function batchBox() {
+    var cur = data.batchMin == null ? 15 : +data.batchMin;
+    var custom = batchCustom || (cur > 0 && BATCH_PRESETS.indexOf(cur) < 0);
+    var set = function (n) { data.batchMin = n; action('batch:' + n); };
+    var opts = [[0, '봉마다']].concat(BATCH_PRESETS.map(function (n) { return [n, batchLabel(n) + (n === 15 ? ' (추천)' : '')]; })).concat([['c', '직접']]);
+    var box = el('div', '', '');
+    box.appendChild(seg('화면 꺼졌을 때 알람 확인', opts, custom ? 'c' : cur, function (v) {
+        if (v === 'c') { batchCustom = true; if (cur <= 0) set(20); openList(); return; }
+        batchCustom = false; set(v); openList();
+    }));
+    if (custom) {
+        var f = el('div', 'fld', '<div class="top"><span>분 (' + BATCH_MIN + ' ~ ' + BATCH_MAX + ')</span><input type="number" inputmode="numeric" step="1" min="' + BATCH_MIN + '" max="' + BATCH_MAX + '" value="' + (cur > 0 ? cur : 20) + '"></div>');
+        var inp = f.querySelector('input');
+        inp.onchange = function () {
+            var n = Math.round(parseFloat(inp.value));
+            if (!isFinite(n)) { inp.value = cur > 0 ? cur : 20; return; }
+            n = Math.max(BATCH_MIN, Math.min(BATCH_MAX, n));
+            inp.value = n; set(n); var nt = box.querySelector('.note'); if (nt) nt.textContent = batchNote(n);
+        };
+        box.appendChild(f);
+    }
+    box.appendChild(CF.noteRow(batchNote(cur)));
+    return box;
 }
 // yellow text: the darker gold on light themes (plain #F0B90B is barely readable on white)
 function gold() { return (CF.C && CF.C.goldInk) || '#F0B90B'; }

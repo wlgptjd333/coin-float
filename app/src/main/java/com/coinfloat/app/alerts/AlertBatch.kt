@@ -1,0 +1,67 @@
+package com.coinfloat.app.alerts
+
+import android.content.Context
+import android.os.PowerManager
+
+/**
+ * With the screen off, rules on candles shorter than the chosen period (3m, 5m, ...) are checked together once per
+ * period instead of at every close. Each check wakes the phone and its radio (on mobile data the modem then stays in
+ * its high-power state for about 10 s), so the default alerts' 3m and 5m rules alone woke it about 670 times a day.
+ * The candles that closed in between are all still checked, oldest first, so nothing is skipped, only later. Rules on
+ * longer candles keep their own close, and with the screen on every rule is checked at its close as before.
+ */
+object AlertBatch {
+    private const val PREFS = "cf_alerts"
+    private const val KEY = "screenOffBatchMin"
+    private const val KEY_LAST_SHORT = "lastShortCheck"
+    const val MIN = 10
+    const val MAX = 240
+    const val DEFAULT = 15
+    val PRESETS = listOf(10, 15, 30, 60)
+
+    /** Minutes; 0 = check every close with the screen off too. */
+    fun minutes(context: Context): Int =
+        clamp(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, DEFAULT))
+
+    fun setMinutes(context: Context, min: Int) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY, clamp(min)).apply()
+    }
+
+    fun clamp(min: Int): Int = if (min <= 0) 0 else min.coerceIn(MIN, MAX)
+
+    fun screenOn(context: Context): Boolean = runCatching {
+        (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+    }.getOrDefault(true)
+
+    /** The batch period in ms that applies now: 0 with the screen on or batching off. */
+    fun activeMs(context: Context): Long = if (screenOn(context)) 0L else minutes(context) * 60_000L
+
+    fun lastShortCheck(context: Context): Long =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_SHORT, 0L)
+
+    fun setLastShortCheck(context: Context, at: Long) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_SHORT, at).apply()
+    }
+
+    /** A rule on [interval] waits for the batch (its candles are shorter than the period). */
+    fun batched(interval: String, batchMs: Long): Boolean = batchMs > 0 && AlertTime.length(interval) < batchMs
+
+    /** Batch boundaries are aligned to UTC like candles (a 15-minute batch lands on the 15m closes). */
+    fun nextBoundary(now: Long, batchMs: Long): Long = Math.floorDiv(now, batchMs) * batchMs + batchMs
+
+    /** A batch boundary has passed since the batched rules were last checked. */
+    fun boundaryPassed(lastShort: Long, now: Long, batchMs: Long): Boolean =
+        Math.floorDiv(now, batchMs) > Math.floorDiv(lastShort, batchMs)
+
+    /** When the next check is due: each rule's next close, or the next boundary for a batched rule. Null without rules. */
+    fun nextWake(intervals: Collection<String>, now: Long, batchMs: Long): Long? = intervals.minOfOrNull {
+        if (batched(it, batchMs)) nextBoundary(now, batchMs) else AlertTime.nextClose(it, now)
+    }
+
+    /** Closed candles a check looks back over: enough to cover a whole batch period. */
+    fun catchUp(interval: String, batchMs: Long, base: Int): Int {
+        if (batchMs <= 0) return base
+        val len = AlertTime.length(interval)
+        return maxOf(base, ((batchMs + len - 1) / len).toInt() + 1)
+    }
+}
