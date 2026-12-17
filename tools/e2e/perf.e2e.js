@@ -71,7 +71,7 @@ test('perf report: scroll, zoom, crosshair, live ticks and idle with default ind
   try {
     const { page } = o, cdp = await o.ctx.newCDPSession(page);
     await cdp.send('Performance.enable'); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
-    await page.waitForFunction(() => { const s = window.__cf.cmp && window.__cf.cmp.series.ETHUSDT; return s && s.data().length > 0; }, null, { timeout: 8000 });
+    await page.waitForFunction(() => { const m = window.__cf.cmp; return m && m.data.ETHUSDT && m.data.ETHUSDT.f > 0 && m.painted > 0; }, null, { timeout: 8000 });
     // older history so zoom-out has thousands of candles, like a real session
     for (let k = 0; k < 4; k++) { await page.evaluate(() => window.__cf.chart.timeScale().setVisibleLogicalRange({ from: -50, to: 150 })); await page.waitForTimeout(700); }
     await page.evaluate(() => window.__cf.chart.timeScale().scrollToRealTime()); await page.waitForTimeout(800);
