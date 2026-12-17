@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -111,6 +112,23 @@ class CandleStickChartView @JvmOverloads constructor(
         invalidate()
     }
 
+    // Live updates (the candle stream every 250 ms, prices every refresh) are drawn at most once per [minFrameMs]: the
+    // floating window's refresh interval. Before 1.91.1 each candle message redrew the chart, about 4 frames a second
+    // whatever the interval was set to. Loading, new data, colors and touch still draw at once.
+    var minFrameMs = 0L
+    private var lastFrameAt = 0L
+    private var frameQueued = false
+    private val frameRunnable = Runnable { frameQueued = false; invalidate() }
+    private fun requestLiveFrame() {
+        if (touchedCandleIndex != null || frameQueued) return   // nothing moves while the finger inspects a candle
+        val wait = com.coinfloat.app.settings.RefreshInterval.frameWait(lastFrameAt, minFrameMs, SystemClock.uptimeMillis())
+        if (wait <= 0L) invalidate() else { frameQueued = true; postDelayed(frameRunnable, wait) }
+    }
+    override fun onDetachedFromWindow() {
+        removeCallbacks(frameRunnable); frameQueued = false
+        super.onDetachedFromWindow()
+    }
+
     // Touch inspection: index into [klines] of the candle under the finger
     private var touchedCandleIndex: Int? = null
     var onCandleTouched: ((KlineItem?) -> Unit)? = null
@@ -178,8 +196,7 @@ class CandleStickChartView @JvmOverloads constructor(
         } else {
             klines[lastIndex] = last.copy(close = price, high = max(last.high, price), low = min(last.low, price))
         }
-        // nothing on screen moves while the finger inspects a candle; skip the redraw then
-        if (touchedCandleIndex == null) invalidate()
+        requestLiveFrame()
     }
 
     private var cachedMaxPrice = Float.NaN
@@ -207,7 +224,7 @@ class CandleStickChartView @JvmOverloads constructor(
             }
         }
         currentLivePrice = item.close
-        if (touchedCandleIndex == null) invalidate()
+        requestLiveFrame()
     }
 
     // ---- geometry shared by drawing and touch ----------------------------------------------------------------------
@@ -252,6 +269,7 @@ class CandleStickChartView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        lastFrameAt = SystemClock.uptimeMillis()
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
