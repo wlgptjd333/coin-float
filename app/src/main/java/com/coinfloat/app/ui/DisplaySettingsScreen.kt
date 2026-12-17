@@ -296,16 +296,14 @@ private fun UpDownSwatch() {
 
 /**
  * How often the floating window redraws: presets plus any value typed in seconds. The line under it says what the
- * chosen interval does, so the trade-off is visible where it is picked.
+ * chosen interval does in one short line; the battery trade-off is in the stability help, not on the screen.
  */
 @Composable
 private fun RefreshIntervalBlock(ms: Long, onChange: (Long) -> Unit) {
     val tag = when {
-        ms < 200L -> "배터리 많이 씀"
-        ms < 500L -> "빠름"
-        ms <= 1_000L -> "추천"
-        ms < RefreshInterval.PULSE_FROM_MS -> "절약"
-        else -> "최대 절약"
+        ms < 200L -> "실시간"
+        ms in 500L..1_000L -> "추천"
+        else -> null
     }
     IntervalBlock(
         title = "시세 갱신 간격",
@@ -380,12 +378,11 @@ private fun IntervalBlock(
     }
 }
 
-/** One line on what [ms] does to freshness and battery, in the words the setting is picked by. */
+/** One short line on what [ms] does, in plain words: battery and data detail live in the stability help. */
 internal fun refreshIntervalNote(ms: Long): String = when {
-    ms < 200L -> "체결마다 받아요. 가장 빠르지만 데이터와 배터리를 가장 많이 써요."
-    ms < 500L -> "바이낸스 시세를 0.25초마다 받아요. 0.5초보다 데이터를 약 3배 받아요."
-    ms < RefreshInterval.PULSE_FROM_MS -> "바이낸스 시세를 0.5초마다 받고, 가격이 바뀐 줄만 ${RefreshInterval.label(ms)}마다 다시 그려요."
-    else -> "${RefreshInterval.label(ms)}마다 잠깐 연결해 새 가격을 받고 바로 끊어요. 통신을 쉬는 동안 배터리가 덜 들어요."
+    ms < 200L -> "체결될 때마다 바로 바뀌어요."
+    ms < RefreshInterval.PULSE_FROM_MS -> "가격이 바뀌면 ${RefreshInterval.label(ms)} 안에 보여줘요."
+    else -> "${RefreshInterval.label(ms)}마다 잠깐 연결해 새 가격을 받아요."
 }
 
 @Composable

@@ -320,7 +320,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             settingsRepository.updateOverlayVisible(false)
         }
-        android.widget.Toast.makeText(context, "시세창을 숨겼습니다. (시세 수신은 배터리를 위해 일시정지)", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, "시세창을 숨겼어요.", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun showOverlay() {

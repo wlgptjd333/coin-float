@@ -635,7 +635,7 @@ CF.defineSettings('dom', {
         { k: 'cum', t: 'bool', label: '누적 잔량으로 막대 표시', def: false },
         { k: 'traded', t: 'bool', label: '가격별 최근 5분 체결량', def: true },
         { k: 'chg', t: 'bool', label: '잔량 변화 표시', def: true },
-        { k: 'fast', t: 'bool', label: '빠른 갱신 (0.1초)', sub: '배터리를 조금 더 써요', def: false },
+        { k: 'fast', t: 'bool', label: '빠른 갱신 (0.1초)', def: false },
         { t: 'sec', label: '체결' },
         { k: 'min', t: 'sel', label: '표시할 최소 금액', def: '1000', opts: [['0', '전체'], ['1000', '$1K'], ['10000', '$10K'], ['50000', '$50K'], ['100000', '$100K']] },
         { k: 'big', t: 'sel', label: '강조할 금액', def: '100000', opts: [['50000', '$50K'], ['100000', '$100K'], ['250000', '$250K'], ['1000000', '$1M']] },
