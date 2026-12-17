@@ -5987,6 +5987,28 @@ function paintRows(rows, dec, keepView) {
     showPrice(candles[n - 1].close, 0);
 }
 
+// The exchange's candles for the cached copy on screen. A copy from minutes ago differs only in its last few candles:
+// those go in the way live ticks do (each indicator moves one point), and the full rebuild, one more 80-130 ms stall on a
+// phone right after the first, only happens when more changed. Closed candles that differ (another source) rebuild too.
+function mergeTail(rows, dec) {
+    var n = candles.length, m = rows.length, k = -1, i;
+    if (n < 3 || m < 3 || Math.max(0, Math.min(8, dec)) !== precision || chartType === 'ha') return false;
+    var last = candles[n - 1].time;
+    for (i = m - 1; i >= m - 6 && i >= 0; i--) if (rows[i].time === last) { k = i; break; }
+    if (k < 2) return false;
+    for (i = 1; i <= 2; i++) {
+        var a = candles[n - 1 - i], b = rows[k - i];
+        if (a.time !== b.time || a.open !== b.open || a.high !== b.high || a.low !== b.low || a.close !== b.close || a.volume !== b.volume) return false;
+    }
+    for (i = k; i < m; i++) {
+        if (i === k) candles[n - 1] = rows[i]; else candles.push(rows[i]);
+        pushLast();
+    }
+    scheduleLegend(); if (m - 1 > k) DR.redraw();
+    showPrice(candles[candles.length - 1].close, 0);
+    return true;
+}
+
 function reload(symbolChanged) {
     var seq = ++loadSeq, key = symbol + '|' + interval, fresh = false;
     if (loadedKey && loadedKey !== key && !provisional) bcSave();   // the coin we leave, as it is now (live candles included)
@@ -6010,7 +6032,7 @@ function reload(symbolChanged) {
             if (!Array.isArray(raw) || !raw.length) throw new Error('empty');
             showLoadError('');
             var res = parseRows(raw), keep = provisional && loadedKey === key;
-            paintRows(res.rows, res.dec, keep);
+            if (!(keep && mergeTail(res.rows, res.dec))) paintRows(res.rows, res.dec, keep);
             setProvisional(false);
             if (active) subscribeKline();
             syncFeatures();
