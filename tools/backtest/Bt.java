@@ -377,6 +377,54 @@ public class Bt {
             ks[x] * 100, 100.0 * fill[x] / n, ret4[x] / fill[x], 100.0 * win[x] / fill[x], 100.0 * loss[x] / fill[x], net[x] / fill[x], net[x] / n);
     }
 
+
+    static List<Sig> longOnly(List<Sig> in) { List<Sig> out = new ArrayList<>(); for (Sig g : in) if (g.dir == 1) out.add(g); return out; }
+
+    /** The app's default alerts on two coins: how often each fires, how it does after fees, and how often both coins fire
+     *  within one candle of each other (then the second alert tells little new). args: BTCUSDT ETHUSDT. */
+    static void overlap(List<Sym> syms) {
+        LinkedHashMap<String, Object[]> rules = new LinkedHashMap<>();
+        rules.put("exh3m 2x 1.2 w40 long", new Object[] { 3, (Rule) (s, tf) -> longOnly(exh(tf.get(3), 2, 1.2, 0.4, 20, 0, 0, 20)) });
+        rules.put("exh15m 3x 0.8 w40 long", new Object[] { 15, (Rule) (s, tf) -> longOnly(exh(tf.get(15), 3, 0.8, 0.4, 20, 0, 0, 20)) });
+        rules.put("vol5m 4x b0.2 LIVE follow", new Object[] { 5, (Rule) (s, tf) -> volLive(s, tf.get(5), 4, 0.2, 20, false) });
+        rules.put("brk4h 50 vol1.5 follow", new Object[] { 240, (Rule) (s, tf) -> brk(tf.get(240), 50, 1.5) });
+        rules.put("vol4h 4x b0.2 close follow", new Object[] { 240, (Rule) (s, tf) -> volClose(tf.get(240), 4, 0.2, 20, false) });
+        rules.put("brk1d 20 follow", new Object[] { 1440, (Rule) (s, tf) -> brk(tf.get(1440), 20, 0) });
+        int[] tfs = { 3, 5, 15, 240, 1440 };
+        List<Map<Integer, Tf>> tfl = new ArrayList<>();
+        for (Sym s : syms) { Map<Integer, Tf> tf = new HashMap<>(); for (int m : tfs) tf.put(m, agg(s, m)); tfl.add(tf); }
+        System.out.println("overlap: share of a coin's alerts with an alert of the same rule on the other coin within one candle");
+        for (Map.Entry<String, Object[]> r : rules.entrySet()) {
+            int m = (Integer) r.getValue()[0]; Rule rule = (Rule) r.getValue()[1];
+            List<List<Sig>> sg = new ArrayList<>(); List<long[]> times = new ArrayList<>();
+            for (int i = 0; i < syms.size(); i++) {
+                List<Sig> g = rule.run(syms.get(i), tfl.get(i)); sg.add(g);
+                long[] t = new long[g.size()]; for (int j = 0; j < g.size(); j++) t[j] = syms.get(i).t0 + g.get(j).e * 60000L; times.add(t);
+            }
+            long win = m * 60000L;
+            System.out.println(r.getKey());
+            int union = 0;
+            for (int i = 0; i < syms.size(); i++) {
+                Sym s = syms.get(i); double days = s.n / 1440.0;
+                Acc all = new Acc(), both = new Acc(), alone = new Acc();
+                long[] other = times.get(1 - i); int shared = 0;
+                for (int j = 0; j < sg.get(i).size(); j++) {
+                    long t = times.get(i)[j]; boolean hit = false;
+                    for (long o : other) if (Math.abs(o - t) <= win) { hit = true; break; }
+                    if (hit) shared++;
+                    eval(s, sg.get(i).get(j), all); eval(s, sg.get(i).get(j), hit ? both : alone);
+                }
+                int n = sg.get(i).size();
+                System.out.println(row("   " + s.name + " all", all, days));
+                System.out.println(row("   " + s.name + " other coin too", both, days));
+                System.out.println(row("   " + s.name + " alone", alone, days));
+                System.out.printf("   %s: %d alerts, %d (%.0f%%) with the other coin%n", s.name, n, shared, n == 0 ? 0 : 100.0 * shared / n);
+                if (i == 0) union += n; else union += n - shared;
+            }
+            System.out.printf("   either coin: %.2f/d (BTC only would be %.2f/d)%n", union / (syms.get(0).n / 1440.0), sg.get(0).size() / (syms.get(0).n / 1440.0));
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         String dir = args[0];
         String mode = args[1];
@@ -390,6 +438,7 @@ public class Bt {
             deep("exh5m 3x 0.8 w50", syms, (s, tf) -> exh(tf.get(5), 3, 0.8, 0.5, 20, 0, 0, 20));
             return;
         }
+        if (mode.equals("overlap")) { overlap(syms); return; }
         if (mode.equals("trend")) {
             // the trend-following rules of the other built-in profiles, judged in their own direction (follow)
             for (int m : new int[] { 15, 60 }) { final int mm = m;
