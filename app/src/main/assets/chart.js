@@ -908,6 +908,7 @@ function setAllData(skipSubs) {
     if (!skipSubs) subsSetData();
     reportClose();
     if (features.cvdspot && features.cvdspot.running) spotFill();
+    if (DR.measure && DR.measure.mvKey && DR.measure.mvKey !== symbol + '|' + interval) moveRead(DR.measure);
     if (cmp.list.length) cmpSync();
     emitData('all');
 }
@@ -2720,6 +2721,7 @@ function signedUsd(v) { return (v < 0 ? '-$' : '+$') + fmtVol(Math.abs(v)); }
 var OI_PERIODS = [['5m', 300], ['15m', 900], ['30m', 1800], ['1h', 3600], ['2h', 7200], ['4h', 14400], ['6h', 21600], ['12h', 43200], ['1d', 86400]];
 function moveRead(d) {
     var n = candles.length; if (!n || !d || !d.b) return;
+    d.mv = null; d.mvKey = symbol + '|' + interval;                       // read again when the chart moves to another interval
     var t0 = Math.min(d.a.time, d.b.time), t1 = Math.max(d.a.time, d.b.time);
     var i0 = firstIndexAtOrAfter(t0), i1 = firstIndexAtOrAfter(t1);
     if (i0 < 0) return;
@@ -4667,6 +4669,7 @@ function fitSegs() {
         var sg = segs[i]; if (sg.classList.contains('acts')) continue;
         sg.classList.remove('stack', 'grid'); sg.style.removeProperty('--cols');
         var bs = sg.querySelectorAll(':scope > button');
+        if (bs.length) bs[0].style.removeProperty('grid-column');
         // measured with ~10% wider text: the phone's Korean font runs wider than others, and a label that only just
         // fitted here was cut there (실시간 청산 › 버블 유지 시간 "계속 표시")
         sg.classList.add('probe');
@@ -4679,6 +4682,9 @@ function fitSegs() {
             sg.style.setProperty('--cols', cols); if (fits(bs)) break;
         }
         if (cols < 2) { sg.classList.remove('grid'); sg.style.removeProperty('--cols'); sg.classList.add('stack'); }
+        // a grid that does not come out even (5 choices in 2 columns: 2, 2, 1) gives the first choice, usually "off" or
+        // "no limit", the spare cells, so every row ends at the same edge instead of a half row at the bottom
+        else if (bs.length % cols) bs[0].style.gridColumn = 'span ' + (cols - bs.length % cols + 1);
         sg.classList.remove('probe');
     }
 }
