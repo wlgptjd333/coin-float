@@ -1297,6 +1297,8 @@ private fun WebView.destroyChart() {
 }
 
 private val BFX_PATH = Regex("""^/v2/stats1/pos\.size:1m:t[A-Z0-9]{2,12}(:USD)?:(long|short)/hist\?[A-Za-z0-9=&]{0,80}$""")
+// Coinbase Exchange's public candles (코인베이스 프리미엄): only this host and path shape are fetched for the page.
+private val PUB_URL = Regex("""^https://api\.exchange\.coinbase\.com/products/[A-Z0-9]{1,15}-USD/candles\?granularity=[0-9]{2,5}&start=[0-9TZ:.\-]{10,30}&end=[0-9TZ:.\-]{10,30}$""")
 private val bfxHttp: okhttp3.OkHttpClient by lazy {
     com.coinfloat.app.market.HttpClients.shared.newBuilder()
         .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
@@ -1430,6 +1432,30 @@ private class ChartBridge(
                 webView.post {
                     runCatching {
                         webView.evaluateJavascript("window.__bfxDone && window.__bfxDone('$id', ${org.json.JSONObject.quote(body)});", null)
+                    }
+                }
+            }
+        }
+    }
+
+    // Coinbase's public REST API may send no CORS headers: the page asks the app (same idea as bfxGet) and gets the
+    // HTTP status and body back through window.__pubDone(id, status, body). Only PUB_URL is reachable.
+    @JavascriptInterface
+    fun pubGet(arg: String?) {
+        val parts = arg.orEmpty().split("|", limit = 2)
+        if (parts.size != 2) return
+        val id = parts[0].filter { it.isLetterOrDigit() }.take(24)
+        val url = parts[1]
+        if (id.isEmpty() || !PUB_URL.matches(url)) return
+        chartBridgeIoScope.launch {
+            val (code, body) = runCatching {
+                val req = okhttp3.Request.Builder().url(url).header("Accept", "application/json").get().build()
+                com.coinfloat.app.market.awaitCall(bfxHttp.newCall(req)).use { r -> r.code to (r.body?.string().orEmpty().take(400_000)) }
+            }.getOrDefault(0 to "")
+            runCatching {
+                webView.post {
+                    runCatching {
+                        webView.evaluateJavascript("window.__pubDone && window.__pubDone('$id', $code, ${org.json.JSONObject.quote(body)});", null)
                     }
                 }
             }

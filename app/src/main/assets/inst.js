@@ -1,0 +1,274 @@
+(function () {
+'use strict';
+// =====================================================================================================
+// Two gauges that Binance's own data cannot give, each in its own lower pane, off until turned on:
+//  1. 코인베이스 프리미엄 (ind.cbp): Coinbase's dollar price against Binance's USDT spot price, per candle, in %
+//     (CryptoQuant's definition: (Coinbase BTC-USD − Binance BTC-USDT) / Binance × 100). Coinbase is where US funds
+//     and the spot ETFs' custodian buy, so a lasting premium is read as US spot demand, a discount as US selling.
+//  2. DVOL (ind.dvol): Deribit's 30-day implied volatility index for BTC and ETH, the options market's "VIX". It says how
+//     big a move the options are priced for (DVOL / √365 ≈ one day's expected move, 1σ), not which way.
+// Data: REST only (no WebSocket), history once when turned on, then the last few buckets once a minute while the chart is
+// on screen. About 1-2 KB a minute per pane, nothing at all while the chart is hidden or the pane is off.
+// Coinbase's REST API is fetched through the app (AndroidBridge.pubGet) because its CORS headers are not guaranteed;
+// in a desktop browser it is fetched directly and may be refused.
+// =====================================================================================================
+var CF = window.CF;
+if (!CF) return;
+var LW = CF.LW, chart = CF.chart;
+var CB = 'https://api.exchange.coinbase.com', SPOT = 'https://api.binance.com/api/v3/klines';
+var DERIBIT = 'https://www.deribit.com/api/v2/public/get_volatility_index_data';
+var CB_GRAN = [86400, 21600, 3600, 900, 300, 60];          // Coinbase candle sizes (seconds)
+var CB_PAGES = 6, CB_ROWS = 298;                            // at most 6 requests (Coinbase refuses more than 300 buckets one)
+var DV_RES = [[86400, '1D'], [43200, '43200'], [3600, '3600'], [60, '60']];
+var POLL = 60000;
+
+function getJson(url) { return fetch(url).then(function (r) { if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; } return r.json(); }); }
+function muted(t) { return '<span style="color:' + CF.C.muted + '">' + t + '</span>'; }
+// "1000PEPEUSDT" -> "PEPE": both sides of the premium are spot prices of the plain coin, so the contract's multiplier drops out
+function baseOf(sym) { var m = /^(?:1000000|10000|1000|100|1M)?([A-Z0-9]+?)(?:USDT|USDC)$/.exec(sym || ''); return m ? m[1] : null; }
+// the price of a bucket series at the close of the candle opening at t: the last bucket that started before the next candle
+function closeAt(rows, t, next, pos) {
+    var i = pos.i;
+    while (i + 1 < rows.length && rows[i + 1][0] < next) i++;
+    pos.i = i;
+    return i >= 0 && i < rows.length && rows[i][0] < next && rows[i][0] >= t - 7 * 86400 ? rows[i][1] : null;
+}
+// merge [time, close] rows into a sorted, de-duplicated list (later rows win: the live bucket changes until it closes)
+function mergeRows(list, add) {
+    var m = {};
+    list.forEach(function (r) { m[r[0]] = r[1]; });
+    add.forEach(function (r) { if (r[1] > 0) m[r[0]] = r[1]; });
+    return Object.keys(m).map(Number).sort(function (a, b) { return a - b; }).map(function (t) { return [t, m[t]]; });
+}
+
+// ---- Coinbase through the app -------------------------------------------------------------------------------------
+var pub = { n: 0, cb: {} };
+// status: the HTTP status the app got (0 = no answer), text: the body
+window.__pubDone = function (id, status, text) {
+    var c = pub.cb[id]; if (!c) return;
+    delete pub.cb[id]; clearTimeout(c.t);
+    if (!(status >= 200 && status < 300)) { var e = new Error('HTTP ' + status); e.status = status; c.rej(e); return; }
+    try { c.res(JSON.parse(text)); } catch (err) { c.rej(new Error('bad answer')); }
+};
+function cbFetch(path) {
+    var B = window.AndroidBridge;
+    if (!(B && typeof B.pubGet === 'function')) return getJson(CB + path);
+    return new Promise(function (res, rej) {
+        var id = 'p' + (++pub.n);
+        var t = setTimeout(function () { delete pub.cb[id]; rej(new Error('timeout')); }, 25000);
+        pub.cb[id] = { res: res, rej: rej, t: t };
+        try { B.pubGet(id + '|' + CB + path); } catch (e) { delete pub.cb[id]; clearTimeout(t); rej(e); }
+    });
+}
+
+// =====================================================================================================
+// 1. Coinbase premium
+// =====================================================================================================
+CF.defineSettings('cbp', {
+    title: '코인베이스 프리미엄 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('cbp'); },
+    help: '코인베이스 프리미엄\n\n' +
+        '코인베이스의 달러 가격이 바이낸스의 테더(USDT) 현물 가격보다 몇 % 높은지입니다. 계산은 크립토퀀트와 같아요: (코인베이스 BTC-USD − 바이낸스 BTC-USDT) ÷ 바이낸스 × 100.\n\n' +
+        '왜 보나: 코인베이스는 미국 기관과 현물 ETF의 수탁 거래소라, 미국 쪽 현물 수요를 보는 대표 지표로 쓰입니다. 바이낸스 자료만으로는 알 수 없어요.\n\n' +
+        '읽는 법\n• 양수가 이어짐: 미국 쪽에서 더 비싸게 사는 중(매수 우위).\n• 음수가 이어짐: 미국 쪽 매도 우위 또는 수요 약화.\n• 0 근처: 특별한 쏠림 없음.\n\n' +
+        '주의: 누가 사는지는 알려 주지 않습니다. 큰 주문 하나로 잠깐 튈 수 있어 한두 봉보다 흐름(평균선)을 보세요. 테더가 1달러에서 벗어나면 수요와 상관없이 값이 움직입니다. 매매 조언이 아닙니다.',
+    fields: [
+        { k: 'ma', t: 'sel', label: '평균선', def: '0', opts: [['0', '끄기'], ['12', '12봉'], ['24', '24봉'], ['48', '48봉']] },
+        { k: 'cLine', t: 'color', label: '평균선 색', def: '#F0B90B', showIf: function (c) { return +c.ma > 0; } },
+        { t: 'note', label: '코인베이스 달러 시장이 있는 코인만 나옵니다. 1분마다 새로 받고, 과거는 최근 1000봉까지만 채웁니다(4시간봉 이상은 더 짧아요).' }
+    ]
+});
+var cbp = { cb: [], bn: [], seq: 0, timer: 0, state: 'idle', g: 3600, base: null, key: '', pts: null, avg: null, byT: {} };
+function cbGran() { var s = CF.secs(); for (var i = 0; i < CB_GRAN.length; i++) if (s % CB_GRAN[i] === 0) return CB_GRAN[i]; return 60; }
+function iso(sec) { return new Date(sec * 1000).toISOString(); }
+// Coinbase rows: [time, low, high, open, close, volume], newest first
+function cbRows(a) { return Array.isArray(a) ? a.filter(function (r) { return Array.isArray(r) && +r[4] > 0; }).map(function (r) { return [+r[0], +r[4]]; }) : []; }
+// Binance spot rows: [openTime(ms), o, h, l, c, ...]
+function bnRows(a) { return Array.isArray(a) ? a.map(function (r) { return [Math.floor(+r[0] / 1000), +r[4]]; }) : []; }
+function cbpLoad() {
+    var sym = CF.symbol(), base = baseOf(sym), seq = ++cbp.seq, cs = CF.candles();
+    cbp.cb = []; cbp.bn = []; cbp.key = ''; cbp.base = base;
+    if (!base || base === 'USDC' || !cs.length) { cbp.state = 'none'; CF.scheduleLegend(); return; }
+    cbp.state = 'loading'; cbp.g = cbGran();
+    var g = cbp.g, iv = CF.secs(), now = Math.floor(Date.now() / 1000);
+    var want = Math.min(now - cs[0].time, 998 * iv, CB_PAGES * CB_ROWS * g);    // Binance gives 1000 candles a request
+    var from = now - want, pages = [], end = now;
+    while (end > from && pages.length < CB_PAGES) {
+        var st = Math.max(from, end - CB_ROWS * g);
+        pages.push('/products/' + base + '-USD/candles?granularity=' + g + '&start=' + iso(st) + '&end=' + iso(end));
+        end = st;
+    }
+    // the first page alone says whether Coinbase lists the coin; the rest follow only if it does
+    var cbP = cbFetch(pages[0]).then(function (a) {
+        if (seq !== cbp.seq || !cbRows(a).length) return [];
+        return Promise.all(pages.slice(1).map(function (p) { return cbFetch(p).catch(function () { return []; }); })).then(function (rest) {
+            var all = cbRows(a); rest.forEach(function (r) { all = all.concat(cbRows(r)); });
+            return all;
+        });
+    });
+    var bnP = getJson(SPOT + '?symbol=' + base + 'USDT&interval=' + CF.interval() + '&startTime=' + (from * 1000) + '&limit=1000').then(bnRows);
+    Promise.all([cbP, bnP]).then(function (r) {
+        if (seq !== cbp.seq) return;
+        cbp.cb = mergeRows([], r[0]); cbp.bn = mergeRows([], r[1]);
+        cbp.state = cbp.cb.length && cbp.bn.length ? 'ok' : 'none';
+        CF.refreshSub('cbp');
+    }, function (e) {
+        if (seq !== cbp.seq) return;
+        cbp.state = e && (e.status === 404 || e.status === 400) ? 'none' : 'fail';    // not listed there / not reachable
+        CF.scheduleLegend();
+    });
+}
+// once a minute: the last few buckets on both sides (the live one moves until it closes)
+function cbpPoll() {
+    if (document.hidden || !CF.active() || cbp.state !== 'ok') return;
+    var seq = cbp.seq, base = cbp.base, g = cbp.g, now = Math.floor(Date.now() / 1000);
+    var cbP = cbFetch('/products/' + base + '-USD/candles?granularity=' + g + '&start=' + iso(now - 3 * g) + '&end=' + iso(now)).then(cbRows);
+    var bnP = getJson(SPOT + '?symbol=' + base + 'USDT&interval=' + CF.interval() + '&limit=2').then(bnRows);
+    Promise.all([cbP, bnP]).then(function (r) {
+        if (seq !== cbp.seq) return;
+        cbp.cb = mergeRows(cbp.cb, r[0]); cbp.bn = mergeRows(cbp.bn, r[1]); cbp.key = '';
+        CF.refreshSub('cbp');
+    }, function () { /* keep what is drawn; the next minute tries again */ });
+}
+// premium per candle (%), and the gap in dollars for the legend
+function cbpPoints() {
+    var cs = CF.candles(), cfg = CF.S('cbp'), n = +cfg.ma || 0;
+    var key = cbp.seq + '|' + cbp.cb.length + '|' + cbp.bn.length + '|' + (cbp.cb.length ? cbp.cb[cbp.cb.length - 1][1] : 0) + '|' + (cbp.bn.length ? cbp.bn[cbp.bn.length - 1][1] : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0) + '|' + n + '|' + CF.C.up + CF.C.down;
+    if (cbp.key === key) return cbp.pts;
+    var bnBy = {}; cbp.bn.forEach(function (r) { bnBy[r[0]] = r[1]; });
+    var pos = { i: -1 }, pts = [], avg = [], byT = {}, win = [], sum = 0;
+    for (var i = 0; i < cs.length; i++) {
+        var t = cs[i].time, next = i + 1 < cs.length ? cs[i + 1].time : CF.nextOpen(t);
+        var b = bnBy[t], c = closeAt(cbp.cb, t, next, pos);
+        if (!(b > 0) || !(c > 0)) continue;
+        var v = (c - b) / b * 100;
+        byT[t] = { v: v, gap: c - b };
+        pts.push({ time: t, value: v, color: CF.hexA(v >= 0 ? CF.C.up : CF.C.down, 0.75) });
+        if (n > 0) { win.push(v); sum += v; if (win.length > n) sum -= win.shift(); if (win.length === n) { avg.push({ time: t, value: sum / n }); byT[t].avg = sum / n; } }
+    }
+    cbp.key = key; cbp.pts = pts; cbp.avg = avg; cbp.byT = byT;
+    return pts;
+}
+CF.registerSub('cbp', {
+    name: '코인베이스 프리미엄', color: function () { return '#1652F0'; },
+    create: function (pane, sid) {
+        var pf = { type: 'custom', minMove: 0.001, formatter: function (v) { return v.toFixed(3) + '%'; } };
+        var o = { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: true, priceFormat: pf }, sid ? { priceScaleId: sid } : {}), pane),
+                  ma: chart.addSeries(LW.LineSeries, Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf }, sid ? { priceScaleId: sid } : {}), pane), pl: [] };
+        o.pl.push(o.bars.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
+        return o;
+    },
+    style: function (o) { var c = CF.S('cbp'); o.ma.applyOptions({ visible: +c.ma > 0, color: c.cLine }); },
+    setData: function (o) { o.bars.setData(cbpPoints()); o.ma.setData(+CF.S('cbp').ma > 0 ? cbp.avg : []); },
+    legend: function (i) {
+        var c = CF.candles()[i]; if (!c) return '';
+        if (cbp.state === 'none') return muted('코인베이스 프리미엄 · 코인베이스 달러 시장이 없는 코인이에요');
+        if (cbp.state === 'fail') return muted('코인베이스 프리미엄 · 불러오지 못했어요');
+        if (cbp.state !== 'ok') return muted('코인베이스 프리미엄 · 불러오는 중…');
+        cbpPoints();
+        var p = cbp.byT[c.time];
+        if (!p) return muted('코인베이스 프리미엄 · 이 구간은 자료가 없어요');
+        var h = '<span style="color:' + CF.legCol('#1652F0') + '">CB 프리미엄</span> <span class="' + (p.v >= 0 ? 'up' : 'down') + '">' + (p.v >= 0 ? '+' : '') + p.v.toFixed(3) + '%</span>' +
+            ' <span style="color:' + CF.C.inkDim + '">' + (p.gap >= 0 ? '+$' : '−$') + CF.fmtPrice(Math.abs(p.gap)) + '</span>';
+        if (p.avg != null) h += ' <span style="color:' + CF.S('cbp').cLine + '">평균 ' + (p.avg >= 0 ? '+' : '') + p.avg.toFixed(3) + '%</span>';
+        return h;
+    }
+});
+CF.registerFeature('cbp', {
+    byInterval: true,
+    start: function () { cbpLoad(); cbp.timer = setInterval(cbpPoll, POLL); },
+    stop: function () { cbp.seq++; clearInterval(cbp.timer); cbp.timer = 0; cbp.cb = []; cbp.bn = []; cbp.key = ''; cbp.state = 'idle'; }
+});
+
+// =====================================================================================================
+// 2. DVOL (Deribit implied volatility index, BTC · ETH)
+// =====================================================================================================
+CF.defineSettings('dvol', {
+    title: 'DVOL 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('dvol'); },
+    help: 'DVOL (내재 변동성)\n\n' +
+        '데리빗 옵션 가격에 들어 있는 앞으로 30일의 예상 변동성(연율, %)입니다. 주식의 VIX와 같은 지표로, BTC · ETH만 있어요.\n\n' +
+        '왜 보나: 옵션 시장이 얼마나 큰 움직임을 대비하고 있는지 보여 줍니다. 바이낸스 선물 자료로는 알 수 없어요.\n\n' +
+        '읽는 법\n• DVOL ÷ 19.1(√365) ≈ 하루 예상 변동폭(1σ). DVOL 50이면 하루 약 ±2.6%.\n• 급등: 공포 · 헤지 수요(보통 급락과 같이 옵니다).\n• 오랫동안 낮음: 시장이 조용함. 이런 구간 뒤에 큰 움직임이 자주 나옵니다.\n\n' +
+        '주의: 방향은 알려 주지 않습니다. 매매 조언이 아닙니다.',
+    fields: [
+        { k: 'color', t: 'color', label: '선 색', def: '#B388FF' },
+        { k: 'day', t: 'bool', label: '범례에 하루 예상 변동폭 표시', def: true },
+        { t: 'note', label: 'BTC · ETH 차트에서만 나옵니다(다른 코인은 BTC를 따르지 않아 보여 주지 않아요). 1분마다 새로 받습니다.' }
+    ]
+});
+var dv = { rows: [], seq: 0, timer: 0, state: 'idle', cur: null, res: '3600', step: 3600, key: '', pts: null, byT: {} };
+function dvRes() { var s = CF.secs(); for (var i = 0; i < DV_RES.length; i++) if (s % DV_RES[i][0] === 0) return DV_RES[i]; return DV_RES[3]; }
+function dvCur(sym) { var b = baseOf(sym); return b === 'BTC' || b === 'ETH' ? b : null; }
+// Deribit rows: [ts(ms), open, high, low, close]; continuation = the end_timestamp of the next (older) page
+function dvPage(cur, res, start, end) {
+    return getJson(DERIBIT + '?currency=' + cur + '&resolution=' + res + '&start_timestamp=' + start + '&end_timestamp=' + end).then(function (j) {
+        var r = j && j.result, data = r && Array.isArray(r.data) ? r.data : [];
+        return { rows: data.filter(function (d) { return Array.isArray(d) && +d[4] > 0; }).map(function (d) { return [Math.floor(+d[0] / 1000), +d[4]]; }), cont: r && r.continuation };
+    });
+}
+function dvLoad() {
+    var cur = dvCur(CF.symbol()), seq = ++dv.seq, cs = CF.candles();
+    dv.rows = []; dv.key = ''; dv.cur = cur;
+    if (!cur || !cs.length) { dv.state = 'none'; CF.scheduleLegend(); return; }
+    var rs = dvRes(); dv.step = rs[0]; dv.res = rs[1]; dv.state = 'loading';
+    var start = cs[0].time * 1000, all = [], page = 0;
+    function next(end) {
+        return dvPage(cur, dv.res, start, end).then(function (p) {
+            if (seq !== dv.seq) return;
+            all = all.concat(p.rows); page++;
+            if (p.cont && p.cont > start && p.cont < end && page < 5) return next(p.cont);
+        });
+    }
+    next(Date.now()).then(function () {
+        if (seq !== dv.seq) return;
+        dv.rows = mergeRows([], all); dv.state = dv.rows.length ? 'ok' : 'fail';
+        CF.refreshSub('dvol');
+    }, function () { if (seq === dv.seq) { dv.state = 'fail'; CF.scheduleLegend(); } });
+}
+function dvPoll() {
+    if (document.hidden || !CF.active() || dv.state !== 'ok') return;
+    var seq = dv.seq, now = Date.now();
+    dvPage(dv.cur, dv.res, now - 3 * dv.step * 1000, now).then(function (p) {
+        if (seq !== dv.seq) return;
+        dv.rows = mergeRows(dv.rows, p.rows); dv.key = '';
+        CF.refreshSub('dvol');
+    }, function () { /* next minute */ });
+}
+function dvPoints() {
+    var cs = CF.candles();
+    var key = dv.seq + '|' + dv.rows.length + '|' + (dv.rows.length ? dv.rows[dv.rows.length - 1][1] : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0);
+    if (dv.key === key) return dv.pts;
+    var pos = { i: -1 }, pts = [], byT = {};
+    for (var i = 0; i < cs.length; i++) {
+        var t = cs[i].time, next = i + 1 < cs.length ? cs[i + 1].time : CF.nextOpen(t), v = closeAt(dv.rows, t, next, pos);
+        if (v > 0) { pts.push({ time: t, value: v }); byT[t] = v; }
+    }
+    dv.key = key; dv.pts = pts; dv.byT = byT;
+    return pts;
+}
+CF.registerSub('dvol', {
+    name: 'DVOL', color: function () { return CF.S('dvol').color; },
+    create: function (pane, sid) {
+        return { line: chart.addSeries(LW.LineSeries, Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } }, sid ? { priceScaleId: sid } : {}), pane) };
+    },
+    style: function (o) { o.line.applyOptions({ color: CF.S('dvol').color }); },
+    setData: function (o) { o.line.setData(dvPoints()); },
+    legend: function (i) {
+        var c = CF.candles()[i], cfg = CF.S('dvol'); if (!c) return '';
+        if (dv.state === 'none') return muted('DVOL · BTC · ETH 차트에서만 나와요');
+        if (dv.state === 'fail') return muted('DVOL · 불러오지 못했어요');
+        if (dv.state !== 'ok') return muted('DVOL · 불러오는 중…');
+        dvPoints();
+        var v = dv.byT[c.time];
+        if (v == null) return muted('DVOL · 이 구간은 자료가 없어요');
+        return '<span style="color:' + CF.legCol(cfg.color) + '">DVOL ' + v.toFixed(1) + '</span>' +
+            (cfg.day ? ' <span style="color:' + CF.C.inkDim + '">하루 ±' + (v / Math.sqrt(365)).toFixed(1) + '%</span>' : '');
+    }
+});
+CF.registerFeature('dvol', {
+    byInterval: true,
+    start: function () { dvLoad(); dv.timer = setInterval(dvPoll, POLL); },
+    stop: function () { dv.seq++; clearInterval(dv.timer); dv.timer = 0; dv.rows = []; dv.key = ''; dv.state = 'idle'; }
+});
+
+window.__inst = { cbp: cbp, dv: dv, closeAt: closeAt, mergeRows: mergeRows, baseOf: baseOf, cbpPoints: cbpPoints, dvPoints: dvPoints };
+})();
