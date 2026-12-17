@@ -5947,7 +5947,9 @@ function bcSaveSoon(seq) {
 // ---- Prefetch: the coins likely to be opened next, at this interval ---------------------------------------------------
 // A few seconds after a chart has loaded and nothing else is happening, the coins seen lately and the first ones of the
 // watchlist get their candles at the current interval into the cache, one request at a time, so the first switch to them
-// is instant too. Each at most once in 10 minutes, none when the browser asks to save data, stops on any switch.
+// is instant too. Each at most once in 10 minutes, none when the browser asks to save data or the battery is low and not
+// charging, stops on any switch or when the app is hidden. The requests go back to back, about 4 s after the load's own
+// request, so the phone's radio is still awake from it and goes to sleep again as soon as they are done.
 var PF = { MAX: 4, EVERY: 600000, WAIT: 4000, t: 0, at: {} };
 function prefetchSoon(seq) {
     clearTimeout(PF.t);
@@ -5958,7 +5960,12 @@ function prefetch(seq) {
     if (net && (net.saveData || /2g/.test(net.effectiveType || ''))) return;
     var iv = interval, live = function () { return seq === loadSeq && active && !document.hidden && !provisional && !(RP && !RP.picking); };
     if (!live()) return;
-    bcGet('_idx').then(function (idx) {
+    var batt = navigator.getBattery ? navigator.getBattery().catch(function () { return null; }) : Promise.resolve(null);
+    batt.then(function (b) {
+        if (b && !b.charging && b.level <= 0.2) return false;           // low battery: only what the user opens
+        return bcGet('_idx');
+    }).then(function (idx) {
+        if (idx === false || !live()) return;
         var want = [], seen = {}; seen[symbol] = 1;
         var add = function (s) { if (s && !seen[s] && venueOf(s) !== 'var' && want.length < PF.MAX) { seen[s] = 1; want.push(s); } };
         (Array.isArray(idx) ? idx : []).forEach(function (k) { add(String(k).split('|')[0]); });
@@ -5974,7 +5981,7 @@ function prefetch(seq) {
                 return getKlines(sym, iv, { limit: PAGE }).then(function (raw) {
                     if (Array.isArray(raw) && raw.length >= 30) { var r = parseRows(raw); bcPut(key, r.rows, r.dec); }
                 });
-            }).catch(function () { /* the next load tries again */ }).then(function () { setTimeout(next, 250); });
+            }).catch(function () { /* the next load tries again */ }).then(next);
         })();
     });
 }

@@ -92,3 +92,15 @@ test('prefetch: a few seconds after a load, the watchlist coins at this interval
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('prefetch: none while the battery is low and not charging', async () => {
+  const asked = [];
+  const o = await open({ viewport: PHONE, app: true, init: () => { navigator.getBattery = () => Promise.resolve({ charging: false, level: 0.15 }); } });
+  try {
+    const { page } = o;
+    page.on('request', r => { if (/\/klines/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('symbol')); });
+    await page.waitForTimeout(8000);                                  // the prefetch would have run 4 s after the load
+    assert.deepStrictEqual([...new Set(asked)], ['BTCUSDT'], 'only the coin on screen: ' + JSON.stringify(asked));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
