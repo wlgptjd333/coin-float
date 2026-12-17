@@ -30,7 +30,7 @@ data class ChartPalette(
     /** The chart's up / down candle colours (차트 설정 › 상승 / 하락 색): home and the floating window use the same. */
     val up: Color? = null,
     val down: Color? = null,
-    /** That setting's name as the chart shows it ("Theme", "Red / Blue"). */
+    /** That setting's name as the chart shows it ("테마 색", "빨강 / 파랑"). */
     val upDownName: String = ""
 ) {
     /** The tab bar: between the background and the panels, like the page's own toolbars. */
@@ -41,6 +41,9 @@ data class ChartPalette(
     )
 
     companion object {
+        /** 상승 / 하락 색 › 테마 색 (the page sent "Theme" before 1.91.7; a saved palette may still hold it). */
+        const val THEME_UPDOWN = "테마 색"
+
         val Default = ChartPalette(
             bg = Color(0xFF131722), panel = Color(0xFF1E222D), line = Color(0xFF2A2E39), text = Color(0xFFD1D4DC),
             muted = Color(0xFF848E9C), accent = Color(0xFF2962FF), strong = Color.White, light = false
@@ -49,13 +52,13 @@ data class ChartPalette(
         val SoftDark = ChartPalette(
             bg = Color(0xFF1A1E26), panel = Color(0xFF232831), line = Color(0xFF30363F), text = Color(0xFFD6DBE3),
             muted = Color(0xFFAFB5BC), accent = Color(0xFF6E8FEF), strong = Color.White, light = false,
-            name = "Auto · Soft Dark", up = Color(0xFF27B892), down = Color(0xFFF57050), upDownName = "Theme"
+            name = "Auto · Soft Dark", up = Color(0xFF27B892), down = Color(0xFFF57050), upDownName = THEME_UPDOWN
         )
 
         val Paper = ChartPalette(
             bg = Color(0xFFF4F1EA), panel = Color(0xFFEAE6DE), line = Color(0xFFD6D1C6), text = Color(0xFF1C1F25),
             muted = Color(0xFF575B62), accent = Color(0xFF2F64CC), strong = Color(0xFF121418), light = true,
-            name = "Auto · Paper", up = Color(0xFF167956), down = Color(0xFFB8321A), upDownName = "Theme"
+            name = "Auto · Paper", up = Color(0xFF167956), down = Color(0xFFB8321A), upDownName = THEME_UPDOWN
         )
 
         private fun hex(o: org.json.JSONObject, k: String, d: Color): Color = hexOrNull(o, k) ?: d
@@ -110,7 +113,7 @@ object ChartTheme {
         val isDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         if (cur.light != isDark) return
         val base = if (isDark) ChartPalette.SoftDark else ChartPalette.Paper
-        val next = if (cur.upDownName == "Theme" || cur.up == null || cur.down == null) {
+        val next = if (cur.upDownName == ChartPalette.THEME_UPDOWN || cur.upDownName == "Theme" || cur.up == null || cur.down == null) {
             base
         } else {
             base.copy(up = cur.up, down = cur.down, upDownName = cur.upDownName)

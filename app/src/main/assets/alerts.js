@@ -545,9 +545,9 @@ function renderForm() {
             : r.interval === '4h' && r.up && !r.down && !r.rsiFilter ? '4h_buy'
             : r.interval === '12h' && !r.up && r.down && !!r.rsiFilter ? '12h_sell' : '';
         rows.push(seg('프리셋', [
-            ['12h_buy', '12h 매수폭발 롱'],
-            ['4h_buy', '4h 매수폭발 롱 (BTC·ETH)'],
-            ['12h_sell', '12h 투매 반등 롱']
+            ['12h_buy', '12시간 매수 폭발 롱'],
+            ['4h_buy', '4시간 매수 폭발 롱 (BTC·ETH)'],
+            ['12h_sell', '12시간 투매 반등 롱']
         ], scPre, function (v) {
             r.mult = 2; r.vlen = 20; r.emaFilter = false;
             if (v === '12h_buy') { r.interval = '12h'; r.up = true; r.down = false; r.rsiFilter = true; }
@@ -583,7 +583,8 @@ function renderForm() {
         rows.push(seg('극단에서 되돌린 꼬리', [[0.3, '30%'], [0.4, '40%'], [0.5, '50%']], r.wick, function (v) { r.wick = v; rr(); }));
         rows.push(toggle('저점 소진', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
         rows.push(toggle('고점 소진', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-        rows.push(toggle('RSI 극단 필터', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '저점은 RSI 35 미만, 고점은 65 초과 · 12시간봉 · 일봉 추천'));
+        rows.push(toggle('RSI 극단 필터', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '저점은 RSI 35 미만, 고점은 65 초과'));
+        if (r.rsiFilter) info.push('RSI 극단 필터는 12시간봉 · 일봉에서 추천해요.');
         info.push((EXH_NOTE));
     } else if (r.kind === 'div') {
         var divOpts = [['rsi', 'RSI']];
@@ -646,8 +647,9 @@ function renderForm() {
     if (canLive(r)) {
         rows.push(toggle('⚡ 실시간 (봉 마감 전에 바로 알림)', !!r.live, function (v) { r.live = v; rr(); },
             r.kind === 'vol' ? '진행 중인 봉의 거래량이 기준을 넘는 순간 울림' :
-            r.kind === 'brk' ? '가격이 고점·저점을 넘는 순간 울림 (거래량 조건은 지금까지 쌓인 양으로 판단)' :
+            r.kind === 'brk' ? '가격이 고점·저점을 넘는 순간 울림' :
             r.kind === 'line' ? '가격이 선을 넘는 순간 울림' : '진행 중인 봉 값으로 교차하는 순간 울림 (마감 때 되돌아갈 수 있음)'));
+        if (r.live && r.kind === 'brk') info.push('실시간 고점·저점 돌파의 거래량 조건은 봉이 마감되기 전, 그때까지 쌓인 거래량으로 판단해요.');
         if (r.live) info.push(('실시간 알람은 빠른 대신, 봉이 마감될 때 조건이 되돌아가 있을 수 있어요(속임 돌파 · 꼬리). 플로팅 시세창이 켜져 있어야 동작하고, 꺼져 있으면 봉 마감 때 확인합니다.'));
     }
     rows.push(toggle('한 번 울리면 끄기', r.once, function (v) { r.once = v; rr(); }));
