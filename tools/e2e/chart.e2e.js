@@ -32,7 +32,14 @@ async function sheetProblems(page, tag) {
       const rows = new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size;
       const widths = new Set(bs.map(b => Math.round(b.getBoundingClientRect().width))).size;
       if (sg.classList.contains('stack')) return;
-      if (sg.classList.contains('grid')) { if (widths > 1 || bs.length < 5 && bs.length % rows) out.push(tag + ': uneven segment grid: ' + bs.map(b => b.innerText).join('/')); return; }
+      if (sg.classList.contains('grid')) {
+        // every row ends at the same right edge; past the first choice (which may take the spare cells) all are one width
+        const rights = new Set(bs.map(b => Math.round(b.getBoundingClientRect().right))).size;
+        const rest = new Set(bs.slice(1).map(b => Math.round(b.getBoundingClientRect().width))).size;
+        const ends = new Map(); bs.forEach(b => { const r = b.getBoundingClientRect(), k = Math.round(r.top); ends.set(k, Math.max(ends.get(k) || 0, Math.round(r.right))); });
+        if (rest > 1 || new Set(ends.values()).size > 1 || rights < 2) out.push(tag + ': uneven segment grid: ' + bs.map(b => b.innerText).join('/'));
+        return;
+      }
       if (rows > 1) out.push(tag + ': segments wrapped: ' + bs.map(b => b.innerText).join('/'));
     });
     const rows = [...root.children].filter(c => /row-opt|fld|ma-row/.test(c.className) && c.getBoundingClientRect().width);
@@ -740,6 +747,9 @@ test('측정: a finished measurement says who moved the price (futures or spot, 
     assert.strictEqual(await w(-0.1, 0.1, 0.1, true), '현물 매수 · 선물 매도');
     assert.strictEqual(await w(0.01, null, -2, true), '매수 · 매도 비슷 · 숏 정리');
     assert.strictEqual(await w(0.3, 0.01, 2, false), '선물 매수 우위 · 새 숏 유입');
+    // another interval: the measurement is read again from that interval's candles
+    await page.evaluate(() => window.CF.changeInterval('1h'));
+    await page.waitForFunction(() => window.__cf.interval === '1h' && window.__m.mvKey === 'BTCUSDT|1h' && window.__m.mv && window.__m.mv.pp != null, null, { timeout: 15000 });
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
