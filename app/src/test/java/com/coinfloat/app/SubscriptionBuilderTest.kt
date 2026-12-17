@@ -59,4 +59,14 @@ class SubscriptionBuilderTest {
         assertEquals("btcusdt@aggTrade", params.getString(0))
         assertEquals("btcusdt@miniTicker", params.getString(1))
     }
+
+    @Test
+    fun halfASecondOrSlowerUsesOnlyTheMiniTicker() {
+        val client = BinanceFuturesClient(CoroutineScope(Dispatchers.Unconfined))
+        client.setPriceFeed(com.coinfloat.app.settings.RefreshInterval.priceFeed(500L))
+        val params = JSONObject(client.buildSubscriptionPayload("SUBSCRIBE", listOf("BTCUSDT", "ETHUSDT"), 1)).getJSONArray("params")
+        assertEquals(2, params.length())
+        assertEquals("btcusdt@miniTicker", params.getString(0))
+        assertEquals("ethusdt@miniTicker", params.getString(1))
+    }
 }
