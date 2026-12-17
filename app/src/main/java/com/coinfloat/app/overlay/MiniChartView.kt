@@ -430,6 +430,11 @@ class MiniChartView(
         chartView.setUpDownColors(up, down)
     }
 
+    /** Live candle and price updates are drawn at most once per [ms] (the floating window's refresh interval). */
+    fun setFrameInterval(ms: Long) {
+        chartView.minFrameMs = ms
+    }
+
     fun applyKline(item: KlineItem) {
         chartView.applyKline(item)
     }
