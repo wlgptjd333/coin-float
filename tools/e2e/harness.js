@@ -77,6 +77,7 @@ async function open(opts = {}) {
     const url = route.request().url();
     if (/accounts\.google|gsi/.test(url)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
     const b = mockBody(url, opts);
+    if (opts.latency) await new Promise(r => setTimeout(r, opts.latency));   // a phone's round trip to the exchange
     if (b === null) return route.fulfill({ status: 503, body: 'down' });
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(b) });
   });
