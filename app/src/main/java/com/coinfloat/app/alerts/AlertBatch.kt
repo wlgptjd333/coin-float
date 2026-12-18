@@ -66,6 +66,15 @@ object AlertBatch {
     fun coverMs(lastShort: Long, now: Long, batchMs: Long): Long =
         if (batchMs <= 0) 0L else (now - lastShort).coerceIn(batchMs, 4 * batchMs)
 
+    /**
+     * The look-back for a check: with the screen off the batch period now in force ([batchMs]); with the screen on the
+     * chosen period ([periodMs]) all the same, because the first check after the screen comes on can still find a whole
+     * batch period of unseen candles (twelve 1m candles in a 15-minute batch), and the plain catch-up of 6 would skip the
+     * older ones. 0 with batching off.
+     */
+    fun coverFor(lastShort: Long, now: Long, batchMs: Long, periodMs: Long): Long =
+        coverMs(lastShort, now, if (batchMs > 0) batchMs else periodMs)
+
     /** Closed candles a check looks back over: enough to cover a whole batch period. */
     fun catchUp(interval: String, batchMs: Long, base: Int): Int {
         if (batchMs <= 0) return base

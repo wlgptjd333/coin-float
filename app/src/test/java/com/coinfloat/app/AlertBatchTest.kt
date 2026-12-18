@@ -86,4 +86,16 @@ class AlertBatchTest {
         assertTrue(AlertBatch.catchUp("1m", 240 * min, 6) <= 241)
         assertEquals(AlertTime.length("3m"), 3 * min)
     }
+
+    @Test fun screenOnStillCoversTheBatchItWokeInto() {
+        // the screen comes on 12 minutes into a 15-minute batch: twelve 1m candles are unseen, all of them are checked
+        val lastShort = day0
+        val now = day0 + 12 * min + 1_000
+        val cover = AlertBatch.coverFor(lastShort, now, 0L, q)
+        assertTrue(AlertBatch.catchUp("1m", cover, 6) >= 13)
+        // batching off: the plain catch-up as before
+        assertEquals(6, AlertBatch.catchUp("1m", AlertBatch.coverFor(lastShort, now, 0L, 0L), 6))
+        // screen off: the batch period in force
+        assertEquals(AlertBatch.coverMs(lastShort, now, q), AlertBatch.coverFor(lastShort, now, q, q))
+    }
 }
