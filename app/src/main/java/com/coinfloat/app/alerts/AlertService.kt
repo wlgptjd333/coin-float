@@ -282,7 +282,7 @@ object AlertRunner {
         if (markShort && due.none { AlertBatch.batched(it.interval, periodMs) && fetched[it.symbol to it.interval] == null }) {
             AlertBatch.setLastShortCheck(context, now)
         }
-        val coverMs = if (batchMs > 0) AlertBatch.coverMs(lastShort, now, batchMs) else 0L
+        val coverMs = AlertBatch.coverFor(lastShort, now, batchMs, periodMs)
         // the live monitor may have sent something meanwhile: read the state again and hold the lock while checking
         val events = ArrayList<AlertEvent>()
         synchronized(AlertStore.LOCK) { checkDue(store, due, fetched, now, events, coverMs) }
