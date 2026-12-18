@@ -25,7 +25,16 @@ test('settings screenshots (phone size, light and dark)', async () => {
           for (let i = 0; i < n; i++) console.log('SHOTB64 ' + scheme + '-' + name + ' ' + (i + 1) + '/' + n + ' ' + b.slice(i * 16000, (i + 1) * 16000));
         }
       };
-      const sheet = async (key, name) => { await page.evaluate(k => window.__cf.openSettings(k), key); await shot(name); await page.evaluate(() => window.cfBack()); await page.waitForTimeout(200); };
+      const sheet = async (key, name) => {
+        await page.evaluate(k => window.__cf.openSettings(k), key); await shot(name);
+        // the rest of a long sheet, a screen at a time (up to 4 more)
+        for (let i = 1; i <= 4; i++) {
+          const moved = await page.evaluate(() => { const b = document.querySelector('#sheet'); if (!b) return false; const t = b.scrollTop; b.scrollTop = t + b.clientHeight * 0.85; return b.scrollTop > t; });
+          if (!moved) break;
+          await shot(name + '-' + i);
+        }
+        await page.evaluate(() => window.cfBack()); await page.waitForTimeout(200);
+      };
       await shot('00-chart');
       await sheet('chart', '01-chart-settings');
       await sheet('trades', '02-big-trades');
