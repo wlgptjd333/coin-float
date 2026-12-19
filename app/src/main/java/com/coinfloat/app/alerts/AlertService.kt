@@ -73,6 +73,25 @@ class AlertStore(context: Context) {
             AlertRule(id = "$id-hdiv1d", symbol = s, interval = "1d", kind = "div", src = "rsi", reg = false, hid = true, right = 3, up = true, down = true)
         )
     }
+    /** The one switch for every alert (1.92.0): off, nothing is scheduled, no socket opens, the rules keep their own switches. */
+    var enabled: Boolean
+        get() = prefs.getBoolean("enabled", true)
+        set(on) {
+            synchronized(LOCK) {
+                if (on && !enabled) {
+                    // back on: only candles that close from now on count (no burst of alerts for what happened meanwhile)
+                    val now = System.currentTimeMillis()
+                    val st = state()
+                    rules().forEach { r -> st.put(r.id, (st.optJSONObject(r.id) ?: JSONObject()).put("last", AlertTime.lastClosedOpen(r.interval, now))) }
+                    saveState(st)
+                }
+                prefs.edit().putBoolean("enabled", on).apply()
+            }
+        }
+
+    /** The rules that are switched on, none while [enabled] is off. */
+    fun activeRules(): List<AlertRule> = if (enabled) rules().filter { it.on } else emptyList()
+
     fun saveRules(list: List<AlertRule>) {
         val a = JSONArray(); list.take(AlertRule.MAX_RULES).forEach { a.put(it.toJson()) }
         prefs.edit().putString("rules", a.toString()).apply()
@@ -114,7 +133,7 @@ object AlertScheduler {
     const val ACTION_CHECK = "com.coinfloat.app.action.ALERT_CHECK"
 
     fun schedule(context: Context) {
-        val rules = AlertStore(context).rules().filter { it.on }
+        val rules = AlertStore(context).activeRules()
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pending(context, 7301)
         val soft = pending(context, 7302)
@@ -249,7 +268,7 @@ object AlertRunner {
     suspend fun run(context: Context) {
         BarCache.init(context)
         val store = AlertStore(context)
-        val rules = store.rules().filter { it.on }
+        val rules = store.activeRules()
         if (rules.isEmpty()) return
         val now = System.currentTimeMillis()
         val snapshot = store.state()
@@ -292,7 +311,7 @@ object AlertRunner {
     private fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>, coverMs: Long) {
         val state = store.state()
         val disable = HashSet<String>()
-        val latestById = store.rules().filter { it.on }.associateBy { it.id }     // re-read latest params & one-shot disables
+        val latestById = store.activeRules().associateBy { it.id }     // re-read latest params & one-shot disables
         for (orig in due) {
             val r = latestById[orig.id] ?: continue
             if (r.symbol != orig.symbol || r.interval != orig.interval) continue
@@ -310,7 +329,7 @@ object AlertRunner {
                 if ((0 until sent.length()).any { sent.optString(it) == sig.key }) continue
                 sent.put(sig.key)
                 while (sent.length() > 20) sent.remove(0)
-                events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, sig.detail, sig.marker, sig.dir)
+                events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, sig.detail, sig.marker, sig.dir, brief = sig.notifyText)
                 if (r.once) { disable += r.id; break }
             }
             st.put("last", bars.last().openTime)
@@ -345,13 +364,12 @@ object AlertNotifier {
             putExtra(MainActivity.EXTRA_TARGET_INTERVAL, e.interval)
         }
         val id = (e.ruleId + e.candleTime).hashCode()
-        val detail = e.detail + "\n" + candleLabel(e)
         val pi = PendingIntent.getActivity(context, id, tap, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("${if (e.live) "⚡" else ""}$base ${label(e.interval)} · ${e.title}")
-            .setContentText(e.detail)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+            // one short line, like any other app's notification; the full detail is in the history on the chart
+            .setContentText(notifyText(e))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
@@ -364,15 +382,8 @@ object AlertNotifier {
         runCatching { NotificationManagerCompat.from(context).notify(id, n) }
     }
 
-    /** "10/17 14:15 봉 마감" - which candle the alert is about, so it can be found on the chart (the 🔔 sits on that candle). */
-    fun candleLabel(e: AlertEvent): String {
-        val f = java.text.SimpleDateFormat(if (e.interval == "1d" || e.interval == "1w") "M/d" else "M/d HH:mm", java.util.Locale.KOREA)
-        if (e.live) {
-            val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.KOREA).format(java.util.Date(e.at))
-            return "⚡ 실시간 · ${f.format(java.util.Date(e.candleTime))} 봉 진행 중 ($t, ${label(e.interval)})"
-        }
-        return "${f.format(java.util.Date(e.candleTime))} 봉 마감 (${label(e.interval)})"
-    }
+    fun notifyText(e: AlertEvent): String =
+        e.brief.ifEmpty { Signal.shortLine(e.detail) }
 
     fun label(interval: String) = when {
         interval.endsWith("m") -> interval.dropLast(1) + "분"
