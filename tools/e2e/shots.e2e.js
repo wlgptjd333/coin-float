@@ -44,12 +44,17 @@ test('settings screenshots (phone size, light and dark)', async () => {
         const st = { rules: window.__alerts.data().rules.slice(), notif: true, exact: true, liveOk: true, battOk: true, batchMin: 15, liveScreenOff: false, history: [] };
         window.AndroidBridge.alertsGet = () => JSON.stringify(st);
         window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+        window.AndroidBridge.alertsAction = a => { if (/^enabled:/.test(a)) st.enabled = a === 'enabled:1'; };
         window.__alerts.openList();
       });
       await shot('10-alerts');
-      // the folded settings row, opened
+      // the settings row opens a page of its own
       await page.evaluate(() => { const r = Array.from(document.querySelectorAll('#sheet .row-opt')).find(e => /알람 설정/.test(e.innerText)); if (r) r.click(); });
       await shot('11-alerts-settings');
+      // every alert off with the switch at the top, then on again
+      await page.evaluate(() => { window.__alerts.openList(); document.querySelector('#sheet > .row-opt').click(); });
+      await shot('12-alerts-off');
+      await page.evaluate(() => document.querySelector('#sheet > .row-opt').click());
       const kinds = [['vol', { interval: '5m', mult: 3, minBody: 0.4 }], ['exh', { interval: '15m', mult: 3, range: 0.8, wick: 0.4 }], ['sc', { interval: '12h' }],
         ['brk', { interval: '4h', len: 50 }], ['div', { interval: '1d' }], ['ind', { interval: '4h', cond: 'bbsq' }]];
       for (const [kind, extra] of kinds) {

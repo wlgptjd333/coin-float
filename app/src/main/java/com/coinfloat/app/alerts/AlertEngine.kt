@@ -22,8 +22,18 @@ data class Bar(
  */
 data class Signal(
     val candleTime: Long, val key: String, val title: String, val detail: String, val marker: String,
-    val dir: Int = 0, val refTime: Long = 0
-)
+    val dir: Int = 0, val refTime: Long = 0,
+    /** One short line for the notification (the detail stays for the history); empty: the detail's first part. */
+    val brief: String = ""
+) {
+    val notifyText: String get() = brief.ifEmpty { shortLine(detail) }
+
+    companion object {
+        /** The detail's first line, without a closing "(...)" and with at most two " · " parts. */
+        fun shortLine(detail: String): String =
+            detail.substringBefore('\n').replace(Regex("""\s*\([^()]*\)$"""), "").split(" · ").take(2).joinToString(" · ")
+    }
+}
 
 /**
  * Indicator math and the conditions, written like Pine's built-ins so the results match TradingView:
@@ -199,8 +209,9 @@ object AlertEngine {
         if (minBody > 0 && body < minBody) return null
         val ratio = last.volume / avg
         val dir = if (green) "양봉" else "음봉"
-        return Signal(last.openTime, "vol-${last.openTime}", "거래량 급증 · 평균의 ${fmt1(ratio)}배",
-            "$dir ${if (green) "+" else "-"}${fmt2(body)}% · 직전 ${len}봉 평균 대비 ${fmt1(ratio)}배", "V×${fmt1(ratio)}", dir = if (green) 1 else -1)
+        return Signal(last.openTime, "vol-${last.openTime}", "거래량 ${fmt1(ratio)}배",
+            "$dir ${if (green) "+" else "-"}${fmt2(body)}% · 직전 ${len}봉 평균 대비 ${fmt1(ratio)}배", "V×${fmt1(ratio)}", dir = if (green) 1 else -1,
+            brief = "$dir ${if (green) "+" else "-"}${fmt2(body)}% · ${fmtP(last.close)}")
     }
 
     private fun barDeltaPct(b: Bar): Double = if (b.volume > 0.0) (2.0 * b.takerBuy - b.volume) / b.volume else 0.0
@@ -255,19 +266,19 @@ object AlertEngine {
         if (low && last.low < lo && back >= wick) {
             if (rsiFilter && (r14.isNaN() || r14 >= 35.0)) return null
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)} · 🚫 추격 숏 금지" else ""
-            return Signal(last.openTime, "exh-low-${last.openTime}", "EXH 저점 소진 · 반등 후보",
+            return Signal(last.openTime, "exh-low-${last.openTime}", "저점 소진 · 반등 후보",
                 "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 찍고 꼬리 ${Math.round(back * 100)}% 회복해 ${fmtP(last.close)}에서 마감$rsiNote\n" +
                     pullbackZone(last.close, last.low),
-                "소진↑", dir = 1)
+                "소진↑", dir = 1, brief = "신저가 ${fmtP(last.low)} · 꼬리 ${Math.round(back * 100)}% 회복")
         }
         val down = if (high) (last.high - last.close) / rng else 0.0
         if (high && last.high > hi && down >= wick) {
             if (rsiFilter && (r14.isNaN() || r14 <= 65.0)) return null
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
-            return Signal(last.openTime, "exh-high-${last.openTime}", "EXH 고점 소진 · 반락 후보",
+            return Signal(last.openTime, "exh-high-${last.openTime}", "고점 소진 · 반락 후보",
                 "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 찍고 꼬리 ${Math.round(down * 100)}% 밀려 ${fmtP(last.close)}에서 마감$rsiNote\n" +
                     pullbackZone(last.close, last.high),
-                "소진↓", dir = -1)
+                "소진↓", dir = -1, brief = "신고가 ${fmtP(last.high)} · 꼬리 ${Math.round(down * 100)}% 밀림")
         }
         return null
     }
@@ -310,9 +321,9 @@ object AlertEngine {
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
             return Signal(
                 last.openTime, "sc-buy-${last.openTime}",
-                "🚫 숏 금지 · 매수 폭발 돌파 (롱)",
+                "매수 폭발 · 숏 금지",
                 "절대 숏 금지 구간 · 델타 상위 10%(+${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 돌파$rsiNote$emaNote (7년 검증 반전 롱 우위)",
-                "매수폭발↑", dir = 1
+                "매수폭발↑", dir = 1, brief = "${len}봉 신고가 ${fmtP(last.high)} · 거래량 ${fmt1(ratio)}배"
             )
         }
         if (low && last.low < lo && dp < 0.0 && dp <= lo10) {
@@ -321,9 +332,9 @@ object AlertEngine {
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
             return Signal(
                 last.openTime, "sc-sell-${last.openTime}",
-                "SC 투매 과매도 · 반등 후보 (추격 숏 금지)",
+                "SC 투매 · 반등 후보",
                 "🚫 추격 숏 금지 · 델타 하위 10%(${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 투매$rsiNote$emaNote",
-                "SC↑", dir = 1
+                "SC↑", dir = 1, brief = "${len}봉 신저가 ${fmtP(last.low)} · 거래량 ${fmt1(ratio)}배"
             )
         }
         return null
@@ -373,15 +384,15 @@ object AlertEngine {
         if (up && last.close > hi && prev.close <= hiPrev && (trend.isNaN() || last.close > trend)) {
             if (dq != null && !(dp > 0.0 && dp >= dq.second)) return null
             val extra = (if (!trend.isNaN()) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 상위 10%" else "")
-            return Signal(last.openTime, "brk-up-${last.openTime}", "${len}봉 고점 돌파", "직전 ${len}봉 최고가 ${fmtP(hi)} 위에서 마감$extra", "돌파↑", dir = 1)
+            return Signal(last.openTime, "brk-up-${last.openTime}", "${len}봉 고점 돌파", "직전 ${len}봉 최고가 ${fmtP(hi)} 위에서 마감$extra", "돌파↑", dir = 1, brief = "${fmtP(hi)} 위에서 마감")
         }
         if (down && last.close < lo && prev.close >= loPrev && (trend.isNaN() || last.close < trend)) {
             if (dq != null && !(dp < 0.0 && dp <= dq.first)) return null
             val isBanLong = !trend.isNaN() && dq != null
-            val title = if (isBanLong) "🚫 롱 금지 · ${len}봉 델타 저점 이탈 (숏)" else "${len}봉 저점 이탈"
+            val title = if (isBanLong) "${len}봉 저점 이탈 · 롱 금지" else "${len}봉 저점 이탈"
             val extra = (if (!trend.isNaN()) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 하위 10%" else "") +
                 (if (isBanLong) " · 🚫 역추세 롱 금지" else "")
-            return Signal(last.openTime, "brk-dn-${last.openTime}", title, "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감$extra", "이탈↓", dir = -1)
+            return Signal(last.openTime, "brk-dn-${last.openTime}", title, "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감$extra", "이탈↓", dir = -1, brief = "${fmtP(lo)} 아래에서 마감")
         }
         return null
     }
@@ -476,8 +487,8 @@ object AlertEngine {
             }
             "bb" -> {
                 val (u, l) = bollinger(close, len, bbm)
-                if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bb-up-$t", "볼린저 상단 돌파 ($len, $bbm)", "상단 ${fmtP(u[z])} 위에서 마감", "BB↑", dir = 1)
-                if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bb-dn-$t", "볼린저 하단 이탈 ($len, $bbm)", "하단 ${fmtP(l[z])} 아래에서 마감", "BB↓", dir = -1)
+                if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bb-up-$t", "볼린저 상단 돌파", "상단 ${fmtP(u[z])} 위에서 마감", "BB↑", dir = 1)
+                if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bb-dn-$t", "볼린저 하단 이탈", "하단 ${fmtP(l[z])} 아래에서 마감", "BB↓", dir = -1)
             }
             "bbsq" -> {
                 if (n < max(len, 100) + 2) return null
@@ -498,8 +509,8 @@ object AlertEngine {
                 for (i in max(0, z - 20) until z) volSum += bars[i].volume
                 val avgVol = volSum / min(20, z)
                 if (avgVol <= 0 || bars[z].volume < 1.5 * avgVol) return null
-                if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bbsq-up-$t", "볼린저 스퀴즈 상단 돌파 ($len, $bbm)", "변동성 수축 후 거래량 동반 상단 ${fmtP(u[z])} 위에서 마감", "스퀴즈↑", dir = 1)
-                if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bbsq-dn-$t", "볼린저 스퀴즈 하단 이탈 ($len, $bbm)", "변동성 수축 후 거래량 동반 하단 ${fmtP(l[z])} 아래에서 마감", "스퀴즈↓", dir = -1)
+                if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bbsq-up-$t", "볼린저 스퀴즈 상단 돌파", "변동성 수축 후 거래량 동반 상단 ${fmtP(u[z])} 위에서 마감", "스퀴즈↑", dir = 1, brief = "상단 ${fmtP(u[z])} 위에서 마감")
+                if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bbsq-dn-$t", "볼린저 스퀴즈 하단 이탈", "변동성 수축 후 거래량 동반 하단 ${fmtP(l[z])} 아래에서 마감", "스퀴즈↓", dir = -1, brief = "하단 ${fmtP(l[z])} 아래에서 마감")
             }
         }
         return null

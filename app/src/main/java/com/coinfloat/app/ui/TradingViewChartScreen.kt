@@ -1363,6 +1363,7 @@ private class ChartBridge(
         val o = org.json.JSONObject()
         o.put("rules", org.json.JSONArray().apply { store.rules().forEach { put(it.toJson()) } })
         o.put("history", org.json.JSONArray().apply { store.history().forEach { put(it.toJson()) } })
+        o.put("enabled", store.enabled)
         o.put("exact", com.coinfloat.app.alerts.AlertScheduler.canExact(ctx))
         o.put("notif", androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled())
         // real-time alerts run inside the floating window's service; without it they are checked at the close only
@@ -1400,6 +1401,11 @@ private class ChartBridge(
         val ctx = webView.context
         when (arg) {
             "clear" -> com.coinfloat.app.alerts.AlertStore(ctx).clearHistory()
+            "enabled:1", "enabled:0" -> {
+                com.coinfloat.app.alerts.AlertStore(ctx).enabled = arg == "enabled:1"
+                com.coinfloat.app.alerts.AlertScheduler.schedule(ctx)
+                com.coinfloat.app.alerts.LiveAlertMonitor.refresh(ctx)
+            }
             "liveScreenOff:1", "liveScreenOff:0" -> com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOffAllowed(ctx, arg == "liveScreenOff:1")
             "exact" -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) runCatching {
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

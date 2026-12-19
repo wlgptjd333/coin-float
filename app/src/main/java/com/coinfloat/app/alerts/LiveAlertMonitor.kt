@@ -185,8 +185,8 @@ object LiveAlertMonitor {
     }
 
     /** Live rules this monitor can serve (divergences need confirmed pivots, Variational has no candles). */
-    fun liveRules(context: Context): List<AlertRule> = AlertStore(context).rules().filter {
-        it.on && it.live && it.kind != "div" && it.kind != "exh" && it.kind != "sc" && Exchange.of(it.symbol) != Exchange.VARIATIONAL &&
+    fun liveRules(context: Context): List<AlertRule> = AlertStore(context).activeRules().filter {
+        it.live && it.kind != "div" && it.kind != "exh" && it.kind != "sc" && Exchange.of(it.symbol) != Exchange.VARIATIONAL &&
             (Exchange.of(it.symbol) != Exchange.HYPERLIQUID || it.interval in com.coinfloat.app.market.HyperliquidClient.INTERVALS)
     }
 
@@ -390,7 +390,7 @@ object LiveAlertMonitor {
             val store = AlertStore(ctx)
             val state = store.state()
             val disable = HashSet<String>()
-            val stillOn = store.rules().filter { it.on }.map { it.id }.toSet()     // a one-shot rule the close check used up
+            val stillOn = store.activeRules().map { it.id }.toSet()     // a one-shot rule the close check used up
             for ((r, sig) in fired) {
                 if (r.id !in stillOn) continue
                 val st = state.optJSONObject(r.id) ?: JSONObject()
@@ -400,7 +400,7 @@ object LiveAlertMonitor {
                 while (sent.length() > 20) sent.remove(0)
                 st.put("keys", sent)
                 state.put(r.id, st)
-                events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, liveDetail(sig.detail), sig.marker, sig.dir, live = true)
+                events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, liveDetail(sig.detail), sig.marker, sig.dir, live = true, brief = liveDetail(sig.notifyText))
                 if (r.once) disable += r.id
             }
             if (events.isEmpty()) return
