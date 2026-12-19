@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { open } = require('./harness');
 
-test('알람 목록: 한 줄씩, 탭하면 조건 · 편집, 다른 코인 · 기록 · 설정은 접힘, 삭제는 편집 화면 안', async () => {
+test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수정, 다른 코인 · 기록 · 설정은 접힘, 삭제는 편집 화면 안', async () => {
   const { browser, page, errors } = await open({ app: true, iv: '15m' });
   try {
     // the app keeps rules and history together; the stub keeps them in memory so a toggle or a delete reloads correctly
@@ -15,6 +15,8 @@ test('알람 목록: 한 줄씩, 탭하면 조건 · 편집, 다른 코인 · �
         history: [0, 1, 2, 3, 4, 5].map(i => ({ symbol: i % 2 ? 'ETHUSDT' : 'BTCUSDT', interval: '4h', title: '거래량 급증 ' + i, detail: 'd', t: t0 - i * 6e5 })) };
       window.AndroidBridge.alertsGet = () => JSON.stringify(st);
       window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+      window.__actions = [];
+      window.AndroidBridge.alertsAction = a => { window.__actions.push(a); if (/^enabled:/.test(a)) st.enabled = a === 'enabled:1'; };
       window.__alertSt = st;
       window.__alerts.openList();
     });
@@ -24,28 +26,25 @@ test('알람 목록: 한 줄씩, 탭하면 조건 · 편집, 다른 코인 · �
     const btc = await page.evaluate(() => window.__alertSt.rules.filter(r => r.symbol === 'BTCUSDT').length);
     const eth = await page.evaluate(() => window.__alertSt.rules.filter(r => r.symbol === 'ETHUSDT').length);
     assert.ok(btc > 0 && eth > 0, 'default rules for BTC and ETH: ' + btc + ' / ' + eth);
-    // folded: BTC rules + add + ETH line + 3 history + more + settings line, plus titles
+    // folded: the all-alerts switch + BTC rules + add + ETH line + 3 history + more + settings line, plus titles
     const lines = rows.filter(r => /row-opt|reset/.test(r.c)).length;
-    assert.strictEqual(lines, btc + 1 + 1 + 3 + 1 + 1, JSON.stringify(rows, null, 1));
+    assert.strictEqual(lines, 1 + btc + 1 + 1 + 3 + 1 + 1, JSON.stringify(rows, null, 1));
+    assert.strictEqual(rows[0].t, '알람', 'the all-alerts switch comes first');
     assert.strictEqual(await page.$$eval('#sheet .row-opt small', s => s.length), 3, 'only the history rows carry a second line');
     assert.strictEqual(await page.$$eval('#sheet .row-opt button[aria-label="삭제"]', s => s.length), 0, 'no delete button in the list');
     assert.ok(!rows.some(r => /직전 \d+봉 평균/.test(r.t)), 'conditions stay folded');
 
-    // tap a rule: its condition and an edit button open under the name
-    const name0 = await page.evaluate(() => { const r = document.querySelector('#sheet > .sec + .row-opt'); r.click(); return r.innerText.trim(); });
-    await page.waitForTimeout(200);
-    const opened = await page.evaluate(() => { const r = document.querySelector('#sheet > .sec + .row-opt'); return { small: !!r.querySelector('small'), ed: !!r.querySelector('.ed') }; });
-    assert.deepStrictEqual(opened, { small: true, ed: true }, name0);
-    // the switch still toggles without opening the editor
+    // the switch toggles without opening the editor
     const on0 = await page.evaluate(() => window.__alertSt.rules.filter(r => r.symbol === 'BTCUSDT')[0].on);
     await page.evaluate(() => document.querySelector('#sheet > .sec + .row-opt .switch').click());
     await page.waitForTimeout(150);
     assert.strictEqual(await page.evaluate(() => window.__alertSt.rules.filter(r => r.symbol === 'BTCUSDT')[0].on), !on0);
     assert.strictEqual(await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim()), '알람');
 
-    // edit → delete needs two taps, then back to the list with one rule less
-    await page.evaluate(() => document.querySelector('#sheet > .sec + .row-opt .ed').click());
+    // a tap on a rule opens its editor at once; delete needs two taps, then back to the list with one rule less
+    await page.evaluate(() => document.querySelector('#sheet > .sec + .row-opt').click());
     await page.waitForTimeout(200);
+    assert.strictEqual(await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim()), '알람 수정');
     const del = () => page.evaluate(() => { const b = Array.from(document.querySelectorAll('#sheet button.reset')).filter(x => /삭제/.test(x.innerText))[0]; if (b) b.click(); return !!b; });
     assert.ok(await del(), 'delete button in the edit form');
     await page.waitForTimeout(100);
@@ -85,6 +84,19 @@ test('알람 목록: 한 줄씩, 탭하면 조건 · 편집, 다른 코인 · �
     await page.evaluate(() => document.querySelector('#sheet .tplb').click());
     await page.waitForTimeout(200);
     assert.strictEqual(await page.$$eval('#sheet .tplmenu .ap small', s => s.length), 0, 'profiles one line each');
+
+    // the all-alerts switch: off, the app hears it and the list shows nothing else; on again, everything is back
+    await page.evaluate(() => document.querySelector('#sheet > .row-opt').click());
+    await page.waitForTimeout(200);
+    assert.deepStrictEqual(await page.evaluate(() => window.__actions.filter(a => /^enabled:/.test(a))), ['enabled:0']);
+    rows = await top();
+    assert.strictEqual(rows.filter(r => /row-opt|reset/.test(r.c)).length, 1, JSON.stringify(rows));
+    assert.ok(!(await page.$eval('#sheet > .row-opt .switch', s => s.classList.contains('on'))));
+    assert.ok(!(await page.evaluate(() => document.getElementById('alert_btn').classList.contains('has'))), 'no badge while all are off');
+    await page.evaluate(() => document.querySelector('#sheet > .row-opt').click());
+    await page.waitForTimeout(200);
+    assert.deepStrictEqual(await page.evaluate(() => window.__actions.filter(a => /^enabled:/.test(a))), ['enabled:0', 'enabled:1']);
+    assert.ok((await top()).filter(r => /row-opt|reset/.test(r.c)).length > 3);
 
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
