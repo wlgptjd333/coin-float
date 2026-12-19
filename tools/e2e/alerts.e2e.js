@@ -29,7 +29,7 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
     // folded: the all-alerts switch + BTC rules + add + ETH line + 3 history + more + settings line, plus titles
     const lines = rows.filter(r => /row-opt|reset/.test(r.c)).length;
     assert.strictEqual(lines, 1 + btc + 1 + 1 + 3 + 1 + 1, JSON.stringify(rows, null, 1));
-    assert.strictEqual(rows[0].t, '알람', 'the all-alerts switch comes first');
+    assert.strictEqual(rows.filter(r => /row-opt/.test(r.c))[0].t, '알람', 'the all-alerts switch comes first');
     assert.strictEqual(await page.$$eval('#sheet .row-opt small', s => s.length), 3, 'only the history rows carry a second line');
     assert.strictEqual(await page.$$eval('#sheet .row-opt button[aria-label="삭제"]', s => s.length), 0, 'no delete button in the list');
     assert.ok(!rows.some(r => /직전 \d+봉 평균/.test(r.t)), 'conditions stay folded');
@@ -72,10 +72,13 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
     assert.ok(rows.some(r => /기록 지우기/.test(r.t)), 'clear after more');
     assert.strictEqual(await count(), n0 + 3, 'six history rows, the more button becomes clear');
 
-    // settings: folded behind one row
+    // settings: a page of their own, opened at the top (nothing to scroll to)
     assert.ok(!rows.some(r => /알람 프로필/.test(r.t)));
+    await page.evaluate(() => { document.getElementById('sheet').scrollTop = 9999; });
     assert.ok(await clickText('알람 설정'));
     await page.waitForTimeout(200);
+    assert.strictEqual(await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim()), '알람 설정');
+    assert.strictEqual(await page.$eval('#sheet', s => s.scrollTop), 0, 'the settings page opens at its top');
     rows = await top();
     assert.ok(rows.some(r => /알람 프로필/.test(r.t)), 'profiles inside settings');
     assert.ok(rows.some(r => /사용 가이드/.test(r.t)), 'guide inside settings');
@@ -84,6 +87,11 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
     await page.evaluate(() => document.querySelector('#sheet .tplb').click());
     await page.waitForTimeout(200);
     assert.strictEqual(await page.$$eval('#sheet .tplmenu .ap small', s => s.length), 0, 'profiles one line each');
+    assert.strictEqual(await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim()), '알람 설정', 'a change stays on the settings page');
+    // back to the list
+    await page.evaluate(() => document.querySelector('#sheet h3 .back').click());
+    await page.waitForTimeout(200);
+    assert.strictEqual(await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim()), '알람');
 
     // the all-alerts switch: off, the app hears it and the list shows nothing else; on again, everything is back
     await page.evaluate(() => document.querySelector('#sheet > .row-opt').click());

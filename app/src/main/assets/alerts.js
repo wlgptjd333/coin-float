@@ -252,7 +252,7 @@ function showEvent(e) {
 function alertProfilesBox() {
     var box = el('div', 'tplbox'), sym = CF.symbol();
     var bar = el('div', 'drow', '<button class="tplb">알람 프로필 · ' + esc(curAlertProfile) + ' ' + (alertProfOpen ? '▴' : '▾') + '</button><span style="flex:1"></span>');
-    bar.querySelector('.tplb').onclick = function () { alertProfOpen = !alertProfOpen; openList(); };
+    bar.querySelector('.tplb').onclick = function () { alertProfOpen = !alertProfOpen; openSettings(); };
     box.appendChild(bar);
     if (!alertProfOpen) return box;
     var menu = el('div', 'tplmenu');
@@ -262,11 +262,11 @@ function alertProfilesBox() {
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
         r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:' + gold() + '">● </span>' : '') + esc(prof.n);
         r.querySelector('.ap').title = prof.d || '';
-        r.querySelector('.ap').onclick = function () { alertProfOpen = false; applyAlertProfile(prof, [sym]); openList(); };
+        r.querySelector('.ap').onclick = function () { alertProfOpen = false; applyAlertProfile(prof, [sym]); openSettings(); };
         if (mine) r.querySelector('.rm').onclick = function () {
             ALERT_PROFILES.splice(i - BUILTIN_ALERT_PROFILES.length, 1);
             if (curAlertProfile === prof.n) { curAlertProfile = '내 알람'; LS.set('curAlertProfile', curAlertProfile); }
-            LS.set('alertProfiles', ALERT_PROFILES); openList();
+            LS.set('alertProfiles', ALERT_PROFILES); openSettings();
         };
         menu.appendChild(r);
     });
@@ -286,7 +286,7 @@ function alertProfilesBox() {
         if (at >= 0) ALERT_PROFILES[at] = prof; else ALERT_PROFILES.push(prof);
         if (ALERT_PROFILES.length > 20) ALERT_PROFILES.shift();
         curAlertProfile = name; LS.set('curAlertProfile', curAlertProfile);
-        LS.set('alertProfiles', ALERT_PROFILES); CF.toast('"' + name + '" 알람 프로필 저장'); openList();
+        LS.set('alertProfiles', ALERT_PROFILES); CF.toast('"' + name + '" 알람 프로필 저장'); openSettings();
     };
     inp.onclick = function (e) { e.stopPropagation(); };
     inp.onkeydown = function (e) { if (e.key === 'Enter') saveProf(); };
@@ -296,7 +296,7 @@ function alertProfilesBox() {
     return box;
 }
 // ---- the list: one line per alert (short name + switch); details, settings and older history open on tap -----------------
-var openCoin = null, setOpen = false, histAll = false;
+var openCoin = null, histAll = false;
 function ivName(r) { return IV_LABEL[r.interval] || r.interval; }
 // a few words that tell the alerts apart in the list; the full condition shows when the row is opened
 function shortName(r) {
@@ -335,7 +335,7 @@ function foldRow(title, value, open, onClick) {
 }
 function openList() {
     var sb = document.getElementById('sheet_bg');
-    if (!sb || !sb.classList.contains('show')) { alertProfOpen = false; openCoin = null; setOpen = false; histAll = false; }
+    if (!sb || !sb.classList.contains('show')) { alertProfOpen = false; openCoin = null; histAll = false; }
     load();
     var sym = CF.symbol(), rows = [], anyLive = data.rules.some(function (r) { return r.on && isLive(r); });
     var so = data.liveScreenOff === true;                              // off by default (1.77.0)
@@ -406,26 +406,35 @@ function openList() {
         }
     }
 
-    // settings: folded behind one row
+    // settings: a page of their own (like a phone's settings), so a tap shows them at once with nothing to scroll
     rows.push(CF.sectionTitle('설정'));
-    rows.push(foldRow('알람 설정', '', setOpen, function () { setOpen = !setOpen; if (!setOpen) alertProfOpen = false; openList(); }));
-    if (setOpen) {
-        if (hasBridge && data.rules.some(function (r) { return r.on && ivMin(r.interval) < BATCH_MAX; })) rows.push(batchBox());
-        if (hasBridge && anyLive) {
-            var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간 감시<small>' +
-                '끄면 화면이 꺼진 동안은 봉 마감 때만 확인' + '</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
-            lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openList(); };
-            rows.push(lr);
-        }
-        if (nPerm === 'granted') {
-            var gr = el('div', 'row-opt', '<span style="flex:1;min-width:0">웹 알람 테스트<small>탭을 닫으면 웹 알람도 멈춰요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">테스트</button>');
-            gr.querySelector('button').onclick = function () { webTestNotify(); };
-            rows.push(gr);
-        }
-        rows.push(alertProfilesBox());
-        rows.push(CF.navRow('알람 신뢰도 · 사용 가이드', '', function () { if (CF.openGuide) CF.openGuide(openList, 'alerts'); }));
-    }
+    rows.push(CF.navRow('알람 설정', '', openSettings));
     CF.openSheet('알람', rows);
+}
+function openSettings() {
+    load();
+    var rows = [], so = data.liveScreenOff === true, anyLive = data.rules.some(function (r) { return r.on && isLive(r); });
+    var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    if (hasBridge && data.rules.some(function (r) { return r.on && ivMin(r.interval) < BATCH_MAX; })) rows.push(batchBox());
+    if (hasBridge && anyLive) {
+        var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간 감시<small>끄면 봉 마감 때만 확인</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
+        lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openSettings(); };
+        rows.push(lr);
+    }
+    if (nPerm === 'granted') {
+        var gr = el('div', 'row-opt', '<span style="flex:1;min-width:0">웹 알람 테스트<small>탭을 닫으면 웹 알람도 멈춰요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">테스트</button>');
+        gr.querySelector('button').onclick = function () { webTestNotify(); };
+        rows.push(gr);
+    }
+    rows.push(alertProfilesBox());
+    rows.push(CF.navRow('알람 신뢰도 · 사용 가이드', '', function () { if (CF.openGuide) CF.openGuide(openSettings, 'alerts'); }));
+    CF.openSheet('알람 설정', rows);
+    var h = document.querySelector('#sheet h3');
+    if (h && !h.querySelector('.back')) {
+        var bk = el('button', 'back', '‹'); bk.setAttribute('aria-label', '뒤로');
+        bk.onclick = function () { openList(); };
+        h.insertBefore(bk, h.firstChild);
+    }
 }
 // Screen off: alerts on candles shorter than this many minutes are checked together once per period (0 = every close).
 // The app keeps the value; the presets and the custom field match the floating window's refresh interval setting.
@@ -442,8 +451,8 @@ function batchBox() {
     var opts = [[0, '봉마다']].concat(BATCH_PRESETS.map(function (n) { return [n, batchLabel(n)]; })).concat([['c', '직접']]);
     var box = el('div', '', '');
     box.appendChild(seg('화면 꺼졌을 때 알람 확인', opts, custom ? 'c' : cur, function (v) {
-        if (v === 'c') { batchCustom = true; if (cur <= 0) set(20); openList(); return; }
-        batchCustom = false; set(v); openList();
+        if (v === 'c') { batchCustom = true; if (cur <= 0) set(20); openSettings(); return; }
+        batchCustom = false; set(v); openSettings();
     }));
     if (custom) {
         var f = el('div', 'fld', '<div class="top"><span>분 (' + BATCH_MIN + ' ~ ' + BATCH_MAX + ')</span><input type="number" inputmode="numeric" step="1" min="' + BATCH_MIN + '" max="' + BATCH_MAX + '" value="' + (cur > 0 ? cur : 20) + '"></div>');
