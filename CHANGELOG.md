@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.98.3] - 2026-12-21
+
+### Optimized & Fixed (접힌 창·숨은 탭 스트림 완전 중단 · 중복 소켓 통합 · Bitfinex 정리)
+- **접힌 하단 지표 창(`col`) · 가려진 창(`max`) 네트워크/스트림 완전 중단 (`chart.js`)**:
+  - `CVD · OI · RSI` 같은 하단 창이 접혀 있거나 다른 창 최대화로 가려져 있을 때 `현물 CVD` WebSocket, `OI` · `펀딩비` · `롱숏 비율` · `코인베이스 프리미엄` · `DVOL` REST 폴링, `Whale CVD` 체결 엔진을 완전히 정지해요. 창을 펼치는 즉시 자동으로 다시 시작됩니다.
+- **`DOM · 체결` 패널 탭별 스트림 완전 분리 (`orderflow.js`)**:
+  - 패널을 접으면 모든 스트림·타이머를 0으로 정지하는 데 더해, `체결` 탭을 볼 때는 호가창(`@depth`) WebSocket을 끄고, `호가` 탭에서 `5분 체결량`을 끈 상태면 체결(`@aggTrade`) WebSocket을 꺼서 불필요한 소켓 소모를 없앴어요.
+- **호가벽(`Depth`) 단독 렌더링 주기 1Hz 완화 (`flow.js`)**:
+  - `고급` 프로필 등 `Depth` 활성 시 매 500ms마다 전체 캔버스를 다시 그리던 것을 1초(1Hz)로 묶어 GPU/배터리 소모를 절반으로 줄였어요.
+- **내부 정리 및 버그 수정 (`flow.js`, `orderflow.js`, `chart.js`, `chart_sheets.js`, `TradingViewChartScreen.kt`)**:
+  - Bybit · OKX 중복 WebSocket을 공유 허브(`xHub`) 1소켓으로 통합하고 OKX 계약 크기 조회(`okxCt`)를 캐시했어요(일시적 오류 시 캐시 오염 버그 수정 포함).
+  - 실익이 낮던 `Bitfinex` 체결 합산 및 `Bitfinex L/S` 지표·Android 브릿지를 정리하고, 거래소 합산 연결 끊김 시 상단 범례가 `✓`로 고정되던 표시 버그를 수정했어요.
+
+---
+
 ## [1.98.2] - 2026-12-21
 
 ### Changed & Optimized (청산 하단 막대 제거 · 고급 프로필 재정비 · 네트워크/배터리 절감)

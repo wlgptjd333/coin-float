@@ -643,7 +643,7 @@ CF.vpTrades(function (i) {
 // DOM ladder and time & sales: a panel on the right of the chart (the chart gets narrower, nothing is covered)
 // =====================================================================================================
 CF.defineSettings('dom', {
-    title: '호가 · 체결 패널 설정', onChange: function (c, k) { if ((k == null || k === 'fast') && dom.on) domFast(); domLayout(); domDraw(true); },
+    title: '호가 · 체결 패널 설정', onChange: function (c, k) { if ((k == null || k === 'fast') && dom.on) domFast(); if ((k == null || k === 'traded') && dom.on) domSyncStream(); domLayout(); domDraw(true); },
     fields: [
         { k: 'width', t: 'range', label: '패널 너비', sub: '패널 왼쪽 가장자리를 끌어도 돼요', def: 38, min: 5, max: 60, step: 1, unit: '%' },
         { t: 'sec', label: '호가' },
@@ -692,7 +692,7 @@ function domBuild() {
     p.querySelector('.fp-cfg').onclick = function () { CF.openSettings('dom'); };
     dom.cv.addEventListener('click', domTap);
     Array.prototype.forEach.call(p.querySelectorAll('.fp-tab'), function (b) {
-        b.onclick = function () { dom.tab = b.getAttribute('data-t'); LS.set('domTab', dom.tab); if (dom.shut) { dom.shut = false; LS.set('domShut', false); domFast(); domSyncStream(); } else domFast(); domLayout(); domDraw(true); };
+        b.onclick = function () { dom.tab = b.getAttribute('data-t'); LS.set('domTab', dom.tab); if (dom.shut) { dom.shut = false; LS.set('domShut', false); } domFast(); domSyncStream(); domLayout(); domDraw(true); };
     });
     domLayout();
 }
@@ -735,6 +735,7 @@ function domSyncTimer() {
     if (dom.timer && dom.timerMs === ms) return;
     clearInterval(dom.timer); dom.timerMs = ms;
     dom.timer = setInterval(function () {
+        if (document.hidden || !CF.active()) return;
         if (dom.pend && Date.now() - dom.pend.T > 300) { domOrder(dom.pend); dom.pend = null; dom.tver++; }
         domDraw(false);
     }, ms);
@@ -949,16 +950,23 @@ function tapeDraw(force) {
 }
 var domHandler = null;
 function domSyncStream() {
-    var want = dom.on && !dom.shut;
-    if (want === !!dom.streaming) return;
-    dom.streaming = want;
-    if (want) {
-        FL.Book.start(); engineUse(false);
-        E.listeners.push(domHandler = domTrade);
-    } else {
-        var i = E.listeners.indexOf(domHandler); if (i >= 0) E.listeners.splice(i, 1);
-        domHandler = null;
-        FL.Book.stop(); engineRelease(false);
+    var open = dom.on && !dom.shut;
+    var wantBook = open && dom.tab === 'book';
+    var wantEng = open && (dom.tab === 'tape' || !!CF.S('dom').traded);
+    if (wantBook !== !!dom.bookOn) {
+        dom.bookOn = wantBook;
+        if (wantBook) FL.Book.start(); else FL.Book.stop();
+    }
+    if (wantEng !== !!dom.engOn) {
+        dom.engOn = wantEng;
+        if (wantEng) {
+            engineUse(false);
+            E.listeners.push(domHandler = domTrade);
+        } else {
+            var i = E.listeners.indexOf(domHandler); if (i >= 0) E.listeners.splice(i, 1);
+            domHandler = null;
+            engineRelease(false);
+        }
     }
 }
 CF.registerFeature('dom', {
@@ -1019,8 +1027,9 @@ function xTrade(src, T, p, q, buy, sym) {
     for (var i = 0; i < E.listeners.length; i++) { try { E.listeners[i]({ src: src, T: T, p: p, q: q, buy: buy }); } catch (e) { console.error(e); } }
 }
 function xStateSet(src, st) {
-    if (!X.status[src] || X.status[src].state === 'mismatch') return;
+    if (!X.status[src] || X.status[src].state === 'mismatch' || X.status[src].state === st) return;
     X.status[src].state = st;
+    CF.scheduleLegend();
 }
 var XS = {
     by: function (sym) {

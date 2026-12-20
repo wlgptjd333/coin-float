@@ -802,7 +802,8 @@ var okxCtCache = {};
 function okxCt(inst) {
     if (okxCtCache[inst]) return okxCtCache[inst];
     var p = getJson('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + inst).then(function (j) {
-        var d = j && j.data && j.data[0];
+        if (!j || j.code !== '0') { delete okxCtCache[inst]; return 0; }
+        var d = j.data && j.data[0];
         var ct = d ? (+d.ctVal || 0) * (+d.ctMult || 1) : 0;
         return ct > 0 ? ct : 0;
     }).catch(function () { delete okxCtCache[inst]; return 0; });
@@ -1098,7 +1099,7 @@ function applyDiff(bids, asks, d) {
 }
 var Book = {
     users: 0, bids: new Map(), asks: new Map(), has: false, syncing: false, buf: [], lastU: 0, first: false, ver: 0,
-    name: null, sym: null, seq: 0, pruneT: 0, snapAt: 0, best: null, fast: 0, handler: null,
+    name: null, sym: null, seq: 0, pruneT: 0, snapAt: 0, best: null, fast: 0, handler: null, redrawT: 0,
     // 500 ms updates are plenty for walls and the heatmap; the DOM ladder asks for 100 ms while it is open
     streamName: function () { return this.sym.toLowerCase() + (this.fast ? '@depth@100ms' : '@depth@500ms'); },
     setFast: function (on) {
@@ -1121,7 +1122,7 @@ var Book = {
         streams.pub.unsub(this.name, this.handler); this.reset(); this.seq++;
         XB.stop();
     },
-    reset: function () { this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; bandCache.v = null; bandCache.sym = ''; },
+    reset: function () { clearTimeout(this.redrawT); this.redrawT = 0; this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; bandCache.v = null; bandCache.sym = ''; },
     snapshot: function () {
         var self = this, seq = ++this.seq, sym = this.sym;
         this.syncing = true; this.buf = []; this.snapAt = Date.now();
@@ -1185,7 +1186,10 @@ var Book = {
         }
         var now = Date.now();
         if (now - this.pruneT > 10000) { this.pruneT = now; this.prune(); }
-        if (CF.ind.depth) CF.redraw();
+        if (CF.ind.depth && !this.redrawT) {
+            var self2 = this;
+            this.redrawT = setTimeout(function () { self2.redrawT = 0; if (CF.ind.depth) CF.redraw(); }, 1000);
+        }
     },
     // best bid / best ask, cached until the next update
     quotes: function () {
@@ -1277,8 +1281,7 @@ XB_FEEDS.okd = function (sym) {
     var sp = liqSplit(sym); if (!sp) return null;
     var inst = sp.base + '-USDT-SWAP', b = xbBook('okd'), dead = false, timer = 0, ct = 0;
     function poll() {
-        if (dead) return;
-        if (document.hidden || !CF.active()) { timer = setTimeout(poll, 20000); return; }
+        if (dead || document.hidden || !CF.active()) return;
         getJson('https://www.okx.com/api/v5/market/books-full?instId=' + inst + '&sz=5000').then(function (j) {
             var r = j && j.data && j.data[0]; if (dead || !r) return;
             b.bids = new Map(); b.asks = new Map();
