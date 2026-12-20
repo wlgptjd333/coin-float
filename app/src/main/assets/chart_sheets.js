@@ -539,39 +539,42 @@ var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [
 var BUILTIN_SETS = [
     {
         n: '기본',
-        d: 'EMA 20·50·200 · Key Levels (PWH/PDH) · VP(좌) · Liq Map(우) / 하단: CVD·OI, RSI',
+        d: 'EMA 20·50·200 · Key Levels · VP(좌) · Liq Map(우) / 하단 1창: CVD·OI·RSI',
         ind: { vol: true, ema: true, levels: true, vp: true, liqmap: true, exh: true, rsi: true, cvd: true, oi: true },
         cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
+            vol: { maOn: true, maLen: 20, opacity: 28, height: 13 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
             levels: { day: true, week: true, dopen: false, wopen: false, style: 'dashed', labels: true, lpos: 'right', cDay: '#8FA3BF', cWeek: '#D4A853' },
-            vp: { side: 'left', opacity: 15 },
-            liqmap: { side: 'right', mode: 'all', palette: 'dual', barW: 14, opacity: 34, labels: true, count: 6, lines: 'off' },
+            vp: { side: 'left', width: 14, opacity: 14 },
+            liqmap: { side: 'right', mode: 'all', palette: 'dual', barW: 14, opacity: 32, labels: true, count: 6, lines: 'off' },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
-            cvd: { delta: true, unit: 'usd', reset: 'none', spot: true, xex: false }
+            rsi: { period: 14, color: '#A78BFA', width: 1, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
+            cvd: { color: '#26C6DA', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#CBD5E1', xex: false },
+            oi: { color: '#F59E0B', width: 2 }
         },
-        lay: { groups: [['cvd', 'oi'], ['rsi']], main: [], h: { cvd: 0.17, oi: 0.17, rsi: 0.16 }, col: { cvd: true, oi: true }, mainH: 1 },
+        lay: { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 },
         pine: []
     },
     {
         n: '고급',
-        d: '기본 + VWAP · DO · Depth(우) · Heatmap · Liquidations · DOM',
-        ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, heat: true, exh: true, liq: true, cvd: true, oi: true, dom: true },
+        d: '기본 + VWAP · DO · Depth(우) · Heatmap(부드러운 필터) · Liquidations · DOM',
+        ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, heat: true, exh: true, liq: true, rsi: true, cvd: true, oi: true, dom: true },
         cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 28, height: 14 },
+            vol: { maOn: true, maLen: 20, opacity: 24, height: 12 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
-            vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
+            vwap: { anchor: 'day', color: '#E879F9', width: 1, b1: false, b2: false },
             levels: { day: true, week: true, dopen: true, wopen: false, style: 'dashed', labels: true, lpos: 'right', cDay: '#8FA3BF', cWeek: '#D4A853' },
-            vp: { side: 'left', opacity: 13 },
-            liqmap: { side: 'left', mode: 'all', palette: 'dual', barW: 13, opacity: 32, labels: true, count: 6, lines: 'off' },
-            depth: { xex: false, bars: true, side: 'right', barW: 15, opacity: 26, walls: 6, labels: true, lines: 'off' },
-            heat: { range: '3', palette: 'fire', opacity: 55, gain: 5, cut: 25, ext: 'short' },
+            vp: { side: 'left', width: 11, opacity: 10 },
+            liqmap: { side: 'left', mode: 'all', palette: 'dual', barW: 13, opacity: 30, labels: true, count: 6, lines: 'off' },
+            depth: { xex: false, bars: true, side: 'right', barW: 14, opacity: 22, rowPx: 5, walls: 6, labels: true, lines: 'off' },
+            heat: { range: '3', palette: 'fire', opacity: 50, gain: 5, cut: 30, ext: 'short' },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'hover', labelN: 3, font: 9, labelA: 45, xex: false },
-            cvd: { delta: true, unit: 'usd', reset: 'day', spot: true, xex: false }
+            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'hover', labelN: 3, font: 9, opacity: 14, lineA: 55, labelA: 45, xex: false },
+            rsi: { period: 14, color: '#A78BFA', width: 1, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
+            cvd: { color: '#26C6DA', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#CBD5E1', xex: false },
+            oi: { color: '#F59E0B', width: 2 }
         },
-        lay: { groups: [['cvd', 'oi', 'liq']], main: [], h: { cvd: 0.18, oi: 0.18, liq: 0.18 }, col: { cvd: true, oi: true, liq: true }, mainH: 1 },
+        lay: { groups: [['cvd', 'oi', 'liq', 'rsi']], main: [], h: { cvd: 0.24, oi: 0.24, liq: 0.24, rsi: 0.24 }, col: { cvd: true, oi: true, liq: true, rsi: true }, mainH: 1 },
         pine: []
     }
 ];

@@ -250,7 +250,7 @@ defineSettings('vwap', {
     title: 'VWAP 설정', onChange: calcChanged,
     fields: [
         { k: 'anchor', t: 'sel', label: '초기화 기준', def: 'day', opts: [['day', '매일 (UTC 0시)'], ['week', '매주 (월요일)'], ['month', '매월']] },
-        { k: 'color', t: 'color', label: '선 색', def: '#00BCD4' },          // cyan: blue is EMA 50
+        { k: 'color', t: 'color', label: '선 색', def: '#E879F9' },          // soft fuchsia: distinct from blue EMA 50 and cyan Liq Map
         { k: 'width', t: 'range', label: '선 두께', def: 1, min: 1, max: 4, step: 1, unit: 'px' },
         { t: 'sec', label: '표준편차 밴드' },
         { k: 'b1', t: 'bool', label: '밴드 1', def: false },
@@ -275,7 +275,7 @@ defineSettings('st', {
 defineSettings('cvd', {
     title: 'CVD · 델타 설정', onChange: calcChanged,
     fields: [
-        { k: 'color', t: 'color', label: 'CVD 선 색', def: '#00BCD4' },
+        { k: 'color', t: 'color', label: 'CVD 선 색', def: '#26C6DA' },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
         { k: 'delta', t: 'bool', label: '봉별 델타 막대', def: true, showIf: function () { return !deltaInBstat(); } },
         { t: 'note', label: '봉 통계에 델타 줄이 켜져 있으면 같은 숫자라 이 창의 봉별 델타 막대(와 그 스위치)는 숨겨요. 봉 통계 ⚙에서 델타 줄을 끄면 돌아와요.' },
@@ -283,7 +283,7 @@ defineSettings('cvd', {
         { k: 'reset', t: 'sel', label: '누적 초기화', def: 'none', opts: [['none', '안 함'], ['day', '매일'], ['week', '매주'], ['month', '매월']] },
         { t: 'sec', label: '현물 CVD 비교' },
         { k: 'spot', t: 'bool', label: '바이낸스 현물 CVD 함께 보기', def: true, showIf: function (c) { return c.unit === 'usd'; } },
-        { k: 'spotColor', t: 'color', label: '현물 CVD 선 색', def: '#F0B90B', showIf: function (c) { return c.unit === 'usd' && c.spot; } },
+        { k: 'spotColor', t: 'color', label: '현물 CVD 선 색', def: '#CBD5E1', showIf: function (c) { return c.unit === 'usd' && c.spot; } },
         { k: 'spotAxis', t: 'sel', label: '현물 CVD 세로축', def: 'own', opts: [['own', '따로 (모양 비교)'], ['shared', '선물과 같은 축 (크기 비교)']], showIf: function (c) { return c.unit === 'usd' && c.spot; } },
         // the one switch for 합산 is the 거래소 합산 indicator; here only whether CVD takes part, once it is on
         { t: 'sec', label: '거래소 합산', showIf: function () { return !!ind.xex; } },
@@ -1407,18 +1407,19 @@ function bandPrimitive(series, getBand) {
 SUBS.rsi = {
     create: function (pane, sid) {
         // 0-100 needs no 2 decimals: the axis reads 80 / 70 / 30 and the live value 58.6 (was 80.00 and 58.56)
-        var o = { line: chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#B388FF', true, sid), { priceFormat: OSC_FMT }), pane), pl: [] };
+        var merged = !!(sid && sid.indexOf('m_') === 0);
+        var o = { line: chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#A78BFA', !merged, sid), { priceFormat: OSC_FMT }), pane), pl: [], merged: merged };
         o.ma = chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#F7C548', false, sid), { priceFormat: OSC_FMT }), pane);
-        o.band = bandPrimitive(o.line, function () { var c = S('rsi'); return c.levels && c.band ? { hi: c.ob, lo: c.os, color: hexA(c.color, 0.08) } : null; });
+        o.band = bandPrimitive(o.line, function () { var c = S('rsi'); return !o.merged && c.levels && c.band ? { hi: c.ob, lo: c.os, color: hexA(c.color, 0.08) } : null; });
         return o;
     },
     style: function (o) {
         var c = S('rsi');
-        o.line.applyOptions({ color: c.color, lineWidth: c.width });
+        o.line.applyOptions({ color: c.color, lineWidth: o.merged ? 1 : c.width });
         o.ma.applyOptions({ color: c.maColor, lineWidth: 1, visible: c.maOn });
         o.pl.forEach(function (l) { try { o.line.removePriceLine(l); } catch (e) { /* gone */ } }); o.pl = [];
-        if (c.levels) [c.ob, c.os].forEach(function (v) { o.pl.push(o.line.createPriceLine({ price: v, color: 'rgba(132,142,156,.55)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false })); });
-        if (c.mid) o.pl.push(o.line.createPriceLine({ price: 50, color: 'rgba(132,142,156,.3)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
+        if (c.levels) [c.ob, c.os].forEach(function (v) { o.pl.push(o.line.createPriceLine({ price: v, color: o.merged ? 'rgba(167,139,250,.22)' : 'rgba(132,142,156,.55)', lineWidth: 1, lineStyle: o.merged ? 1 : 2, axisLabelVisible: false })); });
+        if (c.mid && !o.merged) o.pl.push(o.line.createPriceLine({ price: 50, color: 'rgba(132,142,156,.3)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
         if (o.band._req) o.band._req();
     },
     setData: function (o) { o.line.setData(pts(D.rsi)); o.ma.setData(S('rsi').maOn ? pts(D.rsiMa) : []); },
@@ -1460,8 +1461,8 @@ SUBS.cvd = {
     create: function (pane, sid) {
         return {
             delta: chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: COMPACT, priceScaleId: sid ? sid + '_d' : '' }, pane),
-            spot: chart.addSeries(LW.LineSeries, Object.assign({ color: '#F0B90B', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT }, sidOpt(sid)), pane),
-            line: chart.addSeries(LW.LineSeries, Object.assign({ color: '#00BCD4', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT }, sidOpt(sid)), pane),
+            spot: chart.addSeries(LW.LineSeries, Object.assign({ color: '#CBD5E1', lineWidth: 1, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT }, sidOpt(sid)), pane),
+            line: chart.addSeries(LW.LineSeries, Object.assign({ color: '#26C6DA', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT }, sidOpt(sid)), pane),
             sid: sid || ''
         };
     },
@@ -1471,19 +1472,19 @@ SUBS.cvd = {
         // On one axis the spot line (a few hundred million) and the futures line (billions) squeezed each other flat; by
         // default the spot line gets a scale of its own, so both use the pane's height and their shapes can be compared.
         var own = c.spotAxis !== 'shared', sidS = own ? (o.sid || 'cvd') + '_spot' : (o.sid || 'right');
-        o.spot.applyOptions({ color: c.spotColor, lineWidth: Math.max(1, c.width - 0.5), visible: spotOn(), priceScaleId: sidS, lastValueVisible: !own });
+        o.spot.applyOptions({ color: c.spotColor, lineWidth: 1, visible: spotOn(), priceScaleId: sidS, lastValueVisible: !own });
         if (own) { try { o.spot.priceScale().applyOptions({ visible: false, scaleMargins: { top: 0.1, bottom: 0.1 } }); } catch (e) { /* older engine */ } }
     },
     setData: function (o) {
-        o.delta.priceScale().applyOptions({ scaleMargins: { top: 0.55, bottom: 0 } });
+        o.delta.priceScale().applyOptions({ scaleMargins: { top: 0.65, bottom: 0 } });
         o.line.setData(pts(D.cvd));
         o.spot.setData(spotOn() ? spotCvd() : []);
-        var uf = upFill(), df = downFill();
+        var uf = hexA(C.up, 0.30), df = hexA(C.down, 0.30);
         o.delta.setData(candles.map(function (c, i) { return { time: c.time, value: D.delta[i], color: D.delta[i] >= 0 ? uf : df }; }));
     },
     update: function (o, i) {
         o.line.update({ time: candles[i].time, value: D.cvd[i] });
-        liveUpd(o.delta, { time: candles[i].time, value: D.delta[i], color: D.delta[i] >= 0 ? upFill() : downFill() });
+        liveUpd(o.delta, { time: candles[i].time, value: D.delta[i], color: hexA(D.delta[i] >= 0 ? C.up : C.down, 0.30) });
         if (spotOn() && spot.vals) {
             if (spot.vals[i] == null) {
                 var sk = spot.map.get(candles[i].time);
@@ -5377,6 +5378,7 @@ function boot() {
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
         LS.set('proStyleV197', true);
+        LS.set('proStyleV1971', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
@@ -5400,6 +5402,7 @@ function boot() {
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
         LS.set('proStyleV197', true);
+        LS.set('proStyleV1971', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
@@ -5475,12 +5478,13 @@ function boot() {
                 setTimeout(function () { toast('차트를 기본 프로필로 정리했어요 (이전 설정 백업됨)'); }, 2000);
             }
         }
-        // Smoothly rename/upgrade built-in profiles ('메인 · 스윙'/'타점 · 단타' or 1.96.1~2 '기본'/'고급') to v1.97 clean pro styling
+        // Smoothly rename/upgrade built-in profiles to v1.97.1 unified 1-pane flow+RSI and smooth 고급 styling
         var curP = SH.getCurProfile();
-        if (curP === '메인 · 스윙') { LS.set('proStyleV197', true); SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
-        else if (curP === '타점 · 단타') { LS.set('proStyleV197', true); SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
-        else if (!LS.get('proStyleV197', false)) {
+        if (curP === '메인 · 스윙') { LS.set('proStyleV197', true); LS.set('proStyleV1971', true); SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
+        else if (curP === '타점 · 단타') { LS.set('proStyleV197', true); LS.set('proStyleV1971', true); SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
+        else if (!LS.get('proStyleV1971', false)) {
             LS.set('proStyleV197', true);
+            LS.set('proStyleV1971', true);
             if (upgradedBefore && (curP === '기본' || curP === '고급')) {
                 SH.applyIndSet(curP === '고급' ? BUILTIN_SETS[1] : BUILTIN_SETS[0], true);
                 CF.markSyncDirty();

@@ -60,7 +60,7 @@ CF.defineSettings('oi', {
     title: '미결제약정 (OI) 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('oi'); },
     fields: [
         { k: 'mode', t: 'sel', label: '표시', def: 'line', opts: [['line', 'OI 선'], ['delta', '봉마다 OI 증감 막대'], ['both', '선 + 증감 막대']] },
-        { k: 'color', t: 'color', label: '선 색', def: '#FFB300' },
+        { k: 'color', t: 'color', label: '선 색', def: '#F59E0B' },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
         { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] },
         { t: 'note', label: '증감 막대: 초록 = 그 봉 동안 포지션이 새로 열림(OI 증가), 빨강 = 포지션이 닫힘(OI 감소). 가격 상승 + OI 증가는 새 롱 유입, 가격 상승 + OI 감소는 숏 청산 · 숏 커버링 쪽입니다. 바이낸스 OI 기록은 5분 단위라 1분 · 3분봉에서는 5분마다 막대가 생기고, 진행 중인 봉은 10초마다 갱신됩니다.' }
@@ -1658,7 +1658,7 @@ function paintHeat(ctx, w, h) {
     }
     var a = cfg.opacity / 100;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     var ext = cfg.ext || (cfg.extend === false ? 'off' : 'short');
     if (ext !== 'off' && x1 < w) {
         var rightW = 0;
