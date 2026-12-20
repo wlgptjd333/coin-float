@@ -101,10 +101,12 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
     assert.strictEqual(rows.filter(r => /row-opt|reset/.test(r.c)).length, 1, JSON.stringify(rows));
     assert.ok(!(await page.$eval('#sheet > .row-opt .switch', s => s.classList.contains('on'))));
     assert.ok(!(await page.evaluate(() => document.getElementById('alert_btn').classList.contains('has'))), 'no badge while all are off');
+    assert.ok(await page.evaluate(() => document.getElementById('alert_btn').classList.contains('off')), 'the bell is crossed out while all are off');
     await page.evaluate(() => document.querySelector('#sheet > .row-opt').click());
     await page.waitForTimeout(200);
     assert.deepStrictEqual(await page.evaluate(() => window.__actions.filter(a => /^enabled:/.test(a))), ['enabled:0', 'enabled:1']);
     assert.ok((await top()).filter(r => /row-opt|reset/.test(r.c)).length > 3);
+    assert.ok(!(await page.evaluate(() => document.getElementById('alert_btn').classList.contains('off'))));
 
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
