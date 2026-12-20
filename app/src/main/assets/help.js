@@ -243,7 +243,6 @@ function wikiFind(q) {
         return { e: e, sc: sc };
     }).filter(Boolean).sort(function (a, b) { return b.sc - a.sc; }).map(function (x) { return x.e; });
 }
-CF.wikiFind = wikiFind;
 CF.openGuide = function (backFn, initialTab, entryId) {
     if (initialTab) guideTab = initialTab;
     var query = '', open = entryId || null;

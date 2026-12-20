@@ -178,32 +178,6 @@ class SettingsRepository(
         }
     }
 
-    /** The settings that came with the signed-in account (see [SettingsSync]), written in one transaction. */
-    suspend fun applySynced(s: OverlaySettings) {
-        context.dataStore.edit { preferences ->
-            preferences[KEY_SELECTED_SYMBOLS] = s.selectedSymbols.joinToString(",")
-            preferences[KEY_SYMBOL_DISPLAY_MODE] = s.symbolDisplayMode.name
-            preferences[KEY_FONT_SIZE_SP] = s.fontSizeSp
-            preferences[KEY_TEXT_COLOR] = s.textColorHex
-            preferences[KEY_TEXT_OPACITY] = s.textOpacity
-            preferences[KEY_BACKGROUND_COLOR] = s.backgroundColorHex
-            preferences[KEY_BACKGROUND_OPACITY] = s.backgroundOpacity
-            preferences[KEY_PADDING_DP] = s.paddingDp
-            preferences[KEY_SHOW_24H_CHANGE] = s.show24hChange
-            preferences[KEY_PRICE_COLOR_BY_CHANGE] = s.priceColorByChange
-            preferences[KEY_TEXT_OUTLINE] = s.textOutline
-            preferences[KEY_CHART_ENABLED] = s.isChartEnabled
-            preferences[KEY_CHART_INTERVAL] = s.defaultChartInterval
-            preferences[KEY_CHART_SIZE_PROFILE] = s.chartSizeProfile.name
-            preferences[KEY_CUSTOM_CHART_WIDTH_DP] = s.customChartWidthDp
-            preferences[KEY_CUSTOM_CHART_HEIGHT_DP] = s.customChartHeightDp
-            preferences[KEY_REFRESH_MS] = RefreshInterval.clamp(s.refreshMs)
-            preferences[KEY_CHART_REFRESH_MS] = RefreshInterval.clampChart(s.chartRefreshMs)
-            preferences[KEY_UPDOWN_SCHEME] = s.upDownScheme.name
-            preferences[KEY_HIDDEN_OVERLAY] = s.hiddenOverlaySymbols.joinToString(",")
-        }
-    }
-
     /** Shows or hides a watchlist symbol on the floating window. The last one shown cannot be hidden. */
     suspend fun setOnOverlay(symbol: String, shown: Boolean) {
         val upper = symbol.trim().uppercase()
@@ -218,10 +192,6 @@ class SettingsRepository(
 
     private fun readHidden(preferences: Preferences): Set<String> =
         preferences[KEY_HIDDEN_OVERLAY].orEmpty().split(",").map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
-
-    suspend fun updateSelectedSymbols(symbols: List<String>) {
-        editSymbols { it.clear(); it.addAll(symbols) }
-    }
 
     // The symbol list is edited inside DataStore's own transaction. Reading settingsFlow.value first and
     // writing back afterwards (as before) loses updates when two edits land before the flow re-emits,
@@ -266,36 +236,12 @@ class SettingsRepository(
         editSymbols { if (it.size > 1) it.remove(upper) }
     }
 
-    suspend fun reorderSymbol(fromIndex: Int, toIndex: Int) {
-        editSymbols {
-            if (fromIndex in it.indices && toIndex in it.indices && fromIndex != toIndex) {
-                it.add(toIndex, it.removeAt(fromIndex))
-            }
-        }
-    }
-
-    suspend fun moveSymbolUp(symbol: String) {
-        val upper = symbol.trim().uppercase()
-        editSymbols {
-            val index = it.indexOf(upper)
-            if (index > 0) it.add(index - 1, it.removeAt(index))
-        }
-    }
-
     /** Drag-to-reorder in the watchlist editor: puts [symbol] at [target] (clamped). */
     suspend fun moveSymbolTo(symbol: String, target: Int) {
         val upper = symbol.trim().uppercase()
         editSymbols {
             val index = it.indexOf(upper)
             if (index >= 0) it.add(target.coerceIn(0, it.size - 1), it.removeAt(index))
-        }
-    }
-
-    suspend fun moveSymbolDown(symbol: String) {
-        val upper = symbol.trim().uppercase()
-        editSymbols {
-            val index = it.indexOf(upper)
-            if (index >= 0 && index < it.size - 1) it.add(index + 1, it.removeAt(index))
         }
     }
 

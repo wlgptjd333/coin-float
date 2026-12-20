@@ -549,7 +549,7 @@ function paintFpText(ctx, w, h) {
     }
     ctx.textAlign = 'start';
 }
-var fpOff = null, fpRange = null, fpTimer = 0;
+var fpOff = null, fpTimer = 0;
 // Double-tap a candle (footprint on): its trades per price in a sheet, so the footprint can be read without zooming in
 function fpInspect(param) {
     if (!param || param.time == null || !param.point || CF.drawingBusy()) return;

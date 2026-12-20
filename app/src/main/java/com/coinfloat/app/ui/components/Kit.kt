@@ -297,21 +297,6 @@ fun SmoothSlider(
     )
 }
 
-@Composable
-fun StatusPill(text: String, color: Color, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(6.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
-    }
-}
-
 /** The app icon (floating price window on mint) as a small mark for headers. */
 @Composable
 fun BrandMark(size: Int) {

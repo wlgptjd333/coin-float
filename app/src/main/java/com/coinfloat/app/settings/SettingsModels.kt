@@ -105,11 +105,6 @@ enum class UpDownScheme(val label: String, val up: Int, val down: Int) {
     RED_BLUE("빨강 상승 · 파랑 하락", 0xFFF6465D.toInt(), 0xFF3B82F6.toInt())
 }
 
-data class SymbolConfig(
-    val symbol: String,
-    val customDisplayName: String? = null
-)
-
 data class OverlaySettings(
     val selectedSymbols: List<String> = listOf("BTCUSDT", "ETHUSDT"),
     val symbolDisplayMode: SymbolDisplayMode = SymbolDisplayMode.HIDDEN,

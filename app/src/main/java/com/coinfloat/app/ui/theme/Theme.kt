@@ -39,7 +39,6 @@ object Cf {
     val Up = Color(0xFF0ECB81)
     val Down = Color(0xFFF6465D)
     val Warn: Color get() = if (p.light) Color(0xFFB07800) else Color(0xFFF0B90B)
-    val WarnSoft: Color get() = lerp(p.bg, Color(0xFFF0B90B), 0.14f)
 }
 
 /** Up / down colors chosen in settings (green-red or red-blue); provided at the app root. */
