@@ -4941,7 +4941,7 @@ function templateBox(key, rerender) {
             menu.appendChild(r);
         });
         var add = document.createElement('div'); add.className = 'tplrow';
-        add.innerHTML = '<input type="text" maxlength="24" placeholder="새 템플릿 이름"><button class="sv">저장</button>';
+        add.innerHTML = '<input type="text" maxlength="24" placeholder="이 설정만 따로 저장"><button class="sv">저장</button>';
         var inp = add.querySelector('input');
         var doSave = function () {
             var name = inp.value.trim() || ('템플릿 ' + (list.length + 1));
@@ -4957,7 +4957,7 @@ function templateBox(key, rerender) {
         inp.onkeydown = function (e) { if (e.key === 'Enter') doSave(); };
         add.querySelector('.sv').onclick = doSave;
         menu.appendChild(add);
-        if (!list.length) menu.appendChild(noteRow('지금 설정에 이름을 붙여 저장해 두면 언제든 한 번에 바꿀 수 있어요.'));
+        if (!list.length) menu.appendChild(noteRow('이 항목의 세부 설정만 저장해요 (차트 전체 백업은 지표 › 지표 프로필).'));
         box.appendChild(menu);
     }
     var bar = document.createElement('div'); bar.className = 'drow';
@@ -5151,6 +5151,7 @@ function setsBox() {
     box.appendChild(bar);
     if (!setsOpen) return box;
     var menu = document.createElement('div'); menu.className = 'tplmenu';
+    menu.appendChild(noteRow('켜 둔 지표 · 세부 설정 · 창 배치를 통째로 백업해 두고 1탭으로 복원해요.'));
     function row(st, mine, onApply) {
         var r = document.createElement('div'); r.className = 'tplrow';
         var isCur = curIndProfile === st.n;
@@ -5173,7 +5174,7 @@ function setsBox() {
     // one built-in profile only (the user builds their own all-in-one profile; presets were clutter): the default, to start over
     BUILTIN_SETS.forEach(function (st) { row(st, false); });
     var add = document.createElement('div'); add.className = 'tplrow';
-    add.innerHTML = '<input type="text" maxlength="24" placeholder="새 프로필 이름"><button class="sv">저장</button>';
+    add.innerHTML = '<input type="text" maxlength="24" placeholder="예: 내 메인 백업"><button class="sv">저장</button>';
     var inp = add.querySelector('input');
     var saveProf = function () {
         readPaneHeights();
@@ -5209,13 +5210,15 @@ function indSpecs() {
             ['RSI', String(r.period), 'rsi'],
             ['MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd']
         ],
-        flow: [
+        flowCore: [
             ['소진 마커', 'SC · EXH', 'exh'],
             ['봉 통계', '', 'bstat'],
             ['CVD · 델타', '', 'cvd'],
             ['미결제약정 (OI)', '', 'oi'],
             ['펀딩비', '', 'fund'],
-            ['실시간 청산', '', 'liq'],
+            ['실시간 청산', '', 'liq']
+        ],
+        flowPro: [
             ['호가 벽', '', 'depth'],
             ['호가 히트맵', '', 'heat'],
             ['최우선 호가선', '', 'bidask'],
@@ -5239,11 +5242,11 @@ function indSpecs() {
 }
 function openIndicators() {
     settingsKey = null;
-    var sp = indSpecs(), allSpecs = sp.basic.concat(sp.flow, sp.tools);
+    var sp = indSpecs(), flowAll = sp.flowCore.concat(sp.flowPro), allSpecs = sp.basic.concat(flowAll, sp.tools);
     var cmpNames = cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ');
     var toolNavRows = function () {
         return [
-            navRow('시장 브리핑', '요약 · 반박기 · 내 가설', function () { if (CF.openBrief) CF.openBrief(); }),
+            navRow('시장 브리핑', '7년 실측 · 반박기 · AI 복사', function () { if (CF.openBrief) CF.openBrief(); }),
             navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
             navRow('코인 비교', cmpNames, openCompare),
             navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); })
@@ -5252,11 +5255,13 @@ function openIndicators() {
     var pineRows = function () {
         return indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, []).filter(Boolean);
     };
+    var hasOn = function (arr) { return arr.some(function (x) { return !!ind[x[2]]; }); };
+    var tabHas = { basic: hasOn(sp.basic), flow: hasOn(flowAll), tools: hasOn(sp.tools) };
     // Horizontal TradingView-style category tabs (fits cleanly inside 360px phone width with zero overflow)
     var tabBar = document.createElement('div'); tabBar.className = 'ind-tabs';
     IND_TABS.forEach(function (t) {
         var b = document.createElement('button');
-        b.className = indTab === t[0] ? 'on' : '';
+        b.className = (indTab === t[0] ? 'on' : '') + (tabHas[t[0]] ? ' has' : '');
         b.setAttribute('data-tab', t[0]);
         b.textContent = t[1];
         b.onclick = function () {
@@ -5303,8 +5308,10 @@ function openIndicators() {
         rows.push(sectionTitle('기본 · 추세 · 모멘텀'));
         sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     } else if (indTab === 'flow') {
-        rows.push(sectionTitle('오더플로우 · 파생'));
-        sp.flow.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        rows.push(sectionTitle('핵심 수급 · 소진'));
+        sp.flowCore.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        rows.push(sectionTitle('고급 오더플로우 · 호가'));
+        sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     } else if (indTab === 'tools') {
         rows.push(sectionTitle('자동 분석 · 옵션'));
         sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
@@ -5317,8 +5324,10 @@ function openIndicators() {
         rows = rows.concat(toolNavRows());
         rows.push(sectionTitle('기본 · 추세 · 모멘텀'));
         sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('오더플로우 · 파생'));
-        sp.flow.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        rows.push(sectionTitle('핵심 수급 · 소진'));
+        sp.flowCore.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
+        rows.push(sectionTitle('고급 오더플로우 · 호가'));
+        sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         rows.push(sectionTitle('자동 분석 · 옵션'));
         sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         rows = rows.concat(pineRows());

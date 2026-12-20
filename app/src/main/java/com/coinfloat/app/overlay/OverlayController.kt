@@ -578,13 +578,13 @@ class OverlayController(private val context: Context) {
                 val p = miniChartParams
                 if (p != null) {
                     val (sW, sH) = getRealScreenSize()
-                    val minW = (160 * density).toInt()
-                    val maxW = minOf(sW - (16 * density).toInt(), (420 * density).toInt()).coerceAtLeast(minW)
-                    val minH = (110 * density).toInt()
-                    val maxH = minOf(sH - (32 * density).toInt(), (360 * density).toInt()).coerceAtLeast(minH)
+                    val rMinW = (160 * density).toInt()
+                    val rMaxW = minOf(sW - (16 * density).toInt(), (420 * density).toInt()).coerceAtLeast(rMinW)
+                    val rMinH = (110 * density).toInt()
+                    val rMaxH = minOf(sH - (32 * density).toInt(), (360 * density).toInt()).coerceAtLeast(rMinH)
 
-                    val newW = (startResizeW + dx).coerceIn(minW, maxW)
-                    val newH = (startResizeH + dy).coerceIn(minH, maxH)
+                    val newW = (startResizeW + dx).coerceIn(rMinW, rMaxW)
+                    val newH = (startResizeH + dy).coerceIn(rMinH, rMaxH)
 
                     if (p.x + newW > sW - (8 * density).toInt()) {
                         p.x = (sW - (8 * density).toInt() - newW).coerceAtLeast((8 * density).toInt())

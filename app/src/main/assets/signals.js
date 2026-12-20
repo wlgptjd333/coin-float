@@ -24,7 +24,13 @@ function hName(k) { var s = CF.secs(); return s <= 3600 ? (k ? '4h' : '1h') : (k
 // 1. Exhaustion markers
 // =====================================================================================================
 // the backtested settings per interval; any other interval uses the 15-minute ones
-var EXH_AUTO = { '3m': { mult: 2, range: 1.2, wick: 0.4 }, '5m': { mult: 3, range: 0.8, wick: 0.5 } };
+var EXH_AUTO = {
+    '3m': { mult: 2, range: 1.2, wick: 0.4 },
+    '5m': { mult: 3, range: 0.8, wick: 0.5 },
+    '4h': { mult: 3, range: 2.0, wick: 0.4 },
+    '12h': { mult: 3, range: 3.0, wick: 0.4 },
+    '1d': { mult: 3, range: 4.0, wick: 0.4 }
+};
 var EXH_15 = { mult: 3, range: 0.8, wick: 0.4 };
 CF.defineSettings('exh', {
     title: '소진 마커 설정', onChange: function () { exh.key = ''; sc.key = ''; exhSync(); },
@@ -41,7 +47,7 @@ CF.defineSettings('exh', {
         { k: 'wick', t: 'range', label: '꼬리로 되돌린 비율 최소', def: 40, min: 10, max: 90, step: 5, unit: '%', showIf: function (c) { return !c.auto; } },
         { k: 'len', t: 'num', label: '비교할 직전 봉 수', def: 20, min: 5, max: 100, step: 1 },
         { t: 'note', label: '거래량이 직전 평균의 몇 배로 터지면서 직전 봉들의 신저가(신고가)를 찍고, 꼬리로 일정 비율 이상 되돌린 채 마감한 봉입니다. 알람의 "소진" 조건과 같은 계산이고, 마감한 봉에만 찍힙니다.' },
-        { t: 'note', label: 'SC 백테스트(2026-11-27, 10개 코인 180일, tools/backtest/BarStats.java): 1시간봉 SC 뒤 4시간 동안 오른 비율이 기간 앞 · 뒤 절반 모두 61%, 평균 +0.24%였습니다(398회, 코인끼리 겹치는 경우 포함). 단서 정도이고 확실한 근거는 아닙니다. 보통 SC가 먼저 찍히고(아직 더 빠질 수 있음), 그 뒤 꼬리로 되돌린 EXH가 나옵니다.' },
+        { t: 'note', label: 'SC 7년 백테스트(2020~2026, 8코인, 수수료 0.1% 차감): 1시간봉 단독 SC는 장기적으로 마이너스(-0.09%)였고, 12시간봉 SC + RSI<30 조합이 2일 뒤 +1.19%(승률 67.4%, ±1 ATR 54.9%)로 유효했습니다. 차트의 보라 점은 1시간봉 투매 참고용이며, 실전 알람은 12시간봉 이상 + RSI 필터를 권장합니다.' },
         { t: 'note', label: '180일 · 7개 코인 백테스트(2026-11-10): 15분 EXH 저점 소진은 1시간 뒤 평균 +0.15%, 4시간 뒤 +0.31%였고, 4시간 안에 꼬리 끝이 다시 깨진 경우가 47%였습니다. 과열 소진(고점)은 차이가 없었습니다. 지나간 기간의 기록이며 앞으로도 그렇다는 뜻은 아닙니다.' }
     ]
 });
