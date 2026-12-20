@@ -322,7 +322,7 @@ CF.onData(function (kind) {
 CF.legendItems(function () {
     var out = [];
     if (!curOf(CF.symbol())) return out;                                 // other coins: no row at all (on by default)
-    [['optexp', '옵션 만기', exLegend], ['optlv', '옵션', lvLegend]].forEach(function (x) {
+    [['optexp', 'Opt Expiry', exLegend], ['optlv', 'Options', lvLegend]].forEach(function (x) {
         var k = x[0];
         if (!CF.ind[k] && !CF.isHidden(k)) return;
         var v = CF.ind[k] ? x[2]() : '';

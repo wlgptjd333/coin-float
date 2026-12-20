@@ -151,7 +151,7 @@ function cbpPoints() {
     return pts;
 }
 CF.registerSub('cbp', {
-    name: '코인베이스 프리미엄', color: function () { return '#1652F0'; },
+    name: 'CB Prem', color: function () { return '#1652F0'; },
     create: function (pane, sid) {
         var pf = { type: 'custom', minMove: 0.001, formatter: function (v) { return v.toFixed(3) + '%'; } };
         var o = { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: true, priceFormat: pf }, sid ? { priceScaleId: sid } : {}), pane),

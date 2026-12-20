@@ -66,7 +66,7 @@ function whRows() {
 }
 function whScaleId(sid, k, own) { return own && k !== MAIN ? (sid || 'wh') + '_' + k : (sid || 'right'); }
 CF.registerSub('whale', {
-    name: '크기별 CVD',
+    name: 'Whale CVD',
     color: function () { return CLS[MAIN].color; },
     create: function (pane, sid) {
         var o = { sid: sid || '' }, own = CF.S('whale').axis === 'own';

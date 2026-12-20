@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.97.0] - 2026-12-21
+
+### Changed (프로 터미널 영어 지표명 통일 · Key Levels 기간 시작점 레이 · 가로선 노이즈 제로)
+- **Key Levels 대개편 (`signals.js`)**:
+  - 차트 라벨을 글로벌 프로 표준 약어(**`PWH` · `PWL` · `PDH` · `PDL` · `DO` · `WO`**)로 전환했어요.
+  - 화면 왼쪽 끝부터 과거 캔들을 관통하던 창살 형태를 없애고, **각 기간이 시작된 시각부터 오른쪽으로만** 깔끔하게 그리도록 바꿨어요.
+  - 복잡한 일점쇄선(`dashdot`) 대신 차분한 미세 점선 + 주간(42%)·일간(32%)·시가(26%) 투명도 위계 + 우측 정렬(호가벽·청산맵 자동 회피)로 캔들 시인성을 극대화했어요.
+- **가로선 노이즈 제로 & EMA 20·50·200 (`flow.js`, `chart_sheets.js`, `chart.js`)**:
+  - `Liq Map`과 `Orderbook Depth`의 기본 점선을 꺼서(`lines: 'off'`) Key Levels·POC와 가로선이 겹치지 않게 정리했어요(수동 `짧게` 길이도 10%로 슬림화).
+  - `기본` · `고급` 프로필 모두 **`EMA 20 · 50 · 200`** 3선 정석 구성을 적용하고, 기존 `기본`/`고급` 사용자도 1회 자동 반영돼요.
+- **전 지표 영어 프로 용어 통일 (`chart_sheets.js`, `chart.js`, `flow.js`, `signals.js`, `inst.js`, `analysis.js`, `options.js`, `pro.js`)**:
+  - 지표 메뉴·범례·하단창 이름을 `Volume`, `Key Levels`, `Volume Profile`, `Exhaustion`, `Open Interest`, `Funding Rate`, `Liquidations`, `Liq Map`, `Orderbook Depth`, `Heatmap`, `DOM · Tape`, `Footprint`, `Whale CVD`, `L/S Ratio`, `CB Prem`, `Auto S/R` 등 글로벌 프로 터미널 명칭으로 통일했어요(설명·도움말·한글 검색은 그대로 지원).
+
+---
+
 ## [1.96.2] - 2026-12-21
 
 ### Fixed & Refined (청산 거대 막대 버그 근본 수정 · 크기 비례 왜곡 제거 · 무효 지표/설명글 과감히 정리)

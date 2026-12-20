@@ -233,18 +233,18 @@ function exhSync() {
 // Sweeps of these levels and the turn back from them are what a counter-trend trade often waits for. Days and weeks are
 // the exchange's own (00:00 UTC, weeks from Monday), read from its daily and weekly candles every 10 minutes.
 CF.defineSettings('levels', {
-    title: '주요 레벨 설정', onChange: function () { CF.redrawNow(); CF.scheduleLegend(); },
+    title: 'Key Levels 설정', onChange: function () { CF.redrawNow(); CF.scheduleLegend(); },
     fields: [
-        { k: 'day', t: 'bool', label: '전일 고가 · 저가', def: true },
-        { k: 'week', t: 'bool', label: '전주 고가 · 저가', def: true },
-        { k: 'dopen', t: 'bool', label: '오늘 시가', def: true },
-        { k: 'wopen', t: 'bool', label: '이번 주 시가', def: false },
-        { k: 'style', t: 'sel', label: '선 모양', def: 'dashdot', opts: [['dashdot', '일점쇄선'], ['dashed', '점선'], ['solid', '실선'], ['dotted', '점']] },
+        { k: 'day', t: 'bool', label: 'PDH · PDL (전일 고 · 저)', def: true },
+        { k: 'week', t: 'bool', label: 'PWH · PWL (전주 고 · 저)', def: true },
+        { k: 'dopen', t: 'bool', label: 'DO (오늘 시가)', def: true },
+        { k: 'wopen', t: 'bool', label: 'WO (이번 주 시가)', def: false },
+        { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']] },
         { k: 'labels', t: 'bool', label: '선 위에 이름 표시', def: true },
-        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']], showIf: function (c) { return c.labels; } },
-        { k: 'cDay', t: 'color', label: '전일 색', def: '#9598A1' },
-        { k: 'cWeek', t: 'color', label: '전주 색', def: '#E0B04A' },
-        { t: 'note', label: '하루는 UTC 0시(한국 오전 9시), 한 주는 월요일 UTC 0시에 바뀝니다. 거래소의 일봉 · 주봉 값을 그대로 씁니다.' }
+        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'right', opts: [['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
+        { k: 'cDay', t: 'color', label: '일간 색 (PDH·PDL·DO)', def: '#8FA3BF' },
+        { k: 'cWeek', t: 'color', label: '주간 색 (PWH·PWL·WO)', def: '#D4A853' },
+        { t: 'note', label: '각 기간이 시작된 시각부터 오른쪽으로만 선을 긋습니다. 하루는 UTC 0시(한국 오전 9시), 한 주는 월요일 UTC 0시 기준입니다.' }
     ]
 });
 var lv = { sym: '', at: 0, day: '', d: null, w: null, off: null, seq: 0 };
@@ -278,15 +278,23 @@ function lvLoad() {
 }
 function lvList() {
     var c = CF.S('levels'), out = [];
-    if (lv.d && c.day) { out.push({ p: lv.d.prev.h, n: '전일 고', col: c.cDay }); out.push({ p: lv.d.prev.l, n: '전일 저', col: c.cDay }); }
-    if (lv.w && c.week) { out.push({ p: lv.w.prev.h, n: '전주 고', col: c.cWeek }); out.push({ p: lv.w.prev.l, n: '전주 저', col: c.cWeek }); }
-    if (lv.d && c.dopen) out.push({ p: lv.d.cur.o, n: '오늘 시가', col: c.cDay, dot: true });
-    if (lv.w && c.wopen) out.push({ p: lv.w.cur.o, n: '주 시가', col: c.cWeek, dot: true });
+    if (lv.w && c.week) {
+        var wt = Math.floor(lv.w.prev.t / 1000);
+        out.push({ p: lv.w.prev.h, n: 'PWH', col: c.cWeek, t: wt, tier: 'w' });
+        out.push({ p: lv.w.prev.l, n: 'PWL', col: c.cWeek, t: wt, tier: 'w' });
+    }
+    if (lv.d && c.day) {
+        var dt = Math.floor(lv.d.prev.t / 1000);
+        out.push({ p: lv.d.prev.h, n: 'PDH', col: c.cDay, t: dt, tier: 'd' });
+        out.push({ p: lv.d.prev.l, n: 'PDL', col: c.cDay, t: dt, tier: 'd' });
+    }
+    if (lv.d && c.dopen) out.push({ p: lv.d.cur.o, n: 'DO', col: c.cDay, t: Math.floor(lv.d.cur.t / 1000), tier: 'o', dot: true });
+    if (lv.w && c.wopen) out.push({ p: lv.w.cur.o, n: 'WO', col: c.cWeek, t: Math.floor(lv.w.cur.t / 1000), tier: 'o', dot: true });
     return out;
 }
 function lvOnCandle(x0, x1, y0, y1) { return CF.onCandle ? CF.onCandle(x0, x1, y0, y1) : false; }
-function lvSpot(tw, y, pos, w, clear) {
-    var a = 6, b = w - 6; if (b - a < tw) return null;
+function lvSpot(tw, y, pos, xMin, xMax, clear) {
+    var a = Math.max(6, xMin + 4), b = xMax; if (b - a < tw) return null;
     var want = pos === 'left' ? a : pos === 'right' ? b - tw : (a + b - tw) / 2, step = Math.max(8, tw / 2), k, x;
     var ok = function (px) {
         return !lvOnCandle(px, px + tw, y - 6, y + 6) &&
@@ -305,22 +313,36 @@ function lvPaint(ctx, w, h) {
     if (!list.length) return;
     var used = CF.pocY != null ? [CF.pocY] : [];                       // centres of the tags already on screen
     var clear = function (ty) { return used.every(function (u) { return Math.abs(u - ty) >= 12; }); };
-    var dash = c.style === 'solid' ? [] : c.style === 'dashed' ? [6, 4] : c.style === 'dotted' ? [1.5, 4] : [10, 4, 2, 4];
-    var pos = c.lpos || 'center';
+    var pos = c.lpos || 'right';
+    // Leave clean clearance for right-edge liquidity bars (Depth / Liq Map / VP) so level tags never collide
+    var rightPad = 6;
+    if (CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') rightPad = Math.max(rightPad, w * CF.S('depth').barW / 100 + 8);
+    if (CF.ind.liqmap && CF.S('liqmap').side === 'right') rightPad = Math.max(rightPad, w * CF.S('liqmap').barW / 100 + 8);
+    if (CF.ind.vp && CF.S('vp').side === 'right') rightPad = Math.max(rightPad, w * CF.S('vp').width / 100 + 8);
+    var xMax = Math.max(40, w - rightPad);
     list.forEach(function (l) {
         var y = CF.yOf(l.p); if (y == null || y < -2 || y > h + 2) return;
+        var rawX = l.t && CF.xOf ? CF.xOf(l.t) : 0;
+        var x0 = rawX != null && isFinite(rawX) ? Math.max(0, rawX) : 0;
+        if (x0 >= w - 4) return;
         y = Math.round(y) + 0.5;
-        ctx.strokeStyle = CF.hexA(l.col, CF.TIER ? CF.TIER.ctx + 0.08 : 0.5); ctx.lineWidth = 1; ctx.setLineDash(l.dot ? [1.5, 4] : dash);
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+        var dash = l.dot ? [1.5, 4]
+            : c.style === 'solid' ? []
+            : c.style === 'dotted' ? [1.5, 4]
+            : c.style === 'dashdot' ? [8, 4, 2, 4]
+            : (l.tier === 'w' ? [4, 4] : [2, 4]);
+        var alpha = l.tier === 'w' ? 0.42 : l.tier === 'd' ? 0.32 : 0.26;
+        ctx.strokeStyle = CF.hexA(l.col, alpha); ctx.lineWidth = 1; ctx.setLineDash(dash);
+        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
         if (!c.labels) return;
-        // default to center & slide sideways away from candles, walls and other labels (like auto-analysis tags)
-        ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif';
-        var nw = ctx.measureText(l.n).width, ty = y - 7, tx = lvSpot(nw, ty, pos, w, clear);
-        if (tx == null) { ty = y + 8; tx = lvSpot(nw, ty, pos, w, clear); }
+        ctx.font = '600 9.5px ui-monospace, -apple-system, "Segoe UI", Roboto, sans-serif';
+        var nw = ctx.measureText(l.n).width, ty = y - 6.5, tx = lvSpot(nw, ty, pos, x0, xMax, clear);
+        if (tx == null) { ty = y + 7.5; tx = lvSpot(nw, ty, pos, x0, xMax, clear); }
         if (tx == null) return;
         used.push(ty); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        var lAlpha = l.tier === 'w' ? 0.78 : l.tier === 'd' ? 0.66 : 0.56;
         ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(l.n, tx, ty);
-        ctx.fillStyle = CF.hexA(CF.txtCol ? CF.txtCol(l.col, (CF.TIER ? CF.TIER.label : 0.85) * ctx.globalAlpha) : l.col, CF.TIER ? CF.TIER.label : 0.85); ctx.fillText(l.n, tx, ty);
+        ctx.fillStyle = CF.hexA(CF.txtCol ? CF.txtCol(l.col, lAlpha * ctx.globalAlpha) : l.col, lAlpha); ctx.fillText(l.n, tx, ty);
         ctx.textAlign = 'start';
     });
 }
@@ -329,10 +351,10 @@ function lvLegend(i) {
     if (CF.venue() === 'var') return muted('이 거래소는 일봉을 주지 않아요');
     if (!lv.d && !lv.w) return muted('불러오는 중');
     var dist = function (p) { return cl ? ' ' + muted('(' + pctS((p - cl) / cl * 100, 1) + ')') : ''; };
-    if (lv.d && c.day) parts.push(span(c.cDay, '전일 고 ' + CF.fmtPrice(lv.d.prev.h)) + dist(lv.d.prev.h) + ' ' + span(c.cDay, '저 ' + CF.fmtPrice(lv.d.prev.l)) + dist(lv.d.prev.l));
-    if (lv.w && c.week) parts.push(span(c.cWeek, '전주 고 ' + CF.fmtPrice(lv.w.prev.h)) + dist(lv.w.prev.h) + ' ' + span(c.cWeek, '저 ' + CF.fmtPrice(lv.w.prev.l)) + dist(lv.w.prev.l));
-    if (lv.d && c.dopen) parts.push(span(c.cDay, '오늘 시가 ' + CF.fmtPrice(lv.d.cur.o)));
-    if (lv.w && c.wopen) parts.push(span(c.cWeek, '주 시가 ' + CF.fmtPrice(lv.w.cur.o)));
+    if (lv.w && c.week) parts.push(span(c.cWeek, 'PWH ' + CF.fmtPrice(lv.w.prev.h)) + dist(lv.w.prev.h) + ' ' + span(c.cWeek, 'PWL ' + CF.fmtPrice(lv.w.prev.l)) + dist(lv.w.prev.l));
+    if (lv.d && c.day) parts.push(span(c.cDay, 'PDH ' + CF.fmtPrice(lv.d.prev.h)) + dist(lv.d.prev.h) + ' ' + span(c.cDay, 'PDL ' + CF.fmtPrice(lv.d.prev.l)) + dist(lv.d.prev.l));
+    if (lv.d && c.dopen) parts.push(span(c.cDay, 'DO ' + CF.fmtPrice(lv.d.cur.o)));
+    if (lv.w && c.wopen) parts.push(span(c.cWeek, 'WO ' + CF.fmtPrice(lv.w.cur.o)));
     return parts.join(' ' + muted('·') + ' ');
 }
 function lvSync() {
@@ -617,7 +639,7 @@ CF.onData(function (kind) {
 });
 CF.legendItems(function (i) {
     var out = [];
-    [['levels', '레벨', lvLegend], ['exh', '소진 마커', exhLegend]].forEach(function (x) {
+    [['levels', 'Levels', lvLegend], ['exh', 'Exhaustion', exhLegend]].forEach(function (x) {
         var k = x[0];
         if (!CF.ind[k] && !CF.isHidden(k)) return;
         var v = CF.ind[k] ? x[2](i) : '';

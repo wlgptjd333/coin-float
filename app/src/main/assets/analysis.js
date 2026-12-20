@@ -584,7 +584,7 @@ CF.legendItems(function () {
     if (!CF.ind.auto && !CF.isHidden('auto')) return [];
     if (!CF.ind.auto && st.off) sync(false);                           // switched off from the legend or the indicator list
     if (CF.ind.auto && !st.off) sync(true);
-    return [CF.builtinItem('auto', '<b>자동 분석</b>' + (CF.ind.auto ? ' ' + legend() : ''))];
+    return [CF.builtinItem('auto', '<b>Auto S/R</b>' + (CF.ind.auto ? ' ' + legend() : ''))];
 });
 window.__auto = { analyze: analyze, bigFib: bigFib, nowFib: nowFib, tlAt: tlAt, st: st, big: big };
 })();
