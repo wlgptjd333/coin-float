@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -47,7 +46,6 @@ import com.coinfloat.app.market.rankMarket
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -55,7 +53,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -133,8 +130,6 @@ private val LineColor: Color get() = ChartTheme.palette.line
 private val MutedText: Color get() = ChartTheme.palette.muted
 private val MainText: Color get() = ChartTheme.palette.text
 private val StrongText: Color get() = ChartTheme.palette.strong
-private val UpColor = Color(0xFF0ECB81)
-private val DownColor = Color(0xFFF6465D)
 private val AccentColor: Color get() = ChartTheme.palette.accent
 
 private const val CHART_PAGE_URL = "file:///android_asset/chart.html"

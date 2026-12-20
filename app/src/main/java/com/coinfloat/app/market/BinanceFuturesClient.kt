@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -26,7 +25,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 class BinanceFuturesClient(
@@ -136,14 +134,10 @@ class BinanceFuturesClient(
 
     @Volatile
     private var reconnectAttempt = 0
-    private var isExplicitDisconnect = false
     private var isPaused = false
-
-    fun getActiveSymbols(): Set<String> = synchronized(lock) { activeSymbols.toSet() }
 
     override fun connect(symbols: List<String>) {
         synchronized(lock) {
-            isExplicitDisconnect = false
             isPaused = false
             activeSymbols.clear()
             activeSymbols.addAll(symbols.map { it.uppercase() })
@@ -151,19 +145,6 @@ class BinanceFuturesClient(
             cancelReconnectJobLocked()
         }
         initiateConnection()
-    }
-
-    fun disconnect() {
-        val oldWs: WebSocket?
-        synchronized(lock) {
-            isExplicitDisconnect = true
-            isPaused = false
-            activeSymbols.clear()
-            cancelReconnectJobLocked()
-            _connectionState.value = ConnectionState.DISCONNECTED
-            oldWs = detachWebSocketLocked()
-        }
-        closeQuietly(oldWs)
     }
 
     override fun pause() {
@@ -176,20 +157,6 @@ class BinanceFuturesClient(
         }
         closeQuietly(oldWs)
         Log.d(TAG, "BinanceFuturesClient paused (screen off/conserving battery)")
-    }
-
-    fun resume() {
-        val shouldConnect: Boolean
-        synchronized(lock) {
-            if (!isPaused) return
-            isPaused = false
-            shouldConnect = activeSymbols.isNotEmpty()
-            if (shouldConnect) reconnectAttempt = 0
-        }
-        Log.d(TAG, "BinanceFuturesClient resumed")
-        if (shouldConnect) {
-            initiateConnection()
-        }
     }
 
     override fun updateSubscriptions(newSymbols: List<String>) {
@@ -217,7 +184,7 @@ class BinanceFuturesClient(
         val oldWs: WebSocket?
         val request = Request.Builder().url(WS_URL).build()
         synchronized(lock) {
-            if (isPaused || isExplicitDisconnect || activeSymbols.isEmpty()) {
+            if (isPaused || activeSymbols.isEmpty()) {
                 _connectionState.value = ConnectionState.DISCONNECTED
                 return
             }
@@ -233,7 +200,7 @@ class BinanceFuturesClient(
                     val currentSymbols: List<String>
                     val extraToSub: String?
                     synchronized(lock) {
-                        if (!isCurrent() || isPaused || isExplicitDisconnect) {
+                        if (!isCurrent() || isPaused) {
                             runCatching { webSocket.close(1000, "Stale or paused") }
                             return
                         }
@@ -286,7 +253,7 @@ class BinanceFuturesClient(
 
     private fun handleDisconnect() {
         synchronized(lock) {
-            if (!isExplicitDisconnect && !isPaused) {
+            if (!isPaused) {
                 _connectionState.value = ConnectionState.RECONNECTING
                 scheduleReconnectLocked()
             } else {
@@ -333,7 +300,7 @@ class BinanceFuturesClient(
             while (isActive && generation == socketGeneration.get()) {
                 delay(WATCHDOG_CHECK_MS)
                 if (generation != socketGeneration.get()) break
-                val hasSubscriptions = synchronized(lock) { activeSymbols.isNotEmpty() && !isPaused && !isExplicitDisconnect }
+                val hasSubscriptions = synchronized(lock) { activeSymbols.isNotEmpty() && !isPaused }
                 if (hasSubscriptions && System.currentTimeMillis() - lastMessageAt > SILENCE_LIMIT_MS) {
                     Log.w(TAG, "No market data for ${SILENCE_LIMIT_MS / 1000}s: reconnecting")
                     reconnectNow()
@@ -346,7 +313,7 @@ class BinanceFuturesClient(
     /** Replaces the socket right away (keeps the subscriptions). Ignored while paused or disconnected on purpose. */
     override fun reconnectNow() {
         synchronized(lock) {
-            if (isPaused || isExplicitDisconnect || activeSymbols.isEmpty()) return
+            if (isPaused || activeSymbols.isEmpty()) return
             cancelReconnectJobLocked()
             reconnectAttempt = 0
         }
@@ -376,8 +343,6 @@ class BinanceFuturesClient(
     @Volatile
     var priceFeed = RefreshInterval.Feed.CANDLE
         private set
-
-    val fastTrades: Boolean get() = priceFeed == RefreshInterval.Feed.TRADES
 
     private fun priceStream(symbol: String): String? = when (priceFeed) {
         RefreshInterval.Feed.TRADES -> symbol.lowercase() + "@aggTrade"

@@ -18,6 +18,7 @@ build/
 app/build/
 .gradle/
 buildOutput/
+build-out/
 
 # Local configuration file (contains local SDK path)
 local.properties
@@ -45,10 +46,6 @@ Thumbs.db
 
 # local signing material
 keystore.properties
-*.jks
-*.keystore
-
-perm_watch.log
 
 # backtest candles (downloaded, ~15 MB a coin)
 tools/backtest/data/

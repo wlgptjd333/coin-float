@@ -277,11 +277,6 @@ class MarketDataRepository(
         if (changed) reconcileSubscriptions()
     }
 
-    // Legacy / direct methods
-    fun start(symbols: List<String>) {
-        setOverlayRunning(true, symbols)
-    }
-
     fun stop() {
         setOverlayRunning(false, emptyList())
     }

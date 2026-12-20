@@ -14,7 +14,6 @@ var INTERVALS = [
 var SEC = {}; INTERVALS.forEach(function (i) { SEC[i[0]] = i[2]; });
 function intervalLabel(iv) { for (var i = 0; i < INTERVALS.length; i++) if (INTERVALS[i][0] === iv) return INTERVALS[i][1] + '봉'; return iv; }
 var REST = 'https://fapi.binance.com/fapi/v1/klines';
-var WS_URL = 'wss://fstream.binance.com/market/stream';
 // Other venues. Their symbols carry a prefix: "HL-BTC", "HL-XYZ-TSLA" (Hyperliquid, incl. its stock and commodity
 // markets), "VAR-SOXL" (Variational, which publishes prices but no candles). The order-flow features read Binance only.
 var HL_INFO = 'https://api.hyperliquid.xyz/info', HL_WS = 'wss://api.hyperliquid.xyz/ws';
@@ -115,7 +114,7 @@ function resetCfg(key) {
 }
 
 function lineDef(arr, type, width) { return arr.map(function (d) { return { p: d[0], c: d[1], w: d[3] || width || 1, t: type, on: d[2] !== false }; }); }
-var calcChanged = function () { scheduleRefresh(true); }, styleChanged = function () { scheduleRefresh(false); };
+var calcChanged = function () { scheduleRefresh(true); };
 
 defineSettings('chart', {
     title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k == null || k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
@@ -527,7 +526,7 @@ function computeColors() {
     [['--bg', th.bg], ['--panel', th.panel], ['--sheet', th.sheet], ['--line', th.line], ['--text', th.text], ['--muted', uiMuted], ['--accent', th.accent], ['--up', C.up], ['--down', C.down],
         ['--strong', C.inkHi], ['--dim', C.inkDim], ['--faint', light ? mixHex(th.muted, th.bg, 0.25) : '#5d6574'],
         ['--field', light ? mixHex(th.bg, '#FFFFFF', 0.7) : mixHex(th.bg, '#000000', 0.12)], ['--track', light ? mixHex(th.bg, th.text, 0.22) : '#3A3F4B'],
-        ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--bg-rgb', rgbOf(th.bg)], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)],
+        ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)],
         ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)], ['--gold', C.goldInk], ['--up-fg', fgOn(C.up)],
         ['--up-rgb', rgbOf(C.up)], ['--down-rgb', rgbOf(C.down)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
@@ -2046,7 +2045,7 @@ function scheduleRefresh(calc) {                  // slider drags fire many chan
         DR.redraw();
     });
 }
-var chartCfgRaf = 0, scaleHooks = [], lastScale = null;
+var chartCfgRaf = 0;
 function scheduleChartCfg() { if (chartCfgRaf) return; chartCfgRaf = requestAnimationFrame(function () { chartCfgRaf = 0; applyChartCfg(); }); }
 var lastMerge = null, candleOv = null;
 function applyChartCfg() {
@@ -2069,10 +2068,6 @@ function applyChartCfg() {
         mode: c.scale === 'log' ? LW.PriceScaleMode.Logarithmic : c.scale === 'pct' ? LW.PriceScaleMode.Percentage : LW.PriceScaleMode.Normal,
         scaleMargins: { top: c.top / 100, bottom: c.bottom / 100 }
     });
-    if (lastScale !== null && c.scale !== lastScale) {
-        scaleHooks.forEach(function (fn) { try { fn(c.scale); } catch (e) { console.error(e); } });
-    }
-    lastScale = c.scale;
     candleSeries.applyOptions({
         upColor: c.hollow ? 'rgba(0,0,0,0)' : C.up, downColor: C.down, borderVisible: !!c.hollow, borderUpColor: C.up, borderDownColor: C.down,
         wickUpColor: C.up, wickDownColor: C.down, priceLineVisible: c.lastLine, lastValueVisible: c.lastLine, wickVisible: true
@@ -3782,7 +3777,6 @@ var TOOL_GROUPS = [
     { id: 'vol', tools: ['avwap', 'frvp'] }
 ];
 var railCur = LS.get('railCur', {}) || {};
-function groupOf(tool) { for (var i = 0; i < TOOL_GROUPS.length; i++) if (TOOL_GROUPS[i].tools.indexOf(tool) >= 0) return TOOL_GROUPS[i]; return null; }
 function groupTool(g) { var t = railCur[g.id]; return g.tools.indexOf(t) >= 0 ? t : g.tools[0]; }
 function closeFly() { var f = $('rail_fly'); if (f) { f.remove(); backState(); } }
 function openFly(g, btn) {
@@ -3985,7 +3979,7 @@ function changeInterval(i) {
 }
 
 // ---- sheets, settings, indicator catalog & profiles -> moved to chart_sheets.js -------------------------------------
-var indicatorRowHooks = [], legendHooks = [], indSearchHooks = [];
+var indicatorRowHooks = [], indSearchHooks = [];
 function openSheet(title, rows, footer) { return CF.openSheet(title, rows, footer); }
 function closeSheet() { return CF.closeSheet(); }
 function openSettings(key, back) { return CF.openSettings(key, back); }
@@ -4026,7 +4020,7 @@ function toast(msg, btnText, action) {
 // =====================================================================================================
 // Legend, price header, countdown
 // =====================================================================================================
-var legendPending = false, crossTime = null, prevCrossTime = null, lastTickDir = 0;
+var legendPending = false, crossTime = null, prevCrossTime = null;
 function scheduleLegend() { if (legendPending) return; legendPending = true; requestAnimationFrame(function () { legendPending = false; renderLegend(); }); }
 function indexOfTime(t) {
     var lo = 0, hi = candles.length - 1;
@@ -4039,7 +4033,7 @@ function firstIndexAtOrAfter(t) {
     return ans;
 }
 function val(arr, i, dig) { return arr[i] == null ? null : (dig == null ? fmtPrice(arr[i]) : arr[i].toFixed(dig)); }
-var legendOpen = LS.get('legendOpen', false), legendHtml = '', legendRowsSig = '', lgBox = null;
+var legendOpen = LS.get('legendOpen', false), legendRowsSig = '', lgBox = null;
 // The legend updates with every price tick. Its buttons (▾ and the indicator rows) are kept as the same elements and
 // only the numbers in them change: replacing them mid-tap made the tap land on a removed element and do nothing.
 function legendBox() {
@@ -4135,7 +4129,6 @@ function renderLegend() {
         // the indicators themselves are rows of their own (legendRows); this line keeps what is not one
         if (ind.vol && P.volMa && D.volMa[i] != null) parts.push('<span style="color:' + S('vol').maColor + '">Vol MA ' + fmtVol(D.volMa[i]) + '</span>');
         var cl = cmpLegend(i); if (cl) parts.push(cl);
-        legendHooks.forEach(function (fn) { try { var h = fn(i); if (h) parts.push(h); } catch (e) { console.error(e); } });
     }
     var l2 = parts.length ? '<div class="row">' + parts.join(' &nbsp;') + '</div>' : '';
     // folded (▾) hides the indicator rows too, unless the settings keep their names
@@ -5220,12 +5213,12 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams, D: function () { return D; },
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
     legendHit: legendHit, claimBox: claimBox, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
-    layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast, label: label,
+    layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
     subSeries: function (key) { return subLive[key]; },
@@ -5237,8 +5230,8 @@ window.CF = {
     styleSubs: function () { applySubs(); scheduleLegend(); },
     fitPanes: function () { applyPaneHeights(); scheduleTags(); },
     // for pine.js
-    onData: function (fn) { dataHooks.push(fn); }, onScale: function (fn) { scaleHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
-    legend: function (fn) { legendHooks.push(fn); }, legendItems: function (fn) { legendItemHooks.push(fn); }, lineTargets: function (fn) { lineTargetHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
+    onData: function (fn) { dataHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
+    legendItems: function (fn) { legendItemHooks.push(fn); }, lineTargets: function (fn) { lineTargetHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
     noteRow: noteRow, navRow: navRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
     barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpTextOf: helpTextOf, helpKeys: function () { return Object.keys(SCHEMA).concat(Object.keys(HELP)).filter(function (k, i, a) { return a.indexOf(k) === i && !!helpTextOf(k); }); }, helpBox: helpBox, builtinItem: builtinItem,
@@ -5252,14 +5245,13 @@ window.CF = {
         DR.save(); DR.redraw(); refreshRail(); toast('수평선을 그렸어요 · 누르면 색 · 알람을 바꿀 수 있어요');
     },
     onDrawingsSaved: function (fn) { drSaveHooks.push(fn); }, onDrawingAlert: function (fn) { drAlertHook = fn; },
-    drawings: function () { return DR.list; },
     // auto analysis "선 고정": copies of its lines as ordinary drawings (editable, kept, listed under 그린 것)
     addDrawings: function (arr) {
         if (DR.hidden) { DR.hidden = false; LS.set('drHidden', false); }
         arr.forEach(function (d) { d.id = DR.nextId++; DR.list.push(d); });
         DR.save(); DR.redraw(); refreshRail();
     },
-    klines: function (iv, limit) { return getKlines(symbol, iv, { limit: limit }).then(function (raw) { return parseRows(raw).rows; }); }, changeInterval: function (i) { changeInterval(i); }, intervals: function () { return INTERVALS; },
+    klines: function (iv, limit) { return getKlines(symbol, iv, { limit: limit }).then(function (raw) { return parseRows(raw).rows; }); }, changeInterval: function (i) { changeInterval(i); },
     chartType: function () { return chartType; }, barSpacing: barSpacingPx,
     candleOverride: function (o) { candleOv = o; candleSeries.applyOptions(o || { borderVisible: !!S('chart').hollow, borderUpColor: C.up, borderDownColor: C.down }); },
     vpTrades: function (fn) { vpTradeHook = fn; vpCache.key = ''; vpCache.base = ''; vpCache.res = null; },

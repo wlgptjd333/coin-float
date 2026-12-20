@@ -438,18 +438,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun moveSymbolUp(symbol: String) {
-        viewModelScope.launch {
-            settingsRepository.moveSymbolUp(symbol)
-        }
-    }
-
-    fun moveSymbolDown(symbol: String) {
-        viewModelScope.launch {
-            settingsRepository.moveSymbolDown(symbol)
-        }
-    }
-
     fun updateSymbolDisplayMode(mode: SymbolDisplayMode) {
         viewModelScope.launch {
             settingsRepository.updateSymbolDisplayMode(mode)
