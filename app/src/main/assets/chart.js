@@ -1325,6 +1325,7 @@ function paneAct(k, act) {
     else if (act === 'even') { paneLay.h = {}; paneLay.col = {}; paneLay.mainH = 1; paneLay.max = null; paneLay.auto = true; }
     paneLay.groups = paneLay.groups.filter(function (x) { return x.length; });
     relayout(true);
+    syncFeatures();
 }
 // merging into a folded pane opens it: the indicator just put there would otherwise vanish into the fold
 function unfold(g) { g.forEach(function (x) { delete paneLay.col[x]; }); }
@@ -1343,6 +1344,7 @@ function paneMoveTo(k, t) {
     if (paneLay.max && !paneLay.groups.some(function (x) { return x.indexOf(paneLay.max) >= 0; })) paneLay.max = null;
     paneLay.groups = paneLay.groups.filter(function (x) { return x.length; });
     relayout(true);
+    syncFeatures();
 }
 // The ⋯ menu is the same wherever the indicator sits (its own pane, merged, or laid over the candles): where it can go
 // and how its pane looks. Settings and off are the ⚙ and ✕ next to it, so they are not repeated here; order by drag (⠿).
@@ -1598,7 +1600,7 @@ function spotLive(on) {
         if (spot.ws === ws) {
             spot.ws = null;
             var d = spot.wsDelay; spot.wsDelay = Math.min(spot.wsDelay * 2, 15000);
-            spot.wsT = setTimeout(function () { spotLive(ind.cvd && active && spotOn()); }, d);
+            spot.wsT = setTimeout(function () { if (CVDSPOT.running) spotLive(ind.cvd && active && spotOn()); }, d);
         }
     };
 }
@@ -1611,6 +1613,19 @@ var CVDSPOT = {
 // ---- features: self-contained data feeds/overlays (order book, liquidations ...) -----------------------------------
 var features = { cvdspot: CVDSPOT }; CVDSPOT.running = false;
 var FEATURE_IND = { cvdspot: function () { return ind.cvd && spotOn(); } };
+// Sub-pane-only features pause completely while their pane is folded (col) or hidden behind a maximized pane (max).
+var PANE_FEATURE = { cvdspot: 'cvd', oi: 'oi', fund: 'fund', lsr: 'lsr', cbp: 'cbp', dvol: 'dvol', whale: 'whale', bstat: 'bstat' };
+function paneVisible(k) {
+    if (paneLay.main.indexOf(k) >= 0) return !paneLay.max;
+    for (var gi = 0; gi < paneLay.groups.length; gi++) {
+        var g = paneLay.groups[gi];
+        if (g.indexOf(k) >= 0) {
+            if (paneLay.max && !isMax(g)) return false;
+            return !isCol(g);
+        }
+    }
+    return !paneLay.max;
+}
 var featureNote = '';
 function syncFeatures() {
     // the order-flow features (order book, liquidations, OI, funding ...) read Binance's own data only
@@ -1618,7 +1633,8 @@ function syncFeatures() {
     Object.keys(features).forEach(function (key) {
         var f = features[key], on = !!(FEATURE_IND[key] ? FEATURE_IND[key]() : ind[key]);
         if (on && !binance && active && candles.length && featureNote !== symbol) { featureNote = symbol; toast('호가·청산·미결제약정 같은 오더플로우 지표는 Binance 종목에서만 나와요'); }
-        var want = on && binance && active && candles.length > 0 && !provisional && !rpActive();
+        var shown = !PANE_FEATURE[key] || paneVisible(PANE_FEATURE[key]);
+        var want = on && shown && binance && active && candles.length > 0 && !provisional && !rpActive();
         if (want && !f.running) { f.running = true; try { f.start(); } catch (e) { console.error(e); } }
         else if (!want && f.running) { f.running = false; try { f.stop(); } catch (e) { console.error(e); } }
     });
@@ -1830,8 +1846,8 @@ function applyPaneResize(y) {
     // Dragging a collapsed pane open automatically unfolds it so its lines and axis reappear immediately
     if (!r.unfolded) {
         var topV = r.topIdx > 0 ? visGroups[r.topIdx - 1] : null, botV = visGroups[r.botIdx - 1];
-        if (topV && isCol(topV.g) && nhTop > 34) { unfold(topV.g); r.unfolded = true; applySubs(); }
-        if (botV && isCol(botV.g) && nhBot > 34) { unfold(botV.g); r.unfolded = true; applySubs(); }
+        if (topV && isCol(topV.g) && nhTop > 34) { unfold(topV.g); r.unfolded = true; applySubs(); syncFeatures(); }
+        if (botV && isCol(botV.g) && nhBot > 34) { unfold(botV.g); r.unfolded = true; applySubs(); syncFeatures(); }
     }
     var sfTop = Math.max(0.01, r.pairSF * (nhTop / r.pairH));
     var sfBot = Math.max(0.01, r.pairSF * (nhBot / r.pairH));
