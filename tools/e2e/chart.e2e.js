@@ -136,7 +136,9 @@ test('merging panes while one is maximized restarts the feeds it hid; a removed 
     assert.strictEqual(await page.evaluate(() => 'bfx' in window.__cf.ind), false);
     assert.strictEqual(await page.evaluate(() => JSON.stringify(window.__cf.paneLay).indexOf('bfx')), -1);
     const running = () => page.evaluate(() => !!(window.__cf.features.oi && window.__cf.features.oi.running));
-    assert.ok(await running(), 'OI runs while its pane shows');
+    const state = () => page.evaluate(() => JSON.stringify({ oi: window.__cf.ind.oi, lay: window.__cf.paneLay, n: window.__cf.candles.length, fresh: window.__cf.fresh, f: Object.keys(window.__cf.features) }));
+    await page.waitForFunction(() => window.__cf.features.oi && window.__cf.features.oi.running, null, { timeout: 8000 }).catch(() => {});
+    assert.ok(await running(), 'OI runs while its pane shows: ' + await state());
     await page.evaluate(() => window.__cf.paneAct('rsi', 'max')); await page.waitForTimeout(300);
     assert.ok(!(await running()), 'OI pauses behind the maximized RSI pane');
     // the "merge lower panes" setting clears the maximized pane: OI shows again and has to run again
