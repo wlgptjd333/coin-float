@@ -84,6 +84,8 @@ fun SettingsScreen(
     val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsState()
     val symbolInfoMap by viewModel.symbolInfoMap.collectAsState()
     val isServiceActive by viewModel.isServiceActive.collectAsState()
+    val alertsOn by viewModel.alertsOn.collectAsState()
+    val alertsCount by viewModel.alertsCount.collectAsState()
     val selectedTab by viewModel.selectedTabIndex.collectAsState()
     val activeChartSymbol by viewModel.activeChartSymbol.collectAsState()
     val pendingChartInterval by viewModel.pendingChartInterval.collectAsState()
@@ -345,7 +347,11 @@ fun SettingsScreen(
                                 sparklines = viewModel.sparklines,
                                 onRefreshSparklines = { viewModel.refreshSparklines() },
                                 radarItems = viewModel.radarItems,
-                                onRefreshRadar = viewModel::refreshMarketRadar
+                                onRefreshRadar = viewModel::refreshMarketRadar,
+                                alertsOn = alertsOn,
+                                alertsCount = alertsCount,
+                                onAlertsChange = viewModel::setAlertsOn,
+                                onRefreshAlerts = viewModel::refreshAlerts
                             )
                         }
                     }

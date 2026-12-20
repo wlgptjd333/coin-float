@@ -63,6 +63,31 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _hasNotificationPermission = MutableStateFlow(checkNotificationPermission())
     val hasNotificationPermission: StateFlow<Boolean> = _hasNotificationPermission.asStateFlow()
 
+    // the one switch for every alert (1.92.0), also on the home screen next to the floating window's switch (1.92.1)
+    private val _alertsOn = MutableStateFlow(true)
+    val alertsOn: StateFlow<Boolean> = _alertsOn.asStateFlow()
+    private val _alertsCount = MutableStateFlow(0)
+    val alertsCount: StateFlow<Int> = _alertsCount.asStateFlow()
+
+    /** Reads the switch and how many alerts are on (the chart page may have changed them). */
+    fun refreshAlerts() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val store = com.coinfloat.app.alerts.AlertStore(getApplication())
+            _alertsOn.value = store.enabled
+            _alertsCount.value = store.rules().count { it.on }
+        }
+    }
+
+    fun setAlertsOn(on: Boolean) {
+        _alertsOn.value = on
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            com.coinfloat.app.alerts.AlertStore(app).enabled = on
+            com.coinfloat.app.alerts.AlertScheduler.schedule(app)
+            com.coinfloat.app.alerts.LiveAlertMonitor.refresh(app)
+        }
+    }
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 

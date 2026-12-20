@@ -94,16 +94,22 @@ fun HomeContent(
     sparklines: StateFlow<Map<String, List<Float>>>? = null,
     onRefreshSparklines: () -> Unit = {},
     radarItems: StateFlow<List<com.coinfloat.app.market.RadarItem>>? = null,
-    onRefreshRadar: () -> Unit = {}
+    onRefreshRadar: () -> Unit = {},
+    alertsOn: Boolean = true,
+    alertsCount: Int = 0,
+    onAlertsChange: (Boolean) -> Unit = {},
+    onRefreshAlerts: () -> Unit = {}
 ) {
     // 24h change for the watchlist: a REST snapshot seeds it; the live stream keeps it current afterwards.
     // The small charts (last 24 h) are fetched with it, every 5 minutes while the screen is open.
     val refresh by rememberUpdatedState(onRefreshTickers)
     val refreshLines by rememberUpdatedState(onRefreshSparklines)
     val refreshRadar by rememberUpdatedState(onRefreshRadar)
+    val refreshAlerts by rememberUpdatedState(onRefreshAlerts)
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(settings.selectedSymbols) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            refreshAlerts()                                  // the chart page may have switched alerts on or off
             while (true) {
                 refresh()
                 refreshLines()
@@ -135,7 +141,10 @@ fun HomeContent(
             )
         }
 
-        if (!hasOverlayPermission) {
+        // the permission ask shows once the floating window's switch was tapped without it, not to everyone who opens
+        // the app for the chart only
+        var wantsOverlay by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        if (!hasOverlayPermission && wantsOverlay) {
             Spacer(Modifier.height(8.dp))
             Notice(
                 icon = Icons.Outlined.Layers,
@@ -145,12 +154,12 @@ fun HomeContent(
                 PillButton("권한 허용", onOpenOverlayPermission)
                 PillButton("허용이 안 될 때", onShowPermissionHelp, primary = false)
             }
-        } else if (!hasNotificationPermission) {
+        } else if (!hasNotificationPermission && (alertsOn || isServiceActive)) {
             Spacer(Modifier.height(8.dp))
             Notice(
                 icon = Icons.Outlined.NotificationsNone,
-                title = "알림을 허용하면 더 편해요",
-                body = "알림창에서 시세창을 숨기거나 끌 수 있어요.",
+                title = "알림을 허용해야 알람이 울려요",
+                body = "시세창도 알림창에서 숨기거나 끌 수 있어요.",
                 tint = Cf.Accent
             ) {
                 PillButton("알림 허용", onRequestNotificationPermission)
@@ -172,8 +181,25 @@ fun HomeContent(
                     else -> "켜면 다른 앱 위에 작은 가격 창이 떠요"
                 },
                 checked = overlayOn,
-                enabled = hasOverlayPermission || isServiceActive,
-                onCheckedChange = { if (it) onShowOverlay() else onStopService() }
+                onCheckedChange = {
+                    when {
+                        !it -> onStopService()
+                        hasOverlayPermission || isServiceActive -> onShowOverlay()
+                        else -> { wantsOverlay = true; onOpenOverlayPermission() }
+                    }
+                }
+            )
+            GroupDivider()
+            // every alert in one switch, next to the floating window's: the two things that run while the app is closed
+            SwitchRow(
+                title = "알람",
+                subtitle = when {
+                    !alertsOn -> "모두 꺼짐"
+                    alertsCount == 0 -> "켜진 알람 없음"
+                    else -> "${alertsCount}개 켜짐"
+                },
+                checked = alertsOn,
+                onCheckedChange = onAlertsChange
             )
         } }
         if (!wide) {
