@@ -120,7 +120,7 @@ defineSettings('chart', {
     title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k == null || k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
     fields: [
         { t: 'sec', label: '캔들' },
-        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', '테마 색'], ['gr', '초록 / 빨강'], ['kr', '빨강 / 파랑'], ['cb', '파랑 / 주황'], ['custom', '직접 지정']] },
+        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', '테마 색'], ['gr', '초록 / 빨강'], ['kr', '빨강 / 파랑'], ['cb', '파랑 / 주황'], ['mono', '모노 (프로)'], ['custom', '직접 지정']] },
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
@@ -215,7 +215,7 @@ defineSettings('rsi', {
     title: 'RSI 설정', onChange: calcChanged,
     fields: [
         { k: 'period', t: 'num', label: '기간', def: 14, min: 2, max: 100, step: 1 },
-        { k: 'color', t: 'color', label: '선 색', def: '#B388FF' },
+        { k: 'color', t: 'color', label: '선 색', def: '#A78BFA' },
         { k: 'width', t: 'range', label: '선 두께', def: 1, min: 1, max: 4, step: 1, unit: 'px' },
         { k: 'levels', t: 'bool', label: '과매수 · 과매도 선', def: true },
         { k: 'ob', t: 'num', label: '과매수 기준', def: 70, min: 50, max: 99, step: 1, showIf: function (c) { return c.levels; } },
@@ -467,7 +467,7 @@ function cbDown(light) { return light ? '#CF630D' : '#F3821D'; }
 function rgbOf(h) { var n = parseInt(h.slice(1), 16); return (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255); }
 // On a light theme a white line (the default EMA 200, a white drawing) would vanish: draw it in the theme's text colour
 // and on a dark one it takes the theme's off-white text colour: a pure white EMA 200 was the brightest thing on the chart
-function ink(c) { return typeof c === 'string' && /^#(fff|ffffff|e7eaee)$/i.test(c) ? C.ink : lineInk(c); }
+function ink(c) { return typeof c === 'string' && /^#(fff|ffffff|e7eaee|e6edf3)$/i.test(c) ? C.ink : lineInk(c); }
 // APCA 0.0.98G lightness contrast (|Lc|, 0-106) of a colour on another
 function apcaLc(t, b) {
     var y = function (h) { var n = parseInt(h.slice(1), 16), f = function (v) { return Math.pow(v / 255, 2.4); }; return 0.2126729 * f(n >> 16 & 255) + 0.7151522 * f(n >> 8 & 255) + 0.0721750 * f(n & 255); };
@@ -506,8 +506,8 @@ function computeColors() {
     // main text at least Lc 75 on the panels (One Dark's text measured 54, Solarized 44); the palettes stay as published
     for (var tk in th0) th[tk] = th0[tk];
     th.text = liftTo(th0.text, th0.textLc || 75, th0.panel, light);
-    C.up = c.palette === 'kr' ? '#F6465D' : c.palette === 'cb' ? cbUp(light) : c.palette === 'custom' ? c.up : c.palette === 'theme' ? th.up : '#0ECB81';
-    C.down = c.palette === 'kr' ? '#3B82F6' : c.palette === 'cb' ? cbDown(light) : c.palette === 'custom' ? c.down : c.palette === 'theme' ? th.down : '#F6465D';
+    C.up = c.palette === 'kr' ? '#F6465D' : c.palette === 'cb' ? cbUp(light) : c.palette === 'mono' ? (light ? '#334155' : '#D8DEE9') : c.palette === 'custom' ? c.up : c.palette === 'theme' ? th.up : '#0ECB81';
+    C.down = c.palette === 'kr' ? '#3B82F6' : c.palette === 'cb' ? cbDown(light) : c.palette === 'mono' ? (light ? '#94A3B8' : '#5A6577') : c.palette === 'custom' ? c.down : c.palette === 'theme' ? th.down : '#F6465D';
     C.bg = th.bg; C.grid = th.grid; C.border = th.line;
     C.accent = th.accent;
     C.text = liftTo(th.muted, th.axisLc || 60, th.bg, light);           // price / time axis digits (11px): at least Lc 60 on every theme
@@ -538,7 +538,7 @@ function computeColors() {
     var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: uiMuted, accent: th.accent, strong: C.inkHi, light: light, name: c.theme === 'auto' ? 'Auto · ' + themeLabel(themeKey(c)) : themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
-var sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr: '빨강 / 파랑', cb: '파랑 / 주황', custom: '직접 지정' };
+var sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr: '빨강 / 파랑', cb: '파랑 / 주황', mono: '모노 (프로)', custom: '직접 지정' };
 // (window.openChartSettingsAt is defined in chart_sheets.js)
 // the app's 설정 › 상승 · 하락 색 (home, floating window) and this page's candle colours are one choice: the app sends
 // its pick here, and this page reports its own in themeColors (pal) so the app follows a change made in the chart
@@ -1381,8 +1381,6 @@ function signedVol(v) { return (v < 0 ? '-' : '+') + fmtVol(Math.abs(v)); }
 // axis labels of the volume-like panes: 7.63B instead of 7,625,082,330.90 (the chart-wide formatter is for prices)
 var OSC_FMT = { type: 'custom', minMove: 0.1, formatter: function (v) { return Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : v.toFixed(1); } };
 var COMPACT = { type: 'custom', minMove: 0.01, formatter: function (v) { return (v < 0 ? '-' : '') + fmtVol(Math.abs(v)); } };
-function upFill() { return hexA(C.up, 0.55); }
-function downFill() { return hexA(C.down, 0.55); }
 // MACD histogram: TradingView's four shades - strong when the bar grows away from zero, light when it shrinks back
 function histColor(v, prev) {
     if (!S('macd').hist4 || prev == null) return v >= 0 ? hexA(C.up, 0.6) : hexA(C.down, 0.6);
@@ -1472,7 +1470,7 @@ SUBS.cvd = {
         // On one axis the spot line (a few hundred million) and the futures line (billions) squeezed each other flat; by
         // default the spot line gets a scale of its own, so both use the pane's height and their shapes can be compared.
         var own = c.spotAxis !== 'shared', sidS = own ? (o.sid || 'cvd') + '_spot' : (o.sid || 'right');
-        o.spot.applyOptions({ color: c.spotColor, lineWidth: 1, visible: spotOn(), priceScaleId: sidS, lastValueVisible: !own });
+        o.spot.applyOptions({ color: lineInk(c.spotColor), lineWidth: 1, visible: spotOn(), priceScaleId: sidS, lastValueVisible: !own });
         if (own) { try { o.spot.priceScale().applyOptions({ visible: false, scaleMargins: { top: 0.1, bottom: 0.1 } }); } catch (e) { /* older engine */ } }
     },
     setData: function (o) {
@@ -5377,8 +5375,6 @@ function boot() {
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
-        LS.set('proStyleV197', true);
-        LS.set('proStyleV1971', true);
         LS.set('proStyleV1973', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
@@ -5402,8 +5398,6 @@ function boot() {
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
-        LS.set('proStyleV197', true);
-        LS.set('proStyleV1971', true);
         LS.set('proStyleV1973', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
@@ -5480,15 +5474,13 @@ function boot() {
                 setTimeout(function () { toast('차트를 기본 프로필로 정리했어요 (이전 설정 백업됨)'); }, 2000);
             }
         }
-        // Smoothly rename/upgrade built-in profiles to v1.97.3 unified 1-pane flow+RSI, zero-battery DOM, and axis PDH/PWH pills
-        var curP = SH.getCurProfile();
-        if (curP === '메인 · 스윙') { LS.set('proStyleV197', true); LS.set('proStyleV1971', true); LS.set('proStyleV1973', true); SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
-        else if (curP === '타점 · 단타') { LS.set('proStyleV197', true); LS.set('proStyleV1971', true); LS.set('proStyleV1973', true); SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
-        else if (!LS.get('proStyleV1973', false)) {
-            LS.set('proStyleV197', true);
-            LS.set('proStyleV1971', true);
+        // One-time upgrade for built-in profiles ('메인 · 스윙'/'타점 · 단타' or earlier '기본'/'고급') to v1.97.3+ clean pro styling
+        if (!LS.get('proStyleV1973', false)) {
             LS.set('proStyleV1973', true);
-            if (upgradedBefore && (curP === '기본' || curP === '고급')) {
+            var curP = SH.getCurProfile();
+            if (curP === '메인 · 스윙') { SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
+            else if (curP === '타점 · 단타') { SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
+            else if (upgradedBefore && (curP === '기본' || curP === '고급')) {
                 SH.applyIndSet(curP === '고급' ? BUILTIN_SETS[1] : BUILTIN_SETS[0], true);
                 CF.markSyncDirty();
             }

@@ -1324,10 +1324,14 @@ function updateWalls(cfg) {
     });
 }
 function visibleWalls(cfg, pBot, pTop) {
-    var q = Book.quotes(), last = lastPrice(), now = Date.now(), out = [];
-    if (!q || !cfg.walls) return out;
+    var q = Book.quotes(), last = lastPrice(), now = Date.now();
+    if (!q || !cfg.walls) return [];
+    var ck = walls.ver + '|' + pBot + '|' + pTop + '|' + cfg.walls + '|' + (cfg.font || 11) + '|' + last;
+    if (walls.visCache && walls.visCache.k === ck && (!walls.visCache.young || now < walls.visCache.exp)) return walls.visCache.top;
+    var out = [], young = false;
     walls.map.forEach(function (st) {
-        if (now - st.born < 1200 || st.v <= 0) return;                                   // flashing orders are ignored
+        if (st.v <= 0) return;
+        if (now - st.born < 1200) { young = true; return; }                              // flashing orders are ignored
         if (st.p < pBot || st.p > pTop) return;                                          // only walls inside the view compete for the slots
         // a wall always belongs to its own side of the market: buy walls under the price, sell walls above it
         if (st.bid && (st.p > q.bid || (last && st.p > last * 1.0002))) return;
@@ -1344,7 +1348,7 @@ function visibleWalls(cfg, pBot, pTop) {
     function tryPick(st) {
         if (!st || top.length >= cfg.walls || top.indexOf(st) >= 0) return false;
         var y = CF.yOf(st.p);
-        if (y != null && top.some(function (t) { return Math.abs(t.y - y) < gapPx; })) return false;
+        if (y == null || top.some(function (t) { return Math.abs(t.y - y) < gapPx; })) return false;
         st.y = y; top.push(st); return true;
     }
     if (bids.length && bids[0].v >= maxV * 0.20) tryPick(bids[0]);
@@ -1358,6 +1362,7 @@ function visibleWalls(cfg, pBot, pTop) {
         st.rank = r >= 0.60 ? 1 : r >= 0.28 ? 2 : 3;
         st.top = st.rank === 1;
     });
+    walls.visCache = { k: ck, top: top, young: young, exp: now + 400 };
     return top;
 }
 function paintDepth(ctx, w, h) {
@@ -1539,12 +1544,13 @@ function heatRegrid() {
     Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = []; Heat.savedCols = null;
     Heat.key = heatKey();
     Heat.last = 0;
-    var key = Heat.key;
+    var key = Heat.key, seq = ++Heat.seq;
     Heat.loading = true;
     heatLoad(key).then(function (rec) {
-        if (Heat.key !== key || !Heat.timer) return;
+        if (Heat.seq !== seq || Heat.key !== key || !Heat.timer) return;
         if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
         Heat.loading = false;
+        if (Heat.wake) Heat.wake();
     });
 }
 function heatSpan(gain) { return 2.3 - 0.17 * gain; }
@@ -1766,18 +1772,14 @@ CF.registerFeature('heat', {
     byInterval: true,                                                          // restarts on a switch: the stored map (same key) comes back
     start: function () {
         Heat.dt = 10;
+        var seq = Heat.seq = (Heat.seq || 0) + 1;
         Book.start(); Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = [];
         Heat.key = heatKey(); Heat.savedCols = null; Heat.loading = true;
         Heat.off = CF.layer('bottom', paintHeat);
         Heat.last = 0;                                                         // first column as soon as the book is ready, then every dt
         var key = Heat.key;
-        heatLoad(key).then(function (rec) {
-            if (Heat.key !== key || !Heat.timer) return;                         // stopped or switched meanwhile
-            if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
-            Heat.loading = false;
-        });
         function heatTick() {
-            if (!Heat.timer || !Heat.key) return;
+            if (!Heat.timer || !Heat.key || Heat.seq !== seq) return;
             var n = Date.now(), stepMs = Heat.dt * 1000, nextMs = stepMs;
             if (!document.hidden && CF.active()) {
                 if (!Heat.loading) {
@@ -1788,10 +1790,18 @@ CF.registerFeature('heat', {
             }
             Heat.timer = setTimeout(heatTick, nextMs);
         }
+        Heat.wake = function () { if (Heat.timer && Heat.seq === seq) { clearTimeout(Heat.timer); Heat.timer = setTimeout(heatTick, 100); } };
+        heatLoad(key).then(function (rec) {
+            if (Heat.seq !== seq || Heat.key !== key || !Heat.timer) return;     // stopped or switched meanwhile
+            if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
+            Heat.loading = false;
+            Heat.wake();
+        });
         Heat.timer = setTimeout(heatTick, 1000);
         XB.sync();                                                             // the deep book for far prices
     },
     stop: function () {
+        Heat.seq = (Heat.seq || 0) + 1; Heat.wake = null;
         clearTimeout(Heat.timer); Heat.timer = null;
         heatSave();
         if (Heat.off) { Heat.off(); Heat.off = null; }
@@ -1873,33 +1883,39 @@ function paintLiqMap(ctx, w, h) {
 function paintLiqLevels(ctx, w, h, levels) {
     if (!levels.length) return;
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
-    var max = 1;
-    levels.forEach(function (c) { if (c.price <= pTop && c.price >= pBot) max = Math.max(max, c.L + c.S); });
-    var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right';
-    // Data-faithful selection: guarantee at most 1 anchor per side ONLY if >= 20% of visible max, then rank strictly by true size
-    var vis = levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; });
-    var byVal = function (a, b) { return (b.L + b.S) - (a.L + a.S); };
-    var curPx = lastPrice() || (pTop + pBot) / 2;
-    var upC = vis.filter(function (c) { return c.price >= curPx; }).sort(byVal);
-    var dnC = vis.filter(function (c) { return c.price < curPx; }).sort(byVal);
-    var hot = new Set(), hotRank = new Map(), ys = [], gap = (pTop - pBot) * 16 / Math.max(1, h);
-    function tryHot(c) {
-        if (!c || hot.size >= cfg.count || hot.has(c)) return false;
-        var pj = c.price;
-        if (CF.yOf(pj) == null || ys.some(function (p) { return Math.abs(p - pj) < gap; })) return false;
-        ys.push(pj); hot.add(c); return true;
+    var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right', curPx = lastPrice() || (pTop + pBot) / 2;
+    // Cache hot-cluster ranking & pixel spacing per geometry/sweep key so crosshair moves & live ticks pay zero sorts
+    var hk = (lmap.swKey || lmap.seq) + '|' + levels.length + '|' + pTop + '|' + pBot + '|' + h + '|' + cfg.count + '|' + curPx + '|' + CF.S('chart').scale;
+    var hc = lmap.hotCache;
+    if (!hc || hc.k !== hk) {
+        var max = 1, vis = [];
+        for (var vi = 0; vi < levels.length; vi++) {
+            var lc = levels[vi];
+            if (lc.price <= pTop && lc.price >= pBot) { vis.push(lc); var lv0 = lc.L + lc.S; if (lv0 > max) max = lv0; }
+        }
+        var byVal = function (a, b) { return (b.L + b.S) - (a.L + a.S); };
+        var upC = vis.filter(function (c) { return c.price >= curPx; }).sort(byVal);
+        var dnC = vis.filter(function (c) { return c.price < curPx; }).sort(byVal);
+        var hot = new Set(), hotRank = new Map(), ys = [];
+        function tryHot(c) {
+            if (!c || hot.size >= cfg.count || hot.has(c)) return false;
+            var y = CF.yOf(c.price);
+            if (y == null || ys.some(function (py) { return Math.abs(py - y) < 16; })) return false;   // pixel spacing: accurate on both linear & log scales
+            ys.push(y); hot.add(c); return true;
+        }
+        if (upC.length && (upC[0].L + upC[0].S) >= max * 0.20) tryHot(upC[0]);
+        if (dnC.length && (dnC[0].L + dnC[0].S) >= max * 0.20) tryHot(dnC[0]);
+        vis.slice().sort(byVal).forEach(function (c) { tryHot(c); });
+        hot.forEach(function (c) {
+            var r = (c.L + c.S) / max;
+            hotRank.set(c, r >= 0.60 ? 1 : r >= 0.28 ? 2 : 3);
+        });
+        hc = lmap.hotCache = { k: hk, vis: vis, max: max, hot: hot, hotRank: hotRank };
     }
-    if (upC.length && (upC[0].L + upC[0].S) >= max * 0.20) tryHot(upC[0]);
-    if (dnC.length && (dnC[0].L + dnC[0].S) >= max * 0.20) tryHot(dnC[0]);
-    vis.slice().sort(byVal).forEach(function (c) { tryHot(c); });
-    // True magnitude 3-tier visual weight (relative to global visible max — never over-promotes a weak side)
-    hot.forEach(function (c) {
-        var r = (c.L + c.S) / max;
-        hotRank.set(c, r >= 0.60 ? 1 : r >= 0.28 ? 2 : 3);
-    });
+    var max = hc.max, vis = hc.vis, hot = hc.hot, hotRank = hc.hotRank;
     var only = cfg.mode !== 'all' ? hot : null;
-    levels.forEach(function (c) {
-        if (c.price > pTop || c.price < pBot || (only && !only.has(c))) return;
+    vis.forEach(function (c) {
+        if (only && !only.has(c)) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
         // Ice-cyan / dual-tone palette avoids clashing with EMA 20 orange, gold levels, and order-book green/red
         var rk = hotRank.get(c) || 0, bw = Math.max(2, v / max * maxW), col = lmBarCol(cfg, c);

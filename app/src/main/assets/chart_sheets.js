@@ -207,13 +207,13 @@ var IND_KW = {
     vwap: 'volume weighted average price', st: 'supertrend 슈퍼트랜드', vp: 'volume profile poc 매물대 볼륨 프로파일 vpvr', rsi: 'relative strength index 변곡 과매수 과매도',
     macd: 'moving average convergence divergence', cvd: 'cumulative volume delta 델타', oi: 'open interest 미결제', fund: 'funding rate 펀딩',
     lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', cbp: 'coinbase premium index 코인베이스 프리미엄 기관 미국 etf 현물 수요',
-    dvol: 'dvol deribit implied volatility iv vix 데리빗 내재 변동성 옵션 공포', liq: 'liquidation 청산', trades: 'large trades whale 고래 대량 대형 체결 버블', fp: 'footprint 풋프린트',
+    dvol: 'dvol deribit implied volatility iv vix 데리빗 내재 변동성 옵션 공포', liq: 'liquidation 청산', fp: 'footprint 풋프린트',
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
-    liqmap: 'liquidation map heatmap 청산맵 추정', bidask: 'bid ask spread 호가 최우선', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
-    exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진 변곡 전환', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제 변곡',
+    liqmap: 'liquidation map heatmap 청산맵 추정', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
+    exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진 변곡 전환',
     auto: 'auto analysis support resistance trendline trend line fvg fair value gap imbalance fractal swing 자동 분석 지지 저항 추세선 빈 구간 프랙탈 피보나치 fib 변곡',
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
-    optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인', optlv: 'options max pain open interest strike call put wall 옵션 맥스페인 콜 풋 행사가 벽'
+    optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인'
 };
 function backToIndicators() {
     var y = $('sheet').scrollTop;
@@ -706,7 +706,7 @@ function indSpecs() {
         basic: [
             ['Volume', '거래량', 'vol'],
             ['MA', maLines, 'ma'],
-            ['EMA', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema'],
+            ['EMA', S('ema').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · '), 'ema'],
             ['VWAP', ({ day: 'Day', week: 'Week', month: 'Month' })[S('vwap').anchor], 'vwap'],
             ['Bollinger Bands', b.period + ', ' + b.mult, 'boll'],
             ['Supertrend', S('st').period + ', ' + S('st').factor, 'st'],

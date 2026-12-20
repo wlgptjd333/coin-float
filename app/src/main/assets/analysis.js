@@ -421,10 +421,12 @@ function paintTop(ctx, w, h) {
             if (!k) tag(g[2], y, CF.hexA(g[1], Math.min(T.label, Math.max(0.55, srA * 1.25))), x);
         });
     });
-    s.big.forEach(function (b) {                                         // 큰 흐름: a grey line across, named by its timeframe
+    s.big.forEach(function (b) {                                         // 큰 흐름: sleek right-anchored fading hairline
         var y = CF.yOf(b.price); if (y == null) return;
         y = Math.round(y) + 0.5;
-        ctx.strokeStyle = CF.hexA(CF.C.inkDim, Math.min(0.85, srA * 1.1)); ctx.lineWidth = Math.min(3, srW + 0.5); ctx.setLineDash(srDash);
+        var ba = Math.min(0.75, srA * 1.05), bg = ctx.createLinearGradient(0, 0, w, 0);
+        bg.addColorStop(0, CF.hexA(CF.C.inkDim, ba * 0.22)); bg.addColorStop(1, CF.hexA(CF.C.inkDim, ba));
+        ctx.strokeStyle = bg; ctx.lineWidth = Math.min(2, srW + 0.25); ctx.setLineDash(srDash);
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
         tag((TF_NAME[big.iv] || '') + ' ' + (b.sup ? '지지' : '저항'), y, CF.hexA(CF.C.inkDim, Math.min(0.95, Math.max(0.55, srA * 1.25))));
     });
@@ -479,11 +481,11 @@ function paintTop(ctx, w, h) {
     if (s.fib) {
         var F = s.fib, gold = CF.C.inkDim,   // neutral: gold already means POC, orange EMA 20 and the weekly levels
              fa = xi(F.a.i), fb = xi(F.b.i), ya = CF.yOf(F.a.p), yb = CF.yOf(F.b.p);
-        if (fa != null && fb != null && ya != null && yb != null) {      // the swing it is measured on
-            ctx.setLineDash([2, 4]); ctx.strokeStyle = CF.hexA(gold, 0.5); ctx.lineWidth = 1;
+        if (fa != null && fb != null && ya != null && yb != null) {      // the swing it is measured on (quiet diagonal)
+            ctx.setLineDash([2, 4]); ctx.strokeStyle = CF.hexA(gold, 0.26); ctx.lineWidth = 1;
             ctx.beginPath(); ctx.moveTo(fa, ya); ctx.lineTo(fb, yb); ctx.stroke(); ctx.setLineDash([]);
         }
-        // by default two lines: on the swing running now 0.705 and 0.786 (the ratios that tested better), on the big swing
+        // by default two lines: on the swing running now 0.705 and 0.786 (ICT OTE zone, +2~+5%p in 8y backtest), on the big swing
         // the two ratios around the price. The whole ladder was five more lines across the candles.
         var fl = F.levels;
         if (!c.fibAll && F.now) fl = fl.filter(function (l) { return l.r === 0.705 || l.r === 0.786; });
@@ -495,12 +497,21 @@ function paintTop(ctx, w, h) {
             });
             fl = [above, below].filter(Boolean);
         }
+        var fx0 = fb == null ? 0 : Math.max(0, fb);
+        // Subtle shaded OTE zone between 0.705 and 0.786 so the two lines read as one cohesive institutional zone
+        if (!c.fibAll && F.now && fl.length === 2) {
+            var oy1 = CF.yOf(fl[0].p), oy2 = CF.yOf(fl[1].p);
+            if (oy1 != null && oy2 != null) {
+                ctx.fillStyle = CF.hexA(gold, 0.055);
+                ctx.fillRect(fx0, Math.min(oy1, oy2), Math.max(0, w - fx0), Math.abs(oy2 - oy1));
+            }
+        }
         fl.forEach(function (l) {
-            var y = CF.yOf(l.p), x = fb == null ? 0 : Math.max(0, fb); if (y == null) return;
+            var y = CF.yOf(l.p); if (y == null) return;
             y = Math.round(y) + 0.5;
-            ctx.strokeStyle = CF.hexA(gold, l.r === 0.786 ? T.ctx + 0.12 : T.ctx); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.786 ? [] : [1.5, 4]);
-            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
-            word(ctx, String(l.r), x + 4, y - 6, CF.hexA(gold, T.label), 'left', [x, w, pos]);
+            ctx.strokeStyle = CF.hexA(gold, l.r === 0.786 ? T.ctx + 0.12 : T.ctx); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.786 ? [] : [2, 4]);
+            ctx.beginPath(); ctx.moveTo(fx0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+            word(ctx, String(l.r), fx0 + 4, y - 6, CF.hexA(gold, T.label), 'left', [fx0, w, pos]);
         });
     }
     s.obs.forEach(function (o) {

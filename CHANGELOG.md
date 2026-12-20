@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.98.0] - 2026-12-21
+
+### Fixed, Optimized & Polished (버그 8건 일괄 수정 · 핫패스 캐싱 · 죽은 코드/문구 정리 · 프로 모노 캔들 팔레트)
+- **프로 트레이더용 `모노 (프로)` 감정 배제 캔들 팔레트 추가 (`chart.js`)**:
+  - `차트 설정 › 상승 / 하락 색`에 **모노 (프로)**(다크: 은백 `#D8DEE9` / 슬레이트 `#5A6577`, 라이트: 딥슬레이트 / 쿨그레이)를 추가해, 빨강·초록 감정 자극을 줄이고 유동성·EMA·히트맵 시인성을 극대화할 수 있어요.
+- **버그 8건 수정 (`signals.js`, `chart.js`, `flow.js`, `orderflow.js`, `chart_sheets.js`)**:
+  - `Key Levels` 가격 축 배지가 과거로 패닝하거나 화면 밖으로 나갔을 때 둥둥 남거나 가시 배지를 가리던 버그, 커스텀 색상 무시, 라이트 테마 저대비 문제를 모두 수정했어요.
+  - 라이트 테마에서 `현물 CVD(#CBD5E1)`와 `EMA 200(#E6EDF3)`이 희미해지던 문제를 `lineInk`/`ink` 자동 보정으로 해결했어요.
+  - `Liq Map` 로그 스케일 간격 계산 오류를 픽셀 거리 기준으로 수정하고, `Orderbook Depth`에서 `y == null` 벽이 슬롯을 낭비하던 버그를 수정했어요.
+  - `DOM` 빠른 갱신(`fast: true`) 시 WebSocket 이중 구독 경쟁을 제거하고, `Heatmap` 범위 변경(`heatRegrid`) 시 10초 공백 없이 즉시 샘플링하도록 수정했어요.
+  - 복원한 백업 프로필이 재부팅 시 덮어쓰이던 마이그레이션 조건과 `EMA` 메뉴에 꺼진 선 숫자가 남던 표시 버그를 수정했어요.
+- **핫패스 성능 최적화 & Auto S/R 다듬기 (`flow.js`, `orderflow.js`, `analysis.js`)**:
+  - `Liq Map` 클러스터 랭킹 캐시, `Depth` 가시 벽 캐시, `DOM` 5분 체결 집계 캐시를 추가해 매 틱/십자선 이동 시 불필요한 배열 생성과 정렬을 없앴어요.
+  - `Auto S/R`의 8년 검증 피보나치 `0.705 · 0.786` 구간에 은은한 OTE 영역 배경을 더하고, 큰 흐름 지지·저항선을 우측 페이드 헤어라인으로 다듬었어요.
+- **죽은 코드 · 낡은 문구 정리 (`chart.js`, `orderflow.js`, `chart_sheets.js`, `help.js`, `pro.js`, `sync.js`)**:
+  - 미사용 함수(`upFill`/`downFill`), 미사용 필드(`fp.tintT`/`dom.recent`), 쓰기 전용 마이그레이션 키(`proStyleV197`/`1971`), 도달 불가 검색 키워드, 옛 지표명 문구를 일괄 정리했어요.
+
+---
+
 ## [1.97.3] - 2026-12-21
 
 ### Polished (PWH · PWL · PDH · PDL 가격 축 마이크로 배지 & 우측 페이드 헤어라인)
