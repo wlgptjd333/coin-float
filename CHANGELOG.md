@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.94.0] - 2026-12-20
+
+### Security & Architecture (Firebase 토큰 Keystore 보관 강화 · `chart.js` 모듈 분리)
+- **Android Firebase Refresh Token Keystore 암호화 보관 & 네이티브 갱신 (`SecureAuthStore.kt`, `TradingViewChartScreen.kt`, `cloud.js`)**:
+  - Android 앱에서 Google 로그인 refresh token이 WebView `localStorage`(`cfauth`)에 평문으로 남지 않도록 Android 내장 Keystore(AES-256-GCM) 암호화 저장소(`cf_auth_secure`)로 이전했어요.
+  - 기존 로그인 사용자는 앱을 열면 자동으로 Keystore로 1회 마이그레이션되고 `localStorage.cfauth`가 즉시 삭제돼요(재로그인 불필요).
+  - 토큰 갱신(`securetoken.googleapis.com`)도 Kotlin 네이티브에서 직접 수행해 갱신된 단기 `id_token`만 WebView에 전달하고, `refresh_token`은 WebView JS 메모리에 남지 않아요. 동시 갱신 경합 및 로그아웃/계정 전환 경합(CAS 보호)과 기기 백업·이전 제외 규칙(`backup_rules.xml`, `data_extraction_rules.xml`)까지 함께 적용했어요.
+- **`chart.js` 대형 단일 파일 4개 모듈로 분리 (`chart_sheets.js`, `chart_drsheet.js`, `chart_replay.js`, `chart_strips.js`)**:
+  - 484KB(7,120줄) 단일 `chart.js`에서 시트/설정/지표 카탈로그·프로필(`chart_sheets.js`), 작도 설정·목록·메모(`chart_drsheet.js`), 바 리플레이·이미지 공유·움직임 읽기(`chart_replay.js`), 시장 요약 바·김치 프리미엄·시세 줄(`chart_strips.js`)을 기능 삭제 없이 ES5 모듈로 분리해 코어를 ~113KB(1,664줄) 슬림화했어요.
+
+---
+
 ## [1.93.0] - 2026-12-20
 
 ### Changed (논리 일관성 · 브리핑 경량화 · 웹 알람 완전화 · 애플식 UI 정리)
