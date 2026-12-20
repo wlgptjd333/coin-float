@@ -63,8 +63,9 @@ function kpFx() {
         .then(function (v) { if (v > 0) { kp.fx = v; kp.fxAt = Date.now(); } return kp.fx; });
 }
 function kimchi(sym) {
+    if (document.hidden || !CF.active()) return;
     kpBase(sym).then(function (b) { if (kp.sym === sym) kimchiWith(sym, b); }, function () {
-        if (kp.sym === sym) { clearTimeout(kp.timer); kp.timer = setTimeout(function () { if (kp.sym === sym) kimchi(sym); }, 30000); }
+        if (kp.sym === sym) { clearTimeout(kp.timer); kp.timer = setTimeout(function () { if (kp.sym === sym) kimchi(sym); }, 60000); }
     });
 }
 function kpMarkets() {
@@ -100,9 +101,10 @@ function kimchiWith(sym, b) {
         msShow('ms_kp', true);
     }, function () { /* keep last value */ });
     clearTimeout(kp.timer);
-    kp.timer = setTimeout(function () { if (kp.sym === sym) kimchi(sym); }, 30000);
+    kp.timer = setTimeout(function () { if (kp.sym === sym) kimchi(sym); }, 60000);
 }
 function stripRangeHl(sym) {
+    if (document.hidden || !CF.active()) return;
     hlCoin(sym).then(function (coin) {
         var end = Date.now();
         return hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: '1h', startTime: end - 24 * 3600000, endTime: end } });
@@ -119,6 +121,7 @@ function stripRangeHl(sym) {
     ms.timer = setTimeout(function () { if (ms.sym === sym) stripRangeHl(sym); }, 60000);
 }
 function stripPoll(sym) {
+    if (document.hidden || !CF.active()) return;
     var get = function (u) { return fetch('https://fapi.binance.com' + u).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
     Promise.all([get('/fapi/v1/premiumIndex?symbol=' + sym), get('/fapi/v1/openInterest?symbol=' + sym)]).then(function (r) {
         if (ms.sym !== sym) return;
@@ -253,6 +256,7 @@ function watchSync() {
     else watchRank(c.mode, c.n);
 }
 function watchRank(mode, n) {
+    if (document.hidden || !CF.active()) return;
     var my = wt.seq;
     fetch('https://fapi.binance.com/fapi/v1/ticker/24hr').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (a) {
         var c = S('watch'); if (my !== wt.seq || c.mode !== mode || !CF.active()) return;
@@ -297,14 +301,14 @@ function watchSubs(list) {
 function watchHl() {
     clearTimeout(wt.hlT); wt.hlT = 0;
     var hs = wt.syms.filter(function (s) { return venueOf(s) === 'hl'; }), my = wt.seq;
-    if (!hs.length || !CF.active()) return;
+    if (!hs.length || document.hidden || !CF.active()) return;
     Promise.all(hs.map(function (s) { return hlCoin(s).then(function (c) { return { s: s, c: c }; }); })).then(function (rows) {
-        if (my !== wt.seq || !CF.active()) return;
+        if (my !== wt.seq || document.hidden || !CF.active()) return;
         var dex = {};
         rows.forEach(function (r) { var d = r.c.indexOf(':') > 0 ? r.c.split(':')[0] : ''; (dex[d] = dex[d] || []).push(r); });
         return Promise.all(Object.keys(dex).map(function (d) {
             return hlPost(d ? { type: 'metaAndAssetCtxs', dex: d } : { type: 'metaAndAssetCtxs' }).then(function (a) {
-                if (my !== wt.seq || !CF.active()) return;
+                if (my !== wt.seq || document.hidden || !CF.active()) return;
                 var uni = (a && a[0] && a[0].universe) || [], ctx = (a && a[1]) || [];
                 dex[d].forEach(function (r) {
                     for (var i = 0; i < uni.length; i++) if (uni[i] && uni[i].name === r.c) { var x = ctx[i]; if (x) wt.px[r.s] = { p: x.midPx || x.markPx, o: +x.prevDayPx }; break; }
@@ -312,7 +316,7 @@ function watchHl() {
             });
         }));
     }).then(function () { if (my === wt.seq && CF.active()) watchDirty(); }, function () { /* next round */ });
-    wt.hlT = setTimeout(watchHl, 15000);
+    wt.hlT = setTimeout(watchHl, 30000);
 }
 function watchDirty() { if (!wt.paintT) wt.paintT = setTimeout(function () { wt.paintT = 0; watchPaint(); }, 1000); }
 function watchPaint() {

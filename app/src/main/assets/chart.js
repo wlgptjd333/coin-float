@@ -5375,7 +5375,7 @@ function boot() {
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
-        LS.set('proStyleV1973', true);
+        LS.set('proStyleV1982', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
@@ -5398,7 +5398,7 @@ function boot() {
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
-        LS.set('proStyleV1973', true);
+        LS.set('proStyleV1982', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
@@ -5475,8 +5475,8 @@ function boot() {
             }
         }
         // One-time upgrade for built-in profiles ('메인 · 스윙'/'타점 · 단타' or earlier '기본'/'고급') to v1.97.3+ clean pro styling
-        if (!LS.get('proStyleV1973', false)) {
-            LS.set('proStyleV1973', true);
+        if (!LS.get('proStyleV1982', false)) {
+            LS.set('proStyleV1982', true);
             var curP = SH.getCurProfile();
             if (curP === '메인 · 스윙') { SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
             else if (curP === '타점 · 단타') { SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }

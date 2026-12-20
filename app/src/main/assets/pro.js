@@ -838,7 +838,7 @@ if (btn) btn.onclick = openBrief;
 CF.openBrief = openBrief;
 CF.openAdv = function (dir) { briefTab = 'adv'; advDir = dir === 'short' ? 'short' : 'long'; openBrief(); };
 
-// Lightweight 4h Do-Not-Trade guardrail scan for the top news-briefing ticker bar (cached 5m per symbol, zero background battery)
+// Lightweight 4h Do-Not-Trade guardrail scan for the top news-briefing ticker bar (cached until the 4h bar closes, zero redundant downloads)
 var guardCache = {}, guardSeq = 0, guardTimer = 0;
 function applyGuardTicker(sym, g, lastClose) {
     if (sym !== CF.symbol() || !CF.showTicker) return;
@@ -869,7 +869,7 @@ function scanGuardTicker() {
     if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { if (CF.clearTicker) CF.clearTicker('guard'); return; }
     var cs = CF.candles ? CF.candles() : [], px = cs.length ? cs[cs.length - 1].close : 0;
     var cached = guardCache[sym];
-    if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now() && Date.now() - cached.at < 5 * 60000) { applyGuardTicker(sym, cached.g, px); return; }
+    if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now()) { applyGuardTicker(sym, cached.g, px); return; }
     var seq = ++guardSeq;
     soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499')).then(function (k4all) {
         if (!Array.isArray(k4all) || k4all.length < 60) return;
