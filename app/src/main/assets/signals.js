@@ -124,10 +124,13 @@ function scCompute() {
     sc.key = key; sc.list = []; sc.byTime = {};
     if (hs.length < 40 || !n) return;
     var dp = hs.map(function (x) { return x.v > 0 ? (2 * x.b - x.v) / x.v : 0; });
-    var lo10 = bsQuantile(dp, 0.1);
     var hourSec = 3600, sec = CF.secs();
-    for (var i = 20; i < hs.length; i++) {
-        if (dp[i] > lo10) continue;
+    for (var i = 30; i < hs.length; i++) {
+        // Strictly causal trailing 300-bar quantile (no look-ahead repainting) + flat-delta & negative-delta guards
+        if (dp[i] >= 0) continue;
+        var win = dp.slice(Math.max(0, i - 300), i).sort(function (a, b) { return a - b; });
+        var lo10 = win[Math.floor((win.length - 1) * 0.1)], hi90 = win[Math.floor((win.length - 1) * 0.9)];
+        if (hi90 <= lo10 + 1e-6 || dp[i] > lo10) continue;
         var minL = Infinity, vs = 0;
         for (var j = i - 20; j < i; j++) { if (hs[j].l < minL) minL = hs[j].l; vs += hs[j].v; }
         var vr = vs > 0 ? hs[i].v / (vs / 20) : 0;
@@ -136,7 +139,10 @@ function scCompute() {
         var at = -1;
         if (sec < hourSec) {
             for (var k = bsIdx(cs, hs[i].t); k >= 0 && k < n && cs[k].time < hs[i].t + hourSec; k++) if (at < 0 || cs[k].low < cs[at].low) at = k;
-        } else at = bsIndexAt(cs, hs[i].t);
+        } else {
+            at = bsIndexAt(cs, hs[i].t);
+            if (sec > hourSec && at === n - 1) continue; // skip still-forming HTF candle
+        }
         if (at < 0) continue;
         var m = { i: at, time: cs[at].time, hour: hs[i].t, dp: dp[i], vr: vr, usd: hs[i].q };
         var prev = sc.byTime[m.time];

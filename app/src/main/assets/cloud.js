@@ -67,7 +67,9 @@ function signInWithGoogleToken(googleIdToken) {
         requestUri: 'http://localhost', returnSecureToken: true
     }).then(function (j) {
         if (hasNativeAuth) {
-            try { B.authSessionSave(JSON.stringify({ uid: j.localId, email: j.email || '', refresh: j.refreshToken })); } catch (e) { /* ignore */ }
+            var saved = '';
+            try { saved = B.authSessionSave(JSON.stringify({ uid: j.localId, email: j.email || '', refresh: j.refreshToken })) || ''; } catch (e) { saved = ''; }
+            if (saved !== '1') throw new Error('보안 저장소에 로그인 정보를 저장하지 못했어요');
             session = { uid: j.localId, email: j.email || '' };
             lsSet(SESSION_KEY, null);
         } else {
@@ -114,7 +116,7 @@ function token() {
     });
 }
 function forget() {
-    session = null; idToken = null; idExpires = 0; state = null;
+    session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null;
     lsSet(SESSION_KEY, null); lsSet(STATE_KEY, null);
     if (hasNativeAuth && typeof B.authSessionClear === 'function') { try { B.authSessionClear(''); } catch (e) { /* ignore */ } }
 }
@@ -259,8 +261,9 @@ function applyCloud(doc, full) {
     doc.set(full.json);                // the chart settings reload the page here
     return null;
 }
+var deleting = false;
 function syncAll() {
-    if (!session || busy) return Promise.resolve();
+    if (!session || busy || deleting) return Promise.resolve();
     if (!state || state.uid !== session.uid) return firstSync();
     busy = true;
     var p = Promise.resolve();
@@ -317,7 +320,7 @@ function chooseCopy(metas) {
 }
 // A change on this device only needs to compare locally; the network is used when something actually changed.
 function poll(flush) {
-    if (!session || busy || !state || state.uid !== session.uid || (document.hidden || (window.CF && !window.CF.active())) && !flush) return;
+    if (!session || busy || deleting || !state || state.uid !== session.uid || (document.hidden || (window.CF && !window.CF.active())) && !flush) return;
     var changed = [];
     DOCS.forEach(function (d) {
         var st = state.docs[d.name]; if (!st || st.settle) return;
@@ -374,12 +377,16 @@ var afterSignIn = null;
 function signedIn() {
     choosing = false;
     var then = afterSignIn; afterSignIn = null;
-    if (then) { then(); return; }
+    if (then) {
+        if (!then.uid || (session && session.uid === then.uid)) { then.fn(); return; }
+        deleting = false;
+    }
     CF.toast((session.email ? esc(session.email) + ' · ' : '') + '로그인했어요');
     // the sheet shows the signed-in rows whether or not the first sync worked (they show its error); only the choice of copy stays up
     syncAll().then(function () { if (!choosing) reopen(); });
 }
 function signInFailed(e) {
+    afterSignIn = null; deleting = false;
     var m = e && e.message || '';
     CF.toast(/^[A-Z_ :]+/.test(m) ? 'Google 로그인에 실패했어요 (' + esc(m) + ')' : (m || 'Google 로그인에 실패했어요'));
 }
@@ -404,20 +411,27 @@ function signOut() {
 
 // ---- deleting the account: the documents, then the sign-in itself ---------------------------------------------------
 function deleteAccount() {
+    if (!session) return Promise.resolve();
+    deleting = true;
+    var targetUid = session.uid;
     var p = Promise.resolve();
     // the sign-in goes last: without it nobody could reach documents that failed to delete
-    ['app', 'chart'].forEach(function (n) { p = p.then(function () { return api(docUrl(n), { method: 'DELETE' }).then(function (r) { if (!r.ok) throw new Error('DOC_DELETE ' + r.status); }); }); });
+    ['app', 'chart'].forEach(function (n) { p = p.then(function () { return api(docUrl(n), { method: 'DELETE' }).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('DOC_DELETE ' + r.status); }); }); });
     return p.then(token).then(function (t) { return json(AUTH + 'delete?key=' + API_KEY, { idToken: t }); }).then(function () {
+        deleting = false;
         forget();
         if (isApp && typeof B.googleSignOut === 'function') { try { B.googleSignOut(''); } catch (e) { /* gone anyway */ } }
         CF.toast('계정과 클라우드 설정을 삭제했어요 · 이 기기의 설정은 그대로예요');
         reopen();
     }, function (e) {
         // Google wants a recent sign-in for this. The cloud settings are already gone; sign in once more to finish.
-        if (!/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(e.message || '')) { CF.toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요'); return; }
-        afterSignIn = deleteAccount;
+        if (!/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(e.message || '')) { deleting = false; CF.toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요'); return; }
+        afterSignIn = { uid: targetUid, fn: deleteAccount };
         if (isApp) { CF.toast('본인 확인을 위해 다시 로그인해 주세요'); appSignIn(); return; }
         CF.openSheet('본인 확인이 필요해요', [CF.noteRow('클라우드 설정은 삭제했어요. 계정까지 지우려면 Google로 한 번 더 로그인해 주세요.'), webButton()]);
+        if (CF._sheets && CF._sheets.setOnClose) CF._sheets.setOnClose(function () {
+            if (afterSignIn && afterSignIn.fn === deleteAccount) { afterSignIn = null; deleting = false; }
+        });
     });
 }
 function confirmDelete() {

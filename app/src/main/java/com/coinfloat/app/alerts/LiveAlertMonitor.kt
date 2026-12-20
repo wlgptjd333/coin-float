@@ -50,11 +50,13 @@ object LiveAlertMonitor {
 
     /** Candles of one (symbol, interval): closed ones plus the one forming now. */
     private class Feed(val symbol: String, val interval: String) {
+        val lock = Any()
         @Volatile var closed: List<Bar> = emptyList()
         @Volatile var forming: Bar? = null
         @Volatile var lastEval = 0L
         @Volatile var loading = false
         @Volatile var lastLoad = 0L
+        @Volatile var lastGapOpen = -1L
         @Volatile var hlCoin: String? = if (Exchange.of(symbol) == Exchange.HYPERLIQUID) LiveAlertMonitor.resolveHlCoin(symbol) else null
     }
 
@@ -67,8 +69,8 @@ object LiveAlertMonitor {
     @Volatile private var hlSocket: WebSocket? = null
     private val bnGen = java.util.concurrent.atomic.AtomicInteger(0)
     private val hlGen = java.util.concurrent.atomic.AtomicInteger(0)
-    private var bnRetryMs = 3_000L
-    private var hlRetryMs = 3_000L
+    @Volatile private var bnRetryMs = 3_000L
+    @Volatile private var hlRetryMs = 3_000L
     private var bnRetryJob: Job? = null
     private var hlRetryJob: Job? = null
     @Volatile private var bnLastMsg = 0L
@@ -257,7 +259,7 @@ object LiveAlertMonitor {
         scope?.launch {
             try {
                 val bars = AlertRunner.fetchBars(f.symbol, f.interval, System.currentTimeMillis())
-                if (bars.isNotEmpty()) f.closed = bars
+                if (bars.isNotEmpty()) synchronized(f.lock) { f.closed = bars }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -327,10 +329,10 @@ object LiveAlertMonitor {
             val now = System.currentTimeMillis()
             if (isHl) {
                 hlLastMsg = now
-                synchronized(this@LiveAlertMonitor) { hlRetryMs = 3_000L }
+                hlRetryMs = 3_000L
             } else {
                 bnLastMsg = now
-                synchronized(this@LiveAlertMonitor) { bnRetryMs = 3_000L }
+                bnRetryMs = 3_000L
             }
             try { handle(text) } catch (e: Exception) { Log.w(TAG, "bad message: ${e.message}") }
         }
@@ -356,8 +358,14 @@ object LiveAlertMonitor {
         f.lastEval = now
         val closed = f.closed
         if (closed.isEmpty() || closed.last().openTime >= bar.openTime) return
-        // a gap (missed candles while the socket was down) would compare against the wrong candles
-        if (bar.openTime - closed.last().openTime != AlertTime.length(f.interval) && f.interval != "1w") { loadHistory(f); return }
+        // A gap may be missed candles OR a legitimate weekend/holiday closure (TradFi/HIP-3). Refresh history once per gap.
+        if (bar.openTime - closed.last().openTime != AlertTime.length(f.interval) && f.interval != "1w") {
+            if (f.lastGapOpen != bar.openTime) {
+                f.lastGapOpen = bar.openTime
+                loadHistory(f)
+                return
+            }
+        }
         // Zero-copy view over (closed + forming bar) — avoids copying 500 Bar refs every 700ms
         val view = object : AbstractList<Bar>() {
             override val size: Int get() = closed.size + 1
@@ -367,9 +375,11 @@ object LiveAlertMonitor {
     }
 
     private fun appendClosed(f: Feed, bar: Bar) {
-        val c = f.closed
-        if (c.isEmpty() || bar.openTime <= c.last().openTime) return
-        f.closed = (if (c.size >= 500) c.drop(c.size - 499) else c) + bar
+        synchronized(f.lock) {
+            val c = f.closed
+            if (c.isEmpty() || bar.openTime <= c.last().openTime) return
+            f.closed = (if (c.size >= 500) c.drop(c.size - 499) else c) + bar
+        }
     }
 
     private fun evaluate(f: Feed, bars: List<Bar>) {

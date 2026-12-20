@@ -195,37 +195,40 @@ class MarketDataRepository(
     }
 
     // --- Coordinated Subscription Management ---
+    private val reconcileLock = Any()
 
     private fun reconcileSubscriptions() {
-        val neededSymbols: List<String>
+        synchronized(reconcileLock) {
+            val neededSymbols: List<String>
 
-        synchronized(lock) {
-            neededSymbols = symbolsToStream(isOverlayRunning && !isOverlayPaused, overlaySymbols, isAppActive, appSymbols)
-        }
+            synchronized(lock) {
+                neededSymbols = symbolsToStream(isOverlayRunning && !isOverlayPaused, overlaySymbols, isAppActive, appSymbols)
+            }
 
-        if (neededSymbols.isEmpty()) {
-            Log.d(TAG, "No active consumers; pausing every feed to conserve battery")
-            activeFeeds.value = emptySet()
-            feeds.values.forEach { it.pause() }
-            return
-        }
+            if (neededSymbols.isEmpty()) {
+                Log.d(TAG, "No active consumers; pausing every feed to conserve battery")
+                activeFeeds.value = emptySet()
+                feeds.values.forEach { it.pause() }
+                return
+            }
 
-        for (sym in neededSymbols) {
-            priceCache.putIfAbsent(sym, MarketPrice(symbol = sym, price = null))
-        }
-        publishPending.trySend(Unit)
+            for (sym in neededSymbols) {
+                priceCache.putIfAbsent(sym, MarketPrice(symbol = sym, price = null))
+            }
+            publishPending.trySend(Unit)
 
-        val byExchange = neededSymbols.groupBy { Exchange.of(it) }
-        activeFeeds.value = byExchange.keys
-        for ((exchange, feed) in feeds) {
-            val symbols = byExchange[exchange].orEmpty()
-            when {
-                symbols.isEmpty() -> feed.pause()
-                feed.connectionState.value == ConnectionState.DISCONNECTED -> {
-                    Log.d(TAG, "Connecting ${exchange.label} for symbols: $symbols")
-                    feed.connect(symbols)
+            val byExchange = neededSymbols.groupBy { Exchange.of(it) }
+            activeFeeds.value = byExchange.keys
+            for ((exchange, feed) in feeds) {
+                val symbols = byExchange[exchange].orEmpty()
+                when {
+                    symbols.isEmpty() -> feed.pause()
+                    feed.connectionState.value == ConnectionState.DISCONNECTED -> {
+                        Log.d(TAG, "Connecting ${exchange.label} for symbols: $symbols")
+                        feed.connect(symbols)
+                    }
+                    else -> feed.updateSubscriptions(symbols)
                 }
-                else -> feed.updateSubscriptions(symbols)
             }
         }
     }

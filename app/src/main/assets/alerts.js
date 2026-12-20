@@ -19,15 +19,15 @@ var VOL_GUIDE = '하루에 몇 번 울리나 (실측, BTC · ETH 기준 / 알트
 var SRC_LABEL = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', vol: '거래량' };
 // filled in from the backtest (see the profile below)
 var EXH_NOTE = '패닉 매도가 끝난 흔적(신저가 + 거래량 폭발 + 40%↑ 되돌린 꼬리)이 봉 마감으로 확정될 때만 울립니다(실시간 없음).\n' +
-    '· 일봉 저점 소진 + RSI<35 (3배·4%↑): 7년 8코인 실측 5일 +5.31%, 승률 70.6%, ±1 ATR 승률 64.0% (전·후반기 모두 우수).\n' +
-    '· 12시간봉 저점 소진 + RSI<35 (3배·3%↑): 2일 +1.40%, 승률 62.1%, ±1 ATR 승률 58.8% (전·후반기 안정).\n' +
-    '· 15분봉 저점 소진: BTC(+0.43%)·ETH(+0.35%)·SOL(+0.26%) 1~4시간 반등 우위. 3분봉(2배·1.2%)은 반응이 빠르지만 흔들림이 큽니다.\n' +
+    '· 일봉 저점 소진 + RSI<35 (3배·4%↑): 7년 8코인 실측 5일 +5.31%, +1 ATR 선도달 64.0% (전·후반기 모두 통과).\n' +
+    '· 12시간봉 저점 소진 + RSI<35 (3배·3%↑): 2일 +1.40%, +1 ATR 선도달 58.8% (전·후반기 통과).\n' +
+    '· 15분봉 저점 소진: BTC(+0.43%)·ETH(+0.35%)·SOL(+0.26%) 1~4시간 반등 참고. 3분봉(2배·1.2%)은 반응이 빠르지만 흔들림이 큽니다.\n' +
     '· 고점(과열) 소진 숏은 강세장에서 손실 폭이 커서 기본 해제했습니다.\n' +
-    '· 팁: 꼬리 끝이 절반 가까이 다시 깨지므로, 알림 직후 추격보다 꼬리의 50~75% 되돌림(지정가)을 기다리는 쪽이 유리했습니다.';
-var SC_NOTE = '20봉 신고가/신저가 + 거래량 2배↑ + 바이낸스 테이커 델타% 극단(직전 300봉 상위·하위 10%)을 봉 마감 시 확인합니다(하이퍼리퀴드 미지원).\n' +
-    '· 매수 폭발 돌파 · 롱 (절대 숏 금지 구간 → 롱 반전!): 12h + RSI>70 기준 7년 8코인 2일 +5.71%, 7일 +10.00%, 승률 68.5%, ±1 ATR 승률 66.7%! 12h BTC·ETH는 승률 71.4%(ATR 69.4%), 4h BTC·ETH는 ±1 ATR 65.9%.\n' +
-    '· SC 투매 반등 · 롱: 12h + RSI<30 기준 2일 +1.19%, 승률 67.4%, ±1 ATR 54.3%.\n' +
-    '· 주의: 1시간봉 단독 SC 투매는 7년 실측 마이너스(-0.09%)였으므로 4시간봉·12시간봉 이상을 권장합니다.';
+    '· 참고: 과거 통계이며 미래 수익을 보장하지 않습니다. 꼬리 끝이 절반 가까이 다시 깨질 수 있어 되돌림 구간을 함께 확인하세요.';
+var SC_NOTE = '20봉 신고가/신저가 + 거래량 2배↑ + 바이낸스 테이커 델타% 극단(상위·하위 10%)을 봉 마감 시 확인합니다(하이퍼리퀴드 미지원).\n' +
+    '· 매수 폭발 돌파 · 롱 (숏 추격 주의 구간): 12h + RSI>70 기준 7년 8코인 실측 +1 ATR 선도달 66.7%, 4h BTC·ETH +1 ATR 선도달 65.9%.\n' +
+    '· SC 투매 반등 · 롱: 12h + RSI<30 기준 7년 실측 +1 ATR 선도달 54.3%.\n' +
+    '· 주의: 1시간봉 단독 SC 투매는 7년 실측 마이너스(-0.09%)였으므로 4시간봉·12시간봉 이상을 참고하세요. 과거 통계이며 투자 조언이 아닙니다.';
 
 // ---- storage: the app (bridge); in a desktop browser a local copy so the page can be tried out -------------------------
 var B = window.AndroidBridge;
@@ -79,10 +79,21 @@ function applyAlertProfile(prof, syms, silent) {
     store(); refreshMarkers();
     if (!silent) CF.toast('"' + prof.n + '" 알람 프로필을 적용했어요');
 }
+var VALID_KINDS = { vol: 1, sc: 1, exh: 1, div: 1, ind: 1, brk: 1, line: 1 };
+function sanitizeRule(r) {
+    if (!r || typeof r !== 'object' || !r.symbol || !VALID_KINDS[r.kind]) return null;
+    if (IVS.indexOf(r.interval) < 0) r.interval = '15m';
+    if (!r.id || typeof r.id !== 'string') r.id = uid();
+    ['mult', 'vlen', 'minBody', 'len', 'right', 'volMult', 'range', 'wick', 'lvl', 'len2', 'bbm', 't1', 'p1', 't2', 'p2'].forEach(function (k) {
+        if (r[k] != null && !isFinite(+r[k])) delete r[k];
+    });
+    return r;
+}
 function load() {
     try { var t = hasBridge ? B.alertsGet('') : JSON.stringify(Object.assign({ exact: true, notif: true }, LS.get('alertsDev', { rules: [], history: [] }))); data = JSON.parse(t) || data; }
     catch (e) { /* keep what we had */ }
-    data.rules = Array.isArray(data.rules) ? data.rules : []; data.history = Array.isArray(data.history) ? data.history : [];
+    data.rules = Array.isArray(data.rules) ? data.rules.map(sanitizeRule).filter(Boolean) : [];
+    data.history = Array.isArray(data.history) ? data.history : [];
     if (!LS.get('alertProfileInitV129', false)) {
         LS.set('alertProfileInitV129', true);
         if (data.rules.length) {
@@ -179,8 +190,8 @@ function curIv() { var i = CF.interval(); return IVS.indexOf(i) >= 0 ? i : '15m'
 
 // ---- describing a rule ---------------------------------------------------------------------------------------------------
 function dirText(r, a, b) { return r.up && r.down ? a + '·' + b : r.up ? a : b; }
-// real-time: checked on the forming candle and notified the moment the condition is met (divergences wait for pivots)
-function canLive(r) { return r.kind !== 'div' && r.kind !== 'exh' && r.kind !== 'sc'; }
+// real-time: checked on the forming candle and notified the moment the condition is met (app only; divergences wait for pivots)
+function canLive(r) { return hasBridge && r.kind !== 'div' && r.kind !== 'exh' && r.kind !== 'sc'; }
 function isLive(r) { return !!r.live && canLive(r); }
 function describe(r) { return (isLive(r) ? '⚡ ' : '') + describeCond(r); }
 function describeCond(r) {
@@ -189,7 +200,7 @@ function describeCond(r) {
     if (r.kind === 'brk') return r.len + '봉 ' + dirText(r, '고점 돌파', '저점 이탈') + (r.volMult ? ' · 거래량 ' + r.volMult + '배' : '') + (r.deltaFilter ? ' · 델타 극단' : '') + (r.emaFilter ? ' · EMA200' : '');
     if (r.kind === 'line') return (r.label || CF.fmtPrice(r.p1)) + ' ' + dirText(r, '상향 돌파', '하향 이탈') + (r.emaFilter ? ' · EMA200' : '');
     if (r.kind === 'exh') return dirText(r, '고점', '저점') + ' 소진 · 거래량 ' + r.mult + '배 · 캔들 ' + (r.range || 0.4) + '%↑ · 꼬리 ' + Math.round((r.wick || 0.4) * 100) + '% 회복' + (r.rsiFilter ? ' · RSI 극단' : '');
-    if (r.kind === 'sc') return (r.up && r.down ? '매수 폭발(롱)·SC 투매 반등' : r.up ? '매수 폭발 돌파 (롱 · 숏 금지)' : 'SC 투매 반등 (롱)') + ' · 델타 극단 · 거래량 ' + r.mult + '배' + (r.rsiFilter ? ' · RSI 극단' : '') + (r.emaFilter ? ' · EMA200' : '');
+    if (r.kind === 'sc') return (r.up && r.down ? '매수 폭발(롱)·SC 투매 반등' : r.up ? '매수 폭발 돌파 (롱 · 숏 추격 주의)' : 'SC 투매 반등 (롱)') + ' · 델타 극단 · 거래량 ' + r.mult + '배' + (r.rsiFilter ? ' · RSI 극단' : '') + (r.emaFilter ? ' · EMA200' : '');
     if (r.kind === 'ind') {
         var ma = r.ma === 'sma' ? 'SMA' : 'EMA';
         if (r.cond === 'bbsq') return '볼린저 스퀴즈(' + r.len + ', ' + r.bbm + ') ' + dirText(r, '상단 돌파', '하단 이탈');
@@ -322,7 +333,7 @@ function ruleRow(r) {
     row.querySelector('.switch').onclick = function (e) {
         e.stopPropagation();
         var live = data.rules.filter(function (x) { return x.id === r.id; })[0];
-        if (live) live.on = !live.on;
+        if (live) { live.on = !live.on; if (live.on) delete webSeen[live.id]; }
         store(); openList();
     };
     row.onclick = function () { openForm(r); };
@@ -348,7 +359,6 @@ function openList() {
     if (!allOn()) { rows.push(CF.noteRow('모든 알람이 꺼져 있어요')); CF.openSheet('알람', rows); return; }
     // only what is wrong shows above the list
     if (!data.notif) rows.push(warnRow('알림 꺼짐', '켜기', 'notif'));
-    if (!data.exact) rows.push(warnRow('정확한 시간 알람 꺼짐', '허용', 'exact'));
     var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
     if (nPerm === 'default') {
         var wr = el('div', 'row-opt', '<span style="flex:1;min-width:0">브라우저 데스크톱 알림<small>탭을 열어 둔 동안 PC 팝업 + 상단 속보 바로 알림</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">허용하기</button>');
@@ -429,6 +439,7 @@ function openSettings() {
     }
     rows.push(alertProfilesBox());
     rows.push(CF.navRow('알람 신뢰도 · 사용 가이드', '', function () { if (CF.openGuide) CF.openGuide(openSettings, 'alerts'); }));
+    rows.push(CF.noteRow('알람과 통계 수치는 과거 데이터 기반 참고 정보이며 투자 조언이 아닙니다.'));
     CF.openSheet('알람 설정', rows);
     var h = document.querySelector('#sheet h3');
     if (h && !h.querySelector('.back')) {
@@ -504,7 +515,8 @@ function toggle(label, on, set, sub) {
     return f;
 }
 function numField(label, v, set) {
-    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + '</span><input type="number" inputmode="decimal" step="any" value="' + v + '"></div>');
+    var sv = isFinite(+v) ? +v : '';
+    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + '</span><input type="number" inputmode="decimal" step="any" value="' + sv + '"></div>');
     var inp = f.querySelector('input');
     var apply = function () { var n = parseFloat(inp.value); if (isFinite(n) && n > 0) set(n); };
     inp.oninput = apply;
@@ -525,7 +537,7 @@ function openForm(rule, preset) {
     if (rule) { draft = { orig: rule, r: JSON.parse(JSON.stringify(rule)) }; if (draft.r.vlen == null) draft.r.vlen = 20; if (draft.r.minBody == null) draft.r.minBody = 0; }
     else {
         var p = lastClose();
-        draft = { orig: null, r: Object.assign({ id: uid(), symbol: CF.symbol(), interval: curIv(), kind: 'vol', on: true, once: false, live: true, mult: 4, vlen: 20, minBody: 0.2, src: 'rsi', reg: false, hid: true,
+        draft = { orig: null, r: Object.assign({ id: uid(), symbol: CF.symbol(), interval: curIv(), kind: 'vol', on: true, once: false, live: hasBridge, mult: 4, vlen: 20, minBody: 0.2, src: 'rsi', reg: false, hid: true,
             up: true, down: true, len: 20, right: 3, volMult: 1.5, emaFilter: false, rsiFilter: false, deltaFilter: false, cond: 'bbsq', bbm: 2, t1: 0, p1: +CF.fmtPrice(p).replace(/,/g, '') || p, t2: 0, p2: 0, label: '', drawing: '' }, preset || {}) };
     }
     renderForm();
@@ -533,17 +545,21 @@ function openForm(rule, preset) {
 function renderForm() {
     var r = draft.r, rows = [], info = [], rr = function () { renderForm(); };
     var fromLine = !!r.drawing;
-    if (!fromLine) rows.push(seg('종류', [['vol', '거래량 급증'], ['sc', '델타 폭발·금지'], ['exh', '소진'], ['div', '다이버전스'], ['ind', '지표 조건'], ['brk', '고점·저점 돌파'], ['line', '가격 돌파']], r.kind, function (k) {
+    if (!fromLine) rows.push(seg('종류', [['vol', '거래량 급증'], ['sc', '델타 폭발·주의'], ['exh', '소진'], ['div', '다이버전스'], ['ind', '지표 조건'], ['brk', '고점·저점 돌파'], ['line', '가격 돌파']], r.kind, function (k) {
         r.kind = k;
-        if (k === 'sc') { r.live = false; r.interval = '12h'; r.mult = 2; r.vlen = 20; r.up = true; r.down = false; r.rsiFilter = true; r.emaFilter = false; }
+        r.emaFilter = false; r.rsiFilter = false; r.deltaFilter = false; r.once = false;
+        if (k === 'vol') { r.up = true; r.down = true; }
+        if (k === 'sc') { r.live = false; r.interval = '12h'; r.mult = 2; r.vlen = 20; r.up = true; r.down = false; r.rsiFilter = true; }
         if (k === 'exh') { r.live = false; r.interval = '12h'; r.mult = 3; r.range = 3; r.wick = 0.4; r.up = false; r.down = true; r.rsiFilter = true; }
-        if (k === 'brk') { r.interval = '4h'; r.len = 50; r.volMult = 1.5; r.emaFilter = true; r.deltaFilter = false; r.live = false; r.up = true; r.down = true; }
+        if (k === 'brk') { r.interval = '4h'; r.len = 50; r.volMult = 1.5; r.emaFilter = true; r.live = false; r.up = true; r.down = true; }
         if (k === 'div') { r.src = 'rsi'; r.reg = false; r.hid = true; r.interval = '1d'; r.up = true; r.down = true; }
         if (k === 'line') { r.once = true; if (!(r.p1 > 0)) r.p1 = lastClose(); r.p2 = r.p1; r.t1 = r.t2 = 0; }
         if (k === 'ind') { indDefaults(r, (r.cond && ['bbsq', 'bb', 'pma', 'mama'].indexOf(r.cond) >= 0) ? r.cond : 'bbsq'); if (r.cond === 'bbsq' || r.cond === 'bb') r.interval = '4h'; }
         rr();
     }));
-    rows.push(seg('확인할 봉', IVS.map(function (i) { return [i, IV_LABEL[i]]; }), r.interval, function (i) { r.interval = i; rr(); }));
+    var isHl = (CF.venue && CF.venue() === 'hl') || /^HL-/.test(r.symbol || '');
+    var ivList = isHl ? IVS.filter(function (i) { return i !== '6h' || i === r.interval; }) : IVS;
+    rows.push(seg('확인할 봉', ivList.map(function (i) { return [i, IV_LABEL[i]]; }), r.interval, function (i) { r.interval = i; rr(); }));
     if (r.kind === 'vol') {
         var multOpts = [[2, '2배'], [3, '3배'], [4, '4배'], [5, '5배'], [10, '10배']];
         var multSeg = seg('평균의 몇 배 이상', multOpts, r.mult, function (m) { r.mult = m; rr(); });
@@ -575,7 +591,7 @@ function renderForm() {
             rr();
         }));
         rows.push(seg('거래량이 평균의 몇 배 이상', [[1.5, '1.5배'], [2, '2배'], [2.5, '2.5배'], [3, '3배']], r.mult, function (m) { r.mult = m; rr(); }));
-        rows.push(toggle('매수 폭발 돌파 롱', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '신고가 · 델타 상위 10% · 숏 금지 구간'));
+        rows.push(toggle('매수 폭발 돌파 롱', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '신고가 · 델타 상위 10% · 숏 추격 주의'));
         rows.push(toggle('SC 투매 반등 롱', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '신저가 · 델타 하위 10%'));
         rows.push(toggle('RSI 극단 필터', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '매수 폭발은 RSI 70 초과, 투매는 30 미만'));
         rows.push(toggle('EMA 200 위에서만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
@@ -654,7 +670,7 @@ function renderForm() {
         rows.push(toggle('EMA 200 추세 방향만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
         rows.push(toggle('델타 극단 확인', !!r.deltaFilter, function (v) { r.deltaFilter = v; rr(); }, '돌파 봉의 델타가 상위 · 하위 10%일 때만'));
         info.push('추천: EMA 200 추세 방향만 켜기.');
-        info.push(('7년 검증: 12h 20봉 고점돌파+거래량 2배+EMA200(2일 +2.56%·7일 +7.93%), 4h 50봉+1.5배+EMA200(+1.10%), 1d 20봉 저점이탈+델타 하위10%+EMA200(유일한 검증 숏 · 20일 +4.05% · 승률 63.8%). 15분봉 돌파는 수수료 대비 손해였어요.'));
+        info.push(('7년 실측 참고: 12h 20봉 고점돌파+거래량 2배+EMA200(+1 ATR 59%), 4h 50봉+1.5배+EMA200(+1.10%), 1d 20봉 저점이탈+델타 하위10%+EMA200(하락 추세 참고). 15분봉 돌파는 수수료 대비 손해였어요.'));
     } else if (r.kind === 'line') {
         var sloped = !(r.t1 === r.t2 || r.p1 === r.p2);
         if (fromLine) rows.push(CF.noteRow((sloped ? '추세선 (' + (r.log ? '로그 스케일' : '일반 스케일') + ' · 오른쪽 연장)' : '수평선 ' + CF.fmtPrice(r.p1)) + ' · 선을 옮기면 알람도 따라갑니다'));
@@ -680,6 +696,8 @@ function renderForm() {
     foot.querySelector('.cancel').onclick = function () { draft = null; openList(); };
     foot.querySelector('.ok').onclick = function () {
         var rule = draft.r; rule.on = true;
+        if (rule.kind === 'line' && (rule.t1 === rule.t2 || rule.p1 === rule.p2)) rule.emaFilter = false;
+        delete webSeen[rule.id];
         if (draft.orig) data.rules = data.rules.map(function (x) { return x.id === draft.orig.id ? rule : x; });
         else data.rules.push(rule);
         if (data.rules.length > 100) { CF.toast('알람은 100개까지 만들 수 있어요'); data.rules.pop(); return; }
@@ -839,8 +857,9 @@ function wRsi(close, len) {
     }
     return out;
 }
-function wDeltaQ(bars) {
-    var end = bars.length - 1, start = Math.max(0, end - 300), count = end - start;
+function wDeltaQ(bars, iv) {
+    var win = iv === '1d' ? 150 : iv === '12h' ? 200 : 300;
+    var end = bars.length - 1, start = Math.max(0, end - win), count = end - start;
     if (count < 30) return null;
     var arr = [], i;
     for (i = start; i < end; i++) arr.push(bars[i].v > 0 ? (2 * bars[i].tb - bars[i].v) / bars[i].v : 0);
@@ -866,7 +885,7 @@ function wIsPivot(src, p, left, right, high) {
     return true;
 }
 function webEvalRule(r, bars) {
-    var n = bars.length; if (n < 22) return null;
+    var n = bars.length; if (n < 2) return null;
     var last = bars[n - 1], prev = bars[n - 2], i, sum, hi, lo, avg, ratio, closes, trend, r14, dp, dq;
     if (r.kind === 'vol') {
         var vl = r.vlen || 20; if (n < vl + 1) return null;
@@ -881,24 +900,27 @@ function webEvalRule(r, bars) {
     }
     if (r.kind === 'sc') {
         var sl = r.vlen || 20; if (n < Math.max(sl + 1, 31)) return null;
-        dq = wDeltaQ(bars); if (!dq) return null;
+        dq = wDeltaQ(bars, r.interval); if (!dq) return null;
         for (sum = 0, hi = -Infinity, lo = Infinity, i = n - 1 - sl; i < n - 1; i++) { sum += bars[i].v; if (bars[i].h > hi) hi = bars[i].h; if (bars[i].l < lo) lo = bars[i].l; }
         avg = sum / sl; if (!(avg > 0) || last.v < r.mult * avg) return null;
         dp = last.v > 0 ? (2 * last.tb - last.v) / last.v : 0;
         ratio = last.v / avg;
         closes = bars.map(function (b) { return b.c; });
         r14 = r.rsiFilter ? wRsi(closes, 14)[n - 1] : NaN;
-        trend = r.emaFilter && n >= 200 ? wEma(closes, 200)[n - 1] : NaN;
-        if (!isNaN(trend) && last.c <= trend) return null;
+        if (r.emaFilter) {
+            if (n < 200) return null;
+            trend = wEma(closes, 200)[n - 1];
+            if (isNaN(trend) || last.c <= trend) return null;
+        }
         if (r.up && last.h > hi && dp > 0 && dp >= dq[1]) {
             if (r.rsiFilter && (isNaN(r14) || r14 <= 70)) return null;
-            return { t: last.t, key: 'sc-buy-' + last.t, title: '🚫 숏 금지 · 매수 폭발 돌파 (롱)',
-                detail: '절대 숏 금지 구간 · 델타 상위 10%(+' + Math.round(dp * 100) + '%) · 거래량 ' + ratio.toFixed(1) + '배' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) : ''), dir: 1 };
+            return { t: last.t, key: 'sc-buy-' + last.t, title: '매수 폭발 돌파 · 숏 추격 주의',
+                detail: '델타 상위 10%(+' + Math.round(dp * 100) + '%) · 거래량 ' + ratio.toFixed(1) + '배' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) : ''), dir: 1 };
         }
         if (r.down && last.l < lo && dp < 0 && dp <= dq[0]) {
             if (r.rsiFilter && (isNaN(r14) || r14 >= 30)) return null;
-            return { t: last.t, key: 'sc-sell-' + last.t, title: 'SC 투매 과매도 · 반등 후보 (추격 숏 금지)',
-                detail: '🚫 추격 숏 금지 · 델타 하위 10%(' + Math.round(dp * 100) + '%) · 거래량 ' + ratio.toFixed(1) + '배' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) : ''), dir: 1 };
+            return { t: last.t, key: 'sc-sell-' + last.t, title: 'SC 투매 과매도 · 추격 숏 주의',
+                detail: '델타 하위 10%(' + Math.round(dp * 100) + '%) · 거래량 ' + ratio.toFixed(1) + '배' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) : ''), dir: 1 };
         }
         return null;
     }
@@ -914,7 +936,7 @@ function webEvalRule(r, bars) {
         if (r.down && last.l < lo && back >= (r.wick || 0.4)) {
             if (r.rsiFilter && (isNaN(r14) || r14 >= 35)) return null;
             return { t: last.t, key: 'exh-low-' + last.t, title: 'EXH 저점 소진 · 반등 후보',
-                detail: '거래량 ' + ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(back * 100) + '% 회복' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) + ' · 🚫 추격 숏 금지' : ''), dir: 1 };
+                detail: '거래량 ' + ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(back * 100) + '% 회복' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) + ' · 추격 숏 주의' : ''), dir: 1 };
         }
         var dn = r.up ? (last.h - last.c) / rng : 0;
         if (r.up && last.h > hi && dn >= (r.wick || 0.4)) {
@@ -926,11 +948,20 @@ function webEvalRule(r, bars) {
     }
     if (r.kind === 'brk') {
         var bl = r.len || 20; if (n < bl + 2) return null;
-        for (sum = 0, hi = -Infinity, lo = Infinity, i = n - 1 - bl; i < n - 1; i++) { sum += bars[i].v; if (bars[i].h > hi) hi = bars[i].h; if (bars[i].l < lo) lo = bars[i].l; }
-        if (r.volMult > 0) { avg = sum / bl; if (!(avg > 0) || last.v < r.volMult * avg) return null; }
-        closes = r.emaFilter ? bars.map(function (b) { return b.c; }) : null;
-        trend = closes && n >= 200 ? wEma(closes, 200)[n - 1] : NaN;
-        dq = r.deltaFilter ? wDeltaQ(bars) : null;
+        for (hi = -Infinity, lo = Infinity, i = n - 1 - bl; i < n - 1; i++) { if (bars[i].h > hi) hi = bars[i].h; if (bars[i].l < lo) lo = bars[i].l; }
+        if (r.volMult > 0) {
+            var vbl = Math.min(20, n - 1);
+            for (sum = 0, i = n - 1 - vbl; i < n - 1; i++) sum += bars[i].v;
+            avg = sum / vbl;
+            if (!(avg > 0) || last.v < r.volMult * avg) return null;
+        }
+        trend = NaN;
+        if (r.emaFilter) {
+            if (n < 200) return null;
+            trend = wEma(bars.map(function (b) { return b.c; }), 200)[n - 1];
+            if (isNaN(trend)) return null;
+        }
+        dq = r.deltaFilter ? wDeltaQ(bars, r.interval) : null;
         if (r.deltaFilter && !dq) return null;
         dp = last.v > 0 ? (2 * last.tb - last.v) / last.v : 0;
         var hiP = -Infinity, loP = Infinity;
@@ -943,22 +974,26 @@ function webEvalRule(r, bars) {
         if (r.down && last.c < lo && prev.c >= loP && (isNaN(trend) || last.c < trend)) {
             if (dq && !(dp < 0 && dp <= dq[0])) return null;
             var isBanLong = !isNaN(trend) && !!dq;
-            return { t: last.t, key: 'brk-dn-' + last.t, title: isBanLong ? '🚫 롱 금지 · ' + bl + '봉 델타 저점 이탈 (숏)' : bl + '봉 저점 이탈',
-                detail: '직전 ' + bl + '봉 최저가 ' + CF.fmtPrice(lo) + ' 아래에서 마감' + (!isNaN(trend) ? ' · EMA200 순방향' : '') + (dq ? ' · 델타 하위 10%' : '') + (isBanLong ? ' · 🚫 역추세 롱 금지' : ''), dir: -1 };
+            return { t: last.t, key: 'brk-dn-' + last.t, title: isBanLong ? bl + '봉 델타 저점 이탈 · 역추세 롱 주의' : bl + '봉 저점 이탈',
+                detail: '직전 ' + bl + '봉 최저가 ' + CF.fmtPrice(lo) + ' 아래에서 마감' + (!isNaN(trend) ? ' · EMA200 순방향' : '') + (dq ? ' · 델타 하위 10%' : '') + (isBanLong ? ' · 역추세 롱 주의' : ''), dir: -1 };
         }
         return null;
     }
     if (r.kind === 'line' && r.p1 > 0) {
-        var p2 = r.p2 > 0 ? r.p2 : r.p1, ivMs = IV_MS[r.interval] || 60000;
+        var p2 = r.p2 > 0 ? r.p2 : r.p1;
         var lineAt = function (t) {
             if (r.t1 === r.t2 || r.p1 === p2) return r.p1;
             if (r.log && r.p1 > 0 && p2 > 0) return r.p1 * Math.pow(p2 / r.p1, (t - r.t1) / (r.t2 - r.t1));
             return r.p1 + (p2 - r.p1) * (t - r.t1) / (r.t2 - r.t1);
         };
-        var lNow = lineAt(last.t + ivMs), lPrev = lineAt(prev.t + ivMs);
+        var lNow = lineAt(last.t), lPrev = lineAt(prev.t);
         if (!isFinite(lNow) || !isFinite(lPrev)) return null;
-        closes = r.emaFilter ? bars.map(function (b) { return b.c; }) : null;
-        trend = closes && n >= 200 ? wEma(closes, 200)[n - 1] : NaN;
+        trend = NaN;
+        if (r.emaFilter && r.t1 !== r.t2 && r.p1 !== p2) {
+            if (n < 200) return null;
+            trend = wEma(bars.map(function (b) { return b.c; }), 200)[n - 1];
+            if (isNaN(trend)) return null;
+        }
         var nm = r.label || (r.p1 === p2 ? CF.fmtPrice(r.p1) : '추세선');
         if (r.up && prev.c <= lPrev && last.c > lNow && (isNaN(trend) || last.c > trend)) {
             return { t: last.t, key: 'line-up-' + last.t, title: nm + ' 상향 돌파', detail: CF.fmtPrice(lNow) + ' 위에서 마감', dir: 1 };
@@ -1073,7 +1108,7 @@ function webDesktopNotify(e) {
 function webTestNotify() {
     var sym = CF.symbol() || 'BTCUSDT';
     var sample = { ruleId: 'test', symbol: sym, interval: CF.interval() || '12h', t: Date.now(), at: Date.now(),
-        title: '🚫 숏 금지 · 매수 폭발 돌파 (테스트)', detail: '웹 상단 속보 바와 데스크톱 알림이 정상 작동 중이에요', dir: 1, live: false };
+        title: '매수 폭발 돌파 · 숏 추격 주의 (테스트)', detail: '웹 상단 속보 바와 데스크톱 알림이 정상 작동 중이에요', dir: 1, live: false };
     showEventTicker(sample);
     webDesktopNotify(sample);
     webChime();
@@ -1082,7 +1117,7 @@ function webTestNotify() {
 function webFetchBars(sym, iv, now) {
     if (/^VAR-/.test(sym)) return Promise.resolve(null);
     if (/^HL-/.test(sym) && CF.hlCoin && CF.hlPost) {
-        var span = (IV_MS[iv] || 60000) * 302;
+        var span = (IV_MS[iv] || 60000) * 502;
         return CF.hlCoin(sym).then(function (coin) {
             return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: now - span, endTime: now } });
         }).then(function (rows) {
@@ -1095,7 +1130,7 @@ function webFetchBars(sym, iv, now) {
         }, function () { return null; });
     }
     if (!/USDT$/.test(sym)) return Promise.resolve(null);
-    return fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=301')
+    return fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=501')
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (rows) {
             if (!Array.isArray(rows)) return null;
@@ -1132,27 +1167,33 @@ function webCheckAlerts() {
             var bars = pair[1]; if (!bars || !bars.length) return;
             var lastOpen = bars[bars.length - 1].t;
             groups[pair[0]].forEach(function (r) {
+                var prevSeen = webSeen[r.id] || 0;
                 webSeen[r.id] = lastOpen;
-                var sig = webEvalRule(r, bars);
-                if (!sig) return;
-                var fk = r.id + '|' + sig.key;
-                if (webFired[fk]) return;
-                webFired[fk] = 1;
-                // one key per fired signal: an open tab would keep every one forever. Keep the newest 200 (keys stay in
-                // the order they were added); a signal that old is far behind webSeen and is never checked again.
-                var fks = Object.keys(webFired); if (fks.length > 400) fks.slice(0, fks.length - 200).forEach(function (x) { delete webFired[x]; });
-                var ev = { ruleId: r.id, symbol: r.symbol, interval: r.interval, t: sig.t, at: Date.now(), title: sig.title, detail: sig.detail, marker: '', dir: sig.dir, live: false };
-                data.history.unshift(ev);
-                if (data.history.length > 50) data.history.length = 50;
-                if (r.once) r.on = false;
-                fired.push(ev); changed = true;
+                // Catch up up to 6 missed closed bars (e.g. after browser tab throttle/sleep) in chronological order
+                var startIdx = bars.length - 1;
+                while (startIdx > Math.max(1, bars.length - 6) && bars[startIdx - 1].t > prevSeen) startIdx--;
+                for (var bi = startIdx; bi < bars.length; bi++) {
+                    if (bars[bi].t <= prevSeen) continue;
+                    var slice = bi === bars.length - 1 ? bars : bars.slice(0, bi + 1);
+                    var sig = webEvalRule(r, slice);
+                    if (!sig) continue;
+                    var fk = r.id + '|' + sig.key;
+                    if (webFired[fk]) continue;
+                    webFired[fk] = 1;
+                    // one key per fired signal: an open tab would keep every one forever. Keep the newest 200.
+                    var fks = Object.keys(webFired); if (fks.length > 400) fks.slice(0, fks.length - 200).forEach(function (x) { delete webFired[x]; });
+                    var ev = { ruleId: r.id, symbol: r.symbol, interval: r.interval, t: sig.t, at: Date.now(), title: sig.title, detail: sig.detail, marker: '', dir: sig.dir, live: false };
+                    data.history.unshift(ev);
+                    if (data.history.length > 50) data.history.length = 50;
+                    fired.push(ev); changed = true;
+                    if (r.once) { r.on = false; break; }
+                }
             });
         });
         if (changed) {
             store(); refreshMarkers();
-            var latest = fired[0];
-            showEventTicker(latest);
-            webDesktopNotify(latest);
+            showEventTicker(fired[fired.length - 1]);
+            fired.slice(-3).forEach(function (ev) { webDesktopNotify(ev); });
             webChime();
         }
     }, function () { webBusy = false; });

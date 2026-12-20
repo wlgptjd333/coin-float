@@ -198,9 +198,11 @@ function analyze4hGuard(k4) {
 }
 var WIN = [[1, '1시간'], [4, '4시간'], [24, '24시간']];
 // everything the briefing reads, as numbers (kept apart from the wording so it can be checked on its own)
-function briefData(sym) {
+function briefData(sym, forceRefresh) {
     var spot = spotSymbol(sym);
-    var gc = guardCache[sym], reuseK4 = gc && Array.isArray(gc.k4) && gc.k4.length >= 350 && Date.now() - gc.at < 5 * 60000 ? gc.k4 : null;
+    var gc = guardCache[sym];
+    var gcFresh = gc && Array.isArray(gc.k4) && gc.k4.length >= 350 && Date.now() - gc.at < 5 * 60000 && (+gc.k4[gc.k4.length - 1][6] || 0) >= Date.now();
+    var reuseK4 = !forceRefresh && gcFresh ? gc.k4 : null;
     return Promise.all([
         getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=5m&limit=289'),
         soft(getJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=5m&limit=289')),
@@ -214,8 +216,8 @@ function briefData(sym) {
         soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=1d&limit=499'))
     ]).then(function (r) {
         var k = r[0], oi = r[1], prem = r[2], lsA = r[3], lsT = r[4], sk = r[5], k4all = r[6], k1d = r[8];
-        // the 4h guardrails keep reading the last 210 candles, and share the cache with the top ticker scan
-        var k4 = Array.isArray(k4all) ? k4all.slice(-210) : k4all;
+        // use the full 499-bar 4h series so EMA200 warmup and delta quantiles match edge.js
+        var k4 = Array.isArray(k4all) ? k4all : null;
         if (!Array.isArray(k) || k.length < 30) throw new Error('no candles');
         var n = k.length, last = +k[n - 1][4], d = { sym: sym, price: last, at: Date.now(), win: [] };
         function delta(rows, bars) { var s = 0; for (var i = Math.max(0, rows.length - bars); i < rows.length; i++) s += 2 * +rows[i][10] - +rows[i][7]; return s; }
@@ -259,14 +261,14 @@ function briefData(sym) {
         d.vol15x = cnt && sum > 0 ? v15[m - 1] / (sum / cnt) : null;
         // 4h higher-timeframe structure (closed candles only) for 7-year verified Do-Not-Trade guardrails
         var g4 = analyze4hGuard(k4);
-        if (Array.isArray(k4all) && k4all.length >= 60) guardCache[sym] = { k4: k4all, g: g4, at: Date.now() };
+        if (!reuseK4 && Array.isArray(k4all) && k4all.length >= 60) guardCache[sym] = { k4: k4all, g: g4, at: Date.now() };
         d.ema200_4h = g4.ema200_4h; d.rsi4h = g4.rsi4h; d.buyThrust4h = g4.buyThrust4h;
         d.sellClimax4h = g4.sellClimax4h; d.exhLow4h = g4.exhLow4h; d.deltaBreakDown4h = g4.deltaBreakDown4h;
         d.bigVol4h = g4.bigVol4h; d.barTime4h = g4.barTime4h;
-        // 1d delta breakdown + EMA200 below (7y 5d +1.49% both halves, 20d +4.12% 63.8% win) -> verified Do-Not-Long guard
+        // 1d delta breakdown + EMA200 below -> soft counter-trend caution (edge.js ok:false, so not a hard block)
         d.deltaBreakDown1d = null;
         if (Array.isArray(k1d) && k1d.length >= 210) {
-            var g1d = analyze4hGuard(k1d.slice(-210));
+            var g1d = analyze4hGuard(k1d);
             if (g1d.deltaBreakDown4h) d.deltaBreakDown1d = g1d.deltaBreakDown4h;
         }
         // 7-year measured edge meter (edge.js): verified signals on the closed 4h / 12h / 1d candles and the forming ones
@@ -367,12 +369,12 @@ function counterArgs(d, dir) {
         var longHit = liveEdge.filter(function (h) { return h.dir > 0; })[0];
         if (longHit && window.CF_EDGE) {
             var lCfg = window.CF_EDGE.TF[longHit.tf];
-            out.push([lCfg.name + ' ' + longHit.name + ' (7년 검증 · 숏 금지)', '과거 7년 실측 +1 ATR 선도달 ' + Math.round(longHit.s.a) + '%(' + longHit.s.n + '건/' + longHit.s.d + '일) 롱 우위 구간이에요. 반대 방향 숏 진입은 손실 위험이 큽니다.', true]);
-        } else if (d.buyThrust4h) {
-            out.push(['4시간봉 매수 폭발 돌파 (7년 검증 · 숏 금지)', '최근 4시간봉에서 20봉 신고가 + 델타 상위 10%(+' + Math.round(d.buyThrust4h.dp * 100) + '%) + 거래량 ' + d.buyThrust4h.vRatio.toFixed(1) + '배가 터졌어요. 7년 백테스트에서 이 구간 숏은 최악의 손실 구간이었습니다.', true]);
+            out.push([lCfg.name + ' ' + longHit.name + ' (7년 검증 · 숏 주의)', '과거 7년 실측 +1 ATR 선도달 ' + Math.round(longHit.s.a) + '%(' + longHit.s.n + '건/' + longHit.s.d + '일) 롱 우위 구간이에요. 반대 방향 숏 진입은 과거 통계상 불리했어요.', true]);
+        } else if (d.buyThrust4h && !(d.edge && d.edge.ema && d.edge.ema['4h'] != null)) {
+            out.push(['4시간봉 매수 폭발 돌파 (7년 검증 · 숏 주의)', '최근 4시간봉에서 20봉 신고가 + 델타 상위 10%(+' + Math.round(d.buyThrust4h.dp * 100) + '%) + 거래량 ' + d.buyThrust4h.vRatio.toFixed(1) + '배가 나왔어요. 과거 7년 백테스트에서 이 구간 숏은 손실 비율이 높았어요.', true]);
         }
         if (d.bigVol4h && d.bigVol4h.dir > 0 && d.ema200_4h != null && d.price > d.ema200_4h) {
-            out.push(['4시간봉 대량 양봉(' + d.bigVol4h.vRatio.toFixed(1) + '배) + EMA200 상단 (숏 금지)', '7년 실측 4시간봉 거래량 4배↑ 양봉의 추세 지속 비율이 61.4%였어요. EMA200 위 대량 양봉 역매매 숏은 불리합니다.', true]);
+            out.push(['4시간봉 대량 양봉(' + d.bigVol4h.vRatio.toFixed(1) + '배) + EMA200 상단 (숏 주의)', '7년 실측 4시간봉 거래량 4배↑ 양봉의 추세 지속 비율이 61.4%였어요. EMA200 위 대량 양봉 역매매 숏은 불리했어요.', true]);
         }
         if (d.exhLow4h) {
             out.push(['4시간봉 저점 꼬리 흡수 (추격 숏 주의)', '거래량 ' + d.exhLow4h.vRatio.toFixed(1) + '배 신저가 + 꼬리 ' + Math.round(d.exhLow4h.wick * 100) + '% 회복 + RSI ' + Math.round(d.exhLow4h.rsi) + '. 4h 단독은 12h·일봉보다 약하지만 단기 반등에 물릴 수 있어요.']);
@@ -385,10 +387,10 @@ function counterArgs(d, dir) {
         }
     } else {
         if (d.deltaBreakDown1d) {
-            out.push(['일봉 델타 저점 이탈 + EMA200 하단 (역추세 롱 금지)', '최근 일봉에서 20봉 저점 이탈 + 델타 하위 10%(' + Math.round(d.deltaBreakDown1d.dp * 100) + '%) + EMA200 아래가 겹쳤어요. 7년 실측 5일·20일 모두 하락 우위 구간이라 성급한 바닥 롱을 피하세요.', true]);
+            out.push(['일봉 델타 저점 이탈 + EMA200 하단 (역추세 롱 주의)', '최근 일봉에서 20봉 저점 이탈 + 델타 하위 10%(' + Math.round(d.deltaBreakDown1d.dp * 100) + '%) + EMA200 아래가 겹쳤어요. 하락 추세 구간이라 성급한 바닥 추격은 주의하세요.']);
         }
         if (d.bigVol4h && d.bigVol4h.dir < 0 && d.ema200_4h != null && d.price < d.ema200_4h) {
-            out.push(['4시간봉 대량 음봉(' + d.bigVol4h.vRatio.toFixed(1) + '배) + EMA200 하단 (바닥 롱 금지)', '직전 4시간봉 거래량 4배↑ 음봉이 EMA200 아래로 밀렸어요. 12h·일봉 꼬리 회복(EXH) 확인 전 바닥 잡기는 위험합니다.', true]);
+            out.push(['4시간봉 대량 음봉(' + d.bigVol4h.vRatio.toFixed(1) + '배) + EMA200 하단 (바닥 롱 주의)', '직전 4시간봉 거래량 4배↑ 음봉이 EMA200 아래로 밀렸어요. 12h·일봉 꼬리 회복(EXH) 확인 전 바닥 잡기는 위험합니다.', true]);
         }
         if (d.deltaBreakDown4h && !d.deltaBreakDown1d) {
             out.push(['4시간봉 델타 저점 이탈 + EMA200 하단 (롱 주의)', '최근 4시간봉 20봉 저점 이탈 + 델타 하위 10%(' + Math.round(d.deltaBreakDown4h.dp * 100) + '%)가 나왔어요. 떨어지는 칼날 추격 롱을 주의하세요.']);
@@ -541,7 +543,7 @@ function openBrief(forceRefresh) {
         ph.style.minHeight = '48vh';
         CF.openSheet('시장 브리핑 · ' + esc(base), [ph]);
     }
-    briefData(sym).then(function (d) {
+    briefData(sym, forceRefresh === true).then(function (d) {
         briefCache[sym] = { d: d, at: Date.now() };
         if (seq !== briefSeq || !briefOpen()) return;
         renderBrief(d, base);
@@ -630,21 +632,22 @@ function aiText(d, base) {
         if (d.lmap.above) L.push('- 위 숏 청산 추정 밀집 ' + f(d.lmap.above.p) + ' (' + pctS(d.lmap.above.dist, 1) + ', 모델 추정)');
     }
     if (d.sizes) L.push('- 1시간 주문 크기별 순매수: $10만+ ' + fmtUsdS(d.sizes.big) + ' · $1만 미만 ' + fmtUsdS(d.sizes.small));
-    L.push('- RSI(14): 15분봉 ' + n(d.rsi15, 1) + (d.edge ? ' · 4시간봉 ' + n(d.edge.rsi['4h'], 1) + ' · 12시간봉 ' + n(d.edge.rsi['12h'], 1) + ' · 일봉 ' + n(d.edge.rsi['1d'], 1) : ' · 4시간봉 ' + n(d.rsi4h, 1)));
+    var r4v = d.edge && d.edge.rsi && d.edge.rsi['4h'] != null ? d.edge.rsi['4h'] : d.rsi4h;
+    L.push('- RSI(14): 15분봉 ' + n(d.rsi15, 1) + (d.edge ? ' · 4시간봉 ' + n(r4v, 1) + ' · 12시간봉 ' + n(d.edge.rsi['12h'], 1) + ' · 일봉 ' + n(d.edge.rsi['1d'], 1) : ' · 4시간봉 ' + n(d.rsi4h, 1)));
     if (d.edge) {
-        L.push('- EMA200: ' + ['4h', '12h', '1d'].map(function (tf) { var e = d.edge.ema[tf]; return E.TF[tf].name + ' ' + (e == null ? '—' : f(e) + (d.price > e ? ' (위)' : ' (아래)')); }).join(' · '));
+        L.push('- EMA200: ' + ['4h', '12h', '1d'].map(function (tf) { var e = d.edge.ema[tf]; if (e == null && tf === '4h') e = d.ema200_4h; return E.TF[tf].name + ' ' + (e == null ? '—' : f(e) + (d.price > e ? ' (위)' : ' (아래)')); }).join(' · '));
     } else if (d.ema200_4h != null) L.push('- 4시간봉 EMA200 ' + f(d.ema200_4h) + (d.price > d.ema200_4h ? ' (위)' : ' (아래)'));
     if (d.vol15x != null) L.push('- 현재 15분봉 거래량 평균의 ' + n(d.vol15x, 1) + '배' + (d.rvol != null ? ' · 최근 1시간 거래대금 평소의 ' + n(d.rvol, 1) + '배' : ''));
     L.push('');
     L.push('## 2. 7년 실측 신호 (2020~2026, 8개 코인, 수수료 0.1% 차감, 전·후반기 모두 플러스인 것만)');
-    var live = d.edge ? d.edge.hits.filter(function (h) { return !h.done; }) : [];
+    var seenFam = {}, live = d.edge ? d.edge.hits.filter(function (h) { if (h.done || seenFam[h.fam]) return false; seenFam[h.fam] = 1; return true; }) : [];
     if (d.edge) d.edge.hits.forEach(function (h) {
         if (h.done) L.push('- [종료] ' + E.TF[h.tf].name + ' ' + h.name + ' (' + h.barsAgo + '봉 전): 이미 ' + (h.done === 'tp' ? '목표(+1 ATR) 도달' : '손절(−1 ATR) 도달') + ' → 지금 진입 근거 아님');
     });
     if (live.length) {
         live.forEach(function (h) {
             var cfg = E.TF[h.tf];
-            L.push('- [확정] ' + dirWord(h.dir) + ' · ' + cfg.name + ' ' + h.name + (h.barsAgo ? ' (' + h.barsAgo + '봉 전)' : ' (방금 마감)') + ': ±1 ATR 먼저 닿을 확률 ' + Math.round(h.s.a) + '%, ' + edgeStatLine(h.s, h.tf) +
+            L.push('- [확정] ' + dirWord(h.dir) + ' · ' + cfg.name + ' ' + h.name + (h.barsAgo ? ' (' + h.barsAgo + '봉 전)' : ' (방금 마감)') + ': +1 ATR 선도달 확률 ' + Math.round(h.s.a) + '%, ' + edgeStatLine(h.s, h.tf) +
                 ' · 기준 종가 ' + f(h.close) + ' / 목표(+1 ATR) ' + f(h.tp) + ' / 손절(−1 ATR) ' + f(h.sl));
             var wz = wickZone(h);
             if (wz) L.push('  꼬리 50~75% 되돌림 지정가 구간 ' + f(wz.b) + ' ~ ' + f(wz.a));
@@ -755,7 +758,7 @@ function renderBrief(d, base) {
                 if (t.r24h != null) rets.push('24h <b class="' + cls(t.r24h) + '">' + pctS(t.r24h, 1) + '</b>');
                 var card = el('div', 'bf-card',
                     '<div class="ct"><span><span class="' + (t.dir === 'long' ? 'up' : 'down') + '">' + (t.dir === 'long' ? '롱' : '숏') + '</span> ' + esc(t.sym.replace(/USDT$/, '')) + ' · ' + CF.fmtPrice(t.px) + '</span><span>' + badge + ' <button class="bf-del" aria-label="삭제">✕</button></span></div>' +
-                    '<div class="cs">' + ts + (t.iv ? ' · ' + esc(t.iv) : '') + (t.rsi != null ? ' · RSI ' + t.rsi : '') + (t.fund != null ? ' · 펀딩 ' + t.fund.toFixed(3) + '%' : '') + '</div>' +
+                    '<div class="cs">' + ts + (t.iv ? ' · ' + esc(t.iv) : '') + (t.rsi != null ? ' · RSI ' + esc(t.rsi) : '') + (t.fund != null && isFinite(+t.fund) ? ' · 펀딩 ' + (+t.fund).toFixed(3) + '%' : '') + '</div>' +
                     (rets.length ? '<div class="bf-ret">' + rets.join('<span>·</span>') + '</div>' : ''));
                 card.querySelector('.bf-del').onclick = function () {
                     saveTheses(loadTheses().filter(function (x) { return x.id !== t.id; }));
@@ -868,11 +871,11 @@ function scanGuardTicker() {
     if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { if (CF.clearTicker) CF.clearTicker('guard'); return; }
     var cs = CF.candles ? CF.candles() : [], px = cs.length ? cs[cs.length - 1].close : 0;
     var cached = guardCache[sym];
-    if (cached && Date.now() - cached.at < 5 * 60000) { applyGuardTicker(sym, cached.g, px); return; }
+    if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now() && Date.now() - cached.at < 5 * 60000) { applyGuardTicker(sym, cached.g, px); return; }
     var seq = ++guardSeq;
     soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499')).then(function (k4all) {
         if (!Array.isArray(k4all) || k4all.length < 60) return;
-        var g = analyze4hGuard(k4all.slice(-210));
+        var g = analyze4hGuard(k4all);
         guardCache[sym] = { k4: k4all, g: g, at: Date.now() };
         if (seq !== guardSeq || sym !== CF.symbol()) return;
         var curCs = CF.candles ? CF.candles() : [], curPx = curCs.length ? curCs[curCs.length - 1].close : (+k4all[k4all.length - 1][4] || 0);

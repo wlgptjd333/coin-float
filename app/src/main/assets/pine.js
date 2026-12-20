@@ -18,7 +18,14 @@ var CLEAR = 'rgba(0,0,0,0)';
 // [{ id, lib?, src, on, inputs: { in_0: v }, style: { plotTitle: { hide, c, w } } }]
 var scripts = LS.get('pine', []);
 if (!Array.isArray(scripts)) scripts = [];
-scripts = scripts.filter(function (s) { return s && typeof s.src === 'string'; });
+var seenIds = {}, autoId = 1;
+scripts = scripts.filter(function (s) { return s && typeof s.src === 'string'; }).map(function (s) {
+    var id = typeof s.id === 'number' && isFinite(s.id) && Math.floor(s.id) === s.id && s.id > 0 ? s.id : 0;
+    if (!id || seenIds[id]) { while (seenIds[autoId]) autoId++; id = autoId++; }
+    seenIds[id] = 1;
+    s.id = id;
+    return s;
+});
 var nextId = scripts.reduce(function (m, s) { return Math.max(m, s.id || 0); }, 0) + 1;
 function save() { LS.set('pine', scripts.map(function (s) { return { id: s.id, lib: s.lib, src: s.src, on: s.on, hidden: !!s.hidden && !s.on, inputs: s.inputs || {}, style: s.style || {} }; })); }
 function libOf(id) { return (window.PINE_LIB || []).filter(function (l) { return l.id === id; })[0]; }
@@ -41,6 +48,23 @@ function loadScript(src) {
 // PineTS runs in a Web Worker, so a heavy script never stalls panning or the live price. The page is a file:// URL,
 // which cannot start worker files: the worker is built from PineTS's source (pinets_src.js) plus workerMain below.
 function workerMain() {
+    var post = self.postMessage.bind(self);
+    var rawFetch = typeof self.fetch === 'function' ? self.fetch.bind(self) : null;
+    var BINANCE_KLINES_RE = /^https:\/\/fapi\.binance\.com\/fapi\/v1\/klines\?/;
+    var PINE_VER_RE = /\/\/\s*@version\s*=\s*[456]\b/;
+    ['WebSocket', 'XMLHttpRequest', 'importScripts', 'indexedDB', 'caches', 'BroadcastChannel', 'EventSource'].forEach(function (k) {
+        try { Object.defineProperty(self, k, { value: undefined, configurable: false, writable: false }); } catch (e) { try { self[k] = undefined; } catch (e2) {} }
+    });
+    try {
+        Object.defineProperty(self, 'fetch', {
+            value: function (u) {
+                var url = String(u || '');
+                if (!rawFetch || !BINANCE_KLINES_RE.test(url)) return Promise.reject(new Error('허용되지 않은 네트워크 요청'));
+                return rawFetch(url);
+            },
+            configurable: false, writable: false
+        });
+    } catch (e) { /* older worker global */ }
     var cache = {}, htf = {}, htfPend = {};
     // Market data for PineTS: the chart's own candles for the chart's symbol and interval; any other interval
     // (request.security) comes from Binance USD-M futures, cached for 30 s.
@@ -96,22 +120,27 @@ function workerMain() {
         var ind = ctx.indicator || {};
         return { plots: plots, indicator: { title: ind.title, shorttitle: ind.shorttitle, overlay: !!ind.overlay } };
     }
-    self.onmessage = function (e) {
+    self.addEventListener('message', function (e) {
         var m = e.data;
-        var fail = function (err) { self.postMessage({ rid: m.rid, error: String(err && err.message || err) }); };
+        var fail = function (err) { post({ rid: m.rid, error: String(err && err.message || err) }); };
         try {
-            if (m.type === 'meta') { self.postMessage({ rid: m.rid, inputs: new PineTSLib.Indicator(m.src).getInputsMeta() }); return; }
             if (m.type === 'drop') { delete cache[m.id]; return; }
+            if (m.type === 'meta') {
+                if (typeof m.src !== 'string' || !PINE_VER_RE.test(m.src)) { fail('//@version=5 선언이 필요해요'); return; }
+                post({ rid: m.rid, inputs: new PineTSLib.Indicator(m.src).getInputsMeta() });
+                return;
+            }
             if (m.type !== 'run') return;
+            if (typeof m.src !== 'string' || !PINE_VER_RE.test(m.src)) { fail('//@version=5 선언이 필요해요'); return; }
             var c = cache[m.id];
             if (!c || c.src !== m.src) c = cache[m.id] = { src: m.src, ind: new PineTSLib.Indicator(m.src) };
             c.ind.inputs = m.inputs || {};
             var t0 = Date.now();
             new PineTS(makeProvider(m), m.symbol, m.tf, m.candles.length).run(c.ind).then(function (ctx) {
-                var r = plain(ctx); r.rid = m.rid; r.ms = Date.now() - t0; self.postMessage(r);
+                var r = plain(ctx); r.rid = m.rid; r.ms = Date.now() - t0; post(r);
             }, fail);
         } catch (err) { fail(err); }
-    };
+    });
 }
 function ensureWorker() {
     if (worker) return Promise.resolve(worker);
@@ -382,7 +411,7 @@ function memberFor(s, rt) {
         unmount: function () { rt.mountedNow = false; detachVisuals(rt); }
     };
 }
-function hex6(c) { return typeof c === 'string' && c[0] === '#' ? c.slice(0, 7) : '#2962FF'; }
+function hex6(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.slice(0, 7)) ? c.slice(0, 7) : '#2962FF'; }
 function maxAbs(values) { var m = 0; for (var i = values.length - 1, n = 0; i >= 0 && n < 50; i--) { var v = values[i]; if (typeof v === 'number' && isFinite(v)) { m = Math.max(m, Math.abs(v)); n++; } } return m; }
 function precisionFor(values) {
     var m = 0; for (var i = values.length - 1, n = 0; i >= 0 && n < 50; i--) { var v = values[i]; if (typeof v === 'number' && isFinite(v)) { m = Math.max(m, Math.abs(v)); n++; } }
@@ -757,7 +786,8 @@ function inputRow(s, m) {
         row.innerHTML = '<div class="top"><span>' + label + '</span><span class="switch' + (cur ? ' on' : '') + '"></span></div>';
         row.onclick = function () { cur = !cur; row.querySelector('.switch').classList.toggle('on', cur); set(cur); };
     } else if ((m.type === 'int' || m.type === 'float' || m.type === 'price') && !(m.options && m.options.length)) {
-        row.innerHTML = '<div class="top"><span>' + label + '</span><input type="number" inputmode="decimal" step="' + (m.step || (m.type === 'int' ? 1 : 'any')) + '" value="' + esc(cur) + '"></div>';
+        var stepNum = typeof m.step === 'number' && isFinite(m.step) && m.step > 0 ? m.step : (m.type === 'int' ? 1 : 'any');
+        row.innerHTML = '<div class="top"><span>' + label + '</span><input type="number" inputmode="decimal" step="' + stepNum + '" value="' + esc(cur) + '"></div>';
         var inp = row.querySelector('input');
         inp.onchange = function () {
             var n = parseFloat(inp.value); if (!isFinite(n)) { inp.value = cur; return; }
@@ -790,7 +820,8 @@ function inputRow(s, m) {
     return row;
 }
 function styleRow(s, k, p) {
-    var st = (s.style || (s.style = {}))[k] || {}, col = hex6(st.c || p.color), w = st.w || p.width || 1;
+    var st = (s.style || (s.style = {}))[k] || {}, col = hex6(st.c || p.color);
+    var rw = Number(st.w || p.width || 1), w = isFinite(rw) ? Math.max(1, Math.min(4, Math.round(rw))) : 1;
     var row = el('div', 'fld', '<div class="ln"><button class="chip-dot" style="background:' + col + '" aria-label="색상"></button><span style="flex:1">' + esc(k) + (p.hline ? ' <small style="color:var(--muted)">수평선</small>' : '') + '</span>' +
         (p.hline ? '' : '<button class="tag w">' + w + 'px</button>') + '<span class="switch' + (st.hide ? '' : ' on') + '"></span></div>');
     var put = function (patch) { s.style[k] = Object.assign({}, s.style[k] || {}, patch); changed(s); };

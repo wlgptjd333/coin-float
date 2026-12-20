@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -440,6 +442,7 @@ class HyperliquidClient(
         if (o.isNull(key)) null else o.optString(key).takeIf { it.isNotEmpty() && it.toDoubleOrNull() != null }
 
     // ---- REST -------------------------------------------------------------------------------------------------------
+    private val dexGate = Semaphore(4)
 
     /** Every listed perpetual: the main market and each HIP-3 market. A market group that fails is left out. */
     suspend fun fetchUniverse(): List<SymbolInfo> = withContext(Dispatchers.IO) {
@@ -449,10 +452,12 @@ class HyperliquidClient(
         val others = coroutineScope {
             named.map { d ->
                 async {
-                    runCatching {
-                        val name = d.optString("name")
-                        parseMeta(post(JSONObject().put("type", "meta").put("dex", name).toString(), httpClient), d.optString("fullName", name).ifEmpty { name })
-                    }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
+                    dexGate.withPermit {
+                        runCatching {
+                            val name = d.optString("name")
+                            parseMeta(post(JSONObject().put("type", "meta").put("dex", name).toString(), httpClient), d.optString("fullName", name).ifEmpty { name })
+                        }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
+                    }
                 }
             }.awaitAll().flatten()
         }
@@ -467,10 +472,12 @@ class HyperliquidClient(
         coroutineScope {
             names.map { dex ->
                 async {
-                    runCatching {
-                        val body = JSONObject().put("type", "metaAndAssetCtxs").apply { if (dex.isNotEmpty()) put("dex", dex) }.toString()
-                        parseAssetCtxs(post(body, httpClient))
-                    }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
+                    dexGate.withPermit {
+                        runCatching {
+                            val body = JSONObject().put("type", "metaAndAssetCtxs").apply { if (dex.isNotEmpty()) put("dex", dex) }.toString()
+                            parseAssetCtxs(post(body, httpClient))
+                        }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
+                    }
                 }
             }.awaitAll().flatten()
         }

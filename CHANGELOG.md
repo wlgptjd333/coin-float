@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.95.0] - 2026-12-21
+
+### Security & Google Play Policy Compliance
+- **Google Play 스토어 출시 요건 4종 완비 (`AndroidManifest.xml`, `AlertService.kt`, `FloatingOverlayService.kt`, `privacy.txt`, `alerts.js`, `pro.js`)**:
+  - `SCHEDULE_EXACT_ALARM` 특수 권한 제거 및 `setAndAllowWhileIdle` 전환(Play 심사 리스크 제거, 알람 정확도 유지), `android:usesCleartextTraffic="false"` 명시.
+  - 신규 설치 시 백그라운드 알람 기본값 `꺼짐`(옵트인) 전환 및 플로팅 시세창 숨김·실시간 알람 미사용 시 `specialUse` 포그라운드 서비스 자동 종료.
+  - 개인정보처리방침(`privacy.txt`) 제5조 외부 통신 목록에 Coinbase Exchange · Deribit · Upbit · 환율 API 반영, 제6조 권한 목록 최신화.
+  - 알람·브리핑의 단정적 매매 지시 문구(`절대 숏 금지`, `승률 68.5%!` 등)를 객관적 과거 통계 참고 표현(`숏 추격 주의`, `역추세 롱 주의`, `+1 ATR 선도달`)으로 정리하고 알람 설정에 참고용 고지 추가.
+- **Pine 샌드박스 · WebView · XSS · 계정 삭제 보안 강화 (`pine.js`, `chart.js`, `chart_drsheet.js`, `pro.js`, `cloud.js`, `TradingViewChartScreen.kt`, `MainActivity.kt`, `CoinIcons.kt`)**:
+  - Pine 워커에서 `WebSocket` · `XMLHttpRequest` · `importScripts` · `indexedDB` · `caches` · `BroadcastChannel` · `EventSource` 차단, `fetch`는 바이낸스 선물 캔들 엔드포인트로 제한, `//@version=4~6` 검증 및 스크립트 ID/색상 검증 추가.
+  - 작도(`DR.load`), 차트 태그, 작도 목록, 내 가설 탭, 알람 규칙 임포트의 XSS/인젝션 방지 및 `TARGET_SYMBOL` 인텐트 검증.
+  - `cloud.js` 계정 삭제 중 백그라운드 동기화 경쟁 차단, 크로스 계정 삭제 방지(`afterSignIn` UID 바인딩), `authSessionSave` 반환값 검증.
+  - WebView `shouldOverrideUrlLoading` 강화(비메인 프레임 차단, 외부 링크는 사용자 제스처 필수), `bfxHttp` 리다이렉트 차단 및 응답 크기 제한, 클립보드 민감 플래그(API 33+), 아이콘 다운로드 512KB 제한 및 가로/세로 큰 변 기준 다운샘플링.
+
+### Fixed (Android 안정성 · 퀀트/알람/오더플로우 정확도 · 차트/웹 UX)
+- **Android 안정성 & 배터리 (`SettingsRepository.kt`, `SettingsScreen.kt`, `TradingViewChartScreen.kt`, `AlertService.kt`, `FloatingOverlayService.kt`, `MarketDataRepository.kt`, `BinanceFuturesClient.kt`, `LiveAlertMonitor.kt`, `HyperliquidClient.kt`)**:
+  - DataStore 손상 복구 핸들러(`ReplaceFileCorruptionHandler`) 추가, 설정 화면 `startActivity` 예외 보호, WebView 렌더 프로세스 크래시 복구 상한(3회) 및 타이머 정상 복구, `appSettingsGet`/`Put` 메인 스레드 블로킹 제거.
+  - 알림 설정 변경/재활성화 시 상태 리셋, `AlertService` 락 경합 제거·그룹별 타임아웃(5.5s)·HTTP `Date` 헤더 시계 동기화·BroadcastReceiver `commit()` 동기 저장.
+  - 잠금 화면에서 실시간 알람 소켓 조기 기동 방지(`ACTION_USER_PRESENT`), 알림 갱신 주기 5초 완화, `MarketDataRepository` 구독 직렬화, 바이낸스 HTTP 451 무한 재연결 차단 및 와치독 지수 백오프 적용, `LiveAlertMonitor` 주말 갭 무한 루프 방지 및 락 경합 해소, Hyperliquid HIP-3 동시 요청 4개 제한.
+- **퀀트 · 알람 · 오더플로우 정확도 (`AlertEngine.kt`, `AlertRules.kt`, `signals.js`, `pro.js`, `alerts.js`, `inst.js`, `orderflow.js`, `flow.js`)**:
+  - 추세선 돌파 1봉 오차 수정(앱·웹 동시), 돌파 알람 거래량 평균 20봉 고정, `emaFilter` 200봉 미만 시 미발화(fail-closed), 수평선 `emaFilter` 차단, `deltaWindow` 타임프레임별 통일(`1d:150 / 12h:200 / 기타:300`).
+  - `signals.js` SC 마커 미래 참조 제거(인과적 직전 300봉 분위수) 및 미마감 상위봉 표시 제외.
+  - `pro.js` 4h/1d 전체 499봉 기준 일관 계산, `edge.js` 종료 신호와 금지 배너 모순 해소, 브리핑 강제 새로고침 시 4h 캐시 갱신, AI 스냅샷 동일 계열 중복 제거.
+  - 웹 알람 감시 탭 절전 복귀 시 놓친 봉 최대 6개 캐치업, `limit=501` 확보, 하이퍼리퀴드 6시간봉 숨김, 웹에서 비동작 `⚡ 실시간` 숨김, 규칙 종류 전환 시 숨겨진 필터 초기화.
+  - `inst.js` Coinbase 프리미엄·DVOL 오래된 값 최대 허용 기간 제한, `orderflow.js` 백필 중복 집계·메모리 프루닝 커버리지 불일치·타거래소 CVD 저장 경합 수정, `flow.js` 예상 청산맵 코인 단위 OI 기준 계산·스윕 기준시각 수정·웹 BFX CORS 정직 안내.
+- **차트 리플레이 · 시트 · 스트립 · DOM 패널 · 웹 UX (`chart.html`, `chart.js`, `chart_replay.js`, `chart_sheets.js`, `chart_drsheet.js`, `chart_strips.js`, `orderflow.js`, `web/web.js`)**:
+  - `호가 · 체결(DOM)` 패널을 접으면 오른쪽에 세로 띠(26px)가 남지 않고 완전히 0px로 숨겨지며, 상단 툴바의 전용 아이콘으로 1탭 열기/접기가 가능하도록 개선했어요.
+  - 리플레이 중 종목/시간봉 전환·이전 요청 도착·비교 차트 간섭·픽킹 중 작도 가로채기 버그 수정.
+  - 시트 닫기/뒤로가기 시 입력창 자동 커밋(`blur`), 시트 드래그 취소(`pointercancel`) 보호, 지표 프로필 적용 시 `chart.merge` 레이아웃 붕괴 방지, 피보나치 설정 취소 시 Undo 오염 제거 및 색상 입력 포커스 유지.
+  - 시세 줄 중복 추가 방지·`VAR-*` 제외·모드 전환 시 사이드바 헤더 갱신·HL 24시간 범위 즉시 표시·김프 재시도 보강, 웹 종목 검색 실패 재시도 버튼·극소 가격 지수표기 제거·웹 관심종목 시세 줄 즉시 동기화.
+
+### Maintenance (죽은 코드 및 저장소 정리)
+- 미사용 Kotlin/JS/CSS 코드 ~192줄 제거 및 로컬 백업/캐시 잡파일 ~333MB 정리.
+
+---
+
 ## [1.94.0] - 2026-12-20
 
 ### Security & Architecture (Firebase 토큰 Keystore 보관 강화 · `chart.js` 모듈 분리)

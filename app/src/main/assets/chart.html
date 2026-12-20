@@ -72,7 +72,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #alert_btn .slash { display: none; }
 #alert_btn.off .slash { display: inline; }
 #alert_btn.off { opacity: .55; }
-#ind_btn.on, #ana_btn.on { color: var(--accent); }
+#ind_btn.on, #ana_btn.on, #dom_btn.on { color: var(--accent); }
 /* market summary strip (full screen and the website): one quiet line, scrolls sideways when it does not fit */
 #mstrip { flex: 0 0 24px; align-items: center; gap: 14px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; white-space: nowrap;
     border-bottom: 1px solid var(--line); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -100,7 +100,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
     #app.immersive #exit_btn { order: 5; }
     #app.immersive #topbar::after { content: ''; flex: 0 0 100%; height: 0; order: 6; }
     #app.immersive #intervals { order: 7; flex: 1 1 0; }
-    #app.immersive #type_btn, #app.immersive #ind_btn, #app.immersive #ana_btn, #app.immersive #alert_btn, #app.immersive #cfg_btn { order: 8; }
+    #app.immersive #type_btn, #app.immersive #ind_btn, #app.immersive #ana_btn, #app.immersive #dom_btn, #app.immersive #alert_btn, #app.immersive #cfg_btn { order: 8; }
     #app.immersive #sym_btn { font-size: 13.5px; padding: 0 5px; flex: 0 1 auto; min-width: 0; max-width: 40%; }
     #app.immersive #top_price { font-size: 13.5px; padding: 0 5px 0 0; }
     #app.immersive #top_chg { font-size: 11.5px; padding: 0 5px 0 0; }
@@ -209,7 +209,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #flowpanel .fp-head .fp-tab.on { color: var(--text); background: var(--line); }
 #flowpanel .fp-head .fp-cfg { margin-left: auto; }
 #flowpanel .fp-head .fp-shut { padding: 0 6px; }
-#flowpanel.shut .fp-tab, #flowpanel.shut .fp-cfg, #flowpanel.shut .fp-body { display: none; }
+#flowpanel.shut { display: none !important; }
 #flowpanel .fp-body { position: relative; flex: 1 1 auto; min-height: 0; }
 #flowpanel canvas { position: absolute; inset: 0; }
 #flowpanel .fp-tape { position: absolute; inset: 0; overflow-y: auto; font: 11px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
@@ -713,6 +713,7 @@ html.light .seg:not(.acts) > button.on { background: #fff; }
         <button id="type_btn" class="tb-btn" aria-label="차트 종류"></button>
         <button id="ind_btn" class="tb-btn" aria-label="지표"><svg viewBox="0 0 24 24"><path d="M5 19c3 0 3-14 7-14M8 10h6M14 13l5 6M19 13l-5 6"/></svg></button>
         <button id="ana_btn" class="tb-btn" aria-label="자동 분석"><svg viewBox="0 0 24 24"><path d="M4 18l5.5-6 4 3L20 7"/><circle cx="9.5" cy="12" r="1.4"/><circle cx="13.5" cy="15" r="1.4"/><path d="M4 7h5" stroke-dasharray="2 2"/></svg></button>
+        <button id="dom_btn" class="tb-btn" aria-label="호가 · 체결" title="호가 · 체결 열기/접기" style="display:none"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16M16.5 8.5h2.5M16.5 12h2.5M16.5 15.5h2.5"/></svg></button>
         <button id="alert_btn" class="tb-btn" aria-label="알람"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/><path class="slash" d="M4 4l16 16"/></svg><i class="dot"></i></button>
         <button id="cfg_btn" class="tb-btn" aria-label="차트 설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14.2 3h-4.4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2l.4 2.6h4.4l.4-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></button>
         <button id="exit_btn" class="tb-btn imm" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
