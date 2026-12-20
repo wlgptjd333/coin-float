@@ -129,7 +129,11 @@ test('turning any indicator on and off again restores the layout', async () => {
 
 test('merging panes while one is maximized restarts the feeds it hid; a removed indicator left on does not light the button', async () => {
   // 1.98.3: Bitfinex long/short was removed, but a saved "on" kept the indicator button lit
-  const o = await open({ app: true, storage: { 'cf.ind': JSON.stringify({ oi: true, bfx: true }), 'cf.paneLay': JSON.stringify({ groups: [['rsi'], ['oi'], ['bfx']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) } });
+  // an existing install (every one-time migration done), so the saved indicators are used as they are
+  const done = {};
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'liqPaneV174', 'lvRankV169',
+    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ oi: true, bfx: true }), 'cf.paneLay': JSON.stringify({ groups: [['rsi'], ['oi'], ['bfx']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
   try {
     const { page } = o;
     await page.waitForTimeout(800);
