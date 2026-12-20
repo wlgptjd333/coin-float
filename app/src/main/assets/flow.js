@@ -67,7 +67,7 @@ CF.defineSettings('oi', {
     ]
 });
 CF.defineSettings('liq', {
-    title: '실시간 청산 설정', onChange: function (c, k) { CF.styleSubs(); redraw(); if ((k == null || k === 'xex') && liq.key) { liqXStart(); CF.scheduleLegend(); } },
+    title: '실시간 청산 설정', onChange: function (c, k) { CF.styleSubs(); redraw(); if (liq.off) liqSyncFade(); if ((k == null || k === 'xex') && liq.key) { liqXStart(); CF.scheduleLegend(); } },
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', def: false },
@@ -787,6 +787,18 @@ function liqClose() {
     if (liq.key) { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
     liq.list = []; liq.min = {}; liq.hasMin = false; liq.ver++; liq.cache = null; liq.sym = null; liq.key = null;
 }
+function liqSyncFade() {
+    var c = CF.S('liq'), want = !!(liq.off && c.bubbles && c.group === 'off' && bubbleTtl(c.ttl) > 0);
+    if (!want) { clearInterval(liq.fade); liq.fade = null; return; }
+    if (liq.fade) return;
+    liq.fade = setInterval(function () {
+        if (document.hidden || !CF.active()) return;
+        var cfg = CF.S('liq'), ttl = cfg.bubbles && cfg.group === 'off' ? bubbleTtl(cfg.ttl) : 0;
+        if (!ttl || !liq.list.length) return;
+        var cut = Date.now() / 1000 - ttl - 5;
+        for (var i = liq.list.length - 1; i >= 0; i--) if (liq.list[i].t >= cut) { CF.redraw(); return; }
+    }, 4000);
+}
 CF.registerFeature('liq', {
     legend: function (i) {
         var cs = CF.candles(), c = cs[i], b = c && liqBuckets()[c.time];
@@ -798,13 +810,7 @@ CF.registerFeature('liq', {
         liqCollect('liq', true);
         var offLb = CF.layer('bottom', paintLiq), offLl = CF.layer('top', paintLiqLabels);
         liq.off = function () { offLb(); offLl(); };
-        liq.fade = setInterval(function () {
-            if (document.hidden || !CF.active()) return;
-            var c = CF.S('liq'), ttl = c.bubbles && c.group === 'off' ? bubbleTtl(c.ttl) : 0;
-            if (!ttl || !liq.list.length) return;
-            var cut = Date.now() / 1000 - ttl - 5;
-            for (var i = liq.list.length - 1; i >= 0; i--) if (liq.list[i].t >= cut) { CF.redraw(); return; }
-        }, 4000);     // let bubbles fade out
+        liqSyncFade();
         // a liquidation can arrive a moment before its candle exists on the chart: redo the bars when a candle opens
         liq.onNew = function (kind) { if (kind === 'new' && CF.ind.liq) { liq.cache = null; liqRefreshSoon(); } };
         CF.refreshSub('liq');

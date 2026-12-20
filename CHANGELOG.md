@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.97.2] - 2026-12-21
+
+### Optimized (접힌 DOM 스트림 완전 차단 0% 배터리 · 고급 DOM 기본 OFF · 청산 빈 타이머 제거)
+- **접힌 DOM (`domShut`) 실시간 스트림 완전 정지 (`orderflow.js`)**:
+  - 기존에는 DOM 패널을 접어 숨겨둬도 백그라운드에서 바이낸스 `@aggTrade`(초당 수백 건) + 호가 WebSocket이 계속 돌며 배터리를 갉아먹던 문제를 수정했어요. 이제 DOM을 접는 순간 WebSocket과 체결 처리를 즉시 중단해 **대기 소모 0%**가 되고, 아이콘을 눌러 다시 펼치면 즉시 재연결돼요.
+- **고급 프로필 DOM 기본 OFF (`chart_sheets.js`, `help.js`)**:
+  - 자주 쓰지 않는 `DOM · Tape`를 `고급` 기본값에서도 꺼서 초당 수백 건 `@aggTrade` 트래픽을 완전히 제거했어요(필요할 때만 지표 메뉴에서 1탭 ON).
+- **실시간 청산(`liq`) 불필요한 4초 폴링 타이머 제거 (`flow.js`)**:
+  - 기본 묶기 모드(`봉마다 합산`)에서는 쓰지 않는 4초 `setInterval` 페이드 루프를 아예 돌리지 않도록 최적화했어요.
+
+---
+
 ## [1.97.1] - 2026-12-21
 
 ### Fixed & Polished (고급 CVD 톱니 버그 수정 · 하단 1창 통합 색상/위계 개편 · 고급 메인 차트 유리 질감 개선)
