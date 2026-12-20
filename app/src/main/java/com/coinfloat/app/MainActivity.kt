@@ -82,8 +82,8 @@ class MainActivity : ComponentActivity() {
         if (targetTab >= 0) {
             viewModel.selectTab(targetTab)
         }
-        val targetSymbol = intent.getStringExtra(EXTRA_TARGET_SYMBOL)
-        if (!targetSymbol.isNullOrBlank()) {
+        val targetSymbol = intent.getStringExtra(EXTRA_TARGET_SYMBOL)?.trim()?.uppercase()
+        if (!targetSymbol.isNullOrBlank() && Regex("^[A-Z0-9][A-Z0-9-]{1,39}$").matches(targetSymbol)) {
             viewModel.selectChartSymbol(targetSymbol)
         }
         intent.getStringExtra(EXTRA_TARGET_INTERVAL)?.let { viewModel.showChartInterval(it) }

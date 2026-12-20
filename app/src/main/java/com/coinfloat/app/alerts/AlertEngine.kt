@@ -265,7 +265,7 @@ object AlertEngine {
         val back = if (low) (last.close - last.low) / rng else 0.0
         if (low && last.low < lo && back >= wick) {
             if (rsiFilter && (r14.isNaN() || r14 >= 35.0)) return null
-            val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)} · 🚫 추격 숏 금지" else ""
+            val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)} · 숏 추격 주의" else ""
             return Signal(last.openTime, "exh-low-${last.openTime}", "저점 소진 · 반등 후보",
                 "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 찍고 꼬리 ${Math.round(back * 100)}% 회복해 ${fmtP(last.close)}에서 마감$rsiNote\n" +
                     pullbackZone(last.close, last.low),
@@ -292,11 +292,11 @@ object AlertEngine {
      */
     fun climax(
         bars: List<Bar>, mult: Double = 2.0, low: Boolean = true, high: Boolean = true, len: Int = 20,
-        rsiFilter: Boolean = true, emaFilter: Boolean = false
+        rsiFilter: Boolean = true, emaFilter: Boolean = false, deltaWindow: Int = 300
     ): Signal? {
         val n = bars.size
         if (n < max(len + 1, 31)) return null
-        val (lo10, hi90) = deltaQuantiles(bars) ?: return null
+        val (lo10, hi90) = deltaQuantiles(bars, deltaWindow) ?: return null
         var sum = 0.0
         var hi = Double.NEGATIVE_INFINITY
         var lo = Double.POSITIVE_INFINITY
@@ -312,8 +312,9 @@ object AlertEngine {
         val ratio = last.volume / avg
         val r14 = if (rsiFilter) rsi14Last(bars) else Double.NaN
         val trend = if (emaFilter) ema200Trend(bars) else Double.NaN
-        val emaOk = trend.isNaN() || last.close > trend
-        val emaNote = if (!trend.isNaN()) " · EMA200 위" else ""
+        // When emaFilter is enabled, fail closed if < 200 closed bars are available (matches edge.js).
+        val emaOk = !emaFilter || (!trend.isNaN() && last.close > trend)
+        val emaNote = if (emaFilter && !trend.isNaN()) " · EMA200 위" else ""
 
         if (high && last.high > hi && dp > 0.0 && dp >= hi90) {
             if (rsiFilter && (r14.isNaN() || r14 <= 70.0)) return null
@@ -321,8 +322,8 @@ object AlertEngine {
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
             return Signal(
                 last.openTime, "sc-buy-${last.openTime}",
-                "매수 폭발 · 숏 금지",
-                "절대 숏 금지 구간 · 델타 상위 10%(+${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 돌파$rsiNote$emaNote (7년 검증 반전 롱 우위)",
+                "매수 폭발 돌파",
+                "델타 상위 10%(+${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 돌파$rsiNote$emaNote · 숏 추격 주의",
                 "매수폭발↑", dir = 1, brief = "${len}봉 신고가 ${fmtP(last.high)} · 거래량 ${fmt1(ratio)}배"
             )
         }
@@ -333,7 +334,7 @@ object AlertEngine {
             return Signal(
                 last.openTime, "sc-sell-${last.openTime}",
                 "SC 투매 · 반등 후보",
-                "🚫 추격 숏 금지 · 델타 하위 10%(${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 투매$rsiNote$emaNote",
+                "델타 하위 10%(${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 투매$rsiNote$emaNote · 숏 추격 주의",
                 "SC↑", dir = 1, brief = "${len}봉 신저가 ${fmtP(last.low)} · 거래량 ${fmt1(ratio)}배"
             )
         }
@@ -359,7 +360,7 @@ object AlertEngine {
     /** Close beyond the highest high (lowest low) of the `len` candles before it, when the candle before had not broken out. */
     fun breakout(
         bars: List<Bar>, len: Int, up: Boolean, down: Boolean, volMult: Double = 0.0,
-        emaFilter: Boolean = false, deltaFilter: Boolean = false
+        emaFilter: Boolean = false, deltaFilter: Boolean = false, deltaWindow: Int = 300
     ): Signal? {
         val n = bars.size
         if (n < len + 2) return null
@@ -369,30 +370,32 @@ object AlertEngine {
         var lo = Double.POSITIVE_INFINITY
         for (i in n - 1 - len until n - 1) { hi = max(hi, bars[i].high); lo = min(lo, bars[i].low) }
         if (volMult > 0) {
+            // Fixed 20-bar volume average matches the 7-year brk50 backtest (edge.js) regardless of breakout len.
+            val vLen = min(20, n - 1)
             var sum = 0.0
-            for (i in n - 1 - len until n - 1) sum += bars[i].volume
-            val avg = sum / len
+            for (i in n - 1 - vLen until n - 1) sum += bars[i].volume
+            val avg = sum / vLen
             if (avg <= 0.0 || last.volume < volMult * avg) return null
         }
         val trend = if (emaFilter) ema200Trend(bars) else Double.NaN
-        val dq = if (deltaFilter) deltaQuantiles(bars) ?: return null else null
+        if (emaFilter && trend.isNaN()) return null
+        val dq = if (deltaFilter) deltaQuantiles(bars, deltaWindow) ?: return null else null
         val dp = if (deltaFilter) barDeltaPct(last) else 0.0
         // the candle before must not have broken out already (beyond the range that came before it)
         var hiPrev = Double.NEGATIVE_INFINITY
         var loPrev = Double.POSITIVE_INFINITY
         for (i in n - 2 - len until n - 2) { if (i < 0) continue; hiPrev = max(hiPrev, bars[i].high); loPrev = min(loPrev, bars[i].low) }
-        if (up && last.close > hi && prev.close <= hiPrev && (trend.isNaN() || last.close > trend)) {
+        if (up && last.close > hi && prev.close <= hiPrev && (!emaFilter || last.close > trend)) {
             if (dq != null && !(dp > 0.0 && dp >= dq.second)) return null
-            val extra = (if (!trend.isNaN()) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 상위 10%" else "")
+            val extra = (if (emaFilter) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 상위 10%" else "")
             return Signal(last.openTime, "brk-up-${last.openTime}", "${len}봉 고점 돌파", "직전 ${len}봉 최고가 ${fmtP(hi)} 위에서 마감$extra", "돌파↑", dir = 1, brief = "${fmtP(hi)} 위에서 마감")
         }
-        if (down && last.close < lo && prev.close >= loPrev && (trend.isNaN() || last.close < trend)) {
+        if (down && last.close < lo && prev.close >= loPrev && (!emaFilter || last.close < trend)) {
             if (dq != null && !(dp < 0.0 && dp <= dq.first)) return null
-            val isBanLong = !trend.isNaN() && dq != null
-            val title = if (isBanLong) "${len}봉 저점 이탈 · 롱 금지" else "${len}봉 저점 이탈"
-            val extra = (if (!trend.isNaN()) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 하위 10%" else "") +
-                (if (isBanLong) " · 🚫 역추세 롱 금지" else "")
-            return Signal(last.openTime, "brk-dn-${last.openTime}", title, "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감$extra", "이탈↓", dir = -1, brief = "${fmtP(lo)} 아래에서 마감")
+            val isWarnLong = emaFilter && dq != null
+            val extra = (if (emaFilter) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 하위 10%" else "") +
+                (if (isWarnLong) " · 역추세 롱 주의" else "")
+            return Signal(last.openTime, "brk-dn-${last.openTime}", "${len}봉 저점 이탈", "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감$extra", "이탈↓", dir = -1, brief = "${fmtP(lo)} 아래에서 마감")
         }
         return null
     }
@@ -411,16 +414,18 @@ object AlertEngine {
         }
         val last = bars[n - 1]
         val prev = bars[n - 2]
-        val lNow = at(last.openTime + intervalMs)          // the line where the candle closed
-        val lPrev = at(prev.openTime + intervalMs)
+        // Evaluate at candle openTime to align 1:1 with chart.js trendline anchor coordinates (xOf(a.time)).
+        val lNow = at(last.openTime)
+        val lPrev = at(prev.openTime)
         if (!lNow.isFinite() || !lPrev.isFinite()) return null
         val trend = if (emaFilter) ema200Trend(bars) else Double.NaN
-        if (up && prev.close <= lPrev && last.close > lNow && (trend.isNaN() || last.close > trend)) {
-            val extra = if (!trend.isNaN()) " · EMA200 순방향" else ""
+        if (emaFilter && trend.isNaN()) return null
+        if (up && prev.close <= lPrev && last.close > lNow && (!emaFilter || last.close > trend)) {
+            val extra = if (emaFilter) " · EMA200 순방향" else ""
             return Signal(last.openTime, "line-up-${last.openTime}", "$label 상향 돌파", "${fmtP(lNow)} 위에서 마감$extra", "선↑", dir = 1)
         }
-        if (down && prev.close >= lPrev && last.close < lNow && (trend.isNaN() || last.close < trend)) {
-            val extra = if (!trend.isNaN()) " · EMA200 순방향" else ""
+        if (down && prev.close >= lPrev && last.close < lNow && (!emaFilter || last.close < trend)) {
+            val extra = if (emaFilter) " · EMA200 순방향" else ""
             return Signal(last.openTime, "line-dn-${last.openTime}", "$label 하향 이탈", "${fmtP(lNow)} 아래에서 마감$extra", "선↓", dir = -1)
         }
         return null

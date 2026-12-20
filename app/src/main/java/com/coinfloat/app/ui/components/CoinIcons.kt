@@ -27,6 +27,7 @@ object CoinIcons {
     private const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
     private const val MISS_RETRY_MS = 24L * 60 * 60 * 1000
     private const val SIZE_PX = 96                       // decoded size: crisp at 36-44 dp, small in memory
+    private const val MAX_ICON_BYTES = 512 * 1024        // cap download size so a broken CDN can't OOM the app
 
     private val PREFIX_RE = Regex("^(1000000|100000|10000|1000|100|1M)(?=[A-Z])")
     private val memory = LruCache<String, ImageBitmap>(200)
@@ -92,7 +93,29 @@ object CoinIcons {
                     com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).build())).use { r ->
                         val type = r.header("Content-Type").orEmpty()
                         when {
-                            r.isSuccessful && type.startsWith("image/") -> r.body?.bytes()
+                            r.isSuccessful && type.startsWith("image/") -> {
+                                val body = r.body
+                                if (body == null || body.contentLength() > MAX_ICON_BYTES) {
+                                    null
+                                } else {
+                                    val src = body.byteStream()
+                                    val buf = ByteArray(8192)
+                                    val out = java.io.ByteArrayOutputStream()
+                                    var total = 0
+                                    var tooBig = false
+                                    while (true) {
+                                        val n = src.read(buf)
+                                        if (n <= 0) break
+                                        total += n
+                                        if (total > MAX_ICON_BYTES) {
+                                            tooBig = true
+                                            break
+                                        }
+                                        out.write(buf, 0, n)
+                                    }
+                                    if (tooBig || total == 0) null else out.toByteArray()
+                                }
+                            }
                             r.code == 404 || r.code == 410 || (r.isSuccessful && !type.startsWith("image/")) -> {
                                 definitiveMissCount++
                                 null
@@ -126,8 +149,10 @@ object CoinIcons {
     private fun decode(file: File): ImageBitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
+        val dim = maxOf(bounds.outWidth, bounds.outHeight)
+        if (dim <= 0) return@runCatching null
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= SIZE_PX) sample *= 2
+        while (dim / (sample * 2) >= SIZE_PX) sample *= 2
         BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
     }.getOrNull()
 }

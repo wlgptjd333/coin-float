@@ -135,7 +135,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun chartIntervalShown() { _pendingChartInterval.value = null }
 
     fun selectChartSymbol(symbol: String) {
-        val upper = symbol.uppercase()
+        val upper = symbol.trim().uppercase()
+        if (!Regex("^[A-Z0-9][A-Z0-9-]{1,39}$").matches(upper)) return
         _activeChartSymbol.value = upper
         uiPrefs.edit().putString("chartSymbol", upper).apply()
         publishAppActive()

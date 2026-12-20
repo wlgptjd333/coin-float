@@ -223,7 +223,7 @@ function oiOlder(sym, period, fromSec, binFirst) {
     return page().then(function () {
         got.sort(function (a, b) { return a.time - b.time; });
         var at = null; got.forEach(function (p) { if (p.time <= binFirst.time && p.coin > 0) at = p; });    // Bybit's sample at the meeting point
-        if (!at || binFirst.time - at.time > step * 2) return [];
+        if (!at || !(binFirst.coin > 0) || binFirst.time - at.time > step * 2) return [];
         var k = binFirst.coin / at.coin, cs = CF.candles();
         return got.filter(function (p) { return p.time < binFirst.time && p.time >= fromSec - step; }).map(function (p) {
             var c = closeAt(cs, p.time) || binFirst.usd / binFirst.coin;
@@ -337,8 +337,9 @@ CF.registerFeature('oi', {
             if (document.hidden || !CF.active()) return;
             getJson(FAPI + '/fapi/v1/openInterest?symbol=' + sym).then(function (r) {
                 if (seq !== oi.seq || !oi.pts.length) return;
-                var t = candleStartOf(Date.now() / 1000), coin = +r.openInterest, usd = coin * lastPrice(), last = oi.lv[oi.lv.length - 1];
-                if (t == null) return;
+                var t = candleStartOf(Date.now() / 1000), coin = +r.openInterest, px = lastPrice();
+                if (t == null || !(coin > 0) || !(px > 0)) return;
+                var usd = coin * px, last = oi.lv[oi.lv.length - 1];
                 if (last && last.time === t) { last.coin = coin; last.usd = usd; } else oi.lv.push({ time: t, coin: coin, usd: usd });
                 if (oi.lv.length > 2000) oi.lv.shift();
                 var o = CF.subSeries('oi'), val = oiVal({ coin: coin, usd: usd });
@@ -1745,21 +1746,23 @@ function modelLiq(oiRows, kl, lsRows) {
     function key(p) { return Math.round(p / bucket); }
     function cell(k) { var c = lv.get(k); if (!c) { c = { price: k * bucket, L: 0, S: 0 }; lv.set(k, c); } return c; }
     for (var i = 1; i < n; i++) {
-        var bar = kl[i], dOI = oiRows[i].usd - oiRows[i - 1].usd, prevOI = oiRows[i - 1].usd;
+        var bar = kl[i], useCoin = oiRows[i].coin > 0 && oiRows[i - 1].coin > 0;
+        var dBase = useCoin ? oiRows[i].coin - oiRows[i - 1].coin : oiRows[i].usd - oiRows[i - 1].usd;
+        var prevBase = useCoin ? oiRows[i - 1].coin : oiRows[i - 1].usd;
         if (lsRows && lsRows[i] != null) share = lsRows[i];
         lv.forEach(function (c) {                                               // 1) price traded through the level → liquidated
             if (c.L && c.price >= bar.l) c.L = 0;
             if (c.S && c.price <= bar.h) c.S = 0;
         });
-        if (dOI > 0) {                                                          // 2) new open interest → new positions
-            var px = (bar.h + bar.l + bar.c) / 3;
+        if (dBase > 0) {                                                        // 2) new open interest (coin-denominated when available) → new positions
+            var px = (bar.h + bar.l + bar.c) / 3, addUsd = useCoin ? dBase * px : dBase;
             TIERS.forEach(function (t) {
                 var lev = t[0], wgt = t[1];
-                cell(key(px * (1 - 1 / lev + MMR))).L += dOI * share * wgt;
-                cell(key(px * (1 + 1 / lev - MMR))).S += dOI * (1 - share) * wgt;
+                cell(key(px * (1 - 1 / lev + MMR))).L += addUsd * share * wgt;
+                cell(key(px * (1 + 1 / lev - MMR))).S += addUsd * (1 - share) * wgt;
             });
-        } else if (dOI < 0 && prevOI > 0) {                                     // closing positions shrink everything proportionally
-            var f = 1 - Math.min(1, -dOI / prevOI);
+        } else if (dBase < 0 && prevBase > 0) {                                 // closing positions shrink everything proportionally
+            var f = 1 - Math.min(1, -dBase / prevBase);
             lv.forEach(function (c) { c.L *= f; c.S *= f; });
         }
     }
@@ -1867,10 +1870,10 @@ function loadLiqMap() {
         res[0].forEach(function (r) {                                           // join by hour so all three series line up
             var t = Math.floor(r.timestamp / 1000), k = klMap[t];
             if (!k) return;
-            oiRows.push({ t: t, usd: +r.sumOpenInterestValue }); kl.push(k); ls.push(lsMap[t] != null ? lsMap[t] : null);
+            oiRows.push({ t: t, coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }); kl.push(k); ls.push(lsMap[t] != null ? lsMap[t] : null);
         });
         lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true;
-        lmap.end = kl.length ? kl[kl.length - 1].t : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;   // from the last hour again (it may still be open)
+        lmap.end = kl.length ? Math.max(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;
         CF.redraw();
     }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
@@ -2146,6 +2149,8 @@ function bfxLoad() {
     if (!sym || !cs.length) { bfx.state = 'none'; CF.scheduleLegend(); return; }
     bfx.state = 'loading';
     var t0 = cs[0].time * 1000, MAX_PAGES = 6;
+    var hasBridge = !!(window.AndroidBridge && typeof window.AndroidBridge.bfxGet === 'function');
+    var failed = false;
     function side(name) {
         var map = {}, end = Date.now() + 60000, page = 0;
         function next() {
@@ -2157,13 +2162,14 @@ function bfxLoad() {
                 return map;
             });
         }
-        return next().catch(function () { return map; });
+        return next().catch(function () { failed = true; return map; });
     }
     Promise.all([side('long'), side('short')]).then(function (m) {
         if (seq !== bfx.seq) return;
         bfx.long = m[0]; bfx.short = m[1]; bfx.ver = (bfx.ver || 0) + 1;
-        bfx.state = Object.keys(m[0]).length ? 'ok' : 'none';
-        if (bfx.state === 'none') CF.toast('비트파이넥스에 이 코인의 마진 롱숏 자료가 없어요');
+        bfx.state = Object.keys(m[0]).length ? 'ok' : (failed && !hasBridge ? 'cors' : 'none');
+        if (bfx.state === 'cors') CF.toast('BFX 롱숏은 브라우저 제한(CORS)으로 앱에서 볼 수 있어요');
+        else if (bfx.state === 'none') CF.toast('비트파이넥스에 이 코인의 마진 롱숏 자료가 없어요');
         CF.refreshSub('bfx');
     });
 }
@@ -2228,9 +2234,10 @@ CF.registerSub('bfx', {
     setData: function (o) { o.lng.setData(bfxSeriesData('long')); o.sht.setData(bfxSeriesData('short')); },
     legend: function (i) {
         var cs = CF.candles(), c = cs[i], cfg = CF.S('bfx'); if (!c) return '';
+        if (bfx.state === 'cors') return '<span style="color:' + CF.C.muted + '">BFX 롱숏 · 브라우저 보안 정책(CORS)으로 앱에서만 볼 수 있어요</span>';
         if (bfx.state === 'none') return '<span style="color:' + CF.C.muted + '">BFX 롱숏 · 이 코인은 비트파이넥스 마진 자료가 없어요</span>';
         if (bfx.state !== 'ok') return '<span style="color:' + CF.C.muted + '">BFX 롱숏 · 불러오는 중…</span>';
-        var la = bfxArr('long'), sa = bfxArr('short'), l = la[i], sh = sa[i], base = CF.symbol().replace(/USDT$|USDC$/, ''), out = [];
+        var la = bfxArr('long'), sa = bfxArr('short'), l = la[i], sh = sa[i], base = CF.symbol().replace(/USDT$|USDC$/, '').replace(/^1000+/, ''), out = [];
         if (l == null && sh == null) return '<span style="color:' + CF.C.muted + '">BFX 롱숏 · 이 구간은 자료가 없어요</span>';
         var span = +cfg.span || 24, pl = i >= span ? la[i - span] : null, ps = i >= span ? sa[i - span] : null;
         function fmtV(v) { var a = Math.abs(v); return (a >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v.toFixed(1)) + ' ' + base; }

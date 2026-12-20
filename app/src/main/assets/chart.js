@@ -1666,10 +1666,11 @@ function layoutPaneTags() {
     // name (replaced by the live values), and on tap: settings, pane menu, off
     function tagHtml(k) {
         var m = memberOf(k); if (!m) return '';
-        return '<span class="ptag' + (openTag === k ? ' open' : '') + '" style="color:' + m.color() + '"><button class="pname" data-k="' + k + '" data-a="name">' + escHtml(m.name()) + '</button><span class="pbtns">' +
-            '<button class="pbtn grip" data-k="' + k + '" data-a="grip" aria-label="끌어서 옮기기">' + GRIP + '</button>' +
-            '<button class="pbtn" data-k="' + k + '" data-a="cfg" aria-label="설정">⚙</button><button class="pbtn" data-k="' + k + '" data-a="menu" aria-label="창 메뉴">⋯</button>' +
-            '<button class="pbtn" data-k="' + k + '" data-a="x" aria-label="끄기">✕</button></span></span>';
+        var ek = escHtml(k), ec = escHtml(m.color());
+        return '<span class="ptag' + (openTag === k ? ' open' : '') + '" style="color:' + ec + '"><button class="pname" data-k="' + ek + '" data-a="name">' + escHtml(m.name()) + '</button><span class="pbtns">' +
+            '<button class="pbtn grip" data-k="' + ek + '" data-a="grip" aria-label="끌어서 옮기기">' + GRIP + '</button>' +
+            '<button class="pbtn" data-k="' + ek + '" data-a="cfg" aria-label="설정">⚙</button><button class="pbtn" data-k="' + ek + '" data-a="menu" aria-label="창 메뉴">⋯</button>' +
+            '<button class="pbtn" data-k="' + ek + '" data-a="x" aria-label="끄기">✕</button></span></span>';
     }
     // a maximized pane hides the others: their tags and the chart legend go too
     var maxed = visGroups.some(function (v) { return isMax(v.g); });
@@ -1682,7 +1683,7 @@ function layoutPaneTags() {
         var state = isMax(v.g) ? ['max', '최대화 해제'] : isCol(v.g) ? ['col', '펼치기'] : null;
         tops.push(top);
         structParts.push('<div class="ptag-row"' + (state ? '' : ' data-pane="' + v.pane + '"') + '>' + v.keys.map(tagHtml).join('') +
-            (state ? '<span class="ptag"><button class="pname" data-k="' + v.keys[0] + '" data-a="' + state[0] + '">' + state[1] + '</button></span>' : '') + '</div>');
+            (state ? '<span class="ptag"><button class="pname" data-k="' + escHtml(v.keys[0]) + '" data-a="' + state[0] + '">' + state[1] + '</button></span>' : '') + '</div>');
     });
     var structSig = structParts.join('');
     if (box.__struct !== structSig) {
@@ -2314,7 +2315,17 @@ var DR = {
     redraw: function () { redrawLayers(); },
     hist: { past: [], future: [], snap: '[]' },
     load: function () {
-        this.list = LS.get('dr.' + symbol, []).filter(function (d) { return d && d.a && isFinite(d.a.time) && isFinite(d.a.price); });
+        var okTypes = { fibext: 1, avwap: 1, frvp: 1, trend: 1, ray: 1, hline: 1, vline: 1, fib: 1, rect: 1, hray: 1, arrow: 1, channel: 1, text: 1, long: 1, short: 1 };
+        this.list = LS.get('dr.' + symbol, []).filter(function (d) {
+            return d && okTypes[d.type] && d.a && isFinite(d.a.time) && isFinite(d.a.price);
+        }).map(function (d) {
+            if (d.col != null && !HEX.test(String(d.col))) delete d.col;
+            if (d.fc != null && !HEX.test(String(d.fc))) delete d.fc;
+            ['fa', 'pw', 'acc', 'risk', 'w', 'fs', 'rows'].forEach(function (k) {
+                if (d[k] !== undefined && !isFinite(+d[k])) delete d[k];
+            });
+            return d;
+        });
         this.hist = { past: [], future: [], snap: JSON.stringify(this.list) };
         this.nextId = this.list.reduce(function (m, d) { return Math.max(m, d.id || 0); }, 0) + 1;
         this.sel = null; this.draft = null; this.measure = null; this.redraw();
@@ -3103,6 +3114,7 @@ function cmpText(sym) { return legCol(cmpBase0(sym)); }           // legend valu
 function cmpSyms() { return cmp.list.filter(function (s) { return s !== symbol; }); }
 // fetch the other coin's closes for the loaded candles (older pages too), then draw
 function cmpFill(sym) {
+    if (rpActive()) return;
     var d = cmp.data[sym];
     if (!d || d.iv !== interval) d = cmp.data[sym] = { iv: interval, map: new Map(), from: 0, busy: false, bad: false, seq: (d ? d.seq : 0) + 1 };
     if (d.busy || d.bad || !candles.length || (d.from && d.from <= candles[0].time)) return;
@@ -3112,14 +3124,14 @@ function cmpFill(sym) {
         if (r.status === 400) { d.bad = true; toast(sym + ' 차트를 찾지 못했어요'); return null; }
         if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
     }).then(function (rows) {
-        if (!rows || cmp.data[sym] !== d || seq !== d.seq) return;
+        if (!rows || !candles.length || cmp.data[sym] !== d || seq !== d.seq) return;
         fetched = true;
         rows.forEach(function (k) { d.map.set(Math.floor(k[0] / 1000), +k[4]); });
         d.from = rows.length ? Math.floor(rows[0][0] / 1000) : candles[0].time;
         if (rows.length < 1500) d.from = Math.min(d.from, candles[0].time);
     }).catch(function () { /* try again with the next data change */ }).then(function () {
         d.busy = false; cmpDraw();
-        if (fetched && cmp.data[sym] === d && seq === d.seq && active && !d.bad && d.from > candles[0].time) cmpFill(sym);
+        if (fetched && candles.length && !rpActive() && cmp.data[sym] === d && seq === d.seq && active && !d.bad && d.from > candles[0].time) cmpFill(sym);
     });
 }
 // base = the first candle fully on screen; hi = one past the right edge
@@ -3217,7 +3229,7 @@ function cmpYMap(ms, p0) {
 }
 addLayer('top', function (ctx, w, h) {
     var syms = cmpSyms(), n = candles.length, ext = [Infinity, -Infinity]; cmp.painted = 0; cmp.span = cmp.ys = null; cmp.inks = {};
-    if (!syms.length || !n || cmp.i0 < 0) return;
+    if (rpActive() || !syms.length || !n || cmp.i0 < 0) return;
     var ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), vis = r && cmpVisible(r.from, r.to); if (!vis) return;
     var lo = vis[0], hi = vis[1], x0 = ts.logicalToCoordinate(lo), bs = barSpacingPx(), ms = mainSeries();
     if (x0 == null || !bs) return;
@@ -3279,6 +3291,7 @@ layers.top.unshift(layers.top.pop());                                  // under 
 // the lines' price range on candles a..b (logical), for the price axis: the top layer's autoscale
 var cmpQ = [0, 0];
 function cmpAutoscale(a, b) {
+    if (rpActive()) return null;
     var syms = cmpSyms(); if (!syms.length || cmp.i0 < 0) return null;
     var v = cmpVisible(a, b); if (!v) return null;
     var lo = Infinity, hi = -Infinity;
@@ -3539,7 +3552,8 @@ function setTool(t) {
 function showHint(msg) { var h = $('hint'); h.textContent = msg || ''; h.className = msg ? 'show' : ''; }
 
 function onDown(e) {
-    if (e.target.closest && e.target.closest('button, .pane-grip')) return;
+    if (rpPicking()) return;
+    if (e.target.closest && e.target.closest('button, .pane-grip, #replay_bar, #dr_bar, #legend, #pane_tags, #load_err, #toast')) return;
     if (gesture) { cancelGesture(); return; }                       // second finger: let the chart pinch
     if (!e.isPrimary) return;
     var p = local(e);
@@ -3850,6 +3864,8 @@ function backState() {
     if (v !== lastBack) { lastBack = v; bridge('backState', v ? '1' : '0'); }
 }
 window.cfBack = function () {
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && typeof ae.blur === 'function') ae.blur();
     if ($('sheet_bg').classList.contains('show')) {
         var bk = $('sheet').querySelector(':scope > h3 .back');
         if (bk) bk.click(); else closeSheet();
@@ -3974,7 +3990,7 @@ function markInterval() {
 }
 function changeInterval(i) {
     if (i === interval) return;
-    if (rpAny()) replayEnd(true);
+    if (rpAny()) replayEnd(true, true);
     interval = i; LS.set('interval', i); markInterval(); reload(false);
 }
 
@@ -4858,6 +4874,7 @@ function mergeTail(rows, dec) {
 
 function reload(symbolChanged) {
     var seq = ++loadSeq, key = symbol + '|' + interval, fresh = false;
+    showLoadError('');
     // asking again for the copy on screen (back from the background, or 다시 시도 after a failure): it stays dimmed and
     // where it is, with no loading screen over it, until the exchange answers
     var again = provisional && loadedKey === key;
@@ -4928,7 +4945,7 @@ function loadOlder() {
     var more = false;
     Promise.all(reqs)
         .then(function (pagesRaw) {
-            if (seq !== loadSeq || !candles.length) return;
+            if (seq !== loadSeq || !candles.length || rpActive()) return;
             var rows = [], first = candles[0].time, anyErr = false;
             for (var p = pagesRaw.length - 1; p >= 0; p--) {                           // oldest window first
                 var raw = pagesRaw[p];
@@ -5066,7 +5083,7 @@ function resync(fromHook) {
     return getKlines(symbol, interval, { limit: limit })
         .catch(function () { return []; })
         .then(function (raw) {
-            if (seq !== loadSeq || !Array.isArray(raw) || !raw.length || !candles.length) return;
+            if (seq !== loadSeq || rpActive() || !Array.isArray(raw) || !raw.length || !candles.length) return;
             var rows = parseRows(raw).rows, firstNew = rows[0].time, cut = candles.length;
             if (firstNew > candles[candles.length - 1].time + curSec() * 1.5 && interval !== '1M') { reload(false); return; }   // still a gap: start over
             while (cut > 0 && candles[cut - 1].time >= firstNew) cut--;
@@ -5127,13 +5144,14 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     var next = String(sym || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
     if (!next) return;
     if (force && SEC[force] && force !== interval) {                    // opened from an alert: show its interval
+        if (rpAny()) replayEnd(true, true);
         interval = force; LS.set('interval', force); markInterval();
         if (started && next === symbol && candles.length) { reload(false); return; }
     }
     if (defaultInterval && !started && !LS.get('interval', null)) { interval = normInterval(defaultInterval); markInterval(); }
     if (started && next === symbol && candles.length) return;
     started = true;
-    if (rpAny()) replayEnd(true);
+    if (rpAny()) replayEnd(true, true);
     symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); if (CF._strips) CF._strips.onSymbol();
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
     DR.load(); reload(true);
@@ -5291,6 +5309,8 @@ window.CF = {
         chartEl: chartEl, provisional: function () { return provisional; },
         setTool: setTool, showHint: showHint, unsubKline: unsubKline, stopFeatures: stopFeatures,
         setCandles: function (arr) { candles = arr; },
+        bumpLoadSeq: function () { loadSeq++; },
+        syncLastMerge: function (v) { lastMerge = !!v; },
         rebuildAfterReplay: function () { D = newD(); computeAllInd(); if (chartType === 'ha') toHA(); setAllData(); },
         pushLast: pushLast, showPrice: showPrice, reload: reload, tz: tz,
         firstIndexAtOrAfter: firstIndexAtOrAfter, spotSymbol: spotSymbol, noSpot: noSpot, markNoSpot: markNoSpot,

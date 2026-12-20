@@ -242,7 +242,16 @@ class BinanceFuturesClient(
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     Log.e(TAG, "WebSocket failure: ${t.message}")
                     if (isCurrent()) {
-                        if (isRegionBlock(response?.code)) _regionBlocked.value = true
+                        if (isRegionBlock(response?.code)) {
+                            // Stop infinite 451 reconnect storm until network changes or user explicitly reconnects
+                            synchronized(lock) {
+                                _regionBlocked.value = true
+                                cancelReconnectJobLocked()
+                                _connectionState.value = ConnectionState.DISCONNECTED
+                                detachWebSocketLocked()
+                            }
+                            return
+                        }
                         handleDisconnect()
                     }
                 }
@@ -302,8 +311,8 @@ class BinanceFuturesClient(
                 if (generation != socketGeneration.get()) break
                 val hasSubscriptions = synchronized(lock) { activeSymbols.isNotEmpty() && !isPaused }
                 if (hasSubscriptions && System.currentTimeMillis() - lastMessageAt > SILENCE_LIMIT_MS) {
-                    Log.w(TAG, "No market data for ${SILENCE_LIMIT_MS / 1000}s: reconnecting")
-                    reconnectNow()
+                    Log.w(TAG, "No market data for ${SILENCE_LIMIT_MS / 1000}s: reconnecting with backoff")
+                    handleDisconnect()
                     break
                 }
             }

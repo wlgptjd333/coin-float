@@ -24,7 +24,7 @@ function openDrawingList() {
     DR.list.slice().reverse().forEach(function (d) {
         var r = document.createElement('div'); r.className = 'row-opt';
         var info = d.type === 'hline' || d.type === 'hray' ? fmtPrice(d.a.price) : d.type === 'text' ? String(d.text || '').split('\n')[0].slice(0, 18) : crosshairTimeFmt(d.a.time);
-        r.innerHTML = '<span style="flex:1;min-width:0"><span style="color:' + drawingColor(d) + '">●</span> ' + (DR_NAMES[d.type] || TOOL_NAME[d.type] || d.type) + '<small>' + escHtml(info) + '</small></span>' +
+        r.innerHTML = '<span style="flex:1;min-width:0"><span style="color:' + escHtml(drawingColor(d)) + '">●</span> ' + escHtml(DR_NAMES[d.type] || TOOL_NAME[d.type] || d.type) + '<small>' + escHtml(info) + '</small></span>' +
             '<button class="tag lk" aria-label="잠금">' + (d.lock ? '🔒' : '🔓') + '</button><button class="tag ey" aria-label="보이기">' + (d.hide ? '숨김' : '보임') + '</button><button class="tag rm" aria-label="삭제" style="color:' + C.down + '">✕</button>';
         r.querySelector('.lk').onclick = function (e) { e.stopPropagation(); d.lock = !d.lock || undefined; DR.save(); openDrawingList(); };
         r.querySelector('.ey').onclick = function (e) { e.stopPropagation(); d.hide = !d.hide || undefined; DR.save(); DR.redraw(); openDrawingList(); };
@@ -64,8 +64,9 @@ function openTextSheet(d, isNew) {
 function openDrawingSettings(d, tab) {
     if (!d) return;
     if (!drEdit || drEdit.d !== d) {
+        var snap = JSON.stringify(d);
         if (isFib(d)) { if (!d.fib) d.fib = JSON.parse(JSON.stringify(fibOf(d))); fibOf(d); }
-        drEdit = { d: d, snap: JSON.stringify(d), tab: 'style', colorFor: null, tpl: false };
+        drEdit = { d: d, snap: snap, tab: 'style', colorFor: null, tpl: false };
     }
     if (tab) drEdit.tab = tab;
     var sheet = $('sheet'), keep = sheet.scrollTop; sheet.innerHTML = '';
@@ -114,9 +115,10 @@ function colorRow(label, id, cur, set) {
     return el;
 }
 function rangeRow(label, min, max, step, unit, cur, set) {
+    var cv = isFinite(+cur) ? +cur : min;
     var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span><span class="val">' + cur + unit + '</span></div>' +
-        '<input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + cur + '">';
+    el.innerHTML = '<div class="top"><span>' + label + '</span><span class="val">' + cv + unit + '</span></div>' +
+        '<input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + cv + '">';
     var rg = el.querySelector('input'), vl = el.querySelector('.val');
     rg.oninput = function () { var n = parseFloat(rg.value); vl.textContent = n + unit; set(n); drChanged(); };
     return el;
@@ -198,7 +200,12 @@ function fibStyle(d) {
     if (ci >= 0) {
         var pick = document.createElement('div'); pick.className = 'fld';
         pick.innerHTML = '<div class="top"><span>레벨 ' + fmtLevel(f.levels[ci].v) + ' 색</span></div>';
-        pick.appendChild(colorStrip(f.levels[ci].c, function (c) { f.levels[ci].c = c; drChanged(); rerenderDr(); }));
+        pick.appendChild(colorStrip(f.levels[ci].c, function (c) {
+            f.levels[ci].c = c;
+            var dot = grid.children[ci] && grid.children[ci].querySelector('.chip-dot');
+            if (dot) dot.style.background = c;
+            drChanged();
+        }));
         requestAnimationFrame(function () { if (pick && pick.scrollIntoView) pick.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
         out.push(pick);
     }
@@ -240,10 +247,11 @@ function anchorRows(d, key, label, withPrice, withTime) {
     return el;
 }
 function numRow(label, v, min, max, set) {
+    var nv = isFinite(+v) ? +v : min;
     var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span><input type="number" inputmode="decimal" step="any" value="' + v + '"></div>';
+    el.innerHTML = '<div class="top"><span>' + label + '</span><input type="number" inputmode="decimal" step="any" value="' + nv + '"></div>';
     var inp = el.querySelector('input');
-    inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = v; n = clampN(n, min, max); inp.value = n; set(n); drChanged(); };
+    inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = nv; n = clampN(n, min, max); inp.value = n; set(n); drChanged(); };
     return el;
 }
 function drCoords(d) {
@@ -296,7 +304,7 @@ function drFooter(d) {
         if (!drEdit) { closeSheet(); return; }
         var orig = JSON.parse(drEdit.snap), i = DR.list.indexOf(drEdit.d);
         if (i >= 0) { DR.list[i] = orig; DR.sel = orig.id; }
-        drEdit = null; closeSheet();
+        drEdit = null; SH.setOnClose(null); closeSheet(); refreshDrBar(); DR.redraw();
     };
     row.querySelector('.ok').onclick = closeSheet;
     ft.appendChild(row);

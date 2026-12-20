@@ -124,7 +124,9 @@ fun SettingsScreen(
     }
 
     fun openAppInfo() {
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+        }
     }
 
     // the chart's 상승 / 하락 색 is the one setting; the app's own scheme only until the chart has reported its colours
@@ -328,7 +330,9 @@ fun SettingsScreen(
                                 onShowOverlay = viewModel::showOverlay,
                                 onHideOverlay = viewModel::hideOverlay,
                                 onOpenOverlayPermission = {
-                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                                    runCatching {
+                                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                                    }
                                 },
                                 onShowPermissionHelp = { infoSheet = InfoSheet.PERMISSION },
                                 onRequestNotificationPermission = onRequestNotificationPermission,

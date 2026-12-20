@@ -108,12 +108,14 @@ var RP = null;          // { full, k, timer, speed, pos: { side, entry, t }, tra
 var RP_SPEEDS = [[1000, '1x'], [330, '3x'], [100, '10x']];
 function replayPick() {
     if (!CF.candles().length || _.provisional()) return;
+    var needReload = !!(RP && !RP.picking), prevFull = needReload ? RP.full : null;
+    if (RP) replayEnd(true, true);
+    if (needReload && prevFull) { _.setCandles(prevFull); _.rebuildAfterReplay(); }
     closeSheet(); _.setTool(null);
-    RP = { picking: true };
-    _.showHint('리플레이를 시작할 봉을 누르세요');
+    RP = { picking: true, needReload: needReload };
     $('replay_bar').className = 'show picking';
     $('replay_bar').innerHTML = '<span class="rp-msg">시작할 봉을 누르세요</span><button class="rp-x">취소</button>';
-    $('replay_bar').querySelector('.rp-x').onclick = function () { RP = null; _.showHint(''); $('replay_bar').className = ''; backState(); };
+    $('replay_bar').querySelector('.rp-x').onclick = function () { replayEnd(true); };
     backState();
 }
 chart.subscribeClick(function (param) {
@@ -124,6 +126,7 @@ chart.subscribeClick(function (param) {
 function replayStart(i) {
     _.showHint('');
     _.unsubKline(); _.stopFeatures(true);
+    if (_.bumpLoadSeq) _.bumpLoadSeq();
     RP = { full: CF.candles().slice(), k: i + 1, timer: 0, speed: 0, pos: null, trades: [], marks: [] };
     _.setCandles(RP.full.slice(0, RP.k));
     _.rebuildAfterReplay();
@@ -199,18 +202,20 @@ function replayBar() {
     if ((b = bar.querySelector('.rp-close'))) b.onclick = function () { replayTrade('close'); };
     replayInfo();
 }
-function replayEnd(silent) {
+function replayEnd(silent, skipReload) {
     if (!RP) return;
     var r = RP; RP = null;
     if (r.timer) clearInterval(r.timer);
     if (r.mk) { try { r.mk.detach(); } catch (e) { /* gone */ } }
     $('replay_bar').className = ''; _.showHint('');
     backState();
-    if (r.picking) return;
+    if (r.picking) { if (r.needReload && !skipReload) _.reload(false); return; }
     var cs = CF.candles();
-    if (r.pos) { var p = cs[cs.length - 1].close; r.trades.push({ side: r.pos.side, entry: r.pos.entry, exit: p, t0: r.pos.t, t1: cs[cs.length - 1].time, pnl: rpPnl(r.pos, p) }); }
-    _.setCandles(r.full);
-    _.reload(false);
+    if (r.pos && cs.length) { var p = cs[cs.length - 1].close; r.trades.push({ side: r.pos.side, entry: r.pos.entry, exit: p, t0: r.pos.t, t1: cs[cs.length - 1].time, pnl: rpPnl(r.pos, p) }); }
+    if (!skipReload) {
+        _.setCandles(r.full);
+        _.reload(false);
+    }
     if (silent || !r.trades.length) return;
     var win = r.trades.filter(function (x) { return x.pnl > 0; }).length, sum = r.trades.reduce(function (s, x) { return s + x.pnl; }, 0);
     var rows = [noteRow('수수료와 슬리피지는 빼지 않은 단순 계산입니다. 진입 · 청산은 그 봉의 종가입니다.')];

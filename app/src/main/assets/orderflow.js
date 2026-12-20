@@ -86,13 +86,21 @@ function addCov(a0, a1, t0, t1) {
     E.liveR = null;
     if (E.liveLast) out.forEach(function (r) { if (r.a0 <= E.liveLast && r.a1 >= E.liveLast) E.liveR = r; });
 }
+function isCovered(id) {
+    for (var i = 0; i < E.cov.length; i++) {
+        var r = E.cov[i];
+        if (id >= r.a0 && id <= r.a1) return true;
+        if (r.a0 > id) break;
+    }
+    return false;
+}
 // share of [t0, t1) (ms) that the held ranges cover; the live range runs up to now
 function coverOf(t0, t1) {
-    var now = Date.now(), end = Math.min(t1, now), got = 0;
+    var now = Date.now(), end = Math.min(t1, now), floor = memFrom() * 1000, got = 0;
     if (end <= t0) return 1;
     E.cov.forEach(function (r) {
         var r1 = r.a1 === E.liveLast && E.liveLast ? now : r.t1;
-        var a = Math.max(t0, r.t0), b = Math.min(end, r1);
+        var a = Math.max(t0, r.t0, floor), b = Math.min(end, r1);
         if (b > a) got += b - a;
     });
     return Math.min(1, got / (end - t0));
@@ -145,7 +153,7 @@ function pump() {
             if (gen !== E.gen || !Array.isArray(rows)) return;
             var t0 = Infinity, t1 = -Infinity, n = 0;
             rows.forEach(function (d) {
-                if (d.a < job.from || d.a > job.to) return;
+                if (d.a < job.from || d.a > job.to || isCovered(d.a)) return;
                 addTrade('bn', d.T, +d.p, +d.q, !d.m); sizeFeed('h', d.T, +d.p, +d.q, !d.m); n++;
                 if (d.T < t0) t0 = d.T; if (d.T > t1) t1 = d.T;
             });
@@ -172,9 +180,12 @@ function pump() {
 function histHours() { return +CF.S('fp').hist || 4; }
 // what is missing between the start of the history window and the first live trade, minus what the phone already has or already queued
 function startHistory(firstLive) {
+    if (E.histInFlight) return;
     E.histStarted = true;
+    E.histInFlight = true;
     var gen = E.gen, from = Date.now() - histHours() * 3600000;
     getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + E.sym + '&startTime=' + from + '&limit=1').then(function (r) {
+        if (gen === E.gen) E.histInFlight = false;
         if (gen !== E.gen || !Array.isArray(r) || !r.length) return;
         var cur = r[0].a, end = firstLive - 1;
         var busy = E.cov.map(function (rg) { return { a0: rg.a0, a1: rg.a1 }; });
@@ -187,7 +198,7 @@ function startHistory(firstLive) {
             cur = Math.max(cur, rg.a1 + 1);
         });
         if (cur <= end) queueIds(cur, end);
-    }).catch(function () { /* no history: live trades still fill in */ });
+    }).catch(function () { if (gen === E.gen) E.histInFlight = false; /* no history: live trades still fill in */ });
 }
 
 // ---- IndexedDB -------------------------------------------------------------------------------------------------------
@@ -240,8 +251,9 @@ function save() {
 }
 function memFrom() { return Math.floor(Date.now() / 1000) - (histHours() + 1) * 3600; }
 function prune() {
-    var from = memFrom();
+    var from = memFrom(), fromMs = from * 1000;
     E.min.forEach(function (m, mt) { if (mt < from) E.min.delete(mt); });
+    E.cov = E.cov.filter(function (r) { return r.t1 >= fromMs || (r.a1 === E.liveLast && E.liveLast); });
 }
 function load(sym, tick) {
     var from = Math.floor(Date.now() / 1000) - KEEP_DB_H * 3600, mem = memFrom();
@@ -309,7 +321,8 @@ function engineUse(history) {
                     if (Array.isArray(r[1].sz) && r[1].sz.length === 10) m.sz = r[1].sz.slice();
                     E.min.set(r[0], m);
                 });
-                (st.cov || []).forEach(function (r) { addCov(r.a0, r.a1, r.t0, r.t1); });
+                var covFloor = memFrom() * 1000;
+                (st.cov || []).forEach(function (r) { if (r.t1 >= covFloor) addCov(r.a0, r.a1, r.t0, r.t1); });
                 E.ver++;
             }
             E.pruneT = setInterval(prune, 5 * 60000);
@@ -335,6 +348,7 @@ function engineRelease(history) {
     sizeFlush('l');
     save();
     E.liveR = null;
+    E.histInFlight = false;
     E.gen++;
 }
 // trades of [t0, t1) seconds summed over the minutes, per tick: Map(tickIdx -> [buy, sell]); cached per candle
@@ -651,6 +665,18 @@ function domStep() {
     for (var i = 0; i < STEP_NICE.length; i++) if (t * STEP_NICE[i] >= want) return +(t * STEP_NICE[i]).toPrecision(6);
     return t * STEP_NICE[STEP_NICE.length - 1];
 }
+function syncDomBtn() {
+    var b = document.getElementById('dom_btn');
+    if (!b) return;
+    b.style.display = dom.on ? '' : 'none';
+    b.classList.toggle('on', dom.on && !dom.shut);
+    b.setAttribute('aria-pressed', dom.on && !dom.shut ? 'true' : 'false');
+}
+function toggleDomShut() {
+    dom.shut = !dom.shut;
+    LS.set('domShut', dom.shut);
+    domLayout(); domFast(); domDraw(true);
+}
 function domBuild() {
     var wrap = document.getElementById('main'); if (!wrap || dom.el) return;
     var p = document.createElement('div'); p.id = 'flowpanel';
@@ -658,7 +684,8 @@ function domBuild() {
         '<button class="fp-cfg" aria-label="설정">⚙</button></div><div class="fp-body"><canvas></canvas><div class="fp-tape"></div></div>';
     wrap.appendChild(p); domGrip(p);
     dom.el = p; dom.cv = p.querySelector('canvas'); dom.list = p.querySelector('.fp-tape');
-    p.querySelector('.fp-shut').onclick = function () { dom.shut = !dom.shut; LS.set('domShut', dom.shut); domLayout(); domFast(); domDraw(true); };
+    p.querySelector('.fp-shut').onclick = toggleDomShut;
+    var tb = document.getElementById('dom_btn'); if (tb) tb.onclick = toggleDomShut;
     p.querySelector('.fp-cfg').onclick = function () { CF.openSettings('dom'); };
     dom.cv.addEventListener('click', domTap);
     Array.prototype.forEach.call(p.querySelectorAll('.fp-tab'), function (b) {
@@ -687,16 +714,17 @@ function domGrip(p) {
     g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
 }
 function domLayout() {
-    if (!dom.el) return;
+    if (!dom.el) { syncDomBtn(); return; }
     dom.sizeDirty = true;
-    var w = dom.shut ? 26 : domWidthPx(CF.S('dom').width);
-    dom.el.style.width = w + 'px';
+    var w = dom.shut ? 0 : domWidthPx(CF.S('dom').width);
+    dom.el.style.width = w ? w + 'px' : '';
     dom.el.classList.toggle('shut', dom.shut);
     dom.el.classList.toggle('narrow', !dom.shut && w < 130);
     Array.prototype.forEach.call(dom.el.querySelectorAll('.fp-tab'), function (b) { b.classList.toggle('on', b.getAttribute('data-t') === dom.tab); });
     dom.el.querySelector('.fp-shut').textContent = dom.shut ? '◂' : '▸';
     dom.cv.style.display = dom.tab === 'book' && !dom.shut ? 'block' : 'none';
     dom.list.style.display = dom.tab === 'tape' && !dom.shut ? 'block' : 'none';
+    syncDomBtn();
 }
 function domSyncTimer() {
     if (!dom.on || dom.shut) { clearInterval(dom.timer); dom.timer = 0; dom.timerMs = 0; return; }
@@ -923,6 +951,7 @@ CF.registerFeature('dom', {
         if (dom.fastOn) { dom.fastOn = false; FL.Book.setFast(false); }
         FL.Book.stop(); engineRelease(false);
         if (dom.el) dom.el.style.display = 'none';
+        syncDomBtn();
         window.removeEventListener('resize', domLayout);
     }
 });
@@ -1059,7 +1088,7 @@ function xStop() {
 }
 
 // ---- the other exchanges' CVD: taker buys and sells per minute and exchange (coins and dollars), kept 48 hours -----------
-var XC = { sym: null, min: new Map(), dirty: new Set(), saveT: 0, lo: Infinity, hi: -Infinity };
+var XC = { sym: null, min: new Map(), dirty: new Set(), saveT: 0, lo: Infinity, hi: -Infinity, loading: false };
 var xdbP = null;
 function xdb() {
     if (xdbP) return xdbP;
@@ -1078,10 +1107,10 @@ function xcSpan(mt) { if (mt < XC.lo) XC.lo = mt; if (mt > XC.hi) XC.hi = mt; }
 function xcOpen(sym) {
     if (XC.sym === sym) return;
     xcSave();
-    XC.sym = sym; XC.min = new Map(); XC.dirty = new Set(); XC.lo = Infinity; XC.hi = -Infinity;
+    XC.sym = sym; XC.min = new Map(); XC.dirty = new Set(); XC.lo = Infinity; XC.hi = -Infinity; XC.loading = true;
     var cut = xcCut();
     xdb().then(function (d) {
-        if (!d || XC.sym !== sym) return;
+        if (!d || XC.sym !== sym) { if (XC.sym === sym) XC.loading = false; return; }
         try {
             var tx = d.transaction('min', 'readwrite'), got = 0;
             tx.objectStore('min').openCursor(IDBKeyRange.bound(keyOf(sym, '0000000000'), keyOf(sym, '9999999999'))).onsuccess = function (e) {
@@ -1097,8 +1126,14 @@ function xcOpen(sym) {
                 }
                 c.continue();
             };
-            tx.oncomplete = function () { if (got && XC.sym === sym) xcChanged(); };
-        } catch (e) { /* storage gone: live trades still add up */ }
+            tx.oncomplete = function () {
+                if (XC.sym !== sym) return;
+                XC.loading = false;
+                if (got) xcChanged();
+                if (XC.dirty.size && !XC.saveT) XC.saveT = setTimeout(xcSave, 30000);
+            };
+            tx.onerror = function () { if (XC.sym === sym) XC.loading = false; };
+        } catch (e) { if (XC.sym === sym) XC.loading = false; /* storage gone: live trades still add up */ }
     });
 }
 function xcAdd(src, T, p, q, buy) {
@@ -1112,7 +1147,7 @@ function xcAdd(src, T, p, q, buy) {
 }
 function xcSave() {
     clearTimeout(XC.saveT); XC.saveT = 0;
-    if (!XC.sym || !XC.dirty.size) return;
+    if (!XC.sym || !XC.dirty.size || XC.loading) return;
     var sym = XC.sym, cut = xcCut(), rows = [];
     XC.dirty.forEach(function (mt) { var m = XC.min.get(mt); if (m && mt >= cut) rows.push([keyOf(sym, mt), m]); });
     XC.dirty.clear();

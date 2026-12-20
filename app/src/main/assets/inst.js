@@ -27,11 +27,12 @@ function muted(t) { return '<span style="color:' + CF.C.muted + '">' + t + '</sp
 // "1000PEPEUSDT" -> "PEPE": both sides of the premium are spot prices of the plain coin, so the contract's multiplier drops out
 function baseOf(sym) { var m = /^(?:1000000|10000|1000|100|1M)?([A-Z0-9]+?)(?:USDT|USDC)$/.exec(sym || ''); return m ? m[1] : null; }
 // the price of a bucket series at the close of the candle opening at t: the last bucket that started before the next candle
-function closeAt(rows, t, next, pos) {
+function closeAt(rows, t, next, pos, maxAge) {
     var i = pos.i;
     while (i + 1 < rows.length && rows[i + 1][0] < next) i++;
     pos.i = i;
-    return i >= 0 && i < rows.length && rows[i][0] < next && rows[i][0] >= t - 7 * 86400 ? rows[i][1] : null;
+    var age = maxAge > 0 ? maxAge : 7 * 86400;
+    return i >= 0 && i < rows.length && rows[i][0] < next && rows[i][0] >= t - age ? rows[i][1] : null;
 }
 // merge [time, close] rows into a sorted, de-duplicated list (later rows win: the live bucket changes until it closes)
 function mergeRows(list, add) {
@@ -97,6 +98,7 @@ function cbpLoad() {
         pages.push('/products/' + base + '-USD/candles?granularity=' + g + '&start=' + iso(st) + '&end=' + iso(end));
         end = st;
     }
+    if (!pages.length) { cbp.state = 'none'; CF.scheduleLegend(); return; }
     // the first page alone says whether Coinbase lists the coin; the rest follow only if it does
     var cbP = cbFetch(pages[0]).then(function (a) {
         if (seq !== cbp.seq || !cbRows(a).length) return [];
@@ -135,10 +137,10 @@ function cbpPoints() {
     var key = cbp.seq + '|' + cbp.cb.length + '|' + cbp.bn.length + '|' + (cbp.cb.length ? cbp.cb[cbp.cb.length - 1][1] : 0) + '|' + (cbp.bn.length ? cbp.bn[cbp.bn.length - 1][1] : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0) + '|' + n + '|' + CF.C.up + CF.C.down;
     if (cbp.key === key) return cbp.pts;
     var bnBy = {}; cbp.bn.forEach(function (r) { bnBy[r[0]] = r[1]; });
-    var pos = { i: -1 }, pts = [], avg = [], byT = {}, win = [], sum = 0;
+    var pos = { i: -1 }, pts = [], avg = [], byT = {}, win = [], sum = 0, maxAge = Math.max(cbp.g, CF.secs());
     for (var i = 0; i < cs.length; i++) {
         var t = cs[i].time, next = i + 1 < cs.length ? cs[i + 1].time : CF.nextOpen(t);
-        var b = bnBy[t], c = closeAt(cbp.cb, t, next, pos);
+        var b = bnBy[t], c = closeAt(cbp.cb, t, next, pos, maxAge);
         if (!(b > 0) || !(c > 0)) continue;
         var v = (c - b) / b * 100;
         byT[t] = { v: v, gap: c - b };
@@ -237,9 +239,9 @@ function dvPoints() {
     var cs = CF.candles();
     var key = dv.seq + '|' + dv.rows.length + '|' + (dv.rows.length ? dv.rows[dv.rows.length - 1][1] : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0);
     if (dv.key === key) return dv.pts;
-    var pos = { i: -1 }, pts = [], byT = {};
+    var pos = { i: -1 }, pts = [], byT = {}, maxAge = Math.max(dv.step, CF.secs());
     for (var i = 0; i < cs.length; i++) {
-        var t = cs[i].time, next = i + 1 < cs.length ? cs[i + 1].time : CF.nextOpen(t), v = closeAt(dv.rows, t, next, pos);
+        var t = cs[i].time, next = i + 1 < cs.length ? cs[i + 1].time : CF.nextOpen(t), v = closeAt(dv.rows, t, next, pos, maxAge);
         if (v > 0) { pts.push({ time: t, value: v }); byT[t] = v; }
     }
     dv.key = key; dv.pts = pts; dv.byT = byT;

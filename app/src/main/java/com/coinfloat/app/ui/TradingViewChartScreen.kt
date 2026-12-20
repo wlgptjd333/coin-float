@@ -1073,6 +1073,7 @@ class ChartWebHolder {
     var candleClose by mutableStateOf<CandleClose?>(null)
 
     fun destroy() {
+        runCatching { view?.resumeTimers() }
         view?.destroyChart()
         view = null
         loaded = false
@@ -1203,11 +1204,11 @@ private fun ChartWebView(
                         },
                         forceInterval = { holder.forceInterval.also { holder.forceInterval = null } },
                         onRendererGone = {
-                            // the renderer died: throw this WebView away and build a fresh one
+                            // the renderer died: throw this WebView away and rebuild (capped to avoid infinite GPU crash loops)
                             holder.view?.destroyChart()
                             holder.view = null
                             holder.loaded = false
-                            generation++
+                            if (generation < 3) generation++
                             holder.onBackState(false)
                             holder.candleClose = null
                         }
@@ -1298,6 +1299,8 @@ private val bfxHttp: okhttp3.OkHttpClient by lazy {
     com.coinfloat.app.market.HttpClients.shared.newBuilder()
         .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 }
 private val chartBridgeIoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
@@ -1378,9 +1381,16 @@ private class ChartBridge(
         val store = com.coinfloat.app.alerts.AlertStore(ctx)
         val rules = com.coinfloat.app.alerts.AlertRule.listFromJson(json)
         synchronized(com.coinfloat.app.alerts.AlertStore.LOCK) {
-            // a new rule only looks at candles that close from now on (no alert for what happened before it existed)
+            val prevById = store.rules().associateBy { it.id }
+            // Reset per-rule cursor whenever a rule is new, re-enabled, or has its target/condition edited
             val st = store.state(); val now = System.currentTimeMillis()
-            rules.forEach { r -> if (!st.has(r.id)) st.put(r.id, org.json.JSONObject().put("last", com.coinfloat.app.alerts.AlertTime.lastClosedOpen(r.interval, now))) }
+            rules.forEach { r ->
+                val prev = prevById[r.id]
+                val changed = prev == null || (!prev.on && r.on) || prev.copy(on = r.on) != r
+                if (!st.has(r.id) || changed) {
+                    st.put(r.id, org.json.JSONObject().put("last", com.coinfloat.app.alerts.AlertTime.lastClosedOpen(r.interval, now)))
+                }
+            }
             store.saveRules(rules)
             val ids = rules.map { it.id }.toSet()
             st.keys().asSequence().toList().filter { it !in ids }.forEach { st.remove(it) }
@@ -1402,9 +1412,6 @@ private class ChartBridge(
                 com.coinfloat.app.alerts.LiveAlertMonitor.refresh(ctx)
             }
             "liveScreenOff:1", "liveScreenOff:0" -> com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOffAllowed(ctx, arg == "liveScreenOff:1")
-            "exact" -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) runCatching {
-                ctx.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
             // the app's own page in the system settings (battery > unrestricted); no permission is requested
             "battery" -> runCatching {
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1432,7 +1439,7 @@ private class ChartBridge(
         chartBridgeIoScope.launch {
             val body = runCatching {
                 val req = okhttp3.Request.Builder().url("https://api-pub.bitfinex.com$path").get().build()
-                com.coinfloat.app.market.awaitCall(bfxHttp.newCall(req)).use { r -> if (r.isSuccessful) r.body?.string().orEmpty() else "" }
+                com.coinfloat.app.market.awaitCall(bfxHttp.newCall(req)).use { r -> if (r.isSuccessful) r.body?.string().orEmpty().take(400_000) else "" }
             }.getOrDefault("")
             runCatching {
                 webView.post {
@@ -1491,16 +1498,18 @@ private class ChartBridge(
     fun saveSettings(arg: String?) {
         val parts = arg.orEmpty().split("|", limit = 2)
         if (parts.size != 2 || parts[1].length > 5_000_000) return
-        val name = parts[0]
+        val cleanName = parts[0]
             .filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }
             .replace("..", "")
             .trimStart('.')
-            .take(60)
+            .take(55)
             .ifEmpty { "coinfloat-settings.json" }
+        val name = if (cleanName.endsWith(".json", ignoreCase = true)) cleanName else "$cleanName.json"
         val payload = parts[1]
         val ctx = webView.context
         chartBridgeIoScope.launch {
             val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }
+            dir.listFiles()?.filter { it.name.endsWith(".json", ignoreCase = true) }?.forEach { runCatching { it.delete() } }
             val file = java.io.File(dir, name)
             runCatching { file.writeText(payload) }.getOrElse { return@launch }
             val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file) }.getOrNull() ?: return@launch
@@ -1562,18 +1571,15 @@ private class ChartBridge(
     @JavascriptInterface
     fun appSettingsGet(arg: String?): String {
         val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(webView.context)
-        val settings = kotlinx.coroutines.runBlocking {
-            withTimeoutOrNull(2_000L) { repo.awaitSettings() }
-        } ?: repo.settingsFlow.value
-        return com.coinfloat.app.settings.SettingsSync.toJson(settings).toString()
+        return com.coinfloat.app.settings.SettingsSync.toJson(repo.settingsFlow.value).toString()
     }
 
     @JavascriptInterface
     fun appSettingsPut(json: String?) {
         val o = runCatching { org.json.JSONObject(json.orEmpty()) }.getOrNull() ?: return
         val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(webView.context)
-        runCatching {
-            kotlinx.coroutines.runBlocking {
+        chartBridgeIoScope.launch {
+            runCatching {
                 withTimeoutOrNull(2_000L) { repo.mergeSynced(o) }
             }
         }
@@ -1584,7 +1590,13 @@ private class ChartBridge(
         val value = text.orEmpty().take(5_000_000)
         webView.post {
             val cm = webView.context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return@post
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("CoinFloat 설정", value))
+            val clip = android.content.ClipData.newPlainText("CoinFloat 설정", value)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+            }
+            cm.setPrimaryClip(clip)
         }
     }
 
@@ -1722,12 +1734,16 @@ private fun createChartWebView(
                 if (view != null) onLoaded(view)
             }
 
-            // Links must never replace the chart page.
+            // Block subframes (prevents remote iframes from accessing AndroidBridge) and allow only explicit http(s) links.
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val req = request ?: return false
-                if (!req.isForMainFrame || req.url.scheme == "file") return false
-                runCatching {
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, req.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                val req = request ?: return true
+                if (!req.isForMainFrame) return true
+                if (req.url.toString() == CHART_PAGE_URL) return false
+                val scheme = req.url.scheme?.lowercase()
+                if ((scheme == "https" || scheme == "http") && req.hasGesture()) {
+                    runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, req.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                 }
                 return true
             }
@@ -1738,6 +1754,7 @@ private fun createChartWebView(
             }
         }
 
+        resumeTimers()
         tag = symbol()
         loadUrl(CHART_PAGE_URL)
     }

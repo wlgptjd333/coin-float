@@ -63,7 +63,9 @@ function kpFx() {
         .then(function (v) { if (v > 0) { kp.fx = v; kp.fxAt = Date.now(); } return kp.fx; });
 }
 function kimchi(sym) {
-    kpBase(sym).then(function (b) { if (kp.sym === sym) kimchiWith(sym, b); }, function () { /* ignore */ });
+    kpBase(sym).then(function (b) { if (kp.sym === sym) kimchiWith(sym, b); }, function () {
+        if (kp.sym === sym) { clearTimeout(kp.timer); kp.timer = setTimeout(function () { if (kp.sym === sym) kimchi(sym); }, 30000); }
+    });
 }
 function kpMarkets() {
     if (kp.mk && Date.now() - kp.mkAt < 3600000) return Promise.resolve(kp.mk);
@@ -85,7 +87,12 @@ function kimchiWith(sym, b) {
         if (!r[0]) { kp.sym = null; return; }
         var coin = r[0].filter(function (t) { return t.market === 'KRW-' + b.coin; })[0], usdt = r[0].filter(function (t) { return t.market === 'KRW-USDT'; })[0];
         var here = ms.last > 0 ? ms.last / b.mult : 0, krw = coin && +coin.trade_price, fx = r[1];
-        if (!(here > 0 && krw > 0 && fx > 0)) return;
+        if (!(here > 0)) {
+            clearTimeout(kp.timer);
+            kp.timer = setTimeout(function () { if (kp.sym === sym) kimchi(sym); }, 3000);
+            return;
+        }
+        if (!(krw > 0 && fx > 0)) return;
         var p = (krw / (here * fx) - 1) * 100, el = $('ms_kp');
         msSet('ms_kpv', (p >= 0 ? '+' : '') + p.toFixed(2) + '%');
         if (el) el.title = '업비트 원화 가격과 해외 가격 × 환율 ' + Math.round(fx).toLocaleString('en-US') + '원의 차이' +
@@ -103,7 +110,10 @@ function stripRangeHl(sym) {
         if (ms.sym !== sym || !Array.isArray(a) || !a.length) return;
         var lo = Infinity, hi = 0;
         a.forEach(function (c) { lo = Math.min(lo, +c.l); hi = Math.max(hi, +c.h); });
-        if (hi > lo && lo > 0) { ms.lo = lo; ms.hi = hi; }
+        if (hi > lo && lo > 0) {
+            ms.lo = lo; ms.hi = hi;
+            if (ms.last > 0) stripDay(Math.min(lo, ms.last), Math.max(hi, ms.last), ms.last, 0);
+        }
     }, function () { /* keep last range */ });
     clearTimeout(ms.timer);
     ms.timer = setTimeout(function () { if (ms.sym === sym) stripRangeHl(sym); }, 60000);
@@ -215,12 +225,14 @@ function watchListBox(key, rerender) {
                 : fetch('https://fapi.binance.com/fapi/v1/ticker/price?symbol=' + encodeURIComponent(v)).then(function (r) { return r.ok; }, function () { return true; });
             ok.then(function (yes) {
                 if (!yes) { toast(v.replace(/USDT$/, '') + ': 바이낸스 선물에 없는 종목이에요'); return; }
-                list.push(v); saveWatch(list); if (CF._sheets && CF._sheets.settingsKey() === 'watch') rerender();
+                var cur = watchList();
+                if (cur.indexOf(v) >= 0 || cur.length >= WATCH_MAX) return;
+                cur.push(v); saveWatch(cur); if (CF._sheets && CF._sheets.settingsKey() === 'watch') rerender();
             });
         };
         add.querySelector('.sv').onclick = function () { addSym(inp.value); };
         inp.onkeydown = function (e) { if (e.key === 'Enter') addSym(inp.value); };
-        [symbol].concat(WATCH_DEF).filter(function (s, k, a) { return s && a.indexOf(s) === k && list.indexOf(s) < 0; }).forEach(function (s) {
+        [symbol].concat(WATCH_DEF).filter(function (s, k, a) { return s && venueOf(s) !== 'var' && a.indexOf(s) === k && list.indexOf(s) < 0; }).forEach(function (s) {
             var c = document.createElement('button'); c.textContent = '＋ ' + watchName(s) + (s === symbol ? ' (지금 차트)' : ''); c.onclick = function () { addSym(s); }; seg.appendChild(c);
         });
         box.appendChild(add);
@@ -255,7 +267,7 @@ function watchRank(mode, n) {
     wt.rankT = setTimeout(function () { var c = S('watch'); if (my === wt.seq && c.mode === mode && CF.active()) watchRank(mode, c.n); }, 60000);
 }
 function watchShow(list) {
-    var key = list.join(',');
+    var key = S('watch').mode + '|' + list.join(',');
     if (key !== wt.key) {
         wt.key = key; wt.syms = list; wt.el = {};
         var box = wt.side ? $('wside') : $('wstrip'), other = wt.side ? $('wstrip') : $('wside');

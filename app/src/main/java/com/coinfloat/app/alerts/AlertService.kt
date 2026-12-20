@@ -1,5 +1,6 @@
 package com.coinfloat.app.alerts
 
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
@@ -72,9 +75,9 @@ class AlertStore(context: Context) {
             AlertRule(id = "$id-hdiv1d", symbol = s, interval = "1d", kind = "div", src = "rsi", reg = false, hid = true, right = 3, up = true, down = true)
         )
     }
-    /** The one switch for every alert (1.92.0): off, nothing is scheduled, no socket opens, the rules keep their own switches. */
+    /** The one switch for every alert: defaults to off on fresh installs (opt-in) so Doze is never woken unasked. */
     var enabled: Boolean
-        get() = prefs.getBoolean("enabled", true)
+        get() = prefs.getBoolean("enabled", false)
         set(on) {
             synchronized(LOCK) {
                 if (on && !enabled) {
@@ -91,29 +94,32 @@ class AlertStore(context: Context) {
     /** The rules that are switched on, none while [enabled] is off. */
     fun activeRules(): List<AlertRule> = if (enabled) rules().filter { it.on } else emptyList()
 
-    fun saveRules(list: List<AlertRule>) {
+    fun saveRules(list: List<AlertRule>, sync: Boolean = false) {
         val a = JSONArray(); list.take(AlertRule.MAX_RULES).forEach { a.put(it.toJson()) }
-        prefs.edit().putString("rules", a.toString()).apply()
-        // progress of rules that are gone is dropped
         val keep = list.map { it.id }.toSet()
         val st = state(); st.keys().asSequence().toList().filter { it !in keep }.forEach { st.remove(it) }
-        prefs.edit().putString("state", st.toString()).apply()
+        write(prefs.edit().putString("rules", a.toString()).putString("state", st.toString()), sync)
     }
 
     /** Per rule: "last" = open time of the newest candle checked, "keys" = signals already sent (divergences repeat otherwise). */
     fun state(): JSONObject = runCatching { JSONObject(prefs.getString("state", "{}") ?: "{}") }.getOrDefault(JSONObject())
-    fun saveState(o: JSONObject) { prefs.edit().putString("state", o.toString()).apply() }
+    fun saveState(o: JSONObject, sync: Boolean = false) { write(prefs.edit().putString("state", o.toString()), sync) }
 
     fun history(): List<AlertEvent> = runCatching {
         val a = JSONArray(prefs.getString("history", "[]"))
         (0 until a.length()).map { AlertEvent.fromJson(a.getJSONObject(it)) }
     }.getOrDefault(emptyList())
-    fun addHistory(events: List<AlertEvent>) {
+    fun addHistory(events: List<AlertEvent>, sync: Boolean = false) {
         val all = (events + history()).take(MAX_HISTORY)
         val a = JSONArray(); all.forEach { a.put(it.toJson()) }
-        prefs.edit().putString("history", a.toString()).apply()
+        write(prefs.edit().putString("history", a.toString()), sync)
     }
     fun clearHistory() { synchronized(LOCK) { prefs.edit().putString("history", "[]").apply() } }
+
+    @SuppressLint("ApplySharedPref")
+    private fun write(ed: android.content.SharedPreferences.Editor, sync: Boolean) {
+        if (sync) ed.commit() else ed.apply()
+    }
 
     companion object {
         const val MAX_HISTORY = 100
@@ -142,12 +148,8 @@ object AlertScheduler {
         val batchMs = AlertBatch.activeMs(context)
         val at = (AlertBatch.nextWake(intervals, now, batchMs) ?: return) + SETTLE_MS
         val everyClose = (AlertBatch.nextWake(intervals, now, 0L) ?: return) + SETTLE_MS
-        try {
-            if (canExact(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        } catch (e: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        }
+        // Play Store compliant inexact scheduling: never requires SCHEDULE_EXACT_ALARM
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         // Batching with the screen off: also a plain alarm at the next close that does not wake the phone. It goes off
         // as soon as the phone is awake anyway (the screen is turned on), so the short rules are back on their own
         // closes right away instead of at the next batch boundary.
@@ -155,10 +157,7 @@ object AlertScheduler {
         Log.d(TAG, "next check in ${(at - now) / 1000}s for ${rules.size} rules" + if (batchMs > 0) " (screen off, batch ${batchMs / 60_000}m)" else "")
     }
 
-    fun canExact(context: Context): Boolean {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
-    }
+    fun canExact(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = true
 
     private fun pending(context: Context, code: Int): PendingIntent = PendingIntent.getBroadcast(
         context, code, Intent(context, AlertReceiver::class.java).setAction(ACTION_CHECK),
@@ -170,8 +169,7 @@ class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
-            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> { AlertScheduler.schedule(app); return }
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> { AlertScheduler.schedule(app); return }
         }
         val done = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -220,7 +218,8 @@ object AlertRunner {
         com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).get().build())).use { r ->
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
             val a = JSONArray(r.body?.string() ?: "[]")
-            val cur = AlertTime.currentOpen(interval, now)
+            val refNow = r.headers.getDate("Date")?.time ?: now
+            val cur = AlertTime.currentOpen(interval, refNow)
             return (0 until a.length()).map { a.getJSONArray(it) }.filter { it.getLong(0) < cur }.map {
                 Bar(it.getLong(0), it.getString(1).toDouble(), it.getString(2).toDouble(), it.getString(3).toDouble(),
                     it.getString(4).toDouble(), it.getString(5).toDouble(), it.getString(9).toDouble())
@@ -247,6 +246,8 @@ object AlertRunner {
         return rows.filter { it[0].toLong() < cur }.map { Bar(it[0].toLong(), it[1], it[2], it[3], it[4], it[5], it[5] / 2) }
     }
 
+    private fun deltaWindow(interval: String): Int = when (interval) { "1d" -> 150; "12h" -> 200; else -> 300 }
+
     /** Signals of one rule on the newest closed candle. */
     fun evaluate(rule: AlertRule, bars: List<Bar>): Signal? = when (rule.kind) {
         "vol" -> AlertEngine.volumeSpike(bars, rule.mult, rule.vlen, rule.up, rule.down, rule.minBody)
@@ -255,9 +256,9 @@ object AlertRunner {
             when (rule.src) { "macd" -> AlertEngine.Source.MACD; "cvd" -> AlertEngine.Source.CVD; "vol" -> AlertEngine.Source.VOLUME; else -> AlertEngine.Source.RSI },
             regular = rule.reg, hidden = rule.hid, bull = rule.up, bear = rule.down, right = rule.right
         )
-        "brk" -> AlertEngine.breakout(bars, rule.len, rule.up, rule.down, rule.volMult, rule.emaFilter, rule.deltaFilter)
+        "brk" -> AlertEngine.breakout(bars, rule.len, rule.up, rule.down, rule.volMult, rule.emaFilter, rule.deltaFilter, deltaWindow(rule.interval))
         "exh" -> AlertEngine.exhaustion(bars, rule.mult, rule.range, rule.wick, low = rule.down, high = rule.up, len = rule.vlen, rsiFilter = rule.rsiFilter)
-        "sc" -> AlertEngine.climax(bars, rule.mult, low = rule.down, high = rule.up, len = rule.vlen, rsiFilter = rule.rsiFilter, emaFilter = rule.emaFilter)
+        "sc" -> AlertEngine.climax(bars, rule.mult, low = rule.down, high = rule.up, len = rule.vlen, rsiFilter = rule.rsiFilter, emaFilter = rule.emaFilter, deltaWindow = deltaWindow(rule.interval))
         "ind" -> AlertEngine.indicatorCross(bars, rule.cond, rule.up, rule.down, rule.len, rule.lvl, rule.len2, rule.ma != "sma", rule.bbm)
         "line" -> AlertEngine.lineCross(bars, rule.t1, rule.p1, rule.t2, rule.p2, AlertTime.length(rule.interval), rule.up, rule.down,
             rule.label.ifEmpty { if (rule.p1 == rule.p2) AlertEngine.fmtP(rule.p1) else "추세선" }, rule.log, rule.emaFilter)
@@ -286,7 +287,7 @@ object AlertRunner {
             groups.keys.map { k ->
                 async {
                     k to try {
-                        fetchBars(k.first, k.second, now)
+                        withTimeoutOrNull(5_500L) { fetchBars(k.first, k.second, now) }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -301,43 +302,61 @@ object AlertRunner {
             AlertBatch.setLastShortCheck(context, now)
         }
         val coverMs = AlertBatch.coverFor(lastShort, now, batchMs, periodMs)
-        // the live monitor may have sent something meanwhile: read the state again and hold the lock while checking
+        // Evaluate outside AlertStore.LOCK with cooperative cancellation, then merge & commit synchronously before finish().
         val events = ArrayList<AlertEvent>()
-        synchronized(AlertStore.LOCK) { checkDue(store, due, fetched, now, events, coverMs) }
+        checkDue(store, due, fetched, now, events, coverMs)
         if (events.isNotEmpty()) events.forEach { AlertNotifier.post(context, it) }
     }
 
-    private fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>, coverMs: Long) {
-        val state = store.state()
-        val disable = HashSet<String>()
-        val latestById = store.activeRules().associateBy { it.id }     // re-read latest params & one-shot disables
+    private data class RuleResult(val rule: AlertRule, val lastOpen: Long, val hits: List<Signal>, val disableOnce: Boolean)
+
+    private suspend fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>, coverMs: Long) {
+        val (initState, latestById) = synchronized(AlertStore.LOCK) { store.state() to store.activeRules().associateBy { it.id } }
+        val computed = ArrayList<RuleResult>()
         for (orig in due) {
+            currentCoroutineContext().ensureActive()
             val r = latestById[orig.id] ?: continue
             if (r.symbol != orig.symbol || r.interval != orig.interval) continue
-            val bars = fetched[r.symbol to r.interval] ?: continue        // network down: try again at the next close
+            val bars = fetched[r.symbol to r.interval] ?: continue
             if (bars.isEmpty()) continue
-            val st = state.optJSONObject(r.id) ?: JSONObject()
-            val sent = st.optJSONArray("keys") ?: JSONArray()
-            val seen = st.optLong("last", 0L)
-            // Every closed candle the rule has not seen is checked as it stood when it closed (an alarm that came late,
-            // after the phone dozed through a candle or two, still catches what happened), oldest first.
+            val seen = initState.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L
             val fresh = if (seen <= 0L) listOf(bars.lastIndex)
             else bars.indices.filter { bars[it].openTime > seen }.takeLast(AlertBatch.catchUp(r.interval, coverMs, MAX_CATCHUP))
+            val hits = ArrayList<Signal>()
+            var disableOnce = false
             for (k in fresh) {
+                currentCoroutineContext().ensureActive()
                 val sig = evaluate(r, bars.subList(0, k + 1)) ?: continue
-                if ((0 until sent.length()).any { sent.optString(it) == sig.key }) continue
-                sent.put(sig.key)
-                while (sent.length() > 20) sent.remove(0)
-                events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, sig.detail, sig.marker, sig.dir, brief = sig.notifyText)
-                if (r.once) { disable += r.id; break }
+                hits += sig
+                if (r.once) { disableOnce = true; break }
             }
-            st.put("last", bars.last().openTime)
-            st.put("keys", sent)
-            state.put(r.id, st)
+            computed += RuleResult(r, bars.last().openTime, hits, disableOnce)
         }
-        store.saveState(state)
-        if (disable.isNotEmpty()) store.saveRules(store.rules().map { if (it.id in disable) it.copy(on = false) else it })
-        if (events.isNotEmpty()) store.addHistory(events)
+        if (computed.isEmpty()) return
+        synchronized(AlertStore.LOCK) {
+            val state = store.state()
+            val disable = HashSet<String>()
+            val currentById = store.activeRules().associateBy { it.id }
+            for (res in computed) {
+                val r = currentById[res.rule.id] ?: continue
+                if (r.symbol != res.rule.symbol || r.interval != res.rule.interval) continue
+                val st = state.optJSONObject(r.id) ?: JSONObject()
+                val sent = st.optJSONArray("keys") ?: JSONArray()
+                for (sig in res.hits) {
+                    if ((0 until sent.length()).any { sent.optString(it) == sig.key }) continue
+                    sent.put(sig.key)
+                    while (sent.length() > 20) sent.remove(0)
+                    events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, sig.detail, sig.marker, sig.dir, brief = sig.notifyText)
+                    if (res.disableOnce) { disable += r.id; break }
+                }
+                st.put("last", maxOf(st.optLong("last", 0L), res.lastOpen))
+                st.put("keys", sent)
+                state.put(r.id, st)
+            }
+            store.saveState(state, sync = true)
+            if (disable.isNotEmpty()) store.saveRules(store.rules().map { if (it.id in disable) it.copy(on = false) else it }, sync = true)
+            if (events.isNotEmpty()) store.addHistory(events, sync = true)
+        }
     }
 }
 

@@ -43,8 +43,8 @@ class FloatingOverlayService : Service() {
         private const val PULSE_QUIET_GRACE_MS = 1_500L
         private const val PULSE_OPEN_MAX_MS = 8_000L
         private const val PULSE_MIN_REST_MS = 2_000L
-        // On the lock screen the notification is the only price in view, and it is only looked at for a moment.
-        private const val NOTIFICATION_PRICE_LOCKED_MS = 1_000L
+        // On the lock screen the notification is the only price in view; 5s keeps battery friendly on brief peeks.
+        private const val NOTIFICATION_PRICE_LOCKED_MS = 5_000L
 
         private val _isServiceActive = MutableStateFlow(false)
         val isServiceActive: StateFlow<Boolean> = _isServiceActive.asStateFlow()
@@ -61,6 +61,7 @@ class FloatingOverlayService : Service() {
 
     private var priceUpdateJob: Job? = null
     private var lastSubscribedSymbols: List<String>? = null
+    @Volatile
     private var isServiceRunning = false
 
     // The market feed only has a consumer while the screen is on AND the overlay is visible. Keeping the socket
@@ -176,15 +177,16 @@ class FloatingOverlayService : Service() {
                     overlayController.onScreenStateChanged(false)
                 }
                 Intent.ACTION_SCREEN_ON -> {
-                    // Behind the lock screen the overlay is invisible (its chart stays idle), but the notification
-                    // on the lock screen is not: resume the feed so it shows current prices.
+                    // Brief lock-screen peeks (unrelated notifications) should not spin up live alert sockets; wait for unlock.
                     keyguardLocked = isKeyguardLocked()
                     Log.d(TAG, "Screen ON detected (locked=$keyguardLocked)")
                     overlayController.onScreenStateChanged(!keyguardLocked)
                     feedScreenOn = true
                     syncFeed()
-                    com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(true)
-                    com.coinfloat.app.alerts.AlertScheduler.schedule(applicationContext)    // back to every close
+                    if (!keyguardLocked) {
+                        com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(true)
+                        com.coinfloat.app.alerts.AlertScheduler.schedule(applicationContext)
+                    }
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     Log.d(TAG, "Unlocked: resuming market data")
@@ -192,6 +194,8 @@ class FloatingOverlayService : Service() {
                     overlayController.onScreenStateChanged(true)
                     feedScreenOn = true
                     syncFeed()
+                    com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(true)
+                    com.coinfloat.app.alerts.AlertScheduler.schedule(applicationContext)
                     // catch the overlay up with prices that arrived while it was hidden behind the lock screen
                     if (overlayController.isShowing()) {
                         overlayController.updatePrices(
@@ -369,9 +373,11 @@ class FloatingOverlayService : Service() {
     }
 
     private var startJob: Job? = null
+    private var stopJob: Job? = null
 
     private fun handleStart() {
         Log.d(TAG, "handleStart: starting foreground service and overlay")
+        stopJob?.cancel(); stopJob = null
         startJob?.cancel()
         _isServiceActive.value = true
         feedOverlayVisible = true
@@ -414,6 +420,12 @@ class FloatingOverlayService : Service() {
         syncFeed()
         serviceScope.launch {
             settingsRepository.updateOverlayVisible(false)
+        }
+        // Play specialUse policy: do not keep an idle foreground service running when both overlay and live alerts are inactive.
+        val hasLiveRules = com.coinfloat.app.alerts.AlertStore(this).activeRules().any { it.live }
+        if (!hasLiveRules) {
+            stopWithoutForgetting()
+            return
         }
         updateNotification(shownState(), force = wasStarting)
     }
@@ -473,11 +485,12 @@ class FloatingOverlayService : Service() {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
-        serviceScope.launch {
+        stopJob?.cancel()
+        stopJob = serviceScope.launch {
             try {
                 settingsRepository.updateServiceEnabled(false)
             } finally {
-                if (!isServiceRunning) stopSelf()
+                if (!_isServiceActive.value && !isServiceRunning) stopSelf()
             }
         }
     }
@@ -608,6 +621,7 @@ class FloatingOverlayService : Service() {
             isOverlayVisible = effectiveVisible,
             content = content
         )
+        if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) return
         notificationManager.notify(CoinFloatNotification.NOTIFICATION_ID, notification)
     }
 

@@ -82,6 +82,8 @@ data class AlertRule(
             val id = o.optString("id").filter { it.isLetterOrDigit() || it == '-' }.take(40).ifEmpty { return null }
             val p1 = o.optDouble("p1", 0.0)
             val p2 = o.optDouble("p2", p1)
+            val t1 = o.optLong("t1", 0)
+            val t2 = o.optLong("t2", 0)
             if (kind == "line" && !(p1 > 0 && p2 > 0 && p1.isFinite() && p2.isFinite())) return null
             return AlertRule(
                 id = id, symbol = symbol, interval = interval, kind = kind,
@@ -92,7 +94,7 @@ data class AlertRule(
                 up = o.optBoolean("up", true), down = o.optBoolean("down", true),
                 len = o.optInt("len", 20).coerceIn(2, 400), right = o.optInt("right", 3).coerceIn(1, 10),
                 volMult = o.optDouble("volMult", 0.0).let { if (it.isFinite()) it.coerceIn(0.0, 20.0) else 0.0 },
-                t1 = o.optLong("t1", 0), p1 = p1, t2 = o.optLong("t2", 0), p2 = p2,
+                t1 = t1, p1 = p1, t2 = t2, p2 = p2,
                 log = o.optBoolean("log", false) && kind == "line",
                 label = o.optString("label").take(40), drawing = o.optString("drawing").take(40),
                 cond = o.optString("cond", "rsi").takeIf { it in CONDS } ?: "rsi",
@@ -104,7 +106,7 @@ data class AlertRule(
                 live = o.optBoolean("live", false) && kind != "div" && kind != "exh" && kind != "sc",
                 range = o.optDouble("range", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 20.0) else 0.4 },
                 wick = o.optDouble("wick", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 0.9) else 0.4 },
-                emaFilter = o.optBoolean("emaFilter", false) && (kind == "brk" || kind == "line" || kind == "sc"),
+                emaFilter = o.optBoolean("emaFilter", false) && (kind == "brk" || kind == "sc" || (kind == "line" && p1 != p2 && t1 != t2)),
                 rsiFilter = o.optBoolean("rsiFilter", false) && (kind == "exh" || kind == "sc"),
                 deltaFilter = o.optBoolean("deltaFilter", false) && kind == "brk"
             )

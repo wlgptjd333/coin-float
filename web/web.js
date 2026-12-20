@@ -63,28 +63,35 @@ function titleFeed(sym) {
     if (!/^VAR-/.test(sym)) connectTitle();                // Variational: no public stream
 }
 function connectTitle() {
-    var sym = tf.sym, hl = /^HL-/.test(sym), name = sym.toLowerCase() + '@miniTicker', coin = hlNames[sym] || hlGuess(sym), ws;
-    try { ws = new WebSocket(hl ? HL_WS : WS_URL); } catch (e) { retryTitle(); return; }
-    tf.ws = ws;
-    ws.onopen = function () {
-        tf.delay = 1000;
-        if (hl) {
-            ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: coin } }));
-            tf.ping = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);
-        } else ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: [name], id: 1 }));
+    var sym = tf.sym, hl = /^HL-/.test(sym), name = sym.toLowerCase() + '@miniTicker';
+    var openWith = function (coin) {
+        if (!document.hidden || tf.sym !== sym || tf.ws) return;
+        var ws;
+        try { ws = new WebSocket(hl ? HL_WS : WS_URL); } catch (e) { retryTitle(); return; }
+        tf.ws = ws;
+        ws.onopen = function () {
+            tf.delay = 1000;
+            if (hl) {
+                ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: coin } }));
+                tf.ping = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);
+            } else ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: [name], id: 1 }));
+        };
+        ws.onmessage = function (e) {
+            var m; try { m = JSON.parse(e.data); } catch (err) { return; }
+            var d = hl ? m && m.channel === 'activeAssetCtx' && m.data && m.data.coin === coin && m.data.ctx && { c: +m.data.ctx.midPx || +m.data.ctx.markPx, o: +m.data.ctx.prevDayPx }
+                : m && m.stream === name && m.data;
+            if (!d || sym !== tf.sym) return;
+            var close = +d.c, open = +d.o;
+            if (!(close > 0)) return;
+            var price = window.CF && window.CF.symbol() === sym ? window.CF.fmtPrice(close) : String(close);
+            var pct = open > 0 ? (close - open) / open * 100 : null;
+            setTitle(price + (pct == null ? '' : ' ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%') + ' ' + shortName(sym));
+        };
+        ws.onclose = function () { clearInterval(tf.ping); tf.ping = 0; if (tf.ws === ws) { tf.ws = null; retryTitle(); } };
     };
-    ws.onmessage = function (e) {
-        var m; try { m = JSON.parse(e.data); } catch (err) { return; }
-        var d = hl ? m && m.channel === 'activeAssetCtx' && m.data && m.data.coin === coin && m.data.ctx && { c: +m.data.ctx.midPx || +m.data.ctx.markPx, o: +m.data.ctx.prevDayPx }
-            : m && m.stream === name && m.data;
-        if (!d || sym !== tf.sym) return;
-        var close = +d.c, open = +d.o;
-        if (!(close > 0)) return;
-        var price = window.CF && window.CF.symbol() === sym ? window.CF.fmtPrice(close) : String(close);
-        var pct = open > 0 ? (close - open) / open * 100 : null;
-        setTitle(price + (pct == null ? '' : ' ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%') + ' ' + shortName(sym));
-    };
-    ws.onclose = function () { clearInterval(tf.ping); tf.ping = 0; if (tf.ws === ws) { tf.ws = null; retryTitle(); } };
+    if (hl && !hlNames[sym] && window.CF && typeof window.CF.hlCoin === 'function') {
+        window.CF.hlCoin(sym).then(function (c) { hlNames[sym] = c; openWith(c); }, function () { openWith(hlGuess(sym)); });
+    } else openWith(hlNames[sym] || hlGuess(sym));
 }
 function retryTitle() {
     clearTimeout(tf.timer);
@@ -145,8 +152,13 @@ function loadTickers() {
         return tickers;
     });
 }
-// the price as the exchange sent it, with thousands separators (59104.4 -> 59,104.4; 0.006082 stays as it is)
-function fmtLast(p) { var s = String(+p), i = s.indexOf('.'), a = i < 0 ? s : s.slice(0, i); return a.replace(/\B(?=(\d{3})+$)/g, ',') + (i < 0 ? '' : s.slice(i)); }
+// the price as the exchange sent it, with thousands separators (59104.4 -> 59,104.4; 0.00000052 stays decimal)
+function fmtLast(p) {
+    var n = +p; if (!isFinite(n)) return '—';
+    var s = n > 0 && n < 1e-4 ? n.toFixed(10).replace(/0+$/, '').replace(/\.$/, '') : String(n);
+    var i = s.indexOf('.'), a = i < 0 ? s : s.slice(0, i);
+    return a.replace(/\B(?=(\d{3})+$)/g, ',') + (i < 0 ? '' : s.slice(i));
+}
 function fmtVol(v) { v = +v; return v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : (v / 1e3).toFixed(0) + 'K'; }
 
 // ---- favorites (★) and the ranking the list is sorted by ------------------------------------------------------------
@@ -178,7 +190,7 @@ function openSearch() {
     tabsWrap.appendChild(tabs);
     var list = document.createElement('div');
     list.className = 'card-wrap';
-    var fav = readFav(), sort = readSort();
+    var fav = readFav(), sort = readSort(), loadErr = false;
     if (sort === 'fav' && !fav.length) sort = 'vol';
     [['fav', '★ 관심'], ['vol', '거래대금'], ['up', '상승'], ['down', '하락']].forEach(function (o) {
         var b = document.createElement('button');
@@ -202,6 +214,7 @@ function openSearch() {
             var i = fav.indexOf(t.symbol);
             if (i >= 0) fav.splice(i, 1); else fav.push(t.symbol);
             saveFav(fav);
+            if (CF._strips && CF._strips.watchSync) CF._strips.watchSync();
             if (sort === 'fav') render();
             else {
                 var now = fav.indexOf(t.symbol) >= 0;
@@ -237,14 +250,25 @@ function openSearch() {
             list.appendChild(row);
             return ++n >= 80;
         });
-        if (!n) list.appendChild(CF.noteRow(!tickers ? '불러오는 중…' : !tokens.length && sort === 'fav' ? '☆를 눌러 관심 종목을 모아 두세요' : '찾는 종목이 없어요'));
+        if (!n) {
+            if (!tickers && loadErr) {
+                list.appendChild(CF.noteRow('목록을 불러오지 못했어요'));
+                var retry = document.createElement('button'); retry.className = 'reset'; retry.textContent = '다시 시도';
+                retry.onclick = function () { fetchList(); };
+                list.appendChild(retry);
+            } else list.appendChild(CF.noteRow(!tickers ? '불러오는 중…' : !tokens.length && sort === 'fav' ? '☆를 눌러 관심 종목을 모아 두세요' : '찾는 종목이 없어요'));
+        }
+    }
+    function fetchList() {
+        loadErr = false; render();
+        loadTickers().then(render, function () { loadErr = true; render(); });
     }
     inp.onfocus = function () { var bg = document.getElementById('sheet_bg'), sh = document.getElementById('sheet'); if (bg) bg.classList.add('find'); if (sh) sh.scrollTop = 0; };
+    inp.onblur = function () { if (!inp.value.trim()) { var bg = document.getElementById('sheet_bg'); if (bg) bg.classList.remove('find'); } };
     inp.oninput = render;
     inp.onkeydown = function (e) { if (e.key === 'Enter') { var r = list.querySelector('.row-opt'); if (r) r.click(); } };
     CF.openSheet('종목 선택', [searchWrap, tabsWrap, list]);
-    render();
-    loadTickers().then(render, function () { list.innerHTML = ''; list.appendChild(CF.noteRow('목록을 불러오지 못했어요')); });
+    fetchList();
     if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(function () { inp.focus(); }, 50);
 }
 

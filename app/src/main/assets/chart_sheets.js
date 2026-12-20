@@ -100,10 +100,16 @@ function openSheet(title, rows, footer) {
         if (cur < 110 && cur < h0) { applyH(); closeSheet(); return; }
         LS.set('sheetH', Math.round(cur / bg.clientHeight * 1000) / 1000);
     }
-    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+    function cancel() {
+        if (!on) return; on = false; g.classList.remove('drag');
+        applyH();
+    }
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', cancel);
     g.addEventListener('click', function (e) { e.stopPropagation(); });
 })();
 function closeSheet() {
+    var ae = document.activeElement;
+    if (ae && $('sheet').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && typeof ae.blur === 'function') ae.blur();
     $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
     tplOpenKey = null; setsOpen = false; advOpen = {}; helpTab = {}; thMore = false; tapAnchor = null;
     var pad = $('sheet').querySelector(':scope > .anchor-pad'); if (pad) pad.remove();
@@ -458,6 +464,7 @@ function helpTextOf(key) {
 }
 function openSettings(key, back) {
     var def = SCHEMA[key]; if (!def) return;
+    sheetOnClose = null;
     if (settingsKey !== key) tplOpenKey = null;
     var sheet = $('sheet'), keep = settingsKey === key ? sheet.scrollTop : 0;
     settingsKey = key; sheet.innerHTML = '';
@@ -517,6 +524,7 @@ window.openChartSettingsAt = function (what) {
     helpTab.chart = false;
     openSettings('chart');
     setTimeout(function () {
+        if (settingsKey !== 'chart' || !$('sheet_bg').classList.contains('show')) return;
         var sh = $('sheet'), t = null;
         if (what === 'theme') { var g = sh.querySelector('.thgrid'); t = g && (g.closest('.fld') || g); }
         else sh.querySelectorAll('.fld').forEach(function (f) { if (!t && f.textContent.indexOf('상승 / 하락 색') === 0) t = f; });
@@ -579,6 +587,7 @@ function applyIndSet(set, silent) {
         var nextCfgs = JSON.parse(JSON.stringify(set.cfg || {}));
         nextCfgs.chart = keepChart;
         nextCfgs.chart.merge = false;
+        if (_.syncLastMerge) _.syncLastMerge(false);
         if (keepWatch) nextCfgs.watch = keepWatch; else delete nextCfgs.watch;
         _.setCFGS(nextCfgs);
         LS.set('cfg', nextCfgs);
