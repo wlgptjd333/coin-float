@@ -63,7 +63,7 @@ CF.defineSettings('oi', {
         { k: 'color', t: 'color', label: '선 색', def: '#F59E0B' },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
         { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] },
-        { t: 'note', label: '증감 막대: 초록 = 그 봉 동안 포지션이 새로 열림(OI 증가), 빨강 = 포지션이 닫힘(OI 감소). 가격 상승 + OI 증가는 새 롱 유입, 가격 상승 + OI 감소는 숏 청산 · 숏 커버링 쪽입니다. 바이낸스 OI 기록은 5분 단위라 1분 · 3분봉에서는 5분마다 막대가 생기고, 진행 중인 봉은 10초마다 갱신됩니다.' }
+        { t: 'note', label: '증감 막대: 초록 = 그 봉 동안 포지션이 새로 열림(OI 증가), 빨강 = 포지션이 닫힘(OI 감소). 가격 상승 + OI 증가는 새 롱 유입, 가격 상승 + OI 감소는 숏 청산 · 숏 커버링 쪽입니다. 바이낸스 OI 기록은 5분 단위라 1분 · 3분봉에서는 5분마다 막대가 생기고, 진행 중인 봉은 시간봉에 맞춰 20~60초마다 갱신됩니다.' }
     ]
 });
 CF.defineSettings('liq', {
@@ -71,7 +71,7 @@ CF.defineSettings('liq', {
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', def: false },
-        { k: 'bars', t: 'bool', label: '하단 막대 그래프 표시', def: true },
+        { k: 'bars', t: 'bool', label: '하단 막대 그래프 표시', def: false },
         { t: 'sec', label: '버블' },
         { k: 'bubbles', t: 'bool', label: '차트에 청산 버블 표시', def: true },
         { k: 'group', t: 'sel', label: '묶기', def: 'candle', opts: [['candle', '봉마다 합산 (롱 · 숏 각 1개)'], ['off', '청산 한 건씩']], showIf: function (c) { return c.bubbles; } },
@@ -333,6 +333,7 @@ CF.registerFeature('oi', {
                 });
             }
         }).catch(function () { if (seq === oi.seq) CF.toast('미결제약정 데이터를 불러오지 못했어요'); });
+        var oiMs = CF.secs() >= 3600 ? 60000 : CF.secs() >= 900 ? 30000 : 20000;
         oi.timer = setInterval(function () {
             if (document.hidden || !CF.active()) return;
             getJson(FAPI + '/fapi/v1/openInterest?symbol=' + sym).then(function (r) {
@@ -357,7 +358,7 @@ CF.registerFeature('oi', {
                     CF.refreshSub('oi');                        // initial or out-of-order fallback
                 }
             }).catch(function () { /* next poll */ });
-        }, 10000);
+        }, oiMs);
     },
     stop: function () { oi.seq++; clearInterval(oi.timer); oi.timer = null; oi.pts = []; oi.lv = []; oi.lastT = 0; oi.lastVal = null; oi.prevVal = null; }
 });
@@ -1993,7 +1994,7 @@ function loadLiqMap() {
     }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
 CF.registerFeature('liqmap', {
-    start: function () { lmap.off = CF.layer('top', paintLiqMap); loadLiqMap(); lmap.timer = setInterval(function () { if (!document.hidden && CF.active()) loadLiqMap(); }, 5 * 60 * 1000); },
+    start: function () { lmap.off = CF.layer('top', paintLiqMap); loadLiqMap(); lmap.timer = setInterval(function () { if (!document.hidden && CF.active()) loadLiqMap(); }, 10 * 60 * 1000); },
     stop: function () { lmap.seq++; clearInterval(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = []; }
 });
 
@@ -2152,7 +2153,7 @@ CF.registerSub('fund', {
     }
 });
 CF.registerFeature('fund', {
-    start: function () { fundLoad(); fund.timer = setInterval(function () { if (!document.hidden && CF.active()) fundPred(); }, 30000); },
+    start: function () { fundLoad(); fund.timer = setInterval(function () { if (!document.hidden && CF.active()) fundPred(); }, 60000); },
     stop: function () { fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0; }
 });
 

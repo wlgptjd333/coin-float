@@ -557,24 +557,22 @@ var BUILTIN_SETS = [
     },
     {
         n: '고급',
-        d: '기본 + VWAP · DO · Depth(우) · Heatmap(부드러운 필터) · Liquidations',
-        ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, heat: true, exh: true, liq: true, rsi: true, cvd: true, oi: true },
+        d: '기본 + VWAP · DO · VP·Liq Map(좌) · Depth(우) / 하단 1창: CVD·OI·RSI',
+        ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, exh: true, rsi: true, cvd: true, oi: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 24, height: 12 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
             vwap: { anchor: 'day', color: '#E879F9', width: 1, b1: false, b2: false },
             levels: { day: true, week: true, dopen: true, wopen: false, style: 'dashed', labels: true, lpos: 'axis', cDay: '#8FA3BF', cWeek: '#D4A853' },
-            vp: { side: 'left', width: 11, opacity: 10 },
-            liqmap: { side: 'left', mode: 'all', palette: 'dual', barW: 13, opacity: 30, labels: true, count: 6, lines: 'off' },
-            depth: { xex: false, bars: true, side: 'right', barW: 14, opacity: 22, rowPx: 5, walls: 6, labels: true, lines: 'off' },
-            heat: { range: '3', palette: 'fire', opacity: 50, gain: 5, cut: 30, ext: 'short' },
+            vp: { side: 'left', width: 12, opacity: 12 },
+            liqmap: { side: 'left', mode: 'top', palette: 'dual', barW: 13, opacity: 32, labels: true, count: 6, lines: 'off' },
+            depth: { xex: false, bars: true, side: 'right', barW: 14, opacity: 24, rowPx: 5, walls: 6, labels: true, lines: 'off' },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'hover', labelN: 3, font: 9, opacity: 14, lineA: 55, labelA: 45, xex: false },
             rsi: { period: 14, color: '#A78BFA', width: 1, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
             cvd: { color: '#26C6DA', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#CBD5E1', xex: false },
             oi: { color: '#F59E0B', width: 2 }
         },
-        lay: { groups: [['cvd', 'oi', 'liq', 'rsi']], main: [], h: { cvd: 0.24, oi: 0.24, liq: 0.24, rsi: 0.24 }, col: { cvd: true, oi: true, liq: true, rsi: true }, mainH: 1 },
+        lay: { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 },
         pine: []
     }
 ];

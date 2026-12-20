@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.98.2] - 2026-12-21
+
+### Changed & Optimized (청산 하단 막대 제거 · 고급 프로필 재정비 · 네트워크/배터리 절감)
+- **실시간 청산(`Liquidations`) 하단 막대 기본 OFF 및 `고급` 프로필 재정비 (`flow.js`, `chart_sheets.js`, `chart.js`, `help.js`)**:
+  - `Liquidations`의 하단 막대(`bars`) 기본값을 꺼서, 켰을 때 과거 기록이 비어 있는 하단 막대·0점선 없이 차트 위 다이아몬드 버블만 깔끔하게 표시해요(원하면 세부 설정에서 켤 수 있음).
+  - `고급` 프로필에서 시인성이 낮고 배터리 소모가 있던 `Heatmap`과 `Liquidations`를 기본 OFF로 정리하고, **왼쪽 = 큰 구조(`VP` + `Liq Map` 핵심 6개)**, **오른쪽 = 단타 호가벽(`Orderbook Depth`)**, **하단 1창 = `CVD · OI · RSI`**로 배치했어요.
+- **차트 백그라운드/REST 폴링 배터리 최적화 (`flow.js`, `pro.js`, `chart_strips.js`)**:
+  - **4h 리스크 가드레일(`pro.js`)**: 5분마다 499봉(약 60KB)을 다시 받던 캐시 만료 조건을 제거해 **4시간봉이 실제로 마감될 때만 1회** 갱신하도록 수정(네트워크/파싱 **98% 절감**).
+  - **OI 실시간 폴링(`flow.js`)**: 무조건 10초(시간당 360회)에서 **시간봉 적응형(1~5m: 20초, 15~30m: 30초, 1h 이상: 60초)**으로 변경(REST/모뎀 웨이크업 **67~83% 절감**).
+  - **Liq Map · 펀딩비 · 김프 · HL 워치리스트 (`flow.js`, `chart_strips.js`)**: `Liq Map` 갱신 5분→10분, `Funding` 30초→60초, 업비트 김프 30초→60초, Hyperliquid 시세 줄 15초→30초로 완화하고, 모든 스트립 폴링에 화면 숨김(`document.hidden`) 가드를 추가했어요.
+
+---
+
 ## [1.98.1] - 2026-12-21
 
 ### Fixed

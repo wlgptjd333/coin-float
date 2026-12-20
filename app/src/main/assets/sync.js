@@ -111,7 +111,7 @@ function apply(o, keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'alertLeanV191', 'true');
         localStorage.setItem(PREFIX + 'alertMinimalV196', 'true');
         localStorage.setItem(PREFIX + 'indMinimalV196', 'true');
-        localStorage.setItem(PREFIX + 'proStyleV1973', 'true');
+        localStorage.setItem(PREFIX + 'proStyleV1982', 'true');
     }
     location.reload();
 }
