@@ -167,9 +167,11 @@ function load() {
         var hadEth = wasV191 && data.rules.some(function (r) { return !r.drawing && r.symbol === 'ETHUSDT'; });
         var hasBtc = wasV191 && data.rules.some(function (r) { return !r.drawing && r.symbol === 'BTCUSDT'; });
         if (hadEth && hasBtc) {
-            if (!ALERT_PROFILES.some(function (p) { return p.n === '이전 알람 (백업)'; })) {
+            // its own name: a device that went through 1.65.1 already holds '이전 알람 (백업)', and reusing that name
+            // skipped this backup, so the ETH rules were dropped with nothing to restore them from
+            if (!ALERT_PROFILES.some(function (p) { return p.n === '이전 알람 (v1.96 백업)'; })) {
                 ALERT_PROFILES.unshift({
-                    n: '이전 알람 (백업)',
+                    n: '이전 알람 (v1.96 백업)',
                     d: '정리 전 알람 (' + data.rules.length + '개 · 전체 복원)',
                     allCoins: true,
                     rules: JSON.parse(JSON.stringify(data.rules))
