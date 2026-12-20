@@ -206,7 +206,7 @@ var IND_KW = {
     vol: 'volume 볼륨', ma: 'sma moving average 이평 이동평균', ema: 'exponential moving average 이평', boll: 'bollinger bands bb 볼밴',
     vwap: 'volume weighted average price', st: 'supertrend 슈퍼트랜드', vp: 'volume profile poc 매물대 볼륨 프로파일 vpvr', rsi: 'relative strength index 변곡 과매수 과매도',
     macd: 'moving average convergence divergence', cvd: 'cumulative volume delta 델타', oi: 'open interest 미결제', fund: 'funding rate 펀딩',
-    lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', cbp: 'coinbase premium index 코인베이스 프리미엄 기관 미국 etf 현물 수요',
+    lsr: 'long short ratio 롱숏', cbp: 'coinbase premium index 코인베이스 프리미엄 기관 미국 etf 현물 수요',
     dvol: 'dvol deribit implied volatility iv vix 데리빗 내재 변동성 옵션 공포', liq: 'liquidation 청산', fp: 'footprint 풋프린트',
     dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
     liqmap: 'liquidation map heatmap 청산맵 추정', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
@@ -729,7 +729,6 @@ function indSpecs() {
             ['Whale CVD', '크기별 CVD', 'whale'],
             ['Multi-Exchange', '거래소 합산 · 배터리 주의', 'xex'],
             ['L/S Ratio', '롱숏 비율', 'lsr'],
-            ['Bitfinex L/S', '비트파이넥스', 'bfx'],
             ['Coinbase Prem', '코인베이스 프리미엄', 'cbp']
         ],
         tools: [
