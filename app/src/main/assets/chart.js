@@ -5379,6 +5379,7 @@ function boot() {
         LS.set('indMinimalV196', true);
         LS.set('proStyleV197', true);
         LS.set('proStyleV1971', true);
+        LS.set('proStyleV1973', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
@@ -5403,6 +5404,7 @@ function boot() {
         LS.set('indMinimalV196', true);
         LS.set('proStyleV197', true);
         LS.set('proStyleV1971', true);
+        LS.set('proStyleV1973', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
@@ -5478,13 +5480,14 @@ function boot() {
                 setTimeout(function () { toast('차트를 기본 프로필로 정리했어요 (이전 설정 백업됨)'); }, 2000);
             }
         }
-        // Smoothly rename/upgrade built-in profiles to v1.97.1 unified 1-pane flow+RSI and smooth 고급 styling
+        // Smoothly rename/upgrade built-in profiles to v1.97.3 unified 1-pane flow+RSI, zero-battery DOM, and axis PDH/PWH pills
         var curP = SH.getCurProfile();
-        if (curP === '메인 · 스윙') { LS.set('proStyleV197', true); LS.set('proStyleV1971', true); SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
-        else if (curP === '타점 · 단타') { LS.set('proStyleV197', true); LS.set('proStyleV1971', true); SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
-        else if (!LS.get('proStyleV1971', false)) {
+        if (curP === '메인 · 스윙') { LS.set('proStyleV197', true); LS.set('proStyleV1971', true); LS.set('proStyleV1973', true); SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
+        else if (curP === '타점 · 단타') { LS.set('proStyleV197', true); LS.set('proStyleV1971', true); LS.set('proStyleV1973', true); SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
+        else if (!LS.get('proStyleV1973', false)) {
             LS.set('proStyleV197', true);
             LS.set('proStyleV1971', true);
+            LS.set('proStyleV1973', true);
             if (upgradedBefore && (curP === '기본' || curP === '고급')) {
                 SH.applyIndSet(curP === '고급' ? BUILTIN_SETS[1] : BUILTIN_SETS[0], true);
                 CF.markSyncDirty();

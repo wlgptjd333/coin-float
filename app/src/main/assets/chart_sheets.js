@@ -544,7 +544,7 @@ var BUILTIN_SETS = [
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 28, height: 13 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
-            levels: { day: true, week: true, dopen: false, wopen: false, style: 'dashed', labels: true, lpos: 'right', cDay: '#8FA3BF', cWeek: '#D4A853' },
+            levels: { day: true, week: true, dopen: false, wopen: false, style: 'dashed', labels: true, lpos: 'axis', cDay: '#8FA3BF', cWeek: '#D4A853' },
             vp: { side: 'left', width: 14, opacity: 14 },
             liqmap: { side: 'right', mode: 'all', palette: 'dual', barW: 14, opacity: 32, labels: true, count: 6, lines: 'off' },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
@@ -563,7 +563,7 @@ var BUILTIN_SETS = [
             vol: { maOn: true, maLen: 20, opacity: 24, height: 12 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
             vwap: { anchor: 'day', color: '#E879F9', width: 1, b1: false, b2: false },
-            levels: { day: true, week: true, dopen: true, wopen: false, style: 'dashed', labels: true, lpos: 'right', cDay: '#8FA3BF', cWeek: '#D4A853' },
+            levels: { day: true, week: true, dopen: true, wopen: false, style: 'dashed', labels: true, lpos: 'axis', cDay: '#8FA3BF', cWeek: '#D4A853' },
             vp: { side: 'left', width: 11, opacity: 10 },
             liqmap: { side: 'left', mode: 'all', palette: 'dual', barW: 13, opacity: 30, labels: true, count: 6, lines: 'off' },
             depth: { xex: false, bars: true, side: 'right', barW: 14, opacity: 22, rowPx: 5, walls: 6, labels: true, lines: 'off' },
