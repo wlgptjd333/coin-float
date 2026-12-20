@@ -454,18 +454,41 @@ function liqSrcText() {
     if (cfg.xex) ['by', 'ok'].forEach(function (id) { var s = liq.st[id]; if (s === 'live' || s === 'wait') on.push(id === 'by' ? 'Bybit' : 'OKX'); });
     return on.join('+');
 }
+var liqFloorCache = { k: '', v: 50000 };
+// Coin- & timeframe-aware minimum axis floor for live liquidations so a single $1,000 print on app open
+// never auto-scales into a fake full-height crash bar. Scales with median candle notional volume.
+function liqScaleFloor() {
+    var cs = CF.candles(), n = cs.length;
+    if (!n) return 50000;
+    var k = CF.symbol() + '|' + CF.interval() + '|' + n;
+    if (liqFloorCache.k === k) return liqFloorCache.v;
+    var start = Math.max(0, n - 48), arr = [];
+    for (var i = start; i < n; i++) {
+        var v = cs[i].close * cs[i].volume;
+        if (v > 0) arr.push(v);
+    }
+    arr.sort(function (a, b) { return a - b; });
+    var med = arr.length ? arr[arr.length >> 1] : 0;
+    var fl = clamp(med * 0.0008, 25000, 2500000);
+    liqFloorCache = { k: k, v: fl };
+    return fl;
+}
 CF.registerSub('liq', {
     paneOn: function () { return !!CF.S('liq').bars; },
     create: function (pane, sid) {
-        var opt = Object.assign({ priceLineVisible: false, lastValueVisible: false, priceFormat: CF.compactFormat }, sid ? { priceScaleId: sid } : {});
+        var autoScale = function (orig) {
+            var res = orig(), fl = liqScaleFloor();
+            if (!res || !res.priceRange) return { priceRange: { minValue: -fl, maxValue: fl } };
+            return { priceRange: { minValue: Math.min(res.priceRange.minValue, -fl), maxValue: Math.max(res.priceRange.maxValue, fl) } };
+        };
+        var opt = Object.assign({ priceLineVisible: false, lastValueVisible: false, priceFormat: CF.compactFormat, autoscaleInfoProvider: autoScale }, sid ? { priceScaleId: sid } : {});
         var o = { L: chart.addSeries(LW.HistogramSeries, opt, pane) };
         o.S = chart.addSeries(LW.HistogramSeries, Object.assign({}, opt), pane);
-        try { o.pl = o.L.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }); } catch (e) { /* ignore */ }
+        try { o.pl = o.L.createPriceLine({ price: 0, color: 'rgba(132,142,156,.35)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }); } catch (e) { /* ignore */ }
         return o;
     },
-    // sharing a pane with lines (CVD · OI): the bars keep to the bottom 40 %, as the CVD delta bars did, under the lines
-    // (alone in a pane: the whole height; over the price chart: the volume strip, set by the chart)
-    style: function (o) { if (o.L.options().priceScaleId && o.L.options().priceScaleId.indexOf('m_') === 0) { try { o.L.priceScale().applyOptions({ scaleMargins: { top: 0.6, bottom: 0.02 } }); } catch (e) { /* older engine */ } } },
+    // sharing a pane with lines (CVD · OI): keep bars neatly in the bottom 30 % under the lines
+    style: function (o) { if (o.L.options().priceScaleId && o.L.options().priceScaleId.indexOf('m_') === 0) { try { o.L.priceScale().applyOptions({ scaleMargins: { top: 0.68, bottom: 0.02 } }); } catch (e) { /* older engine */ } } },
     setData: function (o) { var d = liqSeriesData(); o.L.setData(d.longs); o.S.setData(d.shorts); },
     legend: function (i, c0, open) {
         var cs = CF.candles(), c = cs[i], b = c && liqBuckets()[c.time];
@@ -501,7 +524,8 @@ function liqGroups(cfg) {
     var lim = cfg.minUsd;
     if (cfg.mode !== 'fixed') {
         var v = all.map(function (e) { return e.usd; }).sort(function (a, b) { return a - b; });
-        lim = Math.max(1000, v.length >= 10 ? v[Math.floor(v.length * 0.8)] : (v.length ? v[v.length - 1] * 0.3 : 0));
+        var baseMin = v.length < 5 ? Math.max(1000, liqScaleFloor() * 0.25) : 1000;
+        lim = Math.max(baseMin, v.length >= 10 ? v[Math.floor(v.length * 0.8)] : (v.length ? v[v.length - 1] * 0.3 : 0));
     }
     all.forEach(function (e) { if (e.usd >= lim) out.push(e); });
     liq.gKey = key; liq.g = { items: out, lim: lim || 1 };
@@ -1305,30 +1329,28 @@ function visibleWalls(cfg, pBot, pTop) {
         out.push(st);
     });
     var score = function (a, b) { return b.v * (b.shown ? 1.3 : 1) - a.v * (a.shown ? 1.3 : 1); };
-    // balanced per side (up to half bid walls below + half ask walls above) so neither support nor resistance goes blind
+    var maxV = 0;
+    out.forEach(function (s) { if (s.v > maxV) maxV = s.v; });
+    // Data-faithful selection: guarantee at most 1 anchor per side ONLY if >= 20% of global max, then rank strictly by true size
     var bids = out.filter(function (s) { return s.bid; }).sort(score);
     var asks = out.filter(function (s) { return !s.bid; }).sort(score);
-    var top = [], gapPx = (cfg.font || 11) + 7, half = Math.ceil(cfg.walls / 2);
-    function pickFrom(arr, cap) {
-        var added = 0;
-        for (var i = 0; i < arr.length && added < cap && top.length < cfg.walls; i++) {
-            var st = arr[i]; if (top.indexOf(st) >= 0) continue;
-            var y = CF.yOf(st.p);
-            if (y != null && top.some(function (t) { return Math.abs(t.y - y) < gapPx; })) continue;
-            st.y = y; top.push(st); added++;
-        }
+    var top = [], gapPx = (cfg.font || 11) + 7;
+    function tryPick(st) {
+        if (!st || top.length >= cfg.walls || top.indexOf(st) >= 0) return false;
+        var y = CF.yOf(st.p);
+        if (y != null && top.some(function (t) { return Math.abs(t.y - y) < gapPx; })) return false;
+        st.y = y; top.push(st); return true;
     }
-    pickFrom(bids, half);
-    pickFrom(asks, cfg.walls - half);
-    if (top.length < cfg.walls) pickFrom(out.sort(score), cfg.walls - top.length);
+    if (bids.length && bids[0].v >= maxV * 0.20) tryPick(bids[0]);
+    if (asks.length && asks[0].v >= maxV * 0.20) tryPick(asks[0]);
+    out.sort(score).forEach(function (st) { tryPick(st); });
     walls.map.forEach(function (st) { st.shown = false; st.top = false; st.rank = 3; });
-    top.forEach(function (st) { st.shown = true; });
-    [true, false].forEach(function (bid) {                                               // 3-tier visual hierarchy per side: #1 bold, #2-3 subtle, #4+ quiet
-        var sideList = top.filter(function (st) { return st.bid === bid; }).sort(function (a, b) { return b.v - a.v; });
-        sideList.forEach(function (st, idx) {
-            st.rank = idx === 0 ? 1 : idx < 3 ? 2 : 3;
-            if (idx === 0) st.top = true;
-        });
+    // True magnitude 3-tier hierarchy (relative to global maxV, never artificially inflating a weak side)
+    top.forEach(function (st) {
+        st.shown = true;
+        var r = maxV > 0 ? st.v / maxV : 0;
+        st.rank = r >= 0.60 ? 1 : r >= 0.28 ? 2 : 3;
+        st.top = st.rank === 1;
     });
     return top;
 }
@@ -1848,29 +1870,26 @@ function paintLiqLevels(ctx, w, h, levels) {
     var max = 1;
     levels.forEach(function (c) { if (c.price <= pTop && c.price >= pBot) max = Math.max(max, c.L + c.S); });
     var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right';
-    // top N prominent visible clusters (>= 18 px apart), balanced above & below current price so neither side goes blind
+    // Data-faithful selection: guarantee at most 1 anchor per side ONLY if >= 20% of visible max, then rank strictly by true size
     var vis = levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; });
     var byVal = function (a, b) { return (b.L + b.S) - (a.L + a.S); };
     var curPx = lastPrice() || (pTop + pBot) / 2;
     var upC = vis.filter(function (c) { return c.price >= curPx; }).sort(byVal);
     var dnC = vis.filter(function (c) { return c.price < curPx; }).sort(byVal);
-    var hot = new Set(), hotRank = new Map(), ys = [], gap = (pTop - pBot) * 16 / Math.max(1, h), halfN = Math.ceil(cfg.count / 2);
-    function pickHot(arr, cap) {
-        var added = 0;
-        for (var j = 0; j < arr.length && added < cap && hot.size < cfg.count; j++) {
-            var c = arr[j], pj = c.price;
-            if (hot.has(c) || CF.yOf(pj) == null || ys.some(function (p) { return Math.abs(p - pj) < gap; })) continue;
-            ys.push(pj); hot.add(c); added++;
-        }
+    var hot = new Set(), hotRank = new Map(), ys = [], gap = (pTop - pBot) * 16 / Math.max(1, h);
+    function tryHot(c) {
+        if (!c || hot.size >= cfg.count || hot.has(c)) return false;
+        var pj = c.price;
+        if (CF.yOf(pj) == null || ys.some(function (p) { return Math.abs(p - pj) < gap; })) return false;
+        ys.push(pj); hot.add(c); return true;
     }
-    pickHot(upC, halfN);
-    pickHot(dnC, cfg.count - halfN);
-    if (hot.size < cfg.count) pickHot(vis.slice().sort(byVal), cfg.count - hot.size);
-    // 3-tier rank per side: #1 bold+glow+ray, #2-3 subtle+short ray, #4+ whisper tag only (clean even at 12 clusters)
-    [true, false].forEach(function (isUp) {
-        var arr = [];
-        hot.forEach(function (c) { if ((c.price >= curPx) === isUp) arr.push(c); });
-        arr.sort(byVal).forEach(function (c, idx) { hotRank.set(c, idx === 0 ? 1 : idx < 3 ? 2 : 3); });
+    if (upC.length && (upC[0].L + upC[0].S) >= max * 0.20) tryHot(upC[0]);
+    if (dnC.length && (dnC[0].L + dnC[0].S) >= max * 0.20) tryHot(dnC[0]);
+    vis.slice().sort(byVal).forEach(function (c) { tryHot(c); });
+    // True magnitude 3-tier visual weight (relative to global visible max — never over-promotes a weak side)
+    hot.forEach(function (c) {
+        var r = (c.L + c.S) / max;
+        hotRank.set(c, r >= 0.60 ? 1 : r >= 0.28 ? 2 : 3);
     });
     var only = cfg.mode !== 'all' ? hot : null;
     levels.forEach(function (c) {

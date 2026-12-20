@@ -539,8 +539,8 @@ var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [
 var BUILTIN_SETS = [
     {
         n: '기본',
-        d: 'EMA 20·200 · 주요 레벨 · 매물대 · 청산맵(위/아래 6개) / 하단: CVD·OI·청산, RSI',
-        ind: { vol: true, ema: true, levels: true, vp: true, liqmap: true, exh: true, liq: true, rsi: true, cvd: true, oi: true },
+        d: 'EMA 20·200 · 주요 레벨 · 매물대(좌) · 청산맵(우) / 하단: CVD·OI, RSI',
+        ind: { vol: true, ema: true, levels: true, vp: true, liqmap: true, exh: true, rsi: true, cvd: true, oi: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: false }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
@@ -548,16 +548,15 @@ var BUILTIN_SETS = [
             vp: { side: 'left', opacity: 15 },
             liqmap: { side: 'right', mode: 'all', palette: 'dual', barW: 14, opacity: 34, labels: true, count: 6, lines: 'short' },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'hover', labelN: 3, font: 9, labelA: 45, xex: false },
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
             cvd: { delta: true, unit: 'usd', reset: 'none', spot: true, xex: false }
         },
-        lay: { groups: [['cvd', 'oi', 'liq'], ['rsi']], main: [], h: { cvd: 0.17, oi: 0.17, liq: 0.17, rsi: 0.16 }, col: { cvd: true, oi: true, liq: true }, mainH: 1 },
+        lay: { groups: [['cvd', 'oi'], ['rsi']], main: [], h: { cvd: 0.17, oi: 0.17, rsi: 0.16 }, col: { cvd: true, oi: true }, mainH: 1 },
         pine: []
     },
     {
         n: '고급',
-        d: '기본 + VWAP · 호가 벽(위/아래 6개) · 호가 히트맵(필터 25%) · 호가/체결 패널',
+        d: '기본 + VWAP · 호가 벽 · 호가 히트맵 · 실시간 청산 · 호가/체결 패널',
         ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, heat: true, exh: true, liq: true, cvd: true, oi: true, dom: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 28, height: 14 },
@@ -715,22 +714,19 @@ function indSpecs() {
         ],
         flowCore: [
             ['소진 마커', 'SC · EXH', 'exh'],
-            ['봉 통계', '', 'bstat'],
             ['CVD · 델타', '', 'cvd'],
             ['미결제약정 (OI)', '', 'oi'],
             ['펀딩비', '', 'fund'],
             ['실시간 청산', '', 'liq']
         ],
         flowPro: [
+            ['예상 청산맵', '', 'liqmap'],
             ['호가 벽', '', 'depth'],
             ['호가 히트맵', '', 'heat'],
-            ['최우선 호가선', '', 'bidask'],
-            ['예상 청산맵', '', 'liqmap'],
-            ['고래 CVD', '', 'whale'],
-            ['대형 체결', '', 'trades'],
-            ['풋프린트', '', 'fp'],
             ['호가 · 체결 패널', '', 'dom'],
-            ['거래소 합산', '', 'xex'],
+            ['풋프린트', '', 'fp'],
+            ['고래 CVD', '', 'whale'],
+            ['거래소 합산', '배터리 주의', 'xex'],
             ['롱숏 비율', '', 'lsr'],
             ['비트파이넥스 롱숏', '', 'bfx'],
             ['코인베이스 프리미엄', '', 'cbp']
@@ -738,7 +734,6 @@ function indSpecs() {
         tools: [
             ['자동 분석', '', 'auto'],
             ['옵션 만기', 'BTC · ETH', 'optexp'],
-            ['옵션 레벨', 'BTC · ETH', 'optlv'],
             ['DVOL (내재 변동성)', 'BTC · ETH', 'dvol']
         ]
     };
