@@ -302,7 +302,7 @@ var chartType = LS.get('type', 'candle');                       // candle | ha |
 var DEFAULT_IND = {
     vol: true, ma: false, ema: true, boll: false, rsi: true, macd: false,
     cvd: true, oi: false, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: false,
-    vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, bfx: false, whale: false, cbp: false, dvol: false,
+    vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, whale: false, cbp: false, dvol: false,
     exh: true, levels: false, bstat: false, optexp: false, optlv: false, auto: false
 };
 var ind = Object.assign({}, DEFAULT_IND, LS.get('ind', {}));
@@ -4157,7 +4157,7 @@ function renderLegend() {
 var legendSel = null, legendSelT = 0, legendItemHooks = [];
 var LEG_NAME = { ma: 'MA', ema: 'EMA', boll: 'BB', vwap: 'VWAP', st: 'Supertrend', vp: 'VP' };
 var FEAT_NAME = { fp: 'Footprint', bidask: 'Bid/Ask', trades: 'Big Trades', depth: 'Depth', heat: 'Heatmap', liqmap: 'Liq Map', dom: 'DOM',
-    xex: 'Multi-Ex', liq: 'Liquidations', fund: 'Funding', lsr: 'L/S Ratio', bfx: 'BFX L/S', cbp: 'CB Prem', dvol: 'DVOL', oi: 'OI', cvd: 'CVD' };
+    xex: 'Multi-Ex', liq: 'Liquidations', fund: 'Funding', lsr: 'L/S Ratio', cbp: 'CB Prem', dvol: 'DVOL', oi: 'OI', cvd: 'CVD' };
 var EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 var EYE_OFF = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>';
 var GRIP = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><circle cx="9" cy="5" r="1.7"/><circle cx="15" cy="5" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="19" r="1.7"/><circle cx="15" cy="19" r="1.7"/></svg>';

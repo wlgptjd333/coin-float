@@ -759,7 +759,7 @@ function domOrder(o) {
     dom.orders.unshift(o); if (dom.orders.length > 400) dom.orders.length = 400;
     dom.over++;
 }
-var XLETTER = { by: 'Y', ok: 'O', hl: 'H', bf: 'F' };
+var XLETTER = { by: 'Y', ok: 'O', hl: 'H' };
 function fmtTime(ms) { var d = new Date(ms); return CF.pad2(d.getMinutes()) + ':' + CF.pad2(d.getSeconds()); }   // mm:ss fits a narrow panel
 function fmtUsdShort(v) { return v >= 1e6 ? '$' + (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? '$' + (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + 'K' : '$' + v.toFixed(0); }
 // toLocaleString() with options builds a new formatter on every call: it was the panel's biggest cost per frame (measured,
@@ -980,8 +980,9 @@ CF.registerFeature('dom', {
 });
 
 // =====================================================================================================
-// Other exchanges: live trades of the same perpetual from Bybit, OKX, Hyperliquid and Bitfinex, converted to the
+// Other exchanges: live trades of the same perpetual from Bybit, OKX and Hyperliquid, converted to the
 // Binance contract's price and size units, added to the engine as their own sources (footprint, tape, ladder volume).
+// Bybit & OKX share the multiplexed WebSocket hub in flow.js (FL.xHub) instead of opening duplicate sockets.
 // =====================================================================================================
 CF.defineSettings('xex', {
     title: '거래소 합산 설정', onChange: function () { if (X.want) { xStop(); xStart(); } CF.redraw(); xcChanged(); },
@@ -989,12 +990,11 @@ CF.defineSettings('xex', {
         { k: 'by', t: 'bool', label: 'Bybit', def: true },
         { k: 'ok', t: 'bool', label: 'OKX', def: true },
         { k: 'hl', t: 'bool', label: 'Hyperliquid', def: true },
-        { k: 'bf', t: 'bool', label: 'Bitfinex', def: false },
         { t: 'note', label: '켜 둔 거래소의 실시간 체결을 CVD · 델타, 풋프린트 · 체결 목록 · 호가 패널의 체결량에 더합니다. 다른 거래소는 과거 체결을 받지 않아서, 켠 뒤부터 합산됩니다. 1000PEPE처럼 단위가 다른 코인은 바이낸스 단위로 환산하고, 가격이 1% 넘게 다르면 잘못 짝지어진 것으로 보고 자동으로 뺍니다.' }
     ]
 });
 var X = { want: false, conns: {}, status: {}, sym: null };
-var XNAME = { bn: 'Binance', by: 'Bybit', ok: 'OKX', hl: 'Hyperliquid', bf: 'Bitfinex' };
+var XNAME = { bn: 'Binance', by: 'Bybit', ok: 'OKX', hl: 'Hyperliquid' };
 // "1000PEPEUSDT" -> { base: 'PEPE', mult: 1000 }
 function splitSym(sym) {
     var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(sym); if (!m) return null;
@@ -1018,73 +1018,47 @@ function xTrade(src, T, p, q, buy, sym) {
     addTrade(src, T, p, q, buy);
     for (var i = 0; i < E.listeners.length; i++) { try { E.listeners[i]({ src: src, T: T, p: p, q: q, buy: buy }); } catch (e) { console.error(e); } }
 }
-// a WebSocket that reconnects with back-off and keeps itself alive with the exchange's ping
-function xSocket(src, url, onOpen, onMsg, ping, pingMs) {
-    var s = { ws: null, closed: false, delay: 1000, timer: 0, pinger: 0 };
-    function open() {
-        if (s.closed) return;
-        try { s.ws = new WebSocket(url); } catch (e) { retry(); return; }
-        s.ws.onopen = function () { if (s.closed || !X.status[src]) return; s.delay = 1000; X.status[src].state = X.status[src].state === 'mismatch' ? 'mismatch' : 'wait'; onOpen(s.ws); if (ping) s.pinger = setInterval(function () { try { s.ws.send(ping); } catch (e) { /* closing */ } }, pingMs); };
-        s.ws.onmessage = function (e) { if (s.closed) return; var m; try { m = JSON.parse(e.data); } catch (err) { return; } try { onMsg(m); } catch (err2) { console.error(err2); } };
-        s.ws.onclose = function () { clearInterval(s.pinger); s.ws = null; if (!s.closed && X.status[src]) { X.status[src].state = 'retry'; retry(); } };
-        s.ws.onerror = function () { /* onclose follows */ };
-    }
-    function retry() { clearTimeout(s.timer); s.timer = setTimeout(open, s.delay); s.delay = Math.min(s.delay * 2, 30000); }
-    s.close = function () { s.closed = true; clearTimeout(s.timer); clearInterval(s.pinger); if (s.ws) { try { s.ws.close(); } catch (e) { /* ignore */ } } };
-    open();
-    return s;
+function xStateSet(src, st) {
+    if (!X.status[src] || X.status[src].state === 'mismatch') return;
+    X.status[src].state = st;
 }
 var XS = {
     by: function (sym) {
-        return xSocket('by', 'wss://stream.bybit.com/v5/public/linear', function (ws) {
-            ws.send(JSON.stringify({ op: 'subscribe', args: ['publicTrade.' + sym] }));
-        }, function (m) {
-            if (m.success === false && m.op === 'subscribe') { X.status.by.state = 'none'; X.conns.by && X.conns.by.close(); CF.scheduleLegend(); return; }
-            if (!m.topic || m.topic.indexOf('publicTrade.') !== 0 || !Array.isArray(m.data)) return;
+        var sub = FL.xHub.by.sub('publicTrade.' + sym, function (m) {
+            if (!Array.isArray(m.data)) return;
             m.data.forEach(function (t) { xTrade('by', +t.T, +t.p, +t.v, t.S === 'Buy', sym); });
-        }, JSON.stringify({ op: 'ping' }), 20000);
+        }, function (st) { xStateSet('by', st); }, function () {
+            if (X.status.by) X.status.by.state = 'none';
+            sub.close(); CF.scheduleLegend();
+        });
+        return sub;
     },
     ok: function (sym) {
         var sp = splitSym(sym); if (!sp) return null;
-        var inst = sp.base + '-USDT-SWAP', ct = 0, s = null, dead = false;
-        fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + inst).then(function (r) { return r.json(); }).then(function (j) {
+        var inst = sp.base + '-USDT-SWAP', sub = null, dead = false;
+        FL.okxCt(inst).then(function (ct) {
             if (dead || !X.status.ok || X.status.ok.sym !== sym) return;           // stopped meanwhile
-            var d = j && j.data && j.data[0]; if (!d) { X.status.ok.state = 'none'; CF.scheduleLegend(); return; }
-            ct = (+d.ctVal || 0) * (+d.ctMult || 1); if (!(ct > 0) || dead || !X.status.ok || X.status.ok.sym !== sym) return;
-            s = xSocket('ok', 'wss://ws.okx.com/ws/v5/public', function (ws) {          // port 8443 is being retired (OKX notice 64010)
-                ws.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'trades', instId: inst }] }));
-            }, function (m) {
-                if (m.event === 'error') { X.status.ok.state = 'none'; s && s.close(); CF.scheduleLegend(); return; }
-                if (!m.data || !m.arg || m.arg.channel !== 'trades') return;
+            if (!(ct > 0)) { X.status.ok.state = 'none'; CF.scheduleLegend(); return; }
+            sub = FL.xHub.ok.sub({ channel: 'trades', instId: inst }, function (m) {
+                if (!Array.isArray(m.data)) return;
                 m.data.forEach(function (t) { xTrade('ok', +t.ts, +t.px * sp.mult, +t.sz * ct / sp.mult, t.side === 'buy', sym); });
-            }, 'ping', 25000);
-            if (dead) { s.close(); return; }
-            X.conns.ok = s;
-        }).catch(function () { if (!dead && X.status.ok && X.status.ok.sym === sym) { X.status.ok.state = 'none'; CF.scheduleLegend(); } });
-        return { close: function () { dead = true; if (s) s.close(); } };
+            }, function (st) { xStateSet('ok', st); }, function () {
+                if (X.status.ok) X.status.ok.state = 'none';
+                if (sub) sub.close(); CF.scheduleLegend();
+            });
+        });
+        return { close: function () { dead = true; if (sub) sub.close(); } };
     },
     hl: function (sym) {
         var sp = splitSym(sym); if (!sp || (sp.mult !== 1 && sp.mult !== 1000)) return null;
         var coin = (sp.mult === 1000 ? 'k' : '') + sp.base;                      // Hyperliquid lists 1000x coins as kPEPE, kSHIB ...
-        return xSocket('hl', 'wss://api.hyperliquid.xyz/ws', function (ws) {
+        return FL.xSock('wss://api.hyperliquid.xyz/ws', function (ws) {
             ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: coin } }));
         }, function (m) {
-            if (m.channel === 'error') { X.status.hl.state = 'none'; X.conns.hl && X.conns.hl.close(); CF.scheduleLegend(); return; }
+            if (m.channel === 'error') { if (X.status.hl) X.status.hl.state = 'none'; X.conns.hl && X.conns.hl.close(); CF.scheduleLegend(); return; }
             if (m.channel !== 'trades' || !Array.isArray(m.data)) return;
             m.data.forEach(function (t) { if (t.coin === coin) xTrade('hl', +t.time, +t.px, +t.sz, t.side === 'B', sym); });   // side = the taker's side
-        }, JSON.stringify({ method: 'ping' }), 50000);
-    },
-    bf: function (sym) {
-        var sp = splitSym(sym); if (!sp || sp.mult !== 1) return null;
-        var chan = null, pair = 't' + sp.base + 'F0:USTF0';
-        return xSocket('bf', 'wss://api-pub.bitfinex.com/ws/2', function (ws) {
-            ws.send(JSON.stringify({ event: 'subscribe', channel: 'trades', symbol: pair }));
-        }, function (m) {
-            if (m.event === 'subscribed') { chan = m.chanId; return; }
-            if (m.event === 'error') { X.status.bf.state = 'none'; X.conns.bf && X.conns.bf.close(); CF.scheduleLegend(); return; }
-            if (!Array.isArray(m) || m[0] !== chan || m[1] !== 'te' || !Array.isArray(m[2])) return;   // "te": executed (no "tu" duplicate)
-            var t = m[2]; xTrade('bf', +t[1], +t[3], Math.abs(+t[2]), +t[2] > 0, sym);
-        }, null, 0);
+        }, JSON.stringify({ method: 'ping' }), 50000, function (st) { xStateSet('hl', st); });
     }
 };
 // the streams run while something adds them up: the footprint / DOM engine, or the CVD
