@@ -111,6 +111,7 @@ async function open(opts = {}) {
       window.AndroidBridge = {};
       ['candleClose','backState','readClipboard','alertsGet','alertsPut','alertsAction','bfxGet','shareImage','saveSettings','googleSignIn','googleSignOut','appSettingsGet','appSettingsPut','copyText','pickSymbol','themeColors','openSymbolSearch','exitImmersive'].forEach(n => window.AndroidBridge[n] = stub(n));
     });
+    if (opts.appBridge) await ctx.addInitScript(opts.appBridge);
     await page.goto(base + 'chart.html');
     await page.waitForTimeout(300);
     await page.evaluate(([s, i]) => { window.loadSymbol && window.loadSymbol(s, i, ''); window.setImmersive && window.setImmersive(false); }, [opts.sym || 'BTCUSDT', opts.iv || '15m']);

@@ -95,3 +95,58 @@ test('관심 종목: the app\'s list and the web\'s ★ favourites are one list 
     assert.deepStrictEqual(fav(), ['XRPUSDT', 'SOLUSDT'], 'the web favourites follow the app');
   } finally { await d.o.browser.close(); }
 });
+
+test('Android Keystore auth migrates legacy cfauth, wipes localStorage, and refreshes natively', async () => {
+  const d = await device({
+    app: true,
+    appBridge: () => {
+      let keystore = null;
+      window.__ks = { get: () => keystore, refreshes: 0, failInvalid: false, cleared: 0 };
+      window.AndroidBridge.authSessionGet = () => keystore ? JSON.stringify({ uid: keystore.uid, email: keystore.email }) : '';
+      window.AndroidBridge.authSessionSave = json => {
+        const o = JSON.parse(json);
+        if (!o.uid || !o.refresh) return '';
+        keystore = o;
+        return '1';
+      };
+      window.AndroidBridge.authSessionClear = () => { keystore = null; window.__ks.cleared++; };
+      window.AndroidBridge.authRefresh = id => {
+        window.__ks.refreshes++;
+        Promise.resolve().then(() => {
+          if (window.__ks.failInvalid || !keystore) {
+            keystore = null;
+            window.__authRefreshDone && window.__authRefreshDone(id, false, JSON.stringify({ invalid: true }));
+          } else {
+            window.__authRefreshDone && window.__authRefreshDone(id, true, JSON.stringify({ id_token: 'native-id-tok', expires_in: 3600 }));
+          }
+        });
+      };
+    }
+  });
+  try {
+    const state = await d.page.evaluate(() => ({
+      lsCfauth: localStorage.getItem('cfauth'),
+      session: window.__cloud.session,
+      ks: window.__ks.get(),
+      refreshes: window.__ks.refreshes
+    }));
+    assert.strictEqual(state.lsCfauth, null, 'legacy cfauth must be wiped from localStorage after migration');
+    assert.deepStrictEqual(state.session, { uid: 'u1', email: 'a@b.c' }, 'JS session keeps only uid and email');
+    assert.strictEqual(state.ks.refresh, 'r', 'refresh token moved into native Keystore');
+    assert.ok(state.refreshes >= 1, 'token refresh went through native AndroidBridge.authRefresh');
+
+    // Expire token and simulate revoked refresh token -> must clear Keystore and sign out
+    await d.page.evaluate(() => { window.__ks.failInvalid = true; });
+    await d.page.clock.fastForward(3600 * 1000);
+    await flipBoll(d.page);
+    await d.run(35000);
+    const after = await d.page.evaluate(() => ({
+      session: window.__cloud.session,
+      ks: window.__ks.get(),
+      cleared: window.__ks.cleared
+    }));
+    assert.strictEqual(after.session, null, 'invalid native refresh signs out cleanly');
+    assert.strictEqual(after.ks, null, 'Keystore cleared on invalid refresh');
+    assert.ok(after.cleared >= 1, 'authSessionClear called on forget()');
+  } finally { await d.o.browser.close(); }
+});

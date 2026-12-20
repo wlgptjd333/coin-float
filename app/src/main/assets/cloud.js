@@ -15,6 +15,7 @@ var STORE = 'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databa
 var SESSION_KEY = 'cfauth', STATE_KEY = 'cfsync';
 var MAX_BYTES = 1000000, POLL_MS = 30000, RECHECK_HIDDEN_MS = 30000;
 var isApp = !!(B && typeof B.googleSignIn === 'function');
+var hasNativeAuth = !!(isApp && typeof B.authSessionGet === 'function' && typeof B.authSessionSave === 'function' && typeof B.authRefresh === 'function');
 
 function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full */ } }
@@ -22,8 +23,36 @@ function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.cl
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
 // ---- session -----------------------------------------------------------------------------------------------------
-var session = lsGet(SESSION_KEY), idToken = null, idExpires = 0;
-function saveSession() { lsSet(SESSION_KEY, session); }
+var session = null, idToken = null, idExpires = 0;
+function loadSession() {
+    if (!hasNativeAuth) return lsGet(SESSION_KEY);
+    // One-time seamless migration from legacy WebView localStorage into Android Keystore
+    var legacy = lsGet(SESSION_KEY);
+    if (legacy && legacy.uid && legacy.refresh) {
+        try {
+            if (B.authSessionSave(JSON.stringify({ uid: legacy.uid, email: legacy.email || '', refresh: legacy.refresh })) === '1') {
+                lsSet(SESSION_KEY, null);
+            }
+        } catch (e) { /* keep reading keystore below */ }
+    }
+    var raw = '';
+    try { raw = B.authSessionGet('') || ''; } catch (e) { raw = ''; }
+    if (raw) {
+        try {
+            var p = JSON.parse(raw);
+            if (p && p.uid) {
+                lsSet(SESSION_KEY, null);
+                return { uid: p.uid, email: p.email || '' };
+            }
+        } catch (e) { /* malformed */ }
+    }
+    return null;
+}
+session = loadSession();
+function saveSession() {
+    if (hasNativeAuth) { lsSet(SESSION_KEY, null); return; }
+    lsSet(SESSION_KEY, session);
+}
 function json(url, body) {
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
@@ -37,14 +66,39 @@ function signInWithGoogleToken(googleIdToken) {
         postBody: 'id_token=' + encodeURIComponent(googleIdToken) + '&providerId=google.com',
         requestUri: 'http://localhost', returnSecureToken: true
     }).then(function (j) {
-        session = { uid: j.localId, email: j.email || '', refresh: j.refreshToken };
-        saveSession();
+        if (hasNativeAuth) {
+            try { B.authSessionSave(JSON.stringify({ uid: j.localId, email: j.email || '', refresh: j.refreshToken })); } catch (e) { /* ignore */ }
+            session = { uid: j.localId, email: j.email || '' };
+            lsSet(SESSION_KEY, null);
+        } else {
+            session = { uid: j.localId, email: j.email || '', refresh: j.refreshToken };
+            saveSession();
+        }
         idToken = j.idToken; idExpires = Date.now() + (+j.expiresIn || 3600) * 1000;
+    });
+}
+var refreshPending = {}, refreshSeq = 0;
+window.__authRefreshDone = function (id, ok, text) { var cb = refreshPending[id]; delete refreshPending[id]; if (cb) cb(ok, text); };
+function nativeRefresh() {
+    return new Promise(function (res, rej) {
+        var id = 'r' + (++refreshSeq);
+        refreshPending[id] = function (ok, text) {
+            var j = {}; try { j = JSON.parse(text || '{}'); } catch (e) { j = {}; }
+            if (!ok) {
+                if (j && j.invalid) forget();
+                rej(new Error('로그인을 확인하지 못했어요'));
+                return;
+            }
+            idToken = j.id_token; idExpires = Date.now() + (+j.expires_in || 3600) * 1000;
+            res(idToken);
+        };
+        try { B.authRefresh(id); } catch (e) { delete refreshPending[id]; rej(new Error('로그인을 확인하지 못했어요')); }
     });
 }
 function token() {
     if (!session) return Promise.reject(new Error('로그인이 필요해요'));
     if (idToken && Date.now() < idExpires - 60000) return Promise.resolve(idToken);
+    if (hasNativeAuth) return nativeRefresh();
     return fetch(TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(session.refresh) }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
             if (!r.ok) {
@@ -59,7 +113,11 @@ function token() {
         });
     });
 }
-function forget() { session = null; idToken = null; idExpires = 0; saveSession(); lsSet(STATE_KEY, null); }
+function forget() {
+    session = null; idToken = null; idExpires = 0; state = null;
+    lsSet(SESSION_KEY, null); lsSet(STATE_KEY, null);
+    if (hasNativeAuth && typeof B.authSessionClear === 'function') { try { B.authSessionClear(''); } catch (e) { /* ignore */ } }
+}
 
 // ---- Firestore ---------------------------------------------------------------------------------------------------
 function docUrl(name) { return STORE + encodeURIComponent(session.uid) + '/sync/' + name; }

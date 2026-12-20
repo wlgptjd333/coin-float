@@ -105,12 +105,12 @@ function saveCfg() { clearTimeout(cfgSaveT); cfgSaveT = setTimeout(function () {
 function flushCfg() { if (cfgSaveT) { clearTimeout(cfgSaveT); cfgSaveT = null; LS.set('cfg', CFGS); } }
 function setCfg(key, k, v) {
     var o = CFGS[key] || (CFGS[key] = {}); o[k] = v; delete cfgCache[key]; saveCfg();
-    if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); }
+    if (CF._sheets) CF._sheets.clearCurTpl(key);
     var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), k);
 }
 function resetCfg(key) {
     delete CFGS[key]; delete cfgCache[key]; saveCfg();
-    if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); }
+    if (CF._sheets) CF._sheets.clearCurTpl(key);
     var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), null);
 }
 
@@ -539,21 +539,8 @@ function computeColors() {
     var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: uiMuted, accent: th.accent, strong: C.inkHi, light: light, name: c.theme === 'auto' ? 'Auto · ' + themeLabel(themeKey(c)) : themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
-var thMore = false, sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr: '빨강 / 파랑', cb: '파랑 / 주황', custom: '직접 지정' };
-// the app's 설정 rows (테마, 상승 · 하락 색) open chart settings with that row just under the sheet's header
-// (scrollIntoView put the theme grid's first row under the sticky title and tabs)
-window.openChartSettingsAt = function (what) {
-    helpTab.chart = false;
-    openSettings('chart');
-    setTimeout(function () {
-        var sh = $('sheet'), t = null;
-        if (what === 'theme') { var g = sh.querySelector('.thgrid'); t = g && (g.closest('.fld') || g); }
-        else sh.querySelectorAll('.fld').forEach(function (f) { if (!t && f.textContent.indexOf('상승 / 하락 색') === 0) t = f; });
-        if (!t) return;
-        var head = sh.querySelector(':scope > .dtabs') || sh.querySelector(':scope > h3');
-        sh.scrollTop += t.getBoundingClientRect().top - (head ? head.getBoundingClientRect().bottom : sh.getBoundingClientRect().top) - 8;
-    }, 60);
-};
+var sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr: '빨강 / 파랑', cb: '파랑 / 주황', custom: '직접 지정' };
+// (window.openChartSettingsAt is defined in chart_sheets.js)
 // the app's 설정 › 상승 · 하락 색 (home, floating window) and this page's candle colours are one choice: the app sends
 // its pick here, and this page reports its own in themeColors (pal) so the app follows a change made in the chart
 // The price axis is as wide as its widest number: smaller digits, and ticks with only the decimals their step needs
@@ -1633,7 +1620,7 @@ function syncFeatures() {
     Object.keys(features).forEach(function (key) {
         var f = features[key], on = !!(FEATURE_IND[key] ? FEATURE_IND[key]() : ind[key]);
         if (on && !binance && active && candles.length && featureNote !== symbol) { featureNote = symbol; toast('호가·청산·미결제약정 같은 오더플로우 지표는 Binance 종목에서만 나와요'); }
-        var want = on && binance && active && candles.length > 0 && !provisional && !(RP && !RP.picking);
+        var want = on && binance && active && candles.length > 0 && !provisional && !rpActive();
         if (want && !f.running) { f.running = true; try { f.start(); } catch (e) { console.error(e); } }
         else if (!want && f.running) { f.running = false; try { f.stop(); } catch (e) { console.error(e); } }
     });
@@ -1655,7 +1642,7 @@ function applyType() {
     if (chartType === 'ha') toHA();
     DR.attachTo(mainSeries());
     setAllData();
-    if (RP && RP.marks && RP.marks.length) replayMarks();
+    if (CF._rp && CF._rp.hasMarks()) CF._rp.marks();
 }
 // Each lower pane gets a small tag row (name, ⚙, ✕) like pro charting apps; merged indicators share one row.
 var PANE_NAME = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', oi: 'OI', liq: '실시간 청산' };
@@ -2299,27 +2286,7 @@ function refreshUndo() {
     if (r) r.classList.toggle('dim', !DR.hist.future.length);
 }
 var MAGNET = LS.get('magnet', 'weak');                               // off | weak (near OHLC) | strong (always the nearest OHLC)
-function openDrawingList() {
-    var rows = [];
-    if (!DR.list.length) rows.push(noteRow('그린 것이 없어요. 왼쪽 도구로 그려 보세요.'));
-    DR.list.slice().reverse().forEach(function (d) {
-        var r = document.createElement('div'); r.className = 'row-opt';
-        var info = d.type === 'hline' || d.type === 'hray' ? fmtPrice(d.a.price) : d.type === 'text' ? String(d.text || '').split('\n')[0].slice(0, 18) : crosshairTimeFmt(d.a.time);
-        r.innerHTML = '<span style="flex:1;min-width:0"><span style="color:' + drawingColor(d) + '">●</span> ' + (DR_NAMES[d.type] || TOOL_NAME[d.type] || d.type) + '<small>' + escHtml(info) + '</small></span>' +
-            '<button class="tag lk" aria-label="잠금">' + (d.lock ? '🔒' : '🔓') + '</button><button class="tag ey" aria-label="보이기">' + (d.hide ? '숨김' : '보임') + '</button><button class="tag rm" aria-label="삭제" style="color:' + C.down + '">✕</button>';
-        r.querySelector('.lk').onclick = function (e) { e.stopPropagation(); d.lock = !d.lock || undefined; DR.save(); openDrawingList(); };
-        r.querySelector('.ey').onclick = function (e) { e.stopPropagation(); d.hide = !d.hide || undefined; DR.save(); DR.redraw(); openDrawingList(); };
-        r.querySelector('.rm').onclick = function (e) { e.stopPropagation(); DR.list = DR.list.filter(function (x) { return x !== d; }); if (DR.sel === d.id) DR.sel = null; DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
-        r.onclick = function () { if (d.hide) return; DR.sel = d.id; closeSheet(); refreshRail(); DR.redraw(); };
-        rows.push(r);
-    });
-    if (DR.list.length) {
-        var all = document.createElement('button'); all.className = 'reset'; all.style.color = C.down; all.textContent = '모두 지우기 (↶로 되돌릴 수 있어요)';
-        all.onclick = function () { DR.list = []; DR.sel = null; DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
-        rows.push(all);
-    }
-    openSheet('그린 것 · ' + symbol, rows);
-}
+function openDrawingList() { if (CF._drsheet) CF._drsheet.list(); }
 function dashOf(ds) { return ds === 1 ? [7, 5] : ds === 2 ? [2, 4] : []; }
 function fibPrice(f, d, lv) {
     if (d.type === 'fibext' && d.c) {                                   // trend-based extension: C + (B - A) x level
@@ -2687,104 +2654,9 @@ function paint(ctx, d, selected, w, h) {
         }
     }
 }
-// ---- move reading (1.91.8, after GTE's "explain this move"): when a measurement is finished, a line under it says who
-// moved the price between the two points: futures (leveraged) or spot takers, and whether open interest grew (new
-// positions) or shrank (positions closed). Read from the candles on hand; spot candles and open interest are fetched
-// once per measurement (2 small REST calls), never in the background. It describes what happened; it does not predict.
-function moveSide(share) { return share == null || Math.abs(share) < 0.02 ? 0 : share > 0 ? 1 : -1; }
-// flow: perp and spot imbalance (delta / volume, -1..1, spot null when unknown) -> a few words
-function moveFlowWords(pp, sp) {
-    var ps = moveSide(pp), ss = moveSide(sp), wd = function (x) { return x > 0 ? '매수' : '매도'; };
-    if (sp == null) return ps ? '선물 ' + wd(ps) + ' 우위' : '매수 · 매도 비슷';
-    if (ps && ss && ps === ss) {
-        if (Math.abs(sp) > Math.abs(pp) * 1.25) return '현물 주도 ' + wd(ss);
-        if (Math.abs(pp) > Math.abs(sp) * 1.25) return '선물 주도 ' + wd(ps);
-        return '현물 · 선물 함께 ' + wd(ps);
-    }
-    if (ps && ss) return '현물 ' + wd(ss) + ' · 선물 ' + wd(ps);
-    if (ss) return '현물 ' + wd(ss) + ' 우위';
-    if (ps) return '선물 ' + wd(ps) + ' 우위';
-    return '매수 · 매도 비슷';
-}
-// open interest change in % with the price direction -> who was opening or closing
-function moveOiWords(doi, up) {
-    if (doi == null || Math.abs(doi) < 0.3) return '';
-    return doi > 0 ? (up ? '새 롱 유입' : '새 숏 유입') : (up ? '숏 정리' : '롱 정리');
-}
-function moveLines(mv, up) {
-    if (mv.pp == null && mv.vr == null) return null;
-    var head = [];
-    if (mv.pp != null) head.push(moveFlowWords(mv.pp, mv.sp));
-    var oiw = moveOiWords(mv.doi, up); if (oiw) head.push(oiw);
-    var f = [];
-    if (mv.pd != null) f.push('선물 ' + signedUsd(mv.pd));
-    if (mv.sd != null) f.push('현물 ' + signedUsd(mv.sd));
-    if (mv.doi != null) f.push('미결제 ' + (mv.doi >= 0 ? '+' : '') + mv.doi.toFixed(1) + '%');
-    if (mv.vr != null) f.push('거래량 ' + mv.vr.toFixed(1) + '배');
-    var out = [];
-    if (head.length) out.push(head.join(' · '));
-    if (f.length) out.push(f.join(' · '));
-    return out.length ? out : null;
-}
-function signedUsd(v) { return (v < 0 ? '-$' : '+$') + fmtVol(Math.abs(v)); }
-var OI_PERIODS = [['5m', 300], ['15m', 900], ['30m', 1800], ['1h', 3600], ['2h', 7200], ['4h', 14400], ['6h', 21600], ['12h', 43200], ['1d', 86400]];
-function moveRead(d) {
-    var n = candles.length; if (!n || !d || !d.b) return;
-    d.mv = null; d.mvKey = symbol + '|' + interval;                       // read again when the chart moves to another interval
-    var t0 = Math.min(d.a.time, d.b.time), t1 = Math.max(d.a.time, d.b.time);
-    var i0 = firstIndexAtOrAfter(t0), i1 = firstIndexAtOrAfter(t1);
-    if (i0 < 0) return;
-    if (i1 < 0) i1 = n - 1; else if (candles[i1].time > t1) i1--;
-    if (i1 < i0) return;
-    var mv = { pp: null, pd: null, sp: null, sd: null, doi: null, vr: null }, qv = 0, pd = 0, has = true, i;
-    for (i = i0; i <= i1; i++) {
-        var c = candles[i], q = c.qv != null ? c.qv : c.volume * c.close;
-        qv += q;
-        if (c.qb == null || c.qv == null) has = false; else pd += 2 * c.qb - c.qv;
-    }
-    // volume against the 50 candles before it (as many as there are, 10 at least)
-    var k0 = Math.max(0, i0 - 50), bq = 0;
-    for (i = k0; i < i0; i++) bq += candles[i].qv != null ? candles[i].qv : candles[i].volume * candles[i].close;
-    if (i0 - k0 >= 10 && bq > 0) mv.vr = qv / (bq / (i0 - k0) * (i1 - i0 + 1));
-    var bn = venueOf(symbol) === 'bn';
-    if (bn && has && qv > 0) { mv.pd = pd; mv.pp = pd / qv; }       // Hyperliquid candles carry no taker side
-    d.mv = mv; DR.redraw();
-    if (!bn || mv.pp == null) return;
-    var sym = symbol, iv = interval, a = candles[i0].time, z = candles[i1].time, done = function () { if (DR.measure === d && symbol === sym && interval === iv) DR.redraw(); };
-    // spot: the spot CVD's candles when it already holds them, otherwise one request
-    var ssym = spotSymbol(), spotSum = function (get) {
-        var sq = 0, sdd = 0;
-        for (var j = i0; j <= i1; j++) { var s = get(candles[j].time); if (!s) return false; sq += s.qv; sdd += 2 * s.qb - s.qv; }
-        if (sq > 0) { mv.sd = sdd; mv.sp = sdd / sq; }
-        return true;
-    };
-    if (ssym && noSpot()[ssym] !== 1 && i1 - i0 < 1000) {
-        var own = spot.sym === ssym && spot.iv === iv;
-        if (!(own && spotSum(function (t) { return spot.map.get(t); }))) {
-            fetch('https://api.binance.com/api/v3/klines?symbol=' + ssym + '&interval=' + iv + '&startTime=' + a * 1000 + '&endTime=' + (z * 1000 + 999) + '&limit=1000').then(function (r) {
-                if (r.status === 400) { markNoSpot(ssym); return null; }
-                return r.ok ? r.json() : null;
-            }).then(function (rows) {
-                if (!Array.isArray(rows)) return;
-                var m = new Map(); rows.forEach(function (k) { m.set(Math.floor(k[0] / 1000), { qv: +k[7], qb: +k[10] }); });
-                if (spotSum(function (t) { return m.get(t); })) done();
-            }).catch(function () { /* the futures reading stands alone */ });
-        }
-    }
-    // open interest: Binance keeps 30 days of history; the finest period that covers the range in one request
-    var end = z + (SEC[iv] || 60), span = end - a;
-    if (a < candles[n - 1].time - 29.5 * 86400) return;                // (the newest candle is now)
-    var per = null;
-    for (i = 0; i < OI_PERIODS.length; i++) if (span / OI_PERIODS[i][1] <= 480) { per = OI_PERIODS[i]; break; }
-    if (!per) return;
-    fetch('https://fapi.binance.com/futures/data/openInterestHist?symbol=' + sym + '&period=' + per[0] + '&startTime=' + (a - per[1]) * 1000 + '&endTime=' + end * 1000 + '&limit=500').then(function (r) { return r.ok ? r.json() : null; }).then(function (rows) {
-        if (!Array.isArray(rows) || !rows.length) return;
-        var at = function (t) { var v = null; for (var j = 0; j < rows.length; j++) { if (+rows[j].timestamp <= t * 1000) v = +rows[j].sumOpenInterest; else break; } return v; };
-        var o0 = at(a), o1 = at(end);
-        if (o0 == null) o0 = +rows[0].sumOpenInterest;
-        if (o0 > 0 && o1 != null) { mv.doi = (o1 - o0) / o0 * 100; done(); }
-    }).catch(function () { /* no open interest: the line goes without it */ });
-}
+// ---- move reading ("explain this move") -> moved to chart_replay.js -------------------------------------------------
+function moveLines(mv, up) { return CF._rp ? CF._rp.moveLines(mv, up) : null; }
+function moveRead(d) { if (CF._rp) CF._rp.moveRead(d); }
 // ---- volume profile -----------------------------------------------------------------------------------------
 var vpCache = { key: '', base: '', at: 0, res: null }, vpTradeHook = null;
 function vpTradeVer() { var t = vpTradeHook(candles.length - 1); return t ? t.ver : 0; }
@@ -3100,27 +2972,8 @@ function initDrawing(d) {
     }
     if (d.type === 'avwap') { var ia = Math.round(logicalOfTime(d.a.time)); if (ia >= 0 && ia < candles.length) d.a.time = candles[ia].time; }
 }
-// writing / editing a text drawing
-function openTextSheet(d, isNew) {
-    var box = document.createElement('div'); box.className = 'fld';
-    box.innerHTML = '<textarea class="code memo" rows="4" maxlength="500" placeholder="메모를 입력하세요"></textarea>';
-    var ta = box.querySelector('textarea'); ta.value = d.text || '';
-    var foot = document.createElement('div'); foot.className = 'dfoot';
-    foot.innerHTML = '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">확인</button></div>';
-    var done = false;
-    function finish(save) {
-        if (done) return; done = true;
-        var t = ta.value.replace(/\s+$/, '');
-        if (save && t) { d.text = t; if (isNew) { DR.list.push(d); DR.sel = d.id; } DR.save(); }
-        else if (isNew) { /* nothing written: no drawing */ }
-        sheetOnClose = null; closeSheet(); DR.redraw(); refreshRail();
-    }
-    foot.querySelector('.cancel').onclick = function () { finish(false); };
-    foot.querySelector('.ok').onclick = function () { finish(true); };
-    openSheet(isNew ? '텍스트' : '텍스트 수정', [box], foot);
-    sheetOnClose = function () { finish(false); };
-    setTimeout(function () { try { ta.focus(); } catch (e) { /* ignore */ } }, 50);
-}
+// writing / editing a text drawing -> moved to chart_drsheet.js
+function openTextSheet(d, isNew) { if (CF._drsheet) CF._drsheet.text(d, isNew); }
 
 function fmtLevel(v) { return String(Math.round(v * 1000) / 1000); }
 // a trend line extended to the pane edge on the chosen side(s)
@@ -3518,155 +3371,11 @@ function openCompare() {
 }
 
 
-// =====================================================================================================
-// Bar replay with paper trading: pick a candle, everything after it is hidden, and the chart plays forward one candle
-// at a time with every indicator computed only from what was known then. Long / short / close at the candle's close;
-// the trades and their result are listed when the replay ends.
-// =====================================================================================================
-var RP = null;          // { full, k, timer, speed, pos: { side, entry, t }, trades: [], markers }
-var RP_SPEEDS = [[1000, '1x'], [330, '3x'], [100, '10x']];
-function replayPick() {
-    if (!candles.length || provisional) return;
-    closeSheet(); setTool(null);
-    RP = { picking: true };
-    showHint('리플레이를 시작할 봉을 누르세요');
-    $('replay_bar').className = 'show picking';
-    $('replay_bar').innerHTML = '<span class="rp-msg">시작할 봉을 누르세요</span><button class="rp-x">취소</button>';
-    $('replay_bar').querySelector('.rp-x').onclick = function () { RP = null; showHint(''); $('replay_bar').className = ''; backState(); };
-    backState();
-}
-chart.subscribeClick(function (param) {
-    if (!RP || !RP.picking || !param || param.time == null) return;
-    var i = indexOfTime(param.time); if (i < 30) { toast('조금 더 오른쪽 봉을 골라 주세요 (지표 계산에 앞쪽 봉이 필요해요)'); return; }
-    replayStart(i);
-});
-function replayStart(i) {
-    showHint('');
-    unsubKline(); stopFeatures(true);
-    RP = { full: candles.slice(), k: i + 1, timer: 0, speed: 0, pos: null, trades: [], marks: [] };
-    candles = RP.full.slice(0, RP.k);
-    D = newD(); computeAllInd(); if (chartType === 'ha') toHA();
-    setAllData();
-    chart.timeScale().scrollToRealTime();
-    replayBar();
-    backState();
-}
-function replayStep() {
-    if (!RP || RP.picking || document.hidden || !active) return;
-    if (RP.k >= RP.full.length) { replayPause(); toast('마지막 봉까지 재생했어요'); return; }
-    var bar = RP.full[RP.k++];
-    candles.push(bar);
-    pushLast();
-    showPrice(bar.close, 0);
-    if (crossTime == null) scheduleLegend();
-    replayInfo();
-}
-function replayPlay() {
-    if (!RP) return;
-    if (RP.timer) { replayPause(); return; }
-    RP.timer = setInterval(replayStep, RP_SPEEDS[RP.speed][0]);
-    replayBar();
-    backState();
-}
-function replayPause() { if (RP && RP.timer) { clearInterval(RP.timer); RP.timer = 0; replayBar(); } }
-function rpPrice() { return candles[candles.length - 1].close; }
-function rpPnl(pos, price) { return (price / pos.entry - 1) * 100 * (pos.side === 'long' ? 1 : -1); }
-function replayTrade(side) {
-    if (!RP) return;
-    var p = rpPrice(), t = candles[candles.length - 1].time;
-    if (RP.pos) {                                                    // close (or flip) the open position
-        var pnl = rpPnl(RP.pos, p);
-        RP.trades.push({ side: RP.pos.side, entry: RP.pos.entry, exit: p, t0: RP.pos.t, t1: t, pnl: pnl });
-        RP.marks.push({ time: t, position: RP.pos.side === 'long' ? 'aboveBar' : 'belowBar', shape: 'circle', color: pnl >= 0 ? C.up : C.down, text: (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + '%' });
-        RP.pos = null;
-        if (side === 'close') { replayMarks(); replayBar(); return; }
-    }
-    if (side === 'close') return;
-    RP.pos = { side: side, entry: p, t: t };
-    RP.marks.push({ time: t, position: side === 'long' ? 'belowBar' : 'aboveBar', shape: side === 'long' ? 'arrowUp' : 'arrowDown', color: side === 'long' ? C.up : C.down, text: side === 'long' ? '롱' : '숏' });
-    replayMarks(); replayBar();
-}
-function replayMarks() {
-    if (!RP) return;
-    var ms = mainSeries();
-    if (RP.mk && RP.mkOn !== ms) { try { RP.mk.detach(); } catch (e) { /* gone */ } RP.mk = null; }
-    if (!RP.mk) { RP.mk = LW.createSeriesMarkers(ms, []); RP.mkOn = ms; }
-    RP.mk.setMarkers(RP.marks.slice().sort(function (a, b) { return a.time - b.time; }));
-}
-function replayInfo() {
-    var el = $('rp_info'); if (!el || !RP) return;
-    var c = candles[candles.length - 1], done = RP.trades.reduce(function (s, x) { return s + x.pnl; }, 0);
-    var txt = crosshairTimeFmt(c.time) + ' · ' + (RP.full.length - RP.k) + '봉 남음';
-    if (RP.pos) { var u = rpPnl(RP.pos, c.close); txt += ' · <b style="color:' + (u >= 0 ? C.up : C.down) + '">' + (RP.pos.side === 'long' ? '롱 ' : '숏 ') + (u >= 0 ? '+' : '') + u.toFixed(2) + '%</b>'; }
-    if (RP.trades.length) txt += ' · 누적 <b style="color:' + (done >= 0 ? C.up : C.down) + '">' + (done >= 0 ? '+' : '') + done.toFixed(2) + '%</b>';
-    el.innerHTML = txt;
-}
-function replayBar() {
-    var bar = $('replay_bar'); if (!RP) { bar.className = ''; return; }
-    bar.className = 'show';
-    bar.innerHTML = '<div id="rp_info" class="rp-msg"></div><div class="rp-row">' +
-        '<button class="rp-x" aria-label="리플레이 끝내기">✕</button>' +
-        '<button class="rp-play">' + (RP.timer ? '❚❚' : '▶') + '</button><button class="rp-step" aria-label="한 봉">▶|</button>' +
-        '<button class="rp-speed">' + RP_SPEEDS[RP.speed][1] + '</button><span class="rp-sep"></span>' +
-        (RP.pos ? '<button class="rp-close">청산</button>' : '<button class="rp-long">롱</button><button class="rp-short">숏</button>') + '</div>';
-    bar.querySelector('.rp-x').onclick = function () { replayEnd(false); };
-    bar.querySelector('.rp-play').onclick = replayPlay;
-    bar.querySelector('.rp-step').onclick = function () { replayPause(); replayStep(); };
-    bar.querySelector('.rp-speed').onclick = function () { RP.speed = (RP.speed + 1) % RP_SPEEDS.length; if (RP.timer) { clearInterval(RP.timer); RP.timer = setInterval(replayStep, RP_SPEEDS[RP.speed][0]); } replayBar(); };
-    var b;
-    if ((b = bar.querySelector('.rp-long'))) b.onclick = function () { replayTrade('long'); };
-    if ((b = bar.querySelector('.rp-short'))) b.onclick = function () { replayTrade('short'); };
-    if ((b = bar.querySelector('.rp-close'))) b.onclick = function () { replayTrade('close'); };
-    replayInfo();
-}
-function replayEnd(silent) {
-    if (!RP) return;
-    var r = RP; RP = null;
-    if (r.timer) clearInterval(r.timer);
-    if (r.mk) { try { r.mk.detach(); } catch (e) { /* gone */ } }
-    $('replay_bar').className = ''; showHint('');
-    backState();
-    if (r.picking) return;
-    if (r.pos) { var p = candles[candles.length - 1].close; r.trades.push({ side: r.pos.side, entry: r.pos.entry, exit: p, t0: r.pos.t, t1: candles[candles.length - 1].time, pnl: rpPnl(r.pos, p) }); }
-    candles = r.full;
-    reload(false);                                                   // back to live data, streams and features
-    if (silent || !r.trades.length) return;
-    var win = r.trades.filter(function (x) { return x.pnl > 0; }).length, sum = r.trades.reduce(function (s, x) { return s + x.pnl; }, 0);
-    var rows = [noteRow('수수료와 슬리피지는 빼지 않은 단순 계산입니다. 진입 · 청산은 그 봉의 종가입니다.')];
-    var head = document.createElement('div'); head.className = 'fpi-sum';
-    head.innerHTML = '<span>거래 <b>' + r.trades.length + '번</b></span><span>승률 <b>' + Math.round(win / r.trades.length * 100) + '%</b></span><span>누적 <b style="color:' + (sum >= 0 ? C.up : C.down) + '">' + (sum >= 0 ? '+' : '') + sum.toFixed(2) + '%</b></span>';
-    rows.unshift(head);
-    r.trades.forEach(function (x) {
-        rows.push(el2('div', 'row-opt', '<span style="flex:1">' + (x.side === 'long' ? '롱' : '숏') + ' ' + fmtPrice(x.entry) + ' → ' + fmtPrice(x.exit) + '<small>' + crosshairTimeFmt(x.t0) + ' → ' + crosshairTimeFmt(x.t1) + '</small></span><b style="color:' + (x.pnl >= 0 ? C.up : C.down) + '">' + (x.pnl >= 0 ? '+' : '') + x.pnl.toFixed(2) + '%</b>'));
-    });
-    openSheet('리플레이 결과', rows);
-}
-function el2(tag, cls, html) { var e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; }
-
-// ---- chart image to share: the chart with a title line (coin, interval, time) ----------------------------------------
-function shareChart() {
-    closeSheet();
-    var shot; try { shot = chart.takeScreenshot(); } catch (e) { toast('이미지를 만들지 못했어요'); return; }
-    var dpr = shot.width / Math.max(1, chartEl.clientWidth), head = Math.round(34 * dpr), cv = document.createElement('canvas');
-    cv.width = shot.width; cv.height = shot.height + head;
-    var g = cv.getContext('2d');
-    g.fillStyle = C.bg; g.fillRect(0, 0, cv.width, cv.height);
-    g.drawImage(shot, 0, head);
-    if (!candles.length) { toast('공유할 차트 데이터가 없어요'); return; }
-    var c = candles[candles.length - 1], d = tz(c.time), now = new Date();
-    g.font = '700 ' + Math.round(14 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = C.ink;
-    var title = symbol + ' · ' + interval + ' · ' + fmtPrice(c.close);
-    g.fillText(title, 10 * dpr, head / 2);
-    g.font = '500 ' + Math.round(11 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.fillStyle = C.muted; g.textAlign = 'right';
-    g.fillText(now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' · CoinFloat', cv.width - 10 * dpr, head / 2);
-    void d;
-    var data = cv.toDataURL('image/png');
-    if (window.AndroidBridge && typeof window.AndroidBridge.shareImage === 'function') bridge('shareImage', data.slice(data.indexOf(',') + 1));
-    else {                                                   // browser: save the image
-        var a = document.createElement('a'); a.href = data; a.download = 'coinfloat-' + symbol + '-' + interval + '.png';
-        document.body.appendChild(a); a.click(); a.remove();
-    }
-}
+// ---- Bar replay, paper trading & share chart -> moved to chart_replay.js --------------------------------------------
+function rpAny() { return !!(CF._rp && CF._rp.any()); }
+function rpActive() { return !!(CF._rp && CF._rp.active()); }
+function rpPicking() { return !!(CF._rp && CF._rp.picking()); }
+function replayEnd(silent) { if (CF._rp) CF._rp.end(silent); }
 
 // ---- day / week separators and the visible high and low --------------------------------------------------------
 function periodKey(t) { var d = tz(t); return curSec() >= 86400 ? Math.floor((Date.UTC(d.Y, d.M, d.D) / 86400000 + 3) / 7) : d.Y * 400 + d.M * 32 + d.D; }
@@ -3997,9 +3706,9 @@ chart.subscribeClick(function (param) {                            // tap on emp
     var changed = false;
     if (DR.sel != null) { DR.sel = null; changed = true; }
     if (DR.measure) { DR.measure = null; changed = true; }
-    var hit = !changed && !DR.tool && !(RP && RP.picking) ? lineAt(param) : null;
+    var hit = !changed && !DR.tool && !rpPicking() ? lineAt(param) : null;
     if (param && param.paneIndex) {                                  // a lower pane: tap selects pane (enlarged resize handles) or indicator line
-        var pi = param.paneIndex, canSel = !DR.tool && !(RP && RP.picking);
+        var pi = param.paneIndex, canSel = !DR.tool && !rpPicking();
         if (hit && hit === openTag) { setOpenTag(null); setActivePane(0); var pm = memberOf(hit); if (pm) pm.settings(); }
         else if (hit) { setOpenTag(hit); if (canSel) setActivePane(pi); }
         else if (openTag) { setOpenTag(null); if (canSel) setActivePane(activePane === pi ? 0 : pi); }
@@ -4018,7 +3727,7 @@ chart.subscribeClick(function (param) {                            // tap on emp
     if (changed) { refreshRail(); DR.redraw(); }
 });
 chart.subscribeDblClick(function (param) {                         // a double tap on a line: its settings, like TradingView
-    if (DR.tool || (RP && RP.picking)) return;
+    if (DR.tool || rpPicking()) return;
     var hit = lineAt(param); if (!hit) return;
     if (param.paneIndex) return;                                    // lower panes: the second tap already opened it
     var it = legendItems(candles.length - 1).filter(function (x) { return x.k === hit; })[0];
@@ -4143,7 +3852,7 @@ function refreshRail() {
 // Android's Back button first closes whatever is open inside the page; the app is told whether there is something to close.
 var lastBack = false;
 function backState() {
-    var v = $('sheet_bg').classList.contains('show') || !!$('rail_fly') || !!DR.tool || DR.sel != null || !!RP;
+    var v = $('sheet_bg').classList.contains('show') || !!$('rail_fly') || !!DR.tool || DR.sel != null || rpAny();
     if (v !== lastBack) { lastBack = v; bridge('backState', v ? '1' : '0'); }
 }
 window.cfBack = function () {
@@ -4154,7 +3863,7 @@ window.cfBack = function () {
     else if ($('rail_fly')) closeFly();
     else if (DR.tool) setTool(null);
     else if (DR.sel != null) { DR.sel = null; refreshRail(); DR.redraw(); }
-    else if (RP) replayEnd(false);
+    else if (rpAny()) replayEnd(false);
     backState();
     return true;
 };
@@ -4164,7 +3873,7 @@ document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var el = document.activeElement, tag = el && el.tagName;
     if (e.key === 'Escape') {
-        if ($('sheet_bg').classList.contains('show') || $('rail_fly') || DR.tool || DR.sel != null || RP) {
+        if ($('sheet_bg').classList.contains('show') || $('rail_fly') || DR.tool || DR.sel != null || rpAny()) {
             window.cfBack();
             e.preventDefault();
         }
@@ -4217,265 +3926,8 @@ $('dr_bar').addEventListener('click', function (e) {
     DR.save(); DR.redraw(); refreshDrBar();
 });
 
-// ---- drawing settings sheet: 모습 (style) / 좌표 (points) / 보임 (intervals), like TradingView ---------------------
-// Edits apply live on the chart behind the sheet; 취소 restores the drawing as it was, 확인 / closing keeps the edits.
-var DR_NAMES = { fibext: '피보나치 확장', avwap: '앵커드 VWAP', frvp: '고정 범위 매물대', trend: '추세선', ray: '연장선', hline: '수평선', vline: '수직선', fib: '피보나치 되돌림', rect: '사각형', hray: '수평 레이', arrow: '화살표', channel: '평행 채널', text: '텍스트', long: '롱 포지션', short: '숏 포지션' };
-var drEdit = null;               // { d, snap, tab, colorFor, tpl }
-function openDrawingSettings(d, tab) {
-    if (!d) return;
-    if (!drEdit || drEdit.d !== d) {
-        if (isFib(d)) { if (!d.fib) d.fib = JSON.parse(JSON.stringify(fibOf(d))); fibOf(d); }
-        drEdit = { d: d, snap: JSON.stringify(d), tab: 'style', colorFor: null, tpl: false };
-    }
-    if (tab) drEdit.tab = tab;
-    var sheet = $('sheet'), keep = sheet.scrollTop; sheet.innerHTML = '';
-    var h = document.createElement('h3');
-    h.innerHTML = '<span>' + (DR_NAMES[d.type] || '그림') + '</span><button class="x" aria-label="닫기">✕</button>';
-    h.querySelector('.x').onclick = closeSheet;
-    sheet.appendChild(h);
-    var tabs = document.createElement('div'); tabs.className = 'dtabs';
-    [['style', '모습'], ['coords', '좌표'], ['vis', '보임']].forEach(function (t) {
-        var b = document.createElement('button'); b.textContent = t[1]; b.className = drEdit.tab === t[0] ? 'on' : '';
-        b.onclick = function () { if (!drEdit) return; drEdit.tab = t[0]; drEdit.colorFor = null; drEdit.tpl = false; sheet.scrollTop = 0; openDrawingSettings(d); };
-        tabs.appendChild(b);
-    });
-    sheet.appendChild(tabs);
-    var body = drEdit.tab === 'coords' ? drCoords(d) : drEdit.tab === 'vis' ? drVis(d) : isFib(d) ? fibStyle(d) : drStyle(d);
-    body.forEach(function (el) { if (el) sheet.appendChild(el); });
-    sheet.appendChild(drFooter(d));
-    sheetOnClose = function () { DR.save(); drEdit = null; refreshDrBar(); DR.redraw(); };
-    $('sheet_bg').classList.remove('cfg'); $('sheet_bg').classList.add('show', 'live');
-    syncSheetOpen();
-    sheet.scrollTop = keep;
-    backState();
-}
-function drChanged() { DR.redraw(); }
-function rerenderDr() { if (drEdit) openDrawingSettings(drEdit.d); }     // (a late tap after the sheet closed: nothing to redraw)
-function fldRow(label, right) {
-    var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span></div>';
-    if (right) el.querySelector('.top').appendChild(right);
-    return el;
-}
-// re: what redraws the sheet (the drawing settings by default; the interval picker has its own)
-function swRow(label, on, set, re) {
-    var el = fldRow(label), sw = document.createElement('span'); sw.className = 'switch' + (on ? ' on' : '');
-    el.querySelector('.top').appendChild(sw);
-    el.onclick = function () { set(!on); if (re) re(); else { drChanged(); rerenderDr(); } };
-    return el;
-}
-function segRow(label, opts, cur, set) {
-    var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span></div><div class="seg"></div>';
-    opts.forEach(function (o) {
-        var b = document.createElement('button'); b.className = o[0] === cur ? 'on' : ''; b.textContent = o[1];
-        b.onclick = function () { set(o[0]); drChanged(); rerenderDr(); };
-        el.querySelector('.seg').appendChild(b);
-    });
-    return el;
-}
-function colorRow(label, id, cur, set) {
-    var dot = document.createElement('span'); dot.className = 'chip-dot'; dot.style.background = cur;
-    var el = fldRow(label, dot), top = el.querySelector('.top');
-    top.classList.add('disc-btn');
-    top.onclick = function () { if (!drEdit) return; drEdit.colorFor = drEdit.colorFor === id ? null : id; rerenderDr(); };
-    if (drEdit.colorFor === id) {
-        var strip = colorStrip(cur, function (c) { dot.style.background = c; set(c); drChanged(); });
-        el.appendChild(strip);
-        requestAnimationFrame(function () { if (strip && strip.scrollIntoView) strip.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-    }
-    return el;
-}
-function rangeRow(label, min, max, step, unit, cur, set) {
-    var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span><span class="val">' + cur + unit + '</span></div>' +
-        '<input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + cur + '">';
-    var rg = el.querySelector('input'), vl = el.querySelector('.val');
-    rg.oninput = function () { var n = parseFloat(rg.value); vl.textContent = n + unit; set(n); drChanged(); };
-    return el;
-}
-var WIDTHS = [[1, '1px'], [2, '2px'], [3, '3px'], [4, '4px']], DASHES = [[0, '실선 ───'], [1, '파선 - - -'], [2, '점선 · · ·']];
-function drStyle(d) {
-    var out = [], col = drawingColor(d), t = d.type;
-    if (t === 'long' || t === 'short') {
-        out.push(numRow('계좌 금액 ($)', d.acc || 1000, 1, 1e9, function (v) { d.acc = v; }));
-        out.push(numRow('한 번에 감수할 위험 (%)', d.risk != null ? d.risk : 1, 0.1, 100, function (v) { d.risk = v; }));
-        out.push(swRow('수량 · 위험 금액 표시', d.qty !== false, function (v) { d.qty = v; }));
-        out.push(noteRow('수량 = 계좌 × 위험% ÷ (진입가 − 손절가). 진입 뒤 봉에서 목표와 손절 중 먼저 닿은 쪽을 표시하고, 한 봉에서 둘 다 닿으면 손절로 봅니다.'));
-        return out;
-    }
-    if (t === 'text') {
-        out.push(colorRow('글자 색', 'line', col, function (c) { d.col = c; }));
-        out.push(segRow('글자 크기', [[11, '작게'], [14, '보통'], [18, '크게'], [24, '아주 크게']], d.fs || 14, function (v) { d.fs = v; }));
-        out.push(swRow('배경', !!d.tbg, function (v) { d.tbg = v; }));
-        var ed = document.createElement('button'); ed.className = 'reset'; ed.textContent = '내용 고치기';
-        ed.onclick = function () { closeSheet(); openTextSheet(d, false); };
-        out.push(ed);
-        return out;
-    }
-    out.push(colorRow(t === 'rect' ? '테두리 색' : '선 색', 'line', col, function (c) { d.col = c; }));
-    out.push(segRow('두께', WIDTHS, Math.max(1, Math.round(d.w || 1.6)), function (v) { d.w = v; }));
-    out.push(segRow('선 모양', DASHES, d.ds || 0, function (v) { d.ds = v; }));
-    if (t === 'channel') {
-        out.push(segRow('연장', [['none', '안 함'], ['left', '왼쪽'], ['right', '오른쪽'], ['both', '양쪽']], d.ext || 'none', function (v) { d.ext = v; }));
-        out.push(swRow('가운데 선', d.mid !== false, function (v) { d.mid = v; }));
-        out.push(swRow('채널 안 채우기', d.fill !== false, function (v) { d.fill = v; }));
-        if (d.fill !== false) out.push(rangeRow('채우기 진하기', 0, 40, 1, '%', d.fa != null ? d.fa : 10, function (v) { d.fa = v; }));
-    }
-    if (t === 'hray') out.push(swRow('가격 라벨', d.lbl !== false, function (v) { d.lbl = v; }));
-    if (t === 'avwap') {
-        out.push(swRow('표준편차 밴드 (±1σ)', !!d.bands, function (v) { d.bands = v; }));
-        out.push(swRow('현재 값 라벨', d.lbl !== false, function (v) { d.lbl = v; }));
-        out.push(noteRow('누른 봉부터 누적한 거래량 가중 평균가입니다. 큰 고점·저점이나 이벤트 시점에 걸어 두면 그 뒤 들어온 물량의 평균 단가가 됩니다. 기준 봉은 손잡이로 옮길 수 있어요.'));
-    }
-    if (t === 'frvp') {
-        return [segRow('가격 구간 수', [[24, '24'], [40, '40'], [60, '60'], [100, '100']], d.rows || 40, function (v) { d.rows = v; }),
-            rangeRow('막대 길이 (범위 폭 대비)', 15, 100, 5, '%', d.pw || 40, function (v) { d.pw = v; }),
-            noteRow('두 시점 사이 봉들의 가격대별 거래량입니다. 초록은 시장가 매수, 빨강은 시장가 매도, 진한 구간은 가치 영역(70%), 노란 선은 POC입니다. 풋프린트로 체결을 모은 봉은 실제 체결 가격으로 계산합니다.')];
-    }
-    if (t === 'trend') {
-        out.push(segRow('연장', [['none', '안 함'], ['left', '왼쪽'], ['right', '오른쪽'], ['both', '양쪽']], d.ext || 'none', function (v) { d.ext = v; }));
-        out.push(swRow('통계 표시 (가격 차 · % · 봉 수)', !!d.stats, function (v) { d.stats = v; }));
-    }
-    if (t === 'hline') {
-        out.push(swRow('가격 라벨', d.lbl !== false, function (v) { d.lbl = v; }));
-        if (d.lbl !== false) out.push(segRow('라벨 위치', [['right', '오른쪽'], ['left', '왼쪽']], d.lpos || 'right', function (v) { d.lpos = v; }));
-    }
-    if (t === 'vline') out.push(swRow('시간 라벨', d.lbl !== false, function (v) { d.lbl = v; }));
-    if (t === 'rect') {
-        out.push(swRow('배경 채우기', d.fill !== false, function (v) { d.fill = v; }));
-        if (d.fill !== false) {
-            out.push(colorRow('배경 색', 'fill', d.fc || col, function (c) { d.fc = c; }));
-            out.push(rangeRow('배경 진하기', 0, 60, 1, '%', d.fa != null ? d.fa : 14, function (v) { d.fa = v; }));
-        }
-    }
-    return out;
-}
-function fibStyle(d) {
-    var f = d.fib, out = [];
-    out.push(sectionTitle('레벨'));
-    var grid = document.createElement('div'); grid.className = 'fibgrid';
-    f.levels.forEach(function (l, i) {
-        var cell = document.createElement('div'); cell.className = 'fibcell' + (l.on ? '' : ' off');
-        cell.innerHTML = '<button class="cbx' + (l.on ? ' on' : '') + '" aria-label="표시"></button>' +
-            '<input type="number" inputmode="decimal" step="any" value="' + fmtLevel(l.v) + '">' +
-            '<button class="chip-dot" style="background:' + l.c + '" aria-label="색상"></button>';
-        cell.querySelector('.cbx').onclick = function () { l.on = !l.on; drChanged(); rerenderDr(); };
-        var inp = cell.querySelector('input');
-        inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = l.v; n = clampN(Math.round(n * 1000) / 1000, -10, 10); inp.value = fmtLevel(n); l.v = n; drChanged(); };
-        cell.querySelector('.chip-dot').onclick = function () { if (!drEdit) return; drEdit.colorFor = drEdit.colorFor === 'lv' + i ? null : 'lv' + i; rerenderDr(); };
-        grid.appendChild(cell);
-    });
-    out.push(grid);
-    var ci = drEdit.colorFor && drEdit.colorFor.indexOf('lv') === 0 ? +drEdit.colorFor.slice(2) : -1;
-    if (ci >= 0) {
-        var pick = document.createElement('div'); pick.className = 'fld';
-        pick.innerHTML = '<div class="top"><span>레벨 ' + fmtLevel(f.levels[ci].v) + ' 색</span></div>';
-        pick.appendChild(colorStrip(f.levels[ci].c, function (c) { f.levels[ci].c = c; drChanged(); rerenderDr(); }));
-        requestAnimationFrame(function () { if (pick && pick.scrollIntoView) pick.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-        out.push(pick);
-    }
-    out.push(swRow('한 가지 색만 쓰기', f.one, function (v) { f.one = v; }));
-    if (f.one) out.push(colorRow('색', 'one', f.oc, function (c) { f.oc = c; }));
-    out.push(sectionTitle('선'));
-    out.push(segRow('레벨 선 두께', WIDTHS, f.w, function (v) { f.w = v; }));
-    out.push(segRow('레벨 선 모양', DASHES, f.ds, function (v) { f.ds = v; }));
-    out.push(segRow('연장', [['none', '안 함'], ['left', '왼쪽'], ['right', '오른쪽'], ['both', '양쪽']], f.ext, function (v) { f.ext = v; }));
-    out.push(swRow('추세선 (두 점 연결)', f.trend, function (v) { f.trend = v; }));
-    if (f.trend) out.push(colorRow('추세선 색', 'trend', f.tc, function (c) { f.tc = c; }));
-    out.push(swRow('배경 채우기', f.bg, function (v) { f.bg = v; }));
-    if (f.bg) out.push(rangeRow('배경 진하기', 1, 40, 1, '%', f.bga, function (v) { f.bga = v; }));
-    out.push(sectionTitle('라벨'));
-    out.push(segRow('레벨 표시', [['val', '값 0.618'], ['pct', '퍼센트 61.8%'], ['off', '숨김']], f.lvl, function (v) { f.lvl = v; }));
-    out.push(swRow('가격 표시', f.price, function (v) { f.price = v; }));
-    out.push(segRow('라벨 위치', [['left', '왼쪽'], ['right', '오른쪽']], f.lpos, function (v) { f.lpos = v; }));
-    out.push(sectionTitle('계산'));
-    out.push(swRow('뒤집기 (0과 1 바꾸기)', f.rev, function (v) { f.rev = v; }));
-    out.push(swRow('로그 스케일 기준', f.log, function (v) { f.log = v; }));
-    out.push(noteRow('1은 첫 번째 점, 0은 두 번째 점입니다. 1보다 크거나 0보다 작은 값은 두 점 바깥의 확장 레벨입니다.'));
-    return out;
-}
-// one anchor: price field + time with one-bar steps
-function anchorRows(d, key, label, withPrice, withTime) {
-    var el = document.createElement('div'); el.className = 'fld';
-    var pt = d[key], step = Math.pow(10, -precision);
-    el.innerHTML = '<div class="top"><span>' + label + '</span></div>' +
-        (withPrice ? '<div class="top"><span class="lbl2">가격</span><input class="pin" type="number" inputmode="decimal" step="' + step + '" value="' + pt.price.toFixed(precision) + '"></div>' : '') +
-        (withTime ? '<div class="top"><span class="lbl2">시간</span><span class="tstep"><button class="tag" data-dt="-1">◀</button><span class="tval">' + crosshairTimeFmt(pt.time) + '</span><button class="tag" data-dt="1">▶</button></span></div>' : '');
-    var pin = el.querySelector('.pin');
-    if (pin) pin.onchange = function () { var n = parseFloat(pin.value); if (isFinite(n) && n > 0) { pt.price = n; drChanged(); } pin.value = pt.price.toFixed(precision); };
-    [].forEach.call(el.querySelectorAll('[data-dt]'), function (b) {
-        b.onclick = function () {
-            var l = Math.round(logicalOfTime(pt.time)) + (+b.getAttribute('data-dt'));
-            pt.time = timeOfLogical(l);
-            el.querySelector('.tval').textContent = crosshairTimeFmt(pt.time); drChanged();
-        };
-    });
-    return el;
-}
-function numRow(label, v, min, max, set) {
-    var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span><input type="number" inputmode="decimal" step="any" value="' + v + '"></div>';
-    var inp = el.querySelector('input');
-    inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = v; n = clampN(n, min, max); inp.value = n; set(n); drChanged(); };
-    return el;
-}
-function drCoords(d) {
-    if (d.type === 'long' || d.type === 'short') return [anchorRows(d, 'a', '진입', true, true), anchorRows(d, 'b', '목표가', true, false), anchorRows(d, 'c', '손절가', true, false)];
-    if (d.type === 'hray' || d.type === 'text') return [anchorRows(d, 'a', '위치', true, true)];
-    if (d.type === 'avwap') return [anchorRows(d, 'a', '기준 봉', false, true)];
-    if (d.type === 'fibext') return [anchorRows(d, 'a', '1번 점 (추세 시작)', true, true), anchorRows(d, 'b', '2번 점 (추세 끝)', true, true), anchorRows(d, 'c', '3번 점 (되돌림)', true, true)];
-    if (d.type === 'frvp') return [anchorRows(d, 'a', '시작', false, true), anchorRows(d, 'b', '끝', false, true)];
-    if (d.type === 'hline') return [anchorRows(d, 'a', '가격', true, false)];
-    if (d.type === 'vline') return [anchorRows(d, 'a', '시간', false, true)];
-    return [anchorRows(d, 'a', d.type === 'fib' ? '1번 점 (레벨 1)' : '1번 점', true, true), anchorRows(d, 'b', d.type === 'fib' ? '2번 점 (레벨 0)' : '2번 점', true, true)];
-}
-function drVis(d) {
-    var v = d.vis || {}, out = [];
-    [['m', '분 (1분 ~ 30분)'], ['h', '시간 (1시간 ~ 12시간)'], ['d', '일 (1일 · 3일)'], ['w', '주 · 월']].forEach(function (g) {
-        out.push(swRow(g[1], v[g[0]] !== false, function (on) {
-            var nv = Object.assign({}, d.vis || {}); nv[g[0]] = on;
-            d.vis = (nv.m !== false && nv.h !== false && nv.d !== false && nv.w !== false) ? undefined : nv;
-        }));
-    });
-    out.push(noteRow('끈 시간대의 차트에서는 이 그림이 보이지 않습니다. 그림은 코인별로 저장됩니다.'));
-    return out;
-}
-function drFooter(d) {
-    var ft = document.createElement('div'); ft.className = 'dfoot';
-    if (drEdit.tpl) {
-        var menu = document.createElement('div'); menu.className = 'tplmenu';
-        var items = [];
-        if (isFib(d)) FIB_PRESETS.forEach(function (pr) { items.push([pr[1], pr[2], function () { fibPreset(pr[0], d.fib); }]); });
-        items.push(['기본값으로 저장', '새로 그리는 ' + (DR_NAMES[d.type] || '그림') + '에 이 모습을 씁니다', function () {
-            var t = {}; STYLE_KEYS.forEach(function (k) { if (d[k] !== undefined) t[k] = JSON.parse(JSON.stringify(d[k])); });
-            DR_TPL[d.type] = t; LS.set('drTpl', DR_TPL); fibDefCache = null; fibExtDefCache = null; toast('기본값으로 저장했어요');
-        }]);
-        items.push(['처음 설정으로', '앱 기본 모습으로 되돌립니다', function () {
-            STYLE_KEYS.forEach(function (k) { delete d[k]; });
-            if (d.type === 'fib') d.fib = fixFib(null);
-            if (d.type === 'fibext') { d.fib = fibPreset('ext', fixFib(null)); d.fib.trend = true; d.fib.bg = false; }
-        }]);
-        items.forEach(function (it) {
-            var b = document.createElement('button'); b.innerHTML = it[0] + '<small>' + it[1] + '</small>';
-            b.onclick = function () { if (!drEdit) return; it[2](); drEdit.tpl = false; drChanged(); rerenderDr(); };
-            menu.appendChild(b);
-        });
-        ft.appendChild(menu);
-    }
-    var row = document.createElement('div'); row.className = 'drow';
-    row.innerHTML = '<button class="tplb">템플릿 ' + (drEdit.tpl ? '▾' : '▴') + '</button><span style="flex:1"></span><button class="cancel">취소</button><button class="ok">확인</button>';
-    row.querySelector('.tplb').onclick = function () { if (!drEdit) return; drEdit.tpl = !drEdit.tpl; rerenderDr(); };
-    row.querySelector('.cancel').onclick = function () {
-        if (!drEdit) { closeSheet(); return; }
-        var orig = JSON.parse(drEdit.snap), i = DR.list.indexOf(drEdit.d);
-        if (i >= 0) { DR.list[i] = orig; DR.sel = orig.id; }
-        drEdit = null; closeSheet();
-    };
-    row.querySelector('.ok').onclick = closeSheet;
-    ft.appendChild(row);
-    return ft;
-}
+// ---- drawing settings sheet -> moved to chart_drsheet.js ------------------------------------------------------------
+function openDrawingSettings(d, tab) { if (CF._drsheet) CF._drsheet.open(d, tab); }
 function setDrawingsHidden(on) {
     DR.hidden = !!on; LS.set('drHidden', DR.hidden);
     if (DR.hidden) { DR.sel = null; if (DR.tool) setTool(null); }
@@ -4506,27 +3958,16 @@ function setRail(open) {
 }
 $('rail_toggle').onclick = function () { setRail(!railOpen); };
 
-var IV_FAV = LS.get('ivFav', null);                                  // intervals shown in the bar (null = all)
-function openIntervalPicker() {
-    var rows = [noteRow('위쪽 줄에 보일 시간봉을 고르세요. 지금 보고 있는 시간봉은 항상 보입니다.')];
-    INTERVALS.forEach(function (it) {
-        rows.push(swRow(it[1], !IV_FAV || IV_FAV.indexOf(it[0]) >= 0, function (on) {
-            var cur = IV_FAV ? IV_FAV.slice() : INTERVALS.map(function (x) { return x[0]; });
-            if (on && cur.indexOf(it[0]) < 0) cur.push(it[0]); if (!on) cur = cur.filter(function (x) { return x !== it[0]; });
-            IV_FAV = cur.length === INTERVALS.length ? null : cur; LS.set('ivFav', IV_FAV); buildIntervals();
-        }, function () { var y = $('sheet').scrollTop; openIntervalPicker(); $('sheet').scrollTop = y; }));   // (it crashed into the drawing sheet's redraw and the switch never moved)
-    });
-    openSheet('시간봉 고르기', rows);
-}
 function buildIntervals() {
-    var box = $('intervals'); box.innerHTML = '';
-    INTERVALS.filter(function (it) { return !IV_FAV || IV_FAV.indexOf(it[0]) >= 0 || it[0] === interval; }).forEach(function (it) {
+    var box = $('intervals'), ivFav = CF._sheets ? CF._sheets.ivFav() : null;
+    box.innerHTML = '';
+    INTERVALS.filter(function (it) { return !ivFav || ivFav.indexOf(it[0]) >= 0 || it[0] === interval; }).forEach(function (it) {
         var b = document.createElement('button'); b.className = 'chip'; b.setAttribute('data-i', it[0]); b.textContent = it[1];
         b.onclick = function () { changeInterval(it[0]); };
         box.appendChild(b);
     });
     var more = document.createElement('button'); more.className = 'chip more'; more.textContent = '⋯'; more.setAttribute('aria-label', '시간봉 고르기');
-    more.onclick = openIntervalPicker; box.appendChild(more);
+    more.onclick = function () { if (CF._sheets) CF._sheets.openIntervalPicker(); }; box.appendChild(more);
     markInterval();
 }
 function markInterval() {
@@ -4539,843 +3980,23 @@ function markInterval() {
 }
 function changeInterval(i) {
     if (i === interval) return;
-    if (RP) replayEnd(true);
+    if (rpAny()) replayEnd(true);
     interval = i; LS.set('interval', i); markInterval(); reload(false);
 }
 
-// ---- sheets ---------------------------------------------------------------------------------------------------------
-function syncSheetOpen() {
-    var open = $('sheet_bg').classList.contains('show');
-    document.body.classList.toggle('sheet-open', open);
-    $('chart').style.pointerEvents = open ? 'none' : '';
-    if (axGrip) axGrip.style.pointerEvents = open ? 'none' : '';
-    var pr = $('pane_resizers'); if (pr) pr.style.pointerEvents = open ? 'none' : '';
-    if (open && activePane) setActivePane(0);
-}
-var applySheetH = function () {};
-function openSheet(title, rows, footer) {
-    settingsKey = null; sheetOnClose = null;
-    var bg = $('sheet_bg'), s = $('sheet');
-    var wasOpen = bg.classList.contains('show');
-    var prevTitle = (s.querySelector(':scope > h3 span') || {}).textContent || '';
-    s.innerHTML = '<h3><span>' + title + '</span><button class="x" aria-label="닫기">✕</button></h3>';
-    s.querySelector('.x').onclick = closeSheet;
-    rows.forEach(function (r) { s.appendChild(r); });
-    if (footer) s.appendChild(footer);
-    bg.classList.remove('live', 'find', 'cfg');
-    if (!wasOpen) bg.classList.add('show');
-    if (!wasOpen || prevTitle !== title) s.scrollTop = 0;
-    applySheetH();
-    syncSheetOpen();
-    backState();
-}
-// the sheet's height is the user's: drag the grey bar; the last height is kept for the next sheet
-(function () {
-    var g = $('sheet_grip'), sh = $('sheet'), bg = $('sheet_bg'); if (!g) return;
-    $('chart').style.isolation = 'isolate'; $('chart').style.zIndex = '0'; bg.style.zIndex = '100';
-    function applyH() {
-        var f = LS.get('sheetH', 0);
-        if (bg.classList.contains('find') || !(f > 0)) { sh.style.height = ''; sh.style.maxHeight = ''; return; }
-        var maxH = Math.max(120, bg.clientHeight - 28), minH = Math.min(280, maxH);
-        sh.style.maxHeight = 'none'; sh.style.height = Math.max(minH, Math.min(Math.round(f * bg.clientHeight), maxH)) + 'px';
-    }
-    applySheetH = applyH;
-    var onViewportResize = function () { if (bg.classList.contains('show')) applyH(); };
-    window.addEventListener('resize', onViewportResize);
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportResize);
-    if (window.MutationObserver) new MutationObserver(function () { syncSheetOpen(); if (bg.classList.contains('show')) applyH(); }).observe(bg, { attributes: true, attributeFilter: ['class'] });
-    var y0 = 0, h0 = 0, on = false, cur = 0;
-    g.addEventListener('pointerdown', function (e) { on = true; y0 = e.clientY; h0 = sh.getBoundingClientRect().height; cur = h0; g.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
-    g.addEventListener('pointermove', function (e) {
-        if (!on) return;
-        var H = bg.clientHeight; cur = Math.max(40, Math.min(H - 30, h0 + (y0 - e.clientY)));
-        sh.style.maxHeight = 'none'; sh.style.height = Math.round(cur) + 'px';
-    });
-    function end() {
-        if (!on) return; on = false; g.classList.remove('drag');
-        if (cur < 110 && cur < h0) { applyH(); closeSheet(); return; }    // pulled almost all the way down: closed, size kept
-        LS.set('sheetH', Math.round(cur / bg.clientHeight * 1000) / 1000);
-    }
-    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
-    g.addEventListener('click', function (e) { e.stopPropagation(); });   // a tap on the bar never closes the sheet behind it
-})();
-var sheetOnClose = null;
-function closeSheet() {
-    $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
-    tplOpenKey = null; setsOpen = false; advOpen = {}; helpTab = {}; thMore = false; tapAnchor = null;
-    var pad = $('sheet').querySelector(':scope > .anchor-pad'); if (pad) pad.remove();
-    syncSheetOpen();
-    var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
-    backState();
-}
-// a settings sheet stays until ✕ or Back: a tap on the chart above it (to look at the change just made) used to close it
-$('sheet_bg').addEventListener('click', function (e) { if (e.target === $('sheet_bg') && !settingsKey) closeSheet(); });
-
-// A tap in a sheet often rebuilds it (a choice shows or hides other rows). Whatever the rebuild does, the row that was
-// tapped stays exactly where it was under the finger: rows added or removed above it are scrolled away, and when the
-// sheet got shorter below it, a temporary spacer keeps the sheet from snapping back and shrinks away as you scroll up.
-var tapAnchor = null, holdAnchorAt = 0, inHoldAnchor = false, ANCHOR_ROWS = '.fld, .row-opt, .ma-row, .tplrow, .drow, .li, .dr-row';
-function rowHead(r) {
-    var t = r.querySelector('.top span') || r.querySelector('span') || r;
-    return (t.textContent || '').trim().slice(0, 40);
-}
-function anchorOf(el) {
-    var sh = $('sheet'), r = el.closest(ANCHOR_ROWS) || el; if (!sh.contains(r)) return null;
-    var head = rowHead(r), same = Array.prototype.filter.call(sh.querySelectorAll(ANCHOR_ROWS), function (x) { return rowHead(x) === head; });
-    var h3 = sh.querySelector(':scope > h3');
-    return { head: head, nth: Math.max(0, same.indexOf(r)), top: r.getBoundingClientRect().top, title: h3 ? h3.textContent : '', t: Date.now() };
-}
-function holdAnchor() {
-    if (inHoldAnchor) return;
-    var a = tapAnchor, sh = $('sheet'); if (!a || Date.now() - a.t > 1500 || !$('sheet_bg').classList.contains('show')) return;
-    var h3 = sh.querySelector(':scope > h3'); if ((h3 ? h3.textContent : '') !== a.title) { tapAnchor = null; return; }
-    var same = Array.prototype.filter.call(sh.querySelectorAll(ANCHOR_ROWS), function (x) { return rowHead(x) === a.head; }), r = same[a.nth];
-    if (!r) return;
-    var d = r.getBoundingClientRect().top - a.top; if (Math.abs(d) < 1) return;
-    inHoldAnchor = true;
-    try {
-        var want = sh.scrollTop + d, room = sh.scrollHeight - sh.clientHeight;
-        if (want > room) {
-            var pad = sh.querySelector(':scope > .anchor-pad');
-            if (!pad) {
-                pad = document.createElement('div'); pad.className = 'anchor-pad';
-                var ft = sh.querySelector(':scope > .dfoot');
-                sh.insertBefore(pad, ft || null);
-            }
-            pad.style.height = ((parseFloat(pad.style.height) || 0) + Math.ceil(want - room)) + 'px';
-        }
-        holdAnchorAt = Date.now();
-        sh.scrollTop = want;
-    } finally {
-        inHoldAnchor = false;
-    }
-}
-// Scrolling up smoothly reclaims any temporary .anchor-pad so no dead blank void ever stays at the bottom
-$('sheet').addEventListener('scroll', function () {
-    if (inHoldAnchor || Date.now() - holdAnchorAt < 250) return;
-    var sh = $('sheet'), pad = sh.querySelector(':scope > .anchor-pad'); if (!pad) return;
-    var curH = parseFloat(pad.style.height) || 0;
-    var naturalRoom = Math.max(0, (sh.scrollHeight - curH) - sh.clientHeight);
-    var needed = Math.max(0, Math.ceil(sh.scrollTop - naturalRoom));
-    if (needed <= 0) pad.remove();
-    else if (needed < curH) pad.style.height = needed + 'px';
-}, { passive: true });
-$('sheet').addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('button, input, label, .top');
-    // Header, tabs, sticky footers, and collapse/expand toggles never leave a phantom anchor spacer
-    tapAnchor = b && !b.closest('#sheet > h3, .dtabs, .ind-tabs, .op-tabs, .dfoot, .tplb, .advb, .thmore, .disc-btn, .chip-dot') ? anchorOf(b) : null;
-}, true);
-$('sheet').addEventListener('click', function () { if (tapAnchor) requestAnimationFrame(holdAnchor); });
-
-// segmented controls split the row evenly; when a label does not fit, that control becomes a stacked list
-// (wrapping left ragged half-rows that looked cut off on narrow phones)
-function fits(bs) { for (var j = 0; j < bs.length; j++) if (bs[j].scrollWidth > bs[j].clientWidth + 1) return false; return true; }
-function fitSegs() {
-    var h3 = $('sheet').querySelector(':scope > h3');
-    if (h3) $('sheet').style.setProperty('--h3h', h3.offsetHeight + 'px');
-    var segs = $('sheet').querySelectorAll('.seg');
-    for (var i = 0; i < segs.length; i++) {
-        var sg = segs[i]; if (sg.classList.contains('acts')) continue;
-        sg.classList.remove('stack', 'grid'); sg.style.removeProperty('--cols');
-        var bs = sg.querySelectorAll(':scope > button');
-        if (bs.length) bs[0].style.removeProperty('grid-column');
-        // measured with ~10% wider text: the phone's Korean font runs wider than others, and a label that only just
-        // fitted here was cut there (실시간 청산 › 버블 유지 시간 "계속 표시")
-        sg.classList.add('probe');
-        var ok = fits(bs);
-        if (ok) { sg.classList.remove('probe'); continue; }
-        // many short choices (1분 3분 5분 ... 1일): an even grid of 4, 3 or 2 columns; long labels: a stacked list
-        sg.classList.add('grid');
-        for (var cols = Math.min(4, bs.length - 1); cols >= 2; cols--) {
-            if (bs.length % cols && bs.length <= cols * 2) continue;     // 3 choices in 2 columns leave a half row: list instead
-            sg.style.setProperty('--cols', cols); if (fits(bs)) break;
-        }
-        if (cols < 2) { sg.classList.remove('grid'); sg.style.removeProperty('--cols'); sg.classList.add('stack'); }
-        // a grid that does not come out even (5 choices in 2 columns: 2, 2, 1) gives the first choice, usually "off" or
-        // "no limit", the spare cells, so every row ends at the same edge instead of a half row at the bottom
-        else if (bs.length % cols) bs[0].style.gridColumn = 'span ' + (cols - bs.length % cols + 1);
-        sg.classList.remove('probe');
-    }
-}
-var fitSegsQ = 0;
-function queueFitSegs() { if (!fitSegsQ) fitSegsQ = requestAnimationFrame(function () { fitSegsQ = 0; fitSegs(); }); }
-// sliders draw their own filled part (--v): the built-in one painted the empty part near-black on light themes
-function rangeFill(r) { var lo = +r.min || 0, hi = r.max === '' ? 100 : +r.max, v = +r.value; r.style.setProperty('--v', (hi > lo ? (v - lo) / (hi - lo) * 100 : 0) + '%'); }
-function fillRanges() { $('sheet').querySelectorAll('input[type=range]').forEach(rangeFill); }
-document.addEventListener('input', function (e) { if (e.target && e.target.type === 'range') rangeFill(e.target); }, true);
-// laid out before the next paint (in a frame later, a rebuilt sheet first showed its choices in one row and then
-// stacked them, so everything below a stacked choice moved), then the tapped row put back under the finger
-if (window.MutationObserver) new MutationObserver(function () { fitSegs(); fillRanges(); holdAnchor(); }).observe($('sheet'), { childList: true, subtree: true });
-window.addEventListener('resize', queueFitSegs);
-
-// extra words the indicator search matches (English names and common abbreviations)
-var IND_KW = {
-    vol: 'volume 볼륨', ma: 'sma moving average 이평 이동평균', ema: 'exponential moving average 이평', boll: 'bollinger bands bb 볼밴',
-    vwap: 'volume weighted average price', st: 'supertrend 슈퍼트랜드', vp: 'volume profile poc 매물대 볼륨 프로파일 vpvr', rsi: 'relative strength index 변곡 과매수 과매도',
-    macd: 'moving average convergence divergence', cvd: 'cumulative volume delta 델타', oi: 'open interest 미결제', fund: 'funding rate 펀딩',
-    lsr: 'long short ratio 롱숏', bfx: 'bitfinex whale 고래', cbp: 'coinbase premium index 코인베이스 프리미엄 기관 미국 etf 현물 수요',
-    dvol: 'dvol deribit implied volatility iv vix 데리빗 내재 변동성 옵션 공포', liq: 'liquidation 청산', trades: 'large trades whale 고래 대량 대형 체결 버블', fp: 'footprint 풋프린트',
-    dom: 'depth of market order book ladder 호가', xex: 'bybit okx hyperliquid exchange 거래소', depth: 'order book wall 호가벽', heat: 'heatmap 히트맵',
-    liqmap: 'liquidation map heatmap 청산맵 추정', bidask: 'bid ask spread 호가 최우선', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
-    exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진 변곡 전환', bstat: 'bar stats statistics delta trades count liquidation oi mmt 봉 통계 델타 체결 수 청산 미결제 변곡',
-    auto: 'auto analysis support resistance trendline trend line fvg fair value gap imbalance fractal swing 자동 분석 지지 저항 추세선 빈 구간 프랙탈 피보나치 fib 변곡',
-    levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
-    optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인', optlv: 'options max pain open interest strike call put wall 옵션 맥스페인 콜 풋 행사가 벽'
-};
-// ‹ from an indicator's settings returns to the list where it was (rebuilding the list used to jump to the top)
-function backToIndicators() {
-    var y = $('sheet').scrollTop;
-    return function () { openIndicators(); $('sheet').scrollTop = y; };
-}
-var IND_FAV = LS.get('indFav', null); if (IND_FAV && !Array.isArray(IND_FAV)) IND_FAV = null;
-var indTab = LS.get('indTab', 'all');
-if (['all', 'fav', 'basic', 'flow', 'tools', 'pine'].indexOf(indTab) < 0) indTab = 'all';
-function isIndFav(k) { return Array.isArray(IND_FAV) && IND_FAV.indexOf(k) >= 0; }
-function toggleIndFav(k) {
-    if (!Array.isArray(IND_FAV)) IND_FAV = [];
-    var idx = IND_FAV.indexOf(k);
-    if (idx >= 0) IND_FAV.splice(idx, 1); else IND_FAV.push(k);
-    LS.set('indFav', IND_FAV);
-    return idx < 0;
-}
-function switchRow(text, sub, key, gear, showStar) {
-    var hasGear = gear && SCHEMA[key], fav = showStar && isIndFav(key);
-    var b = document.createElement('div'); b.className = 'row-opt'; b.setAttribute('role', 'button');
-    b.setAttribute('data-kw', key + ' ' + (IND_KW[key] || ''));
-    b.innerHTML = (showStar ? '<button class="star' + (fav ? ' on' : '') + '" aria-label="즐겨찾기">' + (fav ? '★' : '☆') + '</button>' : '') +
-        '<span style="flex:1">' + text + (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
-        (hasGear ? '<button class="gear" aria-label="설정">⚙</button>' : '') + '<span class="switch' + (ind[key] ? ' on' : '') + '"></span>';
-    b.onclick = function (e) {
-        var sb = showStar && e.target.closest && e.target.closest('.star');
-        if (sb) {
-            e.stopPropagation();
-            var on = toggleIndFav(key);
-            sb.classList.toggle('on', on); sb.textContent = on ? '★' : '☆';
-            if (indTab === 'fav') { var sy = $('sheet').scrollTop; openIndicators(); $('sheet').scrollTop = sy; }
-            return;
-        }
-        if (hasGear && e.target.closest('.gear')) { openSettings(key, backToIndicators()); return; }
-        ind[key] = !ind[key]; LS.set('ind', ind);
-        if (hiddenInd[key]) { delete hiddenInd[key]; saveHidden(); }
-        b.querySelector('.switch').classList.toggle('on', ind[key]);
-        if (key === 'xex' && ind.xex && !ind.fp && !ind.dom && !(ind.cvd && S('cvd').xex)) toast('합산은 CVD · 풋프린트 · 호가 · 체결 패널에 더해져요', 'CVD 켜기', function () { ind.cvd = true; LS.set('ind', ind); applyIndicators(); });
-        applyIndicators();
-    };
-    return b;
-}
-function sectionTitle(t) { var d = document.createElement('div'); d.className = 'sec'; d.textContent = t; return d; }
-function noteRow(t) { var d = document.createElement('div'); d.className = 'note'; d.textContent = t; return d; }
-// a row that opens something: title, an optional value on the right, a chevron
-function navRow(title, value, onClick) {
-    var b = document.createElement('div'); b.className = 'row-opt nav'; b.setAttribute('role', 'button');
-    b.innerHTML = '<span class="rt"></span><span class="rv"></span><span class="chev" aria-hidden="true"></span>';
-    b.querySelector('.rt').textContent = title; b.querySelector('.rv').textContent = value || '';
-    b.onclick = onClick;
-    return b;
-}
-
-// ---- generic settings sheet (built from the schema of each indicator) -------------------------------------------------
-function colorStrip(cur, onPick) {
-    var st = document.createElement('div'); st.className = 'sw-strip';
-    var list = PALETTE.slice();
-    if (list.map(function (c) { return c.toLowerCase(); }).indexOf(cur.toLowerCase()) < 0) list.unshift(cur);
-    var dots = [];
-    function mark(c) { dots.forEach(function (d) { d.el.classList.toggle('on', d.c.toLowerCase() === c.toLowerCase()); }); }
-    list.forEach(function (c) {
-        var b = document.createElement('button'); b.className = 'sw'; b.style.background = c; dots.push({ el: b, c: c });
-        b.onclick = function (e) { e.stopPropagation(); mark(c); inp.value = c; onPick(c); };
-        st.appendChild(b);
-    });
-    var inp = document.createElement('input'); inp.className = 'hex'; inp.type = 'text'; inp.value = cur; inp.maxLength = 7; inp.placeholder = '#RRGGBB';
-    inp.onclick = function (e) { e.stopPropagation(); };
-    inp.onchange = function () {
-        var v = inp.value.trim(); if (v[0] !== '#') v = '#' + v;
-        if (HEX.test(v)) { inp.value = v; mark(v); onPick(v); } else inp.value = cur;
-    };
-    mark(cur); st.appendChild(inp);
-    return st;
-}
-function buildLines(key, f) {
-    var box = document.createElement('div'), openAt = -1;
-    box.className = 'card-wrap';
-    function save(i, patch) {
-        var arr = S(key)[f.k].map(function (l) { return Object.assign({}, l); });
-        Object.assign(arr[i], patch); setCfg(key, f.k, arr);
-    }
-    function copy() { return S(key)[f.k].map(function (l) { return Object.assign({}, l); }); }
-    function draw() {
-        box.innerHTML = '';
-        var lines = S(key)[f.k];
-        lines.forEach(function (l, i) {
-            var row = document.createElement('div'); row.className = 'fld';
-            row.innerHTML = '<div class="ln"><button class="chip-dot" style="background:' + l.c + '" aria-label="색상"></button>' +
-                '<input type="number" inputmode="numeric" min="1" max="2000" value="' + l.p + '">' +
-                (f.types ? '<button class="tag t">' + (l.t === 'ema' ? 'EMA' : 'SMA') + '</button>' : '') +
-                '<button class="tag w">' + l.w + 'px</button>' +
-                '<span class="switch' + (l.on ? ' on' : '') + '" style="margin-left:auto"></span>' +
-                (lines.length > 1 ? '<button class="tag del" aria-label="선 삭제">✕</button>' : '') + '</div>';
-            var dot = row.querySelector('.chip-dot'), inp = row.querySelector('input'), del = row.querySelector('.del');
-            if (del) del.onclick = function () { var arr = copy(); arr.splice(i, 1); openAt = -1; setCfg(key, f.k, arr); draw(); };
-            dot.onclick = function () { openAt = openAt === i ? -1 : i; draw(); };
-            inp.onchange = function () { var n = Math.max(1, Math.min(2000, Math.floor(+inp.value) || l.p)); inp.value = n; save(i, { p: n }); };
-            var tb = row.querySelector('.t'); if (tb) tb.onclick = function () { save(i, { t: l.t === 'ema' ? 'sma' : 'ema' }); draw(); };
-            row.querySelector('.w').onclick = function () { save(i, { w: l.w >= 4 ? 1 : l.w + 1 }); draw(); };
-            row.querySelector('.switch').onclick = function () { save(i, { on: !l.on }); draw(); };
-            if (openAt === i) {
-                var strip = colorStrip(l.c, function (c) { dot.style.background = c; save(i, { c: c }); });
-                row.appendChild(strip);
-                requestAnimationFrame(function () { if (strip && strip.scrollIntoView) strip.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-            }
-            box.appendChild(row);
-        });
-        if (lines.length < MAX_LINES) {
-            var add = document.createElement('button'); add.className = 'reset'; add.textContent = '＋ 선 추가';
-            add.onclick = function () {
-                var arr = copy(), used = arr.map(function (l) { return l.p; }), cols = arr.map(function (l) { return l.c.toUpperCase(); });
-                var p = [5, 10, 20, 30, 50, 60, 100, 120, 200, 400].filter(function (x) { return used.indexOf(x) < 0; })[0] || Math.min(2000, Math.max.apply(null, used) * 2);
-                var c = PALETTE.filter(function (x) { return cols.indexOf(x.toUpperCase()) < 0; })[0] || PALETTE[arr.length % PALETTE.length];
-                arr.push({ on: true, p: p, c: c, w: 1, t: f.def[0].t });
-                setCfg(key, f.k, arr); draw();
-            };
-            box.appendChild(add);
-        }
-    }
-    draw();
-    return box;
-}
-function buildField(key, f, rerender) {
-    var cur = S(key);
-    if (f.showIf && !f.showIf(cur)) return null;
-    var el = document.createElement('div');
-    if (f.t === 'sec') { el.className = 'sec'; el.textContent = f.label; return el; }
-    if (f.t === 'note') { el.className = 'note'; el.textContent = f.label; return el; }
-    if (f.t === 'lines') return buildLines(key, f);
-    if (f.t === 'custom') return f.build(key, rerender);
-    el.className = 'fld';
-    var v = cur[f.k], sub = f.sub ? '<small>' + f.sub + '</small>' : '';
-    if (f.t === 'bool') {
-        el.innerHTML = '<div class="top"><span>' + f.label + sub + '</span><span class="switch' + (v ? ' on' : '') + '"></span></div>';
-        el.onclick = function () { setCfg(key, f.k, !S(key)[f.k]); rerender(); };
-    } else if (f.t === 'num') {
-        el.innerHTML = '<div class="top"><span>' + f.label + '</span><input type="number" inputmode="decimal" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + v + '"></div>';
-        var inp = el.querySelector('input');
-        inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = f.def; n = clampN(n, f.min, f.max); inp.value = n; setCfg(key, f.k, n); };
-    } else if (f.t === 'range') {
-        var fmt = function (n) { return (f.step < 1 ? n.toFixed(1) : String(Math.round(n))) + (f.unit || ''); };
-        el.innerHTML = '<div class="top"><span>' + f.label + sub + '</span><span class="val">' + fmt(v) + '</span></div>' +
-            '<input type="range" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + v + '">';
-        var rg = el.querySelector('input'), vl = el.querySelector('.val');
-        rg.oninput = function () { var n = parseFloat(rg.value); vl.textContent = fmt(n); setCfg(key, f.k, n); };
-    } else if (f.t === 'color') {
-        el.innerHTML = '<div class="top disc-btn"><span>' + f.label + '</span><span class="chip-dot" style="background:' + v + '"></span></div>';
-        var strip = null, dot = el.querySelector('.chip-dot');
-        el.querySelector('.top').onclick = function () {
-            if (strip) { strip.remove(); strip = null; return; }
-            strip = colorStrip(S(key)[f.k], function (c) { dot.style.background = c; setCfg(key, f.k, c); });
-            el.appendChild(strip);
-            requestAnimationFrame(function () { if (strip && strip.scrollIntoView) strip.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-        };
-    } else if (f.t === 'themes') {
-        // cards with each theme's background, accent, rising and falling colour
-        el.innerHTML = '<div class="top"><span>' + f.label + '</span></div><div class="thgrid"></div>';
-        var grid = el.querySelector('.thgrid'), nMain = f.main || f.opts.length;
-        // the researched presets first; the rest one tap deeper (open by itself when one of them is in use)
-        var more = thMore || f.opts.slice(nMain).some(function (o) { return o[0] === v; });
-        f.opts.forEach(function (o, i) {
-            if (i >= nMain && !more) return;
-            var th = o[0] === 'custom' ? customTheme(cur.tBg, cur.tAccent) : o[0] === 'auto' ? themeOf({ theme: 'auto' }) : THEMES[o[0]], b = document.createElement('button');
-            b.className = 'thcard' + (o[0] === v ? ' on' : '');
-            b.innerHTML = '<span class="thn"></span><span class="thsw">' + (o[0] === 'auto' ? [THEMES.soft.bg, THEMES.paper.bg, th.up, th.down] : [th.bg, th.accent, th.up, th.down]).map(function (x) { return '<i style="background:' + x + '"></i>'; }).join('') + '</span>';
-            b.querySelector('.thn').textContent = o[1];
-            b.onclick = function () {
-                setCfg(key, f.k, o[0]);
-                if (o[0] !== 'custom' && S(key).palette !== 'kr' && S(key).palette !== 'cb') setCfg(key, 'palette', 'theme');
-                rerender();
-            };
-            grid.appendChild(b);
-        });
-        if (nMain < f.opts.length && !(more && !thMore)) {
-            var mb = document.createElement('button'); mb.className = 'thmore';
-            mb.textContent = thMore ? '접기 ▴' : '테마 더 보기 ▾';
-            mb.onclick = function () { thMore = !thMore; rerender(); };
-            el.appendChild(mb);
-        }
-    } else if (f.t === 'sel') {
-        el.innerHTML = '<div class="top"><span>' + f.label + '</span></div><div class="seg"></div>';
-        var seg = el.querySelector('.seg');
-        f.opts.forEach(function (o) {
-            var b = document.createElement('button'); b.className = o[0] === v ? 'on' : ''; b.textContent = o[1];
-            b.onclick = function () { setCfg(key, f.k, o[0]); rerender(); };
-            seg.appendChild(b);
-        });
-    }
-    return el;
-}
-// Sticky bottom footer per settings sheet (TradingView-style): template menu opens UPWARD right above the bar so it
-// is always immediately visible, never clips below the fold, and never leaves a phantom scroll void when closed.
-var CFG_TPL = LS.get('cfgTpl', {}); if (!CFG_TPL || typeof CFG_TPL !== 'object') CFG_TPL = {};
-var CUR_TPL = LS.get('cfgTplCur', {}); if (!CUR_TPL || typeof CUR_TPL !== 'object') CUR_TPL = {};
-var tplOpenKey = null;
-function templateBox(key, rerender) {
-    var box = document.createElement('div'); box.className = 'dfoot tplbox';
-    var list = Array.isArray(CFG_TPL[key]) ? CFG_TPL[key] : [];
-    var curName = CUR_TPL[key] && list.some(function (t) { return t.n === CUR_TPL[key]; }) ? CUR_TPL[key] : '';
-    if (tplOpenKey === key) {
-        var menu = document.createElement('div'); menu.className = 'tplmenu';
-        list.forEach(function (t, i) {
-            var r = document.createElement('div'); r.className = 'tplrow';
-            var isCur = curName === t.n;
-            r.innerHTML = '<button class="ap"></button><button class="rm" aria-label="삭제">✕</button>';
-            r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:var(--gold)">● </span>' : '') + escHtml(t.n);
-            r.querySelector('.ap').onclick = function () {
-                CFGS[key] = JSON.parse(JSON.stringify(t.v || {})); delete cfgCache[key]; saveCfg();
-                CUR_TPL[key] = t.n; LS.set('cfgTplCur', CUR_TPL);
-                tplOpenKey = null;
-                var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), null);
-                rerender(); toast('"' + t.n + '" 적용');
-            };
-            r.querySelector('.rm').onclick = function () {
-                if (CUR_TPL[key] === t.n) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); }
-                list.splice(i, 1); CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL); rerender();
-            };
-            menu.appendChild(r);
-        });
-        var add = document.createElement('div'); add.className = 'tplrow';
-        add.innerHTML = '<input type="text" maxlength="24" placeholder="이 설정만 따로 저장"><button class="sv">저장</button>';
-        var inp = add.querySelector('input');
-        var doSave = function () {
-            var name = inp.value.trim() || ('템플릿 ' + (list.length + 1));
-            var v = JSON.parse(JSON.stringify(CFGS[key] || {})), at = -1;
-            list.forEach(function (t, i) { if (t.n === name) at = i; });
-            if (at >= 0) list[at].v = v; else list.push({ n: name, v: v });
-            if (list.length > 20) list.shift();
-            CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL);
-            CUR_TPL[key] = name; LS.set('cfgTplCur', CUR_TPL);
-            rerender(); toast('"' + name + '" 저장');
-        };
-        inp.onclick = function (e) { e.stopPropagation(); };
-        inp.onkeydown = function (e) { if (e.key === 'Enter') doSave(); };
-        add.querySelector('.sv').onclick = doSave;
-        menu.appendChild(add);
-        if (!list.length) menu.appendChild(noteRow('이 항목의 세부 설정만 저장해요 (차트 전체 백업은 지표 › 지표 프로필).'));
-        box.appendChild(menu);
-    }
-    var bar = document.createElement('div'); bar.className = 'drow';
-    bar.innerHTML = '<button class="tplb">템플릿' + (curName ? ' · ' + escHtml(curName) : (list.length ? ' ' + list.length : '')) + ' ' + (tplOpenKey === key ? '▾' : '▴') + '</button><span></span><button class="tplreset">기본값</button>';
-    bar.querySelector('.tplb').onclick = function () { tplOpenKey = tplOpenKey === key ? null : key; rerender(); };
-    bar.querySelector('.tplreset').onclick = function () { tplOpenKey = null; resetCfg(key); rerender(); toast('기본값으로 되돌렸어요'); };
-    box.appendChild(bar);
-    return box;
-}
-var settingsKey = null, helpTab = {}, advOpen = {};
-// the text of a "설명" tab: paragraphs split on blank lines, lines starting with • kept as list lines
-function helpBox(text) {
-    var box = document.createElement('div'); box.className = 'help';
-    String(text).split('\n\n').forEach(function (para, i) {
-        var d = document.createElement('div'); d.className = i === 0 ? 'hp title' : 'hp'; d.textContent = para; box.appendChild(d);
-    });
-    return box;
-}
-// The settings side shows controls only: the sheet's notes and data credit are read on the 설명 tab, and the wiki shows
-// the same text (help.js)
-function helpTextOf(key) {
-    var def = SCHEMA[key]; if (!def) return HELP[key] || '';
-    var extra = def.fields.filter(function (f) { return f.t === 'note'; }).map(function (f) { return f.label; });
-    if (def.credit) extra.push(def.credit);
-    var help = def.help || HELP[key];
-    if (extra.length) help = (help || def.title) + '\n\n' + extra.join('\n\n');
-    return help || '';
-}
-function openSettings(key, back) {
-    var def = SCHEMA[key]; if (!def) return;
-    if (settingsKey !== key) tplOpenKey = null;
-    var sheet = $('sheet'), keep = settingsKey === key ? sheet.scrollTop : 0;
-    settingsKey = key; sheet.innerHTML = '';
-    var h = document.createElement('h3');
-    h.innerHTML = (back ? '<button class="back" aria-label="뒤로">‹</button>' : '') + '<span>' + def.title + '</span><button class="x" aria-label="닫기">✕</button>';
-    h.querySelector('.x').onclick = closeSheet;
-    if (back) h.querySelector('.back').onclick = back;
-    sheet.appendChild(h);
-    var rerender = function () { openSettings(key, back); };
-    var help = helpTextOf(key);
-    if (help) {                                                   // 설정 | 설명 (the explanation is always the last tab)
-        var tabs = document.createElement('div'); tabs.className = 'dtabs';
-        [['set', '설정'], ['help', '설명']].forEach(function (t) {
-            var b = document.createElement('button'); b.textContent = t[1]; b.className = (helpTab[key] ? 'help' : 'set') === t[0] ? 'on' : '';
-            b.onclick = function () { helpTab[key] = t[0] === 'help'; sheet.scrollTop = 0; openSettings(key, back); };
-            tabs.appendChild(b);
-        });
-        sheet.appendChild(tabs);
-        if (helpTab[key]) { sheet.appendChild(helpBox(help)); $('sheet_bg').classList.remove('find'); $('sheet_bg').classList.add('show', 'live', 'cfg'); syncSheetOpen(); sheet.scrollTop = 0; backState(); return; }
-    }
-    // in the app the account lives on its 설정 tab: listing it here as well only doubled it
-    var inApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
-    if (key === 'chart') [
-        ['시세 줄', ({ off: '끔', fav: '내 목록', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
-        ['바 리플레이', '', replayPick],
-        ['차트 이미지 공유', '', shareChart],
-        inApp ? null : ['계정 · 동기화', '', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]
-    ].filter(Boolean).forEach(function (a) {
-        sheet.appendChild(navRow(a[0], a[1], a[2]));
-    });
-    // Essentials first; looks (sizes, opacities, fonts ...) one tap deeper under "세부 설정". A section marked adv puts
-    // every field up to the next section there, a field marked adv goes there alone.
-    var adv = [], inAdv = false;
-    def.fields.forEach(function (f) {
-        if (f.t === 'sec') inAdv = !!f.adv;
-        if (f.t === 'note') return;
-        var r = buildField(key, f, rerender); if (!r) return;
-        if (inAdv || f.adv) adv.push(r); else sheet.appendChild(r);
-    });
-    var advFields = adv.filter(function (r) { return r.className !== 'sec'; });
-    if (advFields.length) {
-        var ab = document.createElement('button'); ab.className = 'advb' + (advOpen[key] ? ' on' : '');
-        ab.textContent = '세부 설정 ' + (advOpen[key] ? '▴' : '▾');
-        ab.onclick = function () {
-            advOpen[key] = !advOpen[key]; rerender();
-            if (advOpen[key]) requestAnimationFrame(function () { var x = $('sheet').querySelector('.advb'); if (x && x.scrollIntoView) x.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
-        };
-        sheet.appendChild(ab);
-        if (advOpen[key]) adv.forEach(function (r) { sheet.appendChild(r); });
-    }
-    sheet.appendChild(templateBox(key, rerender));
-    $('sheet_bg').classList.remove('find');
-    $('sheet_bg').classList.add('show', 'live', 'cfg');
-    syncSheetOpen();
-    sheet.scrollTop = keep;
-    backState();
-}
-$('cfg_btn').onclick = function () { openSettings('chart'); };
-
-// Indicator profiles, like TradingView's indicator templates: which indicators are on, each indicator's detailed settings,
-// active Pine scripts, and how the panes are arranged, saved under a name and switched in one tap.
-var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [];
-var BUILTIN_SETS = [
-    {
-        // Unified default: candles stay center-stage; liquidation diamonds summed per candle, only this coin's big ones,
-        // EMAs (20/50/200) + line-only VWAP, low-only exhaustion triangles, compact RSI pane, and folded CVD+Liq strip
-        n: '기본 · 캔들 중심',
-        d: 'EMA · VWAP · 거래량 · 소진 마커 · 청산 버블 · RSI · CVD',
-        ind: { vol: true, ema: true, vwap: true, exh: true, liq: true, rsi: true, cvd: true },
-        cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 2, t: 'ema', on: true }] },
-            vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
-            exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'out', labelN: 3, font: 9, labelA: 50 },
-            rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
-            cvd: { delta: true, unit: 'usd', reset: 'none', spot: true }
-        },
-        lay: { groups: [['rsi'], ['cvd', 'liq']], main: [], h: { rsi: 0.18, cvd: 0.16, liq: 0.16 }, col: { cvd: true, liq: true }, mainH: 1 },
-        pine: []
-    }
-];
-var setsOpen = false;
-var curIndProfile = LS.get('curIndProfile', BUILTIN_SETS[0].n);       // unified default when none saved yet
-// the setup as it is now (indicators, their settings, Pine scripts, pane layout), in the shape of a saved profile
-function snapshotSet(name) {
-    readPaneHeights();
-    var on = {}; Object.keys(ind).forEach(function (k) { if (ind[k]) on[k] = true; });
-    var cfgCopy = JSON.parse(JSON.stringify(CFGS || {}));
-    delete cfgCopy.chart; delete cfgCopy.watch;   // profiles hold indicator setups, not the chart theme or watch strip
-    return {
-        n: name, ind: on, cfg: cfgCopy, pine: CF.pineGet ? CF.pineGet() : [],
-        lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
-    };
-}
-// Applying a profile replaces every indicator setting. The setup from just before is kept ("직전 설정"), so a tap on the
-// wrong profile, or one tried out of curiosity, can be taken back from the toast or the top of the list.
-var PREV_NAME = '↩ 직전 설정 (프로필 적용 전)', builtinOpen = false;
-function undoIndSet() {
-    var p = LS.get('indPrev', null); if (!p) return;
-    applyIndSet(p, true); toast('프로필 적용 전 설정으로 되돌렸어요');
-    if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
-}
-var indSetGen = 0, undoAt = 0;                                      // bumps on every profile switch: an undo from before it is stale
-function applyIndSet(set, silent) {
-    indSetGen++;
-    if (Date.now() - undoAt < 9000) { undoAt = 0; $('toast').className = ''; }   // its 되돌리기 belonged to the last profile
-    if (!silent && set.n !== PREV_NAME) { var prev = snapshotSet(PREV_NAME); prev.was = curIndProfile; LS.set('indPrev', prev); }
-    Object.keys(ind).forEach(function (k) { ind[k] = !!(set.ind && set.ind[k]); });
-    hiddenInd = {}; saveHidden();
-    LS.set('ind', ind);
-    if (set.cfg !== undefined) {
-        var keepChart = CFGS.chart ? JSON.parse(JSON.stringify(CFGS.chart)) : {};
-        var keepWatch = CFGS.watch ? JSON.parse(JSON.stringify(CFGS.watch)) : null;
-        CFGS = JSON.parse(JSON.stringify(set.cfg || {}));
-        CFGS.chart = keepChart;
-        CFGS.chart.merge = false;
-        if (keepWatch) CFGS.watch = keepWatch; else delete CFGS.watch;
-        cfgCache = {};
-        LS.set('cfg', CFGS);
-        CUR_TPL = {}; LS.set('cfgTplCur', CUR_TPL);
-    }
-    if (set.lay) {
-        var l = JSON.parse(JSON.stringify(set.lay));
-        paneLay.groups = l.groups || []; paneLay.main = l.main || []; paneLay.h = l.h || {}; paneLay.col = l.col || {}; paneLay.mainH = l.mainH || 1; paneLay.max = null; paneLay.auto = l.auto !== false;
-        savePaneLay();
-    }
-    pineWith = (set.lay && set.lay.pineWith) || {};
-    if (set.pine !== undefined && CF.pineSet) CF.pineSet(set.pine || []);
-    curIndProfile = set.n === PREV_NAME ? (set.was || '내 설정') : set.n; LS.set('curIndProfile', curIndProfile);
-    applyChartCfg();
-    relayout(true);
-    if (candles.length) { D = newD(); computeAllInd(); }
-    applyIndicators();
-    Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && k !== 'watch' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
-    if (!silent) toast('"' + set.n + '" 프로필을 적용했어요', '되돌리기', undoIndSet);
-}
-// Reset every indicator's visual settings to latest defaults while keeping ON/OFF flags, pane layout, chart theme and drawings
-function resetAllIndStyles() {
-    if (!window.confirm('켜 둔 지표 · 창 배치 · 차트 테마는 그대로 두고,\n모든 지표의 보이는 모습(버블·글자·선·색 등)만 최신 기본값으로 초기화할까요?\n\n(초기화 직후 "되돌리기"로 바로 복구할 수 있어요)')) return;
-    var prev = snapshotSet(PREV_NAME); prev.was = curIndProfile; LS.set('indPrev', prev);
-    clearTimeout(cfgSaveT); cfgSaveT = null;
-    Object.keys(CFGS).forEach(function (k) { if (k !== 'chart' && k !== 'watch') delete CFGS[k]; });
-    cfgCache = {};
-    LS.set('cfg', CFGS);
-    CUR_TPL = {}; LS.set('cfgTplCur', CUR_TPL);
-    if (candles.length) { D = newD(); computeAllInd(); }
-    applyIndicators();
-    Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && k !== 'watch' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
-    redrawLayers();
-    scheduleLegend();
-    toast('모든 지표의 보이는 모습만 최신 기본값으로 초기화했어요', '되돌리기', undoIndSet);
-    if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
-}
-function setsBox() {
-    var box = document.createElement('div'); box.className = 'tplbox';
-    var bar = document.createElement('div'); bar.className = 'drow';
-    bar.innerHTML = '<button class="tplb">지표 프로필 · ' + escHtml(curIndProfile) + ' ' + (setsOpen ? '▴' : '▾') + '</button><span style="flex:1"></span><button class="tplreset">모습만 초기화</button>';
-    bar.querySelector('.tplb').onclick = function () { setsOpen = !setsOpen; openIndicators(); };
-    bar.querySelector('.tplreset').onclick = resetAllIndStyles;
-    box.appendChild(bar);
-    if (!setsOpen) return box;
-    var menu = document.createElement('div'); menu.className = 'tplmenu';
-    menu.appendChild(noteRow('켜 둔 지표 · 세부 설정 · 창 배치를 통째로 백업해 두고 1탭으로 복원해요.'));
-    function row(st, mine, onApply) {
-        var r = document.createElement('div'); r.className = 'tplrow';
-        var isCur = curIndProfile === st.n;
-        r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
-        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:var(--gold)">● </span>' : '') + escHtml(st.n) + '<small style="display:block;color:var(--muted);font-size:11px">' + escHtml(st.d || (Object.keys(st.ind || {}).filter(function (k) { return st.ind[k]; }).length + '개 지표 · 세부 설정 포함')) + '</small>';
-        r.querySelector('.ap').onclick = onApply || function () { setsOpen = false; applyIndSet(st); openIndicators(); };
-        if (mine) r.querySelector('.rm').onclick = function () {
-            if (!window.confirm('"' + st.n + '" 프로필을 지울까요?')) return;
-            var j = IND_SETS.indexOf(st); if (j >= 0) IND_SETS.splice(j, 1);
-            if (curIndProfile === st.n) { curIndProfile = '내 설정'; LS.set('curIndProfile', curIndProfile); }
-            LS.set('indSets', IND_SETS); openIndicators();
-        };
-        menu.appendChild(r);
-    }
-    // your own profiles first; the built-in ones folded away underneath
-    var prev = LS.get('indPrev', null);
-    if (prev) row({ n: PREV_NAME, d: (prev.was ? '"' + prev.was + '" 때의 지표 · 세부 설정 · 창 배치' : '마지막으로 프로필을 고르기 직전의 설정') }, false, function () { undoIndSet(); });
-    if (!IND_SETS.length) { var none = document.createElement('div'); none.className = 'tplrow'; none.innerHTML = '<small style="color:var(--muted);padding:10px 12px">저장한 프로필이 없어요. 아래에서 지금 설정을 저장해 두세요.</small>'; menu.appendChild(none); }
-    IND_SETS.forEach(function (st) { row(st, true); });
-    // one built-in profile only (the user builds their own all-in-one profile; presets were clutter): the default, to start over
-    BUILTIN_SETS.forEach(function (st) { row(st, false); });
-    var add = document.createElement('div'); add.className = 'tplrow';
-    add.innerHTML = '<input type="text" maxlength="24" placeholder="예: 내 메인 백업"><button class="sv">저장</button>';
-    var inp = add.querySelector('input');
-    var saveProf = function () {
-        readPaneHeights();
-        var name = inp.value.trim() || ('내 프로필 ' + (IND_SETS.length + 1));
-        var st = snapshotSet(name), at = -1;
-        IND_SETS.forEach(function (x, j) { if (x.n === name) at = j; });
-        if (at >= 0) IND_SETS[at] = st; else IND_SETS.push(st);
-        if (IND_SETS.length > 20) IND_SETS.shift();
-        curIndProfile = name; LS.set('curIndProfile', curIndProfile);
-        LS.set('indSets', IND_SETS); toast('"' + name + '" 프로필 저장'); openIndicators();
-    };
-    inp.onclick = function (e) { e.stopPropagation(); };
-    inp.onkeydown = function (e) { if (e.key === 'Enter') saveProf(); };
-    add.querySelector('.sv').onclick = saveProf;
-    menu.appendChild(add);
-    box.appendChild(menu);
-    return box;
-}
-var IND_TABS = [['all', '전체'], ['fav', '★ 즐겨찾기'], ['basic', '기본'], ['flow', '오더플로우'], ['tools', '도구'], ['pine', '파인']];
-function indSpecs() {
-    var maLines = S('ma').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · ');
-    var b = S('boll'), r = S('rsi'), m = S('macd');
-    return {
-        basic: [
-            ['거래량', '', 'vol'],
-            ['이동평균선 (MA)', maLines, 'ma'],
-            ['지수이동평균선 (EMA)', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema'],
-            ['VWAP', ({ day: '매일', week: '매주', month: '매월' })[S('vwap').anchor], 'vwap'],
-            ['볼린저 밴드', b.period + ', ' + b.mult, 'boll'],
-            ['슈퍼트렌드', S('st').period + ', ' + S('st').factor, 'st'],
-            ['주요 레벨', '', 'levels'],
-            ['매물대', '', 'vp'],
-            ['RSI', String(r.period), 'rsi'],
-            ['MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd']
-        ],
-        flowCore: [
-            ['소진 마커', 'SC · EXH', 'exh'],
-            ['봉 통계', '', 'bstat'],
-            ['CVD · 델타', '', 'cvd'],
-            ['미결제약정 (OI)', '', 'oi'],
-            ['펀딩비', '', 'fund'],
-            ['실시간 청산', '', 'liq']
-        ],
-        flowPro: [
-            ['호가 벽', '', 'depth'],
-            ['호가 히트맵', '', 'heat'],
-            ['최우선 호가선', '', 'bidask'],
-            ['예상 청산맵', '', 'liqmap'],
-            ['고래 CVD', '', 'whale'],
-            ['대형 체결', '', 'trades'],
-            ['풋프린트', '', 'fp'],
-            ['호가 · 체결 패널', '', 'dom'],
-            ['거래소 합산', '', 'xex'],
-            ['롱숏 비율', '', 'lsr'],
-            ['비트파이넥스 롱숏', '', 'bfx'],
-            ['코인베이스 프리미엄', '', 'cbp']
-        ],
-        tools: [
-            ['자동 분석', '', 'auto'],
-            ['옵션 만기', 'BTC · ETH', 'optexp'],
-            ['옵션 레벨', 'BTC · ETH', 'optlv'],
-            ['DVOL (내재 변동성)', 'BTC · ETH', 'dvol']
-        ]
-    };
-}
-function openIndicators() {
-    settingsKey = null;
-    var sp = indSpecs(), flowAll = sp.flowCore.concat(sp.flowPro), allSpecs = sp.basic.concat(flowAll, sp.tools);
-    var cmpNames = cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ');
-    var toolNavRows = function () {
-        return [
-            navRow('시장 브리핑', '7년 실측 · 반박기 · AI 복사', function () { if (CF.openBrief) CF.openBrief(); }),
-            navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
-            navRow('코인 비교', cmpNames, openCompare),
-            navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); })
-        ];
-    };
-    var pineRows = function () {
-        return indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, []).filter(Boolean);
-    };
-    var hasOn = function (arr) { return arr.some(function (x) { return !!ind[x[2]]; }); };
-    var tabHas = { basic: hasOn(sp.basic), flow: hasOn(flowAll), tools: hasOn(sp.tools) };
-    // Horizontal TradingView-style category tabs (fits cleanly inside 360px phone width with zero overflow)
-    var tabBar = document.createElement('div'); tabBar.className = 'ind-tabs';
-    IND_TABS.forEach(function (t) {
-        var b = document.createElement('button');
-        b.className = (indTab === t[0] ? 'on' : '') + (tabHas[t[0]] ? ' has' : '');
-        b.setAttribute('data-tab', t[0]);
-        b.textContent = t[1];
-        b.onclick = function () {
-            if (indTab === t[0]) return;
-            indTab = t[0]; LS.set('indTab', indTab);
-            openIndicators();
-            $('sheet').scrollTop = 0;
-        };
-        tabBar.appendChild(b);
-    });
-    var rows = [
-        indSearchBox('지표 검색', false, function (q) {
-            // When searching from a filtered tab, return matching rows from every category + tools + Pine
-            if (indTab === 'all') return [];
-            var out = [];
-            allSpecs.forEach(function (x) {
-                var hay = (x[0] + ' ' + x[1] + ' ' + x[2] + ' ' + (IND_KW[x[2]] || '')).toLowerCase();
-                if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(switchRow(x[0], x[1], x[2], true, true));
-            });
-            toolNavRows().concat(pineRows()).forEach(function (r) {
-                if (!r.classList || !r.classList.contains('row-opt')) return;
-                var hay = ((r.textContent || '') + ' ' + (r.getAttribute('data-kw') || '')).toLowerCase();
-                if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(r);
-            });
-            return out;
-        }),
-        tabBar,
-        setsBox()
-    ];
-    if (indTab === 'fav') {
-        var favs = allSpecs.filter(function (x) { return isIndFav(x[2]); });
-        if (favs.length) {
-            rows.push(sectionTitle('즐겨찾기 (' + favs.length + ')'));
-            favs.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        } else {
-            rows.push(noteRow('지표 왼쪽의 ☆을 눌러 자주 쓰는 지표만 모아두세요.'));
-        }
-        var onNow = allSpecs.filter(function (x) { return ind[x[2]] && !isIndFav(x[2]); });
-        if (onNow.length) {
-            rows.push(sectionTitle('지금 켜진 지표'));
-            onNow.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        }
-    } else if (indTab === 'basic') {
-        rows.push(sectionTitle('기본 · 추세 · 모멘텀'));
-        sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-    } else if (indTab === 'flow') {
-        rows.push(sectionTitle('핵심 수급 · 소진'));
-        sp.flowCore.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('고급 오더플로우 · 호가'));
-        sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-    } else if (indTab === 'tools') {
-        rows.push(sectionTitle('자동 분석 · 옵션'));
-        sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('도구'));
-        rows = rows.concat(toolNavRows());
-    } else if (indTab === 'pine') {
-        rows = rows.concat(pineRows());
-    } else {
-        rows.push(sectionTitle('도구'));
-        rows = rows.concat(toolNavRows());
-        rows.push(sectionTitle('기본 · 추세 · 모멘텀'));
-        sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('핵심 수급 · 소진'));
-        sp.flowCore.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('고급 오더플로우 · 호가'));
-        sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('자동 분석 · 옵션'));
-        sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows = rows.concat(pineRows());
-    }
-    openSheet('지표', rows);
-}
+// ---- sheets, settings, indicator catalog & profiles -> moved to chart_sheets.js -------------------------------------
 var indicatorRowHooks = [], legendHooks = [], indSearchHooks = [];
-// Search over the indicator sheet: the sheet's own rows are filtered in place (names, descriptions, English names),
-// and hooks add matches that are not rows yet (other tabs when filtered + the Pine library: indSearchHooks)
-function indSearchBox(placeholder, noHooks, crossTab) {
-    var w = document.createElement('div'); w.className = 'isearch';
-    w.innerHTML = '<input type="search" placeholder="' + escHtml(placeholder || '지표 검색') + '" autocomplete="off" spellcheck="false">';
-    var inp = w.querySelector('input'), extra = document.createElement('div'), seq = 0;
-    extra.className = 'card-wrap';
-    // the phone's keyboard covers the lower half of the screen: with the box at the top, the results show between the two
-    inp.onfocus = function () { $('sheet_bg').classList.add('find'); $('sheet').scrollTop = 0; };
-    inp.onblur = function () { if (!inp.value.trim()) $('sheet_bg').classList.remove('find'); };
-    inp.oninput = function () {
-        var q = inp.value.trim().toLowerCase().replace(/\s+/g, ' '), my = ++seq, sheet = $('sheet');
-        if (!extra.parentNode) w.parentNode.insertBefore(extra, w.nextSibling);
-        extra.innerHTML = '';
-        var useCross = !!(q && crossTab && indTab !== 'all'), shownCount = 0;
-        Array.prototype.forEach.call(sheet.children, function (c) {
-            if (c === w || c === extra || c.tagName === 'H3') return;
-            if (!q) { c.style.display = ''; return; }
-            if (useCross) { c.style.display = 'none'; return; }
-            var hay = ((c.textContent || '') + ' ' + (c.getAttribute('data-kw') || '')).toLowerCase();
-            var hit = c.classList.contains('row-opt') && q.split(' ').every(function (t) { return hay.indexOf(t) >= 0; });
-            c.style.display = hit ? '' : 'none';
-            if (hit) shownCount++;
-        });
-        if (useCross) crossTab(q).forEach(function (r) { extra.appendChild(r); shownCount++; });
-        var emptyEl = null;
-        function syncEmpty() {
-            if (!q) { if (emptyEl && emptyEl.parentNode) emptyEl.remove(); emptyEl = null; return; }
-            var hasAny = shownCount > 0 || extra.querySelector('.row-opt');
-            if (!hasAny && !emptyEl) { emptyEl = noteRow('찾는 지표가 없어요'); extra.appendChild(emptyEl); }
-            else if (hasAny && emptyEl) { emptyEl.remove(); emptyEl = null; }
-        }
-        if (!q || noHooks) { syncEmpty(); return; }
-        indSearchHooks.forEach(function (h) {
-            try { h(q, function (rows) { if (my === seq && rows && rows.length) { rows.forEach(function (r) { extra.appendChild(r); shownCount++; }); syncEmpty(); } }); } catch (e) { console.error(e); }
-        });
-        syncEmpty();
-    };
-    return w;
-}
-$('ind_btn').onclick = openIndicators;
+function openSheet(title, rows, footer) { return CF.openSheet(title, rows, footer); }
+function closeSheet() { return CF.closeSheet(); }
+function openSettings(key, back) { return CF.openSettings(key, back); }
+function openIndicators() { return CF.openIndicators(); }
+function sectionTitle(t) { return CF.sectionTitle(t); }
+function noteRow(t) { return CF.noteRow(t); }
+function navRow(t, v, fn) { return CF.navRow(t, v, fn); }
+function colorStrip(c, fn) { return CF.colorStrip(c, fn); }
+function helpBox(t) { return CF.helpBox(t); }
+function helpTextOf(k) { return CF.helpTextOf(k); }
+function indSearchBox(ph, nh, ct) { return CF._sheets ? CF._sheets.indSearchBox(ph, nh, ct) : document.createElement('div'); }
 var TYPE_NAMES = [['candle', '캔들'], ['bar', '바 (OHLC)'], ['ha', '하이킨 아시'], ['line', '라인'], ['area', '에어리어'], ['baseline', '베이스라인']];
 function refreshTypeBtn() { $('type_btn').innerHTML = ICON[chartType]; }
 $('type_btn').onclick = function () {
@@ -5540,8 +4161,8 @@ function closeWithUndo(k, it) {
     if (k === 'ma' || k === 'ema') name = k === 'ma' ? '이동평균선' : '지수이동평균선';
     var reopen = (it && it.reopen) || (m && m.reopen) || (k in ind ? function () { ind[k] = true; LS.set('ind', ind); applyIndicators(); } : null);
     try { if (it) it.close(); else if (m) m.close(); } catch (e) { console.error(e); }
-    var gen = indSetGen; undoAt = Date.now();
-    if (reopen) toast(name + ' 껐어요', '되돌리기', function () { if (gen === indSetGen) reopen(); });
+    var gen = CF._sheets ? CF._sheets.indSetGen() : 0; if (CF._sheets) CF._sheets.markUndo();
+    if (reopen) toast(name + ' 껐어요', '되돌리기', function () { if (!CF._sheets || gen === CF._sheets.indSetGen()) reopen(); });
 }
 // ---- dragging a pane indicator by its ⠿ handle: between panes = its own pane there, onto a pane = merged into it, onto
 // the candles = laid over the chart. A line or a box shows where it lands; letting go anywhere else changes nothing.
@@ -5877,7 +4498,7 @@ function checkConn() {
     // "offline" long after the network is back (it misses the change while the app is in the background), which kept
     // the banner up although prices were streaming.
     var venue = venueOf(symbol), live = venue === 'hl' ? hl.open : venue === 'var' || streams.market.open;   // Variational has no stream
-    var down = active && started && candles.length > 0 && !live && !(RP && !RP.picking);
+    var down = active && started && candles.length > 0 && !live && !rpActive();
     if (!down) { connLostAt = 0; pill.className = ''; return; }
     if (!connLostAt) connLostAt = Date.now();
     if (Date.now() - connLostAt < 3500) return;                      // short blips are not worth a banner
@@ -6083,7 +4704,7 @@ function bcRows(a) {
 }
 // the candles on screen, if they are the exchange's (not a copy, not a replay); the newest MAX entries are kept
 function bcSave() {
-    if (!loadedKey || provisional || (RP && !RP.picking) || candles.length < 30) return;
+    if (!loadedKey || provisional || rpActive() || candles.length < 30) return;
     // the app going to the background and back again, or a switch right after a load: the copy from seconds ago is
     // enough (one write of about 120 KB less to the phone's storage each time)
     if (loadedKey === BC.lastKey && Date.now() - BC.lastAt < 30000) return;
@@ -6142,7 +4763,7 @@ function prefetchSoon(seq) {
 function prefetch(seq) {
     var net = navigator.connection;
     if (net && (net.saveData || /2g/.test(net.effectiveType || ''))) return;
-    var iv = interval, live = function () { return seq === loadSeq && active && !document.hidden && !provisional && !(RP && !RP.picking); };
+    var iv = interval, live = function () { return seq === loadSeq && active && !document.hidden && !provisional && !rpActive(); };
     if (!live()) return;
     var batt = navigator.getBattery ? navigator.getBattery().catch(function () { return null; }) : Promise.resolve(null);
     batt.then(function (b) {
@@ -6301,7 +4922,7 @@ function reload(symbolChanged) {
 // takes (consecutive time windows of PAGE candles, up to 4) are requested together and merged in one rebuild, and when
 // the view still is not filled the next batch follows at once instead of waiting for the next touch.
 function loadOlder() {
-    if (RP && !RP.picking) return;                                   // replay: the history is fixed
+    if (rpActive()) return;                                          // replay: the history is fixed
     if (provisional || loadingOlder || noMoreOlder || !candles.length || candles.length >= MAX_BARS) return;
     var r = chart.timeScale().getVisibleLogicalRange(); if (!r) return;
     var want = Math.max(1, Math.max(25, (r.to - r.from) * 0.25) - r.from + PAGE / 2);
@@ -6441,7 +5062,7 @@ function subscribeKline() {
 // series. Away longer than a full page of history: start over from the latest candles.
 var resyncAt = 0;
 function resync(fromHook) {
-    if (RP && !RP.picking) return;                                   // replay: no live candles
+    if (rpActive()) return;                                          // replay: no live candles
     if (!candles.length || provisional) return;                      // cached candles: the full answer is on its way
     var now = Date.now();
     if (fromHook && now - resyncAt < 2500) return;
@@ -6469,7 +5090,7 @@ function resync(fromHook) {
 var klinePending = null, klineTimer = 0, klineLast = 0;
 function klineMinMs() { return S('chart').live; }
 function onKline(k) {
-    if (RP && !RP.picking) return;
+    if (rpActive()) return;
     var KLINE_MIN_MS = klineMinMs();
     var n = candles.length; if (!n) return;
     var t = Math.floor(k.t / 1000), last = candles[n - 1];
@@ -6519,8 +5140,8 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (defaultInterval && !started && !LS.get('interval', null)) { interval = normInterval(defaultInterval); markInterval(); }
     if (started && next === symbol && candles.length) return;
     started = true;
-    if (RP) replayEnd(true);
-    symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); syncStrip(); if (wt.live) watchPaint(); else watchSync();
+    if (rpAny()) replayEnd(true);
+    symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); if (CF._strips) CF._strips.onSymbol();
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
     DR.load(); reload(true);
 };
@@ -6533,7 +5154,7 @@ window.setActive = function (on) {
         if (provisional) reload(false);                              // cached candles whose update never came: ask again
         else if (candles.length) {
             resync();
-            if (!klineName && !klineHl && (!RP || RP.picking)) subscribeKline();
+            if (!klineName && !klineHl && !rpActive()) subscribeKline();
             streams.market.connect(); streams.pub.connect(); hlConnect(); syncFeatures();
         }
     } else {
@@ -6544,7 +5165,7 @@ window.setActive = function (on) {
         cancelAnimationFrame(cmp.raf); cmp.raf = 0;
         if (cmp.st) { clearTimeout(cmp.st); cmpSettle(true); }     // no rebase left waiting or half done
         cmpGlideEnd();
-        if (RP && RP.timer) replayPause();
+        if (CF._rp) CF._rp.pauseIfPlaying();
         stopTimers(); streams.market.shutdown(false); streams.pub.shutdown(false); hlShutdown(false); syncFeatures();
     }
     syncDayTicker(); syncStrip(); watchSync();
@@ -6578,335 +5199,14 @@ function syncDayTicker() {
     });
 }
 
-// ---- market summary strip under the full-screen / web bar ------------------------------------------------------------
-// Where the price sits in its 24h range (the figure a counter-trend trader looks at first), funding with who pays it and
-// when, open interest and 24h turnover. The range and turnover ride on the 24h ticker above; funding and open interest are
-// asked for once a minute (Binance) or come with Hyperliquid's asset context. Values only: no reading, no colours by verdict.
-var ms = { sym: null, timer: 0, next: 0, fr: null, lo: 0, hi: 0 };
-function stripWanted() { return immersive && active && started && S('chart').stats && venueOf(symbol) !== 'var'; }
-function msSet(id, txt) { var e = $(id); if (e && e.textContent !== txt) e.textContent = txt; }
-function msShow(id, on) {
-    var e = $(id); if (!e) return;
-    var wasOff = e.classList.contains('off');
-    if (wasOff !== !on) { e.classList.toggle('off', !on); msFade(); }
-}
-function msFade() {
-    var m = $('mstrip'); if (!m) return;
-    m.classList.toggle('more', m.scrollWidth - m.scrollLeft - m.clientWidth > 4);
-}
-(function () {
-    var m = $('mstrip'); if (!m) return;
-    m.addEventListener('scroll', msFade, { passive: true });
-    window.addEventListener('resize', msFade);
-})();
-function syncStrip() {
-    var app = $('app'), want = stripWanted();
-    app.classList.toggle('ms-off', !want);
-    var sym = want ? symbol : null;
-    if (sym === ms.sym) return;
-    clearTimeout(ms.timer); ms.timer = 0;
-    ms.sym = sym; ms.next = 0; ms.fr = null; ms.lo = ms.hi = 0;
-    ['ms_rng', 'ms_fund', 'ms_oi', 'ms_vol', 'ms_kp'].forEach(function (id) { msShow(id, false); });
-    clearTimeout(kp.timer); kp.timer = 0; kp.sym = sym; ms.last = 0;
-    if (sym && venueOf(sym) === 'bn') stripPoll(sym);
-    else if (sym) stripRangeHl(sym);
-    // first round once the 24h ticker has given a price to compare with
-    if (sym) kp.timer = setTimeout(function () { if (kp.sym === sym) kimchi(sym); }, 2500);
-}
-// ---- kimchi premium: the coin's Upbit won price against the price here in won at the day's exchange rate ------------------
-// Rate: the European Central Bank's reference rate (once a day, cached for 30 min), with a second public source as the
-// fallback. Coins Upbit does not list in won show nothing; the tooltip also gives the premium at Upbit's own USDT price.
-var kp = { sym: null, timer: 0, fx: 0, fxAt: 0, mk: null, mkAt: 0 };
-var KP_MULT = { '1000000': 1e6, '1M': 1e6, '10000': 1e4, '1000': 1e3, '100': 100 };
-// the coin's plain name and how many coins one contract price is for (1000PEPEUSDT, Hyperliquid's kPEPE = 1000 PEPE)
-function kpBase(sym) {
-    if (venueOf(sym) === 'hl') {
-        return hlCoin(sym).then(function (name) {
-            if (!name || name.indexOf(':') >= 0) return null;               // HIP-3 markets (stocks, commodities): not on Upbit
-            var k = /^k[A-Z]/.test(name);
-            return { coin: (k ? name.slice(1) : name).toUpperCase(), mult: k ? 1000 : 1 };
-        });
-    }
-    var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(sym);
-    return Promise.resolve(m ? { coin: m[2], mult: KP_MULT[m[1]] || 1 } : null);
-}
-function kpFx() {
-    if (kp.fx && Date.now() - kp.fxAt < 1800000) return Promise.resolve(kp.fx);
-    var j = function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
-    return j('https://api.frankfurter.dev/v1/latest?base=USD&symbols=KRW').then(function (d) { return +(d && d.rates && d.rates.KRW); })
-        .catch(function () { return j('https://open.er-api.com/v6/latest/USD').then(function (d) { return +(d && d.rates && d.rates.KRW); }); })
-        .then(function (v) { if (v > 0) { kp.fx = v; kp.fxAt = Date.now(); } return kp.fx; });
-}
-function kimchi(sym) {
-    kpBase(sym).then(function (b) { if (kp.sym === sym) kimchiWith(sym, b); }, function () { /* no name, no premium */ });
-}
-// Upbit's won markets, asked for once an hour, so a coin it does not list is known without a failing request
-function kpMarkets() {
-    if (kp.mk && Date.now() - kp.mkAt < 3600000) return Promise.resolve(kp.mk);
-    return fetch('https://api.upbit.com/v1/market/all').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (a) {
-        var s = {};
-        (Array.isArray(a) ? a : []).forEach(function (m) { if (m && /^KRW-/.test(m.market)) s[m.market] = 1; });
-        kp.mk = s; kp.mkAt = Date.now();
-        return s;
-    });
-}
-function kimchiWith(sym, b) {
-    if (!b || b.coin === 'USDT' || b.coin === 'USDC') return;
-    var up = kpMarkets().then(function (mk) {
-        if (!mk['KRW-' + b.coin]) return null;                          // not listed in won on Upbit: stop asking
-        return fetch('https://api.upbit.com/v1/ticker?markets=KRW-' + b.coin + ',KRW-USDT').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-    });
-    Promise.all([up, kpFx()]).then(function (r) {
-        if (kp.sym !== sym) return;
-        if (!r[0]) { kp.sym = null; return; }
-        var coin = r[0].filter(function (t) { return t.market === 'KRW-' + b.coin; })[0], usdt = r[0].filter(function (t) { return t.market === 'KRW-USDT'; })[0];
-        var here = ms.last > 0 ? ms.last / b.mult : 0, krw = coin && +coin.trade_price, fx = r[1];
-        if (!(here > 0 && krw > 0 && fx > 0)) return;
-        var p = (krw / (here * fx) - 1) * 100, el = $('ms_kp');
-        msSet('ms_kpv', (p >= 0 ? '+' : '') + p.toFixed(2) + '%');
-        if (el) el.title = '업비트 원화 가격과 해외 가격 × 환율 ' + Math.round(fx).toLocaleString('en-US') + '원의 차이' +
-            (usdt && +usdt.trade_price > 0 ? ' · 업비트 테더(' + Math.round(+usdt.trade_price).toLocaleString('en-US') + '원) 기준 ' + ((krw / (here * +usdt.trade_price) - 1) * 100).toFixed(2) + '%' : '');
-        msShow('ms_kp', true);
-    }, function () { /* keep the last value; the next round tries again */ });
-    clearTimeout(kp.timer);
-    kp.timer = setTimeout(function () { if (kp.sym === sym) kimchi(sym); }, 30000);
-}
-// Hyperliquid's asset context has no 24h high / low: take them from the last 24 hourly candles, once a minute
-function stripRangeHl(sym) {
-    hlCoin(sym).then(function (coin) {
-        var end = Date.now();
-        return hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: '1h', startTime: end - 24 * 3600000, endTime: end } });
-    }).then(function (a) {
-        if (ms.sym !== sym || !Array.isArray(a) || !a.length) return;
-        var lo = Infinity, hi = 0;
-        a.forEach(function (c) { lo = Math.min(lo, +c.l); hi = Math.max(hi, +c.h); });
-        if (hi > lo && lo > 0) { ms.lo = lo; ms.hi = hi; }
-    }, function () { /* keep the last range */ });
-    clearTimeout(ms.timer);
-    ms.timer = setTimeout(function () { if (ms.sym === sym) stripRangeHl(sym); }, 60000);
-}
-function stripPoll(sym) {
-    var get = function (u) { return fetch('https://fapi.binance.com' + u).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
-    Promise.all([get('/fapi/v1/premiumIndex?symbol=' + sym), get('/fapi/v1/openInterest?symbol=' + sym)]).then(function (r) {
-        if (ms.sym !== sym) return;
-        stripFund(+r[0].lastFundingRate, +r[0].nextFundingTime);
-        stripOi(+r[1].openInterest * (+r[0].markPrice || 0));
-    }, function () { /* the strip keeps the last values; the next poll tries again */ });
-    clearTimeout(ms.timer);
-    ms.timer = setTimeout(function () { if (ms.sym === sym) stripPoll(sym); }, 60000);
-}
-function stripDay(lo, hi, last, quote) {
-    if (!ms.sym) return;
-    if (last > 0) ms.last = last;
-    if (lo > 0 && hi > lo && last > 0) {
-        msSet('ms_lo', fmtPrice(lo)); msSet('ms_hi', fmtPrice(hi));
-        var pct = Math.max(0, Math.min(100, (last - lo) / (hi - lo) * 100)), dot = $('ms_dot');
-        if (dot) dot.style.left = pct.toFixed(1) + '%';
-        msShow('ms_rng', true);
-    }
-    if (quote > 0) { msSet('ms_q', fmtVol(quote)); msShow('ms_vol', true); }
-}
-function stripHl(c, now) {
-    if (!ms.sym) return;
-    var fr = +c.funding, oi = +c.openInterest, q = +c.dayNtlVlm;
-    if (now > 0) ms.last = now;
-    if (isFinite(fr) && c.funding != null) stripFund(fr, (Math.floor(Date.now() / 3600000) + 1) * 3600000);   // hourly, on the hour
-    if (oi > 0 && now > 0) stripOi(oi * now);
-    if (now > 0 && ms.lo) stripDay(Math.min(ms.lo, now), Math.max(ms.hi, now), now, q);
-    else if (q > 0) { msSet('ms_q', fmtVol(q)); msShow('ms_vol', true); }
-}
-function stripFund(rate, next) {
-    if (!isFinite(rate)) return;
-    ms.fr = rate; ms.next = next > 0 ? next : 0;
-    var p = rate * 100, el = $('ms_fr');
-    msSet('ms_fr', (p > 0 ? '+' : '') + p.toFixed(4) + '%');
-    if (el) el.style.color = p > 0 ? C.up : p < 0 ? C.down : '';
-    msSet('ms_who', p > 0 ? '롱 지급' : p < 0 ? '숏 지급' : '');
-    msShow('ms_fund', true);
-    stripClock();
-}
-function stripOi(usd) { if (usd > 0) { msSet('ms_oiv', fmtVol(usd)); msShow('ms_oi', true); } }
-function stripClock() {
-    if (!ms.sym || !ms.next) return;
-    var s = Math.max(0, Math.floor((ms.next - Date.now()) / 1000));
-    msSet('ms_fcd', Math.floor(s / 3600) + ':' + pad2(Math.floor(s / 60) % 60) + ':' + pad2(s % 60));
-}
-function toggleStrip() { setCfg('chart', 'stats', !S('chart').stats); }
-['top_price', 'top_chg'].forEach(function (id) { var e = $(id); if (e) e.onclick = toggleStrip; });
-function setDayChange(pct) {
-    var el = $('top_chg'); if (!el) return;
-    var ok = pct != null && isFinite(pct), txt = ok ? (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%' : '';
-    if (el.textContent !== txt) el.textContent = txt;
-    el.classList.toggle('up', ok && pct >= 0);
-    el.classList.toggle('down', ok && pct < 0);
-}
-
-// ---- 시세 줄: other coins' prices while watching this one ------------------------------------------------------------
-// Off until turned on (설정 → 시세 줄). My list (★, kept with the chart settings) or a Binance futures ranking by 24h
-// turnover / rise / fall, as one row under the top bar or, on a wide screen, a list on the right. Prices: Binance coins
-// from their mini-ticker streams (one message a second at most, painted once a second), Hyperliquid every 15 s, the
-// ranking every minute. Tapping a coin opens it (in the app through the app, so its header and picker follow).
-var WATCH_DEF = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'SOXLUSDT'], WATCH_MAX = 20;
-defineSettings('watch', {
-    title: '시세 줄', onChange: function () { watchSync(); },
-    fields: [
-        { k: 'mode', t: 'sel', label: '보여줄 종목', def: 'off', opts: [['off', '끄기'], ['fav', '내 목록'], ['vol', '거래대금 순위'], ['up', '상승률 순위'], ['down', '하락률 순위']] },
-        { t: 'custom', build: watchListBox, showIf: function (c) { return c.mode === 'fav'; } },
-        { k: 'n', t: 'range', label: '순위 개수', min: 3, max: 20, def: 8, showIf: function (c) { return c.mode !== 'off' && c.mode !== 'fav'; } },
-        { k: 'layout', t: 'sel', label: '모양', def: 'row', opts: [['row', '가로 한 줄'], ['side', '오른쪽 세로 목록']] },
-        { k: 'show', t: 'sel', label: '표시', def: 'both', opts: [['both', '가격 + 변동률'], ['chg', '변동률만'], ['price', '가격만']] },
-        { t: 'note', label: '종목을 누르면 차트가 그 종목으로 바뀌어요. 변동률은 24시간 기준이에요. 순위는 바이낸스 선물(거래대금 10만 달러 이상)에서 1분마다 다시 뽑아요. 세로 목록은 화면 너비가 700px 이상일 때만 나오고, 좁은 화면에서는 가로 줄로 보여요.' }
-    ]
-});
-var wt = { live: false, syms: [], key: '', subs: {}, px: {}, el: {}, rankT: 0, hlT: 0, paintT: 0, side: null, seq: 0 };
-function watchList() {
-    var a = LS.get('watch', null);
-    if (Array.isArray(a)) return a.filter(function (s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s); }).slice(0, WATCH_MAX);
-    var fav = []; try { fav = JSON.parse(localStorage.getItem('cf.web.fav')) || []; } catch (e) { /* none */ }
-    fav = Array.isArray(fav) ? fav.filter(function (s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s); }) : [];
-    return (fav.length ? fav : WATCH_DEF).slice(0, WATCH_MAX);
-}
-function saveWatch(a) { LS.set('watch', a); if (S('watch').mode === 'fav') watchSync(); }
-function watchName(s) { var v = venueOf(s); return v === 'hl' ? (hlCoins[s] || hlGuess(s)).replace(/^[a-z0-9]+:/, '') : v === 'var' ? s.slice(4) : s.replace(/USDT$/, ''); }
-// the exchange's price text without its padding zeros, with thousands separators
-function watchPx(p) { var s = String(p); if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, ''); var i = s.indexOf('.'), a = i < 0 ? s : s.slice(0, i); return a.replace(/\B(?=(\d{3})+$)/g, ',') + (i < 0 ? '' : s.slice(i)); }
-function watchListBox(key, rerender) {
-    var box = document.createElement('div'); box.className = 'tplbox wl';
-    var list = watchList();
-    list.forEach(function (sym, i) {
-        var r = document.createElement('div'); r.className = 'wl-row';
-        r.innerHTML = '<span class="wl-n"></span><button class="wl-b" aria-label="위로">↑</button><button class="wl-b" aria-label="빼기">✕</button>';
-        r.querySelector('.wl-n').textContent = watchName(sym) + (venueOf(sym) === 'hl' ? ' · HL' : venueOf(sym) === 'var' ? ' · VAR' : '');
-        var b = r.querySelectorAll('button');
-        b[0].disabled = i === 0;
-        b[0].onclick = function () { list.splice(i - 1, 0, list.splice(i, 1)[0]); saveWatch(list); rerender(); };
-        b[1].onclick = function () { list.splice(i, 1); saveWatch(list); rerender(); };
-        box.appendChild(r);
-    });
-    if (!list.length) box.appendChild(noteRow('아래에서 종목을 더해 주세요'));
-    if (list.length < WATCH_MAX) {
-        var add = document.createElement('div');
-        add.innerHTML = '<div class="tplmenu"><div class="tplrow"><input type="text" maxlength="24" placeholder="종목 이름 (예: ETH, SOXL)" autocapitalize="characters"><button class="sv">추가</button></div></div><div class="seg acts" style="padding:8px 0 0"></div>';
-        var inp = add.querySelector('input'), seg = add.querySelector('.seg');
-        inp.onclick = function (e) { e.stopPropagation(); };
-        var addSym = function (v) {
-            v = String(v || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (!v) return;
-            if (venueOf(v) === 'bn' && !/USDT$/.test(v)) v += 'USDT';
-            if (list.indexOf(v) >= 0) { toast('이미 목록에 있어요'); return; }
-            var ok = venueOf(v) !== 'bn' ? Promise.resolve(true)
-                : fetch('https://fapi.binance.com/fapi/v1/ticker/price?symbol=' + encodeURIComponent(v)).then(function (r) { return r.ok; }, function () { return true; });
-            ok.then(function (yes) {
-                if (!yes) { toast(v.replace(/USDT$/, '') + ': 바이낸스 선물에 없는 종목이에요'); return; }
-                list.push(v); saveWatch(list); if (settingsKey === 'watch') rerender();
-            });
-        };
-        add.querySelector('.sv').onclick = function () { addSym(inp.value); };
-        inp.onkeydown = function (e) { if (e.key === 'Enter') addSym(inp.value); };
-        [symbol].concat(WATCH_DEF).filter(function (s, k, a) { return s && a.indexOf(s) === k && list.indexOf(s) < 0; }).forEach(function (s) {
-            var c = document.createElement('button'); c.textContent = '＋ ' + watchName(s) + (s === symbol ? ' (지금 차트)' : ''); c.onclick = function () { addSym(s); }; seg.appendChild(c);
-        });
-        box.appendChild(add);
-    }
-    return box;
-}
-function watchSide() { return S('watch').layout === 'side' && window.innerWidth >= 700; }
-function watchSync() {
-    var c = S('watch'), on = c.mode !== 'off', side = on && watchSide(), app = $('app');
-    app.classList.toggle('w-row', on && !side); app.classList.toggle('w-side', side);
-    app.classList.toggle('w-nop', c.show === 'chg'); app.classList.toggle('w-noc', c.show === 'price');
-    if (side !== wt.side) { wt.side = side; wt.key = ''; }
-    clearTimeout(wt.rankT); wt.rankT = 0;
-    wt.seq++;
-    wt.live = on && active && started;
-    if (!wt.live) { watchSubs([]); clearTimeout(wt.hlT); wt.hlT = 0; clearTimeout(wt.paintT); wt.paintT = 0; return; }
-    if (c.mode === 'fav') watchShow(watchList());
-    else watchRank(c.mode, c.n);
-}
-function watchRank(mode, n) {
-    var my = wt.seq;
-    fetch('https://fapi.binance.com/fapi/v1/ticker/24hr').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (a) {
-        var c = S('watch'); if (my !== wt.seq || c.mode !== mode || !active) return;
-        var fresh = Date.now() - 3600000;                                 // delisted contracts keep an old 24h row: skip them
-        var pool = (Array.isArray(a) ? a : []).filter(function (t) { return /USDT$/.test(t.symbol) && +t.quoteVolume >= 1e5 && +t.closeTime > fresh && +t.openPrice > 0; });
-        pool.sort(function (x, y) { return mode === 'vol' ? y.quoteVolume - x.quoteVolume : mode === 'up' ? y.priceChangePercent - x.priceChangePercent : x.priceChangePercent - y.priceChangePercent; });
-        pool = pool.slice(0, c.n);
-        pool.forEach(function (t) { wt.px[t.symbol] = { p: t.lastPrice, o: +t.openPrice }; });
-        watchShow(pool.map(function (t) { return t.symbol; }));
-    }, function () { /* keep the last list; the next round tries again */ });
-    clearTimeout(wt.rankT);
-    wt.rankT = setTimeout(function () { var c = S('watch'); if (my === wt.seq && c.mode === mode && active) watchRank(mode, c.n); }, 60000);
-}
-function watchShow(list) {
-    var key = list.join(',');
-    if (key !== wt.key) {
-        wt.key = key; wt.syms = list; wt.el = {};
-        var box = wt.side ? $('wside') : $('wstrip'), other = wt.side ? $('wstrip') : $('wside');
-        other.innerHTML = ''; box.innerHTML = '';
-        if (wt.side) { var h = document.createElement('div'); h.className = 'wh'; h.innerHTML = '<span>' + ({ fav: '★ 내 목록', vol: '거래대금', up: '상승률', down: '하락률' }[S('watch').mode] || '') + '</span><button aria-label="시세 줄 설정">⚙</button>'; h.querySelector('button').onclick = openWatch; box.appendChild(h); }
-        list.forEach(function (s) {
-            var b = document.createElement('button'); b.className = 'wi';
-            b.innerHTML = '<b></b><span class="wc"></span><span class="wp"></span>';
-            b.querySelector('b').textContent = watchName(s);
-            b.onclick = function () { watchPick(s); };
-            box.appendChild(b);
-            wt.el[s] = { b: b, p: b.querySelector('.wp'), c: b.querySelector('.wc') };
-        });
-        if (!wt.side) { var e = document.createElement('button'); e.className = 'wedit'; e.setAttribute('aria-label', '시세 줄 설정'); e.textContent = '⋯'; e.onclick = openWatch; box.appendChild(e); }
-        if (!list.length) { var nr = noteRow('설정에서 종목을 더해 주세요'); if (wt.side) box.appendChild(nr); else box.insertBefore(nr, box.lastChild); }
-    }
-    watchSubs(list); watchHl(); watchPaint();
-}
-function watchSubs(list) {
-    Object.keys(wt.subs).forEach(function (s) { if (list.indexOf(s) < 0) { streams.market.unsub(s.toLowerCase() + '@miniTicker', wt.subs[s]); delete wt.subs[s]; } });
-    list.forEach(function (s) {
-        if (venueOf(s) !== 'bn' || wt.subs[s]) return;
-        wt.subs[s] = function (d) { if (d && d.s === s) { wt.px[s] = { p: d.c, o: +d.o }; watchDirty(); } };
-        streams.market.sub(s.toLowerCase() + '@miniTicker', wt.subs[s]);
-    });
-}
-// Hyperliquid coins: their dex's asset contexts every 15 s (one request per dex)
-function watchHl() {
-    clearTimeout(wt.hlT); wt.hlT = 0;
-    var hs = wt.syms.filter(function (s) { return venueOf(s) === 'hl'; }), my = wt.seq;
-    if (!hs.length || !active) return;
-    Promise.all(hs.map(function (s) { return hlCoin(s).then(function (c) { return { s: s, c: c }; }); })).then(function (rows) {
-        if (my !== wt.seq || !active) return;
-        var dex = {};
-        rows.forEach(function (r) { var d = r.c.indexOf(':') > 0 ? r.c.split(':')[0] : ''; (dex[d] = dex[d] || []).push(r); });
-        return Promise.all(Object.keys(dex).map(function (d) {
-            return hlPost(d ? { type: 'metaAndAssetCtxs', dex: d } : { type: 'metaAndAssetCtxs' }).then(function (a) {
-                if (my !== wt.seq || !active) return;
-                var uni = (a && a[0] && a[0].universe) || [], ctx = (a && a[1]) || [];
-                dex[d].forEach(function (r) {
-                    for (var i = 0; i < uni.length; i++) if (uni[i] && uni[i].name === r.c) { var x = ctx[i]; if (x) wt.px[r.s] = { p: x.midPx || x.markPx, o: +x.prevDayPx }; break; }
-                });
-            });
-        }));
-    }).then(function () { if (my === wt.seq && active) watchDirty(); }, function () { /* next round */ });
-    wt.hlT = setTimeout(watchHl, 15000);
-}
-function watchDirty() { if (!wt.paintT) wt.paintT = setTimeout(function () { wt.paintT = 0; watchPaint(); }, 1000); }
-function watchPaint() {
-    wt.syms.forEach(function (s) {
-        var e = wt.el[s], v = wt.px[s]; if (!e) return;
-        var cur = s === symbol; if (e.b.classList.contains('cur') !== cur) e.b.classList.toggle('cur', cur);
-        if (!v || v.p == null) { if (e.p.textContent !== '—') e.p.textContent = '—'; return; }
-        var p = watchPx(v.p), ch = v.o > 0 ? (+v.p - v.o) / v.o * 100 : null, ct = ch == null ? '' : (ch >= 0 ? '+' : '') + ch.toFixed(2) + '%';
-        if (e.p.textContent !== p) e.p.textContent = p;
-        if (e.c.textContent !== ct) {
-            e.c.textContent = ct;
-            e.c.classList.toggle('up', ch != null && ch >= 0);
-            e.c.classList.toggle('down', ch != null && ch < 0);
-        }
-    });
-}
-function watchPick(s) {
-    if (s === symbol) return;
-    if (window.AndroidBridge && typeof window.AndroidBridge.pickSymbol === 'function') bridge('pickSymbol', s);   // the app switches its header too
-    else window.loadSymbol(s);
-}
-function openWatch() { openSettings('watch'); }   // from the strip itself
-window.addEventListener('resize', function () { if (S('watch').mode !== 'off' && watchSide() !== wt.side) watchSync(); });
+// ---- market summary strip & 시세 줄 -> moved to chart_strips.js -----------------------------------------------------
+function syncStrip() { if (CF._strips) CF._strips.syncStrip(); }
+function stripClock() { if (CF._strips) CF._strips.stripClock(); }
+function stripDay(lo, hi, last, quote) { if (CF._strips) CF._strips.stripDay(lo, hi, last, quote); }
+function stripHl(c, now) { if (CF._strips) CF._strips.stripHl(c, now); }
+function setDayChange(pct) { if (CF._strips) CF._strips.setDayChange(pct); }
+function watchList() { return CF._strips ? CF._strips.watchList() : []; }
+function watchSync() { if (CF._strips) CF._strips.watchSync(); }
 
 window.setImmersive = function (on) {
     immersive = !!on;
@@ -6969,7 +5269,42 @@ window.CF = {
     paneForget: function (key) { forgetPaneKey(key); },
     axisLabels: function (fn) { axisHooks.push(fn); return function () { var i = axisHooks.indexOf(fn); if (i >= 0) axisHooks.splice(i, 1); redrawLayers(); }; },
     _syncDirty: false,
-    markSyncDirty: function () { CF._syncDirty = true; }
+    markSyncDirty: function () { CF._syncDirty = true; },
+    // Internal core hooks for extracted chart_*.js modules (loaded synchronously before flow.js..cloud.js)
+    _: {
+        $: $, INTERVALS: INTERVALS, SCHEMA: SCHEMA, HELP: HELP, PALETTE: PALETTE, HEX: HEX, MAX_LINES: MAX_LINES,
+        THEMES: THEMES, customTheme: customTheme, themeOf: themeOf, clampN: clampN, escHtml: escHtml,
+        getCFGS: function () { return CFGS; },
+        setCFGS: function (next) { CFGS = next; cfgCache = {}; },
+        clearCfgCache: function (k) { if (k != null) delete cfgCache[k]; else cfgCache = {}; },
+        saveCfg: saveCfg, resetCfg: resetCfg,
+        clearCfgSaveT: function () { clearTimeout(cfgSaveT); cfgSaveT = null; },
+        clearHiddenInd: function () { hiddenInd = {}; saveHidden(); },
+        clearHiddenKey: function (k) { if (hiddenInd[k]) { delete hiddenInd[k]; saveHidden(); } },
+        applyIndicators: applyIndicators, applyChartCfg: applyChartCfg, relayout: relayout,
+        recomputeInd: function () { if (candles.length) { D = newD(); computeAllInd(); } },
+        readPaneHeights: readPaneHeights, paneLay: paneLay, savePaneLay: savePaneLay,
+        setPineWith: function (v) { pineWith = v; },
+        cmpSyms: cmpSyms, openCompare: openCompare,
+        axGrip: function () { return axGrip; },
+        activePane: function () { return activePane; },
+        setActivePane: setActivePane,
+        indicatorRowHooks: indicatorRowHooks, indSearchHooks: indSearchHooks, buildIntervals: buildIntervals,
+        DR: DR, DR_TPL: DR_TPL, STYLE_KEYS: STYLE_KEYS, FIB_PRESETS: FIB_PRESETS,
+        isFib: isFib, fibOf: fibOf, fibPreset: fibPreset, fixFib: fixFib,
+        clearFibCaches: function () { fibDefCache = null; fibExtDefCache = null; },
+        drawingColor: drawingColor, fmtLevel: fmtLevel,
+        crosshairTimeFmt: crosshairTimeFmt, timeOfLogical: timeOfLogical, TOOL_NAME: TOOL_NAME,
+        refreshDrBar: refreshDrBar, refreshRail: refreshRail,
+        chartEl: chartEl, provisional: function () { return provisional; },
+        setTool: setTool, showHint: showHint, unsubKline: unsubKline, stopFeatures: stopFeatures,
+        setCandles: function (arr) { candles = arr; },
+        rebuildAfterReplay: function () { D = newD(); computeAllInd(); if (chartType === 'ha') toHA(); setAllData(); },
+        pushLast: pushLast, showPrice: showPrice, reload: reload, tz: tz,
+        firstIndexAtOrAfter: firstIndexAtOrAfter, spotSymbol: spotSymbol, noSpot: noSpot, markNoSpot: markNoSpot,
+        spot: spot, SEC: SEC, venueOf: venueOf, hlCoins: hlCoins, hlGuess: hlGuess,
+        started: function () { return started; }, immersive: function () { return immersive; }
+    }
 };
 
 // =====================================================================================================
@@ -6990,7 +5325,8 @@ function applyDefaultChanges() {
         return hit;
     };
     if (fix(CFGS)) { cfgCache = {}; LS.set('cfg', CFGS); }
-    var any = false; IND_SETS.forEach(function (x) { if (fix(x.cfg)) any = true; }); if (any) LS.set('indSets', IND_SETS);
+    var sets = CF._sheets ? CF._sheets.IND_SETS : [];
+    var any = false; sets.forEach(function (x) { if (fix(x.cfg)) any = true; }); if (any) LS.set('indSets', sets);
     var prev = LS.get('indPrev', null); if (prev && fix(prev.cfg)) LS.set('indPrev', prev);
     todo.forEach(function (d) { LS.set(d[0], true); });
     CF.markSyncDirty();
@@ -6998,6 +5334,7 @@ function applyDefaultChanges() {
 // Boot
 // =====================================================================================================
 function boot() {
+    var SH = CF._sheets, IND_SETS = SH.IND_SETS, BUILTIN_SETS = SH.BUILTIN_SETS;
     buildRail(); buildIntervals(); refreshTypeBtn();
     $('app').classList.toggle('rail-closed', !railOpen);
     document.documentElement.style.setProperty('--bg', C.bg);
@@ -7027,10 +5364,10 @@ function boot() {
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
-        applyIndSet(BUILTIN_SETS[0], true);
+        SH.applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
         // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
-        var prevV165 = snapshotSet(PREV_NAME); prevV165.was = curIndProfile; LS.set('indPrev', prevV165);
+        var prevV165 = SH.snapshotSet(SH.PREV_NAME); prevV165.was = SH.getCurProfile(); LS.set('indPrev', prevV165);
         if (!IND_SETS.some(function (x) { return x.n === '이전 내 프로필 (v1.65 백업)'; })) {
             IND_SETS.unshift({
                 n: '이전 내 프로필 (v1.65 백업)',
@@ -7048,7 +5385,7 @@ function boot() {
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
-        applyIndSet(BUILTIN_SETS[0], true);
+        SH.applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
         if (!LS.get('bubbleTidyV165', false)) {
@@ -7084,9 +5421,9 @@ function boot() {
             // own pane again (taken back in 1.67.1 at the user's word), and the default dark theme becomes the softer one
             // (the neon colours on deep navy tired the eyes)
             LS.set('tidyV167', true);
-            var mine = snapshotSet('내 설정 (12/8 저장)'); delete mine.was; if (mine.cfg) delete mine.cfg.chart;   // the profile keeps indicators, not the theme
+            var mine = SH.snapshotSet('내 설정 (12/8 저장)'); delete mine.was; if (mine.cfg) delete mine.cfg.chart;   // the profile keeps indicators, not the theme
             if (!IND_SETS.some(function (x) { return x.n === mine.n; })) { IND_SETS.unshift(mine); if (IND_SETS.length > 20) IND_SETS.pop(); LS.set('indSets', IND_SETS); }
-            curIndProfile = mine.n; LS.set('curIndProfile', curIndProfile);                 // what is on screen now is that profile
+            SH.setCurProfile(mine.n);                                                        // what is on screen now is that profile
             var cc = CFGS.chart || (CFGS.chart = {});
             if (!cc.theme || cc.theme === 'dark') {
                 cc.theme = 'soft';
@@ -7114,7 +5451,6 @@ function boot() {
     setTimeout(function () { if (!started) window.loadSymbol(symbol); }, 700);
 }
 window.addEventListener('DOMContentLoaded', boot);
-window.__rp = { start: replayStart, step: replayStep, trade: replayTrade, end: function () { replayEnd(false); }, state: function () { return RP; } };
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
 window.__cf = { gate: gate, vol: volSeries, moveRead: moveRead, moveLines: moveLines, get emaS() { return emaS; }, chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
 })();

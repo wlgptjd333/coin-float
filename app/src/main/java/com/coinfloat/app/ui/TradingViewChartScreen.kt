@@ -1529,7 +1529,39 @@ private class ChartBridge(
     @JavascriptInterface
     fun googleSignOut(arg: String?) {
         val ctx = webView.context.applicationContext
+        com.coinfloat.app.sync.SecureAuthStore.clear(ctx)
         chartBridgeIoScope.launch { runCatching { com.coinfloat.app.sync.GoogleSignIn.signOut(ctx) } }
+    }
+
+    @JavascriptInterface
+    fun authSessionGet(arg: String?): String =
+        com.coinfloat.app.sync.SecureAuthStore.readPublicSessionJson(webView.context)
+
+    @JavascriptInterface
+    fun authSessionSave(json: String?): String =
+        if (com.coinfloat.app.sync.SecureAuthStore.saveSessionJson(webView.context, json)) "1" else ""
+
+    @JavascriptInterface
+    fun authSessionClear(arg: String?) {
+        com.coinfloat.app.sync.SecureAuthStore.clear(webView.context)
+    }
+
+    @JavascriptInterface
+    fun authRefresh(arg: String?) {
+        val id = arg.orEmpty().filter { it.isLetterOrDigit() }.take(24)
+        if (id.isEmpty()) return
+        val ctx = webView.context.applicationContext
+        chartBridgeIoScope.launch {
+            val res = com.coinfloat.app.sync.SecureAuthStore.refreshToken(ctx)
+            webView.post {
+                runCatching {
+                    webView.evaluateJavascript(
+                        "window.__authRefreshDone && window.__authRefreshDone('$id', ${res.ok}, ${org.json.JSONObject.quote(res.payload)});",
+                        null
+                    )
+                }
+            }
+        }
     }
 
     @JavascriptInterface
