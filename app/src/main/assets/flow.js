@@ -139,7 +139,7 @@ CF.defineSettings('depth', {
         { k: 'minWall', t: 'num', label: '벽으로 볼 최소 금액 ($)', def: 60000, min: 5000, max: 50000000, step: 10000 },
         { k: 'lstyle', t: 'sel', label: '표시 내용', def: 'amt', opts: [['amt', '금액만 (14.9M)'], ['dist', '금액 + 거리 (14.9M -1.6%)'], ['full', '자세히 (매수벽 · 가격 · 거리)']], showIf: function (c) { return c.labels; } },
         { k: 'font', t: 'range', label: '글자 크기', def: 10, min: 8, max: 15, step: 1, unit: 'px', showIf: function (c) { return c.labels; } },
-        { k: 'lines', t: 'sel', label: '벽 점선', def: 'short', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
+        { k: 'lines', t: 'sel', label: '벽 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
         { t: 'note', label: '벽 = 그 가격대(묶는 폭 안)에 쌓인 대기 주문 합계가 유난히 큰 곳. 가장 큰 매수벽 · 매도벽은 굵게 표시합니다. 현재가 아래는 매수벽, 위는 매도벽만 보이고, 1.2초 이상 유지된 주문만 인정해 깜빡임을 줄였습니다. 호가는 언제든 취소될 수 있어(스푸핑) 벽이 지지 · 저항을 보장하지는 않습니다.' }
     ]
 });
@@ -188,7 +188,7 @@ CF.defineSettings('liqmap', {
         { k: 'labels', t: 'bool', label: '금액 표시', def: true },
         { t: 'sec', label: '큰 구간', adv: true },
         { k: 'count', t: 'range', label: '큰 구간 개수', def: 6, min: 1, max: 12, step: 1 },
-        { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'short', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
+        { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
         { t: 'note', label: 'OI 변화와 레버리지 구간으로 계산한 추정 모델입니다. 거래소가 공개한 실제 청산 주문 데이터가 아닙니다. 1시간봉 OI로 5분마다 다시 계산하고, 그 사이 가격이 지나간 구간의 막대는 바로 지웁니다. 코인 레버리지 분포를 가정한 모델이라 OI가 큰 BTC · ETH에서 가장 의미 있고, 거래가 적은 종목은 참고만 하세요.' }
     ]
 });
@@ -1449,7 +1449,7 @@ function paintDepth(ctx, w, h) {
             xl = L ? xr + tw + 6 : xr - tw - 6;
         }
         if (cfg.lines !== 'off' && rk <= 2 && (L ? xl < w - 8 : xl > 8)) {
-            var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : (rk === 1 ? 0.18 : 0.10));
+            var span = w * (cfg.lines === 'long' ? 0.38 : cfg.lines === 'full' ? 1 : (rk === 1 ? 0.10 : 0.06));
             var x2 = L ? Math.min(w, xl + span) : Math.max(0, xl - span);
             var dg = ctx.createLinearGradient(xl, 0, x2, 0);
             dg.addColorStop(0, CF.hexA(col, rk === 1 ? 0.60 : 0.28));
@@ -1934,7 +1934,7 @@ function paintLiqLevels(ctx, w, h, levels) {
             endX = R ? lx - tw - 6 : lx + tw + 6;
         }
         if (cfg.lines && cfg.lines !== 'off' && rk <= 2) {
-            var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : (rk === 1 ? 0.18 : 0.10));
+            var span = w * (cfg.lines === 'long' ? 0.38 : cfg.lines === 'full' ? 1 : (rk === 1 ? 0.10 : 0.06));
             var toX = R ? Math.max(0, endX - span) : Math.min(cfg.lines === 'full' ? Math.max(endX, w - depthW - 4) : w, endX + span);
             if (R ? endX > 8 : toX > endX + 4) {
                 var lg = ctx.createLinearGradient(endX, 0, toX, 0);
@@ -2106,7 +2106,7 @@ function fundPred() {
 }
 function fmtRate(v) { return (v >= 0 ? '+' : '') + v.toFixed(4) + '%'; }
 CF.registerSub('fund', {
-    name: '펀딩비', color: function () { return '#F0B90B'; },
+    name: 'Funding', color: function () { return '#F0B90B'; },
     create: function (pane, sid) {
         var pf = { type: 'custom', minMove: 0.0001, formatter: function (v) { return v.toFixed(4) + '%'; } };
         return { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: false, priceFormat: pf }, sid ? { priceScaleId: sid } : {}), pane), pl: [] };
@@ -2169,7 +2169,7 @@ function lsrAt(list, t) {
     return best >= 0 ? list[best] : null;
 }
 CF.registerSub('lsr', {
-    name: '롱숏 비율', color: function () { return '#F0B90B'; },
+    name: 'L/S Ratio', color: function () { return '#F0B90B'; },
     create: function (pane, sid) {
         var opt = function (c) { return Object.assign({ color: c, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }, sid ? { priceScaleId: sid } : {}); };
         var o = { acc: chart.addSeries(LW.LineSeries, opt('#F0B90B'), pane), top: chart.addSeries(LW.LineSeries, opt('#E040FB'), pane), taker: chart.addSeries(LW.LineSeries, opt('#00BCD4'), pane), pl: [] };
@@ -2309,7 +2309,7 @@ function fmtBfx(v) {
     return sgn + v.toFixed(a >= 100 ? 0 : 2);
 }
 CF.registerSub('bfx', {
-    name: 'BFX 롱숏', color: function () { return CF.S('bfx').cLong; },
+    name: 'BFX L/S', color: function () { return CF.S('bfx').cLong; },
     create: function (pane, sid) {
         var pf = { type: 'custom', minMove: 0.01, formatter: fmtBfx };
         var opt = function (c, id) { return Object.assign({ color: c, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf }, id ? { priceScaleId: id } : {}); };

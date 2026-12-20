@@ -539,14 +539,14 @@ var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [
 var BUILTIN_SETS = [
     {
         n: '기본',
-        d: 'EMA 20·200 · 주요 레벨 · 매물대(좌) · 청산맵(우) / 하단: CVD·OI, RSI',
+        d: 'EMA 20·50·200 · Key Levels (PWH/PDH) · VP(좌) · Liq Map(우) / 하단: CVD·OI, RSI',
         ind: { vol: true, ema: true, levels: true, vp: true, liqmap: true, exh: true, rsi: true, cvd: true, oi: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: false }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
-            levels: { day: true, week: true, dopen: false, wopen: false, style: 'dashdot', labels: true, lpos: 'center' },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
+            levels: { day: true, week: true, dopen: false, wopen: false, style: 'dashed', labels: true, lpos: 'right', cDay: '#8FA3BF', cWeek: '#D4A853' },
             vp: { side: 'left', opacity: 15 },
-            liqmap: { side: 'right', mode: 'all', palette: 'dual', barW: 14, opacity: 34, labels: true, count: 6, lines: 'short' },
+            liqmap: { side: 'right', mode: 'all', palette: 'dual', barW: 14, opacity: 34, labels: true, count: 6, lines: 'off' },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
             cvd: { delta: true, unit: 'usd', reset: 'none', spot: true, xex: false }
@@ -556,16 +556,16 @@ var BUILTIN_SETS = [
     },
     {
         n: '고급',
-        d: '기본 + VWAP · 호가 벽 · 호가 히트맵 · 실시간 청산 · 호가/체결 패널',
+        d: '기본 + VWAP · DO · Depth(우) · Heatmap · Liquidations · DOM',
         ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, heat: true, exh: true, liq: true, cvd: true, oi: true, dom: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 28, height: 14 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: false }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
             vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
-            levels: { day: true, week: true, dopen: true, wopen: false, style: 'dashdot', labels: true, lpos: 'center' },
+            levels: { day: true, week: true, dopen: true, wopen: false, style: 'dashed', labels: true, lpos: 'right', cDay: '#8FA3BF', cWeek: '#D4A853' },
             vp: { side: 'left', opacity: 13 },
-            liqmap: { side: 'left', mode: 'all', palette: 'dual', barW: 13, opacity: 32, labels: true, count: 6, lines: 'short' },
-            depth: { xex: false, bars: true, side: 'right', barW: 15, opacity: 26, walls: 6, labels: true, lines: 'short' },
+            liqmap: { side: 'left', mode: 'all', palette: 'dual', barW: 13, opacity: 32, labels: true, count: 6, lines: 'off' },
+            depth: { xex: false, bars: true, side: 'right', barW: 15, opacity: 26, walls: 6, labels: true, lines: 'off' },
             heat: { range: '3', palette: 'fire', opacity: 55, gain: 5, cut: 25, ext: 'short' },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
             liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'hover', labelN: 3, font: 9, labelA: 45, xex: false },
@@ -701,40 +701,40 @@ function indSpecs() {
     var b = S('boll'), r = S('rsi'), m = S('macd');
     return {
         basic: [
-            ['거래량', '', 'vol'],
-            ['이동평균선 (MA)', maLines, 'ma'],
-            ['지수이동평균선 (EMA)', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema'],
-            ['VWAP', ({ day: '매일', week: '매주', month: '매월' })[S('vwap').anchor], 'vwap'],
-            ['볼린저 밴드', b.period + ', ' + b.mult, 'boll'],
-            ['슈퍼트렌드', S('st').period + ', ' + S('st').factor, 'st'],
-            ['주요 레벨', '', 'levels'],
-            ['매물대', '', 'vp'],
+            ['Volume', '거래량', 'vol'],
+            ['MA', maLines, 'ma'],
+            ['EMA', S('ema').lines.map(function (l) { return l.p; }).join(' · '), 'ema'],
+            ['VWAP', ({ day: 'Day', week: 'Week', month: 'Month' })[S('vwap').anchor], 'vwap'],
+            ['Bollinger Bands', b.period + ', ' + b.mult, 'boll'],
+            ['Supertrend', S('st').period + ', ' + S('st').factor, 'st'],
+            ['Key Levels', 'PWH · PWL · PDH · PDL · DO', 'levels'],
+            ['Volume Profile', 'VP · POC · VA', 'vp'],
             ['RSI', String(r.period), 'rsi'],
             ['MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd']
         ],
         flowCore: [
-            ['소진 마커', 'SC · EXH', 'exh'],
-            ['CVD · 델타', '', 'cvd'],
-            ['미결제약정 (OI)', '', 'oi'],
-            ['펀딩비', '', 'fund'],
-            ['실시간 청산', '', 'liq']
+            ['Exhaustion', 'SC · EXH · 소진', 'exh'],
+            ['CVD · Delta', '선물 · 현물', 'cvd'],
+            ['Open Interest', 'OI · 미결제약정', 'oi'],
+            ['Funding Rate', '펀딩비', 'fund'],
+            ['Liquidations', '실시간 청산', 'liq']
         ],
         flowPro: [
-            ['예상 청산맵', '', 'liqmap'],
-            ['호가 벽', '', 'depth'],
-            ['호가 히트맵', '', 'heat'],
-            ['호가 · 체결 패널', '', 'dom'],
-            ['풋프린트', '', 'fp'],
-            ['고래 CVD', '', 'whale'],
-            ['거래소 합산', '배터리 주의', 'xex'],
-            ['롱숏 비율', '', 'lsr'],
-            ['비트파이넥스 롱숏', '', 'bfx'],
-            ['코인베이스 프리미엄', '', 'cbp']
+            ['Liq Map', '예상 청산맵', 'liqmap'],
+            ['Orderbook Depth', '호가 벽', 'depth'],
+            ['Heatmap', '호가 히트맵', 'heat'],
+            ['DOM · Tape', '호가 · 체결', 'dom'],
+            ['Footprint', '풋프린트', 'fp'],
+            ['Whale CVD', '크기별 CVD', 'whale'],
+            ['Multi-Exchange', '거래소 합산 · 배터리 주의', 'xex'],
+            ['L/S Ratio', '롱숏 비율', 'lsr'],
+            ['Bitfinex L/S', '비트파이넥스', 'bfx'],
+            ['Coinbase Prem', '코인베이스 프리미엄', 'cbp']
         ],
         tools: [
-            ['자동 분석', '', 'auto'],
-            ['옵션 만기', 'BTC · ETH', 'optexp'],
-            ['DVOL (내재 변동성)', 'BTC · ETH', 'dvol']
+            ['Auto S/R', 'OB · 추세선 · 자동 분석', 'auto'],
+            ['Options Expiry', 'BTC · ETH', 'optexp'],
+            ['DVOL', 'BTC · ETH · 내재변동성', 'dvol']
         ]
     };
 }

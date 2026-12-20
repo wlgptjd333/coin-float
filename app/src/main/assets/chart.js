@@ -1644,7 +1644,7 @@ function applyType() {
     if (CF._rp && CF._rp.hasMarks()) CF._rp.marks();
 }
 // Each lower pane gets a small tag row (name, ⚙, ✕) like pro charting apps; merged indicators share one row.
-var PANE_NAME = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', oi: 'OI', liq: '실시간 청산' };
+var PANE_NAME = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', oi: 'OI', liq: 'Liquidations' };
 function paneTagColor(key) {
     try {
         if (key === 'rsi') return S('rsi').color;
@@ -4156,9 +4156,9 @@ function renderLegend() {
 // ---- indicator rows on the chart, TradingView-style: one row per indicator laid over the price (name + values at the
 // crosshair candle); a tap on a row shows hide (eye), settings and remove. A hidden indicator keeps its row, dimmed.
 var legendSel = null, legendSelT = 0, legendItemHooks = [];
-var LEG_NAME = { ma: 'MA', ema: 'EMA', boll: 'BB', vwap: 'VWAP', st: '슈퍼트렌드', vp: '매물대' };
-var FEAT_NAME = { fp: '풋프린트', bidask: '최우선 호가', trades: '대형 체결', depth: '호가 벽', heat: '호가 히트맵', liqmap: '예상 청산맵', dom: '호가 · 체결',
-    xex: '거래소 합산', liq: '실시간 청산', fund: '펀딩비', lsr: '롱숏 비율', bfx: '비트파이넥스 롱숏', cbp: '코인베이스 프리미엄', dvol: 'DVOL', oi: 'OI', cvd: 'CVD' };
+var LEG_NAME = { ma: 'MA', ema: 'EMA', boll: 'BB', vwap: 'VWAP', st: 'Supertrend', vp: 'VP' };
+var FEAT_NAME = { fp: 'Footprint', bidask: 'Bid/Ask', trades: 'Big Trades', depth: 'Depth', heat: 'Heatmap', liqmap: 'Liq Map', dom: 'DOM',
+    xex: 'Multi-Ex', liq: 'Liquidations', fund: 'Funding', lsr: 'L/S Ratio', bfx: 'BFX L/S', cbp: 'CB Prem', dvol: 'DVOL', oi: 'OI', cvd: 'CVD' };
 var EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 var EYE_OFF = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>';
 var GRIP = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><circle cx="9" cy="5" r="1.7"/><circle cx="15" cy="5" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="19" r="1.7"/><circle cx="15" cy="19" r="1.7"/></svg>';
@@ -5376,6 +5376,7 @@ function boot() {
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
+        LS.set('proStyleV197', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
@@ -5398,6 +5399,7 @@ function boot() {
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
+        LS.set('proStyleV197', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
@@ -5473,10 +5475,17 @@ function boot() {
                 setTimeout(function () { toast('차트를 기본 프로필로 정리했어요 (이전 설정 백업됨)'); }, 2000);
             }
         }
-        // Smoothly rename/upgrade 1.96.0 built-in names ('메인 · 스윙' / '타점 · 단타') to '기본' / '고급'
+        // Smoothly rename/upgrade built-in profiles ('메인 · 스윙'/'타점 · 단타' or 1.96.1~2 '기본'/'고급') to v1.97 clean pro styling
         var curP = SH.getCurProfile();
-        if (curP === '메인 · 스윙') { SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
-        else if (curP === '타점 · 단타') { SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
+        if (curP === '메인 · 스윙') { LS.set('proStyleV197', true); SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
+        else if (curP === '타점 · 단타') { LS.set('proStyleV197', true); SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
+        else if (!LS.get('proStyleV197', false)) {
+            LS.set('proStyleV197', true);
+            if (upgradedBefore && (curP === '기본' || curP === '고급')) {
+                SH.applyIndSet(curP === '고급' ? BUILTIN_SETS[1] : BUILTIN_SETS[0], true);
+                CF.markSyncDirty();
+            }
+        }
         applyDefaultChanges();
         applyChartCfg();
         applyType(); applyIndicators();
