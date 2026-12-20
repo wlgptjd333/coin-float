@@ -11,6 +11,7 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
     // the app keeps rules and history together; the stub keeps them in memory so a toggle or a delete reloads correctly
     await page.evaluate(() => {
       const rules = window.__alerts.data().rules.slice(), t0 = Date.now();
+      rules.push({ id: 'test-eth-1', symbol: 'ETHUSDT', interval: '4h', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, on: true });
       const st = { rules, notif: true, exact: true, liveOk: true, batchMin: 15,
         history: [0, 1, 2, 3, 4, 5].map(i => ({ symbol: i % 2 ? 'ETHUSDT' : 'BTCUSDT', interval: '4h', title: '거래량 급증 ' + i, detail: 'd', t: t0 - i * 6e5 })) };
       window.AndroidBridge.alertsGet = () => JSON.stringify(st);
@@ -158,16 +159,14 @@ test('old default alerts: 5m volume becomes 3x + 0.4 % at the close, 3m flush of
   } finally { await browser.close(); }
 });
 
-test('a fresh start gets the one built-in profile: 7 rules per coin, 5m at the close, no 3m', async () => {
+test('a fresh start gets the one built-in profile: 7 BTC rules, 5m at the close, no ETH or 3m', async () => {
   const { browser, page, errors } = await open({});
   try {
     const rs = await page.evaluate(() => window.__alerts.data().rules.map(r => r.symbol + ' ' + r.interval + ' ' + r.kind + (r.live ? ' live' : '') + (r.kind === 'vol' && r.interval === '5m' ? ' ' + r.mult + '/' + r.minBody : '')));
-    assert.strictEqual(rs.length, 14, rs.join(', '));
-    for (const s of ['BTCUSDT', 'ETHUSDT']) {
-      assert.ok(rs.includes(s + ' 5m vol 3/0.4'), rs.join(', '));
-      assert.ok(rs.includes(s + ' 15m exh'), rs.join(', '));
-    }
-    assert.ok(!rs.some(r => / 3m | live/.test(r)), rs.join(', '));
+    assert.strictEqual(rs.length, 7, rs.join(', '));
+    assert.ok(rs.includes('BTCUSDT 5m vol 3/0.4'), rs.join(', '));
+    assert.ok(rs.includes('BTCUSDT 15m exh'), rs.join(', '));
+    assert.ok(!rs.some(r => /ETHUSDT| 3m | live/.test(r)), rs.join(', '));
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });

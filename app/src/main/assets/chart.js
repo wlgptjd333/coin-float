@@ -5375,6 +5375,7 @@ function boot() {
         LS.set('bstatJoinV1671', true);
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
+        LS.set('indMinimalV196', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
     } else if (!LS.get('indDefaultsV165', false)) {
@@ -5396,10 +5397,12 @@ function boot() {
         LS.set('bstatJoinV1671', true);
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
+        LS.set('indMinimalV196', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
+        var upgradedBefore = LS.get('tidyV167', false) && LS.get('liqPaneV174', false);
         if (!LS.get('bubbleTidyV165', false)) {
             // 1.65.4: keep every active indicator intact, only turn off large-trade bubbles & keep major ($300K+) hover-only liquidation diamonds
             LS.set('bubbleTidyV165', true);
@@ -5453,6 +5456,23 @@ function boot() {
             CF.markSyncDirty();
         }
         LS.set('lvRankV169', true);
+        if (!LS.get('indMinimalV196', false)) {
+            LS.set('indMinimalV196', true);
+            var hasClutter = !!(ind.bstat || ind.heat || ind.fp || ind.optlv || ind.xex || ind.auto || (CF.pineGet && CF.pineGet().length));
+            if (upgradedBefore && hasClutter) {
+                var oldSnap = SH.snapshotSet('이전 설정 (백업)');
+                delete oldSnap.was;
+                if (!IND_SETS.some(function (x) { return x.n === oldSnap.n; })) {
+                    IND_SETS.unshift(oldSnap);
+                    if (IND_SETS.length > 20) IND_SETS.pop();
+                    LS.set('indSets', IND_SETS);
+                }
+                var prev196 = SH.snapshotSet(SH.PREV_NAME); prev196.was = SH.getCurProfile(); LS.set('indPrev', prev196);
+                SH.applyIndSet(BUILTIN_SETS[0], true);
+                CF.markSyncDirty();
+                setTimeout(function () { toast('차트를 미니멀 기본(메인 · 스윙)으로 정리했어요 (이전 설정 백업됨)'); }, 2000);
+            }
+        }
         applyDefaultChanges();
         applyChartCfg();
         applyType(); applyIndicators();

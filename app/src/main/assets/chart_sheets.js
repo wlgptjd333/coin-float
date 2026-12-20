@@ -538,19 +538,31 @@ window.openChartSettingsAt = function (what) {
 var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [];
 var BUILTIN_SETS = [
     {
-        n: '기본 · 캔들 중심',
-        d: 'EMA · VWAP · 거래량 · 소진 마커 · 청산 버블 · RSI · CVD',
-        ind: { vol: true, ema: true, vwap: true, exh: true, liq: true, rsi: true, cvd: true },
+        n: '메인 · 스윙',
+        d: 'EMA 20·200 · 거래량 · 매물대 · 소진 / 하단: CVD·OI·청산, RSI',
+        ind: { vol: true, ema: true, vp: true, exh: true, liq: true, rsi: true, cvd: true, oi: true },
         cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 34, height: 14 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#FFFFFF', w: 2, t: 'ema', on: true }] },
-            vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
+            vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: false }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
+            vp: { opacity: 22 },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'out', labelN: 3, font: 9, labelA: 50 },
+            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'hover', labelN: 3, font: 9, labelA: 45, xex: false },
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
-            cvd: { delta: true, unit: 'usd', reset: 'none', spot: true }
+            cvd: { delta: true, unit: 'usd', reset: 'none', spot: true, xex: false }
         },
-        lay: { groups: [['rsi'], ['cvd', 'liq']], main: [], h: { rsi: 0.18, cvd: 0.16, liq: 0.16 }, col: { cvd: true, liq: true }, mainH: 1 },
+        lay: { groups: [['cvd', 'oi', 'liq'], ['rsi']], main: [], h: { cvd: 0.17, oi: 0.17, liq: 0.17, rsi: 0.16 }, col: { cvd: true, oi: true, liq: true }, mainH: 1 },
+        pine: []
+    },
+    {
+        n: '타점 · 단타',
+        d: 'VWAP · 주요 레벨 · 거래량 / 하단: CVD·OI / 우측: 호가·체결',
+        ind: { vol: true, vwap: true, levels: true, cvd: true, oi: true, dom: true },
+        cfg: {
+            vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
+            vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
+            cvd: { delta: true, unit: 'usd', reset: 'day', spot: true, xex: false }
+        },
+        lay: { groups: [['cvd', 'oi']], main: [], h: { cvd: 0.18, oi: 0.18 }, col: { cvd: true, oi: true }, mainH: 1 },
         pine: []
     }
 ];
@@ -566,7 +578,7 @@ function snapshotSet(name) {
         lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
     };
 }
-var PREV_NAME = '↩ 직전 설정 (프로필 적용 전)';
+var PREV_NAME = '직전 설정';
 function undoIndSet() {
     var p = LS.get('indPrev', null); if (!p) return;
     applyIndSet(p, true); toast('프로필 적용 전 설정으로 되돌렸어요');
@@ -634,7 +646,7 @@ function setsBox() {
     box.appendChild(bar);
     if (!setsOpen) return box;
     var menu = document.createElement('div'); menu.className = 'tplmenu';
-    menu.appendChild(noteRow('켜 둔 지표 · 세부 설정 · 창 배치를 통째로 백업해 두고 1탭으로 복원해요.'));
+    menu.appendChild(noteRow('지표 · 설정 · 창 배치를 한 번에 저장하고 전환해요.'));
     function row(st, mine, onApply) {
         var r = document.createElement('div'); r.className = 'tplrow';
         var isCur = curIndProfile === st.n;
@@ -727,7 +739,7 @@ function openIndicators() {
     var cmpNames = _.cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ');
     var toolNavRows = function () {
         return [
-            navRow('시장 브리핑', '7년 실측 · 반박기 · AI 복사', function () { if (CF.openBrief) CF.openBrief(); }),
+            navRow('시장 브리핑', '7년 실측 · 리스크 · AI 복사', function () { if (CF.openBrief) CF.openBrief(); }),
             navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
             navRow('코인 비교', cmpNames, _.openCompare),
             navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); })

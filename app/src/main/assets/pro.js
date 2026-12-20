@@ -589,7 +589,7 @@ function edgeCards(d, base, onAdv) {
         if (wz) html += '<div class="cs">꼬리 50~75% 되돌림 참고 구간 ' + CF.fmtPrice(wz.b) + ' ~ ' + CF.fmtPrice(wz.a) + '</div>';
         if (h.barsAgo > 0) html += '<div class="cs">통계는 그 봉 종가 기준 · 지금 ' + pctS((d.price / h.close - 1) * 100) + '</div>';
         html += '<div class="cs edge-ck">' + h.conds.map(function (c) { return esc(c.n) + (c.v ? ' ' + esc(c.v) : '') + ' ✓'; }).join(' · ') + '</div>';
-        if (against.length) html += '<div class="cs edge-warn">' + (blk ? '🚫 금지 근거 ' + blk + '건 · ' : '') + '⚠ 반대 근거 ' + against.length + '건 ›</div>';
+        if (against.length) html += '<div class="cs edge-warn">' + (blk ? '강한 반대 ' + blk + '건 · ' : '') + '리스크 ' + against.length + '건 ›</div>';
         if (hits.length > 1) html += '<div class="cs">같이 뜬 신호: ' + hits.slice(1, 4).map(function (x) { return esc(E.TF[x.tf].name + ' ' + x.name) + ' (' + Math.round(x.s.a) + '%)'; }).join(' · ') + '</div>';
         html += '<div class="cs" style="opacity:.75">수수료 0.1% 기준(슬리피지·펀딩비 별도) · 7년 통과 신호는 롱 위주(하락장 주의)</div>';
         var card = el('div', 'bf-card edge ' + (up ? 'up' : 'down') + (against.length ? ' tap' : ''), html);
@@ -603,7 +603,7 @@ function edgeCards(d, base, onAdv) {
     forming.slice(0, 2).forEach(function (f) {
         var cfg = E.TF[f.tf], pct = Math.round(f.frac * 100);
         var conf = f.conf ? '이 상태에서 실제 확정 ' + Math.round(f.conf.p) + '%(' + f.conf.n + '건)' : '확정률은 봉 절반 지난 뒤부터';
-        out.push(el('div', 'bf-card edge-f', '<div class="ct"><span>⏳ 형성 중 · ' + esc(cfg.name + ' ' + f.name) + '</span><span class="bf-badge">' + f.met + '/' + f.total + '</span></div>' +
+        out.push(el('div', 'bf-card edge-f', '<div class="ct"><span>형성 중 · ' + esc(cfg.name + ' ' + f.name) + '</span><span class="bf-badge">' + f.met + '/' + f.total + '</span></div>' +
             '<div class="cs edge-ck">' + f.conds.map(function (c) { return esc(c.n) + (c.v ? ' ' + esc(c.v) : '') + (c.ok ? ' ✓' : ' ✗'); }).join(' · ') + '</div>' +
             '<div class="cs">봉 ' + pct + '% 지남 · ' + esc(conf) + ' · 확정 시 ±1 ATR ' + Math.round(f.s.a) + '%</div>'));
     });
@@ -662,7 +662,7 @@ function aiText(d, base) {
     ['long', 'short'].forEach(function (dir) {
         var a = counterArgs(d, dir);
         L.push('- 지금 ' + (dir === 'long' ? '롱' : '숏') + '에 반대: ' + (a.length ? '' : '없음'));
-        a.forEach(function (x) { L.push('  ' + (x[2] ? '🚫 [7년 검증 금지] ' : '⚠ ') + x[0] + ' — ' + x[1]); });
+        a.forEach(function (x) { L.push('  ' + (x[2] ? '[7년 검증 주의] ' : '[참고] ') + x[0] + ' — ' + x[1]); });
     });
     L.push('');
     L.push('## 4. 계산된 기준 가격 (현재가 기준)');
@@ -672,7 +672,7 @@ function aiText(d, base) {
     L.push('');
     L.push('## 5. 답변 규칙');
     L.push('- 위 숫자만 근거로 판단하고, 없는 수치나 승률을 지어내지 마세요.');
-    L.push('- 🚫 7년 검증 금지 구간에 해당하는 방향이면 진입을 말려 주세요.');
+    L.push('- 7년 검증 주의 구간에 해당하는 방향이면 진입 리스크를 먼저 짚어 주세요.');
     L.push('- 확정 신호가 없으면 "관망"을 기본으로 하고, 확률을 부풀리지 마세요(여러 근거를 더해 확률을 올리지 말 것).');
     L.push('- 롱 / 숏 / 관망 중 하나와, 위 ±1 ATR · 되돌림 구간 기준으로 분할 진입가 · 손절가 · 무효화 조건을 짧게 제시해 주세요.');
     L.push('- 투자 조언이 아닌 참고용 분석임을 전제로 답해 주세요.');
@@ -689,7 +689,7 @@ function renderBrief(d, base) {
     var rows = [];
     // Top tabs: 요약 | 반박기 | 내 가설
     var tabs = el('div', 'dtabs');
-    [['sum', '요약'], ['adv', '3초 반박기'], ['th', '내 가설']].forEach(function (t) {
+    [['sum', '요약'], ['adv', '리스크 체크'], ['th', '내 가설']].forEach(function (t) {
         var b = el('button', briefTab === t[0] ? 'on' : '', t[1]);
         b.onclick = function () { briefTab = t[0]; var sh = document.getElementById('sheet'); if (sh) sh.scrollTop = 0; renderBrief(d, base); };
         tabs.appendChild(b);
@@ -698,28 +698,26 @@ function renderBrief(d, base) {
 
     if (briefTab === 'adv') {
         var argsL = counterArgs(d, 'long'), argsS = counterArgs(d, 'short');
-        var blkL = argsL.filter(function (a) { return !!a[2]; }).length;
-        var blkS = argsS.filter(function (a) { return !!a[2]; }).length;
         var pills = el('div', 'bf-pills');
-        var bL = el('button', advDir === 'long' ? 'on-up' : '', '지금 롱? ' + (blkL ? '(🚫 금지 ' + blkL + ')' : '(반대 근거)'));
-        var bS = el('button', advDir === 'short' ? 'on-down' : '', '지금 숏? ' + (blkS ? '(🚫 금지 ' + blkS + ')' : '(반대 근거)'));
+        var bL = el('button', advDir === 'long' ? 'on-up' : '', '롱 리스크' + (argsL.length ? ' (' + argsL.length + ')' : ''));
+        var bS = el('button', advDir === 'short' ? 'on-down' : '', '숏 리스크' + (argsS.length ? ' (' + argsS.length + ')' : ''));
         bL.onclick = function () { advDir = 'long'; renderBrief(d, base); };
         bS.onclick = function () { advDir = 'short'; renderBrief(d, base); };
         pills.appendChild(bL); pills.appendChild(bS);
         rows.push(pills);
         var args = advDir === 'long' ? argsL : argsS;
         if (!args.length) {
-            rows.push(el('div', 'bf-card', '<div class="ct">뚜렷한 반대 지표가 없어요</div><div class="cs">현재 데이터에서 강한 경고 항목이 걸리지 않았어요. 그래도 손절선과 비중은 미리 정해 두세요.</div>'));
+            rows.push(el('div', 'bf-card', '<div class="ct">뚜렷한 위험 요소가 없어요</div><div class="cs">현재 데이터에서 강한 반대 근거가 걸리지 않았어요. 손절선과 비중은 미리 정해 두세요.</div>'));
         } else {
             args.forEach(function (a) {
                 var isBlk = !!a[2];
-                rows.push(el('div', 'bf-card' + (isBlk ? ' danger' : ''), '<div class="ct"><span>' + (isBlk ? '🚫 ' : '⚠ ') + esc(a[0]) + '</span></div><div class="cs">' + esc(a[1]) + '</div>'));
+                rows.push(el('div', 'bf-card' + (isBlk ? ' danger' : ''), '<div class="ct"><span>' + esc(a[0]) + '</span></div><div class="cs">' + esc(a[1]) + '</div>'));
             });
         }
         var recBtn = el('button', 'reset', (advDir === 'long' ? '이 자리 롱 가설로 기록' : '이 자리 숏 가설로 기록'));
         recBtn.onclick = function () { addThesis(d, advDir); briefTab = 'th'; renderBrief(d, base); };
         rows.push(recBtn);
-        rows.push(CF.noteRow('진입 추천이 아니라 현재 판단에 반대되는 객관적 데이터만 모았어요 · 투자 조언 아님'));
+        rows.push(CF.noteRow('선택한 방향으로 진입할 때 불리한 근거만 모았습니다 · 투자 조언 아님'));
         CF.openSheet('시장 브리핑 · ' + esc(base), rows);
         return;
     }
@@ -782,12 +780,12 @@ function renderBrief(d, base) {
     var sumBlkL = counterArgs(d, 'long').filter(function (a) { return !!a[2]; });
     edgeCards(d, base, function (dir) { advDir = dir; briefTab = 'adv'; renderBrief(d, base); }).forEach(function (c) { rows.push(c); });
     if (sumBlkS.length) {
-        var warnS = el('div', 'bf-card danger tap', '<div class="ct"><span>🚫 지금 숏 금지 구간 · ' + esc(sumBlkS[0][0]) + '</span><span>›</span></div><div class="cs">' + esc(sumBlkS[0][1]) + '</div>');
+        var warnS = el('div', 'bf-card danger tap', '<div class="ct"><span>숏 주의 · ' + esc(sumBlkS[0][0]) + '</span><span>›</span></div><div class="cs">' + esc(sumBlkS[0][1]) + '</div>');
         warnS.onclick = function () { advDir = 'short'; briefTab = 'adv'; renderBrief(d, base); };
         rows.push(warnS);
     }
     if (sumBlkL.length) {
-        var warnL = el('div', 'bf-card danger tap', '<div class="ct"><span>🚫 지금 롱 금지 구간 · ' + esc(sumBlkL[0][0]) + '</span><span>›</span></div><div class="cs">' + esc(sumBlkL[0][1]) + '</div>');
+        var warnL = el('div', 'bf-card danger tap', '<div class="ct"><span>롱 주의 · ' + esc(sumBlkL[0][0]) + '</span><span>›</span></div><div class="cs">' + esc(sumBlkL[0][1]) + '</div>');
         warnL.onclick = function () { advDir = 'long'; briefTab = 'adv'; renderBrief(d, base); };
         rows.push(warnL);
     }
@@ -829,7 +827,7 @@ function renderBrief(d, base) {
     if (d.vol15x != null) rows.push(kv('현재 15분봉 거래량', '평균의 ' + d.vol15x.toFixed(1) + '배', '직전 20봉 평균 대비 · 봉이 진행 중이면 작게 나옵니다'));
     if (d.rvol != null) rows.push(kv('최근 1시간 거래대금', '평소의 ' + d.rvol.toFixed(1) + '배', '24시간 시간당 평균 대비'));
     if (!d.sizes) rows.push(kv('큰손 vs 소액', '<span style="color:var(--muted)">꺼짐</span>', '지표에서 "고래 CVD"를 켜고 1시간쯤 지나면 나와요'));
-    var ai = el('button', 'reset', '🤖 AI 질문용 복사'); ai.id = 'brief_ai'; ai.onclick = function () { copyAi(aiText(d, base)); }; rows.push(ai);
+    var ai = el('button', 'reset', 'AI 질문용 복사'); ai.id = 'brief_ai'; ai.onclick = function () { copyAi(aiText(d, base)); }; rows.push(ai);
     var again = el('button', 'reset', '새로 고침'); again.onclick = function () { openBrief(true); }; rows.push(again);
     var t = new Date(d.at);
     rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · 지난 데이터 요약 · 예측 · 매매 조언 아님'));
@@ -848,18 +846,18 @@ function applyGuardTicker(sym, g, lastClose) {
     var item = null;
     // Only 7-year verified 4h signals trigger the top red guardrail bar (consistent with edge.js)
     if (g.buyThrust4h) {
-        item = { id: 'guard-s-bt-' + sym + '-' + g.buyThrust4h.t, tone: 'danger', tag: '숏 금지',
+        item = { id: 'guard-s-bt-' + sym + '-' + g.buyThrust4h.t, tone: 'danger', tag: '숏 주의',
             text: base + ' 4h 매수 폭발 돌파 (델타 +' + Math.round(g.buyThrust4h.dp * 100) + '% · 거래량 ' + g.buyThrust4h.vRatio.toFixed(1) + '×)',
-            cta: '반박기 ›', onClick: function () { CF.openAdv('short'); } };
+            cta: '리스크 ›', onClick: function () { CF.openAdv('short'); } };
     } else if (g.bigVol4h && g.ema200_4h != null && lastClose > 0) {
         if (g.bigVol4h.dir > 0 && lastClose > g.ema200_4h) {
-            item = { id: 'guard-s-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '숏 금지',
+            item = { id: 'guard-s-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '숏 주의',
                 text: base + ' 4h 대량 양봉(' + g.bigVol4h.vRatio.toFixed(1) + '×) + EMA200 상단',
-                cta: '반박기 ›', onClick: function () { CF.openAdv('short'); } };
+                cta: '리스크 ›', onClick: function () { CF.openAdv('short'); } };
         } else if (g.bigVol4h.dir < 0 && lastClose < g.ema200_4h) {
-            item = { id: 'guard-l-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '롱 금지',
+            item = { id: 'guard-l-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '롱 주의',
                 text: base + ' 4h 대량 음봉(' + g.bigVol4h.vRatio.toFixed(1) + '×) + EMA200 하단',
-                cta: '반박기 ›', onClick: function () { CF.openAdv('long'); } };
+                cta: '리스크 ›', onClick: function () { CF.openAdv('long'); } };
         }
     }
     if (item) CF.showTicker(item, 'guard');
