@@ -677,7 +677,7 @@ function syncDomBtn() {
 function toggleDomShut() {
     dom.shut = !dom.shut;
     LS.set('domShut', dom.shut);
-    domLayout(); domFast(); domDraw(true);
+    domSyncStream(); domLayout(); domFast(); domDraw(true);
 }
 function domBuild() {
     var wrap = document.getElementById('main'); if (!wrap || dom.el) return;
@@ -691,7 +691,7 @@ function domBuild() {
     p.querySelector('.fp-cfg').onclick = function () { CF.openSettings('dom'); };
     dom.cv.addEventListener('click', domTap);
     Array.prototype.forEach.call(p.querySelectorAll('.fp-tab'), function (b) {
-        b.onclick = function () { dom.tab = b.getAttribute('data-t'); LS.set('domTab', dom.tab); if (dom.shut) { dom.shut = false; LS.set('domShut', false); } domLayout(); domFast(); domDraw(true); };
+        b.onclick = function () { dom.tab = b.getAttribute('data-t'); LS.set('domTab', dom.tab); if (dom.shut) { dom.shut = false; LS.set('domShut', false); domSyncStream(); } domLayout(); domFast(); domDraw(true); };
     });
     domLayout();
 }
@@ -937,21 +937,32 @@ function tapeDraw(force) {
     dom.tapeEmpty.style.display = shown ? 'none' : '';
 }
 var domHandler = null;
+function domSyncStream() {
+    var want = dom.on && !dom.shut;
+    if (want === !!dom.streaming) return;
+    dom.streaming = want;
+    if (want) {
+        FL.Book.start(); engineUse(false);
+        E.listeners.push(domHandler = domTrade);
+    } else {
+        var i = E.listeners.indexOf(domHandler); if (i >= 0) E.listeners.splice(i, 1);
+        domHandler = null;
+        FL.Book.stop(); engineRelease(false);
+    }
+}
 CF.registerFeature('dom', {
     start: function () {
         dom.on = true; dom.recent = []; dom.recentHead = 0; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true;
         domBuild(); dom.el.style.display = '';
-        FL.Book.start(); engineUse(false);
-        E.listeners.push(domHandler = domTrade);
+        domSyncStream();
         domFast(); domLayout();
         window.addEventListener('resize', domLayout);
     },
     stop: function () {
         dom.on = false; dom.snaps = []; dom.geo = [];
         clearInterval(dom.timer); dom.timer = 0; dom.timerMs = 0;
-        var i = E.listeners.indexOf(domHandler); if (i >= 0) E.listeners.splice(i, 1);
         if (dom.fastOn) { dom.fastOn = false; FL.Book.setFast(false); }
-        FL.Book.stop(); engineRelease(false);
+        domSyncStream();
         if (dom.el) dom.el.style.display = 'none';
         syncDomBtn();
         window.removeEventListener('resize', domLayout);

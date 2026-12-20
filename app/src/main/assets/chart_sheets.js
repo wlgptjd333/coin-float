@@ -557,8 +557,8 @@ var BUILTIN_SETS = [
     },
     {
         n: '고급',
-        d: '기본 + VWAP · DO · Depth(우) · Heatmap(부드러운 필터) · Liquidations · DOM',
-        ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, heat: true, exh: true, liq: true, rsi: true, cvd: true, oi: true, dom: true },
+        d: '기본 + VWAP · DO · Depth(우) · Heatmap(부드러운 필터) · Liquidations',
+        ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, heat: true, exh: true, liq: true, rsi: true, cvd: true, oi: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 24, height: 12 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
