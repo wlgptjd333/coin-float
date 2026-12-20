@@ -127,10 +127,10 @@ CF.defineSettings('depth', {
         { t: 'sec', label: '깊이 막대' },
         { k: 'bars', t: 'bool', label: '깊이 막대 표시', def: true },
         { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']] },
-        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
-        { k: 'opacity', t: 'range', label: '막대 진하기', def: 28, min: 10, max: 80, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
+        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 15, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
+        { k: 'opacity', t: 'range', label: '막대 진하기', def: 26, min: 10, max: 80, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { t: 'sec', label: '매수 · 매도 벽' },
-        { k: 'walls', t: 'range', label: '표시할 벽 개수', def: 4, min: 0, max: 10, step: 1 },
+        { k: 'walls', t: 'range', label: '표시할 벽 개수', def: 6, min: 0, max: 12, step: 1 },
         { k: 'labels', t: 'bool', label: '벽 금액 표시', def: true },
         { k: 'lpos', t: 'sel', label: '금액 위치', def: 'edge', opts: [['edge', '진한 막대 끝'], ['beside', '연한 막대 바깥']], showIf: function (c) { return c.labels; } },
         { t: 'sec', label: '벽 · 막대 세부', adv: true },
@@ -139,7 +139,7 @@ CF.defineSettings('depth', {
         { k: 'minWall', t: 'num', label: '벽으로 볼 최소 금액 ($)', def: 60000, min: 5000, max: 50000000, step: 10000 },
         { k: 'lstyle', t: 'sel', label: '표시 내용', def: 'amt', opts: [['amt', '금액만 (14.9M)'], ['dist', '금액 + 거리 (14.9M -1.6%)'], ['full', '자세히 (매수벽 · 가격 · 거리)']], showIf: function (c) { return c.labels; } },
         { k: 'font', t: 'range', label: '글자 크기', def: 10, min: 8, max: 15, step: 1, unit: 'px', showIf: function (c) { return c.labels; } },
-        { k: 'lines', t: 'sel', label: '벽 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
+        { k: 'lines', t: 'sel', label: '벽 점선', def: 'short', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
         { t: 'note', label: '벽 = 그 가격대(묶는 폭 안)에 쌓인 대기 주문 합계가 유난히 큰 곳. 가장 큰 매수벽 · 매도벽은 굵게 표시합니다. 현재가 아래는 매수벽, 위는 매도벽만 보이고, 1.2초 이상 유지된 주문만 인정해 깜빡임을 줄였습니다. 호가는 언제든 취소될 수 있어(스푸핑) 벽이 지지 · 저항을 보장하지는 않습니다.' }
     ]
 });
@@ -180,14 +180,14 @@ CF.defineSettings('liqmap', {
     title: '예상 청산맵 설정', onChange: redraw,
     fields: [
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
-        { k: 'mode', t: 'sel', label: '보이기', def: 'top', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
+        { k: 'mode', t: 'sel', label: '보이기', def: 'all', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
         { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'dual', opts: [['cyan', 'Ice Cyan'], ['dual', 'Cyan · Amber (방향 2색)'], ['amber', 'Amber'], ['custom', '직접 지정']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#38BDF8', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%' },
-        { k: 'opacity', t: 'range', label: '막대 진하기', def: 36, min: 15, max: 90, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '막대 진하기', def: 34, min: 15, max: 90, step: 1, unit: '%' },
         { k: 'labels', t: 'bool', label: '금액 표시', def: true },
         { t: 'sec', label: '큰 구간', adv: true },
-        { k: 'count', t: 'range', label: '큰 구간 개수', def: 4, min: 1, max: 8, step: 1 },
+        { k: 'count', t: 'range', label: '큰 구간 개수', def: 6, min: 1, max: 12, step: 1 },
         { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'short', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
         { t: 'note', label: 'OI 변화와 레버리지 구간으로 계산한 추정 모델입니다. 거래소가 공개한 실제 청산 주문 데이터가 아닙니다. 1시간봉 OI로 5분마다 다시 계산하고, 그 사이 가격이 지나간 구간의 막대는 바로 지웁니다. 코인 레버리지 분포를 가정한 모델이라 OI가 큰 BTC · ETH에서 가장 의미 있고, 거래가 적은 종목은 참고만 하세요.' }
     ]
@@ -1304,20 +1304,31 @@ function visibleWalls(cfg, pBot, pTop) {
         if (!st.bid && (st.p < q.ask || (last && st.p < last * 0.9998))) return;
         out.push(st);
     });
-    out.sort(function (a, b) { return b.v * (b.shown ? 1.3 : 1) - a.v * (a.shown ? 1.3 : 1); });   // already shown ones keep their slot
-    // biggest first, but a wall whose label would sit on top of a bigger one's gives its slot to the next one down,
-    // so the slots spread over the visible range instead of piling up at the price
-    var top = [], gapPx = (cfg.font || 11) + 5;
-    for (var i = 0; i < out.length && top.length < cfg.walls; i++) {
-        var y = CF.yOf(out[i].p);
-        if (y != null && top.some(function (t) { return Math.abs(t.y - y) < gapPx; })) continue;
-        out[i].y = y; top.push(out[i]);
+    var score = function (a, b) { return b.v * (b.shown ? 1.3 : 1) - a.v * (a.shown ? 1.3 : 1); };
+    // balanced per side (up to half bid walls below + half ask walls above) so neither support nor resistance goes blind
+    var bids = out.filter(function (s) { return s.bid; }).sort(score);
+    var asks = out.filter(function (s) { return !s.bid; }).sort(score);
+    var top = [], gapPx = (cfg.font || 11) + 7, half = Math.ceil(cfg.walls / 2);
+    function pickFrom(arr, cap) {
+        var added = 0;
+        for (var i = 0; i < arr.length && added < cap && top.length < cfg.walls; i++) {
+            var st = arr[i]; if (top.indexOf(st) >= 0) continue;
+            var y = CF.yOf(st.p);
+            if (y != null && top.some(function (t) { return Math.abs(t.y - y) < gapPx; })) continue;
+            st.y = y; top.push(st); added++;
+        }
     }
-    walls.map.forEach(function (st) { st.shown = false; st.top = false; });
+    pickFrom(bids, half);
+    pickFrom(asks, cfg.walls - half);
+    if (top.length < cfg.walls) pickFrom(out.sort(score), cfg.walls - top.length);
+    walls.map.forEach(function (st) { st.shown = false; st.top = false; st.rank = 3; });
     top.forEach(function (st) { st.shown = true; });
-    [true, false].forEach(function (bid) {                                               // the biggest one per side stands out
-        var best = null; top.forEach(function (st) { if (st.bid === bid && (!best || st.v > best.v)) best = st; });
-        if (best) best.top = true;
+    [true, false].forEach(function (bid) {                                               // 3-tier visual hierarchy per side: #1 bold, #2-3 subtle, #4+ quiet
+        var sideList = top.filter(function (st) { return st.bid === bid; }).sort(function (a, b) { return b.v - a.v; });
+        sideList.forEach(function (st, idx) {
+            st.rank = idx === 0 ? 1 : idx < 3 ? 2 : 3;
+            if (idx === 0) st.top = true;
+        });
     });
     return top;
 }
@@ -1378,15 +1389,16 @@ function paintDepth(ctx, w, h) {
     var list = visibleWalls(cfg, pBot, pTop).sort(function (a, b) { return (a.y != null ? a.y : CF.yOf(a.p)) - (b.y != null ? b.y : CF.yOf(b.p)); }), lastLabelY = -99;
     list.forEach(function (wl) {
         var y = wl.y != null ? wl.y : CF.yOf(wl.p); if (y == null || y < 4 || y > h - 4) return;
-        var col = wl.bid ? upC : dnC, thick = wl.top ? 3.5 : 2.5;
+        var col = wl.bid ? upC : dnC, rk = wl.rank || (wl.top ? 1 : 2);
+        var thick = rk === 1 ? 3.6 : rk === 2 ? 2.6 : 2.0;
         len = Math.max(6, Math.min(1, wl.v / ref) * maxW);
         var xBar = bx(len);
-        if (wl.top) {
+        if (rk === 1) {
             ctx.fillStyle = CF.hexA(col, 0.16);
             ctx.fillRect(xBar, y - (thick + 4) / 2, len, thick + 4);
         }
-        ctx.fillStyle = CF.hexA(col, wl.top ? 0.96 : 0.8); ctx.fillRect(xBar, y - thick / 2, len, thick);     // the wall itself, drawn solid
-        if (wl.top) {
+        ctx.fillStyle = CF.hexA(col, rk === 1 ? 0.96 : rk === 2 ? 0.78 : 0.58); ctx.fillRect(xBar, y - thick / 2, len, thick);     // the wall itself, drawn solid
+        if (rk === 1) {
             ctx.fillStyle = CF.hexA('#FFFFFF', 0.5);
             ctx.fillRect(L ? xBar + len - 2 : xBar, y - thick / 2, 2, thick);
         }
@@ -1405,18 +1417,23 @@ function paintDepth(ctx, w, h) {
             var dist = last ? (wl.p / last - 1) * 100 : 0, amt = fmtAmt(wl.v), pct = (dist >= 0 ? '+' : '') + dist.toFixed(1) + '%';
             var text = cfg.lstyle === 'full' ? (wl.bid ? '매수벽 ' : '매도벽 ') + fmtUsd(wl.v) + ' · ' + CF.fmtPrice(wl.p) + ' (' + pct + ')'
                 : cfg.lstyle === 'dist' ? amt + ' ' + pct : amt;
-            ctx.font = (wl.top ? '700 ' : '600 ') + size + 'px -apple-system, Roboto, sans-serif';
+            var tSize = rk === 1 ? size : rk === 2 ? Math.max(8, size - 1) : Math.max(8, size - 1.5);
+            ctx.font = (rk === 1 ? '700 ' : '600 ') + tSize + 'px -apple-system, Roboto, sans-serif';
             var tw = ctx.measureText(text).width;
-            ctx.globalAlpha = wl.top ? 1 : 0.7;                                      // the biggest wall reads first, the rest stay quiet
-            tag(ctx, text, xr, y, col, L ? 'left' : 'right', wl.top ? size : Math.max(8, size - 1));
+            ctx.globalAlpha = rk === 1 ? 1 : rk === 2 ? 0.68 : 0.48;                 // 3-tier quietness: #1 pops, #2-3 subtle, #4+ whisper
+            tag(ctx, text, xr, y, col, L ? 'left' : 'right', tSize);
             ctx.globalAlpha = 1;
             lastLabelY = y;
             xl = L ? xr + tw + 6 : xr - tw - 6;
         }
-        if (cfg.lines !== 'off' && (L ? xl < w - 8 : xl > 8)) {
-            var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : 0.14);
-            ctx.strokeStyle = CF.hexA(col, wl.top ? 0.75 : 0.5); ctx.lineWidth = wl.top ? 1.5 : 1; ctx.setLineDash([5, 4]);
-            ctx.beginPath(); ctx.moveTo(xl, y); ctx.lineTo(L ? Math.min(w, xl + span) : Math.max(0, xl - span), y); ctx.stroke(); ctx.setLineDash([]);
+        if (cfg.lines !== 'off' && rk <= 2 && (L ? xl < w - 8 : xl > 8)) {
+            var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : (rk === 1 ? 0.18 : 0.10));
+            var x2 = L ? Math.min(w, xl + span) : Math.max(0, xl - span);
+            var dg = ctx.createLinearGradient(xl, 0, x2, 0);
+            dg.addColorStop(0, CF.hexA(col, rk === 1 ? 0.60 : 0.28));
+            dg.addColorStop(1, CF.hexA(col, rk === 1 ? 0.06 : 0.03));
+            ctx.strokeStyle = dg; ctx.lineWidth = rk === 1 ? 1.3 : 1; ctx.setLineDash([4, 4]);
+            ctx.beginPath(); ctx.moveTo(xl, y); ctx.lineTo(x2, y); ctx.stroke(); ctx.setLineDash([]);
         }
     });
 }
@@ -1831,57 +1848,81 @@ function paintLiqLevels(ctx, w, h, levels) {
     var max = 1;
     levels.forEach(function (c) { if (c.price <= pTop && c.price >= pBot) max = Math.max(max, c.L + c.S); });
     var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right';
-    // top N prominent visible clusters (>= 12 px apart) stand out visually and receive labels / optional guide lines
-    var cand = levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; }).sort(function (a, b) { return (b.L + b.S) - (a.L + a.S); }), ys = [];
-    var hot = new Set(), gap = (pTop - pBot) * 12 / Math.max(1, h);
-    for (var j = 0; j < cand.length && hot.size < cfg.count; j++) {
-        // kept apart by price (what 12 px is on a plain axis), not by pixels: the same clusters stand out on a log or plain axis
-        var pj = cand[j].price; if (CF.yOf(pj) == null || ys.some(function (p) { return Math.abs(p - pj) < gap; })) continue;
-        ys.push(pj); hot.add(cand[j]);
+    // top N prominent visible clusters (>= 18 px apart), balanced above & below current price so neither side goes blind
+    var vis = levels.filter(function (c) { return c.price <= pTop && c.price >= pBot; });
+    var byVal = function (a, b) { return (b.L + b.S) - (a.L + a.S); };
+    var curPx = lastPrice() || (pTop + pBot) / 2;
+    var upC = vis.filter(function (c) { return c.price >= curPx; }).sort(byVal);
+    var dnC = vis.filter(function (c) { return c.price < curPx; }).sort(byVal);
+    var hot = new Set(), hotRank = new Map(), ys = [], gap = (pTop - pBot) * 16 / Math.max(1, h), halfN = Math.ceil(cfg.count / 2);
+    function pickHot(arr, cap) {
+        var added = 0;
+        for (var j = 0; j < arr.length && added < cap && hot.size < cfg.count; j++) {
+            var c = arr[j], pj = c.price;
+            if (hot.has(c) || CF.yOf(pj) == null || ys.some(function (p) { return Math.abs(p - pj) < gap; })) continue;
+            ys.push(pj); hot.add(c); added++;
+        }
     }
+    pickHot(upC, halfN);
+    pickHot(dnC, cfg.count - halfN);
+    if (hot.size < cfg.count) pickHot(vis.slice().sort(byVal), cfg.count - hot.size);
+    // 3-tier rank per side: #1 bold+glow+ray, #2-3 subtle+short ray, #4+ whisper tag only (clean even at 12 clusters)
+    [true, false].forEach(function (isUp) {
+        var arr = [];
+        hot.forEach(function (c) { if ((c.price >= curPx) === isUp) arr.push(c); });
+        arr.sort(byVal).forEach(function (c, idx) { hotRank.set(c, idx === 0 ? 1 : idx < 3 ? 2 : 3); });
+    });
     var only = cfg.mode !== 'all' ? hot : null;
     levels.forEach(function (c) {
         if (c.price > pTop || c.price < pBot || (only && !only.has(c))) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
         // Ice-cyan / dual-tone palette avoids clashing with EMA 20 orange, gold levels, and order-book green/red
-        var isHot = hot.has(c), bw = Math.max(2, v / max * maxW), col = lmBarCol(cfg, c);
+        var rk = hotRank.get(c) || 0, bw = Math.max(2, v / max * maxW), col = lmBarCol(cfg, c);
         var x0 = R ? w - bw : 0, baseAl = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(x0, y - 2, x0 + bw, y + 2) ? 0.25 : 1);
-        var al = isHot ? Math.min(0.92, baseAl * 1.45) : baseAl * 0.65, bh = isHot ? 4 : 2.2;
-        if (isHot) {
-            ctx.fillStyle = CF.hexA(col, Math.min(0.2, al * 0.26));
-            ctx.fillRect(x0, y - (bh + 4) / 2, bw, bh + 4);
+        if (rk > 0) {
+            var al = rk === 1 ? Math.min(0.95, baseAl * 1.6) : rk === 2 ? Math.min(0.78, baseAl * 1.2) : Math.min(0.62, baseAl * 0.92);
+            var bh = rk === 1 ? 4.0 : rk === 2 ? 2.8 : 2.2;
+            if (rk === 1) {
+                ctx.fillStyle = CF.hexA(col, Math.min(0.20, al * 0.26));
+                ctx.fillRect(x0, y - (bh + 4) / 2, bw, bh + 4);
+            }
             var gr = ctx.createLinearGradient(R ? w : 0, 0, R ? x0 : x0 + bw, 0);
-            gr.addColorStop(0, CF.hexA(col, al * 0.35)); gr.addColorStop(1, CF.hexA(col, al));
+            gr.addColorStop(0, CF.hexA(col, al * 0.32)); gr.addColorStop(1, CF.hexA(col, al));
             ctx.fillStyle = gr;
             ctx.fillRect(x0, y - bh / 2, bw, bh);
-            ctx.fillStyle = CF.hexA('#FFFFFF', Math.min(0.55, al * 0.65));
-            ctx.fillRect(R ? x0 : x0 + bw - 2, y - bh / 2, 2, bh);
-            tops.push({ y: y, v: v, col: col, bw: bw });
+            if (rk === 1) {
+                ctx.fillStyle = CF.hexA('#FFFFFF', Math.min(0.55, al * 0.65));
+                ctx.fillRect(R ? x0 : x0 + bw - 2, y - bh / 2, 2, bh);
+            }
+            tops.push({ y: y, v: v, col: col, bw: bw, rk: rk });
         } else {
-            ctx.fillStyle = CF.hexA(col, al);
-            ctx.fillRect(x0, y - bh / 2, bw, bh);
+            ctx.fillStyle = CF.hexA(col, baseAl * 0.26);
+            ctx.fillRect(x0, y - 0.8, bw, 1.6);
         }
     });
     var depthW = (!R && CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') ? w * CF.S('depth').barW / 100 : 0;
-    tops.sort(function (a, b) { return b.v - a.v; });
+    tops.sort(function (a, b) { return a.rk - b.rk || b.v - a.v; });
     tops.forEach(function (t) {
-        var tagCol = CF.legCol ? CF.legCol(t.col) : t.col;
+        var tagCol = CF.legCol ? CF.legCol(t.col) : t.col, rk = t.rk;
         var lx = R ? w - t.bw - 5 : t.bw + 5, endX = lx;
         if (cfg.labels) {
-            tag(ctx, fmtAmt(t.v), lx, t.y, tagCol, R ? 'right' : 'left');
-            ctx.font = '600 10px -apple-system, Roboto, sans-serif';
+            var tSize = rk === 1 ? 10 : rk === 2 ? 9 : 8.5;
+            ctx.globalAlpha = rk === 1 ? 1 : rk === 2 ? 0.68 : 0.48;
+            tag(ctx, fmtAmt(t.v), lx, t.y, tagCol, R ? 'right' : 'left', tSize);
+            ctx.globalAlpha = 1;
+            ctx.font = '600 ' + tSize + 'px -apple-system, Roboto, sans-serif';
             var tw = ctx.measureText(fmtAmt(t.v)).width;
             endX = R ? lx - tw - 6 : lx + tw + 6;
         }
-        if (cfg.lines && cfg.lines !== 'off') {
-            var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : 0.18);
+        if (cfg.lines && cfg.lines !== 'off' && rk <= 2) {
+            var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : (rk === 1 ? 0.18 : 0.10));
             var toX = R ? Math.max(0, endX - span) : Math.min(cfg.lines === 'full' ? Math.max(endX, w - depthW - 4) : w, endX + span);
             if (R ? endX > 8 : toX > endX + 4) {
                 var lg = ctx.createLinearGradient(endX, 0, toX, 0);
-                lg.addColorStop(0, CF.hexA(tagCol, 0.52)); lg.addColorStop(1, CF.hexA(tagCol, 0.06));
-                ctx.strokeStyle = lg; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+                lg.addColorStop(0, CF.hexA(tagCol, rk === 1 ? 0.56 : 0.26)); lg.addColorStop(1, CF.hexA(tagCol, rk === 1 ? 0.06 : 0.03));
+                ctx.strokeStyle = lg; ctx.lineWidth = rk === 1 ? 1.2 : 1; ctx.setLineDash([3, 3]);
                 ctx.beginPath(); ctx.moveTo(endX, t.y); ctx.lineTo(toX, t.y); ctx.stroke(); ctx.setLineDash([]);
-                if (!R && cfg.lines === 'full' && cfg.labels && w > 520 && toX - endX > 120) {
+                if (!R && cfg.lines === 'full' && cfg.labels && rk === 1 && w > 520 && toX - endX > 120) {
                     tag(ctx, fmtAmt(t.v), toX - 4, t.y - 6, tagCol, 'right');
                 }
             }

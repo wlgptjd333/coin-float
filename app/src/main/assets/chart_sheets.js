@@ -538,13 +538,15 @@ window.openChartSettingsAt = function (what) {
 var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [];
 var BUILTIN_SETS = [
     {
-        n: '메인 · 스윙',
-        d: 'EMA 20·200 · 거래량 · 매물대 · 소진 / 하단: CVD·OI·청산, RSI',
-        ind: { vol: true, ema: true, vp: true, exh: true, liq: true, rsi: true, cvd: true, oi: true },
+        n: '기본',
+        d: 'EMA 20·200 · 주요 레벨 · 매물대 · 청산맵(위/아래 6개) / 하단: CVD·OI·청산, RSI',
+        ind: { vol: true, ema: true, levels: true, vp: true, liqmap: true, exh: true, liq: true, rsi: true, cvd: true, oi: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
             ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: false }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
-            vp: { opacity: 22 },
+            levels: { day: true, week: true, dopen: false, wopen: false, style: 'dashdot', labels: true, lpos: 'center' },
+            vp: { side: 'left', opacity: 15 },
+            liqmap: { side: 'right', mode: 'all', palette: 'dual', barW: 14, opacity: 34, labels: true, count: 6, lines: 'short' },
             exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
             liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'hover', labelN: 3, font: 9, labelA: 45, xex: false },
             rsi: { period: 14, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
@@ -554,15 +556,23 @@ var BUILTIN_SETS = [
         pine: []
     },
     {
-        n: '타점 · 단타',
-        d: 'VWAP · 주요 레벨 · 거래량 / 하단: CVD·OI / 우측: 호가·체결',
-        ind: { vol: true, vwap: true, levels: true, cvd: true, oi: true, dom: true },
+        n: '고급',
+        d: '기본 + VWAP · 호가 벽(위/아래 6개) · 호가 히트맵(필터 25%) · 호가/체결 패널',
+        ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, heat: true, exh: true, liq: true, cvd: true, oi: true, dom: true },
         cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 30, height: 14 },
+            vol: { maOn: true, maLen: 20, opacity: 28, height: 14 },
+            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: false }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
             vwap: { anchor: 'day', color: '#00BCD4', width: 1, b1: false, b2: false },
+            levels: { day: true, week: true, dopen: true, wopen: false, style: 'dashdot', labels: true, lpos: 'center' },
+            vp: { side: 'left', opacity: 13 },
+            liqmap: { side: 'left', mode: 'all', palette: 'dual', barW: 13, opacity: 32, labels: true, count: 6, lines: 'short' },
+            depth: { xex: false, bars: true, side: 'right', barW: 15, opacity: 26, walls: 6, labels: true, lines: 'short' },
+            heat: { range: '3', palette: 'fire', opacity: 55, gain: 5, cut: 25, ext: 'short' },
+            exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
+            liq: { bubbles: true, shape: 'diamond', group: 'candle', mode: 'auto', flash: true, lpos: 'hover', labelN: 3, font: 9, labelA: 45, xex: false },
             cvd: { delta: true, unit: 'usd', reset: 'day', spot: true, xex: false }
         },
-        lay: { groups: [['cvd', 'oi']], main: [], h: { cvd: 0.18, oi: 0.18 }, col: { cvd: true, oi: true }, mainH: 1 },
+        lay: { groups: [['cvd', 'oi', 'liq']], main: [], h: { cvd: 0.18, oi: 0.18, liq: 0.18 }, col: { cvd: true, oi: true, liq: true }, mainH: 1 },
         pine: []
     }
 ];

@@ -5470,9 +5470,13 @@ function boot() {
                 var prev196 = SH.snapshotSet(SH.PREV_NAME); prev196.was = SH.getCurProfile(); LS.set('indPrev', prev196);
                 SH.applyIndSet(BUILTIN_SETS[0], true);
                 CF.markSyncDirty();
-                setTimeout(function () { toast('차트를 미니멀 기본(메인 · 스윙)으로 정리했어요 (이전 설정 백업됨)'); }, 2000);
+                setTimeout(function () { toast('차트를 기본 프로필로 정리했어요 (이전 설정 백업됨)'); }, 2000);
             }
         }
+        // Smoothly rename/upgrade 1.96.0 built-in names ('메인 · 스윙' / '타점 · 단타') to '기본' / '고급'
+        var curP = SH.getCurProfile();
+        if (curP === '메인 · 스윙') { SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
+        else if (curP === '타점 · 단타') { SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
         applyDefaultChanges();
         applyChartCfg();
         applyType(); applyIndicators();
