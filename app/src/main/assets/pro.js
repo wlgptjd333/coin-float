@@ -826,7 +826,7 @@ function renderBrief(d, base) {
     if (d.rsi15 != null) rows.push(kv('RSI (15분봉)', d.rsi15.toFixed(1), d.rsi15 <= 30 ? '과매도' : d.rsi15 >= 70 ? '과매수' : '중립'));
     if (d.vol15x != null) rows.push(kv('현재 15분봉 거래량', '평균의 ' + d.vol15x.toFixed(1) + '배', '직전 20봉 평균 대비 · 봉이 진행 중이면 작게 나옵니다'));
     if (d.rvol != null) rows.push(kv('최근 1시간 거래대금', '평소의 ' + d.rvol.toFixed(1) + '배', '24시간 시간당 평균 대비'));
-    if (!d.sizes) rows.push(kv('큰손 vs 소액', '<span style="color:var(--muted)">꺼짐</span>', '지표에서 "고래 CVD"를 켜고 1시간쯤 지나면 나와요'));
+    if (!d.sizes) rows.push(kv('큰손 vs 소액', '<span style="color:var(--muted)">꺼짐</span>', '지표에서 "Whale CVD"를 켜고 1시간쯤 지나면 나와요'));
     var ai = el('button', 'reset', 'AI 질문용 복사'); ai.id = 'brief_ai'; ai.onclick = function () { copyAi(aiText(d, base)); }; rows.push(ai);
     var again = el('button', 'reset', '새로 고침'); again.onclick = function () { openBrief(true); }; rows.push(again);
     var t = new Date(d.at);

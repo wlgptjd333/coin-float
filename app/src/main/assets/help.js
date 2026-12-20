@@ -74,7 +74,7 @@ var GUIDE_TABS = [
     ['profiles', '프로필', '프로필 profile 저장 미니멀 기본 고급 스윙 단타 유동성',
         '기본 · 고급 2단 프로필\n\n' +
         '지표 › 지표 프로필에서 상황에 따라 1탭 전환할 수 있습니다.\n\n' +
-        '• 기본 (평소 · 자동 S/R · 배터리 최소): EMA 20·50·200 + Volume + Key Levels(PWH/PDH) + VP(좌) + Liq Map(우) + Exhaustion / 하단 1창: CVD·OI·RSI. 앱을 열자마자 100% 과거 기록이 채워지며 실시간 WS 소모가 없습니다.\n' +
+        '• 기본 (평소 · 자동 레벨 · 배터리 최소): EMA 20·50·200 + Volume + Key Levels(PWH/PDH) + VP(좌) + Liq Map(우) + Exhaustion / 하단 1창: CVD·OI·RSI. 앱을 열자마자 100% 과거 기록이 채워지며 실시간 WS 소모가 없습니다.\n' +
         '• 고급 (유동성 · 진입/손절 정밀 체크): 기본 전부 + VWAP + DO + Depth(우) + Heatmap(필터 30%) + Liquidations. (DOM·Footprint·Multi-Exchange는 배터리 절약을 위해 기본 꺼짐 — 필요 시 1탭 ON, DOM은 접으면 스트림 즉시 정지.)\n\n' +
         '풋프린트와 거래소 합산은 배터리·트래픽 소모가 커서 1~15분봉 진입 직전에만 수동으로 켜는 것을 권합니다.'
     ],

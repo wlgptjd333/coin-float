@@ -407,7 +407,7 @@ CF.defineSettings('fp', {
         { t: 'note', label: '봉을 두 번 탭하면 그 봉의 가격별 체결 내역(POC · 가치 영역 포함)을 표로 볼 수 있어요. 차트를 확대해 봉이 넓어지면 캔들이 가격 칸으로 바뀌고, 칸마다 그 가격에서 체결된 시장가 매도(왼쪽)·매수(오른쪽) 수량을 보여줍니다. 체결 기록이 없는 봉은 일반 캔들로 남습니다.' }
     ]
 });
-var fp = { on: false, active: false, k: 1, tintT: 0, tintKey: '', lastVer: -1, lastVis: '' };
+var fp = { on: false, active: false, k: 1, tintKey: '', lastVer: -1, lastVis: '' };
 function rowTicks(cfg) {
     if (cfg.row !== 'auto') return +cfg.row || 1;
     var cs = CF.candles(); if (!cs.length || !E.tick) return 1;
@@ -658,7 +658,7 @@ CF.defineSettings('dom', {
         { t: 'note', label: '바이낸스 선물의 실시간 호가와 체결입니다. 맨 위 막대는 보이는 호가의 매수·매도 잔량 비율입니다. 호가 줄을 누르면 그 가격에 수평선이나 알람을 만들 수 있어요. 보기 전용이며 주문 기능은 없습니다.' }
     ]
 });
-var dom = { on: false, el: null, cv: null, list: null, tab: LS.get('domTab', 'book'), shut: LS.get('domShut', false), recent: [], orders: [], pend: null, ver: -1, tver: 0, over: 0, tapeDrawn: -1, w: 0, h: 0, sizeDirty: true, timer: 0, timerMs: 0, fastOn: false };
+var dom = { on: false, el: null, cv: null, list: null, tab: LS.get('domTab', 'book'), shut: LS.get('domShut', false), orders: [], pend: null, ver: -1, tver: 0, over: 0, tapeDrawn: -1, w: 0, h: 0, sizeDirty: true, timer: 0, timerMs: 0, fastOn: false, trCache: null };
 var STEP_NICE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500, 5000, 10000];
 function domStep() {
     var c = CF.S('dom'), q = FL.Book.quotes(), t = E.tick || Math.pow(10, -CF.precision());
@@ -677,7 +677,8 @@ function syncDomBtn() {
 function toggleDomShut() {
     dom.shut = !dom.shut;
     LS.set('domShut', dom.shut);
-    domSyncStream(); domLayout(); domFast(); domDraw(true);
+    if (!dom.shut) { domFast(); domSyncStream(); } else { domSyncStream(); domFast(); }
+    domLayout(); domDraw(true);
 }
 function domBuild() {
     var wrap = document.getElementById('main'); if (!wrap || dom.el) return;
@@ -691,7 +692,7 @@ function domBuild() {
     p.querySelector('.fp-cfg').onclick = function () { CF.openSettings('dom'); };
     dom.cv.addEventListener('click', domTap);
     Array.prototype.forEach.call(p.querySelectorAll('.fp-tab'), function (b) {
-        b.onclick = function () { dom.tab = b.getAttribute('data-t'); LS.set('domTab', dom.tab); if (dom.shut) { dom.shut = false; LS.set('domShut', false); domSyncStream(); } domLayout(); domFast(); domDraw(true); };
+        b.onclick = function () { dom.tab = b.getAttribute('data-t'); LS.set('domTab', dom.tab); if (dom.shut) { dom.shut = false; LS.set('domShut', false); domFast(); domSyncStream(); } else domFast(); domLayout(); domDraw(true); };
     });
     domLayout();
 }
@@ -797,28 +798,38 @@ function domDraw(force) {
     for (i = 0; i < dom.snaps.length; i++) if (dom.snaps[i].step === step && nowMs - dom.snaps[i].t >= 1500) ref = dom.snaps[i];
     if (cfg.cum) { for (i = 1; i < n; i++) { asks[i] += asks[i - 1]; bids[i] += bids[i - 1]; } }
     var max = 0; for (i = 0; i < n; i++) max = Math.max(max, asks[i], bids[i]); if (!max) max = 1;
-    // traded in the last 5 minutes, per row: read pre-binned E.min (5 minute maps instead of 20,000 raw trades)
-    var tBuy = new Float64Array(n * 2), tSell = new Float64Array(n * 2), tmax = 0;
+    // traded in the last 5 minutes, per row: cached per trade version & grid so 100ms book diffs don't rescan E.min
+    var tBuy, tSell, tmax = 0;
     if (cfg.traded && E.tick > 0) {
-        var nowSec = Math.floor(nowMs / 1000), mt0 = nowSec - (nowSec % 60) - 240, srcList = srcKey().split(','), tk = E.tick;
-        for (var mt = mt0; mt <= nowSec; mt += 60) {
-            var mm = E.min.get(mt); if (!mm) continue;
-            for (var si = 0; si < srcList.length; si++) {
-                var srcObj = mm.src[srcList[si]]; if (!srcObj) continue;
-                srcObj.b.forEach(function (q, kTick) {
-                    var p = kTick * tk, ka = Math.ceil(p / step - 1e-9) - a0, kb = b0 - Math.floor(p / step + 1e-9);
-                    var idx = (ka >= 0 && ka < n) ? ka : (kb >= 0 && kb < n) ? n + kb : -1;
-                    if (idx < 0) return;
-                    tBuy[idx] += q; var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
-                });
-                srcObj.s.forEach(function (q, kTick) {
-                    var p = kTick * tk, ka = Math.ceil(p / step - 1e-9) - a0, kb = b0 - Math.floor(p / step + 1e-9);
-                    var idx = (ka >= 0 && ka < n) ? ka : (kb >= 0 && kb < n) ? n + kb : -1;
-                    if (idx < 0) return;
-                    tSell[idx] += q; var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
-                });
+        var nowSec = Math.floor(nowMs / 1000), minBucket = nowSec - (nowSec % 60), sKey = srcKey();
+        var trk = E.ver + '|' + minBucket + '|' + step + '|' + a0 + '|' + b0 + '|' + n + '|' + sKey;
+        if (dom.trCache && dom.trCache.k === trk) {
+            tBuy = dom.trCache.b; tSell = dom.trCache.s; tmax = dom.trCache.m;
+        } else {
+            tBuy = new Float64Array(n * 2); tSell = new Float64Array(n * 2);
+            var mt0 = minBucket - 240, srcList = sKey.split(','), tk = E.tick;
+            for (var mt = mt0; mt <= nowSec; mt += 60) {
+                var mm = E.min.get(mt); if (!mm) continue;
+                for (var si = 0; si < srcList.length; si++) {
+                    var srcObj = mm.src[srcList[si]]; if (!srcObj) continue;
+                    srcObj.b.forEach(function (q, kTick) {
+                        var p = kTick * tk, ka = Math.ceil(p / step - 1e-9) - a0, kb = b0 - Math.floor(p / step + 1e-9);
+                        var idx = (ka >= 0 && ka < n) ? ka : (kb >= 0 && kb < n) ? n + kb : -1;
+                        if (idx < 0) return;
+                        tBuy[idx] += q; var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
+                    });
+                    srcObj.s.forEach(function (q, kTick) {
+                        var p = kTick * tk, ka = Math.ceil(p / step - 1e-9) - a0, kb = b0 - Math.floor(p / step + 1e-9);
+                        var idx = (ka >= 0 && ka < n) ? ka : (kb >= 0 && kb < n) ? n + kb : -1;
+                        if (idx < 0) return;
+                        tSell[idx] += q; var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
+                    });
+                }
             }
+            dom.trCache = { k: trk, b: tBuy, s: tSell, m: tmax };
         }
+    } else {
+        tBuy = new Float64Array(n * 2); tSell = new Float64Array(n * 2);
     }
     var up = CF.C.up, dn = CF.C.down, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), TW = cfg.traded ? (W < 120 ? 8 : 16) : 2;
     // price and size must never touch: shrink the digits until the widest price and size fit with a gap, and in a very
@@ -952,17 +963,16 @@ function domSyncStream() {
 }
 CF.registerFeature('dom', {
     start: function () {
-        dom.on = true; dom.recent = []; dom.recentHead = 0; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true;
+        dom.on = true; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true; dom.trCache = null;
         domBuild(); dom.el.style.display = '';
-        domSyncStream();
-        domFast(); domLayout();
+        domFast(); domSyncStream(); domLayout();
         window.addEventListener('resize', domLayout);
     },
     stop: function () {
-        dom.on = false; dom.snaps = []; dom.geo = [];
+        dom.on = false; dom.snaps = []; dom.geo = []; dom.trCache = null;
         clearInterval(dom.timer); dom.timer = 0; dom.timerMs = 0;
-        if (dom.fastOn) { dom.fastOn = false; FL.Book.setFast(false); }
         domSyncStream();
+        if (dom.fastOn) { dom.fastOn = false; FL.Book.setFast(false); }
         if (dom.el) dom.el.style.display = 'none';
         syncDomBtn();
         window.removeEventListener('resize', domLayout);
