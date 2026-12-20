@@ -70,6 +70,9 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #alert_btn { position: relative; }
 #alert_btn .dot { display: none; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #alert_btn.has .dot { display: block; }
+#alert_btn .slash { display: none; }
+#alert_btn.off .slash { display: inline; }
+#alert_btn.off { opacity: .55; }
 #ind_btn.on, #ana_btn.on { color: var(--accent); }
 /* market summary strip (full screen and the website): one quiet line, scrolls sideways when it does not fit */
 #mstrip { flex: 0 0 24px; align-items: center; gap: 14px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; white-space: nowrap;
@@ -710,7 +713,7 @@ html.light .seg:not(.acts) > button.on { background: #fff; }
         <button id="type_btn" class="tb-btn" aria-label="차트 종류"></button>
         <button id="ind_btn" class="tb-btn" aria-label="지표"><svg viewBox="0 0 24 24"><path d="M5 19c3 0 3-14 7-14M8 10h6M14 13l5 6M19 13l-5 6"/></svg></button>
         <button id="ana_btn" class="tb-btn" aria-label="자동 분석"><svg viewBox="0 0 24 24"><path d="M4 18l5.5-6 4 3L20 7"/><circle cx="9.5" cy="12" r="1.4"/><circle cx="13.5" cy="15" r="1.4"/><path d="M4 7h5" stroke-dasharray="2 2"/></svg></button>
-        <button id="alert_btn" class="tb-btn" aria-label="알람"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i class="dot"></i></button>
+        <button id="alert_btn" class="tb-btn" aria-label="알람"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/><path class="slash" d="M4 4l16 16"/></svg><i class="dot"></i></button>
         <button id="cfg_btn" class="tb-btn" aria-label="차트 설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14.2 3h-4.4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2l.4 2.6h4.4l.4-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></button>
         <button id="exit_btn" class="tb-btn imm" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>

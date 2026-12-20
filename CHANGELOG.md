@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.92.2] - 2026-12-20
+
+### 알람
+- 알람을 모두 끄면 차트 위 🔔 아이콘에 빗금이 그어지고 흐려져서, 꺼진 걸 한눈에 알 수 있어요.
+
 ## [1.92.1] - 2026-12-20
 
 ### 홈

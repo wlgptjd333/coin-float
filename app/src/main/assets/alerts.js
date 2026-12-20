@@ -207,6 +207,7 @@ function describeCond(r) {
 function refreshBadge() {
     var btn = document.getElementById('alert_btn'); if (!btn) return;
     btn.classList.toggle('has', allOn() && data.rules.some(function (r) { return r.on && r.symbol === CF.symbol(); }));
+    btn.classList.toggle('off', !allOn());                        // every alert off: the bell is crossed out
 }
 var markers = null, markersOn = null, markersSig = null;
 function refreshMarkers() {
