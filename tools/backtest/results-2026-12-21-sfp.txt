@@ -1,0 +1,53 @@
+# node tools/backtest/sfp.js (2026-12-21) — avg % (first half / second half), ATR1 % (first / second)
+-- 1h
+BTC
+1h   SFP long  above        n   857 avg  -0.03 ( -0.01 / -0.05 ) ATR1 50.2 ( 53.7 / 47.0 )
+1h   SFP long  below        n  1918 avg   0.03 ( 0.00 / 0.06 ) ATR1 48.3 ( 46.6 / 50.0 )
+1h   SFP short above        n  2158 avg  -0.30 ( -0.39 / -0.21 ) ATR1 48.9 ( 50.0 / 47.8 )
+1h   SFP short below        n   873 avg  -0.14 ( -0.14 / -0.14 ) ATR1 50.2 ( 50.5 / 50.0 )
+1h   breakout long above    n  1202 avg   0.24 ( 0.49 / 0.04 ) ATR1 51.9 ( 53.9 / 50.2 )
+ETH
+1h   SFP long  above        n   780 avg   0.00 ( -0.05 / 0.06 ) ATR1 49.9 ( 48.0 / 51.9 )
+1h   SFP long  below        n  1739 avg   0.10 ( 0.25 / -0.03 ) ATR1 48.4 ( 47.0 / 49.6 )
+1h   SFP short above        n  2239 avg  -0.35 ( -0.41 / -0.28 ) ATR1 48.4 ( 49.5 / 47.1 )
+1h   SFP short below        n   832 avg  -0.10 ( -0.12 / -0.08 ) ATR1 50.6 ( 49.9 / 51.2 )
+1h   breakout long above    n  1164 avg   0.43 ( 0.83 / 0.03 ) ATR1 54.4 ( 56.2 / 52.7 )
+-- 4h
+BTC
+4h   SFP long  above        n   232 avg   0.78 ( 0.93 / 0.65 ) ATR1 52.9 ( 56.4 / 50.0 )
+4h   SFP long  below        n   465 avg  -0.20 ( -0.02 / -0.39 ) ATR1 47.2 ( 48.0 / 46.3 )
+4h   SFP short above        n   588 avg  -0.70 ( -0.63 / -0.76 ) ATR1 45.7 ( 43.8 / 47.6 )
+4h   SFP short below        n   201 avg   0.72 ( 1.05 / 0.28 ) ATR1 51.0 ( 55.0 / 45.9 )
+4h   breakout long above    n   269 avg   1.13 ( 1.03 / 1.19 ) ATR1 56.0 ( 64.0 / 51.2 )
+ETH
+4h   SFP long  above        n   198 avg   0.82 ( 1.34 / 0.25 ) ATR1 52.4 ( 52.0 / 52.8 )
+4h   SFP long  below        n   415 avg   0.07 ( 0.57 / -0.39 ) ATR1 50.6 ( 52.6 / 48.8 )
+4h   SFP short above        n   599 avg  -0.94 ( -0.96 / -0.92 ) ATR1 49.1 ( 48.6 / 49.6 )
+4h   SFP short below        n   212 avg   0.25 ( 0.44 / 0.08 ) ATR1 58.3 ( 61.1 / 56.0 )
+4h   breakout long above    n   251 avg   1.98 ( 2.37 / 1.61 ) ATR1 60.1 ( 61.0 / 59.2 )
+-- 12h
+BTC
+12h  SFP long  above        n    86 avg   0.28 ( 0.88 / -0.24 ) ATR1 50.0 ( 48.4 / 51.3 )
+12h  SFP long  below        n   116 avg  -0.75 ( -0.15 / -1.26 ) ATR1 47.5 ( 52.2 / 43.6 )
+12h  SFP short above        n   207 avg  -0.50 ( -0.97 / -0.15 ) ATR1 51.4 ( 49.3 / 53.0 )
+12h  SFP short below        n    74 avg   0.52 ( 0.83 / 0.05 ) ATR1 54.7 ( 56.4 / 52.0 )
+12h  breakout long above    n    62 avg   1.90 ( 3.32 / 0.94 ) ATR1 52.6 ( 54.2 / 51.5 )
+ETH
+12h  SFP long  above        n    61 avg   0.22 ( -0.13 / 0.77 ) ATR1 49.1 ( 50.0 / 47.4 )
+12h  SFP long  below        n   116 avg  -1.25 ( -1.09 / -1.33 ) ATR1 49.0 ( 55.3 / 45.5 )
+12h  SFP short above        n   223 avg  -0.90 ( -1.38 / -0.27 ) ATR1 48.7 ( 44.0 / 54.5 )
+12h  SFP short below        n    62 avg   0.07 ( -0.40 / 0.48 ) ATR1 61.1 ( 63.0 / 59.3 )
+12h  breakout long above    n    54 avg   1.69 ( 2.50 / 0.87 ) ATR1 57.7 ( 59.3 / 56.0 )
+-- 1d
+BTC
+1d   SFP long  above        n    51 avg   0.46 ( -0.47 / 1.11 ) ATR1 46.3 ( 35.3 / 54.2 )
+1d   SFP long  below        n    50 avg  -1.80 ( 0.37 / -3.25 ) ATR1 28.6 ( 46.7 / 18.5 )
+1d   SFP short above        n   120 avg  -1.01 ( -2.84 / 0.35 ) ATR1 49.0 ( 52.3 / 46.4 )
+1d   SFP short below        n    33 avg   2.25 ( 3.87 / -0.25 ) ATR1 65.4 ( 73.3 / 54.5 )
+1d   breakout long above    n    17 avg   3.90 ( 4.33 / 3.77 ) ATR1 62.5 ( 75.0 / 58.3 )
+ETH
+1d   SFP long  above        n    30 avg  -1.40 ( -1.98 / -0.82 ) ATR1 33.3 ( 27.3 / 38.5 )
+1d   SFP long  below        n    66 avg  -2.65 ( -0.63 / -4.13 ) ATR1 30.0 ( 48.0 / 17.1 )
+1d   SFP short above        n   116 avg  -1.84 ( -2.89 / -0.79 ) ATR1 50.0 ( 51.1 / 49.1 )
+1d   SFP short below        n    33 avg  -0.21 ( -2.59 / 1.78 ) ATR1 50.0 ( 46.7 / 53.3 )
+1d   breakout long above    n    19 avg   1.94 ( 2.33 / 1.51 ) ATR1 42.1 ( 40.0 / 44.4 )
