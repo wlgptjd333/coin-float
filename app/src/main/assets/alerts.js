@@ -850,6 +850,21 @@ function wDeltaQ(bars) {
 }
 function wCrossUp(a0, a1, b0, b1) { return !isNaN(a0) && !isNaN(a1) && !isNaN(b0) && !isNaN(b1) && a0 <= b0 && a1 > b1; }
 function wCrossDn(a0, a1, b0, b1) { return !isNaN(a0) && !isNaN(a1) && !isNaN(b0) && !isNaN(b1) && a0 >= b0 && a1 < b1; }
+function wMacd(close) {
+    var f = wEma(close, 12), s = wEma(close, 26), line = [], i;
+    for (i = 0; i < close.length; i++) line.push(isNaN(f[i]) || isNaN(s[i]) ? NaN : f[i] - s[i]);
+    return [line, wEma(line, 9)];
+}
+function wIsPivot(src, p, left, right, high) {
+    if (p - left < 0 || p + right >= src.length || isNaN(src[p])) return false;
+    var v = src[p], i;
+    for (i = p - left; i <= p + right; i++) {
+        if (i === p || isNaN(src[i])) continue;
+        if (high) { if (i < p ? src[i] > v : src[i] >= v) return false; }
+        else { if (i < p ? src[i] < v : src[i] <= v) return false; }
+    }
+    return true;
+}
 function webEvalRule(r, bars) {
     var n = bars.length; if (n < 22) return null;
     var last = bars[n - 1], prev = bars[n - 2], i, sum, hi, lo, avg, ratio, closes, trend, r14, dp, dq;
@@ -986,6 +1001,47 @@ function webEvalRule(r, bars) {
             var lbl = r.cond === 'bbsq' ? '볼린저 스퀴즈' : '볼린저';
             if (r.up && wCrossUp(closes[a], closes[z], upB[a], upB[z])) return { t: last.t, key: r.cond + '-up-' + last.t, title: lbl + ' 상단 돌파', detail: '상단 ' + CF.fmtPrice(upB[z]) + ' 위에서 마감', dir: 1 };
             if (r.down && wCrossDn(closes[a], closes[z], loB[a], loB[z])) return { t: last.t, key: r.cond + '-dn-' + last.t, title: lbl + ' 하단 이탈', detail: '하단 ' + CF.fmtPrice(loB[z]) + ' 아래에서 마감', dir: -1 };
+        } else if (r.cond === 'macd' || r.cond === 'macd0') {
+            var mc = wMacd(closes), ml = mc[0], ms = r.cond === 'macd' ? mc[1] : null;
+            var rA = ms ? ms[a] : 0, rZ = ms ? ms[z] : 0, what = ms ? '시그널' : '0선';
+            if (r.up && wCrossUp(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-up-' + last.t, title: 'MACD ' + what + ' 상향 교차', detail: 'MACD ' + CF.fmtPrice(ml[z]), dir: 1 };
+            if (r.down && wCrossDn(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-dn-' + last.t, title: 'MACD ' + what + ' 하향 교차', detail: 'MACD ' + CF.fmtPrice(ml[z]), dir: -1 };
+        }
+    }
+    if (r.kind === 'div') {
+        var left = 5, right = r.right || 3, minGap = 5, maxGap = 60, p = n - 1 - right;
+        if (p - left < 1) return null;
+        closes = bars.map(function (b) { return b.c; });
+        var lows = bars.map(function (b) { return b.l; }), highs = bars.map(function (b) { return b.h; });
+        var osc;
+        if (r.src === 'macd') osc = wMacd(closes)[0];
+        else if (r.src === 'cvd') { var acc = 0; osc = bars.map(function (b) { acc += 2 * b.tb - b.v; return acc; }); }
+        else if (r.src === 'vol') osc = bars.map(function (b) { return b.v; });
+        else osc = wRsi(closes, 14);
+        var nm = SRC_LABEL[r.src] || 'RSI', pLo = r.src === 'vol' ? lows : osc, pHi = r.src === 'vol' ? highs : osc, q;
+        var findPrev = function (src, isHi) {
+            for (var qi = p - minGap; qi >= Math.max(left, p - maxGap); qi--) if (wIsPivot(src, qi, left, right, isHi)) return qi;
+            return -1;
+        };
+        if (r.up && wIsPivot(pLo, p, left, right, false)) {
+            q = findPrev(pLo, false);
+            if (q >= 0) {
+                var pLL = lows[p] < lows[q], oHL = osc[p] > osc[q];
+                var hitB = r.src === 'vol' ? (r.reg && pLL && osc[p] < osc[q] ? '일반' : null)
+                    : (r.reg && pLL && oHL ? '일반' : r.hid && !pLL && lows[p] > lows[q] && osc[p] < osc[q] ? '히든' : null);
+                if (hitB) return { t: last.t, key: 'div-bull-' + bars[q].t + '-' + bars[p].t, title: nm + ' ' + hitB + ' 상승 다이버전스',
+                    detail: r.src === 'vol' ? '가격은 저점을 낮췄는데 거래량은 줄었습니다 (매도 소진)' : '가격 저점 ' + (pLL ? '↓' : '↑') + ' · ' + nm + ' 저점 ' + (oHL ? '↑' : '↓') + ' (' + (p - q) + '봉 간격)', dir: 1 };
+            }
+        }
+        if (r.down && wIsPivot(pHi, p, left, right, true)) {
+            q = findPrev(pHi, true);
+            if (q >= 0) {
+                var pHH = highs[p] > highs[q], oLH = osc[p] < osc[q];
+                var hitS = r.src === 'vol' ? (r.reg && pHH && oLH ? '일반' : null)
+                    : (r.reg && pHH && oLH ? '일반' : r.hid && !pHH && highs[p] < highs[q] && osc[p] > osc[q] ? '히든' : null);
+                if (hitS) return { t: last.t, key: 'div-bear-' + bars[q].t + '-' + bars[p].t, title: nm + ' ' + hitS + ' 하락 다이버전스',
+                    detail: r.src === 'vol' ? '가격은 고점을 높였는데 거래량은 줄었습니다 (매수 약화)' : '가격 고점 ' + (pHH ? '↑' : '↓') + ' · ' + nm + ' 고점 ' + (oLH ? '↓' : '↑') + ' (' + (p - q) + '봉 간격)', dir: -1 };
+            }
         }
     }
     return null;
@@ -1024,7 +1080,21 @@ function webTestNotify() {
     CF.toast('테스트 알림을 보냈어요 (상단 속보 바 확인)');
 }
 function webFetchBars(sym, iv, now) {
-    if (/^(HL|VAR)-/.test(sym) || !/USDT$/.test(sym)) return Promise.resolve(null);
+    if (/^VAR-/.test(sym)) return Promise.resolve(null);
+    if (/^HL-/.test(sym) && CF.hlCoin && CF.hlPost) {
+        var span = (IV_MS[iv] || 60000) * 302;
+        return CF.hlCoin(sym).then(function (coin) {
+            return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: now - span, endTime: now } });
+        }).then(function (rows) {
+            if (!Array.isArray(rows)) return null;
+            var cur = webCurOpen(iv, now);
+            return rows.filter(function (k) { return +k.t < cur; }).map(function (k) {
+                var v = +k.v || 0;
+                return { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: v, tb: v / 2 };
+            });
+        }, function () { return null; });
+    }
+    if (!/USDT$/.test(sym)) return Promise.resolve(null);
     return fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=301')
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (rows) {
@@ -1043,7 +1113,7 @@ function webSyncBaseline(now) {
 }
 function webCheckAlerts() {
     if (hasBridge || webBusy || !allOn()) return;
-    var now = Date.now(), active = (data.rules || []).filter(function (r) { return r.on && !/^(HL|VAR)-/.test(r.symbol); });
+    var now = Date.now(), active = (data.rules || []).filter(function (r) { return r.on && !/^VAR-/.test(r.symbol); });
     if (!active.length) return;
     webSyncBaseline(now);
     var due = active.filter(function (r) { return webLastClosed(r.interval, now) > (webSeen[r.id] || 0); });

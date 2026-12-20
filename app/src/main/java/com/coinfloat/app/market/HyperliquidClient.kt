@@ -314,12 +314,12 @@ class HyperliquidClient(
             fun isCurrent() = generation == socketGeneration.get()
 
             webSocket = httpClient.newWebSocket(Request.Builder().url(WS_URL).build(), object : WebSocketListener() {
-                override fun onOpen(ws: WebSocket, response: Response) {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
                     val keys: List<String>
                     val candles: CandleStream?
                     synchronized(lock) {
                         if (!isCurrent() || isPaused || activeSymbols.isEmpty()) {
-                            runCatching { ws.close(1000, "Stale or paused") }
+                            runCatching { webSocket.close(1000, "Stale or paused") }
                             return
                         }
                         _connectionState.value = ConnectionState.CONNECTED
@@ -330,26 +330,26 @@ class HyperliquidClient(
                         startPingLocked(generation)
                     }
                     for (key in keys) {
-                        ws.send(JSONObject().put("method", "subscribe").put("subscription", ctxSubscription(key)).toString())
+                        webSocket.send(JSONObject().put("method", "subscribe").put("subscription", ctxSubscription(key)).toString())
                     }
-                    candles?.let { ws.send(JSONObject().put("method", "subscribe").put("subscription", candleSubscription(it)).toString()) }
+                    candles?.let { webSocket.send(JSONObject().put("method", "subscribe").put("subscription", candleSubscription(it)).toString()) }
                 }
 
-                override fun onMessage(ws: WebSocket, text: String) {
+                override fun onMessage(webSocket: WebSocket, text: String) {
                     if (!isCurrent()) return
                     lastMessageAt = System.currentTimeMillis()
                     handleMessage(text)
                 }
 
-                override fun onClosing(ws: WebSocket, code: Int, reason: String) {
-                    ws.close(1000, null)
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(1000, null)
                 }
 
-                override fun onClosed(ws: WebSocket, code: Int, reason: String) {
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                     if (isCurrent()) handleDisconnect()
                 }
 
-                override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     Log.e(TAG, "WebSocket failure: ${t.message}")
                     if (isCurrent()) handleDisconnect()
                 }

@@ -229,12 +229,12 @@ class BinanceFuturesClient(
 
             Log.d(TAG, "Initiating WebSocket connection to $WS_URL")
             webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
-                override fun onOpen(ws: WebSocket, response: Response) {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
                     val currentSymbols: List<String>
                     val extraToSub: String?
                     synchronized(lock) {
                         if (!isCurrent() || isPaused || isExplicitDisconnect) {
-                            runCatching { ws.close(1000, "Stale or paused") }
+                            runCatching { webSocket.close(1000, "Stale or paused") }
                             return
                         }
                         Log.d(TAG, "WebSocket connected successfully")
@@ -256,23 +256,23 @@ class BinanceFuturesClient(
                     }
                 }
 
-                override fun onMessage(ws: WebSocket, text: String) {
+                override fun onMessage(webSocket: WebSocket, text: String) {
                     if (!isCurrent()) return
                     lastMessageAt = System.currentTimeMillis()
                     handleMessage(text)
                 }
 
-                override fun onClosing(ws: WebSocket, code: Int, reason: String) {
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                     Log.d(TAG, "WebSocket closing: $code / $reason")
-                    ws.close(1000, null)
+                    webSocket.close(1000, null)
                 }
 
-                override fun onClosed(ws: WebSocket, code: Int, reason: String) {
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                     Log.d(TAG, "WebSocket closed: $code / $reason")
                     if (isCurrent()) handleDisconnect()
                 }
 
-                override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     Log.e(TAG, "WebSocket failure: ${t.message}")
                     if (isCurrent()) {
                         if (isRegionBlock(response?.code)) _regionBlocked.value = true
