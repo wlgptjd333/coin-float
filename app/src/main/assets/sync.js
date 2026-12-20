@@ -108,6 +108,9 @@ function apply(o, keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'sideMig2', 'true');
         localStorage.setItem(PREFIX + 'xexOptV181', 'true');
         localStorage.setItem(PREFIX + 'depthXexOptV181', 'true');
+        localStorage.setItem(PREFIX + 'alertLeanV191', 'true');
+        localStorage.setItem(PREFIX + 'alertMinimalV196', 'true');
+        localStorage.setItem(PREFIX + 'indMinimalV196', 'true');
     }
     location.reload();
 }
@@ -167,11 +170,11 @@ CF.openSync = function (backFn) {
         CF.sectionTitle('파일로 옮기기'),
         CF.noteRow('지표 · 프로필 · 작도 · 배치 · Pine · 알람을 한 파일로 옮겨요'),
         CF.sectionTitle('내보내기'),
-        row('📤  설정 파일로 저장', isApp ? '공유 창에서 내 파일 · 드라이브 · 카톡 등으로 보내기' : 'JSON 파일 다운로드', exportFile),
-        row('📋  클립보드에 복사', '메신저나 메모에 붙여 넣어 옮기기', copyText),
-        CF.sectionTitle('가져오기 (이 기기 설정을 덮어써요)'),
-        row('📥  설정 파일 열기', '저장해 둔 coinfloat-settings 파일 선택', pickFile),
-        row('📋  클립보드에서 가져오기', '복사해 둔 설정 붙여 넣기', pasteText)
+        row('설정 파일로 저장', isApp ? '내 파일 · 드라이브 · 메신저로 내보내기' : 'JSON 파일 다운로드', exportFile),
+        row('클립보드에 복사', '메신저나 메모에 붙여 넣어 옮기기', copyText),
+        CF.sectionTitle('가져오기 (이 기기 설정 덮어쓰기)'),
+        row('설정 파일 열기', '저장해 둔 coinfloat-settings 파일 선택', pickFile),
+        row('클립보드에서 가져오기', '복사해 둔 설정 붙여 넣기', pasteText)
     ]);
     CF.openSheet('계정 · 설정 동기화', rows);
     if (backFn) {

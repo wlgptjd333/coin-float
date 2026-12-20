@@ -37,9 +37,9 @@ class AlertStore(context: Context) {
         if (prefs.contains("rules")) return AlertRule.listFromJson(prefs.getString("rules", "[]"))
         synchronized(LOCK) {
             if (prefs.contains("rules")) return AlertRule.listFromJson(prefs.getString("rules", "[]"))
-            // First run: the one built-in profile (alerts.js BUILTIN_ALERT_PROFILES[0]) on BTC and ETH.
+            // First run: the built-in minimalist profile (alerts.js BUILTIN_ALERT_PROFILES[0]) on BTC only.
             // Mark already-closed candles as seen so 4h/1d rules don't fire stale pre-install notifications.
-            val defaults = defaultRules("BTCUSDT") + defaultRules("ETHUSDT")
+            val defaults = defaultRules("BTCUSDT")
             saveRules(defaults)
             val now = System.currentTimeMillis()
             val st = state()
@@ -385,7 +385,7 @@ object AlertNotifier {
         val pi = PendingIntent.getActivity(context, id, tap, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("${if (e.live) "⚡" else ""}$base ${label(e.interval)} · ${e.title}")
+            .setContentTitle("${if (e.live) "[실시간] " else ""}$base ${label(e.interval)} · ${e.title}")
             // one short line, like any other app's notification; the full detail is in the history on the chart
             .setContentText(notifyText(e))
             .setPriority(NotificationCompat.PRIORITY_HIGH)

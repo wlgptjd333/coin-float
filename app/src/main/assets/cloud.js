@@ -300,7 +300,7 @@ function chooseCopy(metas) {
     var when = newest ? new Date(newest).toLocaleString() : '';
     CF.openSheet('이 계정에 저장된 설정이 있어요', [
         CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.'),
-        row('☁️  클라우드 설정 쓰기', '이 기기의 설정을 클라우드 내용으로 바꿔요', function () {
+        row('클라우드 설정 쓰기', '이 기기의 설정을 클라우드 내용으로 바꿔요', function () {
             if (busy) return;
             choosing = false; busy = true;
             freshState();
@@ -308,7 +308,7 @@ function chooseCopy(metas) {
             metas.forEach(function (x) { p = p.then(function () { return x.meta ? readDoc(x.doc.name).then(function (f) { return applyCloud(x.doc, f); }) : upload(x.doc, x.doc.get(), hashOf(x.doc.get())); }); });
             p.then(function () { busy = false; CF.closeSheet(); CF.toast('클라우드 설정으로 바꿨어요'); }, function (e) { busy = false; fail(e); });
         }),
-        row('📱  이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 덮어써요', function () {
+        row('이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 덮어써요', function () {
             if (busy) return;
             choosing = false; busy = true;
             freshState();
@@ -437,7 +437,7 @@ function deleteAccount() {
 function confirmDelete() {
     CF.openSheet('계정을 삭제할까요?', [
         CF.noteRow(esc(session.email) + ' 로그인 정보와 클라우드에 저장된 설정이 영구히 삭제돼요. 되돌릴 수 없어요. 이 기기의 설정은 그대로 남고, 언제든 다시 가입할 수 있어요.'),
-        row('🗑️  계정 삭제', '로그인 정보와 클라우드 설정 삭제', deleteAccount),
+        row('계정 삭제', '로그인 정보와 클라우드 설정 삭제', deleteAccount),
         row('취소', '', reopen)
     ]);
 }
@@ -463,7 +463,7 @@ window.CF_CLOUD = {
             var note = '지표 · 작도 · 화면 배치 · Pine · 알람 · 관심 종목' + (isApp ? ' · 시세창 모양' : '') + '이 내 계정에 저장되고 앱과 웹에서 자동으로 맞춰져요.';
             return [CF.sectionTitle('Google 계정'), CF.noteRow(note), isApp ? row('Google로 계속하기', '', appSignIn) : webButton()];
         }
-        statusRow = row('🔄  지금 동기화', statusText(), function () { syncAll().then(function () { CF.toast(lastError || '동기화했어요'); }); });
+        statusRow = row('지금 동기화', statusText(), function () { syncAll().then(function () { CF.toast(lastError || '동기화했어요'); }); });
         return [
             CF.sectionTitle('Google 계정 · ' + esc(session.email)),
             statusRow,

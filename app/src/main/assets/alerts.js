@@ -38,8 +38,8 @@ var ALERT_PROFILES = LS.get('alertProfiles', []); if (!Array.isArray(ALERT_PROFI
 // Saved profiles of your own stay. Backtests: tools/backtest/results-2026-12-17-overlap.txt and -vola.txt.
 var BUILTIN_ALERT_PROFILES = [
     {
-        n: '⚡ 기본 · 변동성 + 소진 + 스윙 (7개)',
-        d: '기본값(BTC·ETH) · 5m 거래량 3배 + 몸통 0.4%(지금 차트 볼 때: 다음 15분이 가장 크게 움직이는 10%에 들 확률 BTC 64% · ETH 53%) · 15m 저점 소진 + 7년 검증 4h·1d 5종(4h 50봉 돌파+EMA200 · 볼린저 스퀴즈 · 4h 거래량 4배 · 1d 20봉 돌파+EMA200 · 1d RSI 히든 다이버전스). BTC·ETH 합쳐 하루 약 7번, 3분봉은 안 봐요',
+        n: '기본 (BTC)',
+        d: 'BTC 7개 · 5분 거래량(3배·0.4%) · 15분 저점 소진 · 4시간/일봉 스윙 5종 (하루 약 2~3회)',
         rules: [
             { interval: '5m', kind: 'vol', mult: 3, vlen: 20, minBody: 0.4, up: true, down: true },
             { interval: '15m', kind: 'exh', mult: 3, vlen: 20, range: 0.8, wick: 0.4, up: false, down: true },
@@ -112,43 +112,40 @@ function load() {
             if (!syms.length) syms = [CF.symbol() || 'BTCUSDT'];
             if (!isAlreadyDefault) applyAlertProfile(BUILTIN_ALERT_PROFILES[0], syms, true);
         } else {
-            applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT', 'ETHUSDT'], true);
+            applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT'], true);
             LS.set('alertDefaultsV165', true);
+            LS.set('alertLeanV191', true);
+            LS.set('alertMinimalV196', true);
         }
     }
     // 1.39.0 added a 3m exhaustion rule to old setups once; the 3m rule left the defaults in 1.91.0, so only the flag remains
     if (!LS.get('alertFast139', false)) LS.set('alertFast139', true);
-    // 1.65.1: replace previous alert set with the unified 8-rule proven combination on BTC & ETH (preserving drawn lines + backup)
+    // 1.65.1: replace previous alert set with the unified defaults (preserving drawn lines + backup)
     if (!LS.get('alertDefaultsV165', false)) {
         LS.set('alertDefaultsV165', true);
-        var hasMajorsV165 = ['BTCUSDT', 'ETHUSDT'].every(function (sym) {
-            return data.rules.some(function (r) { return r.symbol === sym && r.kind === 'ind' && r.cond === 'bbsq'; }) &&
-                data.rules.some(function (r) { return r.symbol === sym && r.interval === '1d' && r.kind === 'brk' && !!r.emaFilter; });
-        });
+        LS.set('alertMinimalV196', true);
+        var hasMajorsV165 = data.rules.some(function (r) { return r.symbol === 'BTCUSDT' && r.kind === 'ind' && r.cond === 'bbsq'; }) &&
+            data.rules.some(function (r) { return r.symbol === 'BTCUSDT' && r.interval === '1d' && r.kind === 'brk' && !!r.emaFilter; });
         if (!hasMajorsV165) {
             var pureDef = data.rules.length > 0 && data.rules.every(function (r) { return String(r.id || '').indexOf('def-') === 0; });
-            if (data.rules.length && !pureDef && !ALERT_PROFILES.some(function (p) { return p.n === '이전 내 알람 (v1.65 전 백업)'; })) {
+            if (data.rules.length && !pureDef && !ALERT_PROFILES.some(function (p) { return p.n === '이전 알람 (백업)'; })) {
                 ALERT_PROFILES.unshift({
-                    n: '이전 내 알람 (v1.65 전 백업)',
-                    d: 'v1.65.1 업데이트 전 알람 (' + data.rules.length + '개 · 전체 코인 복원)',
+                    n: '이전 알람 (백업)',
+                    d: '업데이트 전 알람 (' + data.rules.length + '개 · 전체 복원)',
                     allCoins: true,
                     rules: JSON.parse(JSON.stringify(data.rules))
                 });
                 LS.set('alertProfiles', ALERT_PROFILES);
             }
-            // Keep drawn-line alerts across every coin, and apply the unified 8-rule defaults to BTC & ETH
             var hadNonDef = data.rules.length > 0;
             data.rules = data.rules.filter(function (r) { return !!r.drawing; });
-            applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT', 'ETHUSDT'], true);
+            applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT'], true);
             if (CF.markSyncDirty) CF.markSyncDirty();
-            if (hadNonDef) setTimeout(function () { CF.toast('⚡ BTC · ETH 기본 알람을 검증된 조합으로 교체했어요 (이전 알람 백업됨)'); }, 2200);
+            if (hadNonDef) setTimeout(function () { CF.toast('BTC 기본 알람으로 정리했어요 (이전 알람 백업됨)'); }, 2200);
         }
     }
-    // 1.91.0: the old defaults' 5m volume alert (4x, live) becomes the closed-candle 3x + 0.4 % body alert, and the 3m
-    // exhaustion rule is switched off (not deleted). As a "look now" alert the new 5m rule's next 15 min were among the
-    // busiest 10 % 64 % (BTC) / 53 % (ETH) of the time vs 42 / 39 % (2026-06..11, results-2026-12-17-vola.txt), with no
-    // live socket; the 3m rule fired about once in 5 days for both coins and needs a check every 3 min with the screen on.
-    if (!LS.get('alertLeanV191', false)) {
+    var wasV191 = LS.get('alertLeanV191', false);
+    if (!wasV191) {
         LS.set('alertLeanV191', true);
         var changed = 0, maj = function (r) { return !r.drawing && (r.symbol === 'BTCUSDT' || r.symbol === 'ETHUSDT'); };
         data.rules.forEach(function (r) {
@@ -160,12 +157,35 @@ function load() {
         if (changed) {
             store();
             if (CF.markSyncDirty) CF.markSyncDirty();
-            setTimeout(function () { CF.toast('🔋 기본 알람을 바꿨어요: 5분 거래량은 봉 마감 3배 + 몸통 0.4%, 3분봉 알람은 꺼짐 (🔔에서 바꿀 수 있어요)'); }, 2600);
+            setTimeout(function () { CF.toast('기본 알람을 정리했어요: 5분 거래량 마감 3배·0.4%, 3분봉 꺼짐'); }, 2600);
+        }
+    }
+    // 1.96.0: BTC-only minimalist alerts (62-75% overlap with ETH, ETH-alone rules were net negative in 183d test).
+    // Only migrates existing upgraded devices (wasV191=true); keeps drawn-line alerts & backs up prior rules.
+    if (!LS.get('alertMinimalV196', false)) {
+        LS.set('alertMinimalV196', true);
+        var hadEth = wasV191 && data.rules.some(function (r) { return !r.drawing && r.symbol === 'ETHUSDT'; });
+        var hasBtc = wasV191 && data.rules.some(function (r) { return !r.drawing && r.symbol === 'BTCUSDT'; });
+        if (hadEth && hasBtc) {
+            if (!ALERT_PROFILES.some(function (p) { return p.n === '이전 알람 (백업)'; })) {
+                ALERT_PROFILES.unshift({
+                    n: '이전 알람 (백업)',
+                    d: '정리 전 알람 (' + data.rules.length + '개 · 전체 복원)',
+                    allCoins: true,
+                    rules: JSON.parse(JSON.stringify(data.rules))
+                });
+                LS.set('alertProfiles', ALERT_PROFILES);
+            }
+            data.rules = data.rules.filter(function (r) { return !!r.drawing || r.symbol !== 'ETHUSDT'; });
+            curAlertProfile = BUILTIN_ALERT_PROFILES[0].n;
+            LS.set('curAlertProfile', curAlertProfile);
+            store();
+            if (CF.markSyncDirty) CF.markSyncDirty();
+            setTimeout(function () { CF.toast('중복 ETH 알람을 정리하고 BTC 중심으로 맞췄어요 (이전 알람 백업됨)'); }, 2400);
         }
     }
     if (!BUILTIN_ALERT_PROFILES.concat(ALERT_PROFILES).some(function (p) { return p.n === curAlertProfile; }) && curAlertProfile !== '내 알람') {
-        // a removed built-in: the old default became the new one (see above), the others' rules stay as the user's own
-        curAlertProfile = curAlertProfile.indexOf('⚡ 기본') === 0 ? BUILTIN_ALERT_PROFILES[0].n : '내 알람';
+        curAlertProfile = (curAlertProfile.indexOf('⚡ 기본') === 0 || curAlertProfile.indexOf('기본') === 0) ? BUILTIN_ALERT_PROFILES[0].n : '내 알람';
         LS.set('curAlertProfile', curAlertProfile);
     }
     refreshBadge(); refreshMarkers();
@@ -193,7 +213,7 @@ function dirText(r, a, b) { return r.up && r.down ? a + '·' + b : r.up ? a : b;
 // real-time: checked on the forming candle and notified the moment the condition is met (app only; divergences wait for pivots)
 function canLive(r) { return hasBridge && r.kind !== 'div' && r.kind !== 'exh' && r.kind !== 'sc'; }
 function isLive(r) { return !!r.live && canLive(r); }
-function describe(r) { return (isLive(r) ? '⚡ ' : '') + describeCond(r); }
+function describe(r) { return (isLive(r) ? '[실시간] ' : '') + describeCond(r); }
 function describeCond(r) {
     if (r.kind === 'vol') return '거래량 급증 · 직전 ' + (r.vlen || 20) + '봉 평균의 ' + r.mult + '배 이상' + (r.up && r.down ? '' : r.up ? ' · 양봉만' : ' · 음봉만') + (r.minBody > 0 ? ' · 몸통 ' + r.minBody + '%↑' : '');
     if (r.kind === 'div') return SRC_LABEL[r.src] + ' 다이버전스 · ' + [r.reg ? '일반' : '', r.hid ? '히든' : ''].filter(Boolean).join('·') + ' · ' + dirText(r, '상승', '하락');
@@ -324,7 +344,7 @@ function shortName(r) {
         n = ({ bbsq: '볼린저 스퀴즈', bb: '볼린저 밴드', rsi: 'RSI ' + r.lvl, pma: '가격 × ' + ma + r.len, mama: ma + r.len + ' × ' + ma + r.len2, macd: 'MACD 교차', macd0: 'MACD 0선' })[r.cond] || '지표';
     }
     else n = r.kind;
-    return (isLive(r) ? '⚡ ' : '') + ivName(r) + ' ' + n;
+    return (isLive(r) ? '[실시간] ' : '') + ivName(r) + ' ' + n;
 }
 function ruleRow(r) {
     var row = el('div', 'row-opt');
@@ -373,7 +393,7 @@ function openList() {
         rows.push(wr);
     } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 차단돼 있어요 · 탭이 열려 있는 동안 화면 상단 속보 바로 알람이 표시됩니다.'));
     if (hasBridge && data.liveOk === false && anyLive)
-        rows.push(CF.noteRow('⚡ 실시간은 시세창이 켜져 있을 때만 울려요'));
+        rows.push(CF.noteRow('실시간 알람은 시세창이 켜져 있을 때만 울려요'));
     // Doze cuts the network of every app that is not exempt, foreground service or not: a phone left still for an hour
     // (overnight) loses the candle stream, and the close check comes minutes late
     if (hasBridge && anyLive && so && data.battOk === false) {
@@ -404,7 +424,7 @@ function openList() {
     if (data.history.length) {
         rows.push(CF.sectionTitle('최근 울린 알람'));
         data.history.slice(0, histAll ? 15 : 3).forEach(function (e) {
-            var hr = el('div', 'row-opt', '<span style="flex:1;min-width:0">' + (e.live ? '<span style="color:' + gold() + '">⚡</span>' : '') + '<b>' + esc(base(e.symbol)) + '</b> ' + esc(IV_LABEL[e.interval] || e.interval) + ' · ' + esc(e.title) +
+            var hr = el('div', 'row-opt', '<span style="flex:1;min-width:0">' + (e.live ? '<span style="color:' + gold() + '">[실시간] </span>' : '') + '<b>' + esc(base(e.symbol)) + '</b> ' + esc(IV_LABEL[e.interval] || e.interval) + ' · ' + esc(e.title) +
                 '<small>' + fmtTime(e.t) + (e.live ? ' 봉 진행 중' : ' 봉 마감') + '</small></span>');
             hr.onclick = function () { showEvent(e); };
             rows.push(hr);
@@ -684,7 +704,7 @@ function renderForm() {
         }
     }
     if (canLive(r)) {
-        rows.push(toggle('⚡ 실시간', !!r.live, function (v) { r.live = v; rr(); }, '봉 마감 전에 바로 울림'));
+        rows.push(toggle('실시간', !!r.live, function (v) { r.live = v; rr(); }, '봉 마감 전에 바로 울림'));
         if (r.live) info.push(r.kind === 'vol' ? '실시간: 진행 중인 봉의 거래량이 기준을 넘는 순간 울려요.' :
             r.kind === 'brk' ? '실시간: 가격이 고점·저점을 넘는 순간 울려요.' :
             r.kind === 'line' ? '실시간: 가격이 선을 넘는 순간 울려요.' : '실시간: 진행 중인 봉 값으로 교차하는 순간 울려요.');

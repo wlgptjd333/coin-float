@@ -180,7 +180,7 @@ function pump() {
 function histHours() { return +CF.S('fp').hist || 4; }
 // what is missing between the start of the history window and the first live trade, minus what the phone already has or already queued
 function startHistory(firstLive) {
-    if (E.histInFlight) return;
+    if (E.histInFlight || CF.secs() >= 14400) return;
     E.histStarted = true;
     E.histInFlight = true;
     var gen = E.gen, from = Date.now() - histHours() * 3600000;
@@ -458,6 +458,7 @@ function fpTints() {
     return map;
 }
 function fpSync(force) {
+    if (fp.on && E.liveFirst && !E.histStarted && CF.secs() < 14400) startHistory(E.liveFirst);
     var act = fp.on && fpIsActive(), changed = act !== fp.active;
     if (changed || force) {
         fp.active = act;
@@ -603,6 +604,7 @@ CF.registerFeature('fp', {
     legend: function () {
         var bf = E.bf, parts = '';
         if (bf.total) parts = '체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%';
+        else if (CF.secs() >= 14400 && !fp.active) parts = '4시간봉 이상 · 실시간만';
         else if (!fp.active) parts = '확대하면 표시';
         else parts = '칸 ' + CF.fmtPrice(fp.k * E.tick);
         return '<span style="color:' + CF.C.inkDim + '">' + parts + '</span>';
@@ -886,7 +888,7 @@ function domTap(e) {
     line.onclick = function () { CF.closeSheet(); CF.addHline(p); };
     rows.push(line);
     if (CF.alertAt) {
-        var al = document.createElement('button'); al.className = 'row-opt'; al.innerHTML = '<span>🔔 이 가격 알람<small>' + CF.fmtPrice(p) + ' 돌파 · 이탈 시 알림</small></span>';
+        var al = document.createElement('button'); al.className = 'row-opt'; al.innerHTML = '<span>이 가격 알람<small>' + CF.fmtPrice(p) + ' 돌파 · 이탈 시 알림</small></span>';
         al.onclick = function () { CF.alertAt(p); };
         rows.push(al);
     }

@@ -127,10 +127,10 @@ CF.defineSettings('depth', {
         { t: 'sec', label: '깊이 막대' },
         { k: 'bars', t: 'bool', label: '깊이 막대 표시', def: true },
         { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']] },
-        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
-        { k: 'opacity', t: 'range', label: '막대 진하기', def: 38, min: 10, max: 80, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
+        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
+        { k: 'opacity', t: 'range', label: '막대 진하기', def: 28, min: 10, max: 80, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { t: 'sec', label: '매수 · 매도 벽' },
-        { k: 'walls', t: 'range', label: '표시할 벽 개수', def: 6, min: 0, max: 10, step: 1 },
+        { k: 'walls', t: 'range', label: '표시할 벽 개수', def: 4, min: 0, max: 10, step: 1 },
         { k: 'labels', t: 'bool', label: '벽 금액 표시', def: true },
         { k: 'lpos', t: 'sel', label: '금액 위치', def: 'edge', opts: [['edge', '진한 막대 끝'], ['beside', '연한 막대 바깥']], showIf: function (c) { return c.labels; } },
         { t: 'sec', label: '벽 · 막대 세부', adv: true },
@@ -149,10 +149,10 @@ CF.defineSettings('heat', {
         { k: 'range', t: 'sel', label: '가격 범위', def: '3', opts: [['3', '현재가 ±3%'], ['5', '±5%'], ['10', '±10%']] },
         { k: 'deep', t: 'bool', label: '먼 호가까지 채우기 (OKX 깊은 호가)', def: true, showIf: function (c) { return c.range !== '3'; } },
         { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', 'Thermal'], ['violet', 'Violet'], ['ice', 'Ice'], ['mono', 'Mono']] },
-        { k: 'opacity', t: 'range', label: '전체 진하기', def: 70, min: 20, max: 100, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '전체 진하기', def: 60, min: 20, max: 100, step: 1, unit: '%' },
         { t: 'sec', label: '색 세부', adv: true },
         { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
-        { k: 'cut', t: 'range', label: '약한 구간 숨기기 (필터)', def: 0, min: 0, max: 80, step: 5, unit: '%' },
+        { k: 'cut', t: 'range', label: '약한 구간 숨기기 (필터)', def: 25, min: 0, max: 80, step: 5, unit: '%' },
         { k: 'ext', t: 'sel', label: '오른쪽 이어 그리기', def: 'short', opts: [['short', '짧게'], ['clear', '벽 앞까지'], ['full', '끝까지'], ['off', '끔']] },
         { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. "짧게"는 마지막 캔들 옆에만 은은하게 이어 그려 1시간봉에서도 잘 보이고 오른쪽 호가 벽과 겹치지 않습니다. "약한 구간 숨기기"를 높이면 잔잔한 배경 띠가 사라집니다.' }
     ]
@@ -180,15 +180,15 @@ CF.defineSettings('liqmap', {
     title: '예상 청산맵 설정', onChange: redraw,
     fields: [
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
-        { k: 'mode', t: 'sel', label: '보이기', def: 'all', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
-        { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'cyan', opts: [['cyan', 'Ice Cyan'], ['dual', 'Cyan · Amber (방향 2색)'], ['amber', 'Amber'], ['custom', '직접 지정']] },
+        { k: 'mode', t: 'sel', label: '보이기', def: 'top', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
+        { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'dual', opts: [['cyan', 'Ice Cyan'], ['dual', 'Cyan · Amber (방향 2색)'], ['amber', 'Amber'], ['custom', '직접 지정']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#38BDF8', showIf: function (c) { return c.palette === 'custom'; } },
-        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 18, min: 10, max: 50, step: 1, unit: '%' },
-        { k: 'opacity', t: 'range', label: '막대 진하기', def: 40, min: 15, max: 90, step: 1, unit: '%' },
+        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '막대 진하기', def: 36, min: 15, max: 90, step: 1, unit: '%' },
         { k: 'labels', t: 'bool', label: '금액 표시', def: true },
         { t: 'sec', label: '큰 구간', adv: true },
-        { k: 'count', t: 'range', label: '큰 구간 개수', def: 3, min: 1, max: 8, step: 1 },
-        { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
+        { k: 'count', t: 'range', label: '큰 구간 개수', def: 4, min: 1, max: 8, step: 1 },
+        { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'short', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
         { t: 'note', label: 'OI 변화와 레버리지 구간으로 계산한 추정 모델입니다. 거래소가 공개한 실제 청산 주문 데이터가 아닙니다. 1시간봉 OI로 5분마다 다시 계산하고, 그 사이 가격이 지나간 구간의 막대는 바로 지웁니다. 코인 레버리지 분포를 가정한 모델이라 OI가 큰 BTC · ETH에서 가장 의미 있고, 거래가 적은 종목은 참고만 하세요.' }
     ]
 });
@@ -1349,7 +1349,10 @@ function paintDepth(ctx, w, h) {
     depthView.max = Math.max(mx, depthView.max * Math.pow(0.5, dt / 4000), 1);
     var ref = depthView.max;
     if (cfg.bars) {
-        ctx.fillStyle = CF.hexA(upC, cfg.opacity / 100);
+        var gx0 = L ? 0 : w, gx1 = L ? maxW : w - maxW, op = cfg.opacity / 100;
+        var gBid = ctx.createLinearGradient(gx0, 0, gx1, 0);
+        gBid.addColorStop(0, CF.hexA(upC, op * 0.45)); gBid.addColorStop(1, CF.hexA(upC, op));
+        ctx.fillStyle = gBid;
         for (k = 0; k < n; k++) {
             if (!(bid[k] > 0)) continue;
             var lo = (i0 + k) * step, hi = Math.min(lo + step, q.bid);          // a row can never reach above the best bid
@@ -1358,7 +1361,9 @@ function paintDepth(ctx, w, h) {
             len = Math.max(1.5, Math.min(1, bid[k] / ref) * maxW);
             ctx.globalAlpha = CF.legendHit && CF.legendHit(bx(len), y1, bx(len) + len, y2) ? 0.25 : 1; ctx.fillRect(bx(len), y1, len, Math.max(1, y2 - y1 - 0.6));
         }
-        ctx.fillStyle = CF.hexA(dnC, cfg.opacity / 100);
+        var gAsk = ctx.createLinearGradient(gx0, 0, gx1, 0);
+        gAsk.addColorStop(0, CF.hexA(dnC, op * 0.45)); gAsk.addColorStop(1, CF.hexA(dnC, op));
+        ctx.fillStyle = gAsk;
         for (k = 0; k < n; k++) {
             if (!(ask[k] > 0)) continue;
             var lo2 = Math.max((i0 + k) * step, q.ask), hi2 = (i0 + k) * step + step;   // ... nor below the best ask
@@ -1373,9 +1378,18 @@ function paintDepth(ctx, w, h) {
     var list = visibleWalls(cfg, pBot, pTop).sort(function (a, b) { return (a.y != null ? a.y : CF.yOf(a.p)) - (b.y != null ? b.y : CF.yOf(b.p)); }), lastLabelY = -99;
     list.forEach(function (wl) {
         var y = wl.y != null ? wl.y : CF.yOf(wl.p); if (y == null || y < 4 || y > h - 4) return;
-        var col = wl.bid ? upC : dnC, thick = wl.top ? 4 : 3;
+        var col = wl.bid ? upC : dnC, thick = wl.top ? 3.5 : 2.5;
         len = Math.max(6, Math.min(1, wl.v / ref) * maxW);
-        ctx.fillStyle = CF.hexA(col, wl.top ? 1 : 0.85); ctx.fillRect(bx(len), y - thick / 2, len, thick);     // the wall itself, drawn solid
+        var xBar = bx(len);
+        if (wl.top) {
+            ctx.fillStyle = CF.hexA(col, 0.16);
+            ctx.fillRect(xBar, y - (thick + 4) / 2, len, thick + 4);
+        }
+        ctx.fillStyle = CF.hexA(col, wl.top ? 0.96 : 0.8); ctx.fillRect(xBar, y - thick / 2, len, thick);     // the wall itself, drawn solid
+        if (wl.top) {
+            ctx.fillStyle = CF.hexA('#FFFFFF', 0.5);
+            ctx.fillRect(L ? xBar + len - 2 : xBar, y - thick / 2, 2, thick);
+        }
         // the label clears the depth bars beside it too, not just its own wall: on a bar of its own color it was unreadable
         var size = cfg.font || 11, near = len;
         if (cfg.bars) {
@@ -1450,10 +1464,10 @@ CF.registerFeature('depth', {
 // next to the last candle. Binance has no order-book history: the map exists only for the time the chart was open.
 var Heat = { COLS: 4320, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 1.5, cols: 0, med: 0, timer: null, off: null, buf: [] };
 var HEAT_PAL = {
-    fire: [[0.04, 20, 40, 110, 70], [0.25, 30, 100, 210, 130], [0.5, 0, 200, 200, 170], [0.75, 250, 215, 0, 200], [1, 255, 90, 50, 235]],
-    violet: [[0.04, 48, 35, 115, 65], [0.3, 98, 52, 185, 130], [0.65, 178, 58, 225, 185], [1, 245, 155, 255, 235]],
-    ice: [[0.04, 10, 25, 70, 60], [0.3, 25, 80, 190, 130], [0.6, 0, 185, 230, 180], [1, 235, 250, 255, 235]],
-    mono: [[0.04, 255, 255, 255, 20], [1, 255, 255, 255, 215]]
+    fire: [[0.04, 24, 38, 105, 42], [0.28, 16, 118, 196, 105], [0.55, 0, 208, 198, 155], [0.8, 255, 205, 30, 205], [1, 255, 110, 48, 235]],
+    violet: [[0.04, 48, 35, 115, 45], [0.3, 98, 52, 185, 115], [0.65, 178, 58, 225, 175], [1, 245, 155, 255, 235]],
+    ice: [[0.04, 10, 25, 70, 40], [0.3, 25, 80, 190, 115], [0.6, 0, 185, 230, 170], [1, 235, 250, 255, 235]],
+    mono: [[0.04, 255, 255, 255, 16], [1, 255, 255, 255, 215]]
 };
 // on a light background the palettes that end in white would hide the thickest orders: they end in a deep colour instead
 var HEAT_PAL_LIGHT = {
@@ -1717,17 +1731,23 @@ CF.registerFeature('heat', {
             if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
             Heat.loading = false;
         });
-        Heat.timer = setInterval(function () {
-            if (document.hidden || !CF.active()) return;
-            var n = Date.now();
-            if (Heat.loading) return;                                          // a stored map may be on its way
-            if ((Heat.cols === 0 || n - Heat.last >= Heat.dt * 1000 - 100) && heatSample()) Heat.last = n;
-            if (n - (Heat.savedAt || 0) > 180000) { Heat.savedAt = n; heatSave(); } // persist every 3 min (plus on stop)
-        }, 1000);
+        function heatTick() {
+            if (!Heat.timer || !Heat.key) return;
+            var n = Date.now(), stepMs = Heat.dt * 1000, nextMs = stepMs;
+            if (!document.hidden && CF.active()) {
+                if (!Heat.loading) {
+                    if ((Heat.cols === 0 || n - Heat.last >= stepMs - 100) && heatSample()) Heat.last = n;
+                    if (n - (Heat.savedAt || 0) > 180000) { Heat.savedAt = n; heatSave(); } // persist every 3 min (plus on stop)
+                }
+                nextMs = (Heat.loading || Heat.cols === 0) ? 1000 : clamp(stepMs - (Date.now() - Heat.last), 1000, stepMs);
+            }
+            Heat.timer = setTimeout(heatTick, nextMs);
+        }
+        Heat.timer = setTimeout(heatTick, 1000);
         XB.sync();                                                             // the deep book for far prices
     },
     stop: function () {
-        clearInterval(Heat.timer); Heat.timer = null;
+        clearTimeout(Heat.timer); Heat.timer = null;
         heatSave();
         if (Heat.off) { Heat.off(); Heat.off = null; }
         Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = []; Heat.key = null; Book.stop(); XB.sync();
@@ -1824,12 +1844,23 @@ function paintLiqLevels(ctx, w, h, levels) {
         if (c.price > pTop || c.price < pBot || (only && !only.has(c))) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
         // Ice-cyan / dual-tone palette avoids clashing with EMA 20 orange, gold levels, and order-book green/red
-        var isHot = hot.has(c), bw = Math.max(1, v / max * maxW), col = lmBarCol(cfg, c);
+        var isHot = hot.has(c), bw = Math.max(2, v / max * maxW), col = lmBarCol(cfg, c);
         var x0 = R ? w - bw : 0, baseAl = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(x0, y - 2, x0 + bw, y + 2) ? 0.25 : 1);
-        var al = isHot ? Math.min(0.95, baseAl * 1.45) : baseAl * 0.72, bh = isHot ? 4.5 : 2.5;
-        ctx.fillStyle = CF.hexA(col, al);
-        ctx.fillRect(x0, y - bh / 2, bw, bh);
-        if (isHot) tops.push({ y: y, v: v, col: col, bw: bw });
+        var al = isHot ? Math.min(0.92, baseAl * 1.45) : baseAl * 0.65, bh = isHot ? 4 : 2.2;
+        if (isHot) {
+            ctx.fillStyle = CF.hexA(col, Math.min(0.2, al * 0.26));
+            ctx.fillRect(x0, y - (bh + 4) / 2, bw, bh + 4);
+            var gr = ctx.createLinearGradient(R ? w : 0, 0, R ? x0 : x0 + bw, 0);
+            gr.addColorStop(0, CF.hexA(col, al * 0.35)); gr.addColorStop(1, CF.hexA(col, al));
+            ctx.fillStyle = gr;
+            ctx.fillRect(x0, y - bh / 2, bw, bh);
+            ctx.fillStyle = CF.hexA('#FFFFFF', Math.min(0.55, al * 0.65));
+            ctx.fillRect(R ? x0 : x0 + bw - 2, y - bh / 2, 2, bh);
+            tops.push({ y: y, v: v, col: col, bw: bw });
+        } else {
+            ctx.fillStyle = CF.hexA(col, al);
+            ctx.fillRect(x0, y - bh / 2, bw, bh);
+        }
     });
     var depthW = (!R && CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') ? w * CF.S('depth').barW / 100 : 0;
     tops.sort(function (a, b) { return b.v - a.v; });
@@ -1843,10 +1874,12 @@ function paintLiqLevels(ctx, w, h, levels) {
             endX = R ? lx - tw - 6 : lx + tw + 6;
         }
         if (cfg.lines && cfg.lines !== 'off') {
-            var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : 0.16);
+            var span = w * (cfg.lines === 'long' ? 0.45 : cfg.lines === 'full' ? 1 : 0.18);
             var toX = R ? Math.max(0, endX - span) : Math.min(cfg.lines === 'full' ? Math.max(endX, w - depthW - 4) : w, endX + span);
             if (R ? endX > 8 : toX > endX + 4) {
-                ctx.strokeStyle = CF.hexA(tagCol, 0.45); ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+                var lg = ctx.createLinearGradient(endX, 0, toX, 0);
+                lg.addColorStop(0, CF.hexA(tagCol, 0.52)); lg.addColorStop(1, CF.hexA(tagCol, 0.06));
+                ctx.strokeStyle = lg; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
                 ctx.beginPath(); ctx.moveTo(endX, t.y); ctx.lineTo(toX, t.y); ctx.stroke(); ctx.setLineDash([]);
                 if (!R && cfg.lines === 'full' && cfg.labels && w > 520 && toX - endX > 120) {
                     tag(ctx, fmtAmt(t.v), toX - 4, t.y - 6, tagCol, 'right');
