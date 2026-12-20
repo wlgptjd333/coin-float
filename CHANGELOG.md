@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.97.3] - 2026-12-21
+
+### Polished (PWH · PWL · PDH · PDL 가격 축 마이크로 배지 & 우측 페이드 헤어라인)
+- **Key Levels 가격 축 배지화 (`signals.js`, `chart_sheets.js`)**:
+  - `PWH` · `PWL` · `PDH` · `PDL` · `DO` 이름을 차트 캔들 안쪽에서 완전히 빼내어 **오른쪽 가격 축에 차분한 마이크로 배지(`lpos: 'axis'`)**로 옮겼어요(십자선 호버 시 자동 양보, 현재가 배지 아래 배치, 17px 충돌 방지).
+  - 가로선은 기간 시작점 쪽은 아주 연하게(`25%`) 흐려지고 오른쪽 가격 축 쪽으로 갈수록 또렷해지는 **우측 페이드 헤어라인 + 4px 앵커 눈금**으로 바꿔, 좌우 막대(VP · Liq Map · Depth)와 겹침 없이 한눈에 읽혀요.
+
+---
+
 ## [1.97.2] - 2026-12-21
 
 ### Optimized (접힌 DOM 스트림 완전 차단 0% 배터리 · 고급 DOM 기본 OFF · 청산 빈 타이머 제거)

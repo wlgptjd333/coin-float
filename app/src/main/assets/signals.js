@@ -241,13 +241,13 @@ CF.defineSettings('levels', {
         { k: 'wopen', t: 'bool', label: 'WO (이번 주 시가)', def: false },
         { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']] },
         { k: 'labels', t: 'bool', label: '선 위에 이름 표시', def: true },
-        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'right', opts: [['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
+        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'axis', opts: [['axis', '가격 축 (깔끔)'], ['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
         { k: 'cDay', t: 'color', label: '일간 색 (PDH·PDL·DO)', def: '#8FA3BF' },
         { k: 'cWeek', t: 'color', label: '주간 색 (PWH·PWL·WO)', def: '#D4A853' },
-        { t: 'note', label: '각 기간이 시작된 시각부터 오른쪽으로만 선을 긋습니다. 하루는 UTC 0시(한국 오전 9시), 한 주는 월요일 UTC 0시 기준입니다.' }
+        { t: 'note', label: '이름을 가격 축에 두면 차트 안 글자 겹침이 사라집니다. 선은 기간 시작 시각부터 오른쪽으로 은은하게 이어집니다(UTC 0시 기준).' }
     ]
 });
-var lv = { sym: '', at: 0, day: '', d: null, w: null, off: null, seq: 0 };
+var lv = { sym: '', at: 0, day: '', d: null, w: null, off: null, axOff: null, seq: 0 };
 function lvBars(iv) {
     var sym = CF.symbol(), v = CF.venue();
     if (v === 'bn') {
@@ -313,8 +313,8 @@ function lvPaint(ctx, w, h) {
     if (!list.length) return;
     var used = CF.pocY != null ? [CF.pocY] : [];                       // centres of the tags already on screen
     var clear = function (ty) { return used.every(function (u) { return Math.abs(u - ty) >= 12; }); };
-    var pos = c.lpos || 'right';
-    // Leave clean clearance for right-edge liquidity bars (Depth / Liq Map / VP) so level tags never collide
+    var pos = c.lpos || 'axis';
+    // Leave clean clearance for right-edge liquidity bars (Depth / Liq Map / VP) so in-chart tags never collide
     var rightPad = 6;
     if (CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') rightPad = Math.max(rightPad, w * CF.S('depth').barW / 100 + 8);
     if (CF.ind.liqmap && CF.S('liqmap').side === 'right') rightPad = Math.max(rightPad, w * CF.S('liqmap').barW / 100 + 8);
@@ -331,9 +331,20 @@ function lvPaint(ctx, w, h) {
             : c.style === 'dotted' ? [1.5, 4]
             : c.style === 'dashdot' ? [8, 4, 2, 4]
             : (l.tier === 'w' ? [4, 4] : [2, 4]);
-        var alpha = l.tier === 'w' ? 0.42 : l.tier === 'd' ? 0.32 : 0.26;
-        ctx.strokeStyle = CF.hexA(l.col, alpha); ctx.lineWidth = 1; ctx.setLineDash(dash);
+        var alpha = l.tier === 'w' ? 0.50 : l.tier === 'd' ? 0.38 : 0.28;
+        // Soft right-anchored gradient: whispers gently over past candles and sharpens cleanly toward the price axis
+        var gr = ctx.createLinearGradient(x0, 0, w, 0);
+        gr.addColorStop(0, CF.hexA(l.col, alpha * 0.25));
+        gr.addColorStop(0.65, CF.hexA(l.col, alpha * 0.72));
+        gr.addColorStop(1, CF.hexA(l.col, alpha));
+        ctx.strokeStyle = gr; ctx.lineWidth = 1; ctx.setLineDash(dash);
         ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+        // Crisp 4px anchor tick right at the price axis edge connecting the hairline to its axis pill
+        if (pos === 'axis' && c.labels) {
+            ctx.strokeStyle = CF.hexA(l.col, Math.min(0.85, alpha * 1.45)); ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(w - 4, y); ctx.lineTo(w, y); ctx.stroke();
+            return;
+        }
         if (!c.labels) return;
         ctx.font = '600 9.5px ui-monospace, -apple-system, "Segoe UI", Roboto, sans-serif';
         var nw = ctx.measureText(l.n).width, ty = y - 6.5, tx = lvSpot(nw, ty, pos, x0, xMax, clear);
@@ -357,11 +368,31 @@ function lvLegend(i) {
     if (lv.w && c.wopen) parts.push(span(c.cWeek, 'WO ' + CF.fmtPrice(lv.w.cur.o)));
     return parts.join(' ' + muted('·') + ' ');
 }
+function lvAxisLabels() {
+    var c = CF.S('levels');
+    if (!CF.ind.levels || !c.labels || (c.lpos || 'axis') !== 'axis') return [];
+    var list = lvList(), out = [], usedY = [], light = CF.C && CF.C.light;
+    list.forEach(function (l) {
+        var y = CF.yOf(l.p);
+        if (y == null || !isFinite(y) || usedY.some(function (u) { return Math.abs(u - y) < 17; })) return;
+        usedY.push(y);
+        var bg = l.tier === 'w' ? (light ? '#8A6720' : '#7D6022')
+            : l.tier === 'd' ? (light ? '#475569' : '#334155')
+            : (light ? '#64748B' : '#263042');
+        var fg = l.tier === 'w' ? '#FEF3C7' : l.tier === 'd' ? '#E2E8F0' : '#CBD5E1';
+        out.push({ y: y, text: l.n, bg: bg, fg: fg });
+    });
+    return out;
+}
 function lvSync() {
     if (CF.ind.levels) {
         lvLoad();
         if (!lv.off) lv.off = CF.layer('bottom', lvPaint);
-    } else if (lv.off) { lv.off(); lv.off = null; }
+        if (!lv.axOff && CF.axisLabels) lv.axOff = CF.axisLabels(lvAxisLabels);
+    } else {
+        if (lv.off) { lv.off(); lv.off = null; }
+        if (lv.axOff) { lv.axOff(); lv.axOff = null; }
+    }
 }
 
 // =====================================================================================================
