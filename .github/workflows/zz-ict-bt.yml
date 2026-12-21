@@ -1,0 +1,11 @@
+name: TEMP ict backtest
+on:
+  push:
+    branches: [claude/ict-bt]
+jobs:
+  bt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/backtest/ict.py /tmp/ictdata
