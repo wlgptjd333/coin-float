@@ -66,7 +66,7 @@ test('with a settings sheet open nothing behind it can be dragged: pane borders,
     assert.deepStrictEqual(await heights(page), before, 'pane heights unchanged');
     const hit = await page.evaluate(() => { const e = document.elementFromPoint(150, 150); return e && e.id; });
     assert.strictEqual(hit, 'sheet_bg', 'the chart behind gets no touches');
-    assert.ok(await page.$eval('#sheet_bg', e => e.classList.contains('show')), 'a tap above the sheet keeps it open');
+    assert.ok(await page.$eval('#sheet_bg', e => e.classList.contains('show')), 'a drag above the sheet keeps it open');
   } finally { stop(); await o.browser.close(); }
 });
 

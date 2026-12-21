@@ -117,7 +117,17 @@ function closeSheet() {
     var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
     backState();
 }
-$('sheet_bg').addEventListener('click', function (e) { if (e.target === $('sheet_bg') && !settingsKey) closeSheet(); });
+// A tap on the free space above any sheet closes it, a settings sheet too (only ✕ closed those, user 2026-12-22). A drag there
+// (a finger meant for the chart or the sheet's height) does nothing: the chart stays locked under an open sheet, as before.
+var bgTap = null;
+$('sheet_bg').addEventListener('pointerdown', function (e) { bgTap = e.target === $('sheet_bg') ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; });
+$('sheet_bg').addEventListener('pointercancel', function () { bgTap = null; });
+$('sheet_bg').addEventListener('pointerup', function (e) {
+    var t = bgTap; bgTap = null;
+    if (!t || e.target !== $('sheet_bg')) return;
+    if (Math.abs(e.clientX - t.x) > 10 || Math.abs(e.clientY - t.y) > 10 || Date.now() - t.t > 450) return;
+    closeSheet();
+});
 
 var tapAnchor = null, holdAnchorAt = 0, inHoldAnchor = false, ANCHOR_ROWS = '.fld, .row-opt, .ma-row, .tplrow, .drow, .li, .dr-row';
 function rowHead(r) {
