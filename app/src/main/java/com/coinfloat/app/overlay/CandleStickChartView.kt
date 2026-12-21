@@ -93,7 +93,6 @@ class CandleStickChartView @JvmOverloads constructor(
     private var isLoading = false
     private var errorMessage: String? = null
     private var currentLivePrice: Float? = null
-    private var isPriceUp: Boolean = true
     private var intervalMs = 15 * 60_000L
     private var isLightBg = false
 
@@ -144,10 +143,11 @@ class CandleStickChartView @JvmOverloads constructor(
         downPaint.color = down; wickDownPaint.color = down
         volUpPaint.color = Color.argb(90, Color.red(up), Color.green(up), Color.blue(up))
         volDownPaint.color = Color.argb(90, Color.red(down), Color.green(down), Color.blue(down))
-        val active = if (isPriceUp) up else down
-        currentPriceLinePaint.color = active; priceBadgePaint.color = active
         invalidate()
     }
+
+    /** The forming candle's open, or null before candles are loaded (the header colors its price from it). */
+    fun formingOpen(): Float? = if (klines.isEmpty() || isLoading || errorMessage != null) null else klines[klines.size - 1].open
 
     fun setInterval(interval: String) {
         intervalMs = intervalToMs(interval)
@@ -181,12 +181,7 @@ class CandleStickChartView @JvmOverloads constructor(
         val now = System.currentTimeMillis()
         if (price == currentLivePrice && (intervalMs <= 0L || now < last.openTime + intervalMs)) return
 
-        val prevPrice = currentLivePrice ?: last.close
-        if (price > prevPrice) isPriceUp = true else if (price < prevPrice) isPriceUp = false
         currentLivePrice = price
-        val activeColor = if (isPriceUp) upColor else downColor
-        currentPriceLinePaint.color = activeColor
-        priceBadgePaint.color = activeColor
 
         if (intervalMs > 0 && now >= last.openTime + intervalMs) {
             // the period ended: open the next candle from the live price instead of stretching the old one
@@ -360,6 +355,10 @@ class CandleStickChartView @JvmOverloads constructor(
             drawReadout(canvas, c, cw)
         } else {
             val live = currentLivePrice ?: klines.last().close
+            // the line and its badge take the forming candle's color (TradingView does the same). Before 1.98.5 they
+            // followed the last tick's direction, so a red candle ticking up showed a green line and badge.
+            val lineColor = LiveColor.of(klines.last().open, live, upColor, downColor)
+            currentPriceLinePaint.color = lineColor; priceBadgePaint.color = lineColor
             val ly = y(live).coerceIn(padTop, padTop + candleH)
             canvas.drawLine(padLeft, ly, padLeft + cw, ly, currentPriceLinePaint)
             drawBadge(canvas, formatLabelPrice(live), ly, cw, priceBadgePaint)

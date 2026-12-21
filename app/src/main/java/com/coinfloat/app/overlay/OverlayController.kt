@@ -72,6 +72,17 @@ class OverlayController(private val context: Context) {
         runOnMainThread {
             if (isMiniChartShowing && event.symbol == currentChartSymbol && event.interval == currentChartInterval) {
                 miniChartView?.applyKline(event.item)
+                // the header price moves with the candle and its line (1.98.5): the candle stream comes every 0.25 s,
+                // the price feed only at the floating window's refresh interval, so the header lagged the chart under it
+                val info = latestSymbolInfoMap[currentChartSymbol] ?: latestSymbolInfoMap[currentChartSymbol.uppercase()]
+                val day = (latestPriceMap[currentChartSymbol] ?: latestPriceMap[currentChartSymbol.uppercase()])?.dayChangePercent()
+                miniChartView?.updateHeader(
+                    com.coinfloat.app.market.displaySymbol(currentChartSymbol, info),
+                    PriceFormatter.formatPrice(event.item.close.toString(), info?.tickSize),
+                    event.item.close,
+                    day,
+                    canCycle = latestSettings.selectedSymbols.size > 1
+                )
             }
         }
     }
