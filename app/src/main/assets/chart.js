@@ -140,7 +140,6 @@ defineSettings('chart', {
             ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
         { k: 'tBg', t: 'color', label: '배경 색', def: '#16161E', showIf: function (c) { return c.theme === 'custom'; } },
         { k: 'tAccent', t: 'color', label: '강조 색 (선 차트 · 선택 표시)', def: '#7AA2F7', showIf: function (c) { return c.theme === 'custom'; } },
-        { t: 'note', label: 'Auto: 휴대폰이 다크 모드면 Soft Dark, 아니면 Paper. 어두운 방은 Night, 햇빛 아래는 Daylight가 잘 보여요. 색약이면 상승 / 하락 색을 Blue / Orange로. 테마를 누르면 캔들 색도 그 테마의 상승 · 하락 색으로 바뀝니다(캔들 색이 Red / Blue면 그대로). 직접 지정은 배경 · 강조 색만 고르면 나머지(창 · 선 · 글자 색)는 맞춰 만들어지고, 상승 · 하락 색은 위 "상승 / 하락 색"에서 정합니다. 밝은 배경 색을 고르면 라이트 테마(어두운 글자), 어두운 색을 고르면 다크 테마로 만들어져요.' },
         { k: 'grid', t: 'sel', label: '격자', def: 'both', opts: [['both', '가로·세로'], ['horz', '가로만'], ['none', '없음']] },
         { k: 'cross', t: 'sel', label: '십자선', def: 'free', opts: [['free', '자유'], ['magnet', '캔들에 붙이기']] },
         { k: 'tz', t: 'sel', label: '시간대', def: 'local', opts: [['local', '휴대폰 시간'], ['utc', 'UTC']] },
@@ -154,8 +153,7 @@ defineSettings('chart', {
         { t: 'sec', label: '하단 지표 창' },
         { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false },
         { k: 'paneNames', t: 'sel', label: '하단 지표 이름', def: 'full', opts: [['full', '이름 + 값'], ['dot', '점만 (누르면 보임)']] }
-    ],
-    credit: '차트 엔진: TradingView Lightweight Charts™ (Apache-2.0) · © TradingView, Inc. · https://www.tradingview.com'
+    ]
 });
 defineSettings('vol', {
     title: '거래량 설정', onChange: calcChanged,

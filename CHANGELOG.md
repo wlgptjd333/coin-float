@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.9] - 2026-12-21
+
+### 차트 설정
+- 차트 설정의 "설명" 탭을 없앴어요. 열면 설정만 바로 보여요. 테마 설명 문단도 뺐어요(테마 이름과 미리보기로 충분해요).
+- 차트 엔진 라이선스 표기(TradingView Lightweight Charts™, Apache-2.0)는 위키 맨 아래 작은 글씨로 옮겼어요. 앱 정보의 오픈소스 고지에도 그대로 있어요.
+
 ## [1.99.8] - 2026-12-21
 
 ### 시트

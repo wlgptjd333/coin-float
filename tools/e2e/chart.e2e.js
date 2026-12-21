@@ -896,3 +896,16 @@ test('a tap above an open settings sheet closes it; a drag there leaves it open 
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('chart settings open straight on the settings (no 설명 tab); the chart engine notice sits at the bottom of the wiki', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.click('#cfg_btn'); await page.waitForTimeout(400);
+    assert.strictEqual(await page.$('#sheet > .dtabs'), null, 'no 설정 / 설명 tabs');
+    assert.ok(!/Lightweight Charts/.test(await page.$eval('#sheet', e => e.textContent)));
+    await page.click('#sheet .row-opt:has-text("위키")'); await page.waitForTimeout(400);
+    assert.ok(/TradingView Lightweight Charts™ \(Apache-2\.0\)/.test(await page.$eval('#sheet .wiki-credit', e => e.textContent)), 'the notice is in the wiki');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
