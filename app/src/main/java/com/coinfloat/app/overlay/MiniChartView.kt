@@ -350,8 +350,12 @@ class MiniChartView(
             if (symbolChanged) lastPriceFloat = null
         }
         if (currentPrice != null) {
+            // the same color as the forming candle and the price line under it (1.98.5); before the candles load, the
+            // last tick's direction
+            val open = chartView.formingOpen()
             val prev = lastPriceFloat
-            if (prev != null) {
+            if (open != null) lastColor = LiveColor.of(open, currentPrice, upColor, downColor)
+            else if (prev != null) {
                 if (currentPrice > prev) lastColor = upColor else if (currentPrice < prev) lastColor = downColor
             }
             lastPriceFloat = currentPrice
