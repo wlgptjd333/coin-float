@@ -120,7 +120,7 @@ function replayPick() {
 }
 chart.subscribeClick(function (param) {
     if (!RP || !RP.picking || !param || param.time == null) return;
-    var i = indexOfTime(param.time); if (i < 30) { toast('조금 더 오른쪽 봉을 골라 주세요 (지표 계산에 앞쪽 봉이 필요해요)'); return; }
+    var i = indexOfTime(param.time); if (i < 30) { toast('조금 더 오른쪽 봉을 골라 주세요'); return; }
     replayStart(i);
 });
 function replayStart(i) {
@@ -218,7 +218,7 @@ function replayEnd(silent, skipReload) {
     }
     if (silent || !r.trades.length) return;
     var win = r.trades.filter(function (x) { return x.pnl > 0; }).length, sum = r.trades.reduce(function (s, x) { return s + x.pnl; }, 0);
-    var rows = [noteRow('수수료와 슬리피지는 빼지 않은 단순 계산입니다. 진입 · 청산은 그 봉의 종가입니다.')];
+    var rows = [noteRow('수수료와 슬리피지를 빼지 않은 계산이에요. 진입과 청산은 그 봉의 종가예요.')];
     var head = document.createElement('div'); head.className = 'fpi-sum';
     head.innerHTML = '<span>거래 <b>' + r.trades.length + '번</b></span><span>승률 <b>' + Math.round(win / r.trades.length * 100) + '%</b></span><span>누적 <b style="color:' + (sum >= 0 ? C.up : C.down) + '">' + (sum >= 0 ? '+' : '') + sum.toFixed(2) + '%</b></span>';
     rows.unshift(head);

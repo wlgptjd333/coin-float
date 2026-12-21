@@ -1589,7 +1589,7 @@ function syncFeatures() {
     var binance = venueOf(symbol) === 'bn';
     Object.keys(features).forEach(function (key) {
         var f = features[key], on = !!(FEATURE_IND[key] ? FEATURE_IND[key]() : ind[key]);
-        if (on && !binance && active && candles.length && featureNote !== symbol) { featureNote = symbol; toast('호가·청산·미결제약정 같은 오더플로우 지표는 Binance 종목에서만 나와요'); }
+        if (on && !binance && active && candles.length && featureNote !== symbol) { featureNote = symbol; toast('오더플로우 지표는 바이낸스 종목에서만 나와요'); }
         var shown = !PANE_FEATURE[key] || paneVisible(PANE_FEATURE[key]);
         var want = on && shown && binance && active && candles.length > 0 && !provisional && !rpActive();
         if (want && !f.running) { f.running = true; try { f.start(); } catch (e) { console.error(e); } }
@@ -3335,7 +3335,7 @@ function cmpLegend(i) {
     return parts.join(' ');
 }
 function openCompare() {
-    var rows = [noteRow('다른 코인을 겹쳐서, 화면 첫 봉부터 얼마나 오르고 내렸는지 비교합니다(최대 3개). 위쪽 수치에 각 코인의 % 변화가 나옵니다.')];
+    var rows = [noteRow('다른 코인을 최대 3개 겹쳐, 화면 첫 봉부터 몇 % 움직였는지 비교해요.')];
     cmp.list.forEach(function (sym) {
         var r = document.createElement('div'); r.className = 'row-opt';
         r.innerHTML = '<span style="flex:1"><span style="color:' + cmpText(sym) + '">●</span> ' + sym + '</span><button class="tag" aria-label="빼기" style="color:' + C.down + '">✕</button>';
@@ -5242,7 +5242,7 @@ window.CF = {
         if (!candles.length) return;
         if (DR.hidden) { DR.hidden = false; LS.set('drHidden', false); }
         DR.list.push({ id: DR.nextId++, type: 'hline', a: { time: candles[candles.length - 1].time, price: p } });
-        DR.save(); DR.redraw(); refreshRail(); toast('수평선을 그렸어요 · 누르면 색 · 알람을 바꿀 수 있어요');
+        DR.save(); DR.redraw(); refreshRail(); toast('수평선을 그렸어요. 눌러서 색과 알람을 바꿀 수 있어요');
     },
     onDrawingsSaved: function (fn) { drSaveHooks.push(fn); }, onDrawingAlert: function (fn) { drAlertHook = fn; },
     // auto analysis "선 고정": copies of its lines as ordinary drawings (editable, kept, listed under 그린 것)

@@ -570,7 +570,7 @@ function fpInspect(param) {
     if (!param || param.time == null || !param.point || CF.drawingBusy()) return;
     var i = CF.indexOfTime(param.time); if (i < 0) return;
     var cs = CF.candles(), c = cs[i], cl = cells(c.time, candleEnd(i), srcKey());
-    if (!cl || !cl.rows.size) { CF.toast('이 봉은 체결 기록이 없어요 · 풋프린트를 켠 뒤 불러온 구간만 있어요'); return; }
+    if (!cl || !cl.rows.size) { CF.toast('이 봉은 체결 기록이 없어요'); return; }
     var lo = Infinity, hi = -Infinity; cl.rows.forEach(function (v, k) { if (k < lo) lo = k; if (k > hi) hi = k; });
     var k = 1; for (var n = 0; n < NICE.length && (hi - lo) / NICE[n] > 36; n++) k = NICE[Math.min(n + 1, NICE.length - 1)];
     var bins = binned(cl, k), keys = Array.from(bins.keys()).sort(function (a, b) { return b - a; }), max = 0, poc = null, tot = 0;
@@ -617,7 +617,7 @@ CF.registerFeature('fp', {
         chart.subscribeDblClick(fpInspect);
         fpTimer = setInterval(function () { if (document.hidden || !CF.active()) return; fpSync(false); }, 2500);   // new data turns more candles into footprints
         fpSync(true);
-        if (!fp.active) CF.toast('풋프린트: 차트를 확대하면 가격별 체결량이 보여요');
+        if (!fp.active) CF.toast('확대하면 가격별 체결량이 보여요');
     },
     stop: function () {
         fp.on = false; fp.lastVer = -1; fp.lastVis = '';

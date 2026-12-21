@@ -532,7 +532,7 @@ function briefOpen() {
 }
 function openBrief(forceRefresh) {
     var sym = CF.symbol();
-    if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { CF.toast('시장 브리핑은 Binance 선물 종목에서 볼 수 있어요'); return; }
+    if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { CF.toast('시장 브리핑은 바이낸스 선물 종목에서 볼 수 있어요'); return; }
     var base = sym.replace(/USDT$/, ''), seq = ++briefSeq;
     var cached = forceRefresh !== true && briefCache[sym];
     if (cached && Date.now() - cached.at < 30000) {
@@ -679,7 +679,7 @@ function aiText(d, base) {
     return L.join('\n');
 }
 function copyAi(text) {
-    var B = window.AndroidBridge, ok = function () { CF.toast('AI 질문용 브리핑을 복사했어요 · 제미나이/클로드/ChatGPT에 붙여넣고 물어보세요'); };
+    var B = window.AndroidBridge, ok = function () { CF.toast('브리핑을 복사했어요. AI 채팅에 붙여 넣어 물어보세요'); };
     if (B && typeof B.copyText === 'function') { try { B.copyText(text); ok(); } catch (e) { CF.toast('복사하지 못했어요'); } return; }
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(ok, function () { CF.toast('복사하지 못했어요'); }); return; }
     CF.toast('이 브라우저는 복사를 지원하지 않아요');
