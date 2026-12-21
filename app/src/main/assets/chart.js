@@ -37,6 +37,9 @@ function bridge(name, arg) {
     try { if (window.AndroidBridge && typeof window.AndroidBridge[name] === 'function') window.AndroidBridge[name](arg == null ? '' : String(arg)); } catch (e) { /* ignore */ }
 }
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
+// the phone's "remove animations" setting (Android accessibility / prefers-reduced-motion): drawn animations skip to the end
+var RM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+function reducedMotion() { return !!(RM && RM.matches); }
 
 // =====================================================================================================
 // Settings store: every indicator (and the chart itself) declares a schema; the same renderer builds each settings
@@ -5255,7 +5258,7 @@ window.CF = {
     cvdExtra: function (fn) { cvdExtra = fn; },
     axisLabels: function (fn) { axisHooks.push(fn); return function () { var i = axisHooks.indexOf(fn); if (i >= 0) axisHooks.splice(i, 1); redrawLayers(); }; },
     _syncDirty: false,
-    markSyncDirty: function () { CF._syncDirty = true; },
+    markSyncDirty: function () { CF._syncDirty = true; }, reducedMotion: reducedMotion,
     // Internal core hooks for extracted chart_*.js modules (loaded synchronously before flow.js..cloud.js)
     _: {
         $: $, INTERVALS: INTERVALS, SCHEMA: SCHEMA, HELP: HELP, PALETTE: PALETTE, HEX: HEX, MAX_LINES: MAX_LINES,
