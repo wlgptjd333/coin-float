@@ -873,3 +873,26 @@ test('the wiki opens from the chart settings (⚙) and its back button returns t
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('a tap above an open settings sheet closes it; a drag there leaves it open and the chart untouched', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    const shown = () => page.$eval('#sheet_bg', e => e.classList.contains('show'));
+    await page.click('#cfg_btn'); await page.waitForTimeout(400);
+    assert.ok(await shown(), 'chart settings open');
+    const top = await page.$eval('#sheet_grip', e => e.getBoundingClientRect().top);
+    const y = Math.max(60, top - 120), range0 = await page.evaluate(() => JSON.stringify(window.__cf.chart.timeScale().getVisibleLogicalRange()));
+    // a drag over the chart: the sheet stays, the chart does not scroll
+    await page.mouse.move(180, y); await page.mouse.down(); await page.mouse.move(120, y + 40, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(200);
+    assert.ok(await shown(), 'a drag keeps the sheet open');
+    assert.strictEqual(await page.evaluate(() => JSON.stringify(window.__cf.chart.timeScale().getVisibleLogicalRange())), range0, 'the chart did not move');
+    // a tap closes it, like every other sheet
+    await page.mouse.click(180, y); await page.waitForTimeout(250);
+    assert.ok(!(await shown()), 'a tap above closes the chart settings');
+    await page.click('#ind_btn'); await page.waitForTimeout(400);
+    await page.mouse.click(180, 70); await page.waitForTimeout(250);
+    assert.ok(!(await shown()), 'and the indicator sheet');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

@@ -381,7 +381,7 @@ body.pdragging, body.pdragging * { cursor: grabbing !important; user-select: non
 #sheet_bg.live.show { animation: none; }
 @keyframes dim-in { from { background-color: rgba(0, 0, 0, 0); } }
 #sheet_bg.live { background: transparent; }
-/* settings: the sheet stays open (a tap above it does nothing), and nothing behind it can be dragged or resized */
+/* settings: a tap above the sheet closes it (as every sheet), and nothing behind it can be dragged or resized */
 #sheet_bg.cfg #sheet, #sheet_bg.cfg #sheet_grip { pointer-events: auto; }
 /* the grey bar on top is a real handle: drag it to make the sheet taller or shorter, far down to close */
 #sheet_grip { flex: 0 0 auto; width: 100%; max-width: 440px; height: 20px; background: var(--sheet, var(--panel)); border-radius: 20px 20px 0 0; border-top: 1px solid var(--hair); box-shadow: 0 -8px 26px rgba(0, 0, 0, .32); touch-action: none; cursor: ns-resize; position: relative; z-index: 1; animation: sheet-up .2s ease-out; }
