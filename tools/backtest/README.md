@@ -178,3 +178,13 @@ data.binance.vision. Decoys are the same line shifted by +-1 / 1.5 / 2 ATR. `res
 is broken more often than its shifted copies (15m bounce-minus-break +8.5 points against +12 to +31), a cross has no
 follow-through (+0.025 ATR, t 1.7), and price 1-3 ATR away keeps drifting away about 0.14 ATR in 4 h, the same as a plain
 average of the day. Kept as a context line, not a level.
+
+## FVG, iFVG and EQL / EQH drawn the ICT way (`ict.py`)
+
+Retest of `levels.js` (which counted every gap regardless of trend) the way traders mark them up: unfilled gaps of 0.3 ATR+,
+first retrace to the 50 % CE, split into with-structure-and-EMA-200, against and mixed; gaps closed through and retested from
+the other side (iFVG); and two equal swing lows / highs swept by a wick and closed back inside, against the same sweep of a single
+swing. Binance spot 1h / 4h, 2018-01 to 2026-11, BTC + ETH and then SOL, BNB, XRP, ADA, DOGE as an out-of-sample set.
+`results-2026-12-22-ict.txt`: the real gap is at or below its decoy (the same zone 1-1.5 ATR further away) on every set, a trend
+filter adds nothing, the one iFVG hint (BTC + ETH 4h) vanished on the other coins, and equal-level sweeps do no better than
+single ones. FVG stays out of the app (removed in 1.98.7).
