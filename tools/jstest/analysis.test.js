@@ -70,3 +70,22 @@ test('log mode: bigFib computes geometric 0.5 level in log mode and arithmetic i
     assert.ok(Math.abs(mLin - 250) < 2, 'linear 0.5 near 250, got ' + mLin);
     assert.ok(Math.abs(mLog - 200) < 2, 'log 0.5 near 200, got ' + mLog);
 });
+
+test('big channel: rising parallel daily swings give one channel, the forming candle is left out', function () {
+    var ctxP = { window: { CF: {} }, Math: Math, JSON: JSON };
+    vm.createContext(ctxP);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'patterns.js'), 'utf8'), ctxP);
+    var P = ctxP.window.CF.patterns, D = 86400, cs = [], t = 1e9, i, k;
+    // a rising channel in log price: floor and roof both grow 1% a candle, swings every 10 candles
+    for (k = 0; k < 16; k++) for (i = 0; i < 10; i++) {
+        var n = k * 10 + i, f = 100 * Math.exp(0.01 * n), pos = k % 2 ? 1 - i / 9 : i / 9, p = f * Math.exp(0.15 * pos);
+        cs.push(bar(t + n * D, p, p * 1.002, p * 0.998, p));
+    }
+    cs.push(bar(t + cs.length * D, 1, 1e6, 0.01, 1));                    // a wild forming candle must not count
+    var r = load().bigChannel(cs, D, P);
+    assert.ok(r.ch, 'channel found');
+    assert.ok(/^(chup|range)$/.test(r.ch.kind), 'kind ' + r.ch.kind);
+    assert.ok(r.ch.up.log && Math.abs(r.ch.up.s - r.ch.dn.s) < 0.004, 'parallel');
+    assert.strictEqual(r.t0, t);
+    assert.strictEqual(r.until, (cs[cs.length - 2].time + 2 * D) * 1000 + 60000);
+});

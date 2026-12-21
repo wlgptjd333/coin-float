@@ -136,8 +136,10 @@ CF.defineSettings('auto', {
         { k: 'fibBase', t: 'sel', label: '피보나치 기준 파동', def: 'now', opts: [['now', '지금 파동 (0.705 · 0.786)'], ['big', '큰 파동']], showIf: function (c) { return !!c.fib; } },
         { k: 'fibAll', t: 'bool', label: '피보나치 모든 비율', sub: '끄면 핵심 비율만', def: false, showIf: function (c) { return !!c.fib; } },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
+        { k: 'bigCh', t: 'bool', label: '큰 봉 채널', def: false },
+        { k: 'bigChExt', t: 'bool', label: '채널 확장선', def: false, showIf: function (c) { return !!c.bigCh; } },
         { t: 'custom', build: function () { return pinRow(); } },
-        { t: 'note', label: '큰 흐름 지지 · 저항은 한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)으로 그려요. 피보나치 모든 비율을 끄면 지금 파동은 0.705 · 0.786, 큰 파동은 가격 위 · 아래 두 줄만 보여요.' },
+        { t: 'note', label: '큰 흐름 지지 · 저항은 한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)으로 그려요. 피보나치 모든 비율을 끄면 지금 파동은 0.705 · 0.786, 큰 파동은 가격 위 · 아래 두 줄만 보여요.\n큰 봉 채널: 일봉(일봉 이상 차트는 주봉)의 마감된 고점 · 저점 두 개씩으로 그린 평행 채널 하나예요. 그 봉이 마감할 때만 다시 계산해서, 하루 동안은 같은 선이에요. 확장선은 채널 폭만큼 위 · 아래로 한 번 더 그린 선이에요.' },
         { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 로그 · 일반 축, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.\n선 이름 · 숫자는 봉을 가리지 않는 자리로 옮겨지고, 자리가 없으면 숨습니다.' },
         { t: 'note', label: '백테스트(BTC 2018~2026, 15분 · 1시간 · 4시간, tools/backtest/levels.js): 같은 거리의 가짜 선과 비교하면 오더블록(+2 ~ +3%p)과 지금 파동의 깊은 피보나치 0.705 · 0.786(+2 ~ +5%p)만 조금 나았고, 지지 · 저항, 추세 · 채널, 골든 포켓(0.618 ~ 0.65), FVG(50% 선 · 큰 갭 · 큰 봉 갭 포함), 하모닉은 차이가 없었습니다. 그래서 FVG와 하모닉은 뺐습니다. 선은 자리 지도이고, 맞는다는 보장이 아닙니다. 자세한 순위는 지표 › 위키 › 지지 · 저항.' }
     ]
@@ -252,8 +254,40 @@ function bigFetch() {
 // Fibonacci ratios are measured in plain price, as everywhere else. Both are drawn point by point, so every
 // line passes through its swing points on either axis (straight on one, gently curved on the other).
 var TL_LOG = true;
+// The big-timeframe channel (1.98.8): one parallel channel on daily candles (weekly when the chart is daily or longer), from
+// finished swings only. It is fetched once per closed candle of that timeframe, so it moves at most once a day.
+var BIGCH_DAY = 86400, bch = { key: '', until: 0, busy: false, seq: 0, ch: null, t0: 0, step: 0 };
+function bigChTf() { var iv = CF.interval(); return /^(1d|3d|1w|1M)$/.test(iv) ? '1w' : '1d'; }
+// one parallel channel from the finished candles of the big timeframe (the forming one is dropped: it would move its swings)
+function bigChannel(cs, step, P) {
+    if (cs.length > 1) cs = cs.slice(0, -1);
+    var last = cs.length - 1, ch = null;
+    if (last > 60) {
+        var A = P.atrAt(cs, Math.max(1, last - 100), last, 14), z = A > 0 ? P.zigzag(cs, Math.max(1, last - 300), last, A * 2.5) : null;
+        ch = z ? P.channel(cs, z, last, A, true) : null;
+        if (ch && !/^(chup|chdn|range)$/.test(ch.kind)) ch = null;          // parallel only
+    }
+    // the next look: once the next candle of that timeframe has closed
+    return { ch: ch, t0: last >= 0 ? cs[0].time : 0, step: step, until: last >= 0 ? (cs[last].time + 2 * step) * 1000 + 60000 : 0 };
+}
+function bigChFetch() {
+    if (!CF.S('auto').bigCh || !CF.klines || !CF.patterns) { bch.ch = null; bch.key = ''; bch.until = 0; return; }
+    var tf = bigChTf(), key = CF.symbol() + '|' + tf;
+    if (key !== bch.key) { bch.ch = null; bch.until = 0; }
+    if ((bch.busy && key === bch.key) || (key === bch.key && Date.now() < bch.until)) return;
+    var seq = ++bch.seq; bch.busy = true; bch.key = key;
+    CF.klines(tf, 500).then(function (cs) {
+        if (seq !== bch.seq) return;
+        bch.busy = false;
+        if (bch.key !== CF.symbol() + '|' + bigChTf()) return;
+        var r = bigChannel(cs, tf === '1w' ? 7 * BIGCH_DAY : BIGCH_DAY, CF.patterns);
+        bch.ch = r.ch; bch.t0 = r.t0; bch.step = r.step; bch.until = Math.max(r.until, Date.now() + 5 * 60000);       // never sooner than 5 minutes
+        CF.redrawNow();
+    }, function () { if (seq === bch.seq) { bch.busy = false; bch.until = Date.now() + 5 * 60000; } });
+}
 function compute() {
     bigFetch();
+    bigChFetch();
     // the last candle is still forming: it is left out, so the lines only change when a candle closes
     var cs = CF.candles(), n = cs.length, last = n - 2;
     var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + CF.symbol();
@@ -350,6 +384,26 @@ function paintBottom(ctx, w, h) {
     });
     ctx.restore();
 }
+// the big channel: its lines are given per candle of their own timeframe; here they are read by time, so they land on the
+// right prices on any chart interval
+function paintBigCh(ctx, w, h, ext) {
+    var cs = CF.candles(), n = cs.length; if (n < 2) return;
+    var L = bch.ch, P = CF.patterns, ivSec = cs[n - 1].time - cs[n - 2].time; if (!(ivSec > 0)) return;
+    var timeOf = function (i) { return cs[n - 1].time + (i - (n - 1)) * ivSec; };
+    var big = function (t) { return (t - bch.t0) / bch.step; };
+    var lineAt = function (ln, shift) { return function (i) { var p = P.at(ln, big(timeOf(i))); return ln.log ? p * Math.exp(shift) : p + shift; }; };
+    var width = L.up.a - L.dn.a;                                       // the channel's width (in log price for a log line)
+    var startT = bch.t0 + L.start * bch.step, i0 = Math.max(0, Math.round((n - 1) - (cs[n - 1].time - startT) / ivSec)), i1 = n - 1 + 20;
+    var col = CF.C.inkDim;
+    var draw = function (f, dash, alpha) {
+        ctx.setLineDash(dash); ctx.strokeStyle = CF.hexA(col, alpha); ctx.lineWidth = 1; ctx.beginPath();
+        if (trace(ctx, f, i0, i1)) ctx.stroke();
+    };
+    draw(lineAt(L.up, 0), [], T.key);
+    draw(lineAt(L.dn, 0), [], T.key);
+    if (ext) { draw(lineAt(L.up, width), [4, 4], T.ctx); draw(lineAt(L.dn, -width), [4, 4], T.ctx); }
+    ctx.setLineDash([]);
+}
 function paintTop(ctx, w, h) {
     var s = st.show; if (!s) return;
     var n = CF.candles().length, used = [];
@@ -406,6 +460,7 @@ function paintTop(ctx, w, h) {
         });
         dots(ctx, L.pts, CF.hexA(ac, T.key));
     }
+    if (c.bigCh && bch.ch) paintBigCh(ctx, w, h, !!c.bigChExt);
     if (s.fib) {
         var F = s.fib, gold = CF.C.inkDim,   // neutral: gold already means POC, orange EMA 20 and the weekly levels
              fa = xi(F.a.i), fb = xi(F.b.i), ya = CF.yOf(F.a.p), yb = CF.yOf(F.b.p);
@@ -520,5 +575,5 @@ CF.legendItems(function () {
     if (CF.ind.auto && !st.off) sync(true);
     return [CF.builtinItem('auto', '<b>Auto S/R</b>' + (CF.ind.auto ? ' ' + legend() : ''))];
 });
-window.__auto = { analyze: analyze, bigFib: bigFib, nowFib: nowFib, tlAt: tlAt, st: st, big: big };
+window.__auto = { bigChannel: bigChannel, bigCh: function () { return bch; }, analyze: analyze, bigFib: bigFib, nowFib: nowFib, tlAt: tlAt, st: st, big: big };
 })();
