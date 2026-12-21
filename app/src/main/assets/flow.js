@@ -548,7 +548,7 @@ var FLASH_MS = 1200;
 // or off screen costs nothing), and stops when no ring is left.
 function flashStart(o, f) { f.ms = Date.now(); o.flash = f; }
 function flashKick() {
-    if (flashLoop.on || document.hidden || !CF.active()) return;
+    if (flashLoop.on || document.hidden || !CF.active() || CF.reducedMotion()) return;
     flashLoop.on = true; requestAnimationFrame(flashLoop);
 }
 function flashLoop() {

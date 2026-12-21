@@ -64,6 +64,9 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .chip.active { color: var(--strong); background: var(--line); font-weight: 600; }
 .tb-btn { flex: 0 0 auto; height: 30px; min-width: 30px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text); display: flex; align-items: center; justify-content: center; gap: 4px; }
 .tb-btn:active, .chip:active, .tool:active { background: var(--line); }
+/* a short press feedback: the button gives a little under the finger (one-off, no loop) */
+.tb-btn, .chip, .tool { transition: background .12s, transform .1s ease-out; }
+.tb-btn:active, .chip:active, .tool:active { transform: scale(.94); }
 .tb-btn svg { width: 18px; height: 18px; }
 #intervals .chip.more { color: var(--muted); padding: 0 8px; }
 #alert_btn { position: relative; }
@@ -362,16 +365,21 @@ body.pdragging, body.pdragging * { cursor: grabbing !important; user-select: non
 #conn { position: absolute; top: 8px; left: 8px; right: 8px; margin: 0 auto; width: fit-content; max-width: calc(100% - 16px); z-index: 25; padding: 5px 12px; border-radius: 14px; background: rgba(240, 185, 11, .94); color: #1a1a1a; font-size: 11.5px; font-weight: 600; display: none; pointer-events: none; text-align: center; }
 #conn.show { display: block; }
 #loading { position: absolute; inset: 0; z-index: 20; background: var(--bg); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; gap: 10px; transition: opacity .2s; pointer-events: none; }
-#loading.hide { opacity: 0; }
+/* faded out, it also stops spinning: an endless spinner under an invisible layer kept the GPU busy while the chart was open */
+#loading.hide { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s linear .2s; }
+#loading.hide .spinner { animation: none; }
 .spinner { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #toast { position: absolute; top: 44px; left: 12px; right: 12px; margin: 0 auto; width: fit-content; max-width: calc(100% - 24px); z-index: 120; padding: 7px 12px; border-radius: 14px; background: rgba(var(--panel-rgb), .97); border: 1px solid var(--line); font-size: 12px; display: none; align-items: center; gap: 8px; }
-#toast.show { display: flex; }
+#toast.show { display: flex; animation: toast-in .18s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 #toast button { flex: 0 0 auto; white-space: nowrap; background: var(--accent); color: var(--accent-fg, #fff); border-radius: 10px; padding: 3px 9px; font-size: 11.5px; }
 
 /* ---- bottom sheet -------------------------------------------------------------------------------- */
 #sheet_bg { position: absolute; inset: 0; z-index: 100; background: rgba(0, 0, 0, .45); display: none; flex-direction: column; align-items: center; justify-content: flex-end; }
-#sheet_bg.show { display: flex; }
+#sheet_bg.show { display: flex; animation: dim-in .18s ease-out; }
+#sheet_bg.live.show { animation: none; }
+@keyframes dim-in { from { background-color: rgba(0, 0, 0, 0); } }
 #sheet_bg.live { background: transparent; }
 /* settings: the sheet stays open (a tap above it does nothing), and nothing behind it can be dragged or resized */
 #sheet_bg.cfg #sheet, #sheet_bg.cfg #sheet_grip { pointer-events: auto; }
@@ -391,6 +399,10 @@ html.light #sheet_grip { box-shadow: 0 -6px 22px rgba(0, 0, 0, .12); }
 #sheet_bg.find #sheet { max-height: none; height: 100%; border-radius: 0; animation: none; }
 #sheet { animation: sheet-up .2s ease-out; }
 @keyframes sheet-up { from { transform: translateY(28px); opacity: .5; } to { transform: none; opacity: 1; } }
+/* the phone's "remove animations" setting: no slides, fades or spins, only the end state */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}
 #sheet h3 { font-size: 14px; padding: 10px 16px 6px; color: var(--strong); display: flex; align-items: center; gap: 6px; position: sticky; top: 0; background: var(--panel); z-index: 3; }
 #sheet h3 > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sheet h3 .back { flex: 0 0 auto; color: var(--muted); font-size: 18px; padding: 0 8px 0 0; line-height: 1; }
