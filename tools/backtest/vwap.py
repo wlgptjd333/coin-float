@@ -9,7 +9,9 @@
 #          the day's open and a plain average of the day's closes (no volume) at the same distance: is the VWAP a magnet?
 #  cross : a close crossing the line; the move in the crossing's direction after H candles, in ATR, against the same for
 #          the decoy crossings.
-# usage: python3 tools/backtest/vwap.py [cache_dir]
+# usage: python3 tools/backtest/vwap.py [cache_dir]   (data.binance.vision must be reachable)
+# Result (results-2026-12-21-vwap.txt): no level effect (broken more often than its shifted copies), no follow-through after a
+# cross, a small drift away from it when price is 1-3 ATR off (the same as a plain average of the day, below fees).
 import sys, os, io, zipfile, urllib.request, math
 CACHE = sys.argv[1] if len(sys.argv) > 1 else 'vwapdata'
 os.makedirs(CACHE, exist_ok=True)
