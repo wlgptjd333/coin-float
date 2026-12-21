@@ -5,6 +5,8 @@
 #  touch : first touch after 4 candles clear of the line (from above = support, from below = resistance), not in the first
 #          8 candles of the day. race: within H candles of the same day, does a close reach R ATR on the near side (bounce)
 #          before a close R ATR through (break)? edge = bounce% - break%.
+#  pull  : price k ATR away from the line (k 1 / 2 / 3, buckets): the move back toward it after H candles, in ATR, for the VWAP,
+#          the day's open and a plain average of the day's closes (no volume) at the same distance: is the VWAP a magnet?
 #  cross : a close crossing the line; the move in the crossing's direction after H candles, in ATR, against the same for
 #          the decoy crossings.
 # usage: python3 tools/backtest/vwap.py [cache_dir]
@@ -124,3 +126,26 @@ for tf, H in TFS.items():
         print('  VWAP touch edge minus decoys: %+5.1f points (z %+4.1f)' % (100 * (p1 - p2), z))
         rc = pool[0.0][3]
         print('  cross: VWAP %+6.3f ATR (t %+4.1f) vs decoys %+6.3f ATR (t %+4.1f) after %d candles' % (sum(rc) / len(rc), tstat(rc), sum(dcross) / len(dcross), tstat(dcross), H))
+
+# ---- pull: is price drawn back to the VWAP more than to the day's open or a plain average of the day? -----------------------
+print('\npull: price k..k+1 ATR away (k = 1, 2, 3; first 8 candles of the day skipped), mean move back toward the line after H')
+for tf, H in TFS.items():
+    acc = {}
+    for sym in COINS:
+        cs = load(sym, tf)
+        if len(cs) < 1000: continue
+        vw, atr, day, k = prep(cs); n = len(cs)
+        op = [0.0] * n; av = [0.0] * n; s_ = 0.0; c_ = 0
+        for i in range(n):
+            if k[i] == 1: o0 = cs[i][1]; s_ = 0.0; c_ = 0
+            s_ += cs[i][4]; c_ += 1; op[i] = o0; av[i] = s_ / c_
+        for name, ln in (('VWAP', vw), ('day open', op), ('plain avg', av)):
+            for i in range(12, n - H, 2):
+                if k[i] <= 8 or day[i + H] != day[i]: continue
+                d = (cs[i][4] - ln[i]) / atr[i]; b = int(abs(d))
+                if b < 1: continue
+                b = min(b, 3); sg = 1 if d > 0 else -1
+                acc.setdefault((name, b), []).append(-sg * (cs[i + H][4] - cs[i][4]) / atr[i])
+    print('  %s (H = %d, BTC + ETH)' % (tf, H))
+    for b in (1, 2, 3):
+        print('    %d%s ATR away: ' % (b, '+' if b == 3 else '') + '  '.join('%s %+6.3f (t %+5.1f, n %d)' % (nm, sum(acc[(nm, b)]) / len(acc[(nm, b)]), tstat(acc[(nm, b)]), len(acc[(nm, b)])) for nm in ('VWAP', 'day open', 'plain avg') if acc.get((nm, b))))
