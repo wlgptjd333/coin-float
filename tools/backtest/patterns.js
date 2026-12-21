@@ -68,7 +68,7 @@ function run(lo, hi, title) {
                 if (g === 'channel') { if (fu(t) - px > 0.5 * A) both('ch.' + ch.kind + ' top', fu, false, t, A); if (px - fd(t) > 0.5 * A) both('ch.' + ch.kind + ' bottom', fd, true, t, A); }
             }
         }
-        r.harmonic.forEach(function (h) {
+        (r.harmonic || []).forEach(function (h) {                          // removed from the app in 1.98.7
             var key = 'h' + (h.X.i + off) + h.k;
             if (seen[key]) return; seen[key] = 1;
             var edge = h.bull ? h.hi : h.lo;

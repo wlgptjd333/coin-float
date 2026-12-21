@@ -1,10 +1,9 @@
 // Auto analysis ("자동 분석"): one tap draws what a chart reader would mark by hand, found in the loaded candles:
 //  - support and resistance: price levels where three or more swing highs/lows lined up (the nearest one each side)
 //  - a trend line: the latest line through swing lows (or highs) that price has kept to since, touched three times or more
-//  - open fair value gaps (FVG): a candle that left a gap between the one before and the one after, not yet traded back
 //  - the swing structure (higher highs and lows, or lower), said in one word in the legend
 //  - from patterns.js: a channel / triangle / wedge (the last two swing highs and lows as two lines; it replaces the separate
-//    trend lines), and a forming harmonic pattern (Gartley, Bat, Butterfly) with the zone where D should end
+//    trend lines). FVG and harmonic patterns were removed in 1.98.7: no edge over decoys (tools/backtest/levels.js, patterns.js).
 // Swing points are fractals (a high with 4 lower highs each side), drawn as small dots only where they make a line, so the
 // reason for each line is visible without a marker on every swing.
 // Which lines: always the last 500 finished candles of the chart's timeframe (see LOOK), nearest first, as many as set.
@@ -93,22 +92,6 @@ function trendlines(cs, pv, tol, last, up, min, isLog) {
     });
     return out;
 }
-// open gaps: candle i-2 and candle i do not overlap; a gap shrinks as price trades into it and ends once it is crossed
-function gaps(cs, from, last, minSize) {
-    var out = [], i, j;
-    for (i = Math.max(from, 2); i <= last; i++) {
-        var g = null;
-        if (cs[i].low > cs[i - 2].high && cs[i].low - cs[i - 2].high >= minSize) g = { i: i - 1, top: cs[i].low, bot: cs[i - 2].high, up: true };
-        else if (cs[i].high < cs[i - 2].low && cs[i - 2].low - cs[i].high >= minSize) g = { i: i - 1, top: cs[i - 2].low, bot: cs[i].high, up: false };
-        if (!g) continue;
-        for (j = i + 1; j <= last && g; j++) {
-            if (g.up) { if (cs[j].low <= g.bot) g = null; else if (cs[j].low < g.top) g.top = cs[j].low; }
-            else { if (cs[j].high >= g.top) g = null; else if (cs[j].high > g.bot) g.bot = cs[j].high; }
-        }
-        if (g && g.top - g.bot >= minSize * 0.5) out.push(g);
-    }
-    return out;
-}
 function structure(pv) {
     var H = pv.filter(function (p) { return p.hi; }), L = pv.filter(function (p) { return !p.hi; });
     if (H.length < 2 || L.length < 2) return 0;
@@ -123,8 +106,7 @@ function analyze(cs, last, isLog) {
     var pv = pivots(cs, 4, from, last), ups = trendlines(cs, pv, a * 0.3, last, true, 3, lg), downs = trendlines(cs, pv, a * 0.3, last, false, 3, lg);
     return {
         atr: a, pivots: pv, levels: levels(pv, a * 0.5, 3), last: last,
-        up: ups[0] || null, down: downs[0] || null, ups: ups, downs: downs,
-        gaps: gaps(cs, Math.max(2, last - 150), last, a * 0.3), trend: structure(pv)
+        up: ups[0] || null, down: downs[0] || null, ups: ups, downs: downs, trend: structure(pv)
     };
 }
 
@@ -141,7 +123,6 @@ CF.defineSettings('auto', {
         { t: 'sec', label: '개수 (위 · 아래 각각)' },
         { k: 'nSR', t: 'sel', label: '지지 · 저항', def: '1', opts: CNT },
         { k: 'nTL', t: 'sel', label: '추세선', def: '1', opts: CNT.slice(0, 4) },
-        { k: 'nFVG', t: 'sel', label: 'FVG (빈 구간)', def: '0', opts: CNT.slice(0, 4) },
         { k: 'nOB', t: 'sel', label: '오더블록 (OB)', def: '1', opts: CNT.slice(0, 4) },
         { k: 'pos', adv: true, t: 'sel', label: '선 이름 · 숫자 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] },
         { t: 'sec', label: '지지 · 저항 스타일', adv: true },
@@ -155,11 +136,10 @@ CF.defineSettings('auto', {
         { k: 'fibBase', t: 'sel', label: '피보나치 기준 파동', def: 'now', opts: [['now', '지금 파동 (0.705 · 0.786)'], ['big', '큰 파동']], showIf: function (c) { return !!c.fib; } },
         { k: 'fibAll', t: 'bool', label: '피보나치 모든 비율', sub: '끄면 핵심 비율만', def: false, showIf: function (c) { return !!c.fib; } },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
-        { k: 'harm', t: 'bool', label: '하모닉 패턴', sub: '드물게 나와요', def: false },
         { t: 'custom', build: function () { return pinRow(); } },
-        { t: 'note', label: '큰 흐름 지지 · 저항은 한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)으로 그려요. 피보나치 모든 비율을 끄면 지금 파동은 0.705 · 0.786, 큰 파동은 가격 위 · 아래 두 줄만 보여요. 하모닉은 가틀리 · 배트 · 나비예요.' },
+        { t: 'note', label: '큰 흐름 지지 · 저항은 한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)으로 그려요. 피보나치 모든 비율을 끄면 지금 파동은 0.705 · 0.786, 큰 파동은 가격 위 · 아래 두 줄만 보여요.' },
         { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 로그 · 일반 축, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.\n선 이름 · 숫자는 봉을 가리지 않는 자리로 옮겨지고, 자리가 없으면 숨습니다.' },
-        { t: 'note', label: '백테스트(BTC 2018~2026, 15분 · 1시간 · 4시간, tools/backtest/levels.js): 같은 거리의 가짜 선과 비교하면 오더블록(+2 ~ +3%p)과 지금 파동의 깊은 피보나치 0.705 · 0.786(+2 ~ +5%p)만 조금 나았고, 지지 · 저항, 추세 · 채널, 골든 포켓(0.618 ~ 0.65), FVG(50% 선 · 큰 갭 · 큰 봉 갭 포함), 하모닉은 차이가 없었습니다. 그래서 FVG는 기본으로 꺼 두었습니다. 선은 자리 지도이고, 맞는다는 보장이 아닙니다. 자세한 순위는 지표 › 위키 › 지지 · 저항.' }
+        { t: 'note', label: '백테스트(BTC 2018~2026, 15분 · 1시간 · 4시간, tools/backtest/levels.js): 같은 거리의 가짜 선과 비교하면 오더블록(+2 ~ +3%p)과 지금 파동의 깊은 피보나치 0.705 · 0.786(+2 ~ +5%p)만 조금 나았고, 지지 · 저항, 추세 · 채널, 골든 포켓(0.618 ~ 0.65), FVG(50% 선 · 큰 갭 · 큰 봉 갭 포함), 하모닉은 차이가 없었습니다. 그래서 FVG와 하모닉은 뺐습니다. 선은 자리 지도이고, 맞는다는 보장이 아닙니다. 자세한 순위는 지표 › 위키 › 지지 · 저항.' }
     ]
 });
 var st = { key: '', r: null, p: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
@@ -168,8 +148,8 @@ function pick() {
     var c = CF.S('auto'), r = st.r, cs = CF.candles(), n = cs.length;
     if (!r || !n) return null;
     // measured from the last finished candle, so every device picks the same lines until the next close
-    var px = cs[r.last].close, A = r.atr, reach = A * 15, out = { sup: [], res: [], lines: [], gaps: [], obs: [] };
-    var nSR = num(c.nSR), nTL = num(c.nTL), nFVG = num(c.nFVG), nOB = num(c.nOB);
+    var px = cs[r.last].close, A = r.atr, reach = A * 15, out = { sup: [], res: [], lines: [], obs: [] };
+    var nSR = num(c.nSR), nTL = num(c.nTL), nOB = num(c.nOB);
     out.sup = r.levels.filter(function (l) { return l.hi < px && px - l.price < reach; }).sort(function (a, b) { return b.price - a.price; }).slice(0, nSR);
     out.res = r.levels.filter(function (l) { return l.lo > px && l.price - px < reach; }).sort(function (a, b) { return a.price - b.price; }).slice(0, nSR);
     [r.ups, r.downs].forEach(function (list) {
@@ -197,26 +177,14 @@ function pick() {
             return !L.pts.some(function (p) { return ch.pts.some(function (q) { return Math.abs(p.i - q.i) <= 2 && Math.abs(p.p - q.p) <= A * 0.5; }); });
         }) : [];   // its sides already are the nearest trend lines
     }
-    if (P && c.harm) {
-        var h = P.harmonic[0], live = P.zz.live;
-        // forming: price has not run through the zone (by more than an ATR) yet
-        if (h && !(live && (h.bull ? live.p < h.lo - A : live.p > h.hi + A)) && (h.bull ? px > h.lo - A : px < h.hi + A)) out.harm = h;
-        else if (P.done[0] && r.last - P.done[0].D.i <= 40) out.harm = P.done[0];
-    }
     if (c.fib && st.fib) out.fib = st.fib;
     if (P && nOB) {
         var from = r.last - LOOK, ob = P.smc.obs.filter(function (o) { return o.touched < 0 && o.i >= from; });
         out.obs = ob.filter(function (o) { return o.up && o.top < px && px - o.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, nOB)
             .concat(ob.filter(function (o) { return !o.up && o.bot > px && o.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, nOB));
     }
-    if (nFVG) {
-        var below = r.gaps.filter(function (g) { return g.top <= px && px - g.top < reach; }).sort(function (a, b) { return b.top - a.top; }).slice(0, nFVG);
-        var above = r.gaps.filter(function (g) { return g.bot >= px && g.bot - px < reach; }).sort(function (a, b) { return a.bot - b.bot; }).slice(0, nFVG);
-        out.gaps = below.concat(above);
-    }
-    // an order block on top of a support / resistance band or a gap says the same thing twice: keep the other one
-    var busy = out.sup.concat(out.res).map(function (l) { return [l.lo - A * 0.1, l.hi + A * 0.1]; })
-        .concat(out.gaps.map(function (g) { return [g.bot, g.top]; }));
+    // an order block on top of a support / resistance band says the same thing twice: keep the band
+    var busy = out.sup.concat(out.res).map(function (l) { return [l.lo - A * 0.1, l.hi + A * 0.1]; });
     out.obs = out.obs.filter(function (o) { return !busy.some(function (b) { return o.bot < b[1] && o.top > b[0]; }); });
     return out;
 }
@@ -281,7 +249,7 @@ function bigFetch() {
 }
 // One fixed basis, whatever the price axis shows (L on or off), so switching the axis never changes which lines are found:
 // sloped lines (trend lines, channels) are straight in log price (a steady % rise), the way long crypto trends are drawn;
-// Fibonacci and harmonic ratios are measured in plain price, as everywhere else. Both are drawn point by point, so every
+// Fibonacci ratios are measured in plain price, as everywhere else. Both are drawn point by point, so every
 // line passes through its swing points on either axis (straight on one, gently curved on the other).
 var TL_LOG = true;
 function compute() {
@@ -355,12 +323,6 @@ function paintBottom(ctx, w, h) {
     var s = st.show; if (!s) return;
     var A = st.r.atr, n = CF.candles().length;
     ctx.save(); clip(ctx, w, h);
-    // gaps: a faint box from the gap candle to the right edge
-    s.gaps.forEach(function (g) {
-        var x = xi(g.i), y1 = CF.yOf(g.top), y2 = CF.yOf(g.bot); if (x == null || y1 == null || y2 == null) return;
-        var col = g.up ? CF.C.up : CF.C.down;
-        ctx.fillStyle = CF.hexA(col, 0.13); ctx.fillRect(x, Math.min(y1, y2), w - x, Math.max(1, Math.abs(y2 - y1)));
-    });
     if (s.ch) {                                                          // a faint fill between the channel's sides
         var L = s.ch, xa = xi(L.start), xb = xi(n - 1), P = CF.patterns;
         if (xa != null && xb != null) {
@@ -368,18 +330,6 @@ function paintBottom(ctx, w, h) {
             trace(ctx, function (i) { return P.at(L.up, i); }, L.start, n - 1);
             trace(ctx, function (i) { return P.at(L.dn, i); }, n - 1, L.start, true);
             ctx.closePath(); ctx.fill();
-        }
-    }
-    if (s.harm) {                                                        // the two triangles of the pattern, and the D zone
-        var hm = s.harm, hc = hm.bull ? CF.C.up : CF.C.down, tri = function (a, b, c) {
-            var pts = [a, b, c].map(function (p) { return [xi(p.i), CF.yOf(p.p)]; });
-            if (pts.some(function (q) { return q[0] == null || q[1] == null; })) return;
-            ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); ctx.lineTo(pts[2][0], pts[2][1]); ctx.closePath(); ctx.fill();
-        };
-        ctx.fillStyle = CF.hexA(hc, 0.06); tri(hm.X, hm.A, hm.B); if (hm.D) tri(hm.B, hm.C, hm.D);
-        if (!hm.D) {
-            var zx = xi(hm.C.i), zx2 = xi(n - 1 + 18), zy1 = CF.yOf(hm.hi), zy2 = CF.yOf(hm.lo);
-            if (zx != null && zy1 != null && zy2 != null) { ctx.fillStyle = CF.hexA(hc, 0.12); ctx.fillRect(zx, zy1, (zx2 == null ? w : zx2) - zx, Math.max(2, zy2 - zy1)); }
         }
     }
     s.obs.forEach(function (o) {                                         // order blocks: a faint box with a thin edge
@@ -456,29 +406,6 @@ function paintTop(ctx, w, h) {
         });
         dots(ctx, L.pts, CF.hexA(ac, T.key));
     }
-    if (s.harm) {
-        var hm = s.harm, hc = hm.bull ? CF.C.up : CF.C.down, seq = hm.D ? [hm.X, hm.A, hm.B, hm.C, hm.D] : [hm.X, hm.A, hm.B, hm.C];
-        ctx.strokeStyle = CF.hexA(hc, hm.D ? 0.55 : 0.8); ctx.lineWidth = 1.25; ctx.setLineDash([]); ctx.beginPath();
-        var ok = true;
-        seq.forEach(function (p, k) { var x = xi(p.i), y = CF.yOf(p.p); if (x == null || y == null) { ok = false; return; } if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-        if (ok) ctx.stroke();
-        if (!hm.D) {                                                     // where D is expected: dashed from C to the zone
-            var cx = xi(hm.C.i), cy = CF.yOf(hm.C.p), dx = xi(n - 1 + 8), dy = CF.yOf((hm.lo + hm.hi) / 2);
-            if (cx != null && cy != null && dx != null && dy != null) { ctx.setLineDash([3, 4]); ctx.strokeStyle = CF.hexA(hc, 0.5); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(dx, dy); ctx.stroke(); ctx.setLineDash([]); }
-        }
-        'XABCD'.split('').forEach(function (ch, k) {
-            var p = seq[k]; if (!p) return;
-            var x = xi(p.i), y = CF.yOf(p.p); if (x == null || y == null) return;
-            word(ctx, ch, x, y + (p.hi ? -9 : 9), CF.hexA(hc, 0.9), 'center');
-        });
-        var zx = xi(n - 1 + 18), zy = CF.yOf(hm.bull ? hm.lo : hm.hi);
-        if (!hm.D && zx != null && zy != null && zy > 10 && zy < h - 10) word(ctx, hm.name, Math.min(zx, w - 6), zy + (hm.bull ? 9 : -9), CF.hexA(hc, 0.95), 'right');
-        else if (!hm.D) {                                                // the zone is off the screen: the name goes by C, so the shape has one
-            var xc = xi(hm.C.i), yc = CF.yOf(hm.C.p);
-            if (xc != null && yc != null) word(ctx, hm.name, xc + 8, yc + (hm.C.hi ? -9 : 9), CF.hexA(hc, 0.9), 'left');
-        }
-        else if (hm.D) { var x5 = xi(hm.D.i), y5 = CF.yOf(hm.D.p); if (x5 != null && y5 != null) word(ctx, hm.name, x5 + 8, y5 + (hm.D.hi ? -9 : 9), CF.hexA(hc, 0.85), 'left'); }
-    }
     if (s.fib) {
         var F = s.fib, gold = CF.C.inkDim,   // neutral: gold already means POC, orange EMA 20 and the weekly levels
              fa = xi(F.a.i), fb = xi(F.b.i), ya = CF.yOf(F.a.p), yb = CF.yOf(F.b.p);
@@ -519,10 +446,6 @@ function paintTop(ctx, w, h) {
         var x = xi(o.i), y = CF.yOf(o.up ? o.bot : o.top); if (x == null || y == null) return;
         word(ctx, 'OB', Math.max(4, x + 4), y + (o.up ? 7 : -7), CF.hexA(o.up ? CF.C.up : CF.C.down, T.label * 0.85), 'left', [x, w, 'left']);
     });
-    s.gaps.forEach(function (g) {
-        var x = xi(g.i), y = CF.yOf(g.top); if (x == null || y == null) return;
-        word(ctx, 'FVG', x + 4, y + 7, CF.hexA(g.up ? CF.C.up : CF.C.down, T.label * 0.85), 'left', [x, w, 'left']);
-    });
     ctx.restore();
 }
 function axis() {
@@ -543,7 +466,6 @@ function legend() {
     if (s.sup[0]) parts.push(span(CF.C.up, '지지') + ' ' + pct(s.sup[0].price));
     if (s.res[0]) parts.push(span(CF.C.down, '저항') + ' ' + pct(s.res[0].price));
     if (s.ch) parts.push(span(CF.C.accent, CH_NAME[s.ch.kind]));
-    if (s.harm && !s.harm.D) parts.push(span(s.harm.bull ? CF.C.up : CF.C.down, s.harm.name) + ' ' + pct(s.harm.bull ? s.harm.hi : s.harm.lo));
     return parts.join(' ' + span(CF.C.muted, '·') + ' ');
 }
 
@@ -588,7 +510,7 @@ if (btn) btn.onclick = function () {
     var on = !CF.ind.auto;
     if (on) st.anim = Date.now();
     CF.setInd('auto', on); sync(on);
-    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.gaps.length && !st.show.ch && !st.show.harm && !st.show.fib && !st.show.obs.length && !st.show.big.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
+    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.ch && !st.show.fib && !st.show.obs.length && !st.show.big.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
 };
 CF.onData(function (kind) { if (kind === 'last') return; sync(false); });
 // (L on / off changes only how the lines are drawn, not which lines: see compute)

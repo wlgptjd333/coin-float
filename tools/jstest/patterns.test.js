@@ -1,4 +1,4 @@
-// Chart patterns (patterns.js): zigzag, channels / triangles, harmonic zones on hand-made candles.
+// Chart patterns (patterns.js): zigzag, channels / triangles on hand-made candles.
 'use strict';
 var test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 
@@ -42,22 +42,6 @@ test('channel: lower highs and higher lows make a triangle', function () {
     assert.strictEqual(ch.kind, 'tri');
 });
 
-test('harmonic: X-A-B-C in Gartley ratios gives a zone near the 0.786 retracement', function () {
-    // X 100, A 120 (XA 20), B 120 - 0.618 x 20 = 107.64, C 107.64 + 0.618 x 12.36 = 115.28; D expected at 120 - 0.786 x 20 = 104.28
-    var P = load(), cs = walk([100, 120, 107.64, 115.28, 110], 12), last = cs.length - 1;
-    var z = P.zigzag(cs, 0, last, 4), hs = P.harmonic(z, last, 1);
-    var g = hs.filter(function (h) { return h.k === 'gartley'; })[0];
-    assert.ok(g, 'gartley found: ' + JSON.stringify(hs.map(function (h) { return h.k; })));
-    assert.ok(g.bull);
-    assert.ok(g.lo <= 104.6 && g.hi >= 104, 'zone covers D: ' + g.lo + '-' + g.hi);
-});
-
-test('harmonic: ratios that fit nothing give no pattern', function () {
-    var P = load(), cs = walk([100, 120, 118, 130, 125], 12), last = cs.length - 1;
-    var z = P.zigzag(cs, 0, last, 1.5);
-    assert.strictEqual(P.harmonic(z, last, 1).length, 0);
-});
-
 test('fib: retracement levels of the last big swing that price is still inside', function () {
     var P = load(), cs = walk([100, 130, 120], 10), last = cs.length - 1;
     var z = P.zigzag(cs, 0, last, 4), f = P.fib(cs, z, last, 1);
@@ -97,7 +81,7 @@ test('log mode: exponentially parallel highs and lows make a log channel and geo
     assert.ok(Math.abs(m50 - 200) < 3, 'log 0.5 level near 200, got ' + m50);
 });
 
-test('find: the chart axis only bends the channel; harmonic and Fibonacci stay in plain price', function () {
+test('find: the chart axis only bends the channel; Fibonacci stays in plain price', function () {
     var P = load(), cs = [], t = 0, i, k, bar = function (tt, o, h, l, c) { return { time: tt, open: o, high: h, low: l, close: c, volume: 1 }; };
     for (k = 0; k < 6; k++) {
         var lo = 100 * Math.pow(1.3, k), hi = lo * 1.6;
@@ -107,5 +91,4 @@ test('find: the chart axis only bends the channel; harmonic and Fibonacci stay i
     }
     var last = cs.length - 1, a = P.find(cs, last, 300, true), b = P.find(cs, last, 300, false);
     assert.strictEqual(JSON.stringify(a.fib), JSON.stringify(b.fib));
-    assert.strictEqual(JSON.stringify(a.harmonic), JSON.stringify(b.harmonic));
 });

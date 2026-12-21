@@ -2,8 +2,6 @@
 //  - zigzag: swings of at least k x ATR, the skeleton every pattern below is read from
 //  - channel: the last two swing highs and two swing lows as two lines; parallel = channel, closing in = triangle or
 //    wedge, opening up = broadening. Price must have stayed inside since the first of the four swings.
-//  - harmonic: X-A-B-C swings whose ratios fit Gartley, Bat, Butterfly or Crab; the zone where D should end (PRZ) is
-//    where a turn is expected
 //  - double top / bottom and head and shoulders: equal highs (lows) with a neckline between them. Not shown: in the
 //    backtest their measured targets were hit no more often than from random candles.
 // Measured on Bitstamp BTC/USD 2018-2026 by tools/backtest/patterns.js; analysis.js only shows the kinds that beat their
@@ -118,45 +116,6 @@ function channel(cs, z, last, A, isLog) {
     return { kind: kind, up: up, dn: dn, start: start, pts: pts, touches: pts.length, w: at(up, last) - at(dn, last) };
 }
 
-// ---- harmonic patterns --------------------------------------------------------------------------------------------------
-// ratios after Scott Carney: AB / XA, BC / AB, CD / BC and where D ends as a share of XA
-var HARM = [
-    { k: 'gartley', name: '가틀리', ab: [0.55, 0.68], bc: [0.382, 0.886], cd: [1.13, 1.618], xd: 0.786 },
-    { k: 'bat', name: '배트', ab: [0.35, 0.52], bc: [0.382, 0.886], cd: [1.618, 2.618], xd: 0.886 },
-    { k: 'butterfly', name: '나비', ab: [0.74, 0.82], bc: [0.382, 0.886], cd: [1.618, 2.618], xd: 1.272 }
-    // Crab (AB 0.382-0.618, CD 2.24-3.618, D at 1.618 XA) was tried and dropped: its zone did no better than decoys
-];
-function inR(v, r) { return v >= r[0] && v <= r[1]; }
-// X A B C from the last four finished swings; D is still to come. Returns the zone D should end in.
-// done = true: the four swings before the last one, and the last swing (D) ended inside the zone
-function harmonic(z, last, A, done, isLog) {
-    var P = z.pts, n = P.length - (done ? 1 : 0), out = [];
-    if (n < 4) return out;
-    var X = P[n - 4], Aa = P[n - 3], B = P[n - 2], C = P[n - 1], bull = !X.hi;      // bullish: X low, A high, B low, C high, D low
-    var useLog = !!isLog && X.p > 0 && Aa.p > 0 && B.p > 0 && C.p > 0;
-    var XA = useLog ? Math.abs(Math.log(Aa.p) - Math.log(X.p)) : Math.abs(Aa.p - X.p);
-    var AB = useLog ? Math.abs(Math.log(Aa.p) - Math.log(B.p)) : Math.abs(Aa.p - B.p);
-    var BC = useLog ? Math.abs(Math.log(C.p) - Math.log(B.p)) : Math.abs(C.p - B.p);
-    if (!XA || !AB) return out;
-    var ab = AB / XA, bc = BC / AB;
-    HARM.forEach(function (h) {
-        if (!inR(ab, h.ab) || !inR(bc, h.bc)) return;
-        var sg = bull ? -1 : 1;                                         // D lies below A for bull, above for bear
-        var dX = useLog ? Math.exp(Math.log(Aa.p) + sg * h.xd * XA) : Aa.p + sg * h.xd * XA;                                 // D from the XA retracement
-        var cd1 = useLog ? Math.exp(Math.log(C.p) + sg * h.cd[0] * BC) : C.p + sg * h.cd[0] * BC;
-        var cd2 = useLog ? Math.exp(Math.log(C.p) + sg * h.cd[1] * BC) : C.p + sg * h.cd[1] * BC; // D from the BC extension
-        var lo = Math.min(cd1, cd2), hi = Math.max(cd1, cd2);
-        if (dX < lo - A * 0.5 || dX > hi + A * 0.5) return;            // the two ways of reaching D do not meet
-        // zone: the XA level and the nearest end of the BC extension, at least half an ATR wide
-        var near = bull ? Math.min(hi, Math.max(lo, dX)) : Math.max(lo, Math.min(hi, dX));
-        var z1 = Math.min(dX, near) - A * 0.25, z2 = Math.max(dX, near) + A * 0.25;
-        var D = done ? P[n] : null;
-        if (D && (D.p < z1 - A * 0.5 || D.p > z2 + A * 0.5)) return;
-        out.push({ k: h.k, name: h.name, bull: bull, X: X, A: Aa, B: B, C: C, D: D, d: dX, lo: z1, hi: z2 });
-    });
-    return out;
-}
-
 // ---- double top / bottom, head and shoulders ------------------------------------------------------------------------------
 // From finished swings; `brk` is the first close through the neckline after the last swing (or -1 while waiting).
 function classic(cs, z, last, A) {
@@ -255,14 +214,14 @@ function smc(cs, z, from, last, A) {
 }
 
 var ZZ = 2.5;                                                           // swing size, in ATRs
-// isLog: the channel's sides are straight in log price. Harmonic and Fibonacci ratios are always taken in plain price (the
+// isLog: the channel's sides are straight in log price. Fibonacci ratios are always taken in plain price (the
 // usual convention), so they do not change with the chart's axis.
 function find(cs, last, look, isLog) {
     var from = Math.max(1, last - (look || 300)), A = atrAt(cs, Math.max(1, last - 100), last, 14);
-    if (!(A > 0)) return { atr: 0, zz: { pts: [], live: null }, channel: null, harmonic: [], done: [], classic: [], fib: null, smc: { events: [], obs: [], sweeps: [], trend: 0 } };
+    if (!(A > 0)) return { atr: 0, zz: { pts: [], live: null }, channel: null, classic: [], fib: null, smc: { events: [], obs: [], sweeps: [], trend: 0 } };
     var z = zigzag(cs, from, last, A * ZZ), lg = !!isLog;
-    return { atr: A, zz: z, channel: channel(cs, z, last, A, lg), harmonic: harmonic(z, last, A, false, false), done: harmonic(z, last, A, true, false), classic: classic(cs, z, last, A),
+    return { atr: A, zz: z, channel: channel(cs, z, last, A, lg), classic: classic(cs, z, last, A),
         fib: fib(cs, z, last, A, false), smc: smc(cs, z, from, last, A) };
 }
-CF.patterns = { find: find, fib: fib, smc: smc, zigzag: zigzag, channel: channel, harmonic: harmonic, classic: classic, atrAt: atrAt, at: at, HARM: HARM, setZZ: function (v) { ZZ = v; } };
+CF.patterns = { find: find, fib: fib, smc: smc, zigzag: zigzag, channel: channel, classic: classic, atrAt: atrAt, at: at, setZZ: function (v) { ZZ = v; } };
 })();
