@@ -8,7 +8,7 @@ Google 계정 동기화를 쓰지 않으면 CoinFloat은 개인정보를 수집�
 2. Google 계정 동기화 (선택)
 Google로 로그인하면 아래 정보가 Google의 Firebase 서비스(Authentication, Cloud Firestore)에 저장됩니다.
 - 로그인 정보: Google 계정 식별자, 이메일 주소
-- 동기화되는 설정: 차트 설정, 작도, Pine 스크립트, 알람 규칙, 시세창 모양, 관심 종목
+- 동기화되는 설정: 차트 설정, 작도, 알람 규칙, 시세창 모양, 관심 종목
 이 정보는 앱과 웹 사이에서 설정을 맞추는 데만 사용합니다. 판매하거나 광고에 쓰지 않으며, 사용자 본인의 로그인으로만 읽고 쓸 수 있습니다. 전송은 암호화(HTTPS)됩니다. Google 계정 비밀번호는 CoinFloat이 받지 않습니다.
 보관 기간은 사용자가 계정을 삭제할 때까지입니다.
 CoinFloat이 Google API에서 받은 정보의 사용과 이전은 제한적 사용(Limited Use) 요건을 포함한 Google API 서비스 사용자 데이터 정책을 따릅니다.

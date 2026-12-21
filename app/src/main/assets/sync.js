@@ -1,5 +1,5 @@
-// Settings backup: everything the chart page keeps (indicators, their settings, profiles, drawings, pane layout, Pine
-// scripts) plus the alert rules, as one JSON file. The same file moves settings between the app and the web version
+// Settings backup: everything the chart page keeps (indicators, their settings, profiles, drawings, pane layout)
+// plus the alert rules, as one JSON file. The same file moves settings between the app and the web version
 // (and between phones). Import replaces this device's chart settings.
 (function () {
 'use strict';
@@ -100,7 +100,6 @@ function apply(o, keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'styleTidyV165', 'true');
         localStorage.setItem(PREFIX + 'bubbleV166', 'true');
         localStorage.setItem(PREFIX + 'tidyV167', 'true');
-        localStorage.setItem(PREFIX + 'bstatJoinV1671', 'true');
         localStorage.setItem(PREFIX + 'liqPaneV174', 'true');
         localStorage.setItem(PREFIX + 'lvRankV169', 'true');
         localStorage.setItem(PREFIX + 'defaultsV1691', 'true');

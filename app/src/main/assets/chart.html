@@ -475,7 +475,7 @@ html.light #sheet_grip { box-shadow: 0 -6px 22px rgba(0, 0, 0, .12); }
 #dr_bar .sw { width: 20px; height: 20px; border-radius: 10px; }
 #dr_bar .tag { white-space: nowrap; min-width: 26px; min-height: 24px; height: 24px; padding: 0 7px; border-radius: 6px; border: 0; font-size: 11.5px; color: var(--text); background: var(--line); display: flex; align-items: center; justify-content: center; }
 #dr_bar .vsep { width: 1px; height: 18px; background: var(--line); }
-/* Pine Script editor & drawing memo */
+/* drawing memo */
 textarea.code { display: block; width: 100%; height: 40vh; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; resize: none; -webkit-user-select: text; user-select: text; outline: none; }
 textarea.code:focus { border-color: var(--accent); }
 textarea.memo { height: 112px; font: 14px/1.55 inherit; white-space: pre-wrap; border-radius: 10px; border-color: var(--hair); }
@@ -687,7 +687,7 @@ html.light { --card: #fff; --card-press: rgba(var(--fg-rgb), .06); --hair: rgba(
 .seg.probe > button { font-size: 14.3px !important; }
 .seg.stack:not(.acts) { flex-direction: column; }
 .seg.stack:not(.acts) > button { flex: 0 0 auto; text-align: left; padding: 7px 12px; white-space: normal; }
-/* action buttons in a row (Pine 붙여넣기 · 지우기 · 적용): the main one filled, never a selected segment */
+/* action buttons in a row: the main one filled, never a selected segment */
 .seg button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); font-weight: 600; }
 .seg:not(.acts) > button.on { background: var(--sheet); color: var(--strong); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .25), 0 0 0 .5px rgba(var(--fg-rgb), .1); }
 html.light .seg:not(.acts) > button.on { background: #fff; }

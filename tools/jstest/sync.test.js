@@ -7,9 +7,9 @@ var load = require('./load');
 // Every "cf." key the chart scripts write, sorted into what syncs and what stays on the device. A key that is in neither
 // list fails the last test: decide which it is (see HANDOFF.md, "동기화에 새 저장 키를 추가할 때") and add it here, and to
 // DEVICE_KEYS in sync.js if it changes often or belongs to one device.
-var SYNCED = ['alertDefaultsV165', 'alertFast139', 'alertLeanV191', 'alertMinimalV196', 'alertProfileInitV129', 'alertProfiles', 'alertsDev', 'bubbleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'liqPaneV174', 'lvRankV169', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181', 'cfg', 'cfgTpl', 'cfgTplCur', 'compare', 'compareCol', 'curAlertProfile',
+var SYNCED = ['alertDefaultsV165', 'alertFast139', 'alertLeanV191', 'alertMinimalV196', 'alertProfileInitV129', 'alertProfiles', 'alertsDev', 'bubbleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181', 'cfg', 'cfgTpl', 'cfgTplCur', 'compare', 'compareCol', 'curAlertProfile',
     'curIndProfile', 'dr.', 'drHidden', 'drTpl', 'ind', 'indDefaultsV165', 'indFav', 'indHidden', 'indMinimalV196', 'indProfileInitV129', 'indSets', 'ivFav', 'ma6', 'magnet',
-    'paneLay', 'pine', 'proStyleV1982', 'sideMig1', 'sideMig2', 'styleTidyV165', 'theses', 'type', 'watch', 'web.fav'];
+    'paneLay', 'proStyleV1982', 'sideMig1', 'sideMig2', 'styleTidyV165', 'theses', 'type', 'watch', 'web.fav'];
 var DEVICE = ['barSpacing', 'domShut', 'domTab', 'heatIdx', 'indPrev', 'indTab', 'interval', 'legendOpen', 'liq.', 'liq.m.', 'noSpot',
     'ofBin', 'rail', 'railCur', 'sheetH', 'web.last', 'web.sort'];
 
@@ -24,19 +24,19 @@ test('the automatic sync leaves out device keys', function () {
 });
 
 test('the synced keys come out in a stable order, so an unchanged state compares equal', function () {
-    var a = load.sync({ 'cf.pine': J('x'), 'cf.cfg': J({}), 'cf.ind': J({}) }).api.collectSync();
-    var b = load.sync({ 'cf.ind': J({}), 'cf.pine': J('x'), 'cf.cfg': J({}) }).api.collectSync();
+    var a = load.sync({ 'cf.theses': J('x'), 'cf.cfg': J({}), 'cf.ind': J({}) }).api.collectSync();
+    var b = load.sync({ 'cf.ind': J({}), 'cf.theses': J('x'), 'cf.cfg': J({}) }).api.collectSync();
     assert.equal(J(a), J(b));
 });
 
 test('applying a sync keeps this device\'s keys and replaces the rest', function () {
     var s = load.sync({ 'cf.ind': J({ old: 1 }), 'cf.cfg': J({ gone: 1 }), 'cf.interval': J('5m'), 'cf.liq.ETHUSDT': J([9]), 'cf.alertsDev': J({ rules: [], history: [7] }) });
-    s.api.applySync({ kind: 'coinfloat-settings', v: 1, ls: { ind: { new: 1 }, interval: '1d', pine: 'p' }, alerts: [{ id: 1 }] });
+    s.api.applySync({ kind: 'coinfloat-settings', v: 1, ls: { ind: { new: 1 }, interval: '1d', theses: 'p' }, alerts: [{ id: 1 }] });
     assert.equal(s.store['cf.ind'], J({ new: 1 }));
     assert.equal(s.store['cf.cfg'], undefined, 'a setting the other device no longer has is removed');
     assert.equal(s.store['cf.interval'], J('5m'), 'the interval stays this device\'s');
     assert.equal(s.store['cf.liq.ETHUSDT'], J([9]));
-    assert.equal(s.store['cf.pine'], J('p'));
+    assert.equal(s.store['cf.theses'], J('p'));
     assert.deepEqual(JSON.parse(s.store['cf.alertsDev']), { rules: [{ id: 1 }], history: [7] }, 'alert history stays');
     assert.equal(s.reloads, 1);
 });
@@ -60,7 +60,7 @@ test('the device list here matches sync.js', function () {
 });
 
 test('every storage key in the scripts is listed as synced or device-only', function () {
-    var files = fs.readdirSync(load.ASSETS).filter(function (f) { return /\.js$/.test(f) && !/^(lightweight-charts|pinets_src)\.js$/.test(f); })
+    var files = fs.readdirSync(load.ASSETS).filter(function (f) { return /\.js$/.test(f) && !/^lightweight-charts\.js$/.test(f); })
         .map(function (f) { return path.join(load.ASSETS, f); }).concat([path.join(__dirname, '..', '..', 'web', 'web.js')]);
     var src = files.map(function (f) { return fs.readFileSync(f, 'utf8'); }).join('\n'), found = {};
     var re = /LS\.(?:set|get)\(\s*'([^']+)'|'cf\.([A-Za-z0-9_.]+)'|HEAT_IDX = '([^']+)'|mkey = '([^']+)'/g, m;

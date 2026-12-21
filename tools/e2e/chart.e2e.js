@@ -131,7 +131,7 @@ test('merging panes while one is maximized restarts the feeds it hid; a removed 
   // 1.98.3: Bitfinex long/short was removed, but a saved "on" kept the indicator button lit
   // an existing install (every one-time migration done), so the saved indicators are used as they are
   const done = {};
-  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'liqPaneV174', 'lvRankV169',
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
     'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
   const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ oi: true, bfx: true }), 'cf.paneLay': JSON.stringify({ groups: [['rsi'], ['oi'], ['bfx']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
   try {
@@ -760,7 +760,7 @@ test('측정: a finished measurement says who moved the price (futures or spot, 
 
 test('big channel: one daily fetch per closed day, weekly on a daily chart', async () => {
   const done = {};
-  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'liqPaneV174', 'lvRankV169',
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
     'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
   const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ auto: true }), 'cf.cfg': JSON.stringify({ auto: { bigCh: true, bigChExt: true } }) }) });
   try {
@@ -781,7 +781,7 @@ test('big channel: one daily fetch per closed day, weekly on a daily chart', asy
 
 test('back in the app, a lower pane stretched by hand earlier fits its new data again (CVD zigzag on opening)', async () => {
   const done = {};
-  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'liqPaneV174', 'lvRankV169',
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
     'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
   const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ vol: true, cvd: true }), 'cf.paneLay': JSON.stringify({ groups: [['cvd']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
   try {
@@ -798,6 +798,44 @@ test('back in the app, a lower pane stretched by hand earlier fits its new data 
     });
     assert.ok(r.auto, 'the CVD pane fits itself again: ' + JSON.stringify(r));
     assert.ok(r.last >= r.from && r.last <= r.to, 'the last CVD value is inside the pane: ' + JSON.stringify(r));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('an install with settings from removed features (Pine, bar stats, options, FVG, harmonics) opens cleanly and tidies them', async () => {
+  const done = {};
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
+    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  const old = {
+    'cf.ind': JSON.stringify({ vol: true, cvd: true, bstat: true, optexp: true, optlv: true }),
+    'cf.paneLay': JSON.stringify({ groups: [['cvd'], ['bstat'], ['p1']], main: ['p2'], h: { cvd: 0.2, bstat: 0.3, p1: 0.2 }, col: { p1: true }, mainH: 1, max: null, auto: false }),
+    'cf.cfg': JSON.stringify({ bstat: { delta: true }, optexp: { on: 1 }, optlv: { exp: 'next' }, auto: { nFVG: '3', harm: true, ch: true } }),
+    'cf.pine': JSON.stringify([{ id: 1, src: '//@version=5' }]),
+    'cf.bstatJoinV1671': 'true',
+    'cf.indHidden': JSON.stringify({ bstat: true }),
+    'cf.indSets': JSON.stringify([{ n: '옛 프로필', ind: { cvd: true, bstat: true }, cfg: { bstat: {} }, pine: [{ id: 2 }], lay: { groups: [['bstat', 'p3'], ['cvd']], main: [], h: { bstat: 0.3 }, col: {}, mainH: 1, pineWith: { p3: 'bstat' } } }])
+  };
+  const o = await open({ app: true, storage: Object.assign(done, old) });
+  try {
+    const { page } = o;
+    await page.waitForTimeout(1200);
+    const st = await page.evaluate(() => {
+      const g = k => { const v = localStorage.getItem('cf.' + k); return v == null ? null : JSON.parse(v); };
+      return { pine: g('pine'), flag: g('bstatJoinV1671'), cfg: g('cfg'), lay: g('paneLay'), sets: g('indSets'), hidden: g('indHidden'), ind: Object.keys(window.__cf.ind) };
+    });
+    assert.strictEqual(st.pine, null, 'saved Pine scripts are gone');
+    assert.strictEqual(st.flag, null);
+    assert.ok(!st.cfg.bstat && !st.cfg.optexp && !st.cfg.optlv, 'settings of removed indicators: ' + JSON.stringify(st.cfg));
+    assert.ok(!('nFVG' in st.cfg.auto) && !('harm' in st.cfg.auto) && st.cfg.auto.ch === true, 'auto analysis keeps its own settings: ' + JSON.stringify(st.cfg.auto));
+    assert.strictEqual(JSON.stringify(st.lay).search(/bstat|"p\d/), -1, 'pane layout: ' + JSON.stringify(st.lay));
+    assert.strictEqual(JSON.stringify(st.sets).search(/bstat|pine|"p\d/), -1, 'saved profiles: ' + JSON.stringify(st.sets));
+    assert.deepStrictEqual(st.hidden, {});
+    assert.ok(!st.ind.includes('bstat') && !st.ind.includes('optexp') && !st.ind.includes('optlv'), 'indicator switches: ' + st.ind);
+    // the indicator sheet has no Pine tab, and the old profile still applies
+    await page.click('#ind_btn'); await page.waitForTimeout(400);
+    assert.strictEqual(await page.$$eval('#sheet .ind-tabs button', bs => bs.map(b => b.textContent).join('|')).then(t => /파인/.test(t)), false);
+    await page.evaluate(() => { const S = window.CF._sheets; S.applyIndSet(S.IND_SETS.filter(x => x.n === '옛 프로필')[0], true); }); await page.waitForTimeout(600);
+    assert.ok(await page.evaluate(() => window.__cf.ind.cvd), 'the old profile turned CVD on');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
