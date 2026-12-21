@@ -71,11 +71,9 @@ sync/GoogleSignIn               Google 로그인 토큰 (Credential Manager)
 | 2 | `flow.js` | 호가 벽 · 히트맵 · 청산 · OI · 예상 청산맵 |
 | 3 | `orderflow.js` | 체결 엔진, 풋프린트, 호가 · 체결 패널, 다른 거래소 합산 |
 | 4 | `pro.js` | 고래 CVD, 시장 브리핑(규칙 기반, AI 아님) |
-| 5 | `signals.js` | 소진 마커(SC · EXH), 주요 레벨, 봉 통계 |
-| 6 | `patterns.js`, `analysis.js` | 자동 분석(지지 · 저항, 추세선, FVG, 채널, 하모닉 …) |
-| 7 | `options.js` | 옵션 만기 · 레벨 (BTC · ETH) |
+| 5 | `signals.js` | 소진 마커(SC · EXH), 주요 레벨 |
+| 6 | `patterns.js`, `analysis.js` | 자동 분석(지지 · 저항, 추세선, 채널, 큰 봉 채널 …) |
 | 8 | `help.js`, `alerts.js` | 도움말, 알람 화면 |
-| 9 | `pine.js` (+ `pine_lib.js`, `pinets_src.js`) | Pine 지표 실행(Web Worker). `pinets_src.js`는 외부 코드 |
 | 10 | `sync.js`, `cloud.js` | 설정 파일 백업, Google 로그인 · 자동 동기화 |
 
 - 웹에서는 `pages.yml`이 `chart.html`을 `index.html`로 바꾸며 `chart.js` 앞에 `web/web.js`를 끼워 넣습니다.

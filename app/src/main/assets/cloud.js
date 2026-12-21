@@ -460,7 +460,7 @@ window.CF_CLOUD = {
     rows: function (reopenSheet) {
         reopenFn = reopenSheet;
         if (!session) {
-            var note = '지표 · 작도 · 화면 배치 · Pine · 알람 · 관심 종목' + (isApp ? ' · 시세창 모양' : '') + '이 내 계정에 저장되고 앱과 웹에서 자동으로 맞춰져요.';
+            var note = '지표 · 작도 · 화면 배치 · 알람 · 관심 종목' + (isApp ? ' · 시세창 모양' : '') + '이 내 계정에 저장되고 앱과 웹에서 자동으로 맞춰져요.';
             return [CF.sectionTitle('Google 계정'), CF.noteRow(note), isApp ? row('Google로 계속하기', '', appSignIn) : webButton()];
         }
         statusRow = row('지금 동기화', statusText(), function () { syncAll().then(function () { CF.toast(lastError || '동기화했어요'); }); });

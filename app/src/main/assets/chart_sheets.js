@@ -212,8 +212,7 @@ var IND_KW = {
     liqmap: 'liquidation map heatmap 청산맵 추정', whale: 'whale cvd order size 고래 큰손 개미 크기 firecharts material indicators',
     exh: 'sc sell climax exh exhaustion capitulation reversal 반전 투매 바닥 고점 신호 마커 소진 변곡 전환',
     auto: 'auto analysis support resistance trendline trend line fractal swing 자동 분석 지지 저항 추세선 프랙탈 피보나치 fib 변곡',
-    levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨',
-    optexp: 'options expiry deribit max pain 옵션 만기 월말 분기 맥스페인'
+    levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨'
 };
 function backToIndicators() {
     var y = $('sheet').scrollTop;
@@ -221,7 +220,7 @@ function backToIndicators() {
 }
 var IND_FAV = LS.get('indFav', null); if (IND_FAV && !Array.isArray(IND_FAV)) IND_FAV = null;
 var indTab = LS.get('indTab', 'all');
-if (['all', 'fav', 'basic', 'flow', 'tools', 'pine'].indexOf(indTab) < 0) indTab = 'all';
+if (['all', 'fav', 'basic', 'flow', 'tools'].indexOf(indTab) < 0) indTab = 'all';
 function isIndFav(k) { return Array.isArray(IND_FAV) && IND_FAV.indexOf(k) >= 0; }
 function toggleIndFav(k) {
     if (!Array.isArray(IND_FAV)) IND_FAV = [];
@@ -552,8 +551,7 @@ var BUILTIN_SETS = [
             cvd: { color: '#26C6DA', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#CBD5E1', xex: false },
             oi: { color: '#F59E0B', width: 2 }
         },
-        lay: { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 },
-        pine: []
+        lay: { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 }
     },
     {
         n: '고급',
@@ -572,8 +570,7 @@ var BUILTIN_SETS = [
             cvd: { color: '#26C6DA', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#CBD5E1', xex: false },
             oi: { color: '#F59E0B', width: 2 }
         },
-        lay: { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 },
-        pine: []
+        lay: { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 }
     }
 ];
 var curIndProfile = LS.get('curIndProfile', BUILTIN_SETS[0].n);
@@ -584,7 +581,7 @@ function snapshotSet(name) {
     delete cfgCopy.chart; delete cfgCopy.watch;
     var paneLay = _.paneLay;
     return {
-        n: name, ind: on, cfg: cfgCopy, pine: CF.pineGet ? CF.pineGet() : [],
+        n: name, ind: on, cfg: cfgCopy,
         lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
     };
 }
@@ -620,8 +617,6 @@ function applyIndSet(set, silent) {
         paneLay.groups = l.groups || []; paneLay.main = l.main || []; paneLay.h = l.h || {}; paneLay.col = l.col || {}; paneLay.mainH = l.mainH || 1; paneLay.max = null; paneLay.auto = l.auto !== false;
         _.savePaneLay();
     }
-    _.setPineWith((set.lay && set.lay.pineWith) || {});
-    if (set.pine !== undefined && CF.pineSet) CF.pineSet(set.pine || []);
     curIndProfile = set.n === PREV_NAME ? (set.was || '내 설정') : set.n; LS.set('curIndProfile', curIndProfile);
     _.applyChartCfg();
     _.relayout(true);
@@ -696,7 +691,7 @@ function setsBox() {
     box.appendChild(menu);
     return box;
 }
-var IND_TABS = [['all', '전체'], ['fav', '★ 즐겨찾기'], ['basic', '기본'], ['flow', '오더플로우'], ['tools', '도구'], ['pine', '파인']];
+var IND_TABS = [['all', '전체'], ['fav', '★ 즐겨찾기'], ['basic', '기본'], ['flow', '오더플로우'], ['tools', '도구']];
 function indSpecs() {
     var maLines = S('ma').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · ');
     var b = S('boll'), r = S('rsi'), m = S('macd');
@@ -733,7 +728,6 @@ function indSpecs() {
         ],
         tools: [
             ['Auto S/R', 'OB · 추세선 · 자동 분석', 'auto'],
-            ['Options Expiry', 'BTC · ETH', 'optexp'],
             ['DVOL', 'BTC · ETH · 내재변동성', 'dvol']
         ]
     };
@@ -745,13 +739,9 @@ function openIndicators() {
     var toolNavRows = function () {
         return [
             navRow('시장 브리핑', '7년 실측 · 리스크 · AI 복사', function () { if (CF.openBrief) CF.openBrief(); }),
-            navRow('옵션 만기 · 맥스 페인', '', function () { if (CF.openOptions) CF.openOptions(); }),
             navRow('코인 비교', cmpNames, _.openCompare),
             navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); })
         ];
-    };
-    var pineRows = function () {
-        return _.indicatorRowHooks.reduce(function (acc, h) { try { return acc.concat(h() || []); } catch (e) { console.error(e); return acc; } }, []).filter(Boolean);
     };
     var hasOn = function (arr) { return arr.some(function (x) { return !!ind[x[2]]; }); };
     var tabHas = { basic: hasOn(sp.basic), flow: hasOn(flowAll), tools: hasOn(sp.tools) };
@@ -777,7 +767,7 @@ function openIndicators() {
                 var hay = (x[0] + ' ' + x[1] + ' ' + x[2] + ' ' + (IND_KW[x[2]] || '')).toLowerCase();
                 if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(switchRow(x[0], x[1], x[2], true, true));
             });
-            toolNavRows().concat(pineRows()).forEach(function (r) {
+            toolNavRows().forEach(function (r) {
                 if (!r.classList || !r.classList.contains('row-opt')) return;
                 var hay = ((r.textContent || '') + ' ' + (r.getAttribute('data-kw') || '')).toLowerCase();
                 if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(r);
@@ -809,12 +799,10 @@ function openIndicators() {
         rows.push(sectionTitle('고급 오더플로우 · 호가'));
         sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     } else if (indTab === 'tools') {
-        rows.push(sectionTitle('자동 분석 · 옵션'));
+        rows.push(sectionTitle('자동 분석 · 변동성'));
         sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         rows.push(sectionTitle('도구'));
         rows = rows.concat(toolNavRows());
-    } else if (indTab === 'pine') {
-        rows = rows.concat(pineRows());
     } else {
         rows.push(sectionTitle('도구'));
         rows = rows.concat(toolNavRows());
@@ -824,9 +812,8 @@ function openIndicators() {
         sp.flowCore.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         rows.push(sectionTitle('고급 오더플로우 · 호가'));
         sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('자동 분석 · 옵션'));
+        rows.push(sectionTitle('자동 분석 · 변동성'));
         sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows = rows.concat(pineRows());
     }
     openSheet('지표', rows);
 }
