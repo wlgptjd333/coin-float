@@ -495,7 +495,7 @@ function openSettings(key, back) {
     }
     var inApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
     if (key === 'chart') [
-        ['위키', '지표 설명 · 실측 정리', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }); }],
+        ['위키', '', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }); }],
         ['시세 줄', ({ off: '끔', fav: '내 목록', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
         ['바 리플레이', '', function () { if (CF._rp) CF._rp.pick(); }],
         ['차트 이미지 공유', '', function () { if (CF._rp) CF._rp.share(); }],
