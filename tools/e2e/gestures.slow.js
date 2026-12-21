@@ -121,9 +121,9 @@ test('order book edge and price axis edge drag to resize, and the widths are sav
   } finally { await o.browser.close(); }
 });
 
-test('turning the phone and back keeps every pane height, bar stats included', async () => {
-  for (const lay of [null, { groups: [['cvd'], ['bstat']], main: [], h: { cvd: 0.25, bstat: 0.3 }, col: {}, mainH: 1, auto: false }]) {
-    const st = { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ cvd: true, bstat: true }) }; if (lay) st['cf.paneLay'] = JSON.stringify(lay);
+test('turning the phone and back keeps every pane height, OI included', async () => {
+  for (const lay of [null, { groups: [['cvd'], ['oi']], main: [], h: { cvd: 0.25, oi: 0.3 }, col: {}, mainH: 1, auto: false }]) {
+    const st = { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ cvd: true, oi: true }) }; if (lay) st['cf.paneLay'] = JSON.stringify(lay);
     const o = await open({ viewport: PHONE, app: true, storage: st });
     try {
       const { page } = o;
@@ -334,7 +334,7 @@ test('indicator horizontal tabs, star favorites, template active name, and searc
     await page.$eval('#sheet .tplbox .tplrow .ap', e => e.click()); await page.waitForTimeout(150);
     assert.ok((await page.$eval('#sheet .tplbox .tplb', e => e.textContent)).includes('단타'), 'switched template name immediately updated');
     // 5) sticky template footer stays on one line and opening/closing it leaves zero phantom .anchor-pad space
-    await page.evaluate(() => window.__cf.openSettings('bstat')); await page.waitForTimeout(250);
+    await page.evaluate(() => window.__cf.openSettings('rsi')); await page.waitForTimeout(250);
     const hIdle = await page.$eval('#sheet', e => e.scrollHeight);
     await page.$eval('#sheet', e => { e.scrollTop = e.scrollHeight; }); await page.waitForTimeout(100);
     await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150);

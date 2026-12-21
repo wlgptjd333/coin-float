@@ -437,7 +437,6 @@ function liqRefreshSoon() {
     if (liq.refT) return;
     liq.refT = setTimeout(function () {
         liq.refT = null; if (CF.ind.liq) CF.refreshSub('liq');
-        var SG = window.__sig; if (CF.ind.bstat) { if (SG && SG.bsRepaint) SG.bsRepaint(); else CF.refreshSub('bstat'); }
         CF.scheduleLegend();
     }, 500);
 }
