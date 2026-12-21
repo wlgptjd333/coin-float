@@ -860,7 +860,7 @@ function liqXStop() {
     liq.x = {}; liq.st = {};
 }
 // Collecting (the Binance stream, the other exchanges, saving per-minute totals) runs while anything needs it: this
-// feature's bubbles and bars, or the 봉 통계 pane's 청산 row (which was empty unless 실시간 청산 was on as well)
+// feature's bubbles and bars
 var liqUsers = {};
 function liqCollect(who, on) {
     var sym = CF.symbol(), was = Object.keys(liqUsers).length > 0;

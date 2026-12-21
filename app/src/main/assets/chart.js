@@ -850,7 +850,7 @@ function mainData() {
     if (chartType === 'ha') return haBars.map(tinted);
     return candles.map(function (c) { return tinted(barOf(c)); });
 }
-// Candle colors set by add-on scripts (Pine barcolor): owner -> { time: color }, for one symbol and interval
+// Candle colors set by add-ons (the footprint): owner -> { time: color }, for one symbol and interval
 var barTints = {}, barTint = null;
 function tinted(b) {
     var t = barTint && barTint.map[b.time];
@@ -899,7 +899,7 @@ function setAllData(skipSubs) {
     if (cmp.list.length) cmpSync();
     emitData('all');
 }
-// Add-on modules (Pine scripts) follow the data: 'all' (new data set), 'new' (a candle opened), 'last' (forming candle moved)
+// Add-on modules follow the data: 'all' (new data set), 'new' (a candle opened), 'last' (forming candle moved)
 var dataHooks = [], lastPushTime = 0;
 function emitData(kind) {
     if (kind === 'all') lastPushTime = candles.length ? candles[candles.length - 1].time : 0;
@@ -1030,7 +1030,7 @@ function pushInd(i) {
 var SUBS = {}, subLive = {};
 function eachSeries(o, fn) { Object.keys(o).forEach(function (k) { if (k !== 'pl' && o[k] && o[k].priceScale) fn(o[k], k); }); }
 function sidOpt(sid) { return sid ? { priceScaleId: sid } : {}; }
-// Lower panes, TradingView-style. Every indicator with its own scale (RSI, MACD, CVD, OI, liquidations and Pine scripts
+// Lower panes, TradingView-style. Every indicator with its own scale (RSI, MACD, CVD, OI, liquidations
 // that are not overlays) is a pane member. Members sit in groups: one group is one pane under the chart, its first member
 // on the pane's right scale and the others on their own overlay scales; members can also be laid over the main chart.
 // Panes can be reordered, merged, split, maximized or collapsed, and the layout (order, grouping, heights) is kept.
@@ -1128,31 +1128,13 @@ function placeOf(k) {                                   // { main: true } | { gi
     for (var gi = 0; gi < paneLay.groups.length; gi++) if (paneLay.groups[gi].indexOf(k) >= 0) return { gi: gi };
     return null;
 }
-function forgetPaneKey(k) {
-    paneLay.main = paneLay.main.filter(function (x) { return x !== k; });
-    paneLay.groups = paneLay.groups.map(function (g) { return g.filter(function (x) { return x !== k; }); }).filter(function (g) { return g.length; });
-    savePaneLay();
-}
 // Auto heights (the default, and again after "높이 자동 정렬"): the lower panes share about half of the chart evenly, so
 // adding a fourth indicator shrinks the others instead of squeezing the candles. Dragging a pane border switches to the
 // heights the user set, kept per indicator.
-// a pane whose indicator draws several rows of its own (봉 통계: 7 rows of cells) gets a bigger share (SUBS[k].weight)
-function groupW(g) { var w = 1; g.forEach(function (k) { var sw = SUBS[k] && (typeof SUBS[k].weight === 'function' ? SUBS[k].weight() : SUBS[k].weight); if (sw > w) w = sw; }); return w; }
 function autoH(g) {
-    var open = visGroups.filter(function (v) { return !isCol(v.g); }), wsum = 0;
-    open.forEach(function (v) { wsum += groupW(v.g); });
+    var n = visGroups.filter(function (v) { return !isCol(v.g); }).length;
     var low = $('chart').getBoundingClientRect().height < 500;          // landscape phone: the candles keep about 60 %
-    var budget = Math.min((low ? 0.6 : 0.9) + 0.25 * Math.max(0, wsum - open.length), low ? 0.8 : 1.2);
-    var f = Math.min((low ? 0.25 : 0.3) * (g ? groupW(g) : 1), budget * (g ? groupW(g) : 1) / (wsum || 1));
-    // a pane that needs a minimum height (bar stats: its rows) gets it, taken from the candles, as long as the chart is tall
-    // enough that the candles keep at least about 40 %
-    var need = 0; (g || []).forEach(function (k) { if (SUBS[k] && SUBS[k].minPx) need = Math.max(need, SUBS[k].minPx()); });
-    if (need) {
-        var H = $('chart').getBoundingClientRect().height, rest = 1;
-        open.forEach(function (v) { if (v.g !== g) rest += Math.min((low ? 0.25 : 0.3) * groupW(v.g), budget * groupW(v.g) / (wsum || 1)); });
-        if (H > need * 2.5) f = Math.max(f, need * rest / (H - need));
-    }
-    return f;
+    return Math.min(low ? 0.25 : 0.3, (low ? 0.6 : 0.9) / (n || 1));
 }
 // a folded pane is one tag row tall (about 24 px) whatever the screen: a fixed share was 10 px on a phone, so its name sat
 // on the pane above, and a tall slab on a tablet
@@ -1163,21 +1145,8 @@ function colH() {
 }
 function groupH(g) {
     if (paneLay.auto) return autoH(g);
-    for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return Math.max(paneLay.h[g[i]], minH(g));   // a saved height, never below the pane's minimum
+    for (var i = 0; i < g.length; i++) if (paneLay.h[g[i]] > 0) return paneLay.h[g[i]];   // a saved height
     return autoH(g);
-}
-// the stretch a pane with a minimum height (bar stats) needs, next to the saved heights of the others; 0 when none
-function minH(g) {
-    var need = 0; g.forEach(function (k) { if (SUBS[k] && SUBS[k].minPx) need = Math.max(need, SUBS[k].minPx()); });
-    if (!need) return 0;
-    var H = $('chart').getBoundingClientRect().height; if (!(H > need * 2.5)) return 0;
-    var rest = paneLay.mainH || 1;
-    visGroups.forEach(function (v) {
-        if (v.g === g || isCol(v.g)) return;
-        var f = 0; for (var i = 0; i < v.g.length; i++) if (paneLay.h[v.g[i]] > 0) { f = paneLay.h[v.g[i]]; break; }
-        rest += f || autoH(v.g);
-    });
-    return need * rest / (H - need);
 }
 function isCol(g) { return g.some(function (k) { return paneLay.col[k]; }); }
 function isMax(g) { return !!paneLay.max && g.indexOf(paneLay.max) >= 0; }
@@ -1235,7 +1204,7 @@ function foldLabels() {
         if (isCol(v.g) && !maxed) v.keys.forEach(function (k) { memberSeries(k).forEach(function (se) { try { se.applyOptions({ visible: false, lastValueVisible: false }); } catch (e) { /* gone */ } }); });
     });
 }
-// 1.74.0 (user, 2026-12-09): the CVD pane lost its delta bars (the same numbers as the 봉 통계 델타 row), so the
+// 1.74.0 (user, 2026-12-09): the CVD pane lost its delta bars (the same numbers as the bar-stats delta row), so the
 // liquidation bars laid over the price chart next to RSI move into that strip: the CVD pane's bottom, under the lines
 function liqToCvd(lay) {
     if (!lay || !Array.isArray(lay.main) || lay.main.indexOf('liq') < 0 || !Array.isArray(lay.groups)) return false;
@@ -4376,7 +4345,7 @@ function legendRows(i, open) {
 // ---- selecting an indicator by its line, like TradingView: a tap on a line drawn over the price selects that indicator
 // as if its name had been tapped (the line gets thicker, its legend row shows hide · settings · remove); a second tap on
 // the same line opens its settings. A tap anywhere else, or 6 s, lets go.
-var lineTargetHooks = [], hiSaved = [], hiKey = null;
+var hiSaved = [], hiKey = null;
 function lineTargets() {
     var out = [], add = function (k, arr) { arr = arr.filter(function (x) { try { return x && x.options().visible !== false; } catch (e) { return false; } }); if (arr.length) out.push({ k: k, s: arr }); };
     if (ind.ma) add('ma', maS); if (ind.ema) add('ema', emaS);
@@ -4384,7 +4353,6 @@ function lineTargets() {
     if (ind.vwap) add('vwap', [vwS, vwU1, vwL1, vwU2, vwL2]);
     if (ind.st) add('st', [stS]);
     paneLay.main.forEach(function (k) { if (mounted.indexOf(k) >= 0 && subLive[k]) { var a = []; eachSeries(subLive[k], function (x) { a.push(x); }); add(k, a); } });
-    lineTargetHooks.forEach(function (fn) { try { (fn() || []).forEach(function (t) { add(t.k, t.s || []); }); } catch (e) { console.error(e); } });
     return out;
 }
 // the indicator whose line passes within a finger's reach of the tap (nearest wins), or null
@@ -5254,15 +5222,13 @@ window.CF = {
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
     subSeries: function (key) { return subLive[key]; },
     compactFormat: COMPACT,
-    mainBand: mainBand,
     refreshSub: function (key) { if (subLive[key]) { ungate(); SUBS[key].setData(subLive[key]); } scheduleLegend(); },
     scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol, txtCol: txtCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
     styleSubs: function () { applySubs(); scheduleLegend(); },
-    fitPanes: function () { applyPaneHeights(); scheduleTags(); },
     // for the add-on modules
     onData: function (fn) { dataHooks.push(fn); },
-    legendItems: function (fn) { legendItemHooks.push(fn); }, lineTargets: function (fn) { lineTargetHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
+    legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
     noteRow: noteRow, navRow: navRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
     barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpTextOf: helpTextOf, helpKeys: function () { return Object.keys(SCHEMA).concat(Object.keys(HELP)).filter(function (k, i, a) { return a.indexOf(k) === i && !!helpTextOf(k); }); }, helpBox: helpBox, builtinItem: builtinItem,
@@ -5287,8 +5253,6 @@ window.CF = {
     candleOverride: function (o) { candleOv = o; candleSeries.applyOptions(o || { borderVisible: !!S('chart').hollow, borderUpColor: C.up, borderDownColor: C.down }); },
     vpTrades: function (fn) { vpTradeHook = fn; vpCache.key = ''; vpCache.base = ''; vpCache.res = null; },
     cvdExtra: function (fn) { cvdExtra = fn; },
-    // a pane member from an add-on (Pine script drawn in its own pane); null removes it, forget drops its place
-    paneForget: function (key) { forgetPaneKey(key); },
     axisLabels: function (fn) { axisHooks.push(fn); return function () { var i = axisHooks.indexOf(fn); if (i >= 0) axisHooks.splice(i, 1); redrawLayers(); }; },
     _syncDirty: false,
     markSyncDirty: function () { CF._syncDirty = true; },
@@ -5355,8 +5319,45 @@ function applyDefaultChanges() {
 }
 // Boot
 // =====================================================================================================
+// What the removed features left on the phone (1.98.7 FVG · harmonics, 1.99.0 Pine Script, options expiry and levels,
+// bar stats): their settings, saved scripts, pane places and profile entries. Writes only when something is there.
+var GONE_IND = { bstat: 1, optexp: 1, optlv: 1 };
+function goneKey(k) { return !!GONE_IND[k] || /^p\d+$/.test(k) || REMOVED_PANES.indexOf(k) >= 0; }
+function tidyRemoved(sets) {
+    ['pine', 'bstatJoinV1671'].forEach(function (k) { try { localStorage.removeItem('cf.' + k); } catch (e) { /* storage unavailable */ } });
+    var cfgHit = false;
+    Object.keys(GONE_IND).forEach(function (k) { if (CFGS[k]) { delete CFGS[k]; delete cfgCache[k]; cfgHit = true; } });
+    var au = CFGS.auto;
+    if (au && ('nFVG' in au || 'harm' in au)) { delete au.nFVG; delete au.harm; delete cfgCache.auto; cfgHit = true; }
+    if (cfgHit) LS.set('cfg', CFGS);
+    var hidHit = false;
+    Object.keys(hiddenInd).forEach(function (k) { if (goneKey(k)) { delete hiddenInd[k]; hidHit = true; } });
+    if (hidHit) saveHidden();
+    var keys = function (o) { var hit = false; if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { if (goneKey(k)) { delete o[k]; hit = true; } }); return hit; };
+    if (keys(paneLay.h) | keys(paneLay.col)) savePaneLay();
+    var setHit = false;
+    (sets || []).forEach(function (x) {
+        if (!x || typeof x !== 'object') return;
+        if ('pine' in x) { delete x.pine; setHit = true; }
+        if (keys(x.ind)) setHit = true;
+        if (x.cfg && typeof x.cfg === 'object') Object.keys(GONE_IND).forEach(function (k) { if (x.cfg[k]) { delete x.cfg[k]; setHit = true; } });
+        var l = x.lay;
+        if (l && typeof l === 'object') {
+            if (Array.isArray(l.groups)) {
+                var g2 = l.groups.map(function (g) { return Array.isArray(g) ? g.filter(function (k) { return !goneKey(k); }) : g; }).filter(function (g) { return !Array.isArray(g) || g.length; });
+                if (JSON.stringify(g2) !== JSON.stringify(l.groups)) { l.groups = g2; setHit = true; }
+            }
+            if (Array.isArray(l.main)) { var m2 = l.main.filter(function (k) { return !goneKey(k); }); if (m2.length !== l.main.length) { l.main = m2; setHit = true; } }
+            if (keys(l.h) | keys(l.col)) setHit = true;
+            if ('pineWith' in l) { delete l.pineWith; setHit = true; }
+        }
+    });
+    if (setHit) LS.set('indSets', sets);
+    if (cfgHit || setHit) CF.markSyncDirty();
+}
 function boot() {
     var SH = CF._sheets, IND_SETS = SH.IND_SETS, BUILTIN_SETS = SH.BUILTIN_SETS;
+    tidyRemoved(IND_SETS);
     buildRail(); buildIntervals(); refreshTypeBtn();
     $('app').classList.toggle('rail-closed', !railOpen);
     document.documentElement.style.setProperty('--bg', C.bg);
@@ -5381,7 +5382,6 @@ function boot() {
         LS.set('styleTidyV165', true);
         LS.set('bubbleV166', true);
         LS.set('tidyV167', true);
-        LS.set('bstatJoinV1671', true);
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
@@ -5404,7 +5404,6 @@ function boot() {
         LS.set('styleTidyV165', true);
         LS.set('bubbleV166', true);
         LS.set('tidyV167', true);
-        LS.set('bstatJoinV1671', true);
         LS.set('liqPaneV174', true);
         LS.set('lvRankV169', true);
         LS.set('indMinimalV196', true);
@@ -5458,7 +5457,6 @@ function boot() {
             }
             CF.markSyncDirty();
         }
-        LS.set('bstatJoinV1671', true);
         if (!LS.get('liqPaneV174', false)) {
             LS.set('liqPaneV174', true);
             if (liqToCvd(paneLay)) savePaneLay();
