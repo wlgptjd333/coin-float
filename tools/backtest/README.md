@@ -170,3 +170,11 @@ GitHub workflow), merged into taker orders as the app does. Per size line: order
 same as random orders), and levels came back about as often as random orders' levels. The app's 0.5 % line meant about
 220 (BTC) / 170 (ETH) bubbles an hour, one on most 1-minute candles; 1.90.4 made 0.1 % the default (about 40 / 30).
 The aggTrade stream itself averaged 29 (BTC) / 16 (ETH) messages a second, p99 252 / 120.
+
+## VWAP (`vwap.py`)
+
+Does the daily VWAP (UTC) act as a level or a trend signal? BTC and ETH spot 15m / 1h, 2018-01 to 2026-11 from
+data.binance.vision. Decoys are the same line shifted by +-1 / 1.5 / 2 ATR. `results-2026-12-21-vwap.txt` (1.99.4): the VWAP
+is broken more often than its shifted copies (15m bounce-minus-break +8.5 points against +12 to +31), a cross has no
+follow-through (+0.025 ATR, t 1.7), and price 1-3 ATR away keeps drifting away about 0.14 ATR in 4 h, the same as a plain
+average of the day. Kept as a context line, not a level.
