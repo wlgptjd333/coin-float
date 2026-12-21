@@ -557,13 +557,13 @@ function sync(animate) {
     if (btn) btn.classList.toggle('on', on);
     if (on) {
         compute();
-        if (!st.off) { st.off = CF.layer('bottom', paintBottom); st.offT = CF.layer('top', paintTop); st.offAx = CF.axisLabels(axis); if (animate) st.anim = Date.now(); }
+        if (!st.off) { st.off = CF.layer('bottom', paintBottom); st.offT = CF.layer('top', paintTop); st.offAx = CF.axisLabels(axis); if (animate && !CF.reducedMotion()) st.anim = Date.now(); }
     } else if (st.off) { st.off(); st.offT(); st.offAx(); st.off = st.offT = st.offAx = null; st.show = null; }
     CF.redrawNow(); CF.scheduleLegend();
 }
 if (btn) btn.onclick = function () {
     var on = !CF.ind.auto;
-    if (on) st.anim = Date.now();
+    if (on && !CF.reducedMotion()) st.anim = Date.now();
     CF.setInd('auto', on); sync(on);
     if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.ch && !st.show.fib && !st.show.obs.length && !st.show.big.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
 };

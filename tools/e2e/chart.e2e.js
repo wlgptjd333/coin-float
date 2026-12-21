@@ -839,3 +839,20 @@ test('an install with settings from removed features (Pine, bar stats, options, 
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('motion: the loading spinner stops once hidden, and the phone\'s "remove animations" setting turns slides off', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => document.getElementById('loading').className === 'hide', null, { timeout: 8000 });
+    await page.waitForTimeout(400);
+    assert.strictEqual(await page.$eval('#loading .spinner', e => getComputedStyle(e).animationName), 'none', 'no endless spin under the faded layer');
+    assert.strictEqual(await page.$eval('#loading', e => getComputedStyle(e).visibility), 'hidden');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.strictEqual(await page.evaluate(() => window.CF.reducedMotion()), true);
+    await page.click('#ind_btn'); await page.waitForTimeout(50);
+    const d = await page.$eval('#sheet', e => parseFloat(getComputedStyle(e).animationDuration));
+    assert.ok(d < 0.01, 'the sheet does not slide: ' + d);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
