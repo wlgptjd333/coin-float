@@ -1,0 +1,69 @@
+VWAP (daily, UTC) as a level, against its own line shifted by +-k ATR. R = 1.0 ATR. Binance spot 2018-01 .. 2026-11.
+
+BTCUSDT 15m: 312046 candles, H = 16
+  VWAP      touch  10836  bounce  47.8%  break  40.3%  edge  +7.5 | cross n  26710  move +0.019 ATR  t  +1.0
+  -2.0 ATR  touch   7257  bounce  61.8%  break  29.5%  edge +32.3 | cross n  14976  move -0.022 ATR  t  -0.8
+  -1.5 ATR  touch   8618  bounce  56.9%  break  33.3%  edge +23.6 | cross n  19232  move -0.021 ATR  t  -0.9
+  -1.0 ATR  touch   9734  bounce  52.3%  break  37.0%  edge +15.4 | cross n  23270  move -0.016 ATR  t  -0.7
+  +1.0 ATR  touch   9688  bounce  51.0%  break  36.9%  edge +14.1 | cross n  22779  move -0.000 ATR  t  -0.0
+  +1.5 ATR  touch   8648  bounce  53.6%  break  35.6%  edge +18.0 | cross n  18814  move -0.002 ATR  t  -0.1
+  +2.0 ATR  touch   7283  bounce  56.0%  break  33.7%  edge +22.4 | cross n  14804  move +0.019 ATR  t  +0.6
+
+ETHUSDT 15m: 312046 candles, H = 16
+  VWAP      touch  10613  bounce  49.4%  break  39.9%  edge  +9.4 | cross n  25454  move +0.030 ATR  t  +1.4
+  -2.0 ATR  touch   7395  bounce  60.1%  break  30.6%  edge +29.4 | cross n  15586  move +0.012 ATR  t  +0.5
+  -1.5 ATR  touch   8640  bounce  54.8%  break  34.7%  edge +20.1 | cross n  19195  move +0.018 ATR  t  +0.7
+  -1.0 ATR  touch   9604  bounce  51.1%  break  38.1%  edge +13.0 | cross n  22741  move +0.021 ATR  t  +1.0
+  +1.0 ATR  touch   9434  bounce  49.7%  break  39.7%  edge +10.0 | cross n  21994  move +0.035 ATR  t  +1.5
+  +1.5 ATR  touch   8485  bounce  52.9%  break  37.1%  edge +15.8 | cross n  18208  move +0.024 ATR  t  +1.0
+  +2.0 ATR  touch   7170  bounce  56.0%  break  35.0%  edge +21.0 | cross n  15047  move +0.014 ATR  t  +0.5
+
+== 15m pooled (BTC + ETH)
+  VWAP      touch  21449  bounce  48.5%  break  40.1%  edge  +8.5  (1st half +11.2, 2nd  +5.7) | cross move +0.025 ATR (n 52164)
+  -2.0 ATR  touch  14652  bounce  60.9%  break  30.1%  edge +30.9  (1st half +32.9, 2nd +28.9) | cross move -0.005 ATR (n 30562)
+  -1.5 ATR  touch  17258  bounce  55.9%  break  34.0%  edge +21.8  (1st half +22.5, 2nd +21.1) | cross move -0.002 ATR (n 38427)
+  -1.0 ATR  touch  19338  bounce  51.7%  break  37.5%  edge +14.2  (1st half +14.4, 2nd +13.9) | cross move +0.003 ATR (n 46011)
+  +1.0 ATR  touch  19122  bounce  50.4%  break  38.3%  edge +12.1  (1st half +15.0, 2nd  +9.2) | cross move +0.017 ATR (n 44773)
+  +1.5 ATR  touch  17133  bounce  53.2%  break  36.3%  edge +16.9  (1st half +18.2, 2nd +15.7) | cross move +0.011 ATR (n 37022)
+  +2.0 ATR  touch  14453  bounce  56.0%  break  34.3%  edge +21.7  (1st half +24.0, 2nd +19.5) | cross move +0.016 ATR (n 29851)
+  VWAP touch edge minus decoys: -10.5 points (z -15.0)
+  cross: VWAP +0.025 ATR (t +1.7) vs decoys +0.007 ATR (t +1.0) after 16 candles
+
+BTCUSDT 1h: 78024 candles, H = 8
+  VWAP      touch   2161  bounce  34.4%  break  23.2%  edge +11.2 | cross n   8142  move -0.002 ATR  t  -0.1
+  -2.0 ATR  touch   1399  bounce  61.6%  break   9.4%  edge +52.3 | cross n   1763  move -0.058 ATR  t  -1.1
+  -1.5 ATR  touch   2001  bounce  56.3%  break  13.7%  edge +42.6 | cross n   3161  move -0.053 ATR  t  -1.4
+  -1.0 ATR  touch   2388  bounce  48.5%  break  19.2%  edge +29.3 | cross n   4940  move -0.043 ATR  t  -1.3
+  +1.0 ATR  touch   2420  bounce  42.8%  break  21.3%  edge +21.5 | cross n   5139  move +0.002 ATR  t  +0.1
+  +1.5 ATR  touch   1974  bounce  48.3%  break  16.9%  edge +31.4 | cross n   3316  move +0.022 ATR  t  +0.5
+  +2.0 ATR  touch   1382  bounce  52.9%  break  14.9%  edge +38.0 | cross n   1838  move +0.090 ATR  t  +1.5
+
+ETHUSDT 1h: 78024 candles, H = 8
+  VWAP      touch   2195  bounce  34.0%  break  23.5%  edge +10.6 | cross n   7660  move +0.017 ATR  t  +0.6
+  -2.0 ATR  touch   1503  bounce  62.5%  break   9.7%  edge +52.8 | cross n   1829  move -0.017 ATR  t  -0.4
+  -1.5 ATR  touch   2038  bounce  54.4%  break  15.4%  edge +39.0 | cross n   3376  move -0.025 ATR  t  -0.7
+  -1.0 ATR  touch   2355  bounce  45.4%  break  19.7%  edge +25.7 | cross n   5275  move -0.004 ATR  t  -0.1
+  +1.0 ATR  touch   2351  bounce  43.3%  break  20.6%  edge +22.7 | cross n   5129  move +0.015 ATR  t  +0.4
+  +1.5 ATR  touch   2008  bounce  49.3%  break  17.7%  edge +31.6 | cross n   3255  move +0.028 ATR  t  +0.6
+  +2.0 ATR  touch   1435  bounce  51.1%  break  14.5%  edge +36.7 | cross n   1939  move +0.067 ATR  t  +1.1
+
+== 1h pooled (BTC + ETH)
+  VWAP      touch   4356  bounce  34.2%  break  23.3%  edge +10.9  (1st half +12.9, 2nd  +8.9) | cross move +0.007 ATR (n 15802)
+  -2.0 ATR  touch   2902  bounce  62.1%  break   9.5%  edge +52.5  (1st half +53.4, 2nd +51.7) | cross move -0.037 ATR (n 3592)
+  -1.5 ATR  touch   4039  bounce  55.3%  break  14.6%  edge +40.8  (1st half +42.3, 2nd +39.4) | cross move -0.039 ATR (n 6537)
+  -1.0 ATR  touch   4743  bounce  46.9%  break  19.4%  edge +27.5  (1st half +30.6, 2nd +24.6) | cross move -0.023 ATR (n 10215)
+  +1.0 ATR  touch   4771  bounce  43.0%  break  20.9%  edge +22.1  (1st half +20.9, 2nd +23.3) | cross move +0.009 ATR (n 10268)
+  +1.5 ATR  touch   3982  bounce  48.8%  break  17.3%  edge +31.5  (1st half +26.5, 2nd +36.3) | cross move +0.025 ATR (n 6571)
+  +2.0 ATR  touch   2817  bounce  52.0%  break  14.7%  edge +37.3  (1st half +32.6, 2nd +41.7) | cross move +0.078 ATR (n 3777)
+  VWAP touch edge minus decoys: -22.8 points (z -18.4)
+  cross: VWAP +0.007 ATR (t +0.4) vs decoys -0.002 ATR (t -0.2) after 8 candles
+
+pull: price k..k+1 ATR away (k = 1, 2, 3; first 8 candles of the day skipped), mean move back toward the line after H
+  15m (H = 16, BTC + ETH)
+    1 ATR away: VWAP -0.136 (t -10.7, n 68678)  day open -0.013 (t  -0.8, n 47124)  plain avg -0.143 (t -10.8, n 63161)
+    2 ATR away: VWAP -0.149 (t  -8.7, n 37538)  day open -0.013 (t  -0.8, n 38832)  plain avg -0.113 (t  -6.5, n 35878)
+    3+ ATR away: VWAP -0.150 (t  -7.6, n 27515)  day open -0.131 (t -12.3, n 95742)  plain avg -0.172 (t -10.5, n 38224)
+  1h (H = 8, BTC + ETH)
+    1 ATR away: VWAP -0.083 (t  -2.7, n 6279)  day open -0.083 (t  -2.9, n 7347)  plain avg -0.057 (t  -1.8, n 6157)
+    2 ATR away: VWAP -0.486 (t  -6.7, n 1311)  day open -0.095 (t  -2.4, n 4083)  plain avg -0.392 (t  -6.3, n 1712)
+    3+ ATR away: VWAP -0.967 (t  -3.5, n 155)  day open -0.356 (t  -8.9, n 3802)  plain avg -0.691 (t  -6.0, n 592)
