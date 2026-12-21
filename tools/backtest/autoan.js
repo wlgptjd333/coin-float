@@ -54,8 +54,8 @@ function run(lo, hi, title) {
             if (L.up && d < -0.5 * R && d > -6 * R) both('trend line up', f, true);
             if (!L.up && d > 0.5 * R && d < 6 * R) both('trend line down', f, false);
         });
-        var gb = a.gaps.filter(function (g) { return g.top < px - 0.5 * R; }).sort(function (x, y) { return y.top - x.top; })[0];
-        var ga = a.gaps.filter(function (g) { return g.bot > px + 0.5 * R; }).sort(function (x, y) { return x.bot - y.bot; })[0];
+        var gb = (a.gaps || []).filter(function (g) { return g.top < px - 0.5 * R; }).sort(function (x, y) { return y.top - x.top; })[0];
+        var ga = (a.gaps || []).filter(function (g) { return g.bot > px + 0.5 * R; }).sort(function (x, y) { return x.bot - y.bot; })[0];
         if (gb) both('fvg below', function () { return gb.top; }, true);
         if (ga) both('fvg above', function () { return ga.bot; }, false);
     }
