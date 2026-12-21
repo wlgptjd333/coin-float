@@ -466,7 +466,6 @@ function helpBox(text) {
 function helpTextOf(key) {
     var def = SCHEMA[key]; if (!def) return HELP[key] || '';
     var extra = def.fields.filter(function (f) { return f.t === 'note'; }).map(function (f) { return f.label; });
-    if (def.credit) extra.push(def.credit);
     var help = def.help || HELP[key];
     if (extra.length) help = (help || def.title) + '\n\n' + extra.join('\n\n');
     return help || '';
