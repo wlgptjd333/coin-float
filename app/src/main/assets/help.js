@@ -157,6 +157,9 @@ CF.openGuide = function (backFn, initialTab, entryId) {
             });
             var cur = GUIDE_TABS.filter(function (t) { return t[0] === guideTab; })[0] || GUIDE_TABS[0];
             body.appendChild(tabs); body.appendChild(CF.helpBox(cur[3]));
+            var credit = document.createElement('div'); credit.className = 'wiki-credit';
+            credit.textContent = '차트 엔진: TradingView Lightweight Charts™ (Apache-2.0) · © TradingView, Inc. · https://www.tradingview.com';
+            body.appendChild(credit);
         }
         inp.onfocus = function () { var bg = document.getElementById('sheet_bg'), sh = document.getElementById('sheet'); if (bg) bg.classList.add('find'); if (sh) sh.scrollTop = 0; };
         inp.oninput = function () { query = inp.value; fill(); };
