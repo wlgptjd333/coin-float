@@ -1,0 +1,119 @@
+# tools/backtest/ict.py, run on GitHub Actions 2026-12-22 (Binance spot klines 2018-01 .. 2026-11).
+# Run 1: BTCUSDT + ETHUSDT. Run 2 (out of sample): SOL, BNB, XRP, ADA, DOGE.
+# Read each zone against its ~decoy line (same zone shifted 1 / 1.5 ATR further from price), and each EQL / EQH sweep against the single-pivot sweep.
+
+ICT-style FVG / iFVG / equal-high-low sweeps, Binance spot BTC + ETH 2018-01 .. 2026-11. race = +1 ATR before -1 ATR by closes.
+BTCUSDT 1h: 78024 candles
+ETHUSDT 1h: 78024 candles
+== 1h (H = 24 candles)
+  EQH sweep short                    n   559  win  46.2%  loss  50.8%  edge  -4.7 (halves -12.4 /  +2.0) | ret after fee -0.406% (t -2.7)
+  EQH sweep short, against trend     n   320  win  45.9%  loss  51.6%  edge  -5.6 (halves -18.3 /  +4.5) | ret after fee -0.432% (t -2.2)
+  EQH sweep short, with trend        n   239  win  46.4%  loss  49.8%  edge  -3.3 (halves  -5.2 /  -1.6) | ret after fee -0.372% (t -1.6)
+  EQL sweep long                     n   551  win  54.4%  loss  42.8%  edge +11.6 (halves  +6.3 / +16.1) | ret after fee -0.064% (t -0.4)
+  EQL sweep long, against trend      n   342  win  55.0%  loss  43.3%  edge +11.7 (halves  +5.0 / +17.6) | ret after fee -0.086% (t -0.4)
+  EQL sweep long, with trend         n   209  win  53.6%  loss  42.1%  edge +11.5 (halves  +8.6 / +13.8) | ret after fee -0.029% (t -0.1)
+  FVG aligned                        n  4081  win  59.0%  loss  37.9%  edge +21.1 (halves +23.7 / +18.6) | ret after fee +0.105% (t +1.7)
+  FVG aligned ~decoy                 n  7215  win  61.5%  loss  35.8%  edge +25.7 (halves +28.9 / +22.8) | ret after fee +0.345% (t +7.6)
+  FVG counter                        n   938  win  60.6%  loss  37.0%  edge +23.6 (halves +24.6 / +22.7) | ret after fee +0.225% (t +1.7)
+  FVG counter ~decoy                 n  1570  win  64.1%  loss  34.5%  edge +29.6 (halves +26.5 / +32.3) | ret after fee +0.021% (t +0.2)
+  FVG mixed                          n  2060  win  58.5%  loss  38.1%  edge +20.4 (halves +22.8 / +18.2) | ret after fee +0.235% (t +2.8)
+  FVG mixed ~decoy                   n  3478  win  61.6%  loss  36.5%  edge +25.1 (halves +21.1 / +28.5) | ret after fee +0.115% (t +1.9)
+  iFVG aligned                       n  1138  win  49.7%  loss  46.3%  edge  +3.4 (halves +11.7 /  -2.2) | ret after fee +0.020% (t +0.2)
+  iFVG aligned ~decoy                n  2606  win  50.4%  loss  46.4%  edge  +4.1 (halves  +9.3 /  +0.2) | ret after fee -0.104% (t -1.4)
+  iFVG other                         n  1575  win  50.5%  loss  46.4%  edge  +4.1 (halves  +8.4 /  +0.5) | ret after fee -0.242% (t -2.4)
+  iFVG other ~decoy                  n  1081  win  45.5%  loss  51.6%  edge  -6.1 (halves  -5.0 /  -7.0) | ret after fee -0.439% (t -3.5)
+  single high sweep short            n  5452  win  48.6%  loss  47.9%  edge  +0.7 (halves  +2.6 /  -0.9) | ret after fee -0.254% (t -5.1)
+  single high sweep short, against trend n  3279  win  48.6%  loss  48.8%  edge  -0.2 (halves  +0.8 /  -1.1) | ret after fee -0.351% (t -5.3)
+  single high sweep short, with trend n  2173  win  48.6%  loss  46.5%  edge  +2.1 (halves  +5.3 /  -0.6) | ret after fee -0.107% (t -1.4)
+  single low sweep long              n  5647  win  50.4%  loss  46.2%  edge  +4.3 (halves  +5.2 /  +3.3) | ret after fee -0.035% (t -0.7)
+  single low sweep long, against trend n  3325  win  51.1%  loss  45.5%  edge  +5.6 (halves  +1.2 /  +9.5) | ret after fee -0.091% (t -1.3)
+  single low sweep long, with trend  n  2322  win  49.5%  loss  47.1%  edge  +2.4 (halves +10.7 /  -5.9) | ret after fee +0.044% (t +0.6)
+BTCUSDT 4h: 19520 candles
+ETHUSDT 4h: 19520 candles
+== 4h (H = 12 candles)
+  EQH sweep short                    n   129  win  42.6%  loss  47.3%  edge  -4.7 (halves -13.2 /  -1.1) | ret after fee -0.879% (t -2.0)
+  EQH sweep short, against trend     n    85  win  38.8%  loss  50.6%  edge -11.8 (halves -18.5 /  -8.6) | ret after fee -1.253% (t -2.3)
+  EQH sweep short, with trend        n    44  win  50.0%  loss  40.9%  edge  +9.1 (halves  +0.0 / +12.1) | ret after fee -0.156% (t -0.2)
+  EQL sweep long                     n   136  win  41.2%  loss  42.6%  edge  -1.5 (halves  -4.5 /  +1.4) | ret after fee -0.129% (t -0.3)
+  EQL sweep long, against trend      n    94  win  39.4%  loss  45.7%  edge  -6.4 (halves -11.9 /  -1.9) | ret after fee -0.449% (t -0.9)
+  EQL sweep long, with trend         n    42  win  45.2%  loss  35.7%  edge  +9.5 (halves  +8.3 / +11.1) | ret after fee +0.586% (t +1.1)
+  FVG aligned                        n  1090  win  51.1%  loss  34.9%  edge +16.2 (halves +21.0 / +11.1) | ret after fee +0.487% (t +3.0)
+  FVG aligned ~decoy                 n  1935  win  54.0%  loss  33.2%  edge +20.8 (halves +24.1 / +17.7) | ret after fee +0.406% (t +3.5)
+  FVG counter                        n   263  win  51.0%  loss  35.0%  edge +16.0 (halves  +9.6 / +21.7) | ret after fee +1.023% (t +3.1)
+  FVG counter ~decoy                 n   433  win  55.7%  loss  34.2%  edge +21.5 (halves +19.3 / +23.2) | ret after fee +0.134% (t +0.5)
+  FVG mixed                          n   612  win  48.7%  loss  35.5%  edge +13.2 (halves  +8.7 / +17.9) | ret after fee +0.265% (t +1.4)
+  FVG mixed ~decoy                   n  1068  win  54.5%  loss  33.4%  edge +21.1 (halves +15.7 / +26.0) | ret after fee +0.325% (t +2.2)
+  iFVG aligned                       n   279  win  50.5%  loss  33.7%  edge +16.8 (halves  +8.6 / +22.7) | ret after fee +0.523% (t +1.6)
+  iFVG aligned ~decoy                n   674  win  46.4%  loss  38.3%  edge  +8.2 (halves +13.9 /  +3.7) | ret after fee +0.219% (t +1.2)
+  iFVG other                         n   448  win  44.2%  loss  42.6%  edge  +1.6 (halves  +5.8 /  -1.6) | ret after fee -0.169% (t -0.7)
+  iFVG other ~decoy                  n   302  win  40.4%  loss  44.4%  edge  -4.0 (halves  +4.0 / -11.8) | ret after fee -0.368% (t -1.4)
+  single high sweep short            n  1290  win  42.8%  loss  41.9%  edge  +0.9 (halves  -3.4 /  +4.5) | ret after fee -0.442% (t -3.2)
+  single high sweep short, against trend n   754  win  42.2%  loss  44.2%  edge  -2.0 (halves  -6.9 /  +1.9) | ret after fee -0.660% (t -3.5)
+  single high sweep short, with trend n   536  win  43.7%  loss  38.6%  edge  +5.0 (halves  +1.2 /  +8.5) | ret after fee -0.136% (t -0.7)
+  single low sweep long              n  1426  win  41.0%  loss  42.9%  edge  -2.0 (halves  -6.5 /  +2.3) | ret after fee -0.049% (t -0.3)
+  single low sweep long, against trend n   831  win  39.2%  loss  45.0%  edge  -5.8 (halves  -8.9 /  -2.8) | ret after fee -0.357% (t -1.8)
+  single low sweep long, with trend  n   595  win  43.4%  loss  40.0%  edge  +3.4 (halves  -3.1 /  +9.4) | ret after fee +0.380% (t +1.9)
+
+ICT-style FVG / iFVG / equal-high-low sweeps, Binance spot SOLUSDT + BNBUSDT + XRPUSDT + ADAUSDT + DOGEUSDT 2018-01 .. 2026-11. race = +1 ATR before -1 ATR by closes.
+SOLUSDT 1h: 55247 candles
+BNBUSDT 1h: 78024 candles
+XRPUSDT 1h: 75097 candles
+ADAUSDT 1h: 75509 candles
+DOGEUSDT 1h: 64889 candles
+== 1h (H = 24 candles)
+  EQH sweep short                    n  1417  win  51.3%  loss  45.9%  edge  +5.4 (halves  -0.9 / +11.4) | ret after fee -0.376% (t -2.6)
+  EQH sweep short, against trend     n   811  win  50.6%  loss  47.6%  edge  +3.0 (halves  -4.1 / +10.3) | ret after fee -0.749% (t -3.3)
+  EQH sweep short, with trend        n   606  win  52.3%  loss  43.7%  edge  +8.6 (halves  +3.9 / +12.8) | ret after fee +0.124% (t +0.8)
+  EQL sweep long                     n  1539  win  48.0%  loss  50.0%  edge  -2.0 (halves  -3.8 /  -0.1) | ret after fee -0.228% (t -2.1)
+  EQL sweep long, against trend      n  1109  win  48.5%  loss  49.5%  edge  -1.0 (halves  -3.2 /  +1.3) | ret after fee -0.236% (t -1.9)
+  EQL sweep long, with trend         n   430  win  46.5%  loss  51.2%  edge  -4.7 (halves  -5.4 /  -3.9) | ret after fee -0.209% (t -1.0)
+  FVG aligned                        n  9200  win  59.2%  loss  38.2%  edge +20.9 (halves +25.4 / +16.7) | ret after fee +0.459% (t +6.4)
+  FVG aligned ~decoy                 n 16219  win  62.0%  loss  35.7%  edge +26.3 (halves +30.2 / +22.8) | ret after fee +0.508% (t +7.1)
+  FVG counter                        n  2367  win  59.5%  loss  38.1%  edge +21.5 (halves +23.2 / +19.9) | ret after fee +0.320% (t +3.1)
+  FVG counter ~decoy                 n  4023  win  63.0%  loss  36.2%  edge +26.8 (halves +24.3 / +29.0) | ret after fee +0.062% (t +0.7)
+  FVG mixed                          n  4596  win  58.2%  loss  38.7%  edge +19.5 (halves +20.5 / +18.6) | ret after fee +0.300% (t +4.2)
+  FVG mixed ~decoy                   n  8006  win  62.4%  loss  36.1%  edge +26.3 (halves +25.1 / +27.4) | ret after fee +0.362% (t +6.5)
+  iFVG aligned                       n  2662  win  51.5%  loss  45.4%  edge  +6.1 (halves  +8.2 /  +4.4) | ret after fee +0.137% (t +1.4)
+  iFVG aligned ~decoy                n  6220  win  51.4%  loss  45.9%  edge  +5.5 (halves +10.3 /  +1.1) | ret after fee +0.082% (t +1.2)
+  iFVG other                         n  3902  win  50.8%  loss  46.8%  edge  +4.0 (halves  +5.4 /  +2.7) | ret after fee -0.198% (t -1.5)
+  iFVG other ~decoy                  n  2328  win  50.9%  loss  46.2%  edge  +4.7 (halves +10.1 /  +0.2) | ret after fee -0.045% (t -0.4)
+  single high sweep short            n 11265  win  50.3%  loss  47.2%  edge  +3.1 (halves  +3.5 /  +2.8) | ret after fee -0.271% (t -5.3)
+  single high sweep short, against trend n  6342  win  50.7%  loss  47.5%  edge  +3.2 (halves  +3.1 /  +3.2) | ret after fee -0.463% (t -6.2)
+  single high sweep short, with trend n  4923  win  49.8%  loss  46.7%  edge  +3.1 (halves  +3.9 /  +2.4) | ret after fee -0.023% (t -0.4)
+  single low sweep long              n 12356  win  48.1%  loss  49.2%  edge  -1.1 (halves  -2.6 /  +0.5) | ret after fee -0.008% (t -0.1)
+  single low sweep long, against trend n  7965  win  48.2%  loss  49.1%  edge  -0.9 (halves  -3.1 /  +1.2) | ret after fee -0.041% (t -0.5)
+  single low sweep long, with trend  n  4391  win  47.8%  loss  49.3%  edge  -1.5 (halves  -1.8 /  -1.1) | ret after fee +0.053% (t +0.7)
+SOLUSDT 4h: 13817 candles
+BNBUSDT 4h: 19520 candles
+XRPUSDT 4h: 18787 candles
+ADAUSDT 4h: 18890 candles
+DOGEUSDT 4h: 16231 candles
+== 4h (H = 12 candles)
+  EQH sweep short                    n   306  win  42.5%  loss  45.1%  edge  -2.6 (halves  -5.4 /  +0.0) | ret after fee -1.464% (t -2.7)
+  EQH sweep short, against trend     n   157  win  39.5%  loss  47.8%  edge  -8.3 (halves  -3.8 / -12.8) | ret after fee -2.373% (t -2.9)
+  EQH sweep short, with trend        n   149  win  45.6%  loss  42.3%  edge  +3.4 (halves  -7.4 / +12.3) | ret after fee -0.506% (t -0.7)
+  EQL sweep long                     n   369  win  37.9%  loss  48.2%  edge -10.3 (halves -16.8 /  -4.6) | ret after fee -0.397% (t -1.2)
+  EQL sweep long, against trend      n   266  win  38.3%  loss  49.2%  edge -10.9 (halves -13.6 /  -8.8) | ret after fee -0.496% (t -1.3)
+  EQL sweep long, with trend         n   103  win  36.9%  loss  45.6%  edge  -8.7 (halves -23.6 /  +8.3) | ret after fee -0.141% (t -0.3)
+  FVG aligned                        n  2367  win  54.8%  loss  31.4%  edge +23.3 (halves +28.3 / +18.6) | ret after fee +1.307% (t +7.7)
+  FVG aligned ~decoy                 n  4114  win  56.4%  loss  30.7%  edge +25.7 (halves +29.8 / +21.8) | ret after fee +1.160% (t +9.3)
+  FVG counter                        n   577  win  54.1%  loss  30.3%  edge +23.7 (halves +24.5 / +23.1) | ret after fee +1.065% (t +3.6)
+  FVG counter ~decoy                 n   961  win  55.5%  loss  36.0%  edge +19.5 (halves  +6.2 / +29.6) | ret after fee +0.299% (t +1.1)
+  FVG mixed                          n  1255  win  51.2%  loss  34.9%  edge +16.3 (halves +17.6 / +15.1) | ret after fee +0.522% (t +3.0)
+  FVG mixed ~decoy                   n  2176  win  53.7%  loss  33.9%  edge +19.8 (halves +20.5 / +19.2) | ret after fee +0.416% (t +2.9)
+  iFVG aligned                       n   621  win  45.7%  loss  40.7%  edge  +5.0 (halves  +6.9 /  +3.3) | ret after fee -0.110% (t -0.4)
+  iFVG aligned ~decoy                n  1397  win  45.5%  loss  39.9%  edge  +5.6 (halves +10.8 /  +1.2) | ret after fee +0.254% (t +1.3)
+  iFVG other                         n   878  win  43.7%  loss  39.9%  edge  +3.9 (halves  +7.9 /  +0.2) | ret after fee -0.119% (t -0.5)
+  iFVG other ~decoy                  n   460  win  49.1%  loss  37.4%  edge +11.7 (halves +20.4 /  +5.0) | ret after fee +0.403% (t +1.4)
+  single high sweep short            n  2821  win  44.0%  loss  43.8%  edge  +0.2 (halves  -1.7 /  +1.9) | ret after fee -0.823% (t -5.3)
+  single high sweep short, against trend n  1569  win  45.1%  loss  44.0%  edge  +1.1 (halves  +0.0 /  +2.3) | ret after fee -1.095% (t -4.7)
+  single high sweep short, with trend n  1252  win  42.5%  loss  43.5%  edge  -1.0 (halves  -3.9 /  +1.5) | ret after fee -0.482% (t -2.5)
+  single low sweep long              n  3136  win  40.3%  loss  44.3%  edge  -4.0 (halves  -3.5 /  -4.3) | ret after fee -0.014% (t -0.1)
+  single low sweep long, against trend n  2095  win  41.5%  loss  43.2%  edge  -1.8 (halves  -1.8 /  -1.8) | ret after fee -0.128% (t -0.9)
+  single low sweep long, with trend  n  1041  win  38.0%  loss  46.4%  edge  -8.4 (halves  -7.0 /  -9.7) | ret after fee +0.216% (t +0.9)
+
+Verdict
+- FVG, drawn the ICT way (unfilled, 0.3 ATR+, first retrace to the 50 % CE, only with structure and EMA 200): every timeframe and coin
+- iFVG (gap closed through, retested from the other side): BTC+ETH 4h hinted +16.8 vs decoy +8.2 (n 279); on the other five coins it was
+- EQL / EQH sweep and reclaim: no better than sweeping a single swing low / high, and the two sides disagree (1h EQL +11.6 on BTC+ETH but
+- So the 2026-12-08 levels.js result stands: drawing them the way traders do does not create an edge. Charts look convincing because
