@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.5] - 2026-12-21
+
+### 설명
+- VWAP 설명을 세 문장으로 줄였어요. 백테스트 수치는 앱에서 빼고 tools/backtest/results-2026-12-21-vwap.txt에만 남겼어요.
+
 ## [1.99.4] - 2026-12-21
 
 ### 설명
