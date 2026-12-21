@@ -778,3 +778,28 @@ test('big channel: one daily fetch per closed day, weekly on a daily chart', asy
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('back in the app, a lower pane stretched by hand earlier fits its new data again (CVD zigzag on opening)', async () => {
+  const done = {};
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'liqPaneV174', 'lvRankV169',
+    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ vol: true, cvd: true }), 'cf.paneLay': JSON.stringify({ groups: [['cvd']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
+  try {
+    const { page } = o;
+    await page.waitForTimeout(1500);
+    // the pane's range from before: far from where CVD is now
+    await page.evaluate(() => { const ps = window.__cf.chart.priceScale('right', 1); ps.setVisibleRange({ from: 1e12, to: 1e12 + 10 }); });
+    const price0 = await page.evaluate(() => { const ps = window.__cf.chart.priceScale('right', 0); ps.setVisibleRange({ from: 1, to: 2 }); return ps.options().autoScale; });
+    assert.strictEqual(await page.evaluate(() => window.__cf.chart.priceScale('right', 1).options().autoScale), false);
+    await page.evaluate(() => window.setActive(false)); await page.waitForTimeout(300);
+    await page.evaluate(() => window.setActive(true)); await page.waitForTimeout(1500);
+    const r = await page.evaluate(() => {
+      const ps = window.__cf.chart.priceScale('right', 1), v = ps.getVisibleRange(), d = window.__cf.D.cvd, last = d[d.length - 1];
+      return { auto: ps.options().autoScale, from: v && v.from, to: v && v.to, last, priceAuto: window.__cf.chart.priceScale('right', 0).options().autoScale };
+    });
+    assert.ok(r.auto, 'the CVD pane fits itself again: ' + JSON.stringify(r));
+    assert.ok(r.last >= r.from && r.last <= r.to, 'the last CVD value is inside the pane: ' + JSON.stringify(r));
+    assert.strictEqual(r.priceAuto, price0, 'the price pane keeps the zoom it had');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

@@ -2106,6 +2106,19 @@ function syncScaleBtns() {
 // A: everything back to auto-fit, every pane at once (it no longer switches auto-fit off; dragging an axis does that)
 $('auto_btn').onclick = function () { autoFitAll(); };
 // every pane's own axis and the indicators laid on it back to auto-fit
+// Back in the app after a while: the lower panes fit their new data again. A range stretched by hand earlier stayed
+// where it was while CVD (a running sum) moved on, so on opening the app its line ran out of the strip and zigzagged
+// from the top edge to the bottom one until the indicator settings or the interval were touched (user, 2026-12-21).
+// The price pane keeps the user's zoom.
+function refitLowerPanes() {
+    var n = chart.panes().length, any = false;
+    for (var p = 1; p < n; p++) {
+        try { var rs = chart.priceScale('right', p); if (!rs.options().autoScale) { rs.applyOptions({ autoScale: true }); any = true; } } catch (e) { /* pane gone */ }
+        memberScales(p).forEach(function (sc) { try { if (!sc.options().autoScale) { sc.setAutoScale(true); any = true; } } catch (e) { /* gone */ } });
+        delete scaleBase[p];
+    }
+    if (any) syncScaleBtns();
+}
 function autoFitAll() {
     var n = chart.panes().length;
     for (var p = 0; p < n; p++) {
@@ -5091,7 +5104,7 @@ function resync(fromHook) {
             if (candles.length > MAX_BARS + 600) candles = candles.slice(candles.length - MAX_BARS);
             D = newD();
             computeAllInd(); if (chartType === 'ha') toHA();
-            setAllData(); scheduleLegend(); DR.redraw();
+            setAllData(); refitLowerPanes(); scheduleLegend(); DR.redraw();
         })
         .catch(function () { /* the websocket will keep us going */ });
 }
