@@ -8,4 +8,4 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/backtest/ict.py /tmp/ictdata
+      - run: python3 tools/backtest/ict.py /tmp/ictdata SOLUSDT,BNBUSDT,XRPUSDT,ADAUSDT,DOGEUSDT

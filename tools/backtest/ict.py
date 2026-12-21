@@ -14,11 +14,11 @@
 #  race      : +1 ATR before -1 ATR, by closes, within H candles (1h: 24, 4h: 12). ret: close after H, in the trade's
 #              direction, minus 0.1 % fees.
 #  decoys    : FVG / iFVG zones shifted 1 and 1.5 ATR further from price (same age, same filters), first touch the same way.
-# usage: python3 tools/backtest/ict.py [cache_dir]   (data.binance.vision must be reachable)
+# usage: python3 tools/backtest/ict.py [cache_dir] [SYM1,SYM2,...]   (data.binance.vision must be reachable)
 import sys, os, io, zipfile, urllib.request, math
 CACHE = sys.argv[1] if len(sys.argv) > 1 else 'ictdata'
 os.makedirs(CACHE, exist_ok=True)
-COINS = ['BTCUSDT', 'ETHUSDT']
+COINS = (sys.argv[2] if len(sys.argv) > 2 else 'BTCUSDT,ETHUSDT').split(',')
 TFS = {'1h': 24, '4h': 12}
 FEE = 0.001
 
@@ -155,7 +155,7 @@ def eq_tests(cs, H, A):
                     A.setdefault(name, Acc()).add(race(cs, i, c, d, atr[i], H), ret(cs, i, c, d, H), half)
                     break
 
-print('ICT-style FVG / iFVG / equal-high-low sweeps, Binance spot BTC + ETH 2018-01 .. 2026-11. race = +1 ATR before -1 ATR by closes.')
+print('ICT-style FVG / iFVG / equal-high-low sweeps, Binance spot %s 2018-01 .. 2026-11.' % ' + '.join(COINS) + ' race = +1 ATR before -1 ATR by closes.')
 for tf, H in TFS.items():
     A = {}
     for sym in COINS:
