@@ -211,18 +211,6 @@ test('up/down colours: the app can set the chart palette and the page reports it
   } finally { await o.browser.close(); }
 });
 
-test('action buttons (Pine paste · clear · apply) are not drawn as a selected segment', async () => {
-  const o = await open({ viewport: PHONE, app: true });
-  try {
-    const { page } = o;
-    await page.click('#ind_btn'); await page.waitForTimeout(300);
-    await click(await page.$('#sheet .row-opt:has-text("스크립트 붙여넣기")')); await page.waitForTimeout(500);
-    const cls = await page.$eval('#sheet button.run', b => b.className + '|' + b.parentElement.className);
-    assert.ok(!/\bon\b/.test(cls.split('|')[0]), 'apply is not a selected choice: ' + cls);
-    assert.ok(!/stack|grid/.test(cls.split('|')[1]), 'actions stay a row of buttons: ' + cls);
-  } finally { await o.browser.close(); }
-});
-
 test('sheet header: nothing shows through above or under it, and ‹ returns to the same place in the list', async () => {
   const o = await open({ viewport: PHONE, app: true });
   try {
@@ -285,28 +273,6 @@ test('sliders show how far they are filled, and the filled part follows a change
     assert.ok(/%$/.test(before), 'fill set when the sheet opens: ' + before);
     await r.evaluate(e => { e.value = e.max; e.dispatchEvent(new Event('input', { bubbles: true })); });
     assert.strictEqual(await r.evaluate(e => e.style.getPropertyValue('--v')), '100%');
-  } finally { await o.browser.close(); }
-});
-
-test('봉 통계 › 청산 fills from the live feed without 실시간 청산 turned on', async () => {
-  const socks = [];
-  const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); } });
-  try {
-    const { page } = o;
-    await page.evaluate(() => window.CF.setInd('bstat', true)); await page.waitForTimeout(800);
-    assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), 'BTCUSDT', 'collecting while only 봉 통계 is on');
-    const t = await page.evaluate(() => { const c = window.CF.candles(); return c[c.length - 1].time * 1000 + 1000; });
-    const msg = JSON.stringify({ stream: 'btcusdt@forceOrder', data: { o: { s: 'BTCUSDT', S: 'SELL', ap: '50000', z: '2', T: t } } });
-    socks.forEach(ws => { try { ws.send(msg); } catch (e) { /* closed */ } });
-    await page.waitForTimeout(1500);
-    const m = await page.evaluate(() => window.__flow.liq.min);
-    assert.ok(Object.values(m).some(e => e.L >= 100000), 'the liquidation was counted: ' + JSON.stringify(m));
-    // 실시간 청산 on as well, then 봉 통계 off: the feed keeps running for 실시간 청산
-    await page.evaluate(() => window.CF.setInd('liq', true)); await page.waitForTimeout(300);
-    await page.evaluate(() => window.CF.setInd('bstat', false)); await page.waitForTimeout(300);
-    assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), 'BTCUSDT');
-    await page.evaluate(() => window.CF.setInd('liq', false)); await page.waitForTimeout(300);
-    assert.strictEqual(await page.evaluate(() => window.__flow.liq.sym), null, 'stops when nothing needs it');
   } finally { await o.browser.close(); }
 });
 
@@ -490,7 +456,7 @@ test('세부 설정: looks fields sit one tap deeper, open and close again, and 
 test('zoomed far out (thousands of candles): indicator lines catch up with every tick and keep the closed candle final', async () => {
   const socks = [];
   const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); },
-    storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': JSON.stringify({ vol: true, ema: true, rsi: true, bstat: true }) } });
+    storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': JSON.stringify({ vol: true, ema: true, rsi: true }) } });
   try {
     const { page } = o;
     for (let k = 0; k < 6 && await page.evaluate(() => window.__cf.candles.length) < 4500; k++) {
@@ -516,17 +482,6 @@ test('zoomed far out (thousands of candles): indicator lines catch up with every
     r = await lineVsD();
     assert.strictEqual(r.lastT, r.t, 'the new candle is on the line at once');
     assert.ok(Math.abs(r.prev - r.dPrev) < 1e-9, 'closed candle final on the line: ' + JSON.stringify(r));
-    // 봉 통계 reference sizes: the quickselect gives what a full sort gives
-    const bad = await page.evaluate(() => {
-      const q = window.__sig.bsQuantile, out = [];
-      for (let t = 0; t < 200; t++) {
-        const n = 1 + (t * 37) % 500, a = []; for (let i = 0; i < n; i++) a.push(Math.round(Math.abs(Math.sin(t * 1000 + i)) * (t % 3 ? 1e6 : 10)));
-        const s = a.slice().sort((x, y) => x - y), f = [0, 0.5, 0.95, 0.99, 1][t % 5];
-        if (q(a, f) !== s[Math.min(n - 1, Math.floor(f * (n - 1)))]) out.push(t);
-      }
-      return out;
-    });
-    assert.deepStrictEqual(bad, []);
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
@@ -820,6 +775,29 @@ test('big channel: one daily fetch per closed day, weekly on a daily chart', asy
     await page.evaluate(() => window.loadSymbol('BTCUSDT', '1d', '1d')); await page.waitForTimeout(1200);
     assert.strictEqual(await page.evaluate(() => window.__auto.bigCh().seq), seq0 + 1, 'weekly candles fetched once on a daily chart');
     assert.strictEqual(await page.evaluate(() => window.__auto.bigCh().step), 604800);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('back in the app, a lower pane stretched by hand earlier fits its new data again (CVD zigzag on opening)', async () => {
+  const done = {};
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'liqPaneV174', 'lvRankV169',
+    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ vol: true, cvd: true }), 'cf.paneLay': JSON.stringify({ groups: [['cvd']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
+  try {
+    const { page } = o;
+    await page.waitForTimeout(1500);
+    // the pane's range from before: far from where CVD is now
+    await page.evaluate(() => { const ps = window.__cf.chart.priceScale('right', 1); ps.setVisibleRange({ from: 1e12, to: 1e12 + 10 }); });
+    assert.strictEqual(await page.evaluate(() => window.__cf.chart.priceScale('right', 1).options().autoScale), false);
+    await page.evaluate(() => window.setActive(false)); await page.waitForTimeout(300);
+    await page.evaluate(() => window.setActive(true)); await page.waitForTimeout(1500);
+    const r = await page.evaluate(() => {
+      const ps = window.__cf.chart.priceScale('right', 1), v = ps.getVisibleRange(), d = window.__cf.D.cvd, last = d[d.length - 1];
+      return { auto: ps.options().autoScale, from: v && v.from, to: v && v.to, last };
+    });
+    assert.ok(r.auto, 'the CVD pane fits itself again: ' + JSON.stringify(r));
+    assert.ok(r.last >= r.from && r.last <= r.to, 'the last CVD value is inside the pane: ' + JSON.stringify(r));
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });

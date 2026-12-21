@@ -277,8 +277,7 @@ defineSettings('cvd', {
     fields: [
         { k: 'color', t: 'color', label: 'CVD 선 색', def: '#26C6DA' },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
-        { k: 'delta', t: 'bool', label: '봉별 델타 막대', def: true, showIf: function () { return !deltaInBstat(); } },
-        { t: 'note', label: '봉 통계에 델타 줄이 켜져 있으면 같은 숫자라 이 창의 봉별 델타 막대(와 그 스위치)는 숨겨요. 봉 통계 ⚙에서 델타 줄을 끄면 돌아와요.' },
+        { k: 'delta', t: 'bool', label: '봉별 델타 막대', def: true },
         { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] },
         { k: 'reset', t: 'sel', label: '누적 초기화', def: 'none', opts: [['none', '안 함'], ['day', '매일'], ['week', '매주'], ['month', '매월']] },
         { t: 'sec', label: '현물 CVD 비교' },
@@ -303,7 +302,7 @@ var DEFAULT_IND = {
     vol: true, ma: false, ema: true, boll: false, rsi: true, macd: false,
     cvd: true, oi: false, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: false,
     vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, whale: false, cbp: false, dvol: false,
-    exh: true, levels: false, bstat: false, optexp: false, optlv: false, auto: false
+    exh: true, levels: false, auto: false
 };
 var ind = Object.assign({}, DEFAULT_IND, LS.get('ind', {}));
 // indicators that no longer exist (Bitfinex long/short, removed in 1.98) stay out: a stale "on" lit the indicator button
@@ -1036,11 +1035,11 @@ function sidOpt(sid) { return sid ? { priceScaleId: sid } : {}; }
 // on the pane's right scale and the others on their own overlay scales; members can also be laid over the main chart.
 // Panes can be reordered, merged, split, maximized or collapsed, and the layout (order, grouping, heights) is kept.
 // A member that is switched off keeps its place, so switching it back on puts it where it was.
-var pineMembers = {}, subMembers = {}, mounted = [], visGroups = [];
-var REMOVED_PANES = ['bfx'];                                     // panes of indicators that are gone (1.98)
+var subMembers = {}, mounted = [], visGroups = [];
+var REMOVED_PANES = ['bfx', 'bstat'];                            // panes of indicators that are gone (1.98, 1.99)
 var DEFAULT_PANE_LAY = { groups: [['rsi'], ['cvd', 'liq']], main: [], h: { rsi: 0.18, cvd: 0.16, liq: 0.16 }, col: { cvd: true, liq: true }, mainH: 1, max: null, auto: true };
 var paneLay = (function () {
-    var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string' && REMOVED_PANES.indexOf(k) < 0; }) : []; };
+    var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string' && REMOVED_PANES.indexOf(k) < 0 && !/^p\d+$/.test(k); }) : []; };   // p1, p2 ...: Pine scripts (gone in 1.99)
     return { groups: (Array.isArray(l.groups) ? l.groups : []).map(arr).filter(function (g) { return g.length; }), main: arr(l.main),
         h: l.h && typeof l.h === 'object' ? l.h : {}, col: l.col && typeof l.col === 'object' ? l.col : {}, mainH: +l.mainH || 1,
         max: typeof l.max === 'string' ? l.max : null,
@@ -1070,7 +1069,7 @@ function subMember(key) {
         unmount: function () { if (subLive[key]) { removeSubSeries(subLive[key]); delete subLive[key]; } }
     });
 }
-function memberOf(k) { return SUBS[k] ? subMember(k) : pineMembers[k]; }
+function memberOf(k) { return SUBS[k] ? subMember(k) : null; }
 // the pane's name line is laid over the top of the graph (no row kept for it): vertical space matters most on a phone
 var PANE_MARGINS = { top: 0.06, bottom: 0.06 };
 // an indicator laid over the price chart (RSI, CVD ...) takes the volume's strip at the bottom, small like the volume,
@@ -1085,7 +1084,6 @@ function bandMain(key) {
 function memberSeries(k) {
     var out = [];
     if (SUBS[k]) { if (subLive[k]) eachSeries(subLive[k], function (se) { out.push(se); }); }
-    else if (pineMembers[k] && pineMembers[k].series) out = pineMembers[k].series();
     return out;
 }
 // the scales of a pane other than its right axis (in the main pane: only the indicators laid over it, not the volume)
@@ -1124,7 +1122,7 @@ function syncPaneScales() {
         b.sc.forEach(function (x) { var a = x[1], s = a.to - a.from; try { x[0].setVisibleRange({ from: a.from + lo * s, to: a.from + hi * s }); } catch (e) { /* gone */ } });
     }
 }
-function activeKeys() { return Object.keys(SUBS).filter(function (k) { return ind[k] && (!SUBS[k].paneOn || SUBS[k].paneOn()); }).concat(Object.keys(pineMembers)); }
+function activeKeys() { return Object.keys(SUBS).filter(function (k) { return ind[k] && (!SUBS[k].paneOn || SUBS[k].paneOn()); }); }
 function placeOf(k) {                                   // { main: true } | { gi: index in paneLay.groups } | null
     if (paneLay.main.indexOf(k) >= 0) return { main: true };
     for (var gi = 0; gi < paneLay.groups.length; gi++) if (paneLay.groups[gi].indexOf(k) >= 0) return { gi: gi };
@@ -1237,20 +1235,6 @@ function foldLabels() {
         if (isCol(v.g) && !maxed) v.keys.forEach(function (k) { memberSeries(k).forEach(function (se) { try { se.applyOptions({ visible: false, lastValueVisible: false }); } catch (e) { /* gone */ } }); });
     });
 }
-// A profile can place a Pine script in another indicator's pane (변곡점 찾기: Fisher over the bar stats cells, which
-// saves a whole pane): the script's pane key only exists once it runs, so the wish waits here until it shows up
-var pineWith = {};
-function pineLibOf(k) {
-    return /^p\d+$/.test(k) && CF.pineLib ? CF.pineLib(+k.slice(1)) : null;
-}
-// 1.67.0 moved anything merged with 봉 통계 into its own pane; the user wants them together (vertical space matters
-// most, and the lines do not hide the cells): put a script that sits right under 봉 통계 back with it
-function rejoinBstat() {
-    for (var gi = 0; gi + 1 < paneLay.groups.length; gi++) {
-        var g = paneLay.groups[gi], nx = paneLay.groups[gi + 1];
-        if (g.length === 1 && g[0] === 'bstat' && nx.every(function (k) { return /^p\d+$/.test(k); })) { paneLay.groups.splice(gi + 1, 1); nx.forEach(function (k) { g.push(k); }); savePaneLay(); return; }
-    }
-}
 // 1.74.0 (user, 2026-12-09): the CVD pane lost its delta bars (the same numbers as the 봉 통계 델타 row), so the
 // liquidation bars laid over the price chart next to RSI move into that strip: the CVD pane's bottom, under the lines
 function liqToCvd(lay) {
@@ -1270,8 +1254,6 @@ function relayout(keepHeights) {
     fresh.forEach(function (k) {                        // new members: their own pane, or the last pane when merging
         var host = null;
         if (S('chart').merge) paneLay.groups.forEach(function (g) { if (g.some(function (x) { return live[x]; })) host = g; });
-        var lib = pineLibOf(k), want = lib && pineWith[lib];       // a profile may put a script with another indicator
-        if (want) paneLay.groups.forEach(function (g) { if (g.indexOf(want) >= 0) host = g; });
         if (host) host.push(k); else paneLay.groups.push([k]);
     });
     function mountKey(k, pane, sid) { try { memberOf(k).mount(pane, sid); mounted.push(k); } catch (e) { console.error(e); } }
@@ -1358,7 +1340,7 @@ function openPaneMenu(k) {
     var m = memberOf(k), pl = placeOf(k); if (!m || !pl) return;
     var g = pl.main ? null : paneLay.groups[pl.gi], vi = -1;
     visGroups.forEach(function (v, i) { if (v.g === g) vi = i; });
-    var n = visGroups.length, items = [], noMain = k === 'bstat';   // 봉 통계 fills its pane with cells: over the candles it would cover them
+    var n = visGroups.length, items = [], noMain = false;
     if (pl.main) {
         if (n) items.push(['joinDown', '아래 창과 합치기']);
         items.push(['split', '새 창으로 분리']);
@@ -1460,9 +1442,6 @@ SUBS.macd = {
         return D.macd[i] != null ? '<span style="color:' + legCol(c.cMacd) + '">MACD ' + D.macd[i].toFixed(precision) + '</span>' + (D.sig[i] != null ? ' <span style="color:' + legCol(c.cSig) + '">' + D.sig[i].toFixed(precision) + '</span>' : '') : '';
     }
 };
-// 봉 통계 shows the same per-bar delta as cells: the CVD pane then leaves out its delta bars (and the Δ in its name line),
-// so the lines get the pane to themselves (2026-12-09, the same number twice took room and covered the OI line)
-function deltaInBstat() { var b = SCHEMA.bstat && S('bstat'); return !!(b && ind.bstat && venueOf(symbol) === 'bn' && (b.delta || b.dpct)); }
 SUBS.cvd = {
     create: function (pane, sid) {
         return {
@@ -1474,7 +1453,7 @@ SUBS.cvd = {
     },
     style: function (o) {
         var c = S('cvd');
-        o.line.applyOptions({ color: c.color, lineWidth: c.width }); o.delta.applyOptions({ visible: c.delta && !deltaInBstat() });
+        o.line.applyOptions({ color: c.color, lineWidth: c.width }); o.delta.applyOptions({ visible: c.delta });
         // On one axis the spot line (a few hundred million) and the futures line (billions) squeezed each other flat; by
         // default the spot line gets a scale of its own, so both use the pane's height and their shapes can be compared.
         var own = c.spotAxis !== 'shared', sidS = own ? (o.sid || 'cvd') + '_spot' : (o.sid || 'right');
@@ -1512,7 +1491,7 @@ SUBS.cvd = {
         if (D.cvd[i] == null) return '';
         var h = '<span style="color:' + legCol(S('cvd').color) + '">CVD ' + signedVol(D.cvd[i]) + '</span>' + (D.cvdX[i] ? ' <span style="color:' + C.inkDim + '">합산</span>' : '');
         if (spotOn()) h += spot.none ? ' <span style="color:' + C.muted + '">현물 없음</span>' : spot.vals && spot.vals[i] != null ? ' <span style="color:' + legCol(S('cvd').spotColor) + '">현물 ' + signedVol(spot.vals[i]) + '</span>' : '';
-        return h + (S('cvd').delta && !deltaInBstat() ? ' <span class="' + (D.delta[i] >= 0 ? 'up' : 'down') + '">Δ ' + signedVol(D.delta[i]) + '</span>' : '');
+        return h + (S('cvd').delta ? ' <span class="' + (D.delta[i] >= 0 ? 'up' : 'down') + '">Δ ' + signedVol(D.delta[i]) + '</span>' : '');
     }
 };
 // ---- spot CVD: Binance spot candles of the same coin (taker buy quote volume), live while the CVD pane is on ------------
@@ -1620,7 +1599,7 @@ var CVDSPOT = {
 var features = { cvdspot: CVDSPOT }; CVDSPOT.running = false;
 var FEATURE_IND = { cvdspot: function () { return ind.cvd && spotOn(); } };
 // Sub-pane-only features pause completely while their pane is folded (col) or hidden behind a maximized pane (max).
-var PANE_FEATURE = { cvdspot: 'cvd', oi: 'oi', fund: 'fund', lsr: 'lsr', cbp: 'cbp', dvol: 'dvol', whale: 'whale', bstat: 'bstat' };
+var PANE_FEATURE = { cvdspot: 'cvd', oi: 'oi', fund: 'fund', lsr: 'lsr', cbp: 'cbp', dvol: 'dvol', whale: 'whale' };
 function paneVisible(k) {
     if (paneLay.main.indexOf(k) >= 0) return !paneLay.max;
     for (var gi = 0; gi < paneLay.groups.length; gi++) {
@@ -2127,6 +2106,19 @@ function syncScaleBtns() {
 // A: everything back to auto-fit, every pane at once (it no longer switches auto-fit off; dragging an axis does that)
 $('auto_btn').onclick = function () { autoFitAll(); };
 // every pane's own axis and the indicators laid on it back to auto-fit
+// Back in the app after a while: the lower panes fit their new data again. A range stretched by hand earlier stayed
+// where it was while CVD (a running sum) moved on, so on opening the app its line ran out of the strip and zigzagged
+// from the top edge to the bottom one until the indicator settings or the interval were touched (user, 2026-12-21).
+// The price pane keeps the user's zoom.
+function refitLowerPanes() {
+    var n = chart.panes().length, any = false;
+    for (var p = 1; p < n; p++) {
+        try { var rs = chart.priceScale('right', p); if (!rs.options().autoScale) { rs.applyOptions({ autoScale: true }); any = true; } } catch (e) { /* pane gone */ }
+        memberScales(p).forEach(function (sc) { try { if (!sc.options().autoScale) { sc.setAutoScale(true); any = true; } } catch (e) { /* gone */ } });
+        delete scaleBase[p];
+    }
+    if (any) syncScaleBtns();
+}
 function autoFitAll() {
     var n = chart.panes().length;
     for (var p = 0; p < n; p++) {
@@ -4016,7 +4008,7 @@ function changeInterval(i) {
 }
 
 // ---- sheets, settings, indicator catalog & profiles -> moved to chart_sheets.js -------------------------------------
-var indicatorRowHooks = [], indSearchHooks = [];
+var indSearchHooks = [];
 function openSheet(title, rows, footer) { return CF.openSheet(title, rows, footer); }
 function closeSheet() { return CF.closeSheet(); }
 function openSettings(key, back) { return CF.openSettings(key, back); }
@@ -4206,7 +4198,7 @@ function dropTarget(k, y) {
     if (y < r0.top || y > base.bottom) return null;
     if (y < r0.bottom) {                                // the price chart: its lower edge is the gap above the first pane
         if (y > r0.bottom - Math.min(40, r0.height * 0.2)) t = { gap: 0, line: r0.bottom - base.top };
-        else if (k !== 'bstat') t = { main: true, box: rect(r0), label: '메인 차트에 겹치기' };
+        else t = { main: true, box: rect(r0), label: '메인 차트에 겹치기' };
     } else {
         visGroups.forEach(function (v, i) {
             if (t) return;
@@ -5112,7 +5104,7 @@ function resync(fromHook) {
             if (candles.length > MAX_BARS + 600) candles = candles.slice(candles.length - MAX_BARS);
             D = newD();
             computeAllInd(); if (chartType === 'ha') toHA();
-            setAllData(); scheduleLegend(); DR.redraw();
+            setAllData(); refitLowerPanes(); scheduleLegend(); DR.redraw();
         })
         .catch(function () { /* the websocket will keep us going */ });
 }
@@ -5268,8 +5260,8 @@ window.CF = {
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
     styleSubs: function () { applySubs(); scheduleLegend(); },
     fitPanes: function () { applyPaneHeights(); scheduleTags(); },
-    // for pine.js
-    onData: function (fn) { dataHooks.push(fn); }, indicatorRows: function (fn) { indicatorRowHooks.push(fn); },
+    // for the add-on modules
+    onData: function (fn) { dataHooks.push(fn); },
     legendItems: function (fn) { legendItemHooks.push(fn); }, lineTargets: function (fn) { lineTargetHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
     noteRow: noteRow, navRow: navRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
@@ -5296,7 +5288,6 @@ window.CF = {
     vpTrades: function (fn) { vpTradeHook = fn; vpCache.key = ''; vpCache.base = ''; vpCache.res = null; },
     cvdExtra: function (fn) { cvdExtra = fn; },
     // a pane member from an add-on (Pine script drawn in its own pane); null removes it, forget drops its place
-    paneMember: function (key, m) { if (m) pineMembers[key] = m; else if (pineMembers[key]) delete pineMembers[key]; else return; relayout(); },
     paneForget: function (key) { forgetPaneKey(key); },
     axisLabels: function (fn) { axisHooks.push(fn); return function () { var i = axisHooks.indexOf(fn); if (i >= 0) axisHooks.splice(i, 1); redrawLayers(); }; },
     _syncDirty: false,
@@ -5315,12 +5306,11 @@ window.CF = {
         applyIndicators: applyIndicators, applyChartCfg: applyChartCfg, relayout: relayout,
         recomputeInd: function () { if (candles.length) { D = newD(); computeAllInd(); } },
         readPaneHeights: readPaneHeights, paneLay: paneLay, savePaneLay: savePaneLay,
-        setPineWith: function (v) { pineWith = v; },
         cmpSyms: cmpSyms, openCompare: openCompare,
         axGrip: function () { return axGrip; },
         activePane: function () { return activePane; },
         setActivePane: setActivePane,
-        indicatorRowHooks: indicatorRowHooks, indSearchHooks: indSearchHooks, buildIntervals: buildIntervals,
+        indSearchHooks: indSearchHooks, buildIntervals: buildIntervals,
         DR: DR, DR_TPL: DR_TPL, STYLE_KEYS: STYLE_KEYS, FIB_PRESETS: FIB_PRESETS,
         isFib: isFib, fibOf: fibOf, fibPreset: fibPreset, fixFib: fixFib,
         clearFibCaches: function () { fibDefCache = null; fibExtDefCache = null; },
@@ -5380,7 +5370,6 @@ function boot() {
                     d: '업데이트 전 사용하던 지표 · 세부 설정 · 창 배치',
                     ind: hadInd,
                     cfg: JSON.parse(JSON.stringify(CFGS || {})),
-                    pine: CF.pineGet ? CF.pineGet() : [],
                     lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
                 });
                 LS.set('indSets', IND_SETS);
@@ -5469,7 +5458,7 @@ function boot() {
             }
             CF.markSyncDirty();
         }
-        if (!LS.get('bstatJoinV1671', false)) { LS.set('bstatJoinV1671', true); rejoinBstat(); }
+        LS.set('bstatJoinV1671', true);
         if (!LS.get('liqPaneV174', false)) {
             LS.set('liqPaneV174', true);
             if (liqToCvd(paneLay)) savePaneLay();
@@ -5480,7 +5469,7 @@ function boot() {
         LS.set('lvRankV169', true);
         if (!LS.get('indMinimalV196', false)) {
             LS.set('indMinimalV196', true);
-            var hasClutter = !!(ind.bstat || ind.heat || ind.fp || ind.optlv || ind.xex || ind.auto || (CF.pineGet && CF.pineGet().length));
+            var hasClutter = !!(ind.heat || ind.fp || ind.xex || ind.auto);
             if (upgradedBefore && hasClutter) {
                 var oldSnap = SH.snapshotSet('이전 설정 (백업)');
                 delete oldSnap.was;
