@@ -150,13 +150,14 @@ CF.defineSettings('auto', {
         { k: 'srA', t: 'range', label: '선 진하기', def: 45, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
         { k: 'srBand', t: 'bool', label: '구간 배경 채우기', def: true, showIf: function (c) { return (+c.nSR || 0) > 0; } },
         { t: 'sec', label: '그릴 것' },
-        { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)', def: true },
+        { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉 기준', def: true },
         { k: 'fib', t: 'bool', label: '피보나치 되돌림', def: true },
         { k: 'fibBase', t: 'sel', label: '피보나치 기준 파동', def: 'now', opts: [['now', '지금 파동 (0.705 · 0.786)'], ['big', '큰 파동']], showIf: function (c) { return !!c.fib; } },
-        { k: 'fibAll', t: 'bool', label: '피보나치 모든 비율', sub: '끄면 지금 파동은 0.705 · 0.786, 큰 파동은 가격 위 · 아래 두 줄만', def: false, showIf: function (c) { return !!c.fib; } },
+        { k: 'fibAll', t: 'bool', label: '피보나치 모든 비율', sub: '끄면 핵심 비율만', def: false, showIf: function (c) { return !!c.fib; } },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
-        { k: 'harm', t: 'bool', label: '하모닉 (가틀리 · 배트 · 나비)', sub: '드물게 나와요 · 기본 꺼짐', def: false },
+        { k: 'harm', t: 'bool', label: '하모닉 패턴', sub: '드물게 나와요', def: false },
         { t: 'custom', build: function () { return pinRow(); } },
+        { t: 'note', label: '큰 흐름 지지 · 저항은 한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)으로 그려요. 피보나치 모든 비율을 끄면 지금 파동은 0.705 · 0.786, 큰 파동은 가격 위 · 아래 두 줄만 보여요. 하모닉은 가틀리 · 배트 · 나비예요.' },
         { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 로그 · 일반 축, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.\n선 이름 · 숫자는 봉을 가리지 않는 자리로 옮겨지고, 자리가 없으면 숨습니다.' },
         { t: 'note', label: '백테스트(BTC 2018~2026, 15분 · 1시간 · 4시간, tools/backtest/levels.js): 같은 거리의 가짜 선과 비교하면 오더블록(+2 ~ +3%p)과 지금 파동의 깊은 피보나치 0.705 · 0.786(+2 ~ +5%p)만 조금 나았고, 지지 · 저항, 추세 · 채널, 골든 포켓(0.618 ~ 0.65), FVG(50% 선 · 큰 갭 · 큰 봉 갭 포함), 하모닉은 차이가 없었습니다. 그래서 FVG는 기본으로 꺼 두었습니다. 선은 자리 지도이고, 맞는다는 보장이 아닙니다. 자세한 순위는 지표 › 위키 › 지지 · 저항.' }
     ]
