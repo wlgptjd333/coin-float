@@ -856,3 +856,20 @@ test('motion: the loading spinner stops once hidden, and the phone\'s "remove an
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('the wiki opens from the chart settings (⚙) and its back button returns there', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.__cf.openSettings('chart')); await page.waitForTimeout(300);
+    const row = await page.$('#sheet .row-opt:has-text("위키")');
+    assert.ok(row, 'a 위키 row in the chart settings');
+    await row.click(); await page.waitForTimeout(400);
+    const txt = await page.$eval('#sheet', e => e.textContent);
+    assert.ok(/잘 맞음 \(강\)/.test(txt), 'the guide shows strength labels');
+    assert.ok(!/%p/.test(txt), 'no percentage-point figures in the guide');
+    await page.click('#sheet h3 .back'); await page.waitForTimeout(300);
+    assert.ok(/차트 설정|차트/.test(await page.$eval('#sheet h3', e => e.textContent)), 'back to the chart settings');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
