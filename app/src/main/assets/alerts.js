@@ -279,7 +279,7 @@ function showEvent(e) {
     if (e.symbol !== CF.symbol()) { CF.toast(base(e.symbol) + ' 차트에서 볼 수 있어요'); return; }
     if (e.interval !== CF.interval()) { CF.changeInterval(e.interval); CF.toast(IV_LABEL[e.interval] + '으로 바꿨어요 · 다시 눌러 위치로 이동'); CF.closeSheet(); return; }
     var i = CF.indexOfTime(Math.floor(e.t / 1000));
-    if (i < 0) { CF.toast('그 봉은 아직 불러오지 않았어요 · 차트를 왼쪽으로 밀어 보세요'); return; }
+    if (i < 0) { CF.toast('차트를 왼쪽으로 밀어 그 봉을 불러와 주세요'); return; }
     CF.closeSheet();
     try { CF.chart.timeScale().setVisibleLogicalRange({ from: i - 40, to: i + 12 }); } catch (err) { /* ignore */ }
 }
@@ -393,7 +393,7 @@ function openList() {
             } catch (e) { openList(); }
         };
         rows.push(wr);
-    } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 차단돼 있어요 · 탭이 열려 있는 동안 화면 상단 속보 바로 알람이 표시됩니다.'));
+    } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 꺼져 있어요. 탭을 열어 둔 동안 위쪽 띠로 알려 드려요.'));
     if (hasBridge && data.liveOk === false && anyLive)
         rows.push(CF.noteRow('실시간 알람은 시세창이 켜져 있을 때만 울려요'));
     // Doze cuts the network of every app that is not exempt, foreground service or not: a phone left still for an hour
@@ -1134,7 +1134,7 @@ function webTestNotify() {
     showEventTicker(sample);
     webDesktopNotify(sample);
     webChime();
-    CF.toast('테스트 알림을 보냈어요 (상단 속보 바 확인)');
+    CF.toast('테스트 알림을 보냈어요');
 }
 function webFetchBars(sym, iv, now) {
     if (/^VAR-/.test(sym)) return Promise.resolve(null);

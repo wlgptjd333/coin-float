@@ -130,7 +130,7 @@ function drStyle(d) {
         out.push(numRow('계좌 금액 ($)', d.acc || 1000, 1, 1e9, function (v) { d.acc = v; }));
         out.push(numRow('한 번에 감수할 위험 (%)', d.risk != null ? d.risk : 1, 0.1, 100, function (v) { d.risk = v; }));
         out.push(swRow('수량 · 위험 금액 표시', d.qty !== false, function (v) { d.qty = v; }));
-        out.push(noteRow('수량 = 계좌 × 위험% ÷ (진입가 − 손절가). 진입 뒤 봉에서 목표와 손절 중 먼저 닿은 쪽을 표시하고, 한 봉에서 둘 다 닿으면 손절로 봅니다.'));
+        out.push(noteRow('수량 = 계좌 × 위험% ÷ (진입가 − 손절가). 목표와 손절 중 먼저 닿은 쪽을 표시하고, 한 봉에서 둘 다 닿으면 손절로 봐요.'));
         return out;
     }
     if (t === 'text') {
@@ -155,12 +155,12 @@ function drStyle(d) {
     if (t === 'avwap') {
         out.push(swRow('표준편차 밴드 (±1σ)', !!d.bands, function (v) { d.bands = v; }));
         out.push(swRow('현재 값 라벨', d.lbl !== false, function (v) { d.lbl = v; }));
-        out.push(noteRow('누른 봉부터 누적한 거래량 가중 평균가입니다. 큰 고점·저점이나 이벤트 시점에 걸어 두면 그 뒤 들어온 물량의 평균 단가가 됩니다. 기준 봉은 손잡이로 옮길 수 있어요.'));
+        out.push(noteRow('누른 봉부터 쌓은 거래량 가중 평균가예요. 그 뒤 들어온 물량의 평균 단가로 보면 돼요. 손잡이로 기준 봉을 옮길 수 있어요.'));
     }
     if (t === 'frvp') {
         return [segRow('가격 구간 수', [[24, '24'], [40, '40'], [60, '60'], [100, '100']], d.rows || 40, function (v) { d.rows = v; }),
             rangeRow('막대 길이 (범위 폭 대비)', 15, 100, 5, '%', d.pw || 40, function (v) { d.pw = v; }),
-            noteRow('두 시점 사이 봉들의 가격대별 거래량입니다. 초록은 시장가 매수, 빨강은 시장가 매도, 진한 구간은 가치 영역(70%), 노란 선은 POC입니다. 풋프린트로 체결을 모은 봉은 실제 체결 가격으로 계산합니다.')];
+            noteRow('두 시점 사이 가격대별 거래량이에요. 초록은 매수, 빨강은 매도, 진한 구간은 거래의 70%, 노란 선은 가장 많이 거래된 가격(POC)이에요.')];
     }
     if (t === 'trend') {
         out.push(segRow('연장', [['none', '안 함'], ['left', '왼쪽'], ['right', '오른쪽'], ['both', '양쪽']], d.ext || 'none', function (v) { d.ext = v; }));
@@ -272,7 +272,7 @@ function drVis(d) {
             d.vis = (nv.m !== false && nv.h !== false && nv.d !== false && nv.w !== false) ? undefined : nv;
         }));
     });
-    out.push(noteRow('끈 시간대의 차트에서는 이 그림이 보이지 않습니다. 그림은 코인별로 저장됩니다.'));
+    out.push(noteRow('끈 시간봉에서는 이 그림이 안 보여요. 그림은 코인별로 저장돼요.'));
     return out;
 }
 function drFooter(d) {
