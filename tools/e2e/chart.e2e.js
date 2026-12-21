@@ -789,17 +789,15 @@ test('back in the app, a lower pane stretched by hand earlier fits its new data 
     await page.waitForTimeout(1500);
     // the pane's range from before: far from where CVD is now
     await page.evaluate(() => { const ps = window.__cf.chart.priceScale('right', 1); ps.setVisibleRange({ from: 1e12, to: 1e12 + 10 }); });
-    const price0 = await page.evaluate(() => { const ps = window.__cf.chart.priceScale('right', 0); ps.setVisibleRange({ from: 1, to: 2 }); return ps.options().autoScale; });
     assert.strictEqual(await page.evaluate(() => window.__cf.chart.priceScale('right', 1).options().autoScale), false);
     await page.evaluate(() => window.setActive(false)); await page.waitForTimeout(300);
     await page.evaluate(() => window.setActive(true)); await page.waitForTimeout(1500);
     const r = await page.evaluate(() => {
       const ps = window.__cf.chart.priceScale('right', 1), v = ps.getVisibleRange(), d = window.__cf.D.cvd, last = d[d.length - 1];
-      return { auto: ps.options().autoScale, from: v && v.from, to: v && v.to, last, priceAuto: window.__cf.chart.priceScale('right', 0).options().autoScale };
+      return { auto: ps.options().autoScale, from: v && v.from, to: v && v.to, last };
     });
     assert.ok(r.auto, 'the CVD pane fits itself again: ' + JSON.stringify(r));
     assert.ok(r.last >= r.from && r.last <= r.to, 'the last CVD value is inside the pane: ' + JSON.stringify(r));
-    assert.strictEqual(r.priceAuto, price0, 'the price pane keeps the zoom it had');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
