@@ -3,10 +3,7 @@
 //     price did afterwards, one marker at a time and summed up. The rule and its defaults are the ones the 180-day backtest
 //     kept (tools/backtest, 2026-11-10). Built from the candles alone, so it works on every venue.
 //  2. Key levels: the previous day's and week's high and low, today's open, from the exchange's daily and weekly candles.
-//  3. Bar stats ("봉 통계"): a pane of thin colour rows under the chart, one cell per candle: taker buys, taker sells, delta,
-//     delta share, volume, trade count, liquidations and the change of open interest, so the pieces of a climax (a delta
-//     flip, a burst of liquidations, open interest dropping) line up under the candle they belong to.
-// (1.45.0 removed "닮은 흐름", the look-alike scan: the 2026-11-25 backtest found no direction edge in it.)
+// (1.45.0 removed "닮은 흐름", the look-alike scan, and 1.99.0 the bar stats pane: the backtests found no edge in either.)
 (function () {
 'use strict';
 var CF = window.CF;

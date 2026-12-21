@@ -42,7 +42,7 @@ Android 앱과 웹에서 같은 차트를 씁니다.
 
 | | |
 |---|---|
-| **지표** | 이동평균 · 볼린저 · RSI · MACD · 매물대, 지표 라이브러리 59종, Pine Script® 붙여넣기 |
+| **지표** | 이동평균 · 볼린저 · RSI · MACD · VWAP · 매물대, 자동 분석(지지 · 저항 · 추세선 · 채널) |
 | **오더플로우** | CVD · 미결제약정 · 청산 · 호가 벽과 히트맵 · 풋프린트 |
 | **거래소 합산** | Bybit · OKX · Hyperliquid · Bitfinex 체결을 더해 시장 전체 흐름을 봅니다 |
 | **바이낸스 밖의 신호** | 코인베이스 프리미엄 · DVOL(옵션 내재 변동성) |
@@ -104,7 +104,7 @@ java tools/preview/Serve.java app/src/main/assets web 8080   # 차트 미리보�
 ---
 
 <sub>
-GNU AGPL-3.0. 차트의 Pine Script 실행기 <a href="https://github.com/LuxAlgo/PineTS">PineTS</a>가 AGPL-3.0이라 1.15.0부터 앱 전체를 AGPL-3.0으로 배포합니다(1.14.1까지는 MIT). 오픈소스 고지는 <a href="THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a>.
+GNU AGPL-3.0. 1.15.0부터 앱 전체를 AGPL-3.0으로 배포합니다(1.14.1까지는 MIT, 1.99.0에서 Pine Script 실행기 PineTS는 빠졌어요). 오픈소스 고지는 <a href="THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a>.
 CoinFloat은 TradingView나 어떤 거래소와도 제휴 관계가 없습니다.
 표시되는 시세 · 지표 · 추정치는 정보 제공용이며 투자 권유가 아닙니다.
 </sub>
