@@ -802,3 +802,24 @@ test('측정: a finished measurement says who moved the price (futures or spot, 
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('big channel: one daily fetch per closed day, weekly on a daily chart, nothing when off', async () => {
+  const done = {};
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'liqPaneV174', 'lvRankV169',
+    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ auto: true }), 'cf.cfg': JSON.stringify({ auto: { bigCh: true, bigChExt: true } }) }) });
+  try {
+    const { page } = o, seen = [];
+    page.on('request', r => { const m = /klines\?.*interval=(1d|1w)\b/.exec(r.url()); if (m) seen.push(m[1]); });
+    await page.waitForFunction(() => window.__auto && window.__auto.bigCh().step > 0, null, { timeout: 8000 });
+    // the first fetch went out before the listener; a new interval of the same coin keeps the cached daily channel
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '1h', '1h')); await page.waitForTimeout(900);
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '4h', '4h')); await page.waitForTimeout(900);
+    assert.deepStrictEqual(seen.filter(x => x === '1d'), [], 'no second daily fetch: ' + seen);
+    assert.strictEqual(await page.evaluate(() => window.__auto.bigCh().step), 86400);
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '1d', '1d')); await page.waitForTimeout(1200);
+    assert.ok(seen.includes('1w'), 'weekly candles on a daily chart: ' + seen);
+    assert.strictEqual(await page.evaluate(() => window.__auto.bigCh().step), 604800);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
