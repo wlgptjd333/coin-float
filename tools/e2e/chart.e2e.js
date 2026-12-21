@@ -127,6 +127,31 @@ test('turning any indicator on and off again restores the layout', async () => {
   } finally { await o.browser.close(); }
 });
 
+test('merging panes while one is maximized restarts the feeds it hid; a removed indicator left on does not light the button', async () => {
+  // 1.98.3: Bitfinex long/short was removed, but a saved "on" kept the indicator button lit
+  // an existing install (every one-time migration done), so the saved indicators are used as they are
+  const done = {};
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'bstatJoinV1671', 'liqPaneV174', 'lvRankV169',
+    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ oi: true, bfx: true }), 'cf.paneLay': JSON.stringify({ groups: [['rsi'], ['oi'], ['bfx']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
+  try {
+    const { page } = o;
+    await page.waitForTimeout(800);
+    assert.strictEqual(await page.evaluate(() => 'bfx' in window.__cf.ind), false);
+    assert.strictEqual(await page.evaluate(() => JSON.stringify(window.__cf.paneLay).indexOf('bfx')), -1);
+    const running = () => page.evaluate(() => !!(window.__cf.features.oi && window.__cf.features.oi.running));
+    const state = () => page.evaluate(() => JSON.stringify({ oi: window.__cf.ind.oi, lay: window.__cf.paneLay, n: window.__cf.candles.length, fresh: window.__cf.fresh, f: Object.keys(window.__cf.features) }));
+    await page.waitForFunction(() => window.__cf.features.oi && window.__cf.features.oi.running, null, { timeout: 8000 }).catch(() => {});
+    assert.ok(await running(), 'OI runs while its pane shows: ' + await state());
+    await page.evaluate(() => window.__cf.paneAct('rsi', 'max')); await page.waitForTimeout(300);
+    assert.ok(!(await running()), 'OI pauses behind the maximized RSI pane');
+    // the "merge lower panes" setting clears the maximized pane: OI shows again and has to run again
+    await page.evaluate(() => window.__cf.mergePanes(true)); await page.waitForTimeout(300);
+    assert.ok(await running(), 'OI runs again after the merge');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('a failed load says it once, offers a retry, and recovers when the network is back', async () => {
   const net = { down: true };
   const o = await open({ viewport: PHONE, app: true, fail: () => net.down, wait: 1500 });

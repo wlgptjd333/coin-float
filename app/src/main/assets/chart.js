@@ -306,6 +306,8 @@ var DEFAULT_IND = {
     exh: true, levels: false, bstat: false, optexp: false, optlv: false, auto: false
 };
 var ind = Object.assign({}, DEFAULT_IND, LS.get('ind', {}));
+// indicators that no longer exist (Bitfinex long/short, removed in 1.98) stay out: a stale "on" lit the indicator button
+Object.keys(ind).forEach(function (k) { if (!(k in DEFAULT_IND)) delete ind[k]; });
 // indicators hidden with the eye in their chart legend row: off, but their row stays (dimmed) to bring them back
 var hiddenInd = LS.get('indHidden', {}); if (!hiddenInd || typeof hiddenInd !== 'object') hiddenInd = {};
 function saveHidden() { LS.set('indHidden', hiddenInd); }
@@ -1035,9 +1037,10 @@ function sidOpt(sid) { return sid ? { priceScaleId: sid } : {}; }
 // Panes can be reordered, merged, split, maximized or collapsed, and the layout (order, grouping, heights) is kept.
 // A member that is switched off keeps its place, so switching it back on puts it where it was.
 var pineMembers = {}, subMembers = {}, mounted = [], visGroups = [];
+var REMOVED_PANES = ['bfx'];                                     // panes of indicators that are gone (1.98)
 var DEFAULT_PANE_LAY = { groups: [['rsi'], ['cvd', 'liq']], main: [], h: { rsi: 0.18, cvd: 0.16, liq: 0.16 }, col: { cvd: true, liq: true }, mainH: 1, max: null, auto: true };
 var paneLay = (function () {
-    var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string'; }) : []; };
+    var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string' && REMOVED_PANES.indexOf(k) < 0; }) : []; };
     return { groups: (Array.isArray(l.groups) ? l.groups : []).map(arr).filter(function (g) { return g.length; }), main: arr(l.main),
         h: l.h && typeof l.h === 'object' ? l.h : {}, col: l.col && typeof l.col === 'object' ? l.col : {}, mainH: +l.mainH || 1,
         max: typeof l.max === 'string' ? l.max : null,
@@ -1209,7 +1212,9 @@ function paneHeightsSoon() { clearTimeout(paneHT); paneHT = setTimeout(function 
 function applyPaneHeights() {
     var ps = chart.panes(), maxV = null;
     visGroups.forEach(function (v) { if (isMax(v.g)) maxV = v; });
-    if (paneLay.max && !maxV) paneLay.max = null;
+    // a maximized pane that is gone: the others show again, so their paused feeds restart (after this call: this also
+    // runs while the page starts, before the features exist)
+    if (paneLay.max && !maxV) { paneLay.max = null; setTimeout(syncFeatures, 0); }
     try {
         if (ps[0]) ps[0].setStretchFactor(maxV ? 0.001 : (paneLay.auto ? 1 : paneLay.mainH || 1));
         visGroups.forEach(function (v) {
@@ -1301,6 +1306,7 @@ function mergeAllPanes(on) {
     paneLay.groups = on ? (keys.length ? [keys] : []) : keys.map(function (k) { return [k]; });
     paneLay.max = null;
     relayout(true);
+    syncFeatures();                                     // panes that were hidden behind a maximized one show again: their feeds restart
 }
 function paneAct(k, act) {
     var pl = placeOf(k); if (!pl) return;
@@ -5512,5 +5518,5 @@ function boot() {
 }
 window.addEventListener('DOMContentLoaded', boot);
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
-window.__cf = { gate: gate, vol: volSeries, moveRead: moveRead, moveLines: moveLines, get emaS() { return emaS; }, chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
+window.__cf = { mergePanes: mergeAllPanes, gate: gate, vol: volSeries, moveRead: moveRead, moveLines: moveLines, get emaS() { return emaS; }, chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
 })();
