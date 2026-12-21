@@ -5345,7 +5345,6 @@ window.CF = {
 // reset profiles one by one). A stored value equal to the OLD default is taken as "never chosen" and removed, so the new
 // default applies; any other value was the user's own choice and stays. One line per change: [flag, settings key, field, old].
 var DEFAULT_CHANGES = [
-    ['defaultsV1691', 'auto', 'nFVG', '1'],      // 1.69.1: FVG off (no edge in any form, tools/backtest/levels.js)
     ['xexOptV181', 'liq', 'xex', true],          // 1.81.0: Bybit/OKX liquidation streams opt-in (0 extra WS by default)
     ['depthXexOptV181', 'depth', 'xex', true]    // 1.81.0: Bybit/OKX orderbook streams opt-in (0 extra WS by default)
 ];
