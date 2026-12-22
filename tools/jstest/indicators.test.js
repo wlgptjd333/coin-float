@@ -109,6 +109,24 @@ test('CVD adds taker-buy minus taker-sell and restarts each UTC day', function (
     }
 });
 
+test('a CVD reset that would come on every candle keeps adding up (매일 on daily candles was each candle\'s delta)', function () {
+    function days(n, sec) {
+        var out = [], t0 = Date.UTC(2026, 0, 5) / 1000;
+        for (var i = 0; i < n; i++) out.push({ time: t0 + i * sec, open: 1, high: 1, low: 1, close: 1, volume: 100, buy: 50 + 8 * Math.sin(i * 1.3) + 2 });
+        return out;
+    }
+    [['day', 86400], ['day', 3 * 86400], ['week', 604800], ['month', 2592000]].forEach(function (x) {
+        var e = load.indicators(Object.assign({}, SETTINGS, { cvd: { reset: x[0], unit: 'coin', xex: false } }));
+        e.sec = x[1];
+        var rows = days(40, x[1]), Dd = e.run(rows), run = 0;
+        rows.forEach(function (c, i) { run += 2 * c.buy - c.volume; close(Dd.cvd[i], run, x[0] + ' on ' + x[1] + ' s candles @' + i); });
+    });
+    var e4 = load.indicators(SETTINGS); e4.sec = 14400;    // 4-hour candles: 매일 still restarts each day
+    var r4 = days(30, 14400), D4 = e4.run(r4);
+    assert.equal(D4.cvd[6], D4.delta[6], 'the first candle of the second day starts again');
+    assert.notEqual(D4.cvd[5], D4.delta[5]);
+});
+
 test('VWAP restarts each UTC day', function () {
     var pv = 0, vv = 0;
     for (var i = 0; i < C.length; i++) {

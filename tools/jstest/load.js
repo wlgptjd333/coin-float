@@ -18,7 +18,7 @@ function indicators(settings) {
     var ctx = {
         S: function (k) { if (!settings[k]) throw new Error('no test setting for ' + k); return settings[k]; },
         ind: { xex: false }, maS: [], emaS: [], chart: { removeSeries: function () {} },
-        overlayLine: function () { return {}; }, nextOpen: function (t) { return t + 60; },
+        overlayLine: function () { return {}; }, nextOpen: function (t) { return t + 60; }, curSec: function () { return ctx.sec; }, sec: 900,
         candles: [], Math: Math, Date: Date
     };
     vm.createContext(ctx);
@@ -28,6 +28,7 @@ function indicators(settings) {
     return {
         run: function (rows) { return ctx.__run(rows); },
         step: function (i) { return ctx.__step(i); },
+        set sec(v) { ctx.sec = v; },                                  // the candle length in seconds (15 minutes unless set)
         get candles() { return ctx.candles; }
     };
 }
