@@ -232,6 +232,43 @@ test('browser: with two tabs open only one watches, and the other takes over whe
   } finally { await browser.close(); }
 });
 
+test('browser: after a gap a real-time alert waits for the new history instead of checking against the old one', async () => {
+  const iv = 3e5;
+  if (iv - Date.now() % iv < 20000) await new Promise(r => setTimeout(r, iv - Date.now() % iv + 1000));
+  const cur = Math.floor(Date.now() / iv) * iv; let sock = null, phase = 0;
+  // first the history of a computer that slept: quiet candles ending three candles ago; the reload is busy candles, slow
+  const klines = (q, base) => {
+    const end = phase ? cur : cur - 2 * iv, v = phase ? 100 : 10, out = [];
+    for (let t = end - 300 * iv; t <= end; t += iv) out.push([t, String(base), String(base * 1.003), String(base * 0.999), String(base * 1.002), String(v), t + iv - 1, '1', 10, String(v / 2), '1', '0']);
+    return out;
+  };
+  const latency = url => (phase && /klines/.test(url) && /ETHUSDT/.test(url) ? 15000 : 0);
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true })], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage, klines, latency, ws: ws => { if (/ethusdt@kline_5m/.test(ws.url())) sock = ws; } });
+  try {
+    phase = 1;
+    const send = () => sock.send(JSON.stringify({ stream: 'ethusdt@kline_5m', data: { e: 'kline', s: 'ETHUSDT', k: { t: cur, i: '5m', o: '3100', h: '3115', l: '3099', c: '3110', v: '80', V: '40', x: false } } }));
+    for (let i = 0; i < 4; i++) { send(); await page.waitForTimeout(800); }
+    assert.strictEqual(await page.evaluate(() => window.__alerts.data().history.length), 0, '8x the old quiet volume is no alert while the new history loads');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: a socket that the server keeps closing is reconnected less and less often', async () => {
+  let n = 0;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true })], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage, klines: spiky([]), ws: ws => {
+    if (!/ethusdt@kline_5m/.test(ws.url())) return;
+    n++;
+    setTimeout(() => { try { ws.send(JSON.stringify({ stream: 'ethusdt@kline_5m', data: { e: 'kline', s: 'ETHUSDT', k: { t: Math.floor(Date.now() / 3e5) * 3e5, i: '5m', o: '1', h: '1', l: '1', c: '1', v: '1', V: '1', x: false } } })); ws.close(); } catch (e) { /* gone */ } }, 200);
+  } });
+  try {
+    await page.waitForTimeout(20000);
+    assert.ok(n <= 4, 'connections in 20 s: ' + n);
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('알람 추가: 종류를 고르면 문장과 함께 열리고, 고른 대로 문장이 바뀌고, 저장됨', async () => {
   const { browser, page, errors } = await open({ viewport: { width: 360, height: 780 }, storage: Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS) });
   try {

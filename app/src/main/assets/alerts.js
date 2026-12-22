@@ -1152,7 +1152,8 @@ function webLiveSync() {
 function webLiveOpen() {
     webLiveClose();
     var gen = wl.gen, all = Object.keys(wl.feeds).map(function (k) { return wl.feeds[k]; });
-    all.forEach(function (f) { f.forming = null; webLiveHistory(f); });
+    // a reconnect keeps the candles it has; a gap since then is loaded once the next candle shows it (webLiveCandle)
+    all.forEach(function (f) { f.forming = null; if (!f.bars) webLiveHistory(f); });
     var bn = all.filter(function (f) { return !/^HL-/.test(f.sym); }), hl = all.filter(function (f) { return /^HL-/.test(f.sym); });
     if (bn.length) webLiveSocket(gen, 'wss://fstream.binance.com/market/stream?streams=' + bn.map(function (f) { return f.sym.toLowerCase() + '@kline_' + f.iv; }).join('/'), null, function (m) {
         var k = m && m.data && m.data.k, f = k && wl.feeds[m.data.s + '|' + k.i];
@@ -1172,14 +1173,16 @@ function webLiveOpen() {
 function webLiveSocket(gen, url, onOpen, onMsg) {
     var ws; try { ws = new WebSocket(url); } catch (e) { webLiveRetry(); return; }
     ws.cfAt = Date.now(); wl.socks.push(ws);
-    ws.onopen = function () { if (gen === wl.gen && onOpen) onOpen(ws); };
+    ws.onopen = function () { ws.cfOpen = Date.now(); if (gen === wl.gen && onOpen) onOpen(ws); };
     ws.onmessage = function (e) {
         if (gen !== wl.gen) return;
-        ws.cfAt = Date.now(); wl.wait = 3000;
+        ws.cfAt = Date.now();
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         onMsg(m);
     };
-    ws.onclose = function () { if (gen === wl.gen) webLiveRetry(); };
+    // the wait between reconnects starts over only after a socket that lasted (a server that takes a frame and closes
+    // the socket again used to be reconnected every 3 s, each time with a history download per coin)
+    ws.onclose = function () { if (gen !== wl.gen) return; if (ws.cfOpen && Date.now() - ws.cfOpen > 60000) wl.wait = 3000; webLiveRetry(); };
 }
 function webLiveRetry() {
     clearTimeout(wl.timer);
@@ -1191,10 +1194,18 @@ function webLiveWatch() { if (wl.socks.some(function (s) { return Date.now() - s
 function webLiveHistory(f) {
     if (f.loading) return;
     f.loading = true; f.loadAt = Date.now();
-    webFetchBars(f.sym, f.iv, Date.now()).then(function (bars) { f.loading = false; if (bars && bars.length) f.bars = bars; });
+    webFetchBars(f.sym, f.iv, Date.now()).then(function (bars) {
+        f.loading = false;
+        if (!bars || !bars.length) return;
+        // candles that closed while the download was on its way stay (the download ends before them)
+        var lt = bars[bars.length - 1].t;
+        (f.bars || f.pend || []).forEach(function (b) { if (b.t > lt) { bars.push(b); lt = b.t; } });
+        f.bars = bars.slice(-500); f.pend = null;
+    });
 }
 function webLiveClosed(f, bar) {
-    if (!f.bars || bar.t <= f.bars[f.bars.length - 1].t) return;
+    if (!f.bars) { (f.pend = f.pend || []).push(bar); return; }       // kept until the first history arrives
+    if (bar.t <= f.bars[f.bars.length - 1].t) return;
     f.bars.push(bar); if (f.bars.length > 500) f.bars.shift();
 }
 function webLiveCandle(f, bar, closed) {
@@ -1205,6 +1216,7 @@ function webLiveCandle(f, bar, closed) {
     if (now - f.evalAt < 700) return;
     f.evalAt = now;
     if (!n) { if (now - f.loadAt > 5000) webLiveHistory(f); return; }
+    if (f.loading) return;                              // after sleep or a reconnect the old candles are no measure
     var last = f.bars[n - 1].t;
     if (last >= bar.t) return;
     // candles missing in between (or a market that was closed): ask for the history once per gap
