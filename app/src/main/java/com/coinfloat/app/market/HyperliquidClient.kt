@@ -328,16 +328,21 @@ class HyperliquidClient(
 
     override fun updateSubscriptions(newSymbols: List<String>) {
         val next = newSymbols.map { it.uppercase() }.toSet()
-        val toAdd: List<String>
-        val toRemove: List<String>
         synchronized(lock) {
-            toAdd = (next - activeSymbols).toList()
-            toRemove = (activeSymbols - next).toList()
+            val toAdd = (next - activeSymbols).toList()
+            val toRemove = (activeSymbols - next).toList()
             activeSymbols.clear()
             activeSymbols.addAll(next)
+            if (!sendableLocked()) {
+                // onOpen subscribes the current set; names of coins dropped meanwhile are no use
+                sentCoins.keys.retainAll(activeSymbols)
+                return
+            }
+            // sent under the lock (send only queues), like the Binance socket: two changes in a row from different
+            // threads (or one racing onOpen) could interleave and leave a removed coin subscribed
+            toRemove.forEach { sendLocked("unsubscribe", ctxUnsubscription(it)) }
+            toAdd.forEach { sendLocked("subscribe", ctxSubscription(it)) }
         }
-        toRemove.forEach { send("unsubscribe", ctxUnsubscription(it)) }
-        toAdd.forEach { send("subscribe", ctxSubscription(it)) }
     }
 
     override fun pause() {
@@ -363,14 +368,14 @@ class HyperliquidClient(
     /** The mini chart that is open on a Hyperliquid coin (or null): its candles stream only while it is on screen. */
     fun setCandleStream(symbol: String?, interval: String?) {
         val next = if (symbol != null && interval != null) CandleStream(symbol.uppercase(), interval, supportedInterval(interval)) else null
-        val old: CandleStream?
         synchronized(lock) {
-            old = candleStream
+            val old = candleStream
             if (old == next) return
             candleStream = next
+            if (!sendableLocked()) return                // onOpen subscribes the current one
+            old?.let { sendLocked("unsubscribe", candleSubscription(it)) }
+            next?.let { sendLocked("subscribe", candleSubscription(it)) }
         }
-        old?.let { send("unsubscribe", candleSubscription(it)) }
-        next?.let { send("subscribe", candleSubscription(it)) }
     }
 
     // The coin name each key was last subscribed under, to tell whether a guessed name has to be corrected.
@@ -402,9 +407,20 @@ class HyperliquidClient(
     }
     private fun candleSubscription(s: CandleStream) = JSONObject().put("type", "candle").put("coin", coin(s.key)).put("interval", s.hlInterval)
 
-    private fun send(method: String, subscription: JSONObject) {
-        val ws = webSocket ?: return              // not connected: onOpen subscribes everything
-        ws.send(JSONObject().put("method", method).put("subscription", subscription).toString())
+    /**
+     * Whether changes go out now. Not before the socket is open: a message sent then waits in OkHttp's queue and goes out
+     * ahead of onOpen's subscriptions, so an unsubscribe could precede the subscribe it was meant to undo and leave the
+     * coin streaming. onOpen subscribes the state of that moment instead. Not on a socket that dropped either.
+     */
+    private fun sendableLocked(): Boolean = webSocket != null && _connectionState.value == ConnectionState.CONNECTED
+
+    private fun sendLocked(method: String, subscription: JSONObject) {
+        webSocket?.send(JSONObject().put("method", method).put("subscription", subscription).toString())
+    }
+
+    // Opens a socket (tests swap in a fake).
+    internal var openSocket: (WebSocketListener) -> WebSocket = { listener ->
+        socketClient.newWebSocket(Request.Builder().url(WS_URL).build(), listener)
     }
 
     private fun initiateConnection(force: Boolean = false) {
@@ -421,10 +437,8 @@ class HyperliquidClient(
             val generation = socketGeneration.get()
             fun isCurrent() = generation == socketGeneration.get()
 
-            webSocket = socketClient.newWebSocket(Request.Builder().url(WS_URL).build(), object : WebSocketListener() {
+            webSocket = openSocket(object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
-                    val keys: List<String>
-                    val candles: CandleStream?
                     synchronized(lock) {
                         if (!isCurrent() || isPaused || activeSymbols.isEmpty()) {
                             runCatching { webSocket.close(1000, "Stale or paused") }
@@ -433,14 +447,13 @@ class HyperliquidClient(
                         _connectionState.value = ConnectionState.CONNECTED
                         openedAt = System.currentTimeMillis()
                         lastMessageAt = openedAt
-                        keys = activeSymbols.toList()
-                        candles = candleStream
                         startPingLocked(generation)
+                        // under the lock: a change made meanwhile is either in this set or sent after it, never before
+                        for (key in activeSymbols) {
+                            webSocket.send(JSONObject().put("method", "subscribe").put("subscription", ctxSubscription(key)).toString())
+                        }
+                        candleStream?.let { webSocket.send(JSONObject().put("method", "subscribe").put("subscription", candleSubscription(it)).toString()) }
                     }
-                    for (key in keys) {
-                        webSocket.send(JSONObject().put("method", "subscribe").put("subscription", ctxSubscription(key)).toString())
-                    }
-                    candles?.let { webSocket.send(JSONObject().put("method", "subscribe").put("subscription", candleSubscription(it)).toString()) }
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
