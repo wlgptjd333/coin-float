@@ -146,7 +146,7 @@ CF.openGuide = function (backFn, initialTab, entryId) {
                 return;
             }
             var tabs = document.createElement('div');
-            tabs.className = 'dtabs scroll';
+            tabs.className = 'dtabs scroll wtabs';
             GUIDE_TABS.forEach(function (t) {
                 var b = document.createElement('button');
                 b.className = guideTab === t[0] ? 'on' : '';

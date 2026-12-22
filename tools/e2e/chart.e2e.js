@@ -866,7 +866,7 @@ test('the wiki opens from the chart settings (⚙) and its back button returns t
     assert.ok(row, 'a 위키 row in the chart settings');
     await row.click(); await page.waitForTimeout(400);
     const txt = await page.$eval('#sheet', e => e.textContent);
-    assert.ok(/잘 맞음 \(강\)/.test(txt), 'the guide shows strength labels');
+    assert.strictEqual(await page.$eval('#sheet .h-tag.good', e => e.textContent), '잘 맞음', 'the guide shows strength labels');
     assert.ok(!/%p/.test(txt), 'no percentage-point figures in the guide');
     await page.click('#sheet h3 .back'); await page.waitForTimeout(300);
     assert.ok(/차트 설정|차트/.test(await page.$eval('#sheet h3', e => e.textContent)), 'back to the chart settings');
@@ -906,6 +906,26 @@ test('chart settings open straight on the settings (no 설명 tab); the chart en
     assert.ok(!/Lightweight Charts/.test(await page.$eval('#sheet', e => e.textContent)));
     await page.click('#sheet .row-opt:has-text("위키")'); await page.waitForTimeout(400);
     assert.ok(/TradingView Lightweight Charts™ \(Apache-2\.0\)/.test(await page.$eval('#sheet .wiki-credit', e => e.textContent)), 'the notice is in the wiki');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('wiki and help pages: a title, a lead, rows in one card and coloured strength tags (no raw "•" lines)', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.CF.openGuide(null, 'levels')); await page.waitForTimeout(300);
+    const lv = await page.evaluate(() => {
+      const h = document.querySelector('#sheet .help');
+      return { title: h.querySelector('.h-title').textContent, lead: !!h.querySelector('.h-lead'), rows: h.querySelectorAll('.h-card .h-row').length,
+        tags: Array.from(h.querySelectorAll('.h-tag')).map(e => e.className.replace('h-tag ', '') + ':' + e.textContent), bullets: /•/.test(h.textContent) };
+    });
+    assert.strictEqual(lv.title, '잘 맞는 선, 안 맞는 선');
+    assert.ok(lv.lead && lv.rows === 4 && !lv.bullets, JSON.stringify(lv));
+    assert.deepStrictEqual(lv.tags, ['good:잘 맞음', 'weak:조금 맞음', 'none:효과 없음', 'bad:반대로 감']);
+    await page.evaluate(() => window.CF.openGuide(null, 'levels', 'h:vwap')); await page.waitForTimeout(300);
+    const vw = await page.evaluate(() => { const h = document.querySelector('#sheet .help'); return [h.querySelector('.h-title').textContent, h.querySelector('.h-sub').textContent]; });
+    assert.deepStrictEqual(vw, ['VWAP', '거래량 가중 평균가'], 'a "(…)" after the title becomes its subtitle');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
