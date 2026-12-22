@@ -37,7 +37,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-screenshots
-          path: app/build/screens/
+          path: |
+            app/build/screens/
+            app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
           retention-days: 7
 
