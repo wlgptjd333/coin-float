@@ -55,11 +55,15 @@ class BinanceFuturesClient(
         }
     }
 
-    private val httpClient = HttpClients.shared.newBuilder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .pingInterval(20, TimeUnit.SECONDS)
-        .build()
+    // Built on first use, not when the repository is created in Application.onCreate on the main thread (every
+    // process start, alarm wakeups included).
+    private val httpClient by lazy {
+        HttpClients.shared.newBuilder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .pingInterval(20, TimeUnit.SECONDS)
+            .build()
+    }
 
     @Volatile
     private var webSocket: WebSocket? = null
