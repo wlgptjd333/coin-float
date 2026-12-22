@@ -2423,18 +2423,32 @@ function fundKeptFor(sym, now) {
     var k = FUND_KEEP.get(sym), n = k && k.list.length;
     return n && now < k.next && k.next - k.list[n - 1].t * 1000 <= k.hours * 3600000 ? k : null;
 }
+// A funding just settled (fundPred saw the next funding time move on) is taken in by asking only for the fundings since
+// the last one kept: all 1,000 were downloaded again three times a day, and on a return after one. Its row can reach the
+// exchange's history a moment after the next time moved on: the answer without it left the pane a bar short until the
+// next funding (8 hours), so it is asked for again from the minute poll, a few times.
+var FUND_ROWS = 1000;
 function fundLoad() {
-    var sym = CF.symbol(), seq = ++fund.seq, k = fundKeptFor(sym, Date.now());
+    var sym = CF.symbol(), seq = ++fund.seq, now = Date.now(), k = fundKeptFor(sym, now);
+    var kept = FUND_KEEP.get(sym), base = fund.sym === sym && fund.list.length ? fund.list : kept && kept.list || [];
     fund.sym = sym;
     if (k) {
         fund.list = k.list; fund.hours = k.hours; fund.next = k.next; fund.pred = k.pred;
         CF.refreshSub('fund');
     } else {
-        getJson(FAPI + '/fapi/v1/fundingRate?symbol=' + sym + '&limit=1000').then(function (rows) {
+        var n0 = base.length, lastT = n0 ? base[n0 - 1].t : 0;
+        var tail = n0 > 0 && now - lastT * 1000 < (FUND_ROWS - 10) * 3600000;     // fewer than a page of (hourly at most) fundings since
+        getJson(FAPI + '/fapi/v1/fundingRate?symbol=' + sym + (tail ? '&startTime=' + (lastT * 1000 + 1) : '') + '&limit=' + FUND_ROWS).then(function (rows) {
             if (seq !== fund.seq || !Array.isArray(rows)) return;
-            fund.list = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
+            var got = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
+            if (tail) {
+                var all = base.concat(got.filter(function (f) { return f.t > lastT; }));
+                fund.list = all.length > FUND_ROWS ? all.slice(all.length - FUND_ROWS) : all;
+            } else fund.list = got;
             var n = fund.list.length; if (n > 1) fund.hours = Math.max(1, Math.round((fund.list[n - 1].t - fund.list[n - 2].t) / 3600));
             fund.fails = 0;
+            if (fund.expect && (!n || fund.list[n - 1].t * 1000 < fund.expect) && (fund.tries = (fund.tries || 0) + 1) <= 5) fund.retryAt = Date.now() + 60000;
+            else { fund.expect = 0; fund.tries = 0; }
             CF.refreshSub('fund');
         }).catch(function () {
             // the pane stayed empty until the next funding was settled (up to 8 hours): asked again from the minute poll
@@ -2451,7 +2465,7 @@ function fundPred() {
         if (seq !== fund.seq) return;
         var was = fund.next;
         fund.pred = +r.lastFundingRate; fund.next = +r.nextFundingTime;
-        if (was && fund.next !== was) { FUND_KEEP.del(sym); fundLoad(); }   // a funding was settled: take it into the history
+        if (was && fund.next !== was) { FUND_KEEP.del(sym); fund.expect = was; fund.tries = 0; fund.retryAt = Date.now() + 60000; fundLoad(); }   // a funding was settled: take it into the history
         var o = CF.subSeries('fund'); if (o) CF.styleSubs();
         CF.scheduleLegend();
     }).catch(function () { /* next poll */ });
@@ -2486,12 +2500,12 @@ CF.registerFeature('fund', {
         fund.fails = 0; fundLoad();
         fund.timer = setInterval(function () {
             if (document.hidden || !CF.active()) return;
-            if (fund.fails && !fund.list.length && Date.now() >= fund.retryAt) fundLoad(); else fundPred();
+            if (((fund.fails && !fund.list.length) || fund.expect) && Date.now() >= fund.retryAt) fundLoad(); else fundPred();
         }, 60000);
     },
     stop: function () {
         if (fund.list.length && fund.next) FUND_KEEP.set(fund.sym, { list: fund.list, hours: fund.hours, next: fund.next, pred: fund.pred });
-        fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0;
+        fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0; fund.expect = 0;
     }
 });
 
@@ -2568,5 +2582,5 @@ CF.registerFeature('lsr', {
     stop: function () { lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; lsr.of = ''; }
 });
 
-window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, lsr: lsr, lsrLoad: lsrLoad, lsrMerge: lsrMerge, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
+window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, fund: fund, fundLoad: fundLoad, lsr: lsr, lsrLoad: lsrLoad, lsrMerge: lsrMerge, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
 })();
