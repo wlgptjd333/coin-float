@@ -132,6 +132,7 @@ class OverlayController(private val context: Context) {
             // chart closes and the price box is built again; before, it kept its old text size and padding until the
             // service restarted.
             val fontScale = context.resources.configuration.fontScale
+            val oldScreen = laidOutScreen
             val moved = screen != laidOutScreen
             val rescaled = density != laidOutDensity || fontScale != laidOutFontScale
             laidOutScreen = screen
@@ -147,13 +148,25 @@ class OverlayController(private val context: Context) {
                     return@runOnMainThread
                 }
             }
-            val (posX, posY) = getSafePosition(latestSettings)
+            val params = layoutParams
+            val boxW = overlayView?.width?.takeIf { it > 0 } ?: lastBoxW
+            val rightX = if (moved && params != null && !isDragging) EdgeSnap.onNewScreen(params.x, boxW, oldScreen.first, screen.first) else null
+            // Flush against the right side before the turn: flush against it after, and saved there. Before, only x was
+            // clamped, so a box at the right side of the portrait screen stood in the middle of the landscape one. The
+            // saved height stays, so the box still returns to it when the screen turns back.
+            val savedY = latestSettings.overlayY.takeIf { it >= 0 } ?: params?.y ?: 0
+            val (posX, posY) = getSafePosition(
+                if (rightX != null) latestSettings.copy(overlayX = rightX, overlayY = savedY) else latestSettings
+            )
             updatePosition(posX, posY)
+            if (rightX != null) onPositionSavedListener?.invoke(rightX, savedY)
             if (moved) layoutMiniChart(latestSettings, besideBox = true)
         }
     }
 
     private var laidOutScreen = getRealScreenSize()
+    /** The price box's last laid-out width: a hidden box (the app in front) may report none when the screen turns. */
+    private var lastBoxW = 0
     private var laidOutDensity = context.resources.displayMetrics.density
     private var laidOutFontScale = context.resources.configuration.fontScale
 
@@ -293,6 +306,7 @@ class OverlayController(private val context: Context) {
             view.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
                 val oldW = oldRight - oldLeft
                 val newW = right - left
+                if (newW > 0) lastBoxW = newW
                 if (oldW != newW) mainHandler.post { keepRightEdge(view, params, oldW, newW) }
             }
 
@@ -332,6 +346,7 @@ class OverlayController(private val context: Context) {
                 layoutParams = null
                 isOverlayAttached = false
                 isDragging = false
+                lastBoxW = 0
             }
         } else {
             isOverlayAttached = false
