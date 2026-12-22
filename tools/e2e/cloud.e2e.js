@@ -132,3 +132,25 @@ test('signed out, no 30 s sync timer runs', async () => {
     assert.strictEqual(await o.page.evaluate(() => window.__polls), polls + 1, 'one timer more once signed in');
   } finally { await o.browser.close(); }
 });
+
+test('settings the cloud already holds (another tab uploaded them) are not uploaded once more', async () => {
+  const net = { tokens: ['t'] };
+  const d = await device(net);
+  try {
+    await d.run(15000);
+    assert.ok(d.cloud.chart);
+    // another tab of this browser changes a setting (the shared storage) and uploads it first
+    const doc = await d.page.evaluate(() => {
+      const ind = JSON.parse(localStorage.getItem('cf.ind') || '{}'); ind.boll = !ind.boll;
+      localStorage.setItem('cf.ind', JSON.stringify(ind));
+      const json = JSON.stringify(window.CF.syncData.collectSync());
+      return { json, hash: window.__cloud.hashOf(json), now: Date.now() };
+    });
+    d.cloud.chart = { at: doc.now, hash: doc.hash, json: doc.json };
+    const patches = () => net.calls.filter(c => /^PATCH/.test(c)).length, before = patches();
+    await d.run(35000);                                   // this tab's poll sees the change
+    assert.strictEqual(patches(), before, 'no second upload of the same settings');
+    assert.strictEqual(await d.page.evaluate(() => window.__cloud.state.docs.chart.rev), d.cloud.chart.at, 'in step with the cloud');
+    assert.deepStrictEqual(d.o.errors.filter(e => !/Failed to load resource/.test(e)), []);
+  } finally { await d.o.browser.close(); }
+});

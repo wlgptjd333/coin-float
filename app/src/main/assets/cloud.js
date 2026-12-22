@@ -298,6 +298,9 @@ function syncDoc(doc) {
             return null;
         }
         var cloudMoved = !!meta && meta.at !== st.rev, localMoved = hash !== st.hash;
+        // the cloud already holds exactly this (another tab of this browser uploaded the same settings, or an upload whose
+        // answer was lost went through): nothing to send. Both moving used to upload the same text once more.
+        if (cloudMoved && meta.hash === hash) { state.docs[doc.name] = { rev: meta.at, hash: hash }; saveState(); lastDone = Date.now(); lastError = ''; return null; }
         // a change not seen by the poll yet was made just now
         if (!meta || (localMoved && !cloudMoved)) return upload(doc, text, hash);
         if (localMoved && cloudMoved && (st.changed || Date.now()) >= meta.at) {
@@ -309,7 +312,6 @@ function syncDoc(doc) {
                 return sheetOpen() ? null : applyCloud(doc, full);
             });
         }
-        if (cloudMoved && meta.hash === hash) { state.docs[doc.name] = { rev: meta.at, hash: hash }; saveState(); return null; }
         // applying the chart settings reloads the page: never while a settings sheet is open (it closed under the finger,
         // one tap at a time). The next sync after the sheet closes picks it up.
         if (cloudMoved && doc.name === 'chart' && sheetOpen()) return null;
