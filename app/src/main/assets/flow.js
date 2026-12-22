@@ -1215,7 +1215,12 @@ var Book = {
         if (++this.users > 1) return;
         if (this.lingerT) {                                               // given back a moment ago (see stop)
             clearTimeout(this.lingerT); this.lingerT = 0;
-            if (this.sym === CF.symbol()) { XB.sync(); return; }          // the same coin: the live book goes on as it is
+            if (this.sym === CF.symbol()) {                               // the same coin: the live book goes on as it is,
+                // on the stream its new user wants: the order-book panel's 100 ms one asked for (or given back) while the book
+                // waited stayed the stream it had (setFast only counts then), 500 ms for the panel or 100 ms for good after it
+                if (this.streamName() !== this.name) { streams.pub.unsub(this.name, this.handler); this.name = this.streamName(); streams.pub.sub(this.name, this.handler); this.resync(); }
+                XB.sync(); return;
+            }
             this.teardown();                                               // another coin: start over
         }
         var self = this; this.sym = CF.symbol(); this.name = this.streamName();

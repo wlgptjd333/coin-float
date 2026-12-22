@@ -133,3 +133,21 @@ test('leaving the screen while the book is kept for a moment lets it go then, no
     hooks.forEach(function (h) { h(true); });
     assert.equal(m.Book.has, true);
 });
+
+test('a kept book handed back follows the stream speed asked for while it waited', async function () {
+    var subs = [], opt = { active: function () { return true; } };
+    var m = bookCtx(function () { return Promise.resolve({ lastUpdateId: 5, bids: [['100', '1']], asks: [['101', '1']] }); }, opt);
+    m.ctx.streams.pub.sub = function (n) { subs.push('+' + n); };
+    m.ctx.streams.pub.unsub = function (n) { subs.push('-' + n); };
+    // the order-book panel (100 ms) is closed and the walls (500 ms) turned on in the same moment (a profile switch)
+    m.Book.setFast(true); m.Book.start(); await m.run(10);
+    assert.deepEqual(subs, ['+btcusdt@depth@100ms']);
+    m.Book.stop(); m.Book.setFast(false);                             // the panel's stop: the book first, then its speed
+    m.Book.start(); await m.run(2000);
+    assert.deepEqual(subs, ['+btcusdt@depth@100ms', '-btcusdt@depth@100ms', '+btcusdt@depth@500ms'], 'back to 500 ms');
+    assert.equal(m.asks.length, 2, 'the new stream\'s chain starts from a new snapshot');
+    // and the other way: the panel opens (100 ms) right after the walls left
+    m.Book.stop(); m.Book.setFast(true); m.Book.start(); await m.run(2000);
+    assert.equal(subs[subs.length - 1], '+btcusdt@depth@100ms');
+    assert.equal(m.Book.name, 'btcusdt@depth@100ms');
+});
