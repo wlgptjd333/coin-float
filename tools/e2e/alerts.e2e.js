@@ -486,3 +486,17 @@ test('browser: a Hyperliquid alert asks for 501 candles, as the app does', async
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('browser: the same alert shown again keeps its first two minutes on the ticker', async () => {
+  const { browser, page, errors } = await open({ clock: Date.now() });
+  try {
+    const shown = () => page.evaluate(() => (document.getElementById('alert_ticker') || {}).className || '');
+    const item = { id: 'ev-x-1', tone: 'up', tag: '알람', text: 'test' };
+    await page.evaluate(it => window.CF.showTicker(it, 'alert'), item);
+    await page.clock.runFor(60000);
+    await page.evaluate(it => window.CF.showTicker(it, 'alert'), item);      // the app's recent check, a minute later
+    await page.clock.runFor(61000);
+    assert.ok(!/show/.test(await shown()), 'gone two minutes after it first showed');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
