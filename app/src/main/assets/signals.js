@@ -96,7 +96,7 @@ function exhCompute() {
 // and shown on whatever interval the chart is on: on shorter bars at the candle that made that hour's low, on longer
 // bars at the candle that holds the hour. Binance coins only (the candles carry taker buy volume).
 var PURPLE = '#B388FF';
-var sc = { sym: '', at: 0, seq: 0, hours: [], key: '', list: [], byTime: {} };
+var sc = { sym: '', at: 0, seq: 0, hours: [], key: '', list: [], byTime: {}, hitsOf: null, hits: [] };
 function scLoad() {
     var sym = CF.symbol();
     if (!CF.S('exh').sc || CF.venue() !== 'bn') { sc.hours = []; sc.sym = sym; sc.key = ''; return; }
@@ -111,14 +111,12 @@ function scLoad() {
             sc.key = ''; exhSync();
         }, function () { if (seq === sc.seq) sc.at = 0; });
 }
-function scCompute() {
-    var cs = CF.candles(), n = cs.length, hs = sc.hours;
-    var key = hs.length + '|' + (hs.length ? hs[hs.length - 1].t : 0) + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval();
-    if (key === sc.key) return;
-    sc.key = key; sc.list = []; sc.byTime = {};
-    if (hs.length < 40 || !n) return;
+// the hours that qualify, from the hours alone: worked out once per fetch (every 5 minutes at most), not on every candle
+// (the 300-hour quantile sorts for 1,500 hours took tens of milliseconds, each time a candle opened)
+function scHits(hs) {
+    var out = [];
+    if (hs.length < 40) return out;
     var dp = hs.map(function (x) { return x.v > 0 ? (2 * x.b - x.v) / x.v : 0; });
-    var hourSec = 3600, sec = CF.secs();
     for (var i = 30; i < hs.length; i++) {
         // Strictly causal trailing 300-bar quantile (no look-ahead repainting) + flat-delta & negative-delta guards
         if (dp[i] >= 0) continue;
@@ -129,16 +127,29 @@ function scCompute() {
         for (var j = i - 20; j < i; j++) { if (hs[j].l < minL) minL = hs[j].l; vs += hs[j].v; }
         var vr = vs > 0 ? hs[i].v / (vs / 20) : 0;
         if (!(hs[i].l < minL && vr >= 2)) continue;
+        out.push({ h: hs[i], dp: dp[i], vr: vr });
+    }
+    return out;
+}
+function scCompute() {
+    var cs = CF.candles(), n = cs.length, hs = sc.hours;
+    var key = hs.length + '|' + (hs.length ? hs[hs.length - 1].t : 0) + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval();
+    if (key === sc.key) return;
+    sc.key = key; sc.list = []; sc.byTime = {};
+    if (sc.hitsOf !== hs) { sc.hitsOf = hs; sc.hits = scHits(hs); }
+    if (hs.length < 40 || !n) return;
+    var hourSec = 3600, sec = CF.secs();
+    sc.hits.forEach(function (x) {
+        var h = x.h, at = -1;
         // the chart candle to mark
-        var at = -1;
         if (sec < hourSec) {
-            for (var k = bsIdx(cs, hs[i].t); k >= 0 && k < n && cs[k].time < hs[i].t + hourSec; k++) if (at < 0 || cs[k].low < cs[at].low) at = k;
+            for (var k = bsIdx(cs, h.t); k >= 0 && k < n && cs[k].time < h.t + hourSec; k++) if (at < 0 || cs[k].low < cs[at].low) at = k;
         } else {
-            at = candleAt(cs, hs[i].t);
-            if (sec > hourSec && at === n - 1) continue; // skip still-forming HTF candle
+            at = candleAt(cs, h.t);
+            if (sec > hourSec && at === n - 1) return; // skip still-forming HTF candle
         }
-        if (at < 0) continue;
-        var m = { i: at, time: cs[at].time, hour: hs[i].t, dp: dp[i], vr: vr, usd: hs[i].q };
+        if (at < 0) return;
+        var m = { i: at, time: cs[at].time, hour: h.t, dp: x.dp, vr: x.vr, usd: h.q };
         var prev = sc.byTime[m.time];
         if (prev) {
             if (m.vr > prev.vr || (m.vr === prev.vr && m.dp < prev.dp)) {
@@ -147,7 +158,7 @@ function scCompute() {
                 sc.byTime[m.time] = m;
             }
         } else { sc.list.push(m); sc.byTime[m.time] = m; }
-    }
+    });
 }
 // first candle at or after t
 function bsIdx(cs, t) { var lo = 0, hi = cs.length; while (lo < hi) { var m = (lo + hi) >> 1; if (cs[m].time < t) lo = m + 1; else hi = m; } return lo < cs.length ? lo : -1; }
@@ -433,5 +444,5 @@ CF.legendItems(function (i) {
 });
 // SC comes from 1h candles: on long intervals no candle opens for hours, so new closed hours are looked for every 10 minutes
 setInterval(function () { if (CF.ind.exh && CF.active() && !document.hidden) exhSync(); }, 10 * 60000);
-window.__sig = { exh: exh, lv: lv, sc: sc };
+window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute };
 })();
