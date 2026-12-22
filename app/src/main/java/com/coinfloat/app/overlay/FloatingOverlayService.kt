@@ -453,14 +453,25 @@ class FloatingOverlayService : Service() {
         feedOverlayVisible = false
         pendingOverlayVisibility = false
         syncFeed()
-        serviceScope.launch {
-            settingsRepository.updateOverlayVisible(false)
-        }
         // Play specialUse policy: do not keep an idle foreground service running when both overlay and live alerts are inactive.
         val hasLiveRules = com.coinfloat.app.alerts.AlertStore(this).activeRules().any { it.live }
         if (!hasLiveRules) {
-            stopWithoutForgetting()
+            // Stop only once "hidden" is saved, as handleStop does: stopSelf right away destroyed the service, and the
+            // cancelled scope could drop the write (DataStore runs the edit in the caller's context). The window then
+            // came back by itself on the next boot or app start although it had been hidden.
+            tearDown()
+            stopJob?.cancel()
+            stopJob = serviceScope.launch {
+                try {
+                    settingsRepository.updateOverlayVisible(false)
+                } finally {
+                    if (!_isServiceActive.value && !isServiceRunning) stopSelf()
+                }
+            }
             return
+        }
+        serviceScope.launch {
+            settingsRepository.updateOverlayVisible(false)
         }
         updateNotification(shownState(), force = wasStarting)
     }
