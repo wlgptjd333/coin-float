@@ -338,7 +338,30 @@ CF.registerFeature('oi', {
             // period): the same 500 samples, and Bybit's older ones, are not downloaded again
             oi.pts = k.pts; oi.newest = k.newest; oi.whole = true;
             CF.refreshSub('oi');
-        } else oiHist();
+        } else if (k && k.newest && (Math.floor(Date.now() / 1000 / step) * step - k.newest) / step < 480) oiTail(k);
+        else oiHist();
+        // Back after a few periods (the app away for ten minutes on a 5m chart, an hour on 1h): the kept history is drawn at
+        // once and only the samples since its newest are asked for. It downloaded all 500 again, and on long intervals
+        // Bybit's older pages too, on every such return. A failure starts over as before.
+        function oiTail(kept) {
+            oi.pts = kept.pts; oi.newest = kept.newest; oi.whole = true; oi.histBusy = true;
+            CF.refreshSub('oi');
+            var missed = Math.ceil((Date.now() / 1000 - kept.newest) / step);
+            getJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + per + '&startTime=' + kept.newest * 1000 + '&limit=' + Math.min(500, missed + 2)).then(function (rows) {
+                if (seq !== oi.seq) return;
+                oi.histBusy = false;
+                var add = (Array.isArray(rows) ? rows : []).map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; })
+                    .filter(function (p) { return p.time >= kept.newest; }).sort(function (a, b) { return a.time - b.time; });
+                if (!add.length) return;
+                var all = kept.pts.filter(function (p) { return p.time < add[0].time; }).concat(add);
+                oi.pts = all.length > 3000 ? all.slice(all.length - 3000) : all;      // a long session's returns stay bounded
+                oi.newest = add[add.length - 1].time;
+                CF.refreshSub('oi');
+            }).catch(function () {
+                if (seq !== oi.seq) return;
+                oi.histBusy = false; oi.pts = []; oi.whole = false; oiHist();
+            });
+        }
         // The history, and again from the poll while there is none: a failed download left the pane empty until the chart
         // was left, and the poll went on asking for the live figure every 20-60 s only to throw it away (it only extends a
         // history). The poll asks for the history instead, waiting 1, 2, 4 ... 30 minutes after each failure.
@@ -1215,7 +1238,12 @@ var Book = {
         if (++this.users > 1) return;
         if (this.lingerT) {                                               // given back a moment ago (see stop)
             clearTimeout(this.lingerT); this.lingerT = 0;
-            if (this.sym === CF.symbol()) { XB.sync(); return; }          // the same coin: the live book goes on as it is
+            if (this.sym === CF.symbol()) {                               // the same coin: the live book goes on as it is,
+                // on the stream its new user wants: the order-book panel's 100 ms one asked for (or given back) while the book
+                // waited stayed the stream it had (setFast only counts then), 500 ms for the panel or 100 ms for good after it
+                if (this.streamName() !== this.name) { streams.pub.unsub(this.name, this.handler); this.name = this.streamName(); streams.pub.sub(this.name, this.handler); this.resync(); }
+                XB.sync(); return;
+            }
             this.teardown();                                               // another coin: start over
         }
         var self = this; this.sym = CF.symbol(); this.name = this.streamName();
@@ -1337,6 +1365,11 @@ var Book = {
         XB.prune(lo, hi);
     }
 };
+// A book kept for a moment when the chart left the screen: Book.stop only lets it go at once when the chart is already
+// off screen, so a switch of interval just before leaving the app kept it, and with it the Bybit and OKX book sockets
+// (XB) that only its next user or the end of the moment close. In the app the WebView's timers stop in the background,
+// so that moment did not end until the app came back: the OKX book (which needs no ping) streamed all that time.
+if (CF.onActive) CF.onActive(function (on) { if (!on && !Book.users && Book.lingerT) Book.teardown(); });
 streams.pub.hooks.push(function () {                                          // socket re-opened → rebuild quietly
     if (!Book.users) return;
     if (Book.retryT) { clearTimeout(Book.retryT); Book.retryT = 0; Book.fails = 0; Book.snapshot(); }   // was waiting out failures
@@ -2252,7 +2285,7 @@ function loadLiqMap() {
     Promise.all([
         sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=1h&limit=500'),      // the OI pane on 1h asks the same
         own ? Promise.resolve(own) : getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=500'),
-        getJson(FAPI + '/futures/data/globalLongShortAccountRatio?symbol=' + sym + '&period=1h&limit=500').catch(function () { return []; })
+        sharedJson(FAPI + '/futures/data/globalLongShortAccountRatio?symbol=' + sym + '&period=1h&limit=500').catch(function () { return []; })   // and the long / short pane
     ]).then(function (res) {
         if (seq !== lmap.seq) return;
         var klMap = {}; res[1].forEach(function (k) { klMap[Math.floor(k[0] / 1000)] = { t: Math.floor(k[0] / 1000), o: +k[1], h: +k[2], l: +k[3], c: +k[4] }; });
@@ -2413,18 +2446,32 @@ function fundKeptFor(sym, now) {
     var k = FUND_KEEP.get(sym), n = k && k.list.length;
     return n && now < k.next && k.next - k.list[n - 1].t * 1000 <= k.hours * 3600000 ? k : null;
 }
+// A funding just settled (fundPred saw the next funding time move on) is taken in by asking only for the fundings since
+// the last one kept: all 1,000 were downloaded again three times a day, and on a return after one. Its row can reach the
+// exchange's history a moment after the next time moved on: the answer without it left the pane a bar short until the
+// next funding (8 hours), so it is asked for again from the minute poll, a few times.
+var FUND_ROWS = 1000;
 function fundLoad() {
-    var sym = CF.symbol(), seq = ++fund.seq, k = fundKeptFor(sym, Date.now());
+    var sym = CF.symbol(), seq = ++fund.seq, now = Date.now(), k = fundKeptFor(sym, now);
+    var kept = FUND_KEEP.get(sym), base = fund.sym === sym && fund.list.length ? fund.list : kept && kept.list || [];
     fund.sym = sym;
     if (k) {
         fund.list = k.list; fund.hours = k.hours; fund.next = k.next; fund.pred = k.pred;
         CF.refreshSub('fund');
     } else {
-        getJson(FAPI + '/fapi/v1/fundingRate?symbol=' + sym + '&limit=1000').then(function (rows) {
+        var n0 = base.length, lastT = n0 ? base[n0 - 1].t : 0;
+        var tail = n0 > 0 && now - lastT * 1000 < (FUND_ROWS - 10) * 3600000;     // fewer than a page of (hourly at most) fundings since
+        getJson(FAPI + '/fapi/v1/fundingRate?symbol=' + sym + (tail ? '&startTime=' + (lastT * 1000 + 1) : '') + '&limit=' + FUND_ROWS).then(function (rows) {
             if (seq !== fund.seq || !Array.isArray(rows)) return;
-            fund.list = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
+            var got = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
+            if (tail) {
+                var all = base.concat(got.filter(function (f) { return f.t > lastT; }));
+                fund.list = all.length > FUND_ROWS ? all.slice(all.length - FUND_ROWS) : all;
+            } else fund.list = got;
             var n = fund.list.length; if (n > 1) fund.hours = Math.max(1, Math.round((fund.list[n - 1].t - fund.list[n - 2].t) / 3600));
             fund.fails = 0;
+            if (fund.expect && (!n || fund.list[n - 1].t * 1000 < fund.expect) && (fund.tries = (fund.tries || 0) + 1) <= 5) fund.retryAt = Date.now() + 60000;
+            else { fund.expect = 0; fund.tries = 0; }
             CF.refreshSub('fund');
         }).catch(function () {
             // the pane stayed empty until the next funding was settled (up to 8 hours): asked again from the minute poll
@@ -2441,7 +2488,7 @@ function fundPred() {
         if (seq !== fund.seq) return;
         var was = fund.next;
         fund.pred = +r.lastFundingRate; fund.next = +r.nextFundingTime;
-        if (was && fund.next !== was) { FUND_KEEP.del(sym); fundLoad(); }   // a funding was settled: take it into the history
+        if (was && fund.next !== was) { FUND_KEEP.del(sym); fund.expect = was; fund.tries = 0; fund.retryAt = Date.now() + 60000; fundLoad(); }   // a funding was settled: take it into the history
         var o = CF.subSeries('fund'); if (o) CF.styleSubs();
         CF.scheduleLegend();
     }).catch(function () { /* next poll */ });
@@ -2478,12 +2525,12 @@ CF.registerFeature('fund', {
         fund.fails = 0; fundLoad();
         fund.timer = setInterval(function () {
             if (document.hidden || !CF.active()) return;
-            if (fund.fails && !fund.list.length && Date.now() >= fund.retryAt) fundLoad(); else fundPred();
+            if (((fund.fails && !fund.list.length) || fund.expect) && Date.now() >= fund.retryAt) fundLoad(); else fundPred();
         }, 60000);
     },
     stop: function () {
         if (fund.list.length && fund.next) FUND_KEEP.set(fund.sym, { list: fund.list, hours: fund.hours, next: fund.next, pred: fund.pred });
-        fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0;
+        fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0; fund.expect = 0;
     }
 });
 
@@ -2498,19 +2545,34 @@ CF.defineSettings('lsr', {
         { k: 'taker', t: 'bool', label: '시장가 매수 / 매도 체결 비율', def: false }
     ]
 });
-var lsr = { acc: [], top: [], taker: [], period: '1h', timer: 0, seq: 0 };
+var lsr = { acc: [], top: [], taker: [], period: '1h', timer: 0, seq: 0, of: '' };
 function lsrPoints(list) {
     var out = [], lastT = null;
     list.forEach(function (p) { var t = candleStartOf(p.t); if (t == null) return; if (t === lastT) out[out.length - 1].value = p.v; else { out.push({ time: t, value: p.v }); lastT = t; } });
     return out;
 }
+// The 5-minute refresh downloaded all 500 rows of each of the three ratios again (1,500 rows, about 150 KB) where one or
+// two new ones had come. It now asks only for the rows from the last one kept on, and keeps what the full answer would
+// hold: the newest LSR_ROWS of the last 30 days (Binance keeps no more).
+var LSR_ROWS = 500;
+function lsrMerge(kept, rows, nowSec) {
+    var from = rows.length ? rows[0].t : Infinity, cut = nowSec - 30 * 86400;
+    var out = kept.filter(function (p) { return p.t < from && p.t >= cut; }).concat(rows);
+    return out.length > LSR_ROWS ? out.slice(out.length - LSR_ROWS) : out;
+}
 function lsrLoad() {
-    var sym = CF.symbol(), seq = ++lsr.seq, per = lsr.period = OI_PERIOD[CF.interval()] || '1h';
+    var sym = CF.symbol(), seq = ++lsr.seq, per = lsr.period = OI_PERIOD[CF.interval()] || '1h', of = sym + '|' + per, step = PERIOD_SEC[per] || 3600;
+    if (lsr.of !== of) { lsr.of = of; lsr.acc = []; lsr.top = []; lsr.taker = []; }
     function get(path, key, field) {
-        return getJson(FAPI + '/futures/data/' + path + '?symbol=' + sym + '&period=' + per + '&limit=500').then(function (rows) {
+        var kept = lsr[key], last = kept.length ? kept[kept.length - 1].t : 0, missed = last ? Math.ceil((Date.now() / 1000 - last) / step) : Infinity;
+        var tail = missed >= 0 && missed < LSR_ROWS - 10;
+        // the whole history: on a 1h chart the predicted liquidation map asks for the same 500 hours of the first ratio
+        var url = FAPI + '/futures/data/' + path + '?symbol=' + sym + '&period=' + per;
+        return (tail ? getJson(url + '&startTime=' + last * 1000 + '&limit=' + (missed + 2)) : sharedJson(url + '&limit=' + LSR_ROWS)).then(function (rows) {
             if (seq !== lsr.seq || !Array.isArray(rows)) return;
-            lsr[key] = rows.map(function (r) { return { t: Math.floor(r.timestamp / 1000), v: +r[field], long: +r.longAccount || +r.longPosition || 0 }; }).sort(function (a, b) { return a.t - b.t; });
-        }).catch(function () { /* that line stays empty */ });
+            rows = rows.map(function (r) { return { t: Math.floor(r.timestamp / 1000), v: +r[field], long: +r.longAccount || +r.longPosition || 0 }; }).sort(function (a, b) { return a.t - b.t; });
+            lsr[key] = tail ? lsrMerge(kept, rows, Date.now() / 1000) : rows;
+        }).catch(function () { /* that line stays as it was */ });
     }
     Promise.all([get('globalLongShortAccountRatio', 'acc', 'longShortRatio'), get('topLongShortPositionRatio', 'top', 'longShortRatio'), get('takerlongshortRatio', 'taker', 'buySellRatio')])
         .then(function () { if (seq === lsr.seq) CF.refreshSub('lsr'); });
@@ -2542,8 +2604,8 @@ CF.registerSub('lsr', {
 CF.registerFeature('lsr', {
     byInterval: true,
     start: function () { lsrLoad(); lsr.timer = setInterval(function () { if (!document.hidden && CF.active()) lsrLoad(); }, 5 * 60000); },
-    stop: function () { lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; }
+    stop: function () { lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; lsr.of = ''; }
 });
 
-window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
+window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, fund: fund, fundLoad: fundLoad, lsr: lsr, lsrLoad: lsrLoad, lsrMerge: lsrMerge, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
 })();
