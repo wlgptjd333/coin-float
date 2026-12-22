@@ -12,7 +12,7 @@ var THEMES = _.THEMES, customTheme = _.customTheme, themeOf = _.themeOf, numValu
 // ---- shared row builders (also used by chart_drsheet.js) ------------------------------------------------------------
 function fldRow(label, right) {
     var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span></div>';
+    el.innerHTML = '<div class="top"><span>' + labelHtml(label) + '</span></div>';
     if (right) el.querySelector('.top').appendChild(right);
     return el;
 }
@@ -982,7 +982,7 @@ CF._sheets = {
     setOnClose: function (fn) { sheetOnClose = fn; },
     settingsKey: function () { return settingsKey; },
     openSettings: openSettings, openIndicators: openIndicators, indSearchBox: indSearchBox,
-    fldRow: fldRow, swRow: swRow,
+    fldRow: fldRow, swRow: swRow, labelHtml: labelHtml,
     openIntervalPicker: openIntervalPicker, ivFav: function () { return IV_FAV; },
     clearCurTpl: function (key) { if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); } },
     IND_SETS: IND_SETS, BUILTIN_SETS: BUILTIN_SETS, applyIndSet: applyIndSet,

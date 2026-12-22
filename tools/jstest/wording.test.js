@@ -51,3 +51,16 @@ test('texts that explained themselves in brackets stay without them', function (
     ['↶로 되돌릴 수 있어요', '(파일로 옮겨 주세요)', '롱숏 비율 (최근 30일만)', '(매수 − 매도)', '(평균, 되돌린 방향 기준)', 'OTE (ICT)', '(중심 0.705)', '이름 (예:', '(달러 환산)']
         .forEach(function (t) { assert.ok(all.indexOf(t) < 0, t); });
 });
+
+test('a setting label "name (detail)" puts the detail on its own small line in the drawing sheets too', function () {
+    var sh = load.read('chart_sheets.js'), dr = load.read('chart_drsheet.js');
+    assert.match(sh, /function fldRow\(label, right\) \{[^}]*labelHtml\(label\)/, 'fldRow (switches, colours)');
+    assert.match(sh, /labelHtml: labelHtml/, 'shared with chart_drsheet.js');
+    // every row builder of the drawing sheet writes its label through labelHtml, never raw
+    assert.deepEqual(dr.match(/<span>' \+ label \+ '/g) || [], []);
+    assert.equal((dr.match(/<span>' \+ labelHtml\(label\) \+ '/g) || []).length, 4, 'segRow, rangeRow, numRow, anchorRows');
+    var vm = require('vm'), ctx = {};
+    vm.runInNewContext(sh.slice(sh.indexOf('function labelHtml('), sh.indexOf('\n', sh.indexOf('function labelHtml('))) + '\nthis.f = labelHtml;', ctx);
+    assert.equal(ctx.f('추세선 (두 점 연결)'), '추세선<small>두 점 연결</small>');
+    assert.equal(ctx.f('가운데 선'), '가운데 선');
+});
