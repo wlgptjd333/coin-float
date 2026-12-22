@@ -69,8 +69,18 @@ object HttpClients {
  * so the radio was woken about twice a minute for as long as the screen stayed on without a network.
  */
 object NetworkGate {
-    @Volatile
-    var offline = false
+    private val none = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    val offline: Boolean get() = none.get()
+
+    /** The system reports no default network (none when the service started, or the last one went away). */
+    fun lost() = none.set(true)
+
+    /** A default network is up. True when there was none before: what waited for one can go now. */
+    fun available(): Boolean = none.getAndSet(false)
+
+    /** Nobody listens to network changes any more: a socket goes back to its own retries. */
+    fun reset() = none.set(false)
 }
 
 /**

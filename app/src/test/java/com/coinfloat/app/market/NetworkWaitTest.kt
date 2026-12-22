@@ -39,7 +39,17 @@ class NetworkWaitTest {
 
     @After
     fun online() {
-        NetworkGate.offline = false
+        NetworkGate.reset()
+    }
+
+    @Test
+    fun aNetworkAfterNoneIsReportedOnce() {
+        assertFalse(NetworkGate.available())                // the first report with a network up: nothing waited
+        NetworkGate.lost()
+        assertTrue(NetworkGate.offline)
+        assertTrue(NetworkGate.available())                 // a pulse waiting for it starts now
+        assertFalse(NetworkGate.offline)
+        assertFalse(NetworkGate.available())                // a switch from one network to another: no kick
     }
 
     @Test
@@ -52,14 +62,14 @@ class NetworkWaitTest {
         try {
             bn.connect(listOf("BTCUSDT"))
             listeners[0].onOpen(sockets[0], opened(sockets[0]))
-            NetworkGate.offline = true                      // the default network went away
+            NetworkGate.lost()                     // the default network went away
             listeners[0].onFailure(sockets[0], IOException("Software caused connection abort"), null)
             // before: a new socket every 1, 2, 4 ... 30 s, each one a DNS lookup that could only fail
             assertTrue(bn.waitsForNetwork)
             assertEquals(ConnectionState.RECONNECTING, bn.connectionState.value)
             Thread.sleep(1_700)                             // past the first backoff step (1 s + up to 0.5 s)
             assertEquals(1, sockets.size)
-            NetworkGate.offline = false
+            NetworkGate.reset()
             bn.resumeAfterNetwork()
             assertEquals(2, sockets.size)
             assertFalse(bn.waitsForNetwork)
@@ -78,13 +88,13 @@ class NetworkWaitTest {
         var opens = 0
         bn.openSocket = { _, _ -> opens++; FakeSocket("https://fstream.binance.com/market/stream") }
         try {
-            NetworkGate.offline = true
+            NetworkGate.lost()
             bn.connect(listOf("BTCUSDT"))                   // the screen came on with no network
             assertEquals(0, opens)
             assertTrue(bn.waitsForNetwork)
             bn.pause()                                      // screen off: nothing waits any more
             assertFalse(bn.waitsForNetwork)
-            NetworkGate.offline = false
+            NetworkGate.reset()
             bn.resumeAfterNetwork()
             assertEquals(0, opens)
         } finally {
@@ -123,12 +133,12 @@ class NetworkWaitTest {
         try {
             hl.connect(listOf("HL-BTC"))
             listeners[0].onOpen(sockets[0], opened(sockets[0]))
-            NetworkGate.offline = true
+            NetworkGate.lost()
             listeners[0].onFailure(sockets[0], IOException("reset"), null)
             assertTrue(hl.waitsForNetwork)
             Thread.sleep(1_700)
             assertEquals(1, sockets.size)
-            NetworkGate.offline = false
+            NetworkGate.reset()
             hl.resumeAfterNetwork()
             assertEquals(2, sockets.size)
             assertFalse(hl.waitsForNetwork)

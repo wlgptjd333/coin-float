@@ -148,6 +148,15 @@ class FloatingOverlayService : Service() {
                     pulseKick.receive()                 // nothing to show: wait until the screen / window comes back
                     continue
                 }
+                if (com.coinfloat.app.market.NetworkGate.offline) {
+                    // no network at all: a pulse could only poll for 8 s for prices that cannot come (and its socket
+                    // try fail); the next one starts when a network comes up (the network callback kicks it)
+                    pulseHealthy.value = false
+                    feedPulseOpen = false
+                    syncFeed()
+                    pulseKick.receive()
+                    continue
+                }
                 val start = System.currentTimeMillis()
                 feedPulseOpen = true
                 syncFeed()
@@ -713,7 +722,7 @@ class FloatingOverlayService : Service() {
         }
         networkCallback = null
         // nobody reports the network any more: a screen of the app still using a feed goes back to its own retries
-        com.coinfloat.app.market.NetworkGate.offline = false
+        com.coinfloat.app.market.NetworkGate.reset()
         marketDataRepository.resumeAfterNetwork()
         com.coinfloat.app.alerts.LiveAlertMonitor.stop()
         overlayController.hide()
@@ -741,7 +750,7 @@ class FloatingOverlayService : Service() {
                 val lost = lostNetwork
                 currentNetwork = network
                 lostNetwork = null
-                com.coinfloat.app.market.NetworkGate.offline = false
+                val wasOffline = com.coinfloat.app.market.NetworkGate.available()
                 val live = marketDataRepository.connectionState.value == ConnectionState.CONNECTED
                 if (MarketDataRepository.networkNeedsReconnect(previous, lost, network, isServiceRunning, live)) {
                     Log.d(TAG, "Default network available/changed: reconnecting the market feed")
@@ -750,22 +759,23 @@ class FloatingOverlayService : Service() {
                 }
                 // a feed that waited for a network and was not reconnected above (the same network back) connects now
                 marketDataRepository.resumeAfterNetwork()
+                if (wasOffline) pulseKick.trySend(Unit)        // pulse mode: prices now, not at the end of the rest
             }
 
             override fun onLost(network: android.net.Network) {
                 if (currentNetwork == network) {
                     currentNetwork = null
                     lostNetwork = network
-                    com.coinfloat.app.market.NetworkGate.offline = true
+                    com.coinfloat.app.market.NetworkGate.lost()
                 }
             }
         }
         // Read before registering: the callback reports a network that is up at once (and one that comes up later), so
         // it always has the last word; read after, a network arriving in between could be overwritten as missing.
-        com.coinfloat.app.market.NetworkGate.offline = runCatching { cm.activeNetwork == null }.getOrDefault(false)
+        if (runCatching { cm.activeNetwork == null }.getOrDefault(false)) com.coinfloat.app.market.NetworkGate.lost()
         runCatching { cm.registerDefaultNetworkCallback(cb) }
             .onSuccess { networkCallback = cb }
-            .onFailure { com.coinfloat.app.market.NetworkGate.offline = false }
+            .onFailure { com.coinfloat.app.market.NetworkGate.reset() }
     }
 
     private fun isKeyguardLocked(): Boolean =
