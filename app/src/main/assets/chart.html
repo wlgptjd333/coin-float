@@ -590,43 +590,43 @@ html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
 .help .h-lab { flex: 0 0 auto; max-width: 50%; font-weight: 600; color: var(--strong); }
 .help .h-txt { flex: 0 1 auto; min-width: 0; text-align: right; color: var(--dim); }
 .help .h-note { margin-top: 16px; font-size: 13px; line-height: 1.5; color: var(--muted); }
-#sheet > .card-wrap > .sec.gap { height: 20px; padding: 0; }
+#sheet > .sec.gap, #sheet > .card-wrap > .sec.gap { height: 20px; padding: 0; }
 /* the briefing's small print, folded */
 .bf-more { margin-top: 8px; }
 .bf-more summary { width: fit-content; padding: 6px 0; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; list-style: none; }
 .bf-more summary::-webkit-details-marker { display: none; }
 .bf-more summary::after { content: ' ▾'; } .bf-more[open] summary::after { content: ' ▴'; }
-.bf-more.wide { margin: 8px 24px 0; }
 /* ---- market briefing (pro.js) ------------------------------------------------------------------------------------------ */
-.bf-head { margin: 4px 16px 12px; padding: 14px 16px; border-radius: 14px; background: var(--card); }
+.bf-head { margin: 8px 16px; padding: 14px 16px; border-radius: 16px; background: var(--card); }
 .bf-head .t { display: flex; align-items: baseline; gap: 8px; font-size: 20px; font-weight: 700; color: var(--strong); }
-.bf-head .t small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.bf-head .t small { font-size: 13px; font-weight: 500; color: var(--muted); }
 .bf-head .s { margin-top: 6px; font-size: 14px; line-height: 1.55; color: var(--text); }
-.bf-head .t2 { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.bf-head .t2 { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); font-size: 13px; line-height: 1.5; color: var(--muted); }
 .bf-head .t2 b { font-size: 13.5px; color: var(--strong); }
 .bf-head .up, .bf-head b.up { color: var(--up); } .bf-head .down, .bf-head b.down { color: var(--down); }
 .bf-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 9px 4px; margin: 0 16px 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .bf-grid span { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bf-grid .n { text-align: left; color: var(--muted); }
-.bf-grid .h { color: var(--muted); font-size: 11.5px; }
-.bf-read { padding: 0 16px 2px; }
-.bf-read p { position: relative; padding: 5px 0 5px 14px; font-size: 14px; line-height: 1.55; color: var(--text); }
-.bf-read p::before { content: ''; position: absolute; left: 0; top: 13px; width: 5px; height: 5px; border-radius: 3px; background: var(--muted); }
-.bf-kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 16px; font-size: 14.5px; }
-.bf-kv .k small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+.bf-grid .h { color: var(--muted); font-size: 12px; }
+.bf-box { margin: 6px 16px 4px; border-radius: 16px; background: var(--card); }
+.bf-box > .bf-grid { margin: 0; padding: 14px 16px; }
+.bf-kv { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 9px 16px; font-size: 15px; }
+.bf-kv + .bf-kv::before { content: ''; position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: var(--hair); }
+.bf-kv .k small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--muted); }
 .bf-kv .v { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .bf-kv .v small { font-weight: 400; color: var(--muted); font-size: 12px; }
 .bf-pills { display: flex; gap: 8px; margin: 10px 16px 10px; }
 .bf-pills button { flex: 1; padding: 9px 10px; border-radius: 10px; font-size: 13.5px; font-weight: 700; background: var(--card); color: var(--muted); text-align: center; }
 .bf-pills button.on-up { background: rgba(var(--up-rgb, 38, 166, 154), .18); color: var(--up); box-shadow: inset 0 0 0 1px var(--up); }
 .bf-pills button.on-down { background: rgba(var(--down-rgb, 239, 83, 80), .18); color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
-.bf-card { margin: 8px 16px; padding: 12px 14px; border-radius: 14px; background: var(--card); }
+.bf-card { margin: 8px 16px; padding: 14px 16px; border-radius: 16px; background: var(--card); }
 .bf-card.danger { background: rgba(239, 83, 80, .10); box-shadow: inset 0 0 0 1px rgba(239, 83, 80, .35); }
 .bf-card.danger .ct { color: var(--down); }
 .bf-card.danger .cs { color: var(--text); }
 .bf-card.tap { cursor: pointer; }
-.bf-card .ct { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--strong); }
-.bf-card .cs { margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.bf-card .ct { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 600; color: var(--strong); }
+.bf-card .ct small { flex: none; font-size: 13px; font-weight: 500; color: var(--muted); }
+.bf-card .cs { margin-top: 4px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .bf-card.edge.up { box-shadow: inset 0 0 0 1px rgba(var(--up-rgb, 38, 166, 154), .45); }
 .bf-card.edge.down { box-shadow: inset 0 0 0 1px rgba(var(--down-rgb, 239, 83, 80), .45); }
 .bf-card .ct .up, .bf-card .cs .up { color: var(--up); } .bf-card .ct .down, .bf-card .cs .down { color: var(--down); }
@@ -637,8 +637,7 @@ html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
 .edge-g i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--up); }
 .edge-g.down i { background: var(--down); }
 .edge-g b { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
-.bf-card .cs.edge-ck { font-size: 12px; }
-.bf-card .cs.edge-warn { color: #F0B90B; font-weight: 600; }
+.bf-card .cs.edge-warn { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); color: var(--text); font-weight: 600; }
 .bf-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(var(--fg-rgb), .08); color: var(--muted); }
 .bf-badge.up { color: var(--up); } .bf-badge.down { color: var(--down); }
 .bf-del { padding: 2px 6px; font-size: 12px; color: var(--muted); border-radius: 6px; }
