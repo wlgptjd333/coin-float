@@ -32,3 +32,50 @@ test('the MACD row in the 지표 list shows the slow period the chart computes w
     cfg.macd = { fast: 12, slow: 26, signal: 9 };
     assert.equal(s.indSpecs().basic.filter(function (x) { return x[2] === 'macd'; })[0][1], '12 · 26 · 9');
 });
+
+// chart_drsheet.js on a fake page: elements keep their children's handlers by selector, openSheet keeps the rows it got
+function fakeEl(tag) {
+    var parts = {};
+    return {
+        tagName: tag, className: '', style: {}, innerHTML: '', textContent: '', children: [],
+        appendChild: function (c) { this.children.push(c); return c; },
+        querySelector: function (q) { return parts[q] || (parts[q] = fakeEl('part')); },
+        querySelectorAll: function () { return []; }
+    };
+}
+function drSheet(list, iv) {
+    var DR = { list: list, sel: null, save: function () {}, redraw: function () {} }, calls = { rail: 0, bar: 0, closed: 0 }, opened = [];
+    var ivGroup = function () { var u = iv.slice(-1); return u === 'm' ? 'm' : u === 'h' ? 'h' : u === 'd' ? 'd' : 'w'; };
+    var CF = {
+        C: { down: '#f00' }, LS: { get: function (k, d) { return d; }, set: function () {} },
+        fmtPrice: String, logicalOfTime: Number, precision: function () { return 2; }, symbol: function () { return 'BTCUSDT'; },
+        openSheet: function (t, rows) { opened.push(rows); }, closeSheet: function () { calls.closed++; },
+        sectionTitle: fakeEl, noteRow: fakeEl, colorStrip: fakeEl, toast: function () {}, backState: function () {},
+        _sheets: { fldRow: fakeEl, swRow: fakeEl, syncSheetOpen: function () {}, setOnClose: function () {} },
+        _: {
+            $: fakeEl, DR: DR, DR_TPL: {}, STYLE_KEYS: [], FIB_PRESETS: [], isFib: function () { return false; },
+            drawingColor: function () { return '#fff'; }, escHtml: String, crosshairTimeFmt: String, TOOL_NAME: {},
+            drawingVisible: function (d) { return !d.hide && (!d.vis || d.vis[ivGroup()] !== false); },
+            refreshDrBar: function () { calls.bar++; }, refreshRail: function () { calls.rail++; }
+        }
+    };
+    run(load.read('chart_drsheet.js'), { window: { CF: CF }, document: { createElement: fakeEl }, JSON: JSON, Math: Math, String: String, Object: Object, isFinite: isFinite, setTimeout: setTimeout, requestAnimationFrame: function () {} });
+    return { DR: DR, calls: calls, open: function () { CF._drsheet.list(); return opened[opened.length - 1]; } };
+}
+function hl(id, extra) { return Object.assign({ id: id, type: 'hline', a: { time: 1700000000, price: 100 } }, extra || {}); }
+
+test('a drawing switched off for this interval cannot be selected from the drawing list', function () {
+    // the list shows the newest first
+    var s = drSheet([hl(1, { vis: { m: false } }), hl(2)], '15m'), rows = s.open();
+    rows[1].onclick();
+    assert.equal(s.DR.sel, null, 'off on 1분 ~ 30분: tapping its row selects nothing (its handles would be invisible)');
+    assert.equal(s.calls.closed, 0);
+    rows[0].onclick();
+    assert.equal(s.DR.sel, 2);
+    var t = drSheet([hl(1, { vis: { m: false } })], '1h');
+    t.open()[0].onclick();
+    assert.equal(t.DR.sel, 1, 'on 1h the same drawing is on screen and is selected');
+    var u = drSheet([hl(1, { hide: true })], '1h');
+    u.open()[0].onclick();
+    assert.equal(u.DR.sel, null, 'a hidden one still cannot be selected');
+});

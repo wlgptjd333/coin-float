@@ -11,7 +11,7 @@ var toast = CF.toast, backState = CF.backState;
 var fldRow = SH.fldRow, swRow = SH.swRow, syncSheetOpen = SH.syncSheetOpen;
 var DR = _.DR, DR_TPL = _.DR_TPL, STYLE_KEYS = _.STYLE_KEYS, FIB_PRESETS = _.FIB_PRESETS;
 var isFib = _.isFib, fibOf = _.fibOf, fibPreset = _.fibPreset, fixFib = _.fixFib;
-var drawingColor = _.drawingColor, fmtLevel = _.fmtLevel, clampN = _.clampN, escHtml = _.escHtml;
+var drawingColor = _.drawingColor, drawingVisible = _.drawingVisible, fmtLevel = _.fmtLevel, clampN = _.clampN, escHtml = _.escHtml;
 var crosshairTimeFmt = _.crosshairTimeFmt, timeOfLogical = _.timeOfLogical, TOOL_NAME = _.TOOL_NAME;
 var refreshDrBar = _.refreshDrBar, refreshRail = _.refreshRail;
 
@@ -29,7 +29,8 @@ function openDrawingList() {
         r.querySelector('.lk').onclick = function (e) { e.stopPropagation(); d.lock = !d.lock || undefined; DR.save(); openDrawingList(); };
         r.querySelector('.ey').onclick = function (e) { e.stopPropagation(); d.hide = !d.hide || undefined; DR.save(); DR.redraw(); openDrawingList(); };
         r.querySelector('.rm').onclick = function (e) { e.stopPropagation(); DR.list = DR.list.filter(function (x) { return x !== d; }); if (DR.sel === d.id) DR.sel = null; DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
-        r.onclick = function () { if (d.hide) return; DR.sel = d.id; closeSheet(); refreshRail(); DR.redraw(); };
+        // one hidden, or switched off for this interval (보임 tab), is not on screen: nothing to select
+        r.onclick = function () { if (!drawingVisible(d)) return; DR.sel = d.id; closeSheet(); refreshRail(); DR.redraw(); };
         rows.push(r);
     });
     if (DR.list.length) {
