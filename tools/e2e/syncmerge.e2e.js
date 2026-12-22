@@ -398,3 +398,25 @@ test('a sync state whose agreed copy is unreadable: the join still keeps an edit
     noErrors(d);
   } finally { await d.o.browser.close(); }
 });
+
+test('"지금 동기화" while another sync is on its way waits for its own sync before saying it is done', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    d.net.late = m => m === 'PATCH';
+    await d.page.evaluate(() => { window.__cloud.syncAll(); });   // starts; its upload is slow to answer
+    await d.page.waitForTimeout(500);
+    assert.strictEqual((d.net.lateAnswers || []).length, 1, 'its upload went out');
+    d.net.late = null;
+    await d.page.evaluate(() => { window.__done = false; window.__cloud.syncAll().then(() => { window.__done = true; }); });
+    await d.page.waitForTimeout(300);
+    assert.strictEqual(await d.page.evaluate(() => window.__done), false, 'not done while the first is still going');
+    const gets = d.net.gets;
+    await Promise.all(d.net.lateAnswers.map(f => f()));
+    await d.page.waitForFunction(() => window.__done === true, null, { timeout: 5000 });
+    assert.ok(d.net.gets > gets, 'its own sync looked at the cloud');
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 9);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});

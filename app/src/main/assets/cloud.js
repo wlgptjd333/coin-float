@@ -140,9 +140,10 @@ function refreshToken() {
 }
 // this page's hold on the sign-in, let go of; what is still on its way for that account is left to finish unheard (see epoch)
 function drop() {
-    epoch++; busy = false; wantAll = false; choosing = false; lastError = ''; lastDone = 0;
+    epoch++; busy = false; choosing = false; lastError = ''; lastDone = 0;
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     clearInterval(pollTimer); pollTimer = 0;
+    if (wantAll) { wantAll.done(); wantAll = null; }
 }
 function forget() {
     drop();
@@ -317,12 +318,19 @@ var epoch = 0;
 // to the page found the upload made when it hid still going (a phone pauses the page in the background, so that answer
 // often comes only on the way back), and the cloud was not looked at again until the next return. The poll only looks
 // when this device changed something, so another device's edits waited for that. It now runs once the other has ended.
-var wantAll = false;
+// ("지금 동기화" waits for it too: its toast came at once, before anything had been synced.)
+var wantAll = null;
 function begin() { busy = true; return epoch; }
 function end(my) {
     if (my !== epoch) return;
     busy = false;
-    if (wantAll) { wantAll = false; setTimeout(function () { if (my === epoch && !choosing) syncAll(); }, 0); }
+    var w = wantAll; if (!w) return;
+    wantAll = null;
+    setTimeout(function () { (my === epoch && !choosing ? syncAll() : Promise.resolve()).then(w.done, w.done); }, 0);
+}
+function later() {
+    if (!wantAll) { var w = wantAll = {}; w.p = new Promise(function (res) { w.done = function () { res(); }; }); }
+    return wantAll.p;
 }
 function freshState() { state = { uid: session.uid, docs: {} }; lsSet(STATE_KEY, state); }
 function saveState() { lsSet(STATE_KEY, state); }
@@ -540,7 +548,7 @@ function applied(doc, at, ut, text) {
 }
 var deleting = false;
 function syncAll() {
-    if (busy && session && !deleting) wantAll = true;
+    if (busy && session && !deleting) return later();
     if (!session || busy || deleting) return Promise.resolve();
     if (!state || state.uid !== session.uid) return firstSync();
     var my = begin();
