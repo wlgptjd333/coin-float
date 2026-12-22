@@ -226,6 +226,9 @@ class MarketDataRepository(
     /** Drops the current sockets and connects again right away (network changed). No-op while paused/stopped. */
     fun reconnectNow() = feeds.values.forEach { it.reconnectNow() }
 
+    /** A network came up after none was reported ([NetworkGate]): feeds that waited for one connect. */
+    fun resumeAfterNetwork() = feeds.values.forEach { it.resumeAfterNetwork() }
+
     /** The app came back to the front: Binance is asked again if it refused this region (see [BinanceFuturesClient.connect]). */
     fun retryAfterRegionBlock() = binanceClient.retryAfterRegionBlock()
 
