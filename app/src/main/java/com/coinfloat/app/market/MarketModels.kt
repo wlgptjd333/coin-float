@@ -39,6 +39,7 @@ fun MarketPrice.dayChangePercent(): Float? {
 
 /** [percent] as it is shown (two decimals), without a negative zero: "-0.00%" in the falling color is not a fall. */
 fun shownPercent(percent: Float): Float = Math.round(percent * 100f) / 100f
+fun shownPercent(percent: Double): Double = Math.round(percent * 100.0) / 100.0
 
 /** Live candle from the kline stream (several per second while a mini chart is open). */
 data class KlineEvent(val symbol: String, val interval: String, val item: KlineItem, val closeText: String = "")

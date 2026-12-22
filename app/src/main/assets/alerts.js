@@ -42,9 +42,11 @@ function makeRule(sym, tpl) {
         t1: 0, p1: 0, t2: 0, p2: 0, label: '', drawing: ''
     }, JSON.parse(JSON.stringify(tpl)), { id: uid(), symbol: tpl.symbol && tpl.allCoins ? tpl.symbol : sym, on: tpl.on !== false });
 }
+// false (and nothing changes) when the result would not fit the app's 100 rules: it would drop the rest without a word
 function applyAlertProfile(prof, syms, silent) {
+    var next;
     if (prof.allCoins && Array.isArray(prof.rules)) {
-        data.rules = prof.rules.map(function (r) { return Object.assign({}, JSON.parse(JSON.stringify(r)), { id: uid() }); });
+        next = prof.rules.map(function (r) { return Object.assign({}, JSON.parse(JSON.stringify(r)), { id: uid() }); });
     } else {
         var targets = Array.isArray(syms) && syms.length ? syms : [CF.symbol()];
         // Keep other coins' rules and any drawn-line rules on the target coin
@@ -53,22 +55,44 @@ function applyAlertProfile(prof, syms, silent) {
         targets.forEach(function (s) {
             (prof.rules || []).forEach(function (tpl) { added.push(makeRule(s, tpl)); });
         });
-        data.rules = kept.concat(added).slice(0, 100);
+        next = kept.concat(added);
     }
+    if (next.length > 100) { CF.toast('알람은 100개까지 만들 수 있어요'); return false; }
+    data.rules = next;
     curAlertProfile = prof.n; LS.set('curAlertProfile', curAlertProfile);
     store(); refreshMarkers();
     if (!silent) CF.toast('"' + prof.n + '" 알람 프로필을 적용했어요');
+    return true;
 }
 var VALID_KINDS = { vol: 1, sc: 1, exh: 1, div: 1, ind: 1, brk: 1, line: 1 };
 function sanitizeRule(r) {
-    if (!r || typeof r !== 'object' || !r.symbol || /^VAR-/.test(r.symbol) || !VALID_KINDS[r.kind]) return null;   // VAR-: Variational, removed in 1.99.49
-    if (IVS.indexOf(r.interval) < 0) r.interval = '15m';
-    if (!r.id || typeof r.id !== 'string') r.id = uid();
-    ['mult', 'vlen', 'minBody', 'len', 'right', 'volMult', 'range', 'wick', 'lvl', 'len2', 'bbm', 't1', 'p1', 't2', 'p2'].forEach(function (k) {
-        if (r[k] != null && !isFinite(+r[k])) delete r[k];
+    // what the app drops (AlertRule.fromJson) goes here too, or the browser would check a rule the app never does
+    if (!r || typeof r !== 'object' || r.symbol == null || IVS.indexOf(r.interval) < 0 || !VALID_KINDS[r.kind]) return null;
+    r.symbol = String(r.symbol).toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(r.symbol) || /^VAR-/.test(r.symbol)) return null;   // VAR-: Variational, removed in 1.99.49
+    r.id = typeof r.id === 'string' || typeof r.id === 'number' ? String(r.id).replace(/[^A-Za-z0-9-]/g, '').slice(0, 40) : '';
+    if (!r.id) r.id = uid();
+    // numbers as the app reads them (AlertRule.fromJson): a number or a numeric string, else its default; clamped, and
+    // whole where the app reads an Int (cut toward zero, like optInt). The browser then checks what the app checks.
+    Object.keys(RULE_NUM).forEach(function (k) {
+        var d = RULE_NUM[k], n = ruleNum(r[k]);
+        n = isFinite(n) ? Math.max(d[1], Math.min(d[2], d[3] ? (n < 0 ? Math.ceil(n) : Math.floor(n)) : n)) : d[0];
+        r[k] = n;
     });
+    ['t1', 't2'].forEach(function (k) { var n = ruleNum(r[k]); r[k] = isFinite(n) ? (n < 0 ? Math.ceil(n) : Math.floor(n)) : 0; });
+    var p1 = ruleNum(r.p1), p2 = ruleNum(r.p2);
+    r.p1 = isFinite(p1) ? p1 : 0;
+    r.p2 = isFinite(p2) ? p2 : r.p1;
+    if (r.kind === 'line' && !(r.p1 > 0 && r.p2 > 0)) return null;      // a price line with no price
     return r;
 }
+// key: [default, min, max, whole number]: AlertRule.fromJson's
+var RULE_NUM = {
+    mult: [3, 1.2, 50], len: [20, 2, 400, 1], right: [3, 1, 10, 1], volMult: [0, 0, 20], lvl: [70, 0, 100],
+    len2: [50, 2, 400, 1], bbm: [2, 0.5, 5], vlen: [20, 5, 200, 1], minBody: [0, 0, 10], range: [0.4, 0.1, 20], wick: [0.4, 0.1, 0.9]
+};
+// a number, or a string the app's JSON reader takes as one; anything else (null, true, "", "abc") is NaN
+function ruleNum(v) { return typeof v === 'number' ? v : typeof v === 'string' && /\S/.test(v) ? +v : NaN; }
 // the stored rules and history as they are now: the app may have switched a one-shot alert off, or another browser tab
 // changed something, since this page last looked. Read before every change, so that an old copy never overwrites it.
 var storeFailed = false;           // the last write did not fit (storage full): what is in memory is newer than the copy
@@ -103,6 +127,7 @@ function load() {
     refreshBadge(); refreshMarkers();
 }
 function store() {
+    data.rules = data.rules.map(sanitizeRule).filter(Boolean);   // kept in the form readStore gives them, so a re-read changes nothing
     if (hasBridge) { try { B.alertsPut(JSON.stringify(data.rules)); } catch (e) { CF.toast('알람을 저장하지 못했어요'); } }
     else {
         webSyncBaseline(Date.now());
@@ -369,7 +394,8 @@ function openSettings() {
         br.onclick = function () { action('battery'); };
         rows.push(br);
     }
-    if (hasBridge && data.rules.some(function (r) { return r.on && ivMin(r.interval) < BATCH_MAX; })) rows.push(batchBox());
+    var bo = hasBridge && batchOffer(data.rules);
+    if (bo) rows.push(batchBox(bo));
     if (hasBridge && anyLive) {
         var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간으로 확인<small>끄면 봉이 마감할 때만 확인해요</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
         lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openSettings(); };
@@ -392,23 +418,33 @@ function batchLabel(n) { return n >= 60 && n % 60 === 0 ? (n / 60) + '시간' : 
 function batchNote(n) {
     return n ? batchLabel(n) + '마다 모아서 확인해요' : '봉이 마감될 때마다 확인해요';
 }
-function batchBox() {
-    var cur = data.batchMin == null ? 15 : +data.batchMin;
-    var custom = batchCustom || (cur > 0 && BATCH_PRESETS.indexOf(cur) < 0);
+// The app batches a rule only when its candles are shorter than the period (AlertBatch.batched): a period up to the
+// shortest switched-on rule's candle changes nothing, so it is not offered. Null: no period up to the most would batch any.
+function batchOffer(rules) {
+    var lo = Infinity;
+    rules.forEach(function (r) { var m = r.on ? ivMin(r.interval) : 0; if (m > 0 && m < lo) lo = m; });
+    if (!(lo < BATCH_MAX)) return null;
+    return { shortest: lo, presets: BATCH_PRESETS.filter(function (n) { return n > lo; }), min: Math.max(BATCH_MIN, lo + 1) };
+}
+function batchBox(bo) {
+    var stored = data.batchMin == null ? 15 : +data.batchMin;
+    var cur = stored > bo.shortest ? stored : 0;           // what the app does with it now; the stored value stays
+    var custom = batchCustom || (cur > 0 && bo.presets.indexOf(cur) < 0);
+    var start = Math.max(20, bo.min);
     var set = function (n) { data.batchMin = n; action('batch:' + n); };
-    var opts = [[0, '봉마다']].concat(BATCH_PRESETS.map(function (n) { return [n, batchLabel(n)]; })).concat([['c', '직접']]);
+    var opts = [[0, '봉마다']].concat(bo.presets.map(function (n) { return [n, batchLabel(n)]; })).concat([['c', '직접']]);
     var box = el('div', '', '');
     box.appendChild(seg('화면 꺼졌을 때 알람 확인', opts, custom ? 'c' : cur, function (v) {
-        if (v === 'c') { batchCustom = true; if (cur <= 0) set(20); openSettings(); return; }
+        if (v === 'c') { batchCustom = true; if (cur <= 0) set(start); openSettings(); return; }
         batchCustom = false; set(v); openSettings();
     }));
     if (custom) {
-        var f = el('div', 'fld', '<div class="top"><span>분 (' + BATCH_MIN + ' ~ ' + BATCH_MAX + ')</span><input type="number" inputmode="numeric" step="1" min="' + BATCH_MIN + '" max="' + BATCH_MAX + '" value="' + (cur > 0 ? cur : 20) + '"></div>');
+        var f = el('div', 'fld', '<div class="top"><span>분 (' + bo.min + ' ~ ' + BATCH_MAX + ')</span><input type="number" inputmode="numeric" step="1" min="' + bo.min + '" max="' + BATCH_MAX + '" value="' + (cur > 0 ? cur : start) + '"></div>');
         var inp = f.querySelector('input');
         inp.onchange = function () {
             var n = Math.round(parseFloat(inp.value));
-            if (!isFinite(n)) { inp.value = cur > 0 ? cur : 20; return; }
-            n = Math.max(BATCH_MIN, Math.min(BATCH_MAX, n));
+            if (!isFinite(n)) { inp.value = cur > 0 ? cur : start; return; }
+            n = Math.max(bo.min, Math.min(BATCH_MAX, n));
             inp.value = n; set(n); var nt = box.querySelector('.note'); if (nt) nt.textContent = batchNote(n);
         };
         box.appendChild(f);
@@ -437,13 +473,15 @@ function toggle(label, on, set, sub) {
     f.onclick = function () { set(!on); };
     return f;
 }
-function numField(label, v, set) {
-    var sv = isFinite(+v) ? +v : '';
-    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + '</span><input type="number" inputmode="decimal" step="any" value="' + sv + '"></div>');
+// set gets the typed number and returns the value it keeps (clamped, rounded). Typing applies it at once; when the box is
+// left (change), it shows the kept value, and redraw (optional) updates what shows it elsewhere, such as a preset row.
+function numField(label, v, set, redraw) {
+    var last = isFinite(+v) ? +v : '';
+    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + '</span><input type="number" inputmode="decimal" step="any" value="' + last + '"></div>');
     var inp = f.querySelector('input');
-    var apply = function () { var n = parseFloat(inp.value); if (isFinite(n) && n > 0) set(n); };
+    var apply = function () { var n = parseFloat(inp.value); if (isFinite(n) && n > 0) last = set(n); };
     inp.oninput = apply;
-    inp.onchange = apply;
+    inp.onchange = function () { apply(); inp.value = last; if (redraw) redraw(); };
     return f;
 }
 var draft = null, formAdv = false, ivMore = false;
@@ -529,14 +567,18 @@ function renderForm() {
         return seg(label, [['b', both], ['u', up], ['d', down]], r.up && r.down ? 'b' : r.up ? 'u' : 'd', function (v) { r.up = v !== 'd'; r.down = v !== 'u'; rr(); });
     };
     var opt = function (key, label, sub) { return toggle(label, !!r[key], function (v) { r[key] = v; rr(); }, sub); };
+    var redo = {};          // key: draws its preset row again in place (a number typed in for the same key)
     var choice = function (key, label, opts) {
+        var given = opts.slice();
         if (!opts.some(function (o) { return o[0] === r[key]; })) opts.push([r[key], String(r[key])]);      // a value typed in or from an older version
-        return seg(label, opts, r[key], function (v) { r[key] = v; rr(); });
+        var f = seg(label, opts, r[key], function (v) { r[key] = v; rr(); });
+        redo[key] = function () { var g = choice(key, label, given.slice()); if (f.parentNode) f.parentNode.replaceChild(g, f); f = g; };
+        return f;
     };
     var times = function (n) { return [n, n + '배']; }, bars = function (n) { return [n, n + '봉']; }, pct = function (n) { return [n, n + '%']; };
     var say = el('div', 'al-say'); say.textContent = sentence(r); rows.push(say);
 
-    if (r.kind === 'line' && !fromLine) rows.push(numField('가격', r.p1, function (n) { r.p1 = r.p2 = n; r.label = ''; say.textContent = sentence(r); }));
+    if (r.kind === 'line' && !fromLine) rows.push(numField('가격', r.p1, function (n) { r.p1 = r.p2 = n; r.label = ''; say.textContent = sentence(r); return r.p1; }));
     if (r.kind === 'ind') {
         var old = { rsi: 'RSI', macd: 'MACD 시그널', macd0: 'MACD 0선' }, inds = [['bbsq', '볼린저 스퀴즈'], ['bb', '볼린저 밴드'], ['pma', '가격과 이동평균'], ['mama', '이동평균끼리']];
         if (old[r.cond]) inds.push([r.cond, old[r.cond]]);
@@ -557,7 +599,7 @@ function renderForm() {
     if (r.kind === 'vol') {
         rows.push(choice('mult', '평소 거래량의', [2, 3, 4, 5, 10].map(times)));
         rows.push(dir('캔들', '모두', '오르는 봉', '내리는 봉'));
-        adv.push(numField('배수 직접 입력', r.mult, function (n) { r.mult = Math.max(1.2, Math.min(50, n)); say.textContent = sentence(r); }));
+        adv.push(numField('배수 직접 입력', r.mult, function (n) { r.mult = Math.max(1.2, Math.min(50, n)); say.textContent = sentence(r); return r.mult; }, function () { redo.mult(); }));
         adv.push(choice('vlen', '비교할 이전 봉', [10, 20, 50, 100].map(bars)));
         adv.push(choice('minBody', '캔들 몸통 최소', [[0, '제한 없음']].concat([0.1, 0.2, 0.4, 0.5].map(pct))));
     } else if (r.kind === 'sc') {
@@ -580,14 +622,14 @@ function renderForm() {
         else rows.push(dir('방향', '둘 다', '위로', '아래로'));
         if (r.cond === 'rsi') {
             rows.push(choice('lvl', '기준', [20, 30, 50, 70, 80].map(function (n) { return [n, String(n)]; })));
-            adv.push(numField('기간', r.len, function (n) { r.len = Math.round(Math.max(2, Math.min(100, n))); }));
+            adv.push(numField('기간', r.len, function (n) { r.len = Math.round(Math.max(2, Math.min(100, n))); return r.len; }));
         } else if (r.cond === 'pma' || r.cond === 'mama') {
             var lens = [9, 20, 21, 50, 100, 200].map(function (n) { return [n, String(n)]; });
             rows.push(choice('len', r.cond === 'mama' ? '빠른 선' : '기간', lens.slice()));
             if (r.cond === 'mama') rows.push(choice('len2', '느린 선', lens.slice()));
             adv.push(choice('ma', '이동평균 종류', [['ema', 'EMA'], ['sma', 'SMA']]));
         } else if (r.cond === 'bb' || r.cond === 'bbsq') {
-            adv.push(numField('기간', r.len, function (n) { r.len = Math.round(Math.max(2, Math.min(200, n))); }));
+            adv.push(numField('기간', r.len, function (n) { r.len = Math.round(Math.max(2, Math.min(200, n))); return r.len; }));
             adv.push(choice('bbm', '밴드 폭', [1.5, 2, 2.5, 3].map(times)));
         }
     } else if (r.kind === 'brk') {
