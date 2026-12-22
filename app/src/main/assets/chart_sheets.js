@@ -797,7 +797,7 @@ function indSpecs() {
             ['지수이동평균선', 'EMA ' + periods('ema'), 'ema'],
             ['매물대', 'Volume Profile', 'vp'],
             ['RSI', String(r.period), 'rsi'],
-            ['MACD', m.fast + ' · ' + m.slow + ' · ' + m.signal, 'macd'],
+            ['MACD', m.fast + ' · ' + Math.max(m.slow, m.fast + 1) + ' · ' + m.signal, 'macd'],          // the slow period the engine uses
             ['볼린저 밴드', 'BB ' + b.period + ' · ' + b.mult, 'boll'],
             ['VWAP', ({ day: '하루', week: '한 주', month: '한 달' })[S('vwap').anchor], 'vwap'],
             ['슈퍼트렌드', S('st').period + ' · ' + S('st').factor, 'st'],
