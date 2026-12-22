@@ -263,3 +263,24 @@ test('long / short pane and predicted liquidation map on a 1h chart: the 500 hou
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('back on the chart after a few periods: the OI pane asks only for the samples since its newest', async () => {
+  const o = await open({ viewport: PHONE, app: true, clock: NOW, iv: '5m', storage: paneStorage({ vol: true, oi: true }, [['oi']]) });
+  try {
+    const { page } = o, hist = [];
+    page.on('request', r => { if (/openInterestHist/.test(r.url())) hist.push(new URL(r.url()).searchParams); });
+    await cycle(page, 2000);
+    const first = await page.evaluate(() => ({ n: window.__flow.oi.pts.length, newest: window.__flow.oi.newest }));
+    assert.ok(first.n >= 500 && first.newest > 0, JSON.stringify(first));
+    hist.length = 0;
+    await page.evaluate(() => window.setActive(false));
+    await page.clock.fastForward(20 * 60000);                         // 4 periods of 5 minutes
+    await page.evaluate(() => window.setActive(true));
+    await cycle(page, 3000);
+    assert.strictEqual(hist.length, 1, hist.map(String).join(' | '));
+    assert.ok(hist[0].get('startTime') && +hist[0].get('limit') <= 10, String(hist[0]));
+    const after = await page.evaluate(() => ({ n: window.__flow.oi.pts.length, run: window.__cf.features.oi.running, last: window.__flow.oi.pts[window.__flow.oi.pts.length - 1].time, newest: window.__flow.oi.newest }));
+    assert.ok(after.run && after.n >= first.n && after.last === after.newest, JSON.stringify(after));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

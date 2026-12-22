@@ -338,7 +338,30 @@ CF.registerFeature('oi', {
             // period): the same 500 samples, and Bybit's older ones, are not downloaded again
             oi.pts = k.pts; oi.newest = k.newest; oi.whole = true;
             CF.refreshSub('oi');
-        } else oiHist();
+        } else if (k && k.newest && (Math.floor(Date.now() / 1000 / step) * step - k.newest) / step < 480) oiTail(k);
+        else oiHist();
+        // Back after a few periods (the app away for ten minutes on a 5m chart, an hour on 1h): the kept history is drawn at
+        // once and only the samples since its newest are asked for. It downloaded all 500 again, and on long intervals
+        // Bybit's older pages too, on every such return. A failure starts over as before.
+        function oiTail(kept) {
+            oi.pts = kept.pts; oi.newest = kept.newest; oi.whole = true; oi.histBusy = true;
+            CF.refreshSub('oi');
+            var missed = Math.ceil((Date.now() / 1000 - kept.newest) / step);
+            getJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + per + '&startTime=' + kept.newest * 1000 + '&limit=' + Math.min(500, missed + 2)).then(function (rows) {
+                if (seq !== oi.seq) return;
+                oi.histBusy = false;
+                var add = (Array.isArray(rows) ? rows : []).map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; })
+                    .filter(function (p) { return p.time >= kept.newest; }).sort(function (a, b) { return a.time - b.time; });
+                if (!add.length) return;
+                var all = kept.pts.filter(function (p) { return p.time < add[0].time; }).concat(add);
+                oi.pts = all.length > 3000 ? all.slice(all.length - 3000) : all;      // a long session's returns stay bounded
+                oi.newest = add[add.length - 1].time;
+                CF.refreshSub('oi');
+            }).catch(function () {
+                if (seq !== oi.seq) return;
+                oi.histBusy = false; oi.pts = []; oi.whole = false; oiHist();
+            });
+        }
         // The history, and again from the poll while there is none: a failed download left the pane empty until the chart
         // was left, and the poll went on asking for the live figure every 20-60 s only to throw it away (it only extends a
         // history). The poll asks for the history instead, waiting 1, 2, 4 ... 30 minutes after each failure.
