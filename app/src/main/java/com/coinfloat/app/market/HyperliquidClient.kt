@@ -80,6 +80,25 @@ class HyperliquidClient(
             }
         }
 
+        /** A string field that holds a number, as [num] takes it; null when absent, null or not a number. */
+        private fun numText(text: String, key: String): String? =
+            JsonText.string(text, key)?.takeIf { it.toDoubleOrNull() != null }
+
+        /**
+         * A price message (activeAssetCtx) read straight from the text: coin, price (mid, else mark; null when neither)
+         * and the price 24 h ago. Each coin sends one about every second, and each used to become a JSON object of a
+         * dozen fields (and an array) for three of them. Null for anything else, or a shape it does not expect (the 24 h
+         * price missing or not a quoted number), which is then parsed as JSON.
+         */
+        fun fastCtx(text: String): Triple<String, String?, String>? {
+            if (!text.startsWith("{\"channel\":\"activeAssetCtx\"")) return null
+            val coin = JsonText.string(text, "coin") ?: return null
+            val prev = numText(text, "prevDayPx") ?: return null
+            // no mid price is written as null; anything else that is not a quoted number goes to the parser
+            val mid = numText(text, "midPx") ?: if (text.contains("\"midPx\":null")) null else return null
+            return Triple(coin, mid ?: numText(text, "markPx"), prev)
+        }
+
         /** Price decimals Hyperliquid allows for a perpetual: 6 minus the size decimals. */
         fun tickSizeFor(szDecimals: Int): String {
             val d = (6 - szDecimals).coerceIn(0, 8)
@@ -118,6 +137,15 @@ class HyperliquidClient(
             }
             return out
         }
+
+        /**
+         * The listing from the main market and each HIP-3 group's coins (null where that group's request failed). A
+         * failed group used to drop out of the list, which is then saved as fresh for a day: one 429 during the daily
+         * refresh left that group's coins unsearchable, without their names or price steps, until the next day. Its coins
+         * from [previous] stay instead.
+         */
+        fun universeOf(main: List<SymbolInfo>, groups: List<Pair<String, List<SymbolInfo>?>>, previous: Collection<SymbolInfo>): List<SymbolInfo> =
+            main + groups.flatMap { (name, coins) -> coins ?: previous.filter { it.exchange == Exchange.HYPERLIQUID && dexOf(it.pair) == name } }
 
         /** perpDexs as (name, full name) of each HIP-3 market group; the main market (a null entry) is left out. */
         fun parseDexes(json: String): List<Pair<String, String>> {
@@ -191,12 +219,37 @@ class HyperliquidClient(
         private val restClient: OkHttpClient
             get() = HttpClients.shared
 
+        /** Hyperliquid's clock minus the phone's, from the last answer's Date header (0 within its 1 s resolution). */
+        @Volatile
+        var clockOffsetMs = 0L
+            private set
+
+        /** The offset an answer dated [serverMs] (whole seconds) and received at [phoneMs] shows; null keeps the last one. */
+        fun clockOffset(serverMs: Long?, phoneMs: Long, last: Long): Long {
+            serverMs ?: return last
+            val d = serverMs - phoneMs
+            return if (kotlin.math.abs(d) < 2_000L) 0L else d
+        }
+
+        fun noteServerDate(serverMs: Long?, phoneMs: Long) {
+            clockOffsetMs = clockOffset(serverMs, phoneMs, clockOffsetMs)
+        }
+
+        /**
+         * The candleSnapshot window for the newest [limit] candles at [serverNow] (the exchange's time): it ends one
+         * candle after now, so a phone clock running slow (taken as now before the offset was known) still gets the
+         * forming candle, which a window ending at the phone's now left out until the stream brought it.
+         */
+        fun candleWindow(serverNow: Long, intervalMs: Long, limit: Int): Pair<Long, Long> =
+            (serverNow - intervalMs * limit) to (serverNow + intervalMs)
+
         /** One info request (cancellable on coroutine timeout). Fails at once while Hyperliquid asked to wait (429). */
         suspend fun post(body: String, http: OkHttpClient = restClient): String {
             HttpClients.hyperliquidRest.check()
             val req = Request.Builder().url(INFO_URL).post(body.toRequestBody(JSON_TYPE)).build()
             http.newCall(req).await().use { r ->
                 HttpClients.hyperliquidRest.note(r.code, r.header("Retry-After"))
+                noteServerDate(r.headers.getDate("Date")?.time, System.currentTimeMillis())
                 if (!r.isSuccessful) throw Exception("Hyperliquid HTTP ${r.code}")
                 return r.body?.string() ?: throw Exception("Empty body")
             }
@@ -256,6 +309,8 @@ class HyperliquidClient(
             isPaused = false
             activeSymbols.clear()
             activeSymbols.addAll(symbols.map { it.uppercase() })
+            // a new socket subscribes these afresh; names of coins left behind (the feed was paused) are no use
+            sentCoins.keys.retainAll(activeSymbols)
             reconnectAttempt = 0
             cancelReconnectJobLocked()
         }
@@ -272,7 +327,7 @@ class HyperliquidClient(
             activeSymbols.clear()
             activeSymbols.addAll(next)
         }
-        toRemove.forEach { send("unsubscribe", ctxSubscription(it)) }
+        toRemove.forEach { send("unsubscribe", ctxUnsubscription(it)) }
         toAdd.forEach { send("subscribe", ctxSubscription(it)) }
     }
 
@@ -310,13 +365,21 @@ class HyperliquidClient(
     }
 
     // The coin name each key was last subscribed under, to tell whether a guessed name has to be corrected.
-    private val sentCoins = ConcurrentHashMap<String, String>()
+    internal val sentCoins = ConcurrentHashMap<String, String>()
 
-    private fun ctxSubscription(key: String): JSONObject {
+    internal fun ctxSubscription(key: String): JSONObject {
         val c = coin(key)
         sentCoins[key] = c
         return JSONObject().put("type", "activeAssetCtx").put("coin", c)
     }
+
+    /**
+     * Ends a key's price stream under the name it was subscribed with (a guess made before the listing arrived can
+     * differ from the listed name, and the server only drops the exact subscription), and forgets that name: every coin
+     * ever streamed used to stay in [sentCoins] for the life of the process.
+     */
+    internal fun ctxUnsubscription(key: String): JSONObject =
+        JSONObject().put("type", "activeAssetCtx").put("coin", sentCoins.remove(key) ?: coin(key))
 
     /** The listing arrived: reconnect only if a subscription went out under a guessed name that was wrong ("kPEPE"). */
     fun listingLoaded() {
@@ -444,7 +507,14 @@ class HyperliquidClient(
         return old
     }
 
-    private fun handleMessage(text: String) {
+    internal fun handleMessage(text: String) {          // internal for tests
+        fastCtx(text)?.let { (coin, price, prev) ->
+            val key = Exchange.hyperliquidKey(coin)
+            val now = System.currentTimeMillis()
+            if (price != null) _tradeEvents.tryEmit(AggTradeEvent("ctx", now, key, price, now))
+            _dayEvents.tryEmit(DayTickerEvent(key, prev))
+            return
+        }
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return
         when (o.optString("channel")) {
             "activeAssetCtx" -> {
@@ -489,22 +559,25 @@ class HyperliquidClient(
     private suspend fun dexes(): List<Pair<String, String>> =
         dexList.get() ?: parseDexes(post("{\"type\":\"perpDexs\"}", httpClient)).also { dexList.put(it) }
 
-    /** Every listed perpetual: the main market and each HIP-3 market. A market group that fails is left out. */
-    suspend fun fetchUniverse(): List<SymbolInfo> = withContext(Dispatchers.IO) {
+    /**
+     * Every listed perpetual: the main market and each HIP-3 market. A market group that fails keeps its coins from
+     * [previous] (the list in use), and is left out when there is none.
+     */
+    suspend fun fetchUniverse(previous: Collection<SymbolInfo> = emptyList()): List<SymbolInfo> = withContext(Dispatchers.IO) {
         val named = dexes()
         val main = parseMeta(post("{\"type\":\"meta\"}", httpClient), "")
         val others = coroutineScope {
             named.map { (name, fullName) ->
                 async {
-                    dexGate.withPermit {
+                    name to dexGate.withPermit {
                         runCatching {
                             parseMeta(post(JSONObject().put("type", "meta").put("dex", name).toString(), httpClient), fullName)
-                        }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
+                        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                     }
                 }
-            }.awaitAll().flatten()
+            }.awaitAll()
         }
-        main + others
+        universeOf(main, others, previous)
     }
 
     /** 24 h change and turnover of every market (main and HIP-3) for the market list. A group that fails is left out. */
@@ -530,8 +603,8 @@ class HyperliquidClient(
 
     suspend fun fetchKlines(symbol: String, interval: String, limit: Int): List<KlineItem> = withContext(Dispatchers.IO) {
         val iv = supportedInterval(interval)
-        val end = System.currentTimeMillis()
-        val rows = parseCandles(post(candleSnapshotBody(coin(symbol), iv, end - intervalMs(iv) * limit, end), httpClient))
+        val (start, end) = candleWindow(System.currentTimeMillis() + clockOffsetMs, intervalMs(iv), limit)
+        val rows = parseCandles(post(candleSnapshotBody(coin(symbol), iv, start, end), httpClient))
         rows.takeLast(limit).map {
             KlineItem(it[0].toLong(), it[1].toFloat(), it[2].toFloat(), it[3].toFloat(), it[4].toFloat(), it[5].toFloat())
         }
