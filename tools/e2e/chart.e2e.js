@@ -152,6 +152,42 @@ test('merging panes while one is maximized restarts the feeds it hid; a removed 
   } finally { await o.browser.close(); }
 });
 
+test('a folded lower pane still shows the OI number, without opening the spot stream', async () => {
+  const o = await open({ app: true });                                // a fresh install: CVD · OI · RSI share one folded pane
+  try {
+    const { page } = o;
+    const oiTag = () => page.$eval('#pane_tags .pname[data-k="oi"]', e => e.innerText);
+    await page.waitForFunction(() => /\d/.test((document.querySelector('#pane_tags .pname[data-k="oi"]') || {}).innerText || ''), null, { timeout: 8000 }).catch(() => {});
+    assert.match(await oiTag(), /OI [\d.]+/, 'the folded line reads a number, not a bare name');
+    assert.strictEqual(await page.evaluate(() => window.__cf.features.cvdspot.running), false, 'the spot stream stays closed while folded');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('updating from before 1.96 keeps the indicators someone switched on, and a restyled built-in profile is backed up', async () => {
+  const done = {};
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
+    'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  const seed = (ind, prof) => Object.assign({}, done, { 'cf.ind': JSON.stringify(ind), 'cf.curIndProfile': JSON.stringify(prof),
+    'cf.cfg': JSON.stringify({ rsi: { period: 9 } }), 'cf.paneLay': JSON.stringify({ groups: [['rsi']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) });
+  const read = page => page.evaluate(() => ({ ind: Object.keys(window.__cf.ind).filter(k => window.__cf.ind[k]).sort(),
+    rsi: (JSON.parse(localStorage['cf.cfg']).rsi || {}).period, sets: JSON.parse(localStorage['cf.indSets'] || '[]') }));
+  let o = await open({ app: true, storage: seed({ auto: true, heat: true, rsi: true }, '내 설정') });
+  try {
+    const r = await read(o.page);
+    assert.ok(r.ind.includes('auto') && r.ind.includes('heat'), r.ind.join());
+    assert.strictEqual(r.rsi, 9);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+  o = await open({ app: true, storage: seed({ rsi: true }, '기본') });
+  try {
+    const r = await read(o.page), b = r.sets.find(x => x.n === '이전 설정 (백업)');
+    assert.strictEqual(r.rsi, 14, 'on the built-in profile: today\'s version');
+    assert.ok(b && b.cfg.rsi.period === 9, 'their own changes are kept as a profile');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('a failed load says it once, offers a retry, and recovers when the network is back', async () => {
   const net = { down: true };
   const o = await open({ viewport: PHONE, app: true, fail: () => net.down, wait: 1500 });

@@ -1072,6 +1072,22 @@ class ChartWebHolder {
     /** Interval and close time of the candle the page is forming (null while it loads), for the header countdown. */
     var candleClose by mutableStateOf<CandleClose?>(null)
 
+    // Bumped when the WebView's renderer process dies, which rebuilds the WebView instead of letting Android take the
+    // whole app (and the overlay service) down with it. Kept here, not in the composition: the WebView outlives a tab
+    // switch, and its callback would bump the state of a screen that is gone.
+    var generation by mutableIntStateOf(0)
+        private set
+    private val crashes = ArrayDeque<Long>()
+
+    /** Android reclaims renderers now and then, so a rebuild always follows; three deaths in a minute (a crash loop) make it wait. */
+    fun rebuildAfterCrash() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        crashes.addLast(now)
+        while (now - crashes.first() > 60_000L) crashes.removeFirst()
+        if (crashes.size < 3) generation++
+        else android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (view == null) generation++ }, 30_000L)
+    }
+
     fun destroy() {
         runCatching { view?.resumeTimers() }
         view?.destroyChart()
@@ -1108,9 +1124,7 @@ private fun ChartWebView(
     onPickSymbol: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Bumped when the WebView's renderer process dies, which rebuilds the WebView instead of letting
-    // Android take the whole app (and the overlay service) down with it.
-    var generation by remember { mutableIntStateOf(0) }
+    val generation = holder.generation
     val latestSymbol by rememberUpdatedState(symbol)
     val latestInterval by rememberUpdatedState(defaultInterval)
     val latestImmersive by rememberUpdatedState(immersive)
@@ -1204,13 +1218,12 @@ private fun ChartWebView(
                         },
                         forceInterval = { holder.forceInterval.also { holder.forceInterval = null } },
                         onRendererGone = {
-                            // the renderer died: throw this WebView away and rebuild (capped to avoid infinite GPU crash loops)
                             holder.view?.destroyChart()
                             holder.view = null
                             holder.loaded = false
-                            if (generation < 3) generation++
                             holder.onBackState(false)
                             holder.candleClose = null
+                            holder.rebuildAfterCrash()
                         }
                     ).also { holder.view = it }
                 }
