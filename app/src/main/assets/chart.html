@@ -689,6 +689,29 @@ html.light .seg:not(.acts) > button.on { background: #fff; }
 .dtabs.scroll { gap: 16px; overflow-x: auto; scrollbar-width: none; }
 .dtabs.scroll::-webkit-scrollbar { display: none; }
 .dtabs.scroll button { flex: 0 0 auto; overflow: visible; text-overflow: clip; padding: 9px 2px 10px; }
+/* ---- reading scale of the sheets: 20 title, 16 body, 14 everything quieter. Nothing in a sheet goes under 13 --------- */
+#sheet h3 { font-size: 20px; line-height: 1.3; padding: 14px 20px 12px; }
+#sheet > h3 .back { margin-left: -6px; }
+.row-opt, .fld, .bf-kv { font-size: 16px; line-height: 1.4; }
+.row-opt small, .fld small, .bf-kv .k small, .tplmenu small { font-size: 14px; line-height: 1.45; margin-top: 3px; }
+.row-opt .rv, .row-opt.nav .rv, .fld .val { font-size: 15px; }
+#sheet > .sec, #sheet > .card-wrap > .sec { font-size: 14px; padding-top: 26px; }
+#sheet > .sec.gap, #sheet > .card-wrap > .sec.gap { padding: 0; }
+#sheet > .note, #sheet > .card-wrap > .note { font-size: 14px; line-height: 1.55; word-break: keep-all; }
+#sheet .seg:not(.acts) { margin-top: 12px; }
+#sheet .seg:not(.acts) > button { min-height: 38px; font-size: 14px; }
+#sheet .seg.probe > button { font-size: 15.2px !important; }
+#sheet .seg.stack:not(.acts) > button { min-height: 42px; padding: 8px 14px; font-size: 15px; }
+.reset, .drow button { font-size: 15px; }
+.advb, .thmore, .bf-more summary, .tplbox .tplb, .tplbox .tplreset, .tplrow .ap, .tplrow .sv { font-size: 14px; }
+.dtabs button { font-size: 15px; }
+.ln .tag, .thcard .thn, .ind-tabs button { font-size: 13px; }
+.bf-card .ct { font-size: 16px; }
+.bf-card .cs, .bf-card .ct small, .bf-head .t small, .bf-head .t2, .bf-grid { font-size: 14px; line-height: 1.5; }
+.bf-head .s, .bf-head .t2 b { font-size: 15px; }
+.bf-head, .bf-card, .row-opt, .fld { word-break: keep-all; }
+.bf-head .t2 > div { margin-top: 3px; font-size: 15px; color: var(--text); }
+.bf-grid .h, .bf-kv .v small, .bf-badge, .bf-ret { font-size: 13px; }
 </style>
 <script src="lightweight-charts.js"></script>
 </head>

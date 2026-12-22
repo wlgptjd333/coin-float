@@ -444,7 +444,7 @@ function confirmDelete() {
 
 // ---- the settings sheet -------------------------------------------------------------------------------------------
 function row(title, sub, fn) {
-    var b = el('button', 'row-opt', '<span>' + title + (sub ? '<small>' + sub + '</small>' : '') + '</span><span style="color:var(--muted)">›</span>');
+    var b = el('button', 'row-opt nav', '<span class="rt">' + title + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="chev" aria-hidden="true"></span>');
     b.onclick = fn; return b;
 }
 var statusRow = null, reopenFn = null;
@@ -460,15 +460,14 @@ window.CF_CLOUD = {
     rows: function (reopenSheet) {
         reopenFn = reopenSheet;
         if (!session) {
-            var note = '지표 · 작도 · 화면 배치 · 알람 · 관심 종목' + (isApp ? ' · 시세창 모양' : '') + '이 내 계정에 저장되고 앱과 웹에서 자동으로 맞춰져요.';
-            return [CF.sectionTitle('Google 계정'), CF.noteRow(note), isApp ? row('Google로 계속하기', '', appSignIn) : webButton()];
+            return [CF.sectionTitle('Google 계정'), CF.noteRow('앱과 웹의 설정을 똑같이 맞춰요.'), isApp ? row('Google로 계속하기', '', appSignIn) : webButton()];
         }
         statusRow = row('지금 동기화', statusText(), function () { syncAll().then(function () { CF.toast(lastError || '동기화했어요'); }); });
         return [
             CF.sectionTitle('Google 계정 · ' + esc(session.email)),
             statusRow,
-            row('로그아웃', '이 기기의 설정은 그대로예요', signOut),
-            row('계정 삭제', '로그인 정보와 클라우드 설정을 지워요', confirmDelete)
+            row('로그아웃', '', signOut),
+            row('계정 삭제', '', confirmDelete)
         ];
     }
 };

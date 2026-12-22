@@ -332,6 +332,8 @@ function buildLines(key, f) {
     draw();
     return box;
 }
+// "name (detail)": the detail goes on a small line of its own
+function labelHtml(t) { var m = /^(.+?)\s*\(([^()]+)\)$/.exec(t); return m ? m[1] + '<small>' + m[2] + '</small>' : t; }
 function buildField(key, f, rerender) {
     var cur = S(key);
     if (f.showIf && !f.showIf(cur)) return null;
@@ -342,15 +344,15 @@ function buildField(key, f, rerender) {
     el.className = 'fld';
     var v = cur[f.k], sub = f.sub ? '<small>' + f.sub + '</small>' : '';
     if (f.t === 'bool') {
-        el.innerHTML = '<div class="top"><span>' + f.label + sub + '</span><span class="switch' + (v ? ' on' : '') + '"></span></div>';
+        el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + sub + '</span><span class="switch' + (v ? ' on' : '') + '"></span></div>';
         el.onclick = function () { setCfg(key, f.k, !S(key)[f.k]); rerender(); };
     } else if (f.t === 'num') {
-        el.innerHTML = '<div class="top"><span>' + f.label + '</span><input type="number" inputmode="decimal" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + v + '"></div>';
+        el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + '</span><input type="number" inputmode="decimal" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + v + '"></div>';
         var inp = el.querySelector('input');
         inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = f.def; n = clampN(n, f.min, f.max); inp.value = n; setCfg(key, f.k, n); };
     } else if (f.t === 'range') {
         var fmt = function (n) { return (f.step < 1 ? n.toFixed(1) : String(Math.round(n))) + (f.unit || ''); };
-        el.innerHTML = '<div class="top"><span>' + f.label + sub + '</span><span class="val">' + fmt(v) + '</span></div>' +
+        el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + sub + '</span><span class="val">' + fmt(v) + '</span></div>' +
             '<input type="range" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + v + '">';
         var rg = el.querySelector('input'), vl = el.querySelector('.val');
         rg.oninput = function () { var n = parseFloat(rg.value); vl.textContent = fmt(n); setCfg(key, f.k, n); };
@@ -364,7 +366,7 @@ function buildField(key, f, rerender) {
             requestAnimationFrame(function () { if (strip && strip.scrollIntoView) strip.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
         };
     } else if (f.t === 'themes') {
-        el.innerHTML = '<div class="top"><span>' + f.label + '</span></div><div class="thgrid"></div>';
+        el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + '</span></div><div class="thgrid"></div>';
         var grid = el.querySelector('.thgrid'), nMain = f.main || f.opts.length;
         var more = thMore || f.opts.slice(nMain).some(function (o) { return o[0] === v; });
         f.opts.forEach(function (o, i) {
@@ -387,7 +389,7 @@ function buildField(key, f, rerender) {
             el.appendChild(mb);
         }
     } else if (f.t === 'sel') {
-        el.innerHTML = '<div class="top"><span>' + f.label + '</span></div><div class="seg"></div>';
+        el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + '</span></div><div class="seg"></div>';
         var seg = el.querySelector('.seg');
         f.opts.forEach(function (o) {
             var b = document.createElement('button'); b.className = o[0] === v ? 'on' : ''; b.textContent = o[1];
@@ -703,15 +705,19 @@ function setsBox() {
     box.appendChild(menu);
     return box;
 }
-var IND_TABS = [['all', '전체'], ['fav', '★ 즐겨찾기'], ['basic', '기본'], ['flow', '체결 · 호가'], ['tools', '도구']];
+var IND_TABS = [['all', '전체'], ['fav', '★'], ['basic', '기본'], ['flow', '체결 · 호가'], ['tools', '도구']];
 function indSpecs() {
-    var maLines = S('ma').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · ');
+    // at most three periods, so the row keeps one quiet line
+    var periods = function (k) {
+        var p = S(k).lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; });
+        return p.slice(0, 3).join(' · ') + (p.length > 3 ? ' 외 ' + (p.length - 3) + '개' : '');
+    };
     var b = S('boll'), r = S('rsi'), m = S('macd');
     return {
         basic: [
             ['거래량', 'Volume', 'vol'],
-            ['이동평균선', 'MA ' + maLines, 'ma'],
-            ['지수이동평균선', 'EMA ' + S('ema').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · '), 'ema'],
+            ['이동평균선', 'MA ' + periods('ma'), 'ma'],
+            ['지수이동평균선', 'EMA ' + periods('ema'), 'ema'],
             ['매물대', 'Volume Profile', 'vp'],
             ['RSI', String(r.period), 'rsi'],
             ['MACD', m.fast + ' · ' + m.slow + ' · ' + m.signal, 'macd'],
@@ -762,6 +768,7 @@ function openIndicators() {
         var b = document.createElement('button');
         b.className = (indTab === t[0] ? 'on' : '') + (tabHas[t[0]] ? ' has' : '');
         b.setAttribute('data-tab', t[0]);
+        if (t[0] === 'fav') b.setAttribute('aria-label', '즐겨찾기');
         b.textContent = t[1];
         b.onclick = function () {
             if (indTab === t[0]) return;

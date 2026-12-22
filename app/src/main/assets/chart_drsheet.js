@@ -266,7 +266,7 @@ function drCoords(d) {
 }
 function drVis(d) {
     var v = d.vis || {}, out = [];
-    [['m', '분 (1분 ~ 30분)'], ['h', '시간 (1시간 ~ 12시간)'], ['d', '일 (1일 · 3일)'], ['w', '주 · 월']].forEach(function (g) {
+    [['m', '1분 ~ 30분'], ['h', '1시간 ~ 12시간'], ['d', '1일 · 3일'], ['w', '주 · 월']].forEach(function (g) {
         out.push(swRow(g[1], v[g[0]] !== false, function (on) {
             var nv = Object.assign({}, d.vis || {}); nv[g[0]] = on;
             d.vis = (nv.m !== false && nv.h !== false && nv.d !== false && nv.w !== false) ? undefined : nv;

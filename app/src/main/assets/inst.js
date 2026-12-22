@@ -66,7 +66,7 @@ function cbFetch(path) {
 // 1. Coinbase premium
 // =====================================================================================================
 CF.defineSettings('cbp', {
-    title: '코인베이스 프리미엄 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('cbp'); },
+    title: '코인베이스 프리미엄', onChange: function () { CF.styleSubs(); CF.refreshSub('cbp'); },
     fields: [
         { k: 'ma', t: 'sel', label: '평균선', def: '0', opts: [['0', '끄기'], ['12', '12봉'], ['24', '24봉'], ['48', '48봉']] },
         { k: 'cLine', t: 'color', label: '평균선 색', def: '#F0B90B', showIf: function (c) { return +c.ma > 0; } }
@@ -179,7 +179,7 @@ CF.registerFeature('cbp', {
 // 2. DVOL (Deribit implied volatility index, BTC · ETH)
 // =====================================================================================================
 CF.defineSettings('dvol', {
-    title: '예상 변동성 (DVOL) 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('dvol'); },
+    title: '예상 변동성', onChange: function () { CF.styleSubs(); CF.refreshSub('dvol'); },
     fields: [
         { k: 'color', t: 'color', label: '선 색', def: '#B388FF' },
         { k: 'day', t: 'bool', label: '하루 예상 변동폭 표시', def: true }
