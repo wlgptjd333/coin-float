@@ -285,6 +285,7 @@ object AlertRunner {
     private val JSON = "application/json".toMediaType()
     private const val MAX_CATCHUP = 6
     private const val MAX_GAP = 48                     // as the web (WEB_CATCHUP)
+    private const val FIRST_ALONE_MS = 1_500L
 
     /** How far the phone's clock ran ahead of the exchange's at the last answer (ms, < 0 behind); null if not measured. */
     @Volatile var clockAhead: Long? = null
@@ -409,18 +410,22 @@ object AlertRunner {
             return
         }
         val groups = due.groupBy { it.symbol to it.interval }
+        val fetchOne: suspend (Pair<String, String>) -> List<Bar>? = { k ->
+            try {
+                withTimeoutOrNull(5_500L) { fetchBars(k.first, k.second, now) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        // Binance answers over HTTP/2 (measured): charts started together on a cold process each opened their own TLS
+        // connection, and all but one were thrown away. The first goes alone (up to 1.5 s); the rest share its connection.
+        val keys = groups.keys.toList()
         val fetched = kotlinx.coroutines.coroutineScope {
-            groups.keys.map { k ->
-                async {
-                    k to try {
-                        withTimeoutOrNull(5_500L) { fetchBars(k.first, k.second, now) }
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-            }.awaitAll()
+            val first = async { keys.first() to fetchOne(keys.first()) }
+            if (keys.size > 1) withTimeoutOrNull(FIRST_ALONE_MS) { first.join() }
+            (listOf(first) + keys.drop(1).map { k -> async { k to fetchOne(k) } }).awaitAll()
         }.toMap()
         AlertRetry.update(context, now, due.mapNotNull { r ->
             val last = AlertTime.lastClosedOpen(AlertTime.key(r.symbol, r.interval), now)

@@ -75,6 +75,9 @@ internal object LiveBars {
      * reconnect in a row (a coin delisted from the futures stream is accepted but never sends), up to half an hour.
      * A candle frame brings it back to [base].
      */
+    /** A live signal still to be booked: not the one this feed already booked for the rule. */
+    fun unbooked(booked: String?, key: String): Boolean = booked != key
+
     fun silenceLimit(strikes: Int, base: Long): Long = (base shl strikes.coerceIn(0, 4)).coerceAtMost(30 * 60_000L)
 
     /**
@@ -122,6 +125,9 @@ object LiveAlertMonitor {
         @Volatile var lastLoad = 0L
         @Volatile var lastGapOpen = -1L                 // the gap whose download succeeded (see LiveBars.gate)
         @Volatile var gapTry = -1L                      // the gap whose download was started last
+        // per rule, the signal already booked: while it keeps holding on the forming candle (every 0.7 s) the store is
+        // not locked and its JSON not parsed again just to find it sent
+        val booked = java.util.concurrent.ConcurrentHashMap<String, String>()
         @Volatile var hlCoin: String? = if (Exchange.of(symbol) == Exchange.HYPERLIQUID) LiveAlertMonitor.resolveHlCoin(symbol) else null
     }
 
@@ -220,6 +226,7 @@ object LiveAlertMonitor {
         val ctx = context.applicationContext
         app = ctx
         rules = liveRules(ctx)                                   // new thresholds take effect even when the feeds stay the same
+        feeds.values.forEach { it.booked.clear() }             // an edit can clear a rule's sent signals
         val wanted = rules.map { it.symbol to it.interval }.toSet()
         if (wanted == feeds.keys) return
         closeSockets()
@@ -486,7 +493,8 @@ object LiveAlertMonitor {
             val sig = runCatching { AlertRunner.evaluate(r, bars) }.getOrNull() ?: continue
             fired += r to sig
         }
-        if (fired.isEmpty()) return
+        val fresh = fired.filter { LiveBars.unbooked(f.booked[it.first.id], it.second.key) }
+        if (fresh.isEmpty()) return
         val now = System.currentTimeMillis()
         val events = ArrayList<AlertEvent>()
         var disabled = false
@@ -496,10 +504,11 @@ object LiveAlertMonitor {
             val disable = HashSet<String>()
             // a one-shot rule the close check used up, or a rule edited while it was checked (the next check uses the new settings)
             val stored = store.activeRules().associateBy { it.id }
-            for ((r, sig) in fired) {
+            for ((r, sig) in fresh) {
                 if (stored[r.id] != r) continue
                 val st = state.optJSONObject(r.id) ?: JSONObject()
                 val sent = st.optJSONArray("keys") ?: JSONArray()
+                f.booked[r.id] = sig.key
                 if ((0 until sent.length()).any { sent.optString(it) == sig.key }) continue
                 sent.put(sig.key)
                 while (sent.length() > 20) sent.remove(0)
