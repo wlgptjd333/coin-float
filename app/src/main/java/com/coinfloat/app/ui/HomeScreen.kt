@@ -33,6 +33,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
@@ -414,7 +416,8 @@ private fun HeroCard(
                     },
                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
-                    color = dirColor
+                    color = dirColor,
+                    modifier = Modifier.semantics { contentDescription = changeSpoken(change) }
                 )
                 Spacer(Modifier.width(6.dp))
                 Text("24시간", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
@@ -596,8 +599,16 @@ private fun ChangeTag(change: Float?) {
         },
         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
         fontWeight = FontWeight.SemiBold,
-        color = color
+        color = color,
+        modifier = Modifier.semantics { contentDescription = changeSpoken(change) }
     )
+}
+
+/** What TalkBack says for a change: "상승 1.23%", not "black up-pointing triangle 1.23%". */
+internal fun changeSpoken(change: Float?): String = when {
+    change == null -> "등락 정보 없음"
+    change >= 0f -> "상승 %.2f%%".format(change)
+    else -> "하락 %.2f%%".format(-change)
 }
 
 /** The floating window as it will look, on a mock phone wallpaper. */
