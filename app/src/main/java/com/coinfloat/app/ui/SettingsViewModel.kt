@@ -178,6 +178,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setAppForegroundActive(active: Boolean) {
         isAppForeground = active
         FloatingOverlayService.appInFront.value = active
+        if (active) marketDataRepository.retryAfterRegionBlock()
         publishAppActive()
         // the screen may have stayed alive in the background for days: a day-old symbol list is renewed on the way in
         // (no network while it is fresh)
