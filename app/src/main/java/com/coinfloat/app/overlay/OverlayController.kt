@@ -35,6 +35,7 @@ class OverlayController(private val context: Context) {
     private val windowManager: WindowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val powerManager = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
 
     private var overlayView: OverlayView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -132,6 +133,7 @@ class OverlayController(private val context: Context) {
             // chart closes and the price box is built again; before, it kept its old text size and padding until the
             // service restarted.
             val fontScale = context.resources.configuration.fontScale
+            val oldScreen = laidOutScreen
             val moved = screen != laidOutScreen
             val rescaled = density != laidOutDensity || fontScale != laidOutFontScale
             laidOutScreen = screen
@@ -147,13 +149,25 @@ class OverlayController(private val context: Context) {
                     return@runOnMainThread
                 }
             }
-            val (posX, posY) = getSafePosition(latestSettings)
+            val params = layoutParams
+            val boxW = overlayView?.width?.takeIf { it > 0 } ?: lastBoxW
+            val rightX = if (moved && params != null && !isDragging) EdgeSnap.onNewScreen(params.x, boxW, oldScreen.first, screen.first) else null
+            // Flush against the right side before the turn: flush against it after, and saved there. Before, only x was
+            // clamped, so a box at the right side of the portrait screen stood in the middle of the landscape one. The
+            // saved height stays, so the box still returns to it when the screen turns back.
+            val savedY = latestSettings.overlayY.takeIf { it >= 0 } ?: params?.y ?: 0
+            val (posX, posY) = getSafePosition(
+                if (rightX != null) latestSettings.copy(overlayX = rightX, overlayY = savedY) else latestSettings
+            )
             updatePosition(posX, posY)
+            if (rightX != null) onPositionSavedListener?.invoke(rightX, savedY)
             if (moved) layoutMiniChart(latestSettings, besideBox = true)
         }
     }
 
     private var laidOutScreen = getRealScreenSize()
+    /** The price box's last laid-out width: a hidden box (the app in front) may report none when the screen turns. */
+    private var lastBoxW = 0
     private var laidOutDensity = context.resources.displayMetrics.density
     private var laidOutFontScale = context.resources.configuration.fontScale
 
@@ -227,8 +241,10 @@ class OverlayController(private val context: Context) {
                 if (latestPriceMap.isNotEmpty()) {
                     applyPricesToViews(latestPriceMap, latestSymbolInfoMap)
                 }
-                if (isMiniChartShowing && isScreenOn) {
-                    loadChartData()
+                // Pressing the power key in the app stops it before SCREEN_OFF arrives, so isScreenOn may still say on:
+                // the chart would load and subscribe its stream for a dark screen. isInteractive is already off then.
+                if (isMiniChartShowing && isScreenOn && powerManager.isInteractive) {
+                    resumeChartData()
                     startChartRefreshLoop()
                 }
             }
@@ -293,6 +309,7 @@ class OverlayController(private val context: Context) {
             view.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
                 val oldW = oldRight - oldLeft
                 val newW = right - left
+                if (newW > 0) lastBoxW = newW
                 if (oldW != newW) mainHandler.post { keepRightEdge(view, params, oldW, newW) }
             }
 
@@ -332,6 +349,7 @@ class OverlayController(private val context: Context) {
                 layoutParams = null
                 isOverlayAttached = false
                 isDragging = false
+                lastBoxW = 0
             }
         } else {
             isOverlayAttached = false
@@ -429,6 +447,9 @@ class OverlayController(private val context: Context) {
         var initialY = 0
         var downY = 0f
         var downTime = 0L
+        // the screen's size, read once per gesture: currentWindowMetrics asks the window manager (a binder call on
+        // Android 11 to 13), and a drag moves the window up to 120 times a second
+        var gestureScreen: Pair<Int, Int>? = null
 
         val dm = context.resources.displayMetrics
         val density = dm.density
@@ -450,6 +471,7 @@ class OverlayController(private val context: Context) {
                     downY = event.y
                     downTime = System.currentTimeMillis()
                     isDragging = false
+                    gestureScreen = null
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -460,7 +482,7 @@ class OverlayController(private val context: Context) {
                                 hideMiniChart()
                             }
                         }
-                        val (screenWidth, screenHeight) = getRealScreenSize()
+                        val (screenWidth, screenHeight) = gestureScreen ?: getRealScreenSize().also { gestureScreen = it }
                         val viewW = if (view.width > 0) view.width else (40 * density).toInt()
                         val viewH = if (view.height > 0) view.height else (30 * density).toInt()
                         val maxSafeX = (screenWidth - viewW).coerceAtLeast(0)
@@ -599,14 +621,16 @@ class OverlayController(private val context: Context) {
             // Setup moving window via header drag
             var startMoveX = 0
             var startMoveY = 0
+            var moveScreen: Pair<Int, Int>? = null      // read once per gesture (see setupDragListener)
             view.onMoveStart = {
                 startMoveX = miniChartParams?.x ?: params.x
                 startMoveY = miniChartParams?.y ?: params.y
+                moveScreen = null
             }
             view.onMoveDelta = { dx, dy ->
                 val p = miniChartParams
                 if (p != null) {
-                    val (sW, sH) = getRealScreenSize()
+                    val (sW, sH) = moveScreen ?: getRealScreenSize().also { moveScreen = it }
                     val maxSafeX = (sW - p.width).coerceAtLeast(0)
                     val maxSafeY = (sH - p.height).coerceAtLeast(0)
                     p.x = (startMoveX + dx).coerceIn(0, maxSafeX)
@@ -622,14 +646,16 @@ class OverlayController(private val context: Context) {
             // Setup resizing window via bottom-right grip drag
             var startResizeW = 0
             var startResizeH = 0
+            var resizeScreen = Pair(0, 0)
             view.onResizeStart = {
                 startResizeW = miniChartParams?.width ?: params.width
                 startResizeH = miniChartParams?.height ?: params.height
+                resizeScreen = getRealScreenSize()
             }
             view.onResizeDelta = { dx, dy ->
                 val p = miniChartParams
                 if (p != null) {
-                    val (sW, sH) = getRealScreenSize()
+                    val (sW, sH) = resizeScreen
                     val rMinW = (160 * density).toInt()
                     val rMaxW = minOf(sW - (16 * density).toInt(), (420 * density).toInt()).coerceAtLeast(rMinW)
                     val rMinH = (110 * density).toInt()
@@ -703,6 +729,7 @@ class OverlayController(private val context: Context) {
             } else {
                 isMiniChartShowing = false
             }
+            chartCandlesFor = null
         }
     }
 
@@ -715,6 +742,7 @@ class OverlayController(private val context: Context) {
         chartFeedPrice = latestPriceMap[symbol]?.price
         if (attempt == 0) {
             chartRetry.reset()
+            chartCandlesFor = null
             chart.setChartLoading()
             chart.setActiveInterval(interval)
             updateMiniChartHeader()
@@ -733,12 +761,12 @@ class OverlayController(private val context: Context) {
         chartLoadJob = coroutineScope?.launch(Dispatchers.IO) {
             try {
                 val klines = klineFetcher?.invoke(symbol, interval) ?: emptyList()
-                onResult { chartRetry.reset(); it.setChartData(klines) }
+                onResult { chartRetry.reset(); it.setChartData(klines); chartCandlesFor = chartKey(symbol, interval, klines) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load klines: ${e.message}")
-                onResult { chartRetry.failed(attempt); it.setChartError("차트 로드 실패") }
+                onResult { chartRetry.failed(attempt); chartCandlesFor = null; it.setChartError("차트 로드 실패") }
                 // try again by itself: 3 s, 6 s, 12 s ... at most a minute apart (stops when the chart closes or hides),
                 // or at once when live data shows the network works again (retryOnLiveData)
                 delay(ChartLoadRetry.delayMs(attempt))
@@ -748,6 +776,28 @@ class OverlayController(private val context: Context) {
     }
 
     private val chartRetry = ChartLoadRetry()
+
+    /** The coin and interval of the candles on screen, or null while it shows none (loading, an error, closed). */
+    private var chartCandlesFor: String? = null
+
+    private fun chartKey(symbol: String, interval: String, klines: List<KlineItem>): String? =
+        if (klines.isEmpty()) null else "$symbol $interval"
+
+    /**
+     * The chart shows again after the screen was off or the app was in front: its candles are only stale, so they stay
+     * on screen and load again in the background (replaced when that works, kept when it fails), like after a gap in
+     * the live data. Before, every unlock blanked the chart to "차트 불러오는 중…" until the load came back. A chart
+     * with no candles of its coin and interval loads as usual.
+     */
+    private fun resumeChartData() {
+        if (miniChartView == null) return
+        if (chartCandlesFor == null || chartCandlesFor != "$currentChartSymbol $currentChartInterval") {
+            loadChartData()
+            return
+        }
+        onChartStreamChanged?.invoke(currentChartSymbol, currentChartInterval)
+        reloadAfterGap(force = true)
+    }
 
     /** Live data for the chart's coin while it shows "차트 로드 실패": try the load now, not at the end of the wait. */
     private fun retryOnLiveData() {
@@ -765,11 +815,13 @@ class OverlayController(private val context: Context) {
      * candles again in the background, the chart staying as it is meanwhile (and when the load fails). At most once a
      * minute, so a coin that really has no trades for a while does not reload with every new candle.
      */
-    private fun reloadAfterGap() {
+    private fun reloadAfterGap(force: Boolean = false) {
         if (gapLoadJob?.isActive == true || suppressed || !isScreenOn) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if (gapLoadAt != 0L && now - gapLoadAt < 60_000L) return
-        gapLoadAt = now
+        if (!force && gapLoadAt != 0L && now - gapLoadAt < 60_000L) return
+        // a forced load (the chart back on screen) does not hold off the next gap: when it fails because the network is
+        // not up yet, the first live candle after the gap loads again at once
+        gapLoadAt = if (force) 0L else now
         val symbol = currentChartSymbol
         val interval = currentChartInterval
         val gen = chartLoadGen.get()            // a newer load, a coin / interval switch, a close or the screen going off wins
@@ -787,6 +839,7 @@ class OverlayController(private val context: Context) {
                     symbol == currentChartSymbol && interval == currentChartInterval
                 ) {
                     miniChartView?.setChartData(klines)
+                    chartCandlesFor = chartKey(symbol, interval, klines)
                 }
             }
         }
@@ -806,7 +859,7 @@ class OverlayController(private val context: Context) {
                 if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
                 if (isMiniChartShowing && !suppressed) {
-                    loadChartData()
+                    resumeChartData()
                     startChartRefreshLoop()
                 }
             }
@@ -830,6 +883,7 @@ class OverlayController(private val context: Context) {
                                 symbol == currentChartSymbol && interval == currentChartInterval
                             ) {
                                 miniChartView?.setChartData(klines)
+                                chartCandlesFor = chartKey(symbol, interval, klines)
                             }
                         }
                     }
