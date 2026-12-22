@@ -221,7 +221,8 @@ function alertProfilesBox() {
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
         r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:' + gold() + '">● </span>' : '') + esc(prof.n);
         r.querySelector('.ap').title = prof.d || '';
-        r.querySelector('.ap').onclick = function () { alertProfOpen = false; applyAlertProfile(prof, [sym]); openSettings(); };
+        // read first: a one-shot alert the app switched off while the menu was open stays off
+        r.querySelector('.ap').onclick = function () { alertProfOpen = false; readStore(); applyAlertProfile(prof, [sym]); openSettings(); };
         if (mine) r.querySelector('.rm').onclick = function () {
             ALERT_PROFILES.splice(i - BUILTIN_ALERT_PROFILES.length, 1);
             if (curAlertProfile === prof.n) { curAlertProfile = '내 알람'; LS.set('curAlertProfile', curAlertProfile); }

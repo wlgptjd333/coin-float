@@ -2286,6 +2286,17 @@ function timeOfLogical(l) {
     var i = Math.floor(l), f = l - i;
     return Math.round(candles[i].time + f * (candles[i + 1].time - candles[i].time));
 }
+// the candle whose period holds time t: a point anchored on a finer interval falls in its candle on a coarser one (a
+// 15m candle at 10:15 is in the 10:00 hourly candle, not the 11:00 one). Before the first loaded candle: the first
+// one; after the forming candle's period (in the future): -1.
+function candleIndexAt(t) {
+    var n = candles.length; if (!n || !isFinite(t)) return -1;
+    if (t < candles[0].time) return 0;
+    if (t >= nextOpen(candles[n - 1].time)) return -1;
+    var lo = 0, hi = n - 1;
+    while (lo < hi) { var m = (lo + hi + 1) >> 1; if (candles[m].time <= t) lo = m; else hi = m - 1; }
+    return lo;
+}
 // The library's logical<->coordinate conversions only accept/return whole bar indexes (fractions collapse to 0 or are
 // rounded), so fractional positions are interpolated from the bar spacing.
 function barSpacingPx() {
@@ -2943,7 +2954,7 @@ function isFib(d) { return d.type === 'fib' || d.type === 'fibext'; }
 var avwapCache = new WeakMap();
 function avwapOf(d) {
     var n = candles.length; if (!n) return null;
-    var i0 = firstIndexAtOrAfter(d.a.time);
+    var i0 = candleIndexAt(d.a.time);
     if (i0 < 0) return null;
     var last = candles[n - 1], t0 = candles[0].time, hit = avwapCache.get(d);
     if (hit && hit.candles === candles && hit.sym === symbol && hit.iv === interval && hit.t0 === t0 && hit.i0 === i0) {
@@ -3095,7 +3106,7 @@ function positionOutcome(d) {
     var key = symbol + '|' + interval + '|' + d.type + '|' + d.a.time + '|' + d.a.price + '|' + d.b.time + '|' + d.b.price + '|' + d.c.price + '|' + n + '|' + last.high + '|' + last.low + '|' + last.close + '|' + candles[0].time;
     var hit = posCache.get(d);
     if (hit && hit.key === key) return hit.res;
-    var long = d.type === 'long', i0 = firstIndexAtOrAfter(d.a.time), res = null;
+    var long = d.type === 'long', i0 = candleIndexAt(d.a.time), res = null;
     if (i0 >= 0) {
         for (var i = i0 + 1; i < n && candles[i].time <= d.b.time; i++) {
             var c = candles[i], hitS = long ? c.low <= d.c.price : c.high >= d.c.price, hitT = long ? c.high >= d.b.price : c.low <= d.b.price;
@@ -3161,7 +3172,15 @@ function initDrawing(d) {
         var la = logicalOfTime(d.a.time), lb = logicalOfTime(d.b.time);
         d.c = { time: timeOfLogical(lb + Math.max(3, Math.abs(lb - la) / 2)), price: d.b.price - (d.b.price - d.a.price) * 0.5 };
     }
-    if (d.type === 'avwap') { var ia = Math.round(logicalOfTime(d.a.time)); if (ia >= 0 && ia < candles.length) d.a.time = candles[ia].time; }
+    if (d.type === 'avwap') avwapAnchor(d.a);
+}
+// an anchored VWAP starts on the candle under its anchor point: one tapped right of the newest candle starts on the
+// newest (it was kept in the future, where no candle holds it: drawn nowhere and impossible to tap), and a drag lands
+// on the candle under the finger, not the next one when the finger is left of that candle's middle
+function avwapAnchor(a) {
+    var n = candles.length; if (!n) return a;
+    a.time = candles[clampN(Math.round(logicalOfTime(a.time)), 0, n - 1)].time;
+    return a;
 }
 // writing / editing a text drawing -> moved to chart_drsheet.js
 function openTextSheet(d, isNew) { if (CF._drsheet) CF._drsheet.text(d, isNew); }
@@ -3654,7 +3673,7 @@ function distTo(d, p) {
         var av = avwapOf(d), li = Math.round(xToLogical(p.x)); if (!av || li < av.i0 || li >= candles.length) return Infinity;
         var vy = yOf(av.vw[li]); return vy == null ? Infinity : Math.abs(vy - p.y);
     }
-    if (d.type === 'text') { var bb = textBox(null, d, a); return p.x >= bb.x - 6 && p.x <= bb.x + bb.w + 6 && p.y >= bb.y - 5 && p.y <= bb.y + bb.h + 5 ? 0 : Infinity; }
+    if (d.type === 'text') { var bb = textBox(null, d, a); return p.x >= bb.x - 6 && p.x <= bb.x + bb.w + 6 && p.y >= bb.y - 5 && p.y <= bb.y + bb.h + 5 ? AREA_HIT : Infinity; }
     if (!b) return Infinity;
     if (d.type === 'arrow') return segDist(p, a, b);
     if (d.type === 'channel') {
@@ -3664,7 +3683,7 @@ function distTo(d, p) {
     if ((d.type === 'long' || d.type === 'short') && d.c) {
         var xe = xOf(d.b.time), yt = yOf(d.b.price), ys = yOf(d.c.price); if (xe == null || yt == null || ys == null) return Infinity;
         var lx = Math.min(a.x, xe), rx = Math.max(a.x, xe), ty = Math.min(yt, ys), by = Math.max(yt, ys);
-        return p.x >= lx && p.x <= rx && p.y >= ty && p.y <= by ? 0 : Infinity;
+        return p.x >= lx && p.x <= rx && p.y >= ty && p.y <= by ? AREA_HIT : Infinity;
     }
     if (d.type === 'trend') { var ps1 = chart.paneSize(0), te = trendEnds(d, a, b, ps1.width, ps1.height); return segDist(p, te[0], te[1]); }
     if (d.type === 'ray') { var ps0 = chart.paneSize(0); return segDist(p, a, rayEnd(a, b, ps0.width, ps0.height)); }
@@ -3674,7 +3693,7 @@ function distTo(d, p) {
                         segDist(p, { x: x2, y: y2 }, { x: x1, y: y2 }), segDist(p, { x: x1, y: y2 }, { x: x1, y: y1 }));
     }
     if (d.type === 'frvp') { var fx1 = Math.min(a.x, b.x), fx2 = Math.max(a.x, b.x), fv = frvpOf(d); if (!fv) return Infinity;
-        var ft = yOf(fv.lo + fv.rows * fv.step), fb = yOf(fv.lo); return p.x >= fx1 && p.x <= fx2 && ft != null && fb != null && p.y >= ft && p.y <= fb ? 0 : Infinity; }
+        var ft = yOf(fv.lo + fv.rows * fv.step), fb = yOf(fv.lo); return p.x >= fx1 && p.x <= fx2 && ft != null && fb != null && p.y >= ft && p.y <= fb ? AREA_HIT : Infinity; }
     if (isFib(d)) {
         var fr = fibRows(d, a, b, chart.paneSize(0).width), best = segDist(p, a, b);
         if (d.type === 'fibext' && d.c) { var cp = px(d.c); if (cp) best = Math.min(best, segDist(p, b, cp)); }
@@ -3698,6 +3717,10 @@ function handlesOf(d) {
     return [a && { k: 'a', x: a.x, y: a.y }, b && { k: 'b', x: b.x, y: b.y }].filter(Boolean);
 }
 var HIT_PX = 18;
+// a tap inside a text, position box or range profile counts as this far from it, so a line drawn over one is still
+// picked where the finger is near the line (an area that read as 0 px away always won, and a line inside a position
+// box could not be selected at all); between equals the one drawn last, which is on top, wins
+var AREA_HIT = HIT_PX / 2;
 function hitHandle(d, p) {
     if (!d) return null;
     var hs = handlesOf(d);
@@ -3706,7 +3729,7 @@ function hitHandle(d, p) {
 }
 function hitDrawing(p) {
     var best = null, bd = HIT_PX;
-    DR.list.forEach(function (d) { if (!drawingVisible(d)) return; var dd = distTo(d, p); if (dd < bd) { bd = dd; best = d; } });
+    DR.list.forEach(function (d) { if (!drawingVisible(d)) return; var dd = distTo(d, p); if (dd < bd || (best && dd === bd)) { bd = dd; best = d; } });
     return best;
 }
 
@@ -3762,7 +3785,7 @@ function onDown(e) {
     if (!inMain(p) || !candles.length) return;
     if (DR.tool) {
         var a = anchorAt(p, true); if (!a) return;
-        if (DR.draft && DR.draft.awaiting) { DR.draft.b = a; DR.draft.awaiting = false; gesture = { mode: 'create', startP: p, moved: true }; }
+        if (DR.draft && DR.draft.awaiting) { DR.draft.b = a; DR.draft.awaiting = false; gesture = { mode: 'create', startP: p, moved: true, second: true }; }
         else if (ONE_POINT[DR.tool]) { DR.draft = { id: 0, type: DR.tool, a: a }; gesture = { mode: 'create', startP: p, moved: true }; }
         else { DR.draft = { id: 0, type: DR.tool, a: a, b: cloneA(a) }; gesture = { mode: 'create', startP: p, moved: false }; }
     } else {
@@ -3830,6 +3853,7 @@ function onMove(e) {
             if (nb && (!gesture.orig.c || nc)) { d.a = na; d.b = nb; if (nc) d.c = nc; }
         }
     }
+    if (gesture.d && gesture.d.type === 'avwap' && gesture.moved) avwapAnchor(gesture.d.a);
     DR.redraw();
 }
 var lastTap = { id: null, t: 0 };
@@ -3855,13 +3879,18 @@ function onUp(e) {
 }
 // A drag that does not finish (a second finger for a pinch, the system taking the touch) puts the drawing back where
 // it was: it was moved on screen only, never saved, so it jumped back on the next start and its line alert stayed behind.
+// A second finger while the end point of a tap-tap drawing goes down (to zoom before placing it) keeps the first point
+// and its hint; any other drawing being made starts again from its first point, with that hint.
 function cancelGesture() {
-    var g = gesture; gesture = null; DR.draft = null;
+    var g = gesture; gesture = null;
     if (g && g.d && g.moved && g.snap) {
         var d = g.d, o = JSON.parse(g.snap);
         Object.keys(d).forEach(function (k) { if (!(k in o)) delete d[k]; });
         Object.keys(o).forEach(function (k) { d[k] = o[k]; });
     }
+    if (g && g.mode === 'create' && g.second && DR.draft && DR.tool) { DR.draft.awaiting = true; showHint('끝점을 누르세요'); DR.redraw(); return; }
+    DR.draft = null;
+    if (g && g.mode === 'create' && DR.tool) { setTool(DR.tool); return; }
     showHint(''); DR.redraw();
 }
 function swallow(e) {

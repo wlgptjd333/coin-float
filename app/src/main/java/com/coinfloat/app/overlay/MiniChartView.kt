@@ -65,6 +65,11 @@ class MiniChartView(
     var onResizeEnd: (() -> Unit)? = null
 
     init {
+        // Always laid out left to right: the window grows to the right and down from its corner, and the chart's time runs
+        // left to right with the price axis on the right. In a right-to-left language (Arabic, Hebrew) the grip used to sit
+        // in the bottom-left corner, where dragging it outwards made the chart smaller, and the header price read
+        // "1.23%+  104,523.4" (digits alone take the paragraph's direction).
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
         // Rounded semi-transparent container background
         val cornerPx = 8f * density
         bgDrawable = GradientDrawable().apply {
