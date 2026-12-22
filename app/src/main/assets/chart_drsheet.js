@@ -233,9 +233,10 @@ function fibStyle(d) {
     out.push(swRow('가격 표시', f.price, function (v) { f.price = v; }));
     out.push(segRow('라벨 위치', [['left', '왼쪽'], ['right', '오른쪽']], f.lpos, function (v) { f.lpos = v; }));
     out.push(sectionTitle('계산'));
-    out.push(swRow('뒤집기 (0과 1 바꾸기)', f.rev, function (v) { f.rev = v; }));
+    // the trend-based extension measures from its third point and has no 0 / 1 to swap: reversing did nothing there
+    if (d.type !== 'fibext') out.push(swRow('뒤집기 (0과 1 바꾸기)', f.rev, function (v) { f.rev = v; }));
     out.push(swRow('로그 스케일 기준', f.log, function (v) { f.log = v; }));
-    out.push(noteRow('1은 첫 번째 점, 0은 두 번째 점이에요.'));
+    if (d.type !== 'fibext') out.push(noteRow('1은 첫 번째 점, 0은 두 번째 점이에요.'));
     return out;
 }
 function anchorRows(d, key, label, withPrice, withTime) {
@@ -248,8 +249,10 @@ function anchorRows(d, key, label, withPrice, withTime) {
     if (pin) pin.onchange = function () { var n = parseFloat(pin.value); if (isFinite(n) && n > 0) { pt.price = n; drChanged(); } pin.value = pt.price.toFixed(CF.precision()); };
     [].forEach.call(el.querySelectorAll('[data-dt]'), function (b) {
         b.onclick = function () {
-            var l = Math.round(logicalOfTime(pt.time)) + (+b.getAttribute('data-dt'));
-            pt.time = timeOfLogical(l);
+            // to the next / previous candle's open: a point inside a candle (a time between candles, or one drawn on a
+            // finer interval) went two candles on when it was past the candle's middle
+            var l = logicalOfTime(pt.time), dt = +b.getAttribute('data-dt');
+            pt.time = timeOfLogical(dt > 0 ? Math.floor(l + 1e-6) + 1 : Math.ceil(l - 1e-6) - 1);
             el.querySelector('.tval').textContent = crosshairTimeFmt(pt.time); drChanged();
         };
     });
