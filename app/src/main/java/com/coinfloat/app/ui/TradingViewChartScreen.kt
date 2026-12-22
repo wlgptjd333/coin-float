@@ -1379,6 +1379,11 @@ private class ChartBridge(
         return if (night == android.content.res.Configuration.UI_MODE_NIGHT_NO) "0" else "1"
     }
 
+    /** The footprint's price tick for a Binance contract, from the app's symbol list; "" when the list lacks it. */
+    @JavascriptInterface
+    fun binanceTick(arg: String?): String = com.coinfloat.app.market.SymbolInfoCache.binanceTick(
+        com.coinfloat.app.market.MarketDataRepository.getInstance().symbolInfoCache.value, arg)
+
     @JavascriptInterface
     fun backState(arg: String?) {
         val consume = arg == "1"
