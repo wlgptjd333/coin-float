@@ -77,6 +77,46 @@ class BinanceFuturesClient(
             return (before - after - setOfNotNull(extra)).toList() to (after - before - setOfNotNull(extra)).toList()
         }
 
+        /** The first string value of [key] at or after [startAt] in a Binance message, read without parsing it. */
+        fun jsonString(text: String, key: String, startAt: Int = 0): String? {
+            val needle = "\"$key\":\""
+            val i = text.indexOf(needle, startAt)
+            if (i < 0) return null
+            val vStart = i + needle.length
+            val vEnd = text.indexOf('"', vStart)
+            return if (vEnd > vStart) text.substring(vStart, vEnd) else null
+        }
+
+        /** The first whole-number value of [key] in a Binance message ("E":1700000000000), or null. */
+        fun jsonLong(text: String, key: String): Long? {
+            val needle = "\"$key\":"
+            val i = text.indexOf(needle)
+            if (i < 0) return null
+            var p = i + needle.length
+            var n = 0L
+            var digits = 0
+            while (p < text.length && text[p] in '0'..'9' && digits < 19) {
+                n = n * 10 + (text[p] - '0')
+                p++
+                digits++
+            }
+            return if (digits > 0 && (p == text.length || text[p] == ',' || text[p] == '}')) n else null
+        }
+
+        /**
+         * A trade message read straight from the text: the same event [parseAggTrade] builds, or null to let it parse.
+         * With the trade feed (refresh under 0.2 s) every trade is a message, dozens to hundreds a second while the
+         * market moves, and each one used to build two JSON objects just to read four fields.
+         */
+        fun fastAggTrade(text: String): AggTradeEvent? {
+            if (!text.contains("\"e\":\"aggTrade\"")) return null
+            val symbol = jsonString(text, "s") ?: return null
+            val price = jsonString(text, "p") ?: return null
+            val eventTime = jsonLong(text, "E") ?: return null
+            val tradeTime = jsonLong(text, "T") ?: return null
+            return AggTradeEvent("aggTrade", eventTime, symbol, price, tradeTime)
+        }
+
         /** Binance answers 451 from the countries it does not serve (the United States, for one). */
         fun isRegionBlock(code: Int?) = code == 451
 
@@ -531,25 +571,15 @@ class BinanceFuturesClient(
         }
     }
 
-    /** Fast price-only extractor for `@kline_1m` when no mini-chart is open (avoids 3 JSONObjects + KlineItem). */
-    private fun extractJsonString(text: String, key: String, startAt: Int = 0): String? {
-        val needle = "\"$key\":\""
-        val i = text.indexOf(needle, startAt)
-        if (i < 0) return null
-        val vStart = i + needle.length
-        val vEnd = text.indexOf('"', vStart)
-        return if (vEnd > vStart) text.substring(vStart, vEnd) else null
-    }
-
     internal fun handleMessage(text: String) {          // internal for tests
         if (text.contains("\"e\":\"kline\"")) {
             val needFullKline = synchronized(lock) { extraStream != null }
             val candlePrices = priceFeed == RefreshInterval.Feed.CANDLE
             if (!needFullKline && candlePrices) {
-                val sym = extractJsonString(text, "s")
+                val sym = jsonString(text, "s")
                 val kPos = text.indexOf("\"k\":")
-                val iv = if (kPos >= 0) extractJsonString(text, "i", kPos) else null
-                val close = if (kPos >= 0) extractJsonString(text, "c", kPos) else null
+                val iv = if (kPos >= 0) jsonString(text, "i", kPos) else null
+                val close = if (kPos >= 0) jsonString(text, "c", kPos) else null
                 if (sym != null && iv == "1m" && !close.isNullOrEmpty()) {
                     val now = System.currentTimeMillis()
                     _tradeEvents.tryEmit(AggTradeEvent("kline", now, sym.uppercase(), close, now))
@@ -568,9 +598,9 @@ class BinanceFuturesClient(
         // cheap pre-check instead of parsing every message twice
         if (text.contains("\"24hrMiniTicker\"")) {
             // read the three fields straight from the text (twice a second per coin; no JSONObject)
-            val sym = extractJsonString(text, "s")
-            val open = extractJsonString(text, "o")
-            val day = if (sym != null && !open.isNullOrEmpty()) DayTickerEvent(sym, open, extractJsonString(text, "c"))
+            val sym = jsonString(text, "s")
+            val open = jsonString(text, "o")
+            val day = if (sym != null && !open.isNullOrEmpty()) DayTickerEvent(sym, open, jsonString(text, "c"))
                 else parseDayTicker(text) ?: return
             _dayEvents.tryEmit(day)
             if (priceFeed == RefreshInterval.Feed.TICKER && !day.close.isNullOrEmpty()) {
@@ -579,7 +609,7 @@ class BinanceFuturesClient(
             }
             return
         }
-        val event = parseAggTrade(text)
+        val event = fastAggTrade(text) ?: parseAggTrade(text)
         if (event != null) {
             _tradeEvents.tryEmit(event)
         }
