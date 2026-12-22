@@ -168,4 +168,10 @@ object AlertTime {
     fun lastClosedOpen(interval: String, now: Long) = currentOpen(interval, now) - length(interval)
 
     fun nextClose(interval: String, now: Long) = currentOpen(interval, now) + length(interval)
+
+    /**
+     * Candles that open before this have closed: by the exchange's clock ([serverNow], from its Date header) when there is
+     * one, else by the phone's. A phone clock that runs fast must not make the forming candle count as closed.
+     */
+    fun closedCut(interval: String, phoneNow: Long, serverNow: Long?) = currentOpen(interval, serverNow ?: phoneNow)
 }
