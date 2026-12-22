@@ -177,3 +177,8 @@ test('펀딩 · 롱숏 비율: legend colours go through the legend contrast lif
     });
     assert.equal((ls.match(/legC\('#/g) || []).length, 3, 'long/short, top traders, takers');
 });
+
+test('pane separator: its hover colour follows the theme accent when the theme changes, not the first blue', function () {
+    var src = cut(load.read('chart.js'), 'function applyChartCfg(', '// Compact "L" (log)');
+    assert.match(src, /separatorHoverColor: hexA\(C\.accent, 0\.35\)/);
+});

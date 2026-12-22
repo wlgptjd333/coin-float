@@ -2214,7 +2214,7 @@ function applyChartCfg() {
     lastMerge = !!c.merge;
     document.documentElement.style.setProperty('--bg', C.bg);
     chart.applyOptions({
-        layout: { background: { type: 'solid', color: C.bg }, textColor: C.text, panes: { separatorColor: C.border } },
+        layout: { background: { type: 'solid', color: C.bg }, textColor: C.text, panes: { separatorColor: C.border, separatorHoverColor: hexA(C.accent, 0.35) } },
         rightPriceScale: { borderColor: C.border }, timeScale: { borderColor: C.border },
         grid: { vertLines: { color: C.grid, visible: c.grid === 'both' }, horzLines: { color: C.grid, visible: c.grid !== 'none' } },
         crosshair: { mode: c.cross === 'magnet' ? LW.CrosshairMode.Magnet : LW.CrosshairMode.Normal, vertLine: { labelBackgroundColor: C.crossBg }, horzLine: { labelBackgroundColor: C.crossBg } },
