@@ -19,7 +19,7 @@ var ALERT_PROFILES = LS.get('alertProfiles', []); if (!Array.isArray(ALERT_PROFI
 var BUILTIN_ALERT_PROFILES = [
     {
         n: '기본 (BTC)',
-        d: 'BTC 7개 · 5분 거래량(3배·0.4%) · 15분 저점 소진 · 4시간/일봉 스윙 5종 (하루 약 2~3회)',
+        d: 'BTC 7개 · 5분 거래량(3배·0.4%) · 15분 저점 소진 · 4시간/일봉 스윙 5종 ',
         rules: [
             { interval: '5m', kind: 'vol', mult: 3, vlen: 20, minBody: 0.4, up: true, down: true },
             { interval: '15m', kind: 'exh', mult: 3, vlen: 20, range: 0.8, wick: 0.4, up: false, down: true },
@@ -407,7 +407,7 @@ function openList() {
     if (!data.notif) rows.push(warnRow('알림 꺼짐', '켜기', 'notif'));
     var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
     if (nPerm === 'default') {
-        var wr = el('div', 'row-opt', '<span style="flex:1;min-width:0">브라우저 알림<small>탭을 열어 두면 PC 알림으로 알려 드려요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">허용하기</button>');
+        var wr = el('div', 'row-opt', '<span style="flex:1;min-width:0">브라우저 알림</span><button class="tag" style="color:var(--accent);white-space:nowrap">허용</button>');
         wr.querySelector('button').onclick = function () {
             try {
                 Notification.requestPermission().then(function (p) {
@@ -417,7 +417,7 @@ function openList() {
             } catch (e) { openList(); }
         };
         rows.push(wr);
-    } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 꺼져 있어요. 대신 화면 위쪽에 알려 드려요.'));
+    } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 꺼져 있어요'));
     if (hasBridge && data.liveOk === false && anyLive)
         rows.push(CF.noteRow('시세창이 꺼져 있어 실시간 알람도 봉이 마감할 때 울려요'));
 
@@ -460,7 +460,7 @@ function openList() {
     }
 
     // settings: a page of their own (like a phone's settings), so a tap shows them at once with nothing to scroll
-    rows.push(CF.sectionTitle('설정'));
+    rows.push(el('div', 'sec gap'));
     rows.push(CF.navRow('알람 설정', '', openSettings));
     CF.openSheet('알람', rows);
 }
@@ -470,7 +470,7 @@ function openSettings() {
     var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
     // without the battery exemption Android picks the moment of a check (minutes late) and Doze cuts the network
     if (hasBridge && data.battOk === false) {
-        var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">늦지 않게 울리기<small>배터리 사용을 "제한 없음"으로 바꿔 주세요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
+        var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">배터리 제한 풀기<small>폰을 가만히 두어도 바로 울려요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
         br.onclick = function () { action('battery'); };
         rows.push(br);
     }
@@ -501,7 +501,7 @@ var BATCH_PRESETS = [10, 15, 30, 60], BATCH_MIN = 10, BATCH_MAX = 240, batchCust
 function ivMin(iv) { var m = /^(\d+)([mhdw])$/.exec(iv || ''); return m ? +m[1] * ({ m: 1, h: 60, d: 1440, w: 10080 })[m[2]] : 0; }
 function batchLabel(n) { return n >= 60 && n % 60 === 0 ? (n / 60) + '시간' : n + '분'; }
 function batchNote(n) {
-    return n ? batchLabel(n) + '마다 모아서 확인, 놓치는 봉 없음' : '봉이 마감될 때마다 확인';
+    return n ? batchLabel(n) + '마다 모아서 확인해요' : '봉이 마감될 때마다 확인해요';
 }
 function batchBox() {
     var cur = data.batchMin == null ? 15 : +data.batchMin;
