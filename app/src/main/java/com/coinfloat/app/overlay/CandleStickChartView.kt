@@ -227,10 +227,8 @@ class CandleStickChartView @JvmOverloads constructor(
     private var dynamicPadRight = 46f * density
     private val padRight get() = dynamicPadRight
     private fun chartWidth() = width - padLeft - padRight
-    private fun visibleStart(): Int {
-        val fit = max(8, (chartWidth() / (MIN_SLOT_DP * density)).toInt())
-        return max(0, klines.size - fit)
-    }
+    private fun fit(): Int = CandleGeometry.fit(chartWidth(), MIN_SLOT_DP * density)
+    private fun visibleStart(): Int = max(0, klines.size - fit())
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -243,8 +241,8 @@ class CandleStickChartView @JvmOverloads constructor(
                 parent?.requestDisallowInterceptTouchEvent(true)
                 val start = visibleStart()
                 val count = klines.size - start
-                val slot = cw / count
-                val idx = start + ((event.x - padLeft) / slot).toInt().coerceIn(0, count - 1)
+                val slot = CandleGeometry.slot(cw, fit())
+                val idx = start + CandleGeometry.indexAt(event.x, CandleGeometry.firstLeft(padLeft, cw, count, slot), slot, count)
                 if (klines[idx].openTime != touchedOpenTime) {
                     touchedOpenTime = klines[idx].openTime
                     invalidate()
@@ -278,7 +276,7 @@ class CandleStickChartView @JvmOverloads constructor(
         val fullH = h - padTop - padBottom
         if (fullH <= 0) return
         // Measure max/min labels first so sub-dollar (0.00001234) and 6-digit prices never clip the right axis.
-        val approxStart = max(0, klines.size - max(8, ((w - padLeft - 46f * density) / (MIN_SLOT_DP * density)).toInt()))
+        val approxStart = max(0, klines.size - CandleGeometry.fit(w - padLeft - 46f * density, MIN_SLOT_DP * density))
         var minPrice = Float.MAX_VALUE
         var maxPrice = -Float.MAX_VALUE
         for (i in approxStart until klines.size) {
@@ -322,11 +320,12 @@ class CandleStickChartView @JvmOverloads constructor(
         canvas.drawText(axisMax.of(maxPrice), padLeft + cw + 4f * density, highY + 3f * density, textPaint)
         canvas.drawText(axisMin.of(minPrice), padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
 
-        val slot = cw / count
+        val slot = CandleGeometry.slot(cw, fit())
+        val firstLeft = CandleGeometry.firstLeft(padLeft, cw, count, slot)
         val bodyW = (slot * 0.7f).coerceAtLeast(1.5f)
         for (j in 0 until count) {
             val c = klines[start + j]
-            val cx = padLeft + (j + 0.5f) * slot
+            val cx = firstLeft + (j + 0.5f) * slot
             val up = c.close >= c.open
             canvas.drawLine(cx, y(c.high), cx, y(c.low), if (up) wickUpPaint else wickDownPaint)
             val top = min(y(c.open), y(c.close))
@@ -341,7 +340,7 @@ class CandleStickChartView @JvmOverloads constructor(
         val touchIdx = touchedOpenTime?.let { t -> klines.indexOfFirst { it.openTime == t } } ?: -1
         if (touchIdx >= start) {
             val c = klines[touchIdx]
-            val cx = padLeft + (touchIdx - start + 0.5f) * slot
+            val cx = firstLeft + (touchIdx - start + 0.5f) * slot
             val cy = y(c.close)
             canvas.drawLine(cx, padTop, cx, padTop + fullH, crosshairPaint)
             canvas.drawLine(padLeft, cy, padLeft + cw, cy, crosshairPaint)
