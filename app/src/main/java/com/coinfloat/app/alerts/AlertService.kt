@@ -132,8 +132,39 @@ class AlertStore(context: Context) {
         }
     }
 
-    /** The rules that are switched on, none while [enabled] is off. */
-    fun activeRules(): List<AlertRule> = if (enabled) rules().filter { it.on } else emptyList()
+    /**
+     * The rules that are switched on: none while [enabled] is off, and none while notifications can't reach the user
+     * (permission, the app's or the alert channel's switch) unless [checkMuted]: checking then only woke the phone and
+     * downloaded candles for alerts nobody could see.
+     */
+    fun activeRules(): List<AlertRule> =
+        if (enabled && (checkMuted || AlertNotifier.reachable(app))) rules().filter { it.on } else emptyList()
+
+    /** "알림 꺼져도 확인": keep checking (history, ticker) while notifications are off. Off by default. */
+    var checkMuted: Boolean
+        get() = prefs.getBoolean("checkMuted", false)
+        set(on) {
+            synchronized(LOCK) {
+                val muted = !AlertNotifier.reachable(app)
+                if (!on && checkMuted && muted) prefs.edit().putBoolean("mutedPause", true).apply()
+                // switched on during a pause: the candles of the pause would fill the list at once
+                if (on && prefs.getBoolean("mutedPause", false)) { skipPastCandles(); prefs.edit().remove("mutedPause").apply() }
+                prefs.edit().putBoolean("checkMuted", on).apply()
+            }
+        }
+
+    /**
+     * Checking stopped while notifications were off: once they are back, only candles that close from then on count, as
+     * after the main switch (no burst of the alerts of the pause).
+     */
+    fun settleMuted() {
+        val step = AlertCursor.mutedStep(muted = enabled && !checkMuted && !AlertNotifier.reachable(app), paused = prefs.getBoolean("mutedPause", false))
+        if (step == 0) return
+        synchronized(LOCK) {
+            if (step > 0) prefs.edit().putBoolean("mutedPause", true).apply()
+            else { skipPastCandles(); prefs.edit().remove("mutedPause").apply() }
+        }
+    }
 
     fun saveRules(list: List<AlertRule>, sync: Boolean = false) {
         val a = JSONArray(); list.take(AlertRule.MAX_RULES).forEach { a.put(it.toJson()) }
@@ -196,15 +227,26 @@ object AlertScheduler {
     const val ACTION_CHECK = "com.coinfloat.app.action.ALERT_CHECK"
 
     /**
+     * The app's or the alert channel's notifications were switched on or off in the system settings: checks pause or go
+     * on at once (see AlertStore.activeRules), also when the app is not opened afterwards.
+     */
+    const val NOTIFY_STATE_APP = "android.app.action.APP_BLOCK_STATE_CHANGED"
+    const val NOTIFY_STATE_CHANNEL = "android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED"
+
+    /**
      * Broadcasts after which the next check is planned again (declared for AlertReceiver in the manifest). TIME_SET: the
      * alarms are absolute times, so a clock that was set back by hours (by hand, or the network fixing a wrong clock)
      * left the next check hours late. A time zone change needs nothing, everything is UTC.
      */
-    val RESCHEDULE_ACTIONS = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED)
+    val RESCHEDULE_ACTIONS = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED,
+        NOTIFY_STATE_APP, NOTIFY_STATE_CHANNEL)
+
 
     fun schedule(context: Context) {
         AlertStore(context).settleRestore()
-        val rules = AlertStore(context).activeRules()
+        val st = AlertStore(context)
+        st.settleMuted()
+        val rules = st.activeRules()
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pending(context, 7301)
         val soft = pending(context, 7302, soft = true)
@@ -260,7 +302,11 @@ class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         when (intent.action) {
-            in AlertScheduler.RESCHEDULE_ACTIONS -> { AlertScheduler.schedule(app); return }
+            in AlertScheduler.RESCHEDULE_ACTIONS -> {
+                AlertScheduler.schedule(app)
+                if (intent.action == AlertScheduler.NOTIFY_STATE_APP || intent.action == AlertScheduler.NOTIFY_STATE_CHANNEL) LiveAlertMonitor.refresh(app)
+                return
+            }
         }
         if (AlertScheduler.softOnly(intent.getBooleanExtra(AlertScheduler.EXTRA_SOFT, false), AlertBatch.screenOn(app))) {
             AlertScheduler.schedule(app); return
@@ -385,6 +431,7 @@ object AlertRunner {
         BarCache.init(context)
         val store = AlertStore(context)
         store.settleRestore()
+        store.settleMuted()
         val rules = store.activeRules()
         // nothing to check: a repeat planned for a candle that has since been settled (an edit, the switch off and on)
         // would otherwise stay stored and stop the next miss from being repeated (AlertRetry.missedBefore)
@@ -518,6 +565,12 @@ object AlertNotifier {
      * channel showed no warning and every alert went nowhere. 0 = NotificationManager.IMPORTANCE_NONE.
      */
     fun canNotify(appEnabled: Boolean, channelImportance: Int?): Boolean = appEnabled && channelImportance != 0
+
+    /** The app's alerts can reach the user now. */
+    fun reachable(context: Context): Boolean = runCatching {
+        val nmc = androidx.core.app.NotificationManagerCompat.from(context)
+        canNotify(nmc.areNotificationsEnabled(), nmc.getNotificationChannel(CHANNEL_ID)?.importance)
+    }.getOrDefault(true)
 
     /** Whether only the alert channel is off (the app's notifications are on): its own settings page is the one to open. */
     fun onlyChannelOff(appEnabled: Boolean, channelImportance: Int?): Boolean = appEnabled && channelImportance == 0

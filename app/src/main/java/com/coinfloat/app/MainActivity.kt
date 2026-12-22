@@ -69,6 +69,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         com.coinfloat.app.ui.ChartTheme.syncSystemDark(this)
         viewModel.refreshPermissions()
+        // notifications may have been switched on in the system settings: alerts paused for them start again
+        val alerts = com.coinfloat.app.alerts.AlertStore(this)
+        if (alerts.enabled && !alerts.checkMuted) {
+            com.coinfloat.app.alerts.AlertScheduler.schedule(applicationContext)
+            com.coinfloat.app.alerts.LiveAlertMonitor.refresh(applicationContext)
+        }
     }
 
     override fun onStop() {

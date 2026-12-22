@@ -1420,6 +1420,7 @@ private class ChartBridge(
         o.put("liveOk", com.coinfloat.app.alerts.LiveAlertMonitor.running)
         o.put("liveScreenOff", com.coinfloat.app.alerts.LiveAlertMonitor.screenOffAllowed(ctx))
         o.put("batchMin", com.coinfloat.app.alerts.AlertBatch.minutes(ctx))
+        o.put("checkMuted", store.checkMuted)
         // Doze cuts the network of apps that are battery-optimized, even with a foreground service running
         o.put("battOk", runCatching {
             (ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(ctx.packageName)
@@ -1467,6 +1468,11 @@ private class ChartBridge(
                 com.coinfloat.app.alerts.LiveAlertMonitor.refresh(ctx)
             }
             "liveScreenOff:1", "liveScreenOff:0" -> com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOffAllowed(ctx, arg == "liveScreenOff:1")
+            "checkMuted:1", "checkMuted:0" -> {
+                com.coinfloat.app.alerts.AlertStore(ctx).checkMuted = arg == "checkMuted:1"
+                com.coinfloat.app.alerts.AlertScheduler.schedule(ctx)
+                com.coinfloat.app.alerts.LiveAlertMonitor.refresh(ctx)
+            }
             // the app's own page in the system settings (battery > unrestricted); no permission is requested
             "battery" -> runCatching {
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
