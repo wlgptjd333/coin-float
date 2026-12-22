@@ -49,7 +49,6 @@ class HyperliquidClient(
         private const val WS_URL = "wss://api.hyperliquid.xyz/ws"
         private const val INFO_URL = "https://api.hyperliquid.xyz/info"
 
-        private val BACKOFF_DELAYS_MS = longArrayOf(1000L, 2000L, 4000L, 8000L, 16000L, 30000L)
         // The server drops a socket that says nothing for a minute; quiet markets (stocks at night) may send nothing
         // for that long, so the client pings and treats a missing pong as a dead socket.
         private const val PING_MS = 30_000L
@@ -215,6 +214,8 @@ class HyperliquidClient(
     private var reconnectAttempt = 0
     @Volatile
     private var lastMessageAt = 0L
+    // when the live socket opened (0 while none is open): only a socket that stayed up resets the backoff
+    private var openedAt = 0L
 
     override fun connect(symbols: List<String>) {
         synchronized(lock) {
@@ -324,8 +325,8 @@ class HyperliquidClient(
                             return
                         }
                         _connectionState.value = ConnectionState.CONNECTED
-                        reconnectAttempt = 0
-                        lastMessageAt = System.currentTimeMillis()
+                        openedAt = System.currentTimeMillis()
+                        lastMessageAt = openedAt
                         keys = activeSymbols.toList()
                         candles = candleStream
                         startPingLocked(generation)
@@ -361,6 +362,8 @@ class HyperliquidClient(
 
     private fun handleDisconnect() {
         synchronized(lock) {
+            reconnectAttempt = Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
+            openedAt = 0L
             if (isPaused || activeSymbols.isEmpty()) {
                 _connectionState.value = ConnectionState.DISCONNECTED
                 return
@@ -368,7 +371,7 @@ class HyperliquidClient(
             _connectionState.value = ConnectionState.RECONNECTING
             cancelReconnectJobLocked()
             reconnectJob = scope.launch {
-                delay(BACKOFF_DELAYS_MS[reconnectAttempt.coerceIn(0, BACKOFF_DELAYS_MS.size - 1)] + Random.nextLong(0, 500))
+                delay(Reconnect.delayMs(reconnectAttempt) + Random.nextLong(0, 500))
                 reconnectAttempt++
                 if (isActive) initiateConnection(force = true)
             }
@@ -398,6 +401,7 @@ class HyperliquidClient(
 
     private fun detachWebSocketLocked(): WebSocket? {
         socketGeneration.incrementAndGet()
+        openedAt = 0L
         pingJob?.cancel()
         pingJob = null
         val old = webSocket

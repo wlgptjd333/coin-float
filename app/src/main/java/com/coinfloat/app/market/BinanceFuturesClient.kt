@@ -35,7 +35,6 @@ class BinanceFuturesClient(
         private const val WS_URL = "wss://fstream.binance.com/market/stream"
         private const val EXCHANGE_INFO_URL = "https://fapi.binance.com/fapi/v1/exchangeInfo"
 
-        private val BACKOFF_DELAYS_MS = longArrayOf(1000L, 2000L, 4000L, 8000L, 16000L, 30000L)
         private const val WATCHDOG_CHECK_MS = 5_000L
         private const val SILENCE_LIMIT_MS = 15_000L
 
@@ -134,6 +133,8 @@ class BinanceFuturesClient(
 
     @Volatile
     private var reconnectAttempt = 0
+    // when the live socket opened (0 while none is open): only a socket that stayed up resets the backoff
+    private var openedAt = 0L
     private var isPaused = false
 
     override fun connect(symbols: List<String>) {
@@ -207,8 +208,8 @@ class BinanceFuturesClient(
                         Log.d(TAG, "WebSocket connected successfully")
                         _connectionState.value = ConnectionState.CONNECTED
                         _regionBlocked.value = false
-                        reconnectAttempt = 0
-                        lastMessageAt = System.currentTimeMillis()
+                        openedAt = System.currentTimeMillis()
+                        lastMessageAt = openedAt
                         startWatchdogLocked(generation)
                         currentSymbols = activeSymbols.toList()
                         val extra = extraStream
@@ -260,8 +261,14 @@ class BinanceFuturesClient(
         closeQuietly(oldWs)
     }
 
-    private fun handleDisconnect() {
+    /** [silent]: the watchdog gave up on a socket that is open but says nothing; it is dropped now, so a late failure
+     *  of that socket cannot push the scheduled reconnect back. */
+    private fun handleDisconnect(silent: Boolean = false) {
+        var stale: WebSocket? = null
         synchronized(lock) {
+            reconnectAttempt = Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
+            openedAt = 0L
+            if (silent) stale = detachWebSocketLocked()
             if (!isPaused) {
                 _connectionState.value = ConnectionState.RECONNECTING
                 scheduleReconnectLocked()
@@ -269,6 +276,7 @@ class BinanceFuturesClient(
                 _connectionState.value = ConnectionState.DISCONNECTED
             }
         }
+        closeQuietly(stale)
     }
 
     private fun scheduleReconnectLocked() {
@@ -286,10 +294,7 @@ class BinanceFuturesClient(
         }
     }
 
-    fun calculateBackoff(attempt: Int): Long {
-        val index = attempt.coerceIn(0, BACKOFF_DELAYS_MS.size - 1)
-        return BACKOFF_DELAYS_MS[index]
-    }
+    fun calculateBackoff(attempt: Int): Long = Reconnect.delayMs(attempt)
 
     private fun cancelReconnectJobLocked() {
         reconnectJob?.cancel()
@@ -312,7 +317,7 @@ class BinanceFuturesClient(
                 val hasSubscriptions = synchronized(lock) { activeSymbols.isNotEmpty() && !isPaused }
                 if (hasSubscriptions && System.currentTimeMillis() - lastMessageAt > SILENCE_LIMIT_MS) {
                     Log.w(TAG, "No market data for ${SILENCE_LIMIT_MS / 1000}s: reconnecting with backoff")
-                    handleDisconnect()
+                    handleDisconnect(silent = true)
                     break
                 }
             }
@@ -331,6 +336,7 @@ class BinanceFuturesClient(
 
     private fun detachWebSocketLocked(): WebSocket? {
         socketGeneration.incrementAndGet()
+        openedAt = 0L
         watchdogJob?.cancel()
         watchdogJob = null
         val old = webSocket
