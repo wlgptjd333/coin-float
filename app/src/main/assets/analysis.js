@@ -124,7 +124,8 @@ CF.defineSettings('auto', {
         { k: 'nSR', t: 'sel', label: '지지 · 저항', def: '1', opts: CNT },
         { k: 'nTL', t: 'sel', label: '추세선', def: '1', opts: CNT.slice(0, 4) },
         { k: 'nOB', t: 'sel', label: '오더블록', def: '1', opts: CNT.slice(0, 4) },
-        { k: 'pos', adv: true, t: 'sel', label: '선 이름 · 숫자 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] },
+        // placed by it: the support / resistance names (own and 큰 흐름) and the Fibonacci ratios
+        { k: 'pos', adv: true, t: 'sel', label: '선 이름 · 숫자 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']], showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf || !!c.fib; } },
         { t: 'sec', label: '지지 · 저항 스타일', adv: true },
         { k: 'srStyle', t: 'sel', label: '선 모양', def: 'solid', opts: [['solid', '실선'], ['dashed', '점선'], ['dotted', '점']], showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
         { k: 'srW', t: 'range', label: '선 두께', def: 1, min: 0.5, max: 3, step: 0.5, unit: 'px', showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },

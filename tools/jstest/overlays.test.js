@@ -223,3 +223,11 @@ test('주요 레벨: the line style and each colour are offered only while a lin
     ['style', 'cDay', 'cWeek'].forEach(function (k) { assert.ok(dflt.indexOf(k) >= 0, k + ' with the defaults'); });
     assert.ok(shownAll(def, { day: false, wopen: true }).indexOf('cDay') < 0);
 });
+
+test('자동 분석: the name position is offered only while something it places is drawn', function () {
+    var def = schemaOf('analysis.js', 'auto', 'var st = {', { CNT: [['0', '끔'], ['1', '1']], STYLE_ONLY_KEYS: {} });
+    assert.ok(shownAll(def, { nSR: '0', htf: false, fib: false }).indexOf('pos') < 0, 'only trend lines, blocks and channels: not used');
+    assert.ok(shownAll(def, { nSR: '0', htf: false, fib: true }).indexOf('pos') >= 0, 'Fibonacci ratios');
+    assert.ok(shownAll(def, { nSR: '0', htf: true, fib: false }).indexOf('pos') >= 0, '큰 흐름 names');
+    assert.ok(shownAll(def, {}).indexOf('pos') >= 0, 'defaults');
+});
