@@ -320,6 +320,11 @@ class BinanceFuturesClient(
     // when the live socket opened (0 while none is open): only a socket that stayed up resets the backoff
     private var openedAt = 0L
     private var isPaused = false
+    // no socket is opened or retried while [NetworkGate.offline]; set when one was wanted then. Guarded by [lock].
+    private var waitingForNetwork = false
+
+    /** Whether the feed waits for a network instead of retrying (tests). */
+    internal val waitsForNetwork: Boolean get() = synchronized(lock) { waitingForNetwork }
 
     // Binance refused the socket's handshake with 451 (see [isRegionBlock]); no new socket is opened until something that
     // can change the answer happens: another network ([reconnectNow]) or the app coming back to the front
@@ -365,6 +370,7 @@ class BinanceFuturesClient(
         val oldWs: WebSocket?
         synchronized(lock) {
             isPaused = true
+            waitingForNetwork = false
             cancelReconnectJobLocked()
             _connectionState.value = ConnectionState.DISCONNECTED
             oldWs = detachWebSocketLocked()
@@ -400,6 +406,8 @@ class BinanceFuturesClient(
             if (!force && _connectionState.value == ConnectionState.CONNECTING) return
             oldWs = detachWebSocketLocked() // bumps generation and invalidates prior socket callbacks
             _connectionState.value = if (reconnectAttempt > 0) ConnectionState.RECONNECTING else ConnectionState.CONNECTING
+            waitingForNetwork = NetworkGate.offline
+            if (waitingForNetwork) return@synchronized      // [resumeAfterNetwork] opens it when a network comes up
             val generation = socketGeneration.get()
             fun isCurrent() = generation == socketGeneration.get()
 
@@ -489,6 +497,11 @@ class BinanceFuturesClient(
 
     private fun scheduleReconnectLocked(minDelayMs: Long) {
         cancelReconnectJobLocked()
+        if (NetworkGate.offline) {
+            // no network at all: every try would fail; [resumeAfterNetwork] connects when one comes up
+            waitingForNetwork = true
+            return
+        }
         reconnectJob = scope.launch {
             val baseDelay = calculateBackoff(reconnectAttempt)
             val jitter = Random.nextLong(0, 500)
@@ -560,6 +573,11 @@ class BinanceFuturesClient(
             reconnectAttempt = 0
         }
         initiateConnection(force = true)
+    }
+
+    override fun resumeAfterNetwork() {
+        synchronized(lock) { if (!waitingForNetwork) return }
+        reconnectNow()
     }
 
     private fun detachWebSocketLocked(): WebSocket? {

@@ -12,6 +12,9 @@ interface PriceFeed {
     fun updateSubscriptions(newSymbols: List<String>)
     fun pause()
     fun reconnectNow()
+
+    /** A network came up after [NetworkGate.offline]: connects again if the feed was waiting for one. */
+    fun resumeAfterNetwork()
 }
 
 enum class ConnectionState {
