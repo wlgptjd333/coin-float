@@ -2496,19 +2496,32 @@ CF.defineSettings('lsr', {
         { k: 'taker', t: 'bool', label: '시장가 매수 / 매도 체결 비율', def: false }
     ]
 });
-var lsr = { acc: [], top: [], taker: [], period: '1h', timer: 0, seq: 0 };
+var lsr = { acc: [], top: [], taker: [], period: '1h', timer: 0, seq: 0, of: '' };
 function lsrPoints(list) {
     var out = [], lastT = null;
     list.forEach(function (p) { var t = candleStartOf(p.t); if (t == null) return; if (t === lastT) out[out.length - 1].value = p.v; else { out.push({ time: t, value: p.v }); lastT = t; } });
     return out;
 }
+// The 5-minute refresh downloaded all 500 rows of each of the three ratios again (1,500 rows, about 150 KB) where one or
+// two new ones had come. It now asks only for the rows from the last one kept on, and keeps what the full answer would
+// hold: the newest LSR_ROWS of the last 30 days (Binance keeps no more).
+var LSR_ROWS = 500;
+function lsrMerge(kept, rows, nowSec) {
+    var from = rows.length ? rows[0].t : Infinity, cut = nowSec - 30 * 86400;
+    var out = kept.filter(function (p) { return p.t < from && p.t >= cut; }).concat(rows);
+    return out.length > LSR_ROWS ? out.slice(out.length - LSR_ROWS) : out;
+}
 function lsrLoad() {
-    var sym = CF.symbol(), seq = ++lsr.seq, per = lsr.period = OI_PERIOD[CF.interval()] || '1h';
+    var sym = CF.symbol(), seq = ++lsr.seq, per = lsr.period = OI_PERIOD[CF.interval()] || '1h', of = sym + '|' + per, step = PERIOD_SEC[per] || 3600;
+    if (lsr.of !== of) { lsr.of = of; lsr.acc = []; lsr.top = []; lsr.taker = []; }
     function get(path, key, field) {
-        return getJson(FAPI + '/futures/data/' + path + '?symbol=' + sym + '&period=' + per + '&limit=500').then(function (rows) {
+        var kept = lsr[key], last = kept.length ? kept[kept.length - 1].t : 0, missed = last ? Math.ceil((Date.now() / 1000 - last) / step) : Infinity;
+        var tail = missed >= 0 && missed < LSR_ROWS - 10;
+        return getJson(FAPI + '/futures/data/' + path + '?symbol=' + sym + '&period=' + per + (tail ? '&startTime=' + last * 1000 + '&limit=' + (missed + 2) : '&limit=' + LSR_ROWS)).then(function (rows) {
             if (seq !== lsr.seq || !Array.isArray(rows)) return;
-            lsr[key] = rows.map(function (r) { return { t: Math.floor(r.timestamp / 1000), v: +r[field], long: +r.longAccount || +r.longPosition || 0 }; }).sort(function (a, b) { return a.t - b.t; });
-        }).catch(function () { /* that line stays empty */ });
+            rows = rows.map(function (r) { return { t: Math.floor(r.timestamp / 1000), v: +r[field], long: +r.longAccount || +r.longPosition || 0 }; }).sort(function (a, b) { return a.t - b.t; });
+            lsr[key] = tail ? lsrMerge(kept, rows, Date.now() / 1000) : rows;
+        }).catch(function () { /* that line stays as it was */ });
     }
     Promise.all([get('globalLongShortAccountRatio', 'acc', 'longShortRatio'), get('topLongShortPositionRatio', 'top', 'longShortRatio'), get('takerlongshortRatio', 'taker', 'buySellRatio')])
         .then(function () { if (seq === lsr.seq) CF.refreshSub('lsr'); });
@@ -2540,8 +2553,8 @@ CF.registerSub('lsr', {
 CF.registerFeature('lsr', {
     byInterval: true,
     start: function () { lsrLoad(); lsr.timer = setInterval(function () { if (!document.hidden && CF.active()) lsrLoad(); }, 5 * 60000); },
-    stop: function () { lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; }
+    stop: function () { lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; lsr.of = ''; }
 });
 
-window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
+window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, lsr: lsr, lsrLoad: lsrLoad, lsrMerge: lsrMerge, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
 })();
