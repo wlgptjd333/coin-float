@@ -321,8 +321,17 @@ class CandleStickChartView @JvmOverloads constructor(
         val lowY = y(minPrice)
         canvas.drawLine(padLeft, highY, padLeft + cw, highY, gridPaint)
         canvas.drawLine(padLeft, lowY, padLeft + cw, lowY, gridPaint)
-        canvas.drawText(axisMax.of(maxPrice), padLeft + cw + 4f * density, highY + 3f * density, textPaint)
-        canvas.drawText(axisMin.of(minPrice), padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
+        // the badge (live price, or the touched candle's close) covers the axis: a high / low label it would cut through
+        // is left out, as TradingView does. Before, the badge hid half of the label and the rest stuck out around it.
+        val touchIdx = touchedOpenTime?.let { t -> klines.indexOfFirst { it.openTime == t } } ?: -1
+        val badgeY = if (touchIdx >= start) y(klines[touchIdx].close) else y(klines.last().close).coerceIn(padTop, padTop + candleH)
+        val labelHalf = textPaint.textSize * 0.4f
+        if (CandleGeometry.clearOfBadge(highY, badgeY, BADGE_H_DP * density, labelHalf)) {
+            canvas.drawText(axisMax.of(maxPrice), padLeft + cw + 4f * density, highY + 3f * density, textPaint)
+        }
+        if (CandleGeometry.clearOfBadge(lowY, badgeY, BADGE_H_DP * density, labelHalf)) {
+            canvas.drawText(axisMin.of(minPrice), padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
+        }
 
         val slot = CandleGeometry.slot(cw, fit())
         val firstLeft = CandleGeometry.firstLeft(padLeft, cw, count, slot)
@@ -341,11 +350,10 @@ class CandleStickChartView @JvmOverloads constructor(
             }
         }
 
-        val touchIdx = touchedOpenTime?.let { t -> klines.indexOfFirst { it.openTime == t } } ?: -1
         if (touchIdx >= start) {
             val c = klines[touchIdx]
             val cx = firstLeft + (touchIdx - start + 0.5f) * slot
-            val cy = y(c.close)
+            val cy = badgeY
             canvas.drawLine(cx, padTop, cx, padTop + fullH, crosshairPaint)
             canvas.drawLine(padLeft, cy, padLeft + cw, cy, crosshairPaint)
             drawBadge(canvas, formatLabelPrice(c.close), cy, cw, crosshairBadgePaint, crosshairBadgeTextPaint)
@@ -356,7 +364,7 @@ class CandleStickChartView @JvmOverloads constructor(
             // followed the last tick's direction, so a red candle ticking up showed a green line and badge.
             val lineColor = LiveColor.of(klines.last().open, live, upColor, downColor)
             currentPriceLinePaint.color = lineColor; priceBadgePaint.color = lineColor
-            val ly = y(live).coerceIn(padTop, padTop + candleH)
+            val ly = badgeY
             canvas.drawLine(padLeft, ly, padLeft + cw, ly, currentPriceLinePaint)
             drawBadge(canvas, liveLabel.of(live), ly, cw, priceBadgePaint)
         }
@@ -364,7 +372,7 @@ class CandleStickChartView @JvmOverloads constructor(
 
     private fun drawBadge(canvas: Canvas, text: String, cy: Float, cw: Float, paint: Paint, txtPaint: Paint = badgeTextPaint) {
         val bw = padRight - 4f * density
-        val bh = 14f * density
+        val bh = BADGE_H_DP * density
         val left = padLeft + cw + 2f * density
         badgeRect.set(left, cy - bh / 2f, left + bw, cy + bh / 2f)
         canvas.drawRoundRect(badgeRect, 3f * density, 3f * density, paint)
@@ -423,6 +431,7 @@ class CandleStickChartView @JvmOverloads constructor(
         private const val MIN_SLOT_DP = 5f
         private const val AXIS_TEXT_DP = 9f
         private const val BADGE_TEXT_DP = 8.5f
+        private const val BADGE_H_DP = 14f
         private const val MAX_CANDLES = 120
 
         /** "15m" → 900 000 ms; unknown → 0 (no automatic roll-over). */

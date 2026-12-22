@@ -55,4 +55,12 @@ class CandleGeometryTest {
     @Test fun neverSmallerThanReadable() {
         assertEquals(CandleGeometry.MIN_TEXT_SCALE, CandleGeometry.axisTextScale(200f, 10f, maxPad), 0f)
     }
+
+    @Test fun aLabelTheBadgeCutsThroughIsLeftOut() {
+        // badge 14 dp tall, label about 7 dp tall: they touch below 10.6 dp apart
+        assertEquals(false, CandleGeometry.clearOfBadge(20f, 20f, 14f, 3.6f))     // the live price at the high
+        assertEquals(false, CandleGeometry.clearOfBadge(20f, 27f, 14f, 3.6f))     // half covered: was drawn before
+        assertEquals(true, CandleGeometry.clearOfBadge(20f, 31f, 14f, 3.6f))
+        assertEquals(true, CandleGeometry.clearOfBadge(60f, 20f, 14f, 3.6f))
+    }
 }

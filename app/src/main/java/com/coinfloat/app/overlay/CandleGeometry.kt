@@ -32,4 +32,8 @@ object CandleGeometry {
         if (labelW <= 0f || labelW + gap <= maxPad) 1f else ((maxPad - gap) / labelW).coerceIn(MIN_TEXT_SCALE, 1f)
 
     const val MIN_TEXT_SCALE = 0.7f
+
+    /** True when an axis label centred at [labelY] ([labelHalf] above and below) stays clear of a [badgeH] tall badge. */
+    fun clearOfBadge(labelY: Float, badgeY: Float, badgeH: Float, labelHalf: Float): Boolean =
+        kotlin.math.abs(labelY - badgeY) >= badgeH / 2f + labelHalf
 }
