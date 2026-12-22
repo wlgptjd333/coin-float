@@ -67,9 +67,6 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
-      - name: Feed test repeated (temporary, flakiness check)
-        run: for i in 1 2 3 4 5 6; do node --test --test-name-pattern="no timer per trade" tools/e2e/feed.e2e.js 2>&1 | grep -E "FEED|^# (pass|fail)"; done
-
       - name: Chart browser tests
         run: node --test --test-concurrency=1 tools/e2e/*.e2e.js
       - name: Keep the settings screenshots
