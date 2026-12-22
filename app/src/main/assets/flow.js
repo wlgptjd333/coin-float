@@ -138,7 +138,7 @@ CF.defineSettings('depth', {
         { t: 'sec', label: '깊이 막대' },
         { k: 'bars', t: 'bool', label: '깊이 막대 표시', def: true },
         { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']], showIf: function (c) { return c.bars || c.walls > 0; } },
-        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 15, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
+        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 15, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars || c.walls > 0; } },   // the wall bars' length too
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 26, min: 10, max: 80, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { t: 'sec', label: '매수 · 매도 벽' },
         { k: 'walls', t: 'range', label: '표시할 벽 개수', def: 6, min: 0, max: 12, step: 1 },

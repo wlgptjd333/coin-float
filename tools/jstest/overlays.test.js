@@ -182,3 +182,10 @@ test('pane separator: its hover colour follows the theme accent when the theme c
     var src = cut(load.read('chart.js'), 'function applyChartCfg(', '// Compact "L" (log)');
     assert.match(src, /separatorHoverColor: hexA\(C\.accent, 0\.35\)/);
 });
+
+test('호가 벽: the bar length stays offered with the depth bars off while walls are shown (it sets the walls\' length)', function () {
+    var def = flowSchema('depth', 'heat');
+    assert.ok(shown(def, { bars: false, walls: 6 }).indexOf('barW') >= 0, 'walls only');
+    assert.ok(shown(def, { bars: false, walls: 0 }).indexOf('barW') < 0, 'nothing drawn');
+    assert.match(cut(load.read('flow.js'), 'function paintDepth(', '// resting liquidity within'), /len = Math\.max\(6, Math\.min\(1, wl\.v \/ ref\) \* maxW\)/, 'wall length from barW');
+});
