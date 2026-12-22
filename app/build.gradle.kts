@@ -33,6 +33,8 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+        // the app is Korean only: the libraries' strings in 80 other languages stay out of the APK
+        resourceConfigurations += listOf("ko")
     }
 
     signingConfigs {
@@ -77,8 +79,13 @@ android {
     }
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // licence texts, Kotlin metadata for reflection (unused) and the coroutines debugger's probes
+            excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "/META-INF/*.kotlin_module", "/kotlin/**", "DebugProbesKt.bin", "/kotlin-tooling-metadata.json")
         }
+    }
+    // the dependency list Google Play reads stays in the Play bundle; the GitHub APK does not need it
+    dependenciesInfo {
+        includeInApk = false
     }
 }
 
