@@ -40,6 +40,7 @@ internal object LiveBars {
      * What to do with a forming candle: wait while the history is loading (after unlock or a reconnect the closed
      * candles can be hours old, and checking the new candle against them gives false alerts), load the history when it
      * is missing or a candle is missing (once per gap: a market can be closed for the weekend), otherwise check.
+     * [lastGapOpen] is the gap whose download succeeded: after a failed one the closed candles are still old.
      */
     fun gate(closedLastOpen: Long?, barOpen: Long, intervalMs: Long, weekly: Boolean, loading: Boolean, lastGapOpen: Long): Gate = when {
         loading -> Gate.SKIP
@@ -48,6 +49,13 @@ internal object LiveBars {
         barOpen - closedLastOpen != intervalMs && !weekly && lastGapOpen != barOpen -> Gate.LOAD
         else -> Gate.EVAL
     }
+
+    /**
+     * Whether a LOAD of [gate] for a gap starts a download now: the first try for a gap at once, a retry of the same gap
+     * (the download failed) at most every [retryMs], so a venue that keeps failing is not asked every 0.7 s.
+     */
+    fun loadNow(barOpen: Long, triedGapOpen: Long, now: Long, lastLoad: Long, retryMs: Long): Boolean =
+        barOpen != triedGapOpen || now - lastLoad >= retryMs
 
     /**
      * A downloaded history together with the candles that closed while it was on its way (the download drops the
@@ -95,7 +103,8 @@ object LiveAlertMonitor {
         @Volatile var lastEval = 0L
         @Volatile var loading = false
         @Volatile var lastLoad = 0L
-        @Volatile var lastGapOpen = -1L
+        @Volatile var lastGapOpen = -1L                 // the gap whose download succeeded (see LiveBars.gate)
+        @Volatile var gapTry = -1L                      // the gap whose download was started last
         @Volatile var hlCoin: String? = if (Exchange.of(symbol) == Exchange.HYPERLIQUID) LiveAlertMonitor.resolveHlCoin(symbol) else null
     }
 
@@ -292,7 +301,8 @@ object LiveAlertMonitor {
         closeHyperliquidSocket()
     }
 
-    private fun loadHistory(f: Feed, force: Boolean = false) {
+    /** [gapOpen]: the forming candle after a gap; it counts as handled only once the download succeeds. */
+    private fun loadHistory(f: Feed, force: Boolean = false, gapOpen: Long? = null) {
         val now = System.currentTimeMillis()
         if (f.loading || (!force && now - f.lastLoad < HISTORY_GAP_MS)) return
         f.loading = true
@@ -300,7 +310,10 @@ object LiveAlertMonitor {
         scope?.launch {
             try {
                 val bars = AlertRunner.fetchBars(f.symbol, f.interval, System.currentTimeMillis())
-                if (bars.isNotEmpty()) synchronized(f.lock) { f.closed = LiveBars.merge(bars, f.closed) }
+                if (bars.isNotEmpty()) synchronized(f.lock) {
+                    f.closed = LiveBars.merge(bars, f.closed)
+                    if (gapOpen != null) f.lastGapOpen = gapOpen
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -413,9 +426,9 @@ object LiveAlertMonitor {
                 if (closed.isEmpty()) {
                     // the first download failed: try again now and then, the socket alone never brings the history
                     if (now - f.lastLoad >= HISTORY_RETRY_MS) loadHistory(f, force = true)
-                } else {
-                    f.lastGapOpen = bar.openTime
-                    loadHistory(f, force = true)
+                } else if (LiveBars.loadNow(bar.openTime, f.gapTry, now, f.lastLoad, HISTORY_RETRY_MS)) {
+                    f.gapTry = bar.openTime
+                    loadHistory(f, force = true, gapOpen = bar.openTime)
                 }
                 return
             }
