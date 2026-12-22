@@ -275,9 +275,13 @@ test('the candle width is written to storage only when it changed', function () 
 
 // ---- the volume profile over the forming candle --------------------------------------------------------------------------
 function vpSandbox(rows) {
-    var src = load.read('chart.js'), clock = { now: 1e12 };
+    var src = load.read('chart.js'), clock = { now: 1e12 }, timers = [], paints = { n: 0 };
     var ctx = {
-        candles: rows, symbol: 'BTCUSDT', interval: '1m', clock: clock,
+        candles: rows, symbol: 'BTCUSDT', interval: '1m', clock: clock, timers: timers, paints: paints,
+        setTimeout: function (fn, ms) { timers.push({ fn: fn, at: clock.now + ms }); return timers.length; },
+        clearTimeout: function (id) { if (id) timers[id - 1] = null; },
+        active: true, document: { hidden: false }, frvpCache: new WeakMap(),
+        redrawLayers: function () { paints.n++; ctx.vpCompute(); },
         S: function () { return { range: 'all', rows: 48, trades: false }; },
         chart: { timeScale: function () { return {}; } }, clampN: function (v, a, b) { return Math.max(a, Math.min(b, v)); },
         Date: { now: function () { return clock.now; } }, Math: Math, Float64Array: Float64Array, Infinity: Infinity
@@ -307,6 +311,46 @@ test('a new high of the forming candle inside the profile\'s range waits like a 
     assert.equal(wide.lo + wide.rows * wide.step, 120);
     last.low = 50; s.clock.now += 100;
     assert.equal(s.vpCompute().lo, 50, 'a low past it too');
+});
+
+// the timers waiting, run when the clock reaches them
+function runTimers(s) {
+    s.timers.forEach(function (t, k) { if (t && t.at <= s.clock.now) { s.timers[k] = null; t.fn(); } });
+}
+function pending(s) { return s.timers.filter(Boolean).length; }
+
+test('a change held by the profile\'s 1.5 s window is drawn when the window ends, even with no tick after it', function () {
+    var rows = bars(1500, 60), s = vpSandbox(rows), last = rows[1499];
+    last.high = 102; last.low = 99; last.volume = 1;
+    var first = s.vpCompute();
+    assert.equal(pending(s), 0, 'nothing held: no timer');
+    for (var k = 1; k <= 5; k++) { last.volume = 1 + k / 10; s.clock.now += 100; assert.equal(s.vpCompute(), first); }   // ticks inside the window
+    assert.equal(pending(s), 1, 'one timer for every held tick');
+    s.clock.now += 1000; runTimers(s);
+    assert.equal(s.paints.n, 0, 'not before the window ends');
+    s.clock.now += 1000; runTimers(s);                                   // the ticks stopped; the window has ended
+    assert.equal(s.paints.n, 1, 'one repaint at the end of the window');
+    var now = s.vpCompute(), fresh = vpSandbox(rows).vpCompute();
+    assert.notEqual(now, first);
+    assert.deepEqual(Array.from(now.buy), Array.from(fresh.buy), 'the last state is what is drawn');
+    assert.equal(pending(s), 0, 'and nothing waits after it');
+});
+
+test('the profile\'s trailing repaint stays away when a tick already rebuilt it, and stops with the chart', function () {
+    var rows = bars(1500, 60), s = vpSandbox(rows), last = rows[1499];
+    last.high = 102; last.low = 99; last.volume = 1;
+    s.vpCompute();
+    last.volume = 1.1; s.clock.now += 100; s.vpCompute();
+    s.clock.now += 1450; last.volume = 1.2; s.vpCompute();               // a tick after the window rebuilt it
+    s.clock.now += 300; runTimers(s);
+    assert.equal(s.paints.n, 0, 'already drawn: no extra repaint');
+    last.volume = 1.3; s.clock.now += 100; s.vpCompute();
+    assert.equal(pending(s), 1);
+    s.vpTrailStop();                                                     // hidden, or another coin
+    s.clock.now += 5000; runTimers(s);
+    assert.equal(s.paints.n, 0);
+    s.document.hidden = true; s.vpCompute(); s.clock.now += 5000; runTimers(s);
+    assert.equal(s.paints.n, 0, 'a hidden page is not repainted');
 });
 
 // ---- order book walls on a price tick ------------------------------------------------------------------------------------

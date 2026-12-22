@@ -2889,6 +2889,21 @@ function moveLines(mv, up) { return CF._rp ? CF._rp.moveLines(mv, up) : null; }
 function moveRead(d) { if (CF._rp) CF._rp.moveRead(d); }
 // ---- volume profile -----------------------------------------------------------------------------------------
 var vpCache = { key: '', base: '', at: 0, res: null }, vpTradeHook = null, vpHL = { k: '', lo: 0, hi: 0 };
+// The forming candle's profile (and a fixed range profile over it) is worked out again at most every 1.5 s. A change that
+// came inside that window showed only on the next repaint, which never comes once ticks stop: one timer repaints when
+// the window ends, if the profile drawn is still the held one. While ticks flow, the next tick has already rebuilt it.
+var vpTrailT = 0, vpHeld = [];                                        // [fixed range drawing or null, its held cache entry]
+function vpLate(d, e) {
+    if (!e.late) { e.late = true; vpHeld.push([d, e]); }
+    if (!vpTrailT) vpTrailT = setTimeout(vpTrailFire, Math.max(0, e.at + 1500 - Date.now()) + 250);
+}
+function vpTrailFire() {
+    vpTrailT = 0;
+    var due = vpHeld.some(function (p) { return p[0] ? frvpCache.get(p[0]) === p[1] : vpCache === p[1]; });
+    vpHeld = [];
+    if (due && active && !document.hidden) redrawLayers();
+}
+function vpTrailStop() { clearTimeout(vpTrailT); vpTrailT = 0; vpHeld = []; }
 // low and high of the profile's candles before the forming one z (they stay the same while it forms)
 function vpRangeHL(a, z) {
     var k = symbol + '|' + interval + '|' + a + '|' + z + '|' + candles[a].time + '|' + candles[z].time;
@@ -2915,7 +2930,7 @@ function vpCompute() {
         (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : '');
     var key = touchesLive ? (base + '|' + last.high + '|' + last.low + '|' + last.volume + '|' + tver) : base;
     if (vpCache.key === key) return vpCache.res;
-    if (touchesLive && vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) return vpCache.res;
+    if (touchesLive && vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) { vpLate(null, vpCache); return vpCache.res; }
     var lo = Infinity, hi = -Infinity, i, j;
     for (i = a; i <= z; i++) { if (candles[i].low < lo) lo = candles[i].low; if (candles[i].high > hi) hi = candles[i].high; }
     if (!(hi > lo)) return null;
@@ -2948,6 +2963,7 @@ function vpCompute() {
 }
 addLayer('bottom', function (ctx, w, h) {
     CF.pocY = null;                                                       // where the POC tag sits, so other tags keep clear of it
+    sideDrawn.vp = 0;
     if (!ind.vp) return;
     var c = S('vp'), vp = vpCompute(); if (!vp || !vp.max) return;
     var maxW = w * c.width / 100, right = c.side === 'right', base = c.opacity / 100;
@@ -2955,6 +2971,7 @@ addLayer('bottom', function (ctx, w, h) {
         var v = vp.buy[j] + vp.sell[j]; if (!v) continue;
         var yTop = yOf(vp.lo + (j + 1) * vp.step), yBot = yOf(vp.lo + j * vp.step);
         if (yTop == null || yBot == null || yBot < 0 || yTop > h) continue;
+        sideDrawn.vp = maxW;
         var hh = Math.max(1, yBot - yTop - 1), len = v / vp.max * maxW, inVa = !c.va || (j >= vp.vaLo && j <= vp.vaHi);
         var al = base * (inVa ? 1 : 0.45);
         if (legendHit(right ? w - len : 0, yTop, right ? w : len, yTop + hh)) al *= 0.25;   // the legend's words stay readable
@@ -3088,7 +3105,7 @@ function frvpOf(d) {
     var key = touchesLive ? (base + '|' + last.volume + '|' + last.close + '|' + (vpTradeHook ? vpTradeVer() : 0)) : base;
     var hit = frvpCache.get(d);
     if (hit && hit.key === key) return hit.res;
-    if (touchesLive && hit && hit.base === base && Date.now() - hit.at < 1500) return hit.res;
+    if (touchesLive && hit && hit.base === base && Date.now() - hit.at < 1500) { vpLate(d, hit); return hit.res; }
     var res = profileOver(ia, iz, rows); frvpCache.set(d, { key: key, base: base, at: Date.now(), res: res });
     return res;
 }
@@ -4412,12 +4429,16 @@ function claimBox(x0, y0, x1, y1, owner, prio) {
     me.boxes.push([x0, y0, x1, y1]); return true;
 }
 // The strips the side bars take at each edge (호가 벽, 예상 청산맵, 매물대), in pane pixels with a little air: labels drawn in
-// the chart keep out of them on whichever side the bars are (매물대 sits on the left by default, the others can move there)
+// the chart keep out of them on whichever side the bars are (매물대 sits on the left by default, the others can move there).
+// Each painter says how wide a strip its last paint drew (sideDrew: 0 when it drew no bar: no data yet, too few candles,
+// nothing in view): a strip was kept for the switch alone and pushed labels in, or hid them, beside nothing.
+var sideDrawn = { depth: 0, liqmap: 0, vp: 0 };
+function sideDrew(k, px) { sideDrawn[k] = px > 0 ? px : 0; }
 function sideBars(w) {
-    var l = 0, r = 0, put = function (left, pct) { var px = w * pct / 100 + 8; if (left) l = Math.max(l, px); else r = Math.max(r, px); };
-    if (ind.depth && S('depth').bars) put(S('depth').side === 'left', S('depth').barW);
-    if (ind.liqmap) put(S('liqmap').side !== 'right', S('liqmap').barW);
-    if (ind.vp) put(S('vp').side !== 'right', S('vp').width);
+    var l = 0, r = 0, put = function (left, drawn) { if (!drawn) return; var px = drawn + 8; if (left) l = Math.max(l, px); else r = Math.max(r, px); };
+    if (ind.depth && S('depth').bars) put(S('depth').side === 'left', sideDrawn.depth);
+    if (ind.liqmap) put(S('liqmap').side !== 'right', sideDrawn.liqmap);
+    if (ind.vp) put(S('vp').side !== 'right', sideDrawn.vp);
     return { l: l, r: r };
 }
 function legendHit(x0, y0, x1, y1) {
@@ -5324,7 +5345,7 @@ function reload(symbolChanged) {
     if (loadedKey && loadedKey !== key && !provisional) bcSave();   // the coin we leave, as it is now (live candles included)
     // Another coin's (or interval's) cached copy on screen stays marked as a copy until this one's candles replace it: it
     // was marked live here, and leaving the app in that moment stored the old copy as fresh exchange candles.
-    unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false;
+    unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false; vpTrailStop();
     if (symbolChanged !== false) { lastPriceTxt = ''; lastPriceDir = ''; var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.classList.remove('up', 'down'); } }
     if (!again) showLoading(true);
     crossTime = null; pinch = null;
@@ -5730,7 +5751,7 @@ window.setActive = function (on) {
         }
     } else {
         flushCfg(); bcSave();
-        clearTimeout(dataRedrawT); dataRedrawT = 0;
+        clearTimeout(dataRedrawT); dataRedrawT = 0; vpTrailStop();
         clearTimeout(klineTimer); klineTimer = 0; klinePending = null;
         indReset();
         cancelAnimationFrame(cmp.raf); cmp.raf = 0;
@@ -5795,7 +5816,7 @@ window.CF = {
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, sideDrew: sideDrew, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
