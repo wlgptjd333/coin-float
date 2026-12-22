@@ -284,3 +284,33 @@ test('back on the chart after a few periods: the OI pane asks only for the sampl
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('a slow coin switch: scrolling back meanwhile asks for no older candles of the new coin before the old one\'s', async () => {
+  const LIST = NOW - 16 * 86400000;                                   // ETH "listed" 16 days ago: a little before its first page
+  const slow = url => /fapi\/v1\/klines/.test(url) && /symbol=ETHUSDT/.test(url) && /limit=1500/.test(url) && !/endTime/.test(url) ? 2500 : 0;
+  const o = await open({ viewport: PHONE, app: true, clock: NOW, latency: slow,
+    klines: (q, base) => klines(q, base).filter(r => q.symbol !== 'ETHUSDT' || r[0] >= LIST) });
+  try {
+    const { page } = o, older = [];
+    await page.evaluate(() => { window.__cf.pf.MAX = 0; });
+    page.on('request', r => { const u = r.url(); if (/symbol=ETHUSDT/.test(u) && /endTime=/.test(u)) older.push(u); });
+    await cycle(page, 2000);
+    // BTC's chart scrolled back to its first candles: the next scroll would ask for older ones
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '', ''));
+    await page.clock.runFor(200); await page.waitForTimeout(100);
+    await page.evaluate(() => { const ts = window.__cf.chart.timeScale(); ts.setVisibleLogicalRange({ from: -20, to: 40 }); });
+    await page.clock.runFor(500); await page.waitForTimeout(600);
+    assert.deepStrictEqual(older, [], 'nothing asked on the BTC candles');
+    assert.strictEqual(await page.evaluate(() => window.__cf.candles.filter(c => c.close < 10000).length), 0, 'no ETH candle on BTC\'s');
+    await page.waitForTimeout(2600); await cycle(page, 2000);
+    const eth = await page.evaluate(() => ({ n: window.__cf.candles.length, all: window.__cf.candles.every(c => c.close < 10000) }));
+    assert.ok(eth.n >= 1500 && eth.all, JSON.stringify(eth));
+    // ETH's own older candles (the 0.4 day before its first page) are still found
+    await page.evaluate(() => { const ts = window.__cf.chart.timeScale(); ts.setVisibleLogicalRange({ from: -20, to: 40 }); });
+    await cycle(page, 2000);
+    const after = await page.evaluate(() => { const a = window.__cf.candles; return { n: a.length, gaps: a.filter((c, i) => i && c.time - a[i - 1].time !== 900).length }; });
+    assert.ok(older.length >= 1, 'asked for ETH\'s older candles');
+    assert.ok(after.n > 1500 && after.gaps === 0, JSON.stringify(after));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

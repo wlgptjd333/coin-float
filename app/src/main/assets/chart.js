@@ -5390,10 +5390,13 @@ function reload(symbolChanged) {
 function loadOlder() {
     if (rpActive()) return;                                          // replay: the history is fixed
     if (provisional || loadingOlder || noMoreOlder || !candles.length || candles.length >= MAX_BARS) return;
+    // the last coin's candles while this one's are on their way: this coin's older pages went before the last coin's
+    // first candle (and a coin listed later set noMoreOlder, which then held for this coin's own candles)
+    if (loadedKey !== symbol + '|' + interval) return;
     var r = chart.timeScale().getVisibleLogicalRange(); if (!r) return;
     var want = Math.max(1, Math.max(25, (r.to - r.from) * 0.25) - r.from + PAGE / 2);
     var pages = interval === '1M' ? 1 : Math.max(1, Math.min(4, Math.ceil(want / PAGE), Math.ceil((MAX_BARS - candles.length) / PAGE)));
-    var seq = loadSeq, end = candles[0].time * 1000 - 1, span = PAGE * curSec() * 1000, reqs = [];
+    var seq = loadSeq, first0 = candles[0].time, end = first0 * 1000 - 1, span = PAGE * curSec() * 1000, reqs = [];
     for (var i = 0; i < pages; i++) {
         reqs.push(getKlines(symbol, interval, { limit: PAGE, endTime: end - i * span, startTime: pages > 1 ? end - (i + 1) * span + 1 : 0 }).catch(function () { return null; }));
     }
@@ -5401,7 +5404,8 @@ function loadOlder() {
     var more = false;
     Promise.all(reqs)
         .then(function (pagesRaw) {
-            if (seq !== loadSeq || !candles.length || rpActive()) return;
+            // the candles were replaced or trimmed meanwhile: these pages no longer end where they begin
+            if (seq !== loadSeq || !candles.length || rpActive() || candles[0].time !== first0) return;
             var rows = [], first = candles[0].time, anyErr = false;
             for (var p = pagesRaw.length - 1; p >= 0; p--) {                           // oldest window first
                 var raw = pagesRaw[p];
