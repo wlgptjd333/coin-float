@@ -104,3 +104,22 @@ test('a copy whose closed candles the exchange no longer agrees with is replaced
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('Sell Climax on a 1h chart takes the chart\'s own hours: the 1,500 hours are downloaded once, for the chart', async () => {
+  let t = NOW - 3 * 3600000;
+  const o = await open({ viewport: PHONE, app: true, clock: t, iv: '1h', storage: paneStorage({ vol: true, exh: true }, []),
+    klines: (q, base) => klines(Object.assign({}, q, { endTime: q.endTime || String(t) }), base) });
+  try {
+    const { page } = o, big = [];
+    await page.evaluate(() => { window.__cf.pf.MAX = 0; });
+    page.on('request', r => { const u = new URL(r.url()); if (/fapi\/v1\/klines/.test(u.pathname) && u.searchParams.get('interval') === '1h' && +u.searchParams.get('limit') >= 1500) big.push(u.searchParams.get('symbol')); });
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '1h', '')); await page.waitForTimeout(250); await cycle(page, 3000);
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '1h', '')); await page.waitForTimeout(250); await cycle(page, 3000);
+    await page.clock.fastForward(20 * 60000); t += 20 * 60000 + 8000;
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '1h', '')); await page.waitForTimeout(250); await cycle(page, 3000);
+    const sc = await page.evaluate(() => window.__sig.sc.hours.length);
+    assert.strictEqual(sc, 1499, 'the Sell Climax hours are there');
+    assert.deepStrictEqual(big, ['ETHUSDT'], 'only ETH\'s first chart load: ' + big.join(','));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

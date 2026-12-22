@@ -60,12 +60,15 @@ test("the chart's own candles stand in for a request only when they are the exch
     assert.equal(n.liveBars('ETHUSDT', '1h', 1500), null, 'another coin');
     assert.equal(n.liveBars('BTCUSDT', '1m', 1500), null, 'another interval');
     assert.equal(n.liveBars('BTCUSDT', '1h', 1700), null, 'fewer loaded than needed');
-    n.set({ provisional: true }); assert.equal(n.liveBars('BTCUSDT', '1h', 1500), null, 'the cached copy'); n.set({ provisional: false });
-    n.set({ replay: true }); assert.equal(n.liveBars('BTCUSDT', '1h', 1500), null, 'a replay'); n.set({ replay: false });
+    n.set({ provisional: true }); assert.equal(n.liveBars('BTCUSDT', '1h', 1500), null, 'the cached copy');
+    assert.equal(n.liveBars('BTCUSDT', '1h', 1500, true).length, 1500, 'its closed candles are final: they serve'); n.set({ provisional: false });
+    n.set({ replay: true }); assert.equal(n.liveBars('BTCUSDT', '1h', 1500), null, 'a replay'); assert.equal(n.liveBars('BTCUSDT', '1h', 1500, true), null); n.set({ replay: false });
     n.set({ freshAt: now.t - 120000 }); assert.equal(n.liveBars('BTCUSDT', '1h', 1500), null, 'not brought up to date lately (back from the background)');
+    assert.equal(n.liveBars('BTCUSDT', '1h', 1500, true).length, 1500, 'closed candles only: still the same');
     n.set({ freshAt: now.t - 1000 });
     now.t = Date.UTC(2026, 11, 22, 10, 0, 5);
     assert.equal(n.liveBars('BTCUSDT', '1h', 1500), null, 'the new hour has not come in yet');
+    assert.equal(n.liveBars('BTCUSDT', '1h', 1500, true), null, 'nor for the closed ones (the 9:00 hour may not be final)');
     now.t = Date.UTC(2026, 11, 22, 9, 30);
     var gap = cs.slice(); gap.splice(1000, 1); n.set({ candles: gap });
     assert.equal(n.liveBars('BTCUSDT', '1h', 1500), null, 'an hour missing');

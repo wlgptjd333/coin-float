@@ -123,7 +123,7 @@ function scLoad() {
     var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
     // the chart itself on 1h already holds these 1,500 hours (its first page is exactly that request): they are taken
     // from it instead of being downloaded a second time
-    var own = CF.liveBars && CF.liveBars(sym, '1h', 1500);
+    var own = CF.liveBars && CF.liveBars(sym, '1h', 1500, true);   // closed hours only
     if (own) {
         sc.hours = own.slice(0, -1).map(function (c) { return { t: c.time, h: c.high, l: c.low, v: c.volume, b: c.buy, q: c.qv }; });
         sc.key = ''; scKeep(sym, sc.hours);

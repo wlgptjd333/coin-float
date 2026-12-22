@@ -4759,9 +4759,12 @@ function netShared(url, keep) {
 // cached copy, not a replay, brought up to date within the last minute), with none missing and the last one the candle forming now: then they are exactly what a
 // request for the last `count` candles would answer, and a feature that needs them (Sell Climax's 1,500 hours, the
 // liquidation map's 500) takes these instead of downloading them again. null otherwise.
-function liveBars(sym, iv, count) {
+// closed: only the closed ones will be used. They are final once the candle forming now is among the candles, so the
+// cached copy (drawn while the exchange's answer is on its way) serves too.
+function liveBars(sym, iv, count, closed) {
     var n = candles.length, sec = SEC[iv], now = Date.now() / 1000;
-    if (loadedKey !== sym + '|' + iv || !sec || sec > 86400 || provisional || rpActive() || Date.now() - freshAt > 60000 || n < count || count < 1) return null;
+    if (loadedKey !== sym + '|' + iv || !sec || sec > 86400 || rpActive() || n < count || count < 1) return null;
+    if (!closed && (provisional || Date.now() - freshAt > 60000)) return null;
     var last = candles[n - 1];
     if (last.time > now || last.time + sec <= now || last.time - candles[n - count].time !== (count - 1) * sec) return null;
     return candles.slice(n - count);
