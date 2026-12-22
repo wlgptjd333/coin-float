@@ -220,26 +220,6 @@ function noCandles(sym) { return /^VAR-/.test(sym || ''); }
 // real-time: checked on the forming candle and notified the moment the condition is met (divergences wait for pivots)
 function canLive(r) { return !noCandles(r.symbol) && r.kind !== 'div' && r.kind !== 'exh' && r.kind !== 'sc'; }
 function isLive(r) { return !!r.live && canLive(r); }
-function describe(r) { return (isLive(r) ? '[실시간] ' : '') + describeCond(r); }
-function describeCond(r) {
-    if (r.kind === 'vol') return '거래량 급증 · 직전 ' + (r.vlen || 20) + '봉 평균의 ' + r.mult + '배 이상' + (r.up && r.down ? '' : r.up ? ' · 양봉만' : ' · 음봉만') + (r.minBody > 0 ? ' · 몸통 ' + r.minBody + '%↑' : '');
-    if (r.kind === 'div') return SRC_LABEL[r.src] + ' 다이버전스 · ' + [r.reg ? '일반' : '', r.hid ? '히든' : ''].filter(Boolean).join('·') + ' · ' + dirText(r, '상승', '하락');
-    if (r.kind === 'brk') return r.len + '봉 ' + dirText(r, '고점 돌파', '저점 이탈') + (r.volMult ? ' · 거래량 ' + r.volMult + '배' : '') + (r.deltaFilter ? ' · 델타 극단' : '') + (r.emaFilter ? ' · EMA200' : '');
-    if (r.kind === 'line') return (r.label || CF.fmtPrice(r.p1)) + ' ' + dirText(r, '상향 돌파', '하향 이탈') + (r.emaFilter ? ' · EMA200' : '');
-    if (r.kind === 'exh') return dirText(r, '고점', '저점') + ' 소진 · 거래량 ' + r.mult + '배 · 캔들 ' + (r.range || 0.4) + '%↑ · 꼬리 ' + Math.round((r.wick || 0.4) * 100) + '% 회복' + (r.rsiFilter ? ' · RSI 극단' : '');
-    if (r.kind === 'sc') return dirText(r, '매수 폭발', '투매') + ' · 델타 극단 · 거래량 ' + r.mult + '배' + (r.rsiFilter ? ' · RSI 극단' : '') + (r.emaFilter ? ' · EMA200' : '');
-    if (r.kind === 'ind') {
-        var ma = r.ma === 'sma' ? 'SMA' : 'EMA';
-        if (r.cond === 'bbsq') return '볼린저 스퀴즈(' + r.len + ', ' + r.bbm + ') ' + dirText(r, '상단 돌파', '하단 이탈');
-        if (r.cond === 'rsi') return 'RSI(' + r.len + ') ' + r.lvl + ' ' + dirText(r, '상향 돌파', '하향 이탈');
-        if (r.cond === 'pma') return '가격 × ' + ma + r.len + ' ' + dirText(r, '돌파', '이탈');
-        if (r.cond === 'mama') return ma + r.len + ' × ' + ma + r.len2 + ' ' + dirText(r, '골든', '데드') + ' 크로스';
-        if (r.cond === 'macd') return 'MACD × 시그널 ' + dirText(r, '상향', '하향');
-        if (r.cond === 'macd0') return 'MACD × 0선 ' + dirText(r, '상향', '하향');
-        if (r.cond === 'bb') return '볼린저(' + r.len + ', ' + r.bbm + ') ' + dirText(r, '상단 돌파', '하단 이탈');
-    }
-    return r.kind;
-}
 
 // ---- toolbar badge and chart markers -------------------------------------------------------------------------------------
 function refreshBadge() {
@@ -275,9 +255,12 @@ CF.onData(function (kind) { if (kind === 'all') { refreshMarkers(); refreshBadge
 // ---- the sheet --------------------------------------------------------------------------------------------------------------
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-function fmtTime(ms) {                                  // in the chart's time zone (phone or UTC), like the time axis
-    var d = new Date(ms), utc = CF.S('chart').tz === 'utc';
-    return (utc ? d.getUTCMonth() + 1 : d.getMonth() + 1) + '/' + (utc ? d.getUTCDate() : d.getDate()) + ' ' + CF.pad2(utc ? d.getUTCHours() : d.getHours()) + ':' + CF.pad2(utc ? d.getUTCMinutes() : d.getMinutes());
+// when an alert rang, in the chart's time zone (phone or UTC): the clock today, the date before that
+function fmtAt(ms) {
+    var d = new Date(ms), n = new Date(), utc = CF.S('chart').tz === 'utc';
+    var day = function (x) { return utc ? (x.getUTCMonth() + 1) + '/' + x.getUTCDate() : (x.getMonth() + 1) + '/' + x.getDate(); };
+    if (day(d) !== day(n)) return day(d);
+    return CF.pad2(utc ? d.getUTCHours() : d.getHours()) + ':' + CF.pad2(utc ? d.getUTCMinutes() : d.getMinutes());
 }
 // from the history list: take the chart to the candle an alert fired on, so the bell and the notification can be compared
 // (another coin or interval is loaded first; the jump follows once its candles are there)
@@ -302,6 +285,9 @@ function showEvent(e) {
         else window.loadSymbol(e.symbol);
     }
 }
+// a notification: "BTC 거래량 4.5배" over "5분봉 · 양봉 +0.52% · 96,821.2" (the app's AlertNotifier writes the same)
+function eventTitle(e) { return base(e.symbol) + ' ' + e.title; }
+function eventText(e) { return [ivBar(e.interval) + (e.live ? ' 진행 중' : ''), briefOf(e)].filter(Boolean).join(' · '); }
 // the one line a notification shows; events from before 1.92.0 have only the long detail
 function briefOf(e) {
     return e.brief || String(e.detail || '').split('\n')[0].replace(/\s*\([^()]*\)$/, '').split(' · ').slice(0, 2).join(' · ');
@@ -338,7 +324,7 @@ function alertProfilesBox() {
             delete cp.id; delete cp.symbol;
             return cp;
         });
-        var prof = { n: name, d: cleanRules.map(function (r) { return (IV_LABEL[r.interval] || r.interval) + ' ' + describe(r).split(' · ')[0]; }).join(' · '), rules: cleanRules }, at = -1;
+        var prof = { n: name, d: cleanRules.map(function (r) { return ivBar(r.interval) + ' ' + shortName(r); }).join(' · '), rules: cleanRules }, at = -1;
         ALERT_PROFILES.forEach(function (x, j) { if (x.n === name) at = j; });
         if (at >= 0) ALERT_PROFILES[at] = prof; else ALERT_PROFILES.push(prof);
         if (ALERT_PROFILES.length > 20) ALERT_PROFILES.shift();
@@ -354,27 +340,21 @@ function alertProfilesBox() {
 }
 // ---- the list: one line per alert (short name + switch); details, settings and older history open on tap -----------------
 var openCoin = null, histAll = false;
-function ivName(r) { return IV_LABEL[r.interval] || r.interval; }
-// a few words that tell the alerts apart in the list; the full condition shows when the row is opened
+// what it watches; the interval and 실시간 stand under it, the whole condition is a sentence in its form
 function shortName(r) {
-    var n;
-    if (r.kind === 'vol') n = '거래량 ' + r.mult + '배';
-    else if (r.kind === 'exh') n = dirText(r, '고점', '저점') + ' 소진';
-    else if (r.kind === 'sc') n = dirText(r, '매수 폭발', '투매');
-    else if (r.kind === 'div') n = (SRC_LABEL[r.src] || '') + ' ' + (r.hid && !r.reg ? '히든 ' : '') + '다이버전스';
-    else if (r.kind === 'brk') n = r.len + '봉 ' + dirText(r, '고점', '저점') + (r.up && r.down ? '' : r.up ? ' 돌파' : ' 이탈');
-    else if (r.kind === 'line') n = r.label || CF.fmtPrice(r.p1);
-    else if (r.kind === 'ind') {
-        var ma = r.ma === 'sma' ? 'SMA' : 'EMA';
-        n = ({ bbsq: '볼린저 스퀴즈', bb: '볼린저 밴드', rsi: 'RSI ' + r.lvl, pma: '가격 × ' + ma + r.len, mama: ma + r.len + ' × ' + ma + r.len2, macd: 'MACD 교차', macd0: 'MACD 0선' })[r.cond] || '지표';
-    }
-    else n = r.kind;
-    return (isLive(r) ? '[실시간] ' : '') + ivName(r) + ' ' + n;
+    var ma = r.ma === 'sma' ? 'SMA' : 'EMA';
+    if (r.kind === 'vol') return '거래량 ' + r.mult + '배';
+    if (r.kind === 'exh') return dirText(r, '고점', '저점') + ' 소진';
+    if (r.kind === 'sc') return dirText(r, '매수 폭발', '투매');
+    if (r.kind === 'div') return SRC_LABEL[r.src] + ' ' + (r.hid && !r.reg ? '히든 ' : '') + '다이버전스';
+    if (r.kind === 'brk') return r.len + '봉 ' + dirText(r, '최고가', '최저가');
+    if (r.kind === 'line') return r.p1 === r.p2 || r.t1 === r.t2 ? wFmtP(r.p1) : r.label || '추세선';
+    return ({ bbsq: '볼린저 스퀴즈', bb: '볼린저 밴드', rsi: 'RSI ' + r.lvl, pma: ma + r.len, mama: ma + r.len + ' · ' + ma + r.len2 + ' 교차', macd: 'MACD 시그널', macd0: 'MACD 0선' })[r.cond] || '지표';
 }
 function ruleRow(r) {
     var row = el('div', 'row-opt');
     row.setAttribute('role', 'button');
-    row.innerHTML = '<span style="flex:1;min-width:0">' + esc(shortName(r)) + '</span><span class="switch' + (r.on ? ' on' : '') + '"></span>';
+    row.innerHTML = '<span style="flex:1;min-width:0">' + esc(shortName(r)) + '<small>' + ivBar(r.interval) + (isLive(r) ? ' · 실시간' : '') + '</small></span><span class="switch' + (r.on ? ' on' : '') + '"></span>';
     row.querySelector('.switch').onclick = function (e) {
         e.stopPropagation();
         var want = !r.on;
@@ -419,7 +399,7 @@ function openList() {
         rows.push(wr);
     } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 꺼져 있어요'));
     if (hasBridge && data.liveOk === false && anyLive)
-        rows.push(CF.noteRow('시세창이 꺼져 있어 실시간 알람도 봉이 마감할 때 울려요'));
+        rows.push(CF.noteRow('시세창을 켜면 실시간 알람이 바로 울려요'));
 
     rows.push(CF.sectionTitle(base(sym) + ' 알람'));
     var mine = data.rules.filter(function (r) { return r.symbol === sym; });
@@ -427,7 +407,7 @@ function openList() {
     if (noCandles(sym)) rows.push(CF.noteRow('이 종목은 알람을 쓸 수 없어요'));
     else {
         if (!mine.length) rows.push(CF.noteRow('알람이 없어요'));
-        var add = el('button', 'reset', '＋ 알람 추가'); add.onclick = function () { openForm(null); }; rows.push(add);
+        var add = el('button', 'reset', '＋ 알람 추가'); add.onclick = openKinds; rows.push(add);
     }
 
     // other coins: one line each, their alerts open under it
@@ -446,8 +426,7 @@ function openList() {
     if (data.history.length) {
         rows.push(CF.sectionTitle('최근 울린 알람'));
         data.history.slice(0, histAll ? 15 : 3).forEach(function (e) {
-            var hr = el('div', 'row-opt', '<span style="flex:1;min-width:0">' + (e.live ? '<span style="color:' + gold() + '">[실시간] </span>' : '') + '<b>' + esc(base(e.symbol)) + '</b> ' + esc(IV_LABEL[e.interval] || e.interval) + ' · ' + esc(e.title) +
-                '<small>' + fmtTime(e.t) + (e.live ? ' 봉 진행 중' : ' 봉 마감') + (briefOf(e) ? ' · ' + esc(briefOf(e)) : '') + '</small></span>');
+            var hr = el('div', 'row-opt al-hist', '<span style="flex:1;min-width:0">' + esc(eventTitle(e)) + '<small>' + esc(eventText(e)) + '</small></span><time>' + fmtAt(e.at || e.t) + '</time>');
             hr.onclick = function () { showEvent(e); };
             rows.push(hr);
         });
@@ -557,165 +536,176 @@ function numField(label, v, set) {
     inp.onchange = apply;
     return f;
 }
-var draft = null;
-// sensible starting values per condition
+var draft = null, formAdv = false, ivMore = false;
+// the kinds, most used first: name and what it watches
+var KINDS = [
+    ['line', '가격', '정한 가격을 넘으면'],
+    ['vol', '거래량', '거래가 평소보다 많아지면'],
+    ['brk', '최고가 · 최저가', '최근 최고가나 최저가를 넘으면'],
+    ['ind', '이동평균 · 볼린저', '가격이 지표 선을 넘으면'],
+    ['div', '다이버전스', '가격과 RSI가 다르게 움직이면'],
+    ['exh', '소진', '급하게 움직였다가 되돌아오면'],
+    ['sc', '매수 폭발 · 투매', '한쪽 거래가 몰리며 최고가나 최저가를 넘으면']
+];
+function kindName(k) { return KINDS.filter(function (x) { return x[0] === k; })[0][1]; }
+function lastClose() { var cs = CF.candles(); return cs.length ? cs[cs.length - 1].close : 0; }
+// starting values: a new alert is usable as it is
 function indDefaults(r, c) {
     r.cond = c; r.up = true; r.down = true;
-    if (c === 'rsi') { r.len = 14; r.lvl = 70; r.down = false; }
     if (c === 'pma') { r.len = 200; r.ma = 'ema'; }
     if (c === 'mama') { r.len = 50; r.len2 = 200; r.ma = 'ema'; }
     if (c === 'bb' || c === 'bbsq') { r.len = 20; r.bbm = 2; }
 }
-function lastClose() { var cs = CF.candles(); return cs.length ? cs[cs.length - 1].close : 0; }
-function openForm(rule, preset) {
+// the backtested candle size and volume per interval (signals.js EXH_AUTO uses the same)
+var EXH_AT = { '3m': [2, 1.2], '4h': [3, 2], '12h': [3, 3], '1d': [3, 4] };
+function exhAt(iv) { return EXH_AT[iv] || [3, 0.8]; }
+function kindDefaults(r, k) {
+    r.kind = k;
+    if (k === 'sc') Object.assign(r, { live: false, interval: '12h', mult: 2, up: true, down: false, rsiFilter: true });
+    if (k === 'exh') Object.assign(r, { live: false, interval: '15m', mult: 3, range: 0.8, wick: 0.4, up: false, down: true });
+    if (k === 'brk') Object.assign(r, { live: false, interval: '4h', len: 50, volMult: 1.5, emaFilter: true });
+    if (k === 'div') Object.assign(r, { live: false, interval: '1d', src: 'rsi', reg: false, hid: true });
+    if (k === 'line') { var p = lastClose(); r.once = true; r.p1 = r.p2 = +CF.fmtPrice(p).replace(/,/g, '') || p; }
+    if (k === 'ind') { indDefaults(r, 'bbsq'); r.interval = '4h'; }
+    return r;
+}
+function newRule(k) {
+    return kindDefaults({ id: uid(), symbol: CF.symbol(), interval: curIv(), on: true, once: false, live: true, mult: 4, vlen: 20, minBody: 0.2, src: 'rsi', reg: false, hid: true,
+        up: true, down: true, len: 20, right: 3, volMult: 1.5, emaFilter: false, rsiFilter: false, deltaFilter: false, cond: 'bbsq', bbm: 2, t1: 0, p1: 0, t2: 0, p2: 0, label: '', drawing: '' }, k);
+}
+function backButton(fn) {
+    var h = document.querySelector('#sheet h3'); if (!h || h.querySelector('.back')) return;
+    var bk = el('button', 'back', '‹'); bk.setAttribute('aria-label', '뒤로'); bk.onclick = fn;
+    h.insertBefore(bk, h.firstChild);
+}
+function openKinds() {
+    var hl = /^HL-/.test(CF.symbol());                                 // no buy / sell split there: that kind could never fire
+    CF.openSheet('알람 추가', KINDS.filter(function (k) { return !hl || k[0] !== 'sc'; }).map(function (k) {
+        var row = el('div', 'row-opt nav', '<span class="rt">' + esc(k[1]) + '<small>' + esc(k[2]) + '</small></span><span class="chev" aria-hidden="true"></span>');
+        row.setAttribute('role', 'button');
+        row.onclick = function () { openForm(null, null, k[0]); };
+        return row;
+    }));
+    backButton(openList);
+}
+function openForm(rule, preset, kind) {
     if (!rule && noCandles(CF.symbol())) { CF.toast('이 종목은 알람을 쓸 수 없어요'); return; }
-    if (rule) { draft = { orig: rule, r: JSON.parse(JSON.stringify(rule)) }; if (draft.r.vlen == null) draft.r.vlen = 20; if (draft.r.minBody == null) draft.r.minBody = 0; }
-    else {
-        var p = lastClose();
-        draft = { orig: null, r: Object.assign({ id: uid(), symbol: CF.symbol(), interval: curIv(), kind: 'vol', on: true, once: false, live: true, mult: 4, vlen: 20, minBody: 0.2, src: 'rsi', reg: false, hid: true,
-            up: true, down: true, len: 20, right: 3, volMult: 1.5, emaFilter: false, rsiFilter: false, deltaFilter: false, cond: 'bbsq', bbm: 2, t1: 0, p1: +CF.fmtPrice(p).replace(/,/g, '') || p, t2: 0, p2: 0, label: '', drawing: '' }, preset || {}) };
-    }
+    formAdv = false; ivMore = false;
+    if (rule) {
+        draft = { orig: rule, r: JSON.parse(JSON.stringify(rule)) };
+        if (draft.r.vlen == null) draft.r.vlen = 20;
+        if (draft.r.minBody == null) draft.r.minBody = 0;
+    } else draft = { orig: null, picked: !!kind, r: Object.assign(newRule(kind || (preset && preset.kind) || 'vol'), preset || {}) };
     renderForm();
 }
+// ---- the alert in one sentence, on top of its form ------------------------------------------------------------------------
+function ivBar(iv) { return /^1[dw]$/.test(iv) ? IV_LABEL[iv] : IV_LABEL[iv] + '봉'; }
+function pick(r, both, up, down) { return r.up && r.down ? both : r.up ? up : down; }
+function sentence(r) {
+    var over = function (what) { return what + pick(r, ' 위나 아래로 넘어가면', ' 위로 올라서면', ' 아래로 내려가면'); }, ma = r.ma === 'sma' ? 'SMA' : 'EMA', s;
+    if (r.kind === 'vol') s = pick(r, '', '오르는 봉의 ', '내리는 봉의 ') + '거래량이 평소의 ' + r.mult + '배를 넘으면';
+    else if (r.kind === 'sc') s = pick(r, '최고가나 최저가를 새로 쓰며 거래가 한쪽으로 몰리면', '최고가를 새로 쓰며 매수가 몰리면', '최저가를 새로 쓰며 매도가 몰리면');
+    else if (r.kind === 'exh') s = pick(r, '급하게 움직였다가 되돌아오면', '급하게 올랐다가 되돌아오면', '급하게 내렸다가 되돌아오면');
+    else if (r.kind === 'div') s = '가격과 ' + SRC_LABEL[r.src] + pick(r, '의 방향이 서로 다르면', '의 상승 다이버전스가 나오면', '의 하락 다이버전스가 나오면');
+    else if (r.kind === 'brk') s = '최근 ' + r.len + '봉의 ' + pick(r, '최고가나 최저가를 넘으면', '최고가를 넘으면', '최저가 아래로 내려가면');
+    else if (r.kind === 'line') s = '가격이 ' + over(r.p1 === r.p2 || r.t1 === r.t2 ? wFmtP(r.p1) : r.label || '추세선');
+    else if (r.cond === 'bbsq') s = '좁아진 볼린저 밴드' + pick(r, '를 위나 아래로 벗어나면', '를 위로 벗어나면', '를 아래로 벗어나면');
+    else if (r.cond === 'bb') s = '볼린저 밴드' + pick(r, '를 위나 아래로 벗어나면', '를 위로 벗어나면', '를 아래로 벗어나면');
+    else if (r.cond === 'mama') s = ma + r.len + ' 선이 ' + over(ma + r.len2 + ' 선');
+    else if (r.cond === 'pma') s = '가격이 ' + over(ma + r.len + ' 선');
+    else if (r.cond === 'rsi') s = 'RSI가 ' + over(String(r.lvl));
+    else s = 'MACD가 ' + over(r.cond === 'macd' ? '시그널 선' : '0선');
+    return base(r.symbol) + ' ' + ivBar(r.interval) + '에서 ' + s + ' 울려요';
+}
 function renderForm() {
-    var r = draft.r, rows = [], info = [], rr = function () { renderForm(); };
-    var fromLine = !!r.drawing;
-    var isHl = /^HL-/.test(r.symbol || '');                           // no buy / sell split there: delta conditions could never fire
-    if (!fromLine) rows.push(seg('종류', [['vol', '거래량 급증'], ['sc', '매수 폭발·투매'], ['exh', '소진'], ['div', '다이버전스'], ['ind', '지표 조건'], ['brk', '고점·저점 돌파'], ['line', '가격 돌파']].filter(function (o) { return !isHl || o[0] !== 'sc' || r.kind === 'sc'; }), r.kind, function (k) {
-        r.kind = k;
-        r.emaFilter = false; r.rsiFilter = false; r.deltaFilter = false; r.once = false;
-        if (k === 'vol') { r.up = true; r.down = true; }
-        if (k === 'sc') { r.live = false; r.interval = '12h'; r.mult = 2; r.vlen = 20; r.up = true; r.down = false; r.rsiFilter = true; }
-        if (k === 'exh') { r.live = false; r.interval = '12h'; r.mult = 3; r.range = 3; r.wick = 0.4; r.up = false; r.down = true; r.rsiFilter = true; }
-        if (k === 'brk') { r.interval = '4h'; r.len = 50; r.volMult = 1.5; r.emaFilter = true; r.live = false; r.up = true; r.down = true; }
-        if (k === 'div') { r.src = 'rsi'; r.reg = false; r.hid = true; r.interval = '1d'; r.up = true; r.down = true; }
-        if (k === 'line') { r.once = true; if (!(r.p1 > 0)) r.p1 = lastClose(); r.p2 = r.p1; r.t1 = r.t2 = 0; }
-        if (k === 'ind') { indDefaults(r, (r.cond && ['bbsq', 'bb', 'pma', 'mama'].indexOf(r.cond) >= 0) ? r.cond : 'bbsq'); if (r.cond === 'bbsq' || r.cond === 'bb') r.interval = '4h'; }
-        rr();
+    var r = draft.r, rows = [], adv = [], rr = renderForm;
+    var fromLine = !!r.drawing, isHl = /^HL-/.test(r.symbol || ''), sloped = r.kind === 'line' && !(r.t1 === r.t2 || r.p1 === r.p2);
+    var dir = function (label, both, up, down) {
+        return seg(label, [['b', both], ['u', up], ['d', down]], r.up && r.down ? 'b' : r.up ? 'u' : 'd', function (v) { r.up = v !== 'd'; r.down = v !== 'u'; rr(); });
+    };
+    var opt = function (key, label, sub) { return toggle(label, !!r[key], function (v) { r[key] = v; rr(); }, sub); };
+    var choice = function (key, label, opts) {
+        if (!opts.some(function (o) { return o[0] === r[key]; })) opts.push([r[key], String(r[key])]);      // a value typed in or from an older version
+        return seg(label, opts, r[key], function (v) { r[key] = v; rr(); });
+    };
+    var times = function (n) { return [n, n + '배']; }, bars = function (n) { return [n, n + '봉']; }, pct = function (n) { return [n, n + '%']; };
+    var say = el('div', 'al-say'); say.textContent = sentence(r); rows.push(say);
+
+    if (r.kind === 'line' && !fromLine) rows.push(numField('가격', r.p1, function (n) { r.p1 = r.p2 = n; r.label = ''; say.textContent = sentence(r); }));
+    if (r.kind === 'ind') {
+        var old = { rsi: 'RSI', macd: 'MACD 시그널', macd0: 'MACD 0선' }, inds = [['bbsq', '볼린저 스퀴즈'], ['bb', '볼린저 밴드'], ['pma', '가격과 이동평균'], ['mama', '이동평균끼리']];
+        if (old[r.cond]) inds.push([r.cond, old[r.cond]]);
+        rows.push(seg('지표', inds, r.cond, function (c) { if (c !== r.cond) indDefaults(r, c); rr(); }));
+    }
+    // the five usual intervals; the rest behind 더 보기
+    var all = isHl ? IVS.filter(function (i) { return i !== '6h' || i === r.interval; }) : IVS;
+    var ivs = ivMore ? all : all.filter(function (i) { return /^(5m|15m|1h|4h|1d)$/.test(i) || i === r.interval; });
+    rows.push(seg('봉', ivs.map(function (i) { return [i, IV_LABEL[i]]; }).concat(ivMore ? [] : [['more', '더 보기']]), r.interval, function (i) {
+        if (i === 'more') { ivMore = true; rr(); return; }
+        if (r.kind === 'exh') {
+            var was = exhAt(r.interval), to = exhAt(i);
+            if (r.mult === was[0] && r.range === was[1]) { r.mult = to[0]; r.range = to[1]; }           // untouched values follow the interval
+        }
+        r.interval = i; rr();
     }));
-    var ivList = isHl ? IVS.filter(function (i) { return i !== '6h' || i === r.interval; }) : IVS;
-    rows.push(seg('확인할 봉', ivList.map(function (i) { return [i, IV_LABEL[i]]; }), r.interval, function (i) { r.interval = i; rr(); }));
+
     if (r.kind === 'vol') {
-        var multOpts = [[2, '2배'], [3, '3배'], [4, '4배'], [5, '5배'], [10, '10배']];
-        var multSeg = seg('평균의 몇 배 이상', multOpts, r.mult, function (m) { r.mult = m; rr(); });
-        rows.push(multSeg);
-        rows.push(numField('직접 입력', r.mult, function (n) {
-            r.mult = Math.max(1.2, Math.min(50, n));
-            var bs = multSeg.querySelectorAll('.seg button');
-            for (var bi = 0; bi < bs.length; bi++) bs[bi].className = multOpts[bi][0] === r.mult ? 'on' : '';
-        }));
-        rows.push(seg('평균을 낼 직전 봉 수', [[10, '10'], [20, '20'], [50, '50'], [100, '100']], r.vlen, function (n) { r.vlen = n; rr(); }));
-        rows.push(toggle('양봉일 때', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '오르는 쪽 거래량 폭발'));
-        rows.push(toggle('음봉일 때', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '내리는 쪽 거래량 폭발'));
-        rows.push(seg('캔들 몸통이 최소', [[0, '제한 없음'], [0.1, '0.1%'], [0.2, '0.2%'], [0.4, '0.4%'], [0.5, '0.5%']], r.minBody, function (v) { r.minBody = v; rr(); }));
+        rows.push(choice('mult', '평소 거래량의', [2, 3, 4, 5, 10].map(times)));
+        rows.push(dir('캔들', '모두', '오르는 봉', '내리는 봉'));
+        adv.push(numField('배수 직접 입력', r.mult, function (n) { r.mult = Math.max(1.2, Math.min(50, n)); say.textContent = sentence(r); }));
+        adv.push(choice('vlen', '비교할 이전 봉', [10, 20, 50, 100].map(bars)));
+        adv.push(choice('minBody', '캔들 몸통 최소', [[0, '제한 없음']].concat([0.1, 0.2, 0.4, 0.5].map(pct))));
     } else if (r.kind === 'sc') {
-        var scPre = r.interval === '12h' && r.up && !r.down && !!r.rsiFilter ? '12h_buy'
-            : r.interval === '4h' && r.up && !r.down && !r.rsiFilter ? '4h_buy'
-            : r.interval === '12h' && !r.up && r.down && !!r.rsiFilter ? '12h_sell' : '';
-        rows.push(seg('프리셋', [
-            ['12h_buy', '12시간 매수 폭발'],
-            ['4h_buy', '4시간 매수 폭발'],
-            ['12h_sell', '12시간 투매']
-        ], scPre, function (v) {
-            r.mult = 2; r.vlen = 20; r.emaFilter = false;
-            if (v === '12h_buy') { r.interval = '12h'; r.up = true; r.down = false; r.rsiFilter = true; }
-            else if (v === '4h_buy') { r.interval = '4h'; r.up = true; r.down = false; r.rsiFilter = false; }
-            else { r.interval = '12h'; r.up = false; r.down = true; r.rsiFilter = true; }
-            rr();
-        }));
-        rows.push(seg('거래량이 평균의 몇 배 이상', [[1.5, '1.5배'], [2, '2배'], [2.5, '2.5배'], [3, '3배']], r.mult, function (m) { r.mult = m; rr(); }));
-        rows.push(toggle('매수 폭발', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '20봉 신고가 · 델타 상위 10%'));
-        rows.push(toggle('투매', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '20봉 신저가 · 델타 하위 10%'));
-        rows.push(toggle('RSI 극단 필터', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '매수 폭발은 RSI 70 초과, 투매는 30 미만'));
-        rows.push(toggle('EMA 200 위에서만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
-        info.push('새 고가나 저가를 거래량과 함께 만들면 울려요.');
-
+        rows.push(dir('조건', '둘 다', '매수 폭발', '투매'));
+        adv.push(choice('mult', '평소 거래량의', [1.5, 2, 2.5, 3].map(times)));
+        adv.push(opt('rsiFilter', 'RSI도 확인', '매수 폭발은 70 초과, 투매는 30 미만'));
+        adv.push(opt('emaFilter', 'EMA200 위에서만'));
     } else if (r.kind === 'exh') {
-        var exhPre = r.interval === '3m' && r.range >= 1.2 ? '3m'
-            : r.interval === '15m' && r.range === 0.8 && r.mult === 3 ? '15m'
-            : r.interval === '12h' && r.range === 3 && !!r.rsiFilter ? '12h'
-            : r.interval === '1d' && r.range === 4 && !!r.rsiFilter ? '1d' : '';
-        rows.push(seg('프리셋', [
-            ['3m', '3분봉 급소진'],
-            ['15m', '15분봉'],
-            ['12h', '12시간봉'],
-            ['1d', '일봉']
-        ], exhPre, function (v) {
-            if (v === '3m') { r.interval = '3m'; r.mult = 2; r.range = 1.2; r.wick = 0.4; r.rsiFilter = false; }
-            else if (v === '15m') { r.interval = '15m'; r.mult = 3; r.range = 0.8; r.wick = 0.4; r.rsiFilter = false; }
-            else if (v === '12h') { r.interval = '12h'; r.mult = 3; r.range = 3; r.wick = 0.4; r.rsiFilter = true; }
-            else { r.interval = '1d'; r.mult = 3; r.range = 4; r.wick = 0.4; r.rsiFilter = true; }
-            rr();
-        }));
-        rows.push(seg('거래량이 평균의 몇 배 이상', [[2, '2배'], [2.5, '2.5배'], [3, '3배'], [4, '4배'], [6, '6배'], [8, '8배']], r.mult, function (m) { r.mult = m; rr(); }));
-        rows.push(seg('캔들 높이 최소', [[0.6, '0.6%'], [0.8, '0.8%'], [1.2, '1.2%'], [2, '2%'], [3, '3%'], [4, '4%'], [6, '6%']], r.range, function (v) { r.range = v; rr(); }));
-        rows.push(seg('극단에서 되돌린 꼬리', [[0.3, '30%'], [0.4, '40%'], [0.5, '50%']], r.wick, function (v) { r.wick = v; rr(); }));
-        rows.push(toggle('저점 소진', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
-        rows.push(toggle('고점 소진', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-        rows.push(toggle('RSI 극단 필터', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '저점은 RSI 35 미만, 고점은 65 초과'));
-        info.push('급하게 움직인 가격이 되돌아오며 봉이 마감하면 울려요.');
-
+        rows.push(dir('위치', '둘 다', '고점', '저점'));
+        adv.push(choice('mult', '평소 거래량의', [2, 2.5, 3, 4, 6, 8].map(times)));
+        adv.push(choice('range', '캔들 높이 최소', [0.6, 0.8, 1.2, 2, 3, 4, 6].map(pct)));
+        adv.push(seg('되돌아온 정도', [[0.3, '30%'], [0.4, '40%'], [0.5, '50%']], r.wick, function (v) { r.wick = v; rr(); }));
+        adv.push(opt('rsiFilter', 'RSI도 확인', '저점은 35 미만, 고점은 65 초과'));
     } else if (r.kind === 'div') {
-        var divOpts = [['rsi', 'RSI']];
-        if (r.src && r.src !== 'rsi') divOpts.push([r.src, SRC_LABEL[r.src] || r.src]);
-        if (divOpts.length > 1) rows.push(seg('지표', divOpts, r.src, function (s) { r.src = s; if (s === 'vol') { r.reg = true; r.hid = false; } rr(); }));
-        else rows.push(CF.noteRow('RSI 다이버전스'));
-        if (r.src !== 'vol') rows.push(toggle('히든 다이버전스', r.hid, function (v) { r.hid = v; if (!v && !r.reg) r.reg = true; rr(); }, '추세가 이어질 때 · 일봉'));
-        rows.push(toggle('일반 다이버전스', r.reg, function (v) { r.reg = v; if (!v && !r.hid) r.hid = true; rr(); }));
-        rows.push(toggle('상승 다이버전스', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-        rows.push(toggle('하락 다이버전스', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
-        rows.push(seg('고점·저점 확인에 필요한 봉 수', [[2, '2'], [3, '3'], [5, '5']], r.right, function (n) { r.right = n; rr(); }));
-        info.push('가격과 RSI가 서로 다르게 움직이면 울려요.');
-
+        rows.push(dir('방향', '둘 다', '상승', '하락'));
+        if (r.src !== 'vol') adv.push(seg('종류', [['b', '둘 다'], ['h', '히든'], ['r', '일반']], r.reg && r.hid ? 'b' : r.hid ? 'h' : 'r', function (v) { r.hid = v !== 'r'; r.reg = v !== 'h'; rr(); }));
+        adv.push(choice('right', '고점 · 저점 확인', [2, 3, 5].map(bars)));
     } else if (r.kind === 'ind') {
-        var indOpts = [['bbsq', '스퀴즈 돌파'], ['bb', '볼린저 돌파'], ['pma', '가격 × 이평'], ['mama', '이평 교차']];
-        var legacyNames = { rsi: 'RSI 레벨(구)', macd: 'MACD 교차(구)', macd0: 'MACD 0선(구)' };
-        if (legacyNames[r.cond]) indOpts.push([r.cond, legacyNames[r.cond]]);
-        rows.push(seg('조건', indOpts, r.cond, function (c) { indDefaults(r, c); rr(); }));
+        if (r.cond === 'mama') rows.push(dir('방향', '둘 다', '골든 크로스', '데드 크로스'));
+        else rows.push(dir('방향', '둘 다', '위로', '아래로'));
         if (r.cond === 'rsi') {
-            rows.push(numField('RSI 기간', r.len, function (n) { r.len = Math.round(Math.max(2, Math.min(100, n))); }));
-            rows.push(seg('기준선', [[70, '70'], [50, '50'], [30, '30'], [80, '80'], [20, '20']], r.lvl, function (v) { r.lvl = v; rr(); }));
-            rows.push(toggle('위로 넘을 때', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-            rows.push(toggle('아래로 넘을 때', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
+            rows.push(choice('lvl', '기준', [20, 30, 50, 70, 80].map(function (n) { return [n, String(n)]; })));
+            adv.push(numField('기간', r.len, function (n) { r.len = Math.round(Math.max(2, Math.min(100, n))); }));
         } else if (r.cond === 'pma' || r.cond === 'mama') {
-            rows.push(seg('이동평균', [['ema', 'EMA'], ['sma', 'SMA']], r.ma, function (v) { r.ma = v; rr(); }));
-            rows.push(seg(r.cond === 'mama' ? '빠른 이평' : '기간', [[9, '9'], [20, '20'], [50, '50'], [100, '100'], [200, '200']], r.len, function (v) { r.len = v; rr(); }));
-            if (r.cond === 'mama') rows.push(seg('느린 이평', [[21, '21'], [50, '50'], [100, '100'], [200, '200']], r.len2, function (v) { r.len2 = v; rr(); }));
-            rows.push(toggle(r.cond === 'mama' ? '골든 크로스' : '가격이 위로 돌파', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-            rows.push(toggle(r.cond === 'mama' ? '데드 크로스' : '가격이 아래로 이탈', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
+            var lens = [9, 20, 21, 50, 100, 200].map(function (n) { return [n, String(n)]; });
+            rows.push(choice('len', r.cond === 'mama' ? '빠른 선' : '기간', lens.slice()));
+            if (r.cond === 'mama') rows.push(choice('len2', '느린 선', lens.slice()));
+            adv.push(choice('ma', '이동평균 종류', [['ema', 'EMA'], ['sma', 'SMA']]));
         } else if (r.cond === 'bb' || r.cond === 'bbsq') {
-            rows.push(numField('기간', r.len, function (n) { r.len = Math.round(Math.max(2, Math.min(200, n))); }));
-            rows.push(seg('표준편차 배수', [[1.5, '1.5'], [2, '2'], [2.5, '2.5'], [3, '3']], r.bbm, function (v) { r.bbm = v; rr(); }));
-            rows.push(toggle('상단 위로 마감', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-            rows.push(toggle('하단 아래로 마감', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
-            if (r.cond === 'bbsq') info.push('좁아진 밴드를 거래량과 함께 뚫으면 울려요.');
-        } else {
-            rows.push(toggle('상향 교차', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
-            rows.push(toggle('하향 교차', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
+            adv.push(numField('기간', r.len, function (n) { r.len = Math.round(Math.max(2, Math.min(200, n))); }));
+            adv.push(choice('bbm', '밴드 폭', [1.5, 2, 2.5, 3].map(times)));
         }
     } else if (r.kind === 'brk') {
-        rows.push(seg('기준 기간', [[20, '20봉'], [50, '50봉'], [100, '100봉'], [200, '200봉']], r.len, function (n) { r.len = n; rr(); }));
-        rows.push(toggle('고점 돌파', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '직전 최고가 위로 마감'));
-        rows.push(toggle('저점 이탈', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '직전 최저가 아래로 마감'));
-        rows.push(seg('거래량 확인', [[0, '사용 안 함'], [1.5, '1.5배 이상'], [2, '2배 이상']], r.volMult || 0, function (v) { r.volMult = v; rr(); }));
-        rows.push(toggle('EMA 200 추세 방향만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
-        if (!isHl || r.deltaFilter) rows.push(toggle('델타 극단 확인', !!r.deltaFilter, function (v) { r.deltaFilter = v; rr(); }, '돌파 봉의 델타가 상위 · 하위 10%일 때만'));
-
+        rows.push(choice('len', '기간', [20, 50, 100, 200].map(bars)));
+        rows.push(dir('조건', '둘 다', '최고가', '최저가'));
+        adv.push(seg('거래량도 확인', [[0, '끄기'], [1.5, '1.5배'], [2, '2배']], r.volMult || 0, function (v) { r.volMult = v; rr(); }));
+        adv.push(opt('emaFilter', 'EMA200 방향만', '위에서는 최고가, 아래에서는 최저가만'));
+        if (!isHl || r.deltaFilter) adv.push(opt('deltaFilter', '델타도 확인', '상위 · 하위 10%일 때만'));
     } else if (r.kind === 'line') {
-        var sloped = !(r.t1 === r.t2 || r.p1 === r.p2);
-        if (fromLine) rows.push(CF.noteRow((sloped ? '추세선 (' + (r.log ? '로그 스케일' : '일반 스케일') + ' · 오른쪽 연장)' : '수평선 ' + CF.fmtPrice(r.p1)) + ' · 선을 옮기면 알람도 따라가요'));
-        else rows.push(numField('가격', r.p1, function (n) { r.p1 = r.p2 = n; r.label = ''; }));
-        if (sloped) rows.push(toggle('로그 스케일 기준', !!r.log, function (v) { r.log = v; rr(); }, '로그 차트(L)에서 그린 추세선이면 켜세요'));
-        rows.push(toggle('위로 돌파', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '선 위에서 마감'));
-        rows.push(toggle('아래로 이탈', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '선 아래에서 마감'));
+        rows.push(dir('방향', '둘 다', '위로', '아래로'));
         if (sloped) {
-            rows.push(toggle('EMA 200 추세 방향만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
+            adv.push(opt('log', '로그 눈금', '로그 차트에서 그린 선이면 켜요'));
+            adv.push(opt('emaFilter', 'EMA200 방향만', '위에서는 위로, 아래에서는 아래로만'));
         }
     }
-    if (canLive(r)) {
-        rows.push(toggle('실시간', !!r.live, function (v) { r.live = v; rr(); }, hasBridge ? '시세창이 켜져 있을 때 바로 울려요' : '이 탭이 열려 있을 때 바로 울려요'));
+    if (canLive(r)) rows.push(opt('live', '실시간', hasBridge ? '시세창이 켜져 있으면 봉 마감 전에 울려요' : '봉 마감 전에 울려요'));
+    rows.push(opt('once', '한 번만 울리기'));
+    if (adv.length) {
+        var ab = el('button', 'advb' + (formAdv ? ' on' : ''), '세부 설정 ' + (formAdv ? '▴' : '▾'));
+        ab.onclick = function () { formAdv = !formAdv; rr(); };
+        rows.push(ab);
+        if (formAdv) rows = rows.concat(adv);
     }
-    rows.push(toggle('한 번 울리면 끄기', r.once, function (v) { r.once = v; rr(); }));
     var foot = el('div', 'dfoot', '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">' + (draft.orig ? '저장' : '알람 켜기') + '</button></div>');
     foot.querySelector('.cancel').onclick = function () { draft = null; openList(); };
     foot.querySelector('.ok').onclick = function () {
@@ -727,9 +717,8 @@ function renderForm() {
         else data.rules.push(rule);
         webRebase(rule.id);
         store(); draft = null; openList();
-        CF.toast(base(rule.symbol) + ' ' + (IV_LABEL[rule.interval] || rule.interval) + ' 알람을 켰어요 · ' + (isLive(rule) ? '지금부터 실시간 확인' : '다음 봉 마감부터 확인'));
+        CF.toast('알람을 켰어요');
     };
-    if (info.length) rows.push(CF.noteRow(info.join(' ')));
     if (draft.orig) {
         var del = el('button', 'reset', '이 알람 삭제'), armed = false;
         del.style.color = (CF.C && CF.C.down) || '#F6465D';
@@ -740,15 +729,8 @@ function renderForm() {
         };
         rows.push(del);
     }
-    CF.openSheet(draft.orig ? '알람 수정' : '알람 추가 · ' + base(r.symbol), rows, foot);
-    if (!fromLine) {
-        var h = document.querySelector('#sheet h3');
-        if (h && !h.querySelector('.back')) {
-            var bk = el('button', 'back', '‹'); bk.setAttribute('aria-label', '뒤로');
-            bk.onclick = function () { draft = null; openList(); };
-            h.insertBefore(bk, h.firstChild);
-        }
-    }
+    CF.openSheet(kindName(r.kind) + ' 알람', rows, foot);
+    if (!fromLine) backButton(draft.picked ? function () { draft = null; openKinds(); } : function () { draft = null; openList(); });
 }
 
 // ---- lines drawn on the chart --------------------------------------------------------------------------------------------
@@ -831,7 +813,7 @@ function showEventTicker(e) {
         id: 'ev-' + e.ruleId + '-' + e.t,
         tone: tone,
         tag: '알람',
-        text: base(e.symbol) + ' ' + (IV_LABEL[e.interval] || e.interval) + ' · ' + e.title,
+        text: eventTitle(e) + ' · ' + ivBar(e.interval),
         cta: '보기 ›',
         onClick: function () { showEvent(e); }
     }, 'alert');
@@ -962,13 +944,13 @@ function webEvalRule(r, bars) {
         if (r.down && last.l < lo && back >= (r.wick || 0.4)) {
             if (r.rsiFilter && (isNaN(r14) || r14 >= 35)) return null;
             return { t: last.t, key: 'exh-low-' + last.t, title: '저점 소진',
-                brief: '신저가 ' + wFmtP(last.l) + ' · 꼬리 ' + Math.round(back * 100) + '% 회복', dir: 1 };
+                brief: '신저가 ' + wFmtP(last.l) + ' 찍고 ' + Math.round(back * 100) + '% 되돌아옴', dir: 1 };
         }
         var dn = r.up ? (last.h - last.c) / rng : 0;
         if (r.up && last.h > hi && dn >= (r.wick || 0.4)) {
             if (r.rsiFilter && (isNaN(r14) || r14 <= 65)) return null;
             return { t: last.t, key: 'exh-high-' + last.t, title: '고점 소진',
-                brief: '신고가 ' + wFmtP(last.h) + ' · 꼬리 ' + Math.round(dn * 100) + '% 밀림', dir: -1 };
+                brief: '신고가 ' + wFmtP(last.h) + ' 찍고 ' + Math.round(dn * 100) + '% 되돌아옴', dir: -1 };
         }
         return null;
     }
@@ -994,12 +976,12 @@ function webEvalRule(r, bars) {
         for (i = Math.max(0, n - 2 - bl); i < n - 2; i++) { if (bars[i].h > hiP) hiP = bars[i].h; if (bars[i].l < loP) loP = bars[i].l; }
         if (r.up && last.c > hi && prev.c <= hiP && (isNaN(trend) || last.c > trend)) {
             if (dq && !(dp > 0 && dp >= dq[1])) return null;
-            return { t: last.t, key: 'brk-up-' + last.t, title: bl + '봉 고점 돌파',
+            return { t: last.t, key: 'brk-up-' + last.t, title: bl + '봉 최고가 돌파',
                 brief: wFmtP(hi) + ' 위에서 마감', dir: 1 };
         }
         if (r.down && last.c < lo && prev.c >= loP && (isNaN(trend) || last.c < trend)) {
             if (dq && !(dp < 0 && dp <= dq[0])) return null;
-            return { t: last.t, key: 'brk-dn-' + last.t, title: bl + '봉 저점 이탈',
+            return { t: last.t, key: 'brk-dn-' + last.t, title: bl + '봉 최저가 이탈',
                 brief: wFmtP(lo) + ' 아래에서 마감', dir: -1 };
         }
         return null;
@@ -1021,10 +1003,10 @@ function webEvalRule(r, bars) {
         }
         var nm = r.label || (r.p1 === p2 ? wFmtP(r.p1) : '추세선');
         if (r.up && prev.c <= lPrev && last.c > lNow && (isNaN(trend) || last.c > trend)) {
-            return { t: last.t, key: 'line-up-' + last.t, title: nm + ' 상향 돌파', brief: wFmtP(lNow) + ' 위에서 마감', dir: 1 };
+            return { t: last.t, key: 'line-up-' + last.t, title: nm + ' 위로 돌파', brief: wFmtP(lNow) + ' 위에서 마감', dir: 1 };
         }
         if (r.down && prev.c >= lPrev && last.c < lNow && (isNaN(trend) || last.c < trend)) {
-            return { t: last.t, key: 'line-dn-' + last.t, title: nm + ' 하향 이탈', brief: wFmtP(lNow) + ' 아래에서 마감', dir: -1 };
+            return { t: last.t, key: 'line-dn-' + last.t, title: nm + ' 아래로 이탈', brief: wFmtP(lNow) + ' 아래에서 마감', dir: -1 };
         }
         return null;
     }
@@ -1033,16 +1015,16 @@ function webEvalRule(r, bars) {
         var a = n - 2, z = n - 1, useEma = r.ma !== 'sma', maN = useEma ? 'EMA' : 'SMA';
         if (r.cond === 'rsi') {
             var rv = wRsi(closes, r.len || 14);
-            if (r.up && wCrossUp(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-up-' + last.t, title: 'RSI(' + r.len + ') ' + r.lvl + ' 상향 돌파', brief: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: 1 };
-            if (r.down && wCrossDn(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-dn-' + last.t, title: 'RSI(' + r.len + ') ' + r.lvl + ' 하향 이탈', brief: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: -1 };
+            if (r.up && wCrossUp(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-up-' + last.t, title: 'RSI ' + r.lvl + ' 위로 돌파', brief: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: 1 };
+            if (r.down && wCrossDn(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-dn-' + last.t, title: 'RSI ' + r.lvl + ' 아래로 이탈', brief: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: -1 };
         } else if (r.cond === 'pma') {
             var mv = useEma ? wEma(closes, r.len || 200) : wSma(closes, r.len || 200);
-            if (r.up && wCrossUp(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-up-' + last.t, title: '가격이 ' + maN + r.len + ' 위로 돌파', brief: maN + r.len + ' ' + wFmtP(mv[z]) + ' 위에서 마감', dir: 1 };
-            if (r.down && wCrossDn(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-dn-' + last.t, title: '가격이 ' + maN + r.len + ' 아래로 이탈', brief: maN + r.len + ' ' + wFmtP(mv[z]) + ' 아래에서 마감', dir: -1 };
+            if (r.up && wCrossUp(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-up-' + last.t, title: maN + r.len + ' 위로 돌파', brief: maN + r.len + ' ' + wFmtP(mv[z]) + ' 위에서 마감', dir: 1 };
+            if (r.down && wCrossDn(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-dn-' + last.t, title: maN + r.len + ' 아래로 이탈', brief: maN + r.len + ' ' + wFmtP(mv[z]) + ' 아래에서 마감', dir: -1 };
         } else if (r.cond === 'mama') {
             var fa = useEma ? wEma(closes, r.len || 50) : wSma(closes, r.len || 50), sa = useEma ? wEma(closes, r.len2 || 200) : wSma(closes, r.len2 || 200);
-            if (r.up && wCrossUp(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-up-' + last.t, title: '골든 크로스 ' + maN + r.len + ' × ' + r.len2, brief: maN + r.len + ' ' + wFmtP(fa[z]) + '이 ' + maN + r.len2 + ' ' + wFmtP(sa[z]) + ' 위로', dir: 1 };
-            if (r.down && wCrossDn(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-dn-' + last.t, title: '데드 크로스 ' + maN + r.len + ' × ' + r.len2, brief: maN + r.len + ' ' + wFmtP(fa[z]) + '이 ' + maN + r.len2 + ' ' + wFmtP(sa[z]) + ' 아래로', dir: -1 };
+            if (r.up && wCrossUp(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-up-' + last.t, title: '골든 크로스', brief: maN + r.len + ' ' + wFmtP(fa[z]) + ' · ' + maN + r.len2 + ' ' + wFmtP(sa[z]), dir: 1 };
+            if (r.down && wCrossDn(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-dn-' + last.t, title: '데드 크로스', brief: maN + r.len + ' ' + wFmtP(fa[z]) + ' · ' + maN + r.len2 + ' ' + wFmtP(sa[z]), dir: -1 };
         } else if (r.cond === 'bb' || r.cond === 'bbsq') {
             var bLen = r.len || 20, bM = r.bbm || 2, mid = wSma(closes, bLen), upB = [], loB = [], j;
             for (i = 0; i < n; i++) {
@@ -1058,14 +1040,14 @@ function webEvalRule(r, bars) {
                 for (sum = 0, i = Math.max(0, z - 20); i < z; i++) sum += bars[i].v;
                 if (!(sum > 0) || last.v < 1.5 * (sum / Math.min(20, z))) return null;
             }
-            var lbl = r.cond === 'bbsq' ? '볼린저 스퀴즈' : '볼린저';
-            if (r.up && wCrossUp(closes[a], closes[z], upB[a], upB[z])) return { t: last.t, key: r.cond + '-up-' + last.t, title: lbl + ' 상단 돌파', brief: '상단 ' + wFmtP(upB[z]) + ' 위에서 마감', dir: 1 };
-            if (r.down && wCrossDn(closes[a], closes[z], loB[a], loB[z])) return { t: last.t, key: r.cond + '-dn-' + last.t, title: lbl + ' 하단 이탈', brief: '하단 ' + wFmtP(loB[z]) + ' 아래에서 마감', dir: -1 };
+            var lbl = r.cond === 'bbsq' ? '볼린저 스퀴즈' : '볼린저 밴드';
+            if (r.up && wCrossUp(closes[a], closes[z], upB[a], upB[z])) return { t: last.t, key: r.cond + '-up-' + last.t, title: lbl + ' 위로 돌파', brief: '상단 ' + wFmtP(upB[z]) + ' 위에서 마감', dir: 1 };
+            if (r.down && wCrossDn(closes[a], closes[z], loB[a], loB[z])) return { t: last.t, key: r.cond + '-dn-' + last.t, title: lbl + ' 아래로 이탈', brief: '하단 ' + wFmtP(loB[z]) + ' 아래에서 마감', dir: -1 };
         } else if (r.cond === 'macd' || r.cond === 'macd0') {
             var mc = wMacd(closes), ml = mc[0], ms = r.cond === 'macd' ? mc[1] : null;
             var rA = ms ? ms[a] : 0, rZ = ms ? ms[z] : 0, what = ms ? '시그널' : '0선';
-            if (r.up && wCrossUp(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-up-' + last.t, title: 'MACD ' + what + ' 상향 교차', brief: 'MACD ' + wFmtP(ml[z]), dir: 1 };
-            if (r.down && wCrossDn(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-dn-' + last.t, title: 'MACD ' + what + ' 하향 교차', brief: 'MACD ' + wFmtP(ml[z]), dir: -1 };
+            if (r.up && wCrossUp(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-up-' + last.t, title: 'MACD ' + what + ' 위로 교차', brief: 'MACD ' + wFmtP(ml[z]), dir: 1 };
+            if (r.down && wCrossDn(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-dn-' + last.t, title: 'MACD ' + what + ' 아래로 교차', brief: 'MACD ' + wFmtP(ml[z]), dir: -1 };
         }
     }
     if (r.kind === 'div') {
@@ -1089,8 +1071,8 @@ function webEvalRule(r, bars) {
                 var pLL = lows[p] < lows[q], oHL = osc[p] > osc[q];
                 var hitB = r.src === 'vol' ? (r.reg && pLL && osc[p] < osc[q] ? '일반' : null)
                     : (r.reg && pLL && oHL ? '일반' : r.hid && !pLL && lows[p] > lows[q] && osc[p] < osc[q] ? '히든' : null);
-                if (hitB) return { t: last.t, key: 'div-bull-' + bars[q].t + '-' + bars[p].t, title: nm + ' ' + hitB + ' 상승 다이버전스',
-                    brief: r.src === 'vol' ? '가격은 저점을 낮췄는데 거래량은 줄었어요' : '가격 저점 ' + (pLL ? '↓' : '↑') + ' · ' + nm + ' 저점 ' + (oHL ? '↑' : '↓'), dir: 1 };
+                if (hitB) return { t: last.t, key: 'div-bull-' + bars[q].t + '-' + bars[p].t, title: nm + (hitB === '히든' ? ' 히든' : '') + ' 상승 다이버전스',
+                    brief: r.src === 'vol' ? '가격 저점은 내렸고 거래량은 줄었어요' : '가격 저점은 ' + (pLL ? '내렸고 ' : '올랐고 ') + nm + ' 저점은 ' + (oHL ? '올랐어요' : '내렸어요'), dir: 1 };
             }
         }
         if (r.down && wIsPivot(pHi, p, left, right, true)) {
@@ -1099,8 +1081,8 @@ function webEvalRule(r, bars) {
                 var pHH = highs[p] > highs[q], oLH = osc[p] < osc[q];
                 var hitS = r.src === 'vol' ? (r.reg && pHH && oLH ? '일반' : null)
                     : (r.reg && pHH && oLH ? '일반' : r.hid && !pHH && highs[p] < highs[q] && osc[p] > osc[q] ? '히든' : null);
-                if (hitS) return { t: last.t, key: 'div-bear-' + bars[q].t + '-' + bars[p].t, title: nm + ' ' + hitS + ' 하락 다이버전스',
-                    brief: r.src === 'vol' ? '가격은 고점을 높였는데 거래량은 줄었어요' : '가격 고점 ' + (pHH ? '↑' : '↓') + ' · ' + nm + ' 고점 ' + (oLH ? '↓' : '↑'), dir: -1 };
+                if (hitS) return { t: last.t, key: 'div-bear-' + bars[q].t + '-' + bars[p].t, title: nm + (hitS === '히든' ? ' 히든' : '') + ' 하락 다이버전스',
+                    brief: r.src === 'vol' ? '가격 고점은 올랐고 거래량은 줄었어요' : '가격 고점은 ' + (pHH ? '올랐고 ' : '내렸고 ') + nm + ' 고점은 ' + (oLH ? '내렸어요' : '올랐어요'), dir: -1 };
             }
         }
     }
@@ -1119,8 +1101,8 @@ function webChime() {
 function webDesktopNotify(e) {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     try {
-        var n = new Notification(base(e.symbol) + ' ' + (IV_LABEL[e.interval] || e.interval) + ' · ' + e.title, {
-            body: briefOf(e), icon: 'icon.svg', tag: e.ruleId + '-' + e.t
+        var n = new Notification(eventTitle(e), {
+            body: eventText(e), icon: 'icon.svg', tag: e.ruleId + '-' + e.t
         });
         n.onclick = function () {
             try { window.focus(); } catch (err) {}
