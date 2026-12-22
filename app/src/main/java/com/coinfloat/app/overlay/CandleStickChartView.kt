@@ -171,7 +171,7 @@ class CandleStickChartView @JvmOverloads constructor(
     fun setTickSize(tick: String?) {
         if (tick == tickSize) return
         tickSize = tick
-        cachedMaxPrice = Float.NaN; cachedMinPrice = Float.NaN
+        cachedMaxPrice = Float.NaN; cachedMinPrice = Float.NaN; cachedLivePrice = Float.NaN
         invalidate()
     }
 
@@ -206,6 +206,10 @@ class CandleStickChartView @JvmOverloads constructor(
     private var cachedMinPrice = Float.NaN
     private var cachedMaxLabel = ""
     private var cachedMinLabel = ""
+    // the live price's badge text, kept like the axis labels: a frame for a candle message that only moved the volume,
+    // or a redraw for colors or the end of a touch, ran String.format (a new Formatter and string) for the same text
+    private var cachedLivePrice = Float.NaN
+    private var cachedLiveLabel = ""
 
     /** Exact candle from the kline stream: replaces the matching candle (or opens the next one), volume included. */
     fun applyKline(item: KlineItem) {
@@ -355,7 +359,8 @@ class CandleStickChartView @JvmOverloads constructor(
             currentPriceLinePaint.color = lineColor; priceBadgePaint.color = lineColor
             val ly = y(live).coerceIn(padTop, padTop + candleH)
             canvas.drawLine(padLeft, ly, padLeft + cw, ly, currentPriceLinePaint)
-            drawBadge(canvas, formatLabelPrice(live), ly, cw, priceBadgePaint)
+            if (live != cachedLivePrice) { cachedLivePrice = live; cachedLiveLabel = formatLabelPrice(live) }
+            drawBadge(canvas, cachedLiveLabel, ly, cw, priceBadgePaint)
         }
     }
 
