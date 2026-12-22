@@ -586,10 +586,11 @@ class HyperliquidClient(
     private val dexGate = Semaphore(4)
 
     // The market groups, kept for an hour: the market list asked for them on every refresh (every 30 s while open).
-    private val dexList = Expiring<List<Pair<String, String>>>(DEX_LIST_MAX_AGE_MS)
+    // Shared while it downloads: the symbol list and the market list ask for it together at start.
+    private val dexList = SharedFetch<List<Pair<String, String>>>(DEX_LIST_MAX_AGE_MS)
 
     private suspend fun dexes(): List<Pair<String, String>> =
-        dexList.get() ?: parseDexes(post("{\"type\":\"perpDexs\"}", httpClient)).also { dexList.put(it) }
+        dexList.get { parseDexes(post("{\"type\":\"perpDexs\"}", httpClient)) }
 
     /**
      * Every listed perpetual: the main market and each HIP-3 market. A market group that fails keeps its coins from
