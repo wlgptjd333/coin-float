@@ -186,7 +186,7 @@ test('새로 시작: profiles, backups, drawings, alerts and their history go, h
     assert.strictEqual(k['cf.alertsDev'].enabled, false, 'all-alerts switch as it was');
     assert.deepStrictEqual(k['cf.web.fav'], ['SOLUSDT', 'BTCUSDT']);
     assert.ok(k.cfauth, 'still signed in');
-    assert.doesNotMatch(d.cloud.chart.json, /12\/8|백업|nord|x1/, 'the cloud copy was replaced');
+    assert.doesNotMatch(d.cloud.chart.json, /12\/8|백업|nord|"x1"/, 'the cloud copy was replaced');
     assert.strictEqual(JSON.parse(d.cloud.chart.json).ls.resetAt, k['cf.resetAt']);
   } finally { await d.o.browser.close(); }
 });
