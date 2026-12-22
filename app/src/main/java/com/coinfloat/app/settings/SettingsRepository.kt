@@ -243,11 +243,13 @@ class SettingsRepository(
             val at = list.indexOf(upper)
             // Requirements: keep at least 1 symbol
             if (at < 0 || list.size <= 1) return@edit
-            removed = RemovedSymbol(upper, at, upper !in readHidden(preferences))
             val cleaned = list - upper
-            preferences[KEY_SELECTED_SYMBOLS] = cleaned.joinToString(",")
             val hidden = readHidden(preferences).intersect(cleaned.toSet())
-            preferences[KEY_HIDDEN_OVERLAY] = (if (hidden.size >= cleaned.size) hidden - cleaned.first() else hidden).joinToString(",")
+            // the window is never left empty: the first coin shows instead, and undo hides it again
+            val forced = if (hidden.size >= cleaned.size) cleaned.first() else null
+            removed = RemovedSymbol(upper, at, upper !in readHidden(preferences), forced)
+            preferences[KEY_SELECTED_SYMBOLS] = cleaned.joinToString(",")
+            preferences[KEY_HIDDEN_OVERLAY] = (hidden - setOfNotNull(forced)).joinToString(",")
         }
         return removed
     }
