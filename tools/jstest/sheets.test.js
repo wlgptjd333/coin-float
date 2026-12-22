@@ -121,3 +121,22 @@ test('picking a drawing from the list while every drawing is hidden (숨기기) 
     assert.equal(s.DR.sel, 1);
     assert.equal(s.DR.hidden, false, 'a selection bar for a drawing no one sees is gone: the drawings are shown again');
 });
+
+test('the wiki search left empty gives the sheet its own height and grip back (it stayed full screen)', function () {
+    var cls = {}, opened = [];
+    var bg = { classList: { add: function (c) { cls[c] = true; }, remove: function (c) { delete cls[c]; }, contains: function (c) { return !!cls[c]; } } };
+    var CF = { HELP: {}, openSheet: function (t, rows) { opened.push(rows); }, navRow: fakeEl, noteRow: fakeEl, sectionTitle: fakeEl,
+        helpBox: fakeEl, helpTextOf: function (k) { return CF.HELP[k]; } };
+    var doc = { createElement: fakeEl, activeElement: null, getElementById: function (id) { return id === 'sheet_bg' ? bg : fakeEl('div'); } };
+    run(load.read('help.js'), { window: { CF: CF }, document: doc, String: String, setTimeout: function (fn) { fn(); } });
+    CF.openGuide();
+    var inp = opened[0][0].querySelector('input');
+    inp.value = ''; inp.onfocus();
+    assert.equal(bg.classList.contains('find'), true);
+    inp.onblur();
+    assert.equal(bg.classList.contains('find'), false);
+    inp.onfocus(); inp.value = 'rsi'; inp.onblur();
+    assert.equal(bg.classList.contains('find'), true, 'with words in it the results keep the full height');
+    inp.value = ''; doc.activeElement = inp; inp.onblur();
+    assert.equal(bg.classList.contains('find'), true, 'focus came straight back (the box tapped again): stays');
+});
