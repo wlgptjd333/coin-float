@@ -97,3 +97,8 @@ test('주요 레벨: the legend\'s level colours go through the legend contrast 
     assert.deepEqual(raw, [], 'no raw colour: ' + h);
     assert.equal(lifted.length, 6, 'PWH PWL PDH PDL DO WO');
 });
+
+test('투매 is offered only on Binance coins, where its data exists', function () {
+    var src = require('./load').read('signals.js');
+    assert.match(src, /k: 'sc', t: 'bool'[^\n]*showIf: function \(\) \{ return CF\.venue\(\) === 'bn'; \}/);
+});

@@ -34,7 +34,8 @@ CF.defineSettings('exh', {
     title: '소진 마커', onChange: function () { exh.key = ''; sc.key = ''; exhSync(); },
     fields: [
         { t: 'sec', label: '보일 마커' },
-        { k: 'sc', t: 'bool', label: '투매 (보라색 점)', def: true },
+        // 투매 comes from Binance's taker-buy volume: on other venues the switch would do nothing, so it is not offered there
+        { k: 'sc', t: 'bool', label: '투매 (보라색 점)', def: true, showIf: function () { return CF.venue() === 'bn'; } },
         { k: 'low', t: 'bool', label: '저점 소진 (노란색 세모)', def: true },
         { k: 'high', t: 'bool', label: '고점 소진', def: false },
         { k: 'tags', t: 'bool', label: '이름 표시', def: false },
