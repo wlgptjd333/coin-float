@@ -1,5 +1,5 @@
 // The web version's index.html, made from the app's chart.html. pages.yml runs this when it assembles the site, and the
-// browser tests (tools/e2e/harness.js) serve the page it makes, so the tests see what is deployed.
+// browser tests (tools/e2e/harness.js) and the preview (tools/preview/Serve.java) serve the page it makes, so they show what is deployed.
 //   node tools/site/page.js app/src/main/assets/chart.html > _site/index.html
 //
 // - web.js (coin search, address bar, tab title; it stands in for the app) goes right before chart.js.
