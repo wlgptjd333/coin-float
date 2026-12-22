@@ -1601,7 +1601,7 @@ function spotRefresh() { clearTimeout(spot.updT); spot.updT = 0; var o = subLive
 function spotFill() {
     if (!ind.cvd || !spotOn() || !candles.length || !active) return;
     var sym = spotSymbol(); if (!sym) { spot.none = true; spotRefresh(); return; }
-    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.last = 0; spot.none = noSpot()[sym] === 1; spot.seq++; }
+    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.last = 0; spot.none = noSpot()[sym] === 1; spot.seq++; spot.busy = false; }
     if (spot.none) { spotRefresh(); return; }
     if (spot.busy) return;
     var first = candles[0].time;
@@ -1620,8 +1620,10 @@ function spotFill() {
         spot.from = rows.length ? Math.floor(rows[0][0] / 1000) : first;
         if (rows.length < 1000) spot.from = Math.min(spot.from, first);       // listed later than our first candle
     }).catch(function () { /* the perp CVD still works */ }).then(function () {
-        spot.busy = false;
+        // an answer for a coin or interval left meanwhile is not the one in flight now: clearing busy for it let the next
+        // full repaint ask for the new page a second time while the first was still on its way
         if (seq !== spot.seq) return;
+        spot.busy = false;
         spotRefresh();
         if (fetched && !spot.none && spot.from > first) spotFill();
     });
@@ -4968,17 +4970,21 @@ function getKlines(sym, iv, q) {
         return (Array.isArray(a) ? a : []).map(function (c) { var vol = +c.v, qv = vol * +c.c; return [c.t, c.o, c.h, c.l, c.c, c.v, c.T, qv, c.n, vol / 2, qv / 2]; }).slice(-q.limit);
     });
 }
-var hl = { ws: null, subs: {}, gen: 0, delay: 1000, upAt: 0, timer: 0, ping: 0, open: false, opened: false };
+var hl = { ws: null, subs: {}, gen: 0, delay: 1000, upAt: 0, timer: 0, ping: 0, lingerT: 0, open: false, opened: false };
 function hlSend(method, s) { try { hl.ws.send(JSON.stringify({ method: method, subscription: s })); } catch (e) { /* socket gone */ } }
 function hlSub(s, handler) {
     var k = JSON.stringify(s); hl.subs[k] = { s: s, h: handler };
+    clearTimeout(hl.lingerT); hl.lingerT = 0;
     if (hl.open) hlSend('subscribe', s); else hlConnect();
 }
+// the last subscription gone: the socket stays a moment for the next coin's or interval's (see LINGER_MS)
 function hlUnsub(s) {
     var k = JSON.stringify(s); if (!hl.subs[k]) return;
     delete hl.subs[k];
     if (hl.open) hlSend('unsubscribe', s);
-    if (!Object.keys(hl.subs).length) hlShutdown(true);
+    if (Object.keys(hl.subs).length) return;
+    if (!hl.ws) { hlShutdown(true); return; }
+    if (!hl.lingerT) hl.lingerT = setTimeout(function () { hl.lingerT = 0; if (!Object.keys(hl.subs).length) hlShutdown(true); }, LINGER_MS);
 }
 function hlConnect() {
     if (hl.ws || !active || !Object.keys(hl.subs).length) return;
@@ -5015,7 +5021,7 @@ function hlWatch(now) {
 }
 function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); spotWatch(now); }
 function hlShutdown(reset) {
-    hl.gen++; clearTimeout(hl.timer); clearInterval(hl.ping); hl.open = false; if (reset) hl.opened = false;
+    hl.gen++; clearTimeout(hl.timer); clearInterval(hl.ping); clearTimeout(hl.lingerT); hl.lingerT = 0; hl.open = false; if (reset) hl.opened = false;
     if (hl.ws) { try { hl.ws.close(); } catch (e) { /* ignore */ } hl.ws = null; }
 }
 
@@ -5405,7 +5411,7 @@ function orderTimer(ms, flush) {
         cancel: function () { clearTimeout(t); t = 0; }
     };
 }
-function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; this.live = {}; this.flushT = 0; this.flushAt = 0; }
+function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; this.live = {}; this.flushT = 0; this.flushAt = 0; this.lingerT = 0; }
 Stream.prototype.names = function () { return Object.keys(this.subs); };
 Stream.prototype.connect = function () {
     if (this.ws || !active || !this.names().length) return;
@@ -5473,17 +5479,26 @@ Stream.prototype.sub = function (name, handler) {
     var list = this.subs[name];
     if (!list) list = this.subs[name] = [];
     if (list.indexOf(handler) < 0) list.push(handler);
+    clearTimeout(this.lingerT); this.lingerT = 0;
     if (this.open) this.flushSoon(); else this.connect();
 };
+// A coin or interval switch drops every stream (the candles' kline, the features') and takes the new ones a moment
+// later, once the candles are in. The socket was closed at the first moment and a new one opened at the second: a fresh
+// TCP + TLS handshake to Binance for each switch, and live data that much later. With nothing left, the socket now stays
+// LINGER_MS (unsubscribed, so silent) for streams that follow, and closes then if none came.
+var LINGER_MS = 5000;
 Stream.prototype.unsub = function (name, handler) {
     var list = this.subs[name]; if (!list) return;
     if (handler) { var i = list.indexOf(handler); if (i >= 0) list.splice(i, 1); if (list.length) return; }
     delete this.subs[name];
-    if (!this.names().length) this.shutdown(true);
-    else if (this.open) this.flushSoon();
+    if (this.names().length) { if (this.open) this.flushSoon(); return; }
+    if (!this.ws) { this.shutdown(true); return; }
+    if (this.open) this.flushSoon();
+    var self = this;
+    if (!this.lingerT) this.lingerT = setTimeout(function () { self.lingerT = 0; if (!self.names().length) self.shutdown(true); }, LINGER_MS);
 };
 Stream.prototype.shutdown = function (reset) {
-    this.gen++; clearTimeout(this.timer); clearTimeout(this.flushT); this.flushT = 0; this.live = {}; this.open = false; if (reset) this.opened = false;
+    this.gen++; clearTimeout(this.timer); clearTimeout(this.flushT); this.flushT = 0; clearTimeout(this.lingerT); this.lingerT = 0; this.live = {}; this.open = false; if (reset) this.opened = false;
     if (this.ws) { try { this.ws.close(); } catch (e) { /* ignore */ } this.ws = null; }
 };
 var streams = { market: new Stream('market/stream'), pub: new Stream('public/stream') };
