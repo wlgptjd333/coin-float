@@ -399,7 +399,7 @@ function liqPrune() {
     Object.keys(liq.min).forEach(function (k) { if (+k < cut) delete liq.min[k]; else any = true; });
     liq.hasMin = any;
 }
-function liqStore() { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
+function liqStore() { liqPrune(); liq.dirty = false; if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
 // Three days of minutes are about 300 KB, so at most one write per LIQ_SAVE_MS however often liquidations come (a timer
 // restarted by each one never saved during a cascade). Hiding the page or changing coin saves at once (liqClose), so the
 // timer only guards against the page being killed while on screen: every 30 s it rewrote ~0.3 MB of localStorage (and
@@ -418,7 +418,7 @@ function liqAdd(src, tMs, side, price, usd) {
     b['p' + side] = (b['p' + side] || 0) + price * usd;                                // for the per-candle bubble's price
     b['u' + side] = (b['u' + side] || 0) + usd;
     if (src !== 'bn') b.x = (b.x || 0) + usd;                                          // part from the other exchanges
-    liq.ver++;
+    liq.ver++; liq.dirty = true;
     var lc = CF.S('liq');
     if (lc.bubbles && lc.flash !== false) flashStart(liq, { t: t, side: side });
     if (lc.bubbles && lc.group !== 'off') CF.redraw();                                 // the candle's bubble grows
@@ -927,14 +927,20 @@ function liqCollect(who, on) {
     if (was && (!now || liq.sym !== sym)) liqClose();
     if (now && (!was || liq.sym !== sym)) liqOpen(sym);
 }
+// Leaving the chart (the app to the background, another coin) saved the stored minutes (about 0.3 MB of JSON, written on
+// the main thread) every time, even when no liquidation had come since the last save, and coming back read and parsed
+// them again. They are now written only when something changed, and the last coin's are kept in memory, so a return to
+// it reads nothing (what is stored is the same).
 function liqOpen(sym) {
-    var cutoff = Date.now() / 1000 - LIQ_KEEP;
-    liq.sym = sym; liq.name = sym.toLowerCase() + '@forceOrder'; liq.key = liqKey(); liq.mkey = 'liq.m.' + sym;
-    liq.list = (LS.get(liq.key, []) || []).filter(function (e) { return e && e.t > cutoff; });
-    liq.min = LS.get(liq.mkey, null);
+    var cutoff = Date.now() / 1000 - LIQ_KEEP, mem = liq.mem && liq.mem.sym === sym ? liq.mem : null;
+    liq.mem = null;
+    liq.sym = sym; liq.name = sym.toLowerCase() + '@forceOrder'; liq.key = liqKey(); liq.mkey = 'liq.m.' + sym; liq.dirty = false;
+    liq.list = (mem ? mem.list : LS.get(liq.key, []) || []).filter(function (e) { return e && e.t > cutoff; });
+    liq.min = mem ? mem.min : LS.get(liq.mkey, null);
     if (!liq.min || typeof liq.min !== 'object') {                                    // first run after the update: rebuild from the saved events
         liq.min = {};
         liq.list.forEach(function (e) { var m = e.t - e.t % 60, b = liq.min[m] || (liq.min[m] = { L: 0, S: 0 }); b[e.side] += e.usd; });
+        liq.dirty = true;
     }
     liqPrune(); liq.ver++; liq.cache = null;
     streams.market.sub(liq.name, liq.handler = function (d) {
@@ -950,7 +956,8 @@ function liqClose() {
     liqXStop();
     clearTimeout(liq.refT); liq.refT = null;
     clearTimeout(liq.saveT); liq.saveT = null;
-    if (liq.key) liqStore();
+    if (liq.key && liq.dirty) liqStore();
+    if (liq.sym) liq.mem = { sym: liq.sym, list: liq.list.slice(-400), min: liq.min };
     liq.list = []; liq.min = {}; liq.hasMin = false; liq.ver++; liq.cache = null; liq.sym = null; liq.key = null;
 }
 function liqSyncFade() {
