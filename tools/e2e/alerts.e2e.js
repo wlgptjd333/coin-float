@@ -259,6 +259,23 @@ test('browser: a download that never answers does not stop the checks', async ()
   } finally { await browser.close(); }
 });
 
+test('browser: with two tabs open only one watches, and the other takes over when it closes', async () => {
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true })], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  let socks = 0;
+  const { browser, page, errors } = await open({ storage, klines: spiky([]), ws: ws => { if (/ethusdt@kline_5m/.test(ws.url())) socks++; } });
+  try {
+    const p2 = await page.context().newPage();
+    await p2.goto(page.url()); await p2.waitForTimeout(2500);
+    assert.deepStrictEqual([await page.evaluate(() => window.__alerts.leader()), await p2.evaluate(() => window.__alerts.leader())], [true, false]);
+    assert.strictEqual(socks, 1, 'one real-time socket for both tabs');
+    await page.close();
+    await p2.waitForFunction(() => window.__alerts.leader(), null, { timeout: 5000 });
+    await p2.waitForTimeout(1500);
+    assert.strictEqual(socks, 2, 'the tab that took over opened its own');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('알람 추가: 종류를 고르면 문장과 함께 열리고, 고른 대로 문장이 바뀌고, 저장됨', async () => {
   const { browser, page, errors } = await open({ viewport: { width: 360, height: 780 }, storage: Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS) });
   try {
