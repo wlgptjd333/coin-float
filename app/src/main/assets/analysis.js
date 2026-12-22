@@ -204,7 +204,7 @@ function bigFib(cs, last, A, isLog) {
         if (H.i > L.i) { a = L; b = H; } else { a = H; b = L; }
     }
     var up = b.p > a.p, size = Math.abs(b.p - a.p);
-    if (size < A * 3) return null;
+    if (!(size > 0) || size < A * 3) return null;                         // flat candles (ATR 0): no swing, not six lines on one price
     var useLog = !!isLog && a.p > 0 && b.p > 0;
     return { a: a, b: b, up: up, log: useLog, levels: FIB_R.map(function (r) {
         return { r: r, p: useLog ? Math.exp(Math.log(b.p) - (Math.log(b.p) - Math.log(a.p)) * r) : b.p + (up ? -1 : 1) * r * size };

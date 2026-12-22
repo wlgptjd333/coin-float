@@ -118,3 +118,12 @@ test('big-timeframe levels: downloaded again once the big candle has closed, not
     assert.strictEqual(calls, 2);
     assert.strictEqual(A.closeOf(Date.UTC(2026, 1, 1) / 1000, Date.UTC(2026, 0, 1) / 1000, '1M'), Date.UTC(2026, 2, 1) / 1000, 'a month closes when the next one starts');
 });
+
+test('flat candles: no Fibonacci drawn on one price', function () {
+    var cs = [], i;
+    for (i = 0; i < 200; i++) cs.push(bar(i, 1, 1, 1, 1));
+    var A = load(), r = A.analyze(cs, 198, true);
+    assert.strictEqual(r.atr, 0);
+    assert.strictEqual(A.bigFib(cs, 198, r.atr, false), null);
+    assert.strictEqual(A.bigFib(cs, 198, r.atr, true), null);
+});
