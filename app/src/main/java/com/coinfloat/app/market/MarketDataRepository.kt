@@ -139,6 +139,23 @@ class MarketDataRepository(
             return next
         }
 
+        /**
+         * A 24 h open heard from longer ago than this belongs to an earlier connection: while a socket is up, a coin
+         * whose price moves brings a fresh one every 0.5-1 s (Binance's mini ticker, Hyperliquid's context with the price).
+         */
+        const val DAY_OPEN_FRESH_MS = 60_000L
+
+        /** The longest a new price waits for its fresh 24 h open (see [holdForFreshOpen]). */
+        const val FRESH_OPEN_WAIT_MS = 1_500L
+
+        /**
+         * Whether a new price waits for the 24 h open that comes with it. After a pause (screen off, the app in the
+         * background) Binance's candle and trade streams bring the first price up to half a second before the mini ticker
+         * brings the 24 h open; that price used to be shown against the open cached before the pause, hours old, so the
+         * 24 h change showed a wrong figure and jumped half a second later. [openAt]: when the cached open was heard.
+         */
+        fun holdForFreshOpen(now: Long, openAt: Long?): Boolean = openAt != null && now - openAt > DAY_OPEN_FRESH_MS
+
         /** A symbol that no screen has asked for in this long loses its cached price, 24 h open and stats. */
         const val PRICE_KEEP_MS = 30 * 60_000L
 
@@ -197,6 +214,12 @@ class MarketDataRepository(
 
     private val priceCache = java.util.concurrent.ConcurrentHashMap<String, MarketPrice>()
     private val dayOpenCache = java.util.concurrent.ConcurrentHashMap<String, BigDecimal>()
+    // when each symbol's 24 h open was last heard (changed or not), and the new prices waiting for a fresh one
+    private val dayOpenAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val waitingForOpen = java.util.concurrent.ConcurrentHashMap<String, AggTradeEvent>()
+    private val waitRelease = java.util.concurrent.atomic.AtomicBoolean(false)
+    internal var clock: () -> Long = { System.currentTimeMillis() }     // for tests
+    internal val binanceFeedForTest: BinanceFuturesClient get() = binanceClient
     // the price text each symbol last published with (an unchanged tick allocates nothing)
     private val lastPriceStr = java.util.concurrent.ConcurrentHashMap<String, String>()
     // when each symbol was last among the wanted ones (see [forgetUnwanted]); guarded by [reconcileLock]
@@ -241,34 +264,25 @@ class MarketDataRepository(
                     if (prev?.price != null && lastPriceStr[event.symbol] == event.price && prev.dayOpen == dayOpen) {
                         return@collect
                     }
-                    val bdPrice = try {
-                        BigDecimal(event.price)
-                    } catch (_: Exception) {
-                        null
+                    if (dayOpen != null && holdForFreshOpen(clock(), dayOpenAt[event.symbol])) {
+                        waitingForOpen[event.symbol] = event
+                        releaseWaitingLater()
+                        return@collect
                     }
-                    var updated = false
-                    priceCache.compute(event.symbol) { _, cur ->
-                        val latestOpen = dayOpenCache[event.symbol] ?: cur?.dayOpen
-                        if (cur?.price != null && lastPriceStr[event.symbol] == event.price && cur.dayOpen == latestOpen) {
-                            cur
-                        } else {
-                            lastPriceStr[event.symbol] = event.price
-                            updated = true
-                            MarketPrice(
-                                symbol = event.symbol,
-                                price = bdPrice,
-                                eventTime = event.eventTime,
-                                dayOpen = latestOpen
-                            )
-                        }
-                    }
-                    if (updated) publishPending.trySend(Unit)
+                    waitingForOpen.remove(event.symbol)
+                    applyPrice(event)
                 }
             }
             launch {
                 merge(binanceClient.dayEvents, hyperliquidClient.dayEvents).collect { event ->
                     val open = event.open.toBigDecimalOrNull() ?: return@collect
-                    if (dayOpenCache.put(event.symbol, open) == open) return@collect     // unchanged: nothing to redraw
+                    dayOpenAt[event.symbol] = clock()
+                    val waiting = waitingForOpen.remove(event.symbol)
+                    if (dayOpenCache.put(event.symbol, open) == open && waiting == null) return@collect     // unchanged: nothing to redraw
+                    if (waiting != null) {
+                        applyPrice(waiting)                     // the new price with its own 24 h open, in one publish
+                        return@collect
+                    }
                     var updated = false
                     priceCache.computeIfPresent(event.symbol) { _, cur ->
                         if (cur.dayOpen == open) cur else {
@@ -283,6 +297,44 @@ class MarketDataRepository(
             for (signal in publishPending) {
                 _marketPrices.value = priceCache.toMap()
                 delay(PUBLISH_INTERVAL_MS)      // events arriving meanwhile collapse into the next single publish
+            }
+        }
+    }
+
+    /** Puts a new price into the cache with the latest 24 h open, and has it published. */
+    private fun applyPrice(event: AggTradeEvent) {
+        val bdPrice = try {
+            BigDecimal(event.price)
+        } catch (_: Exception) {
+            null
+        }
+        var updated = false
+        priceCache.compute(event.symbol) { _, cur ->
+            val latestOpen = dayOpenCache[event.symbol] ?: cur?.dayOpen
+            if (cur?.price != null && lastPriceStr[event.symbol] == event.price && cur.dayOpen == latestOpen) {
+                cur
+            } else {
+                lastPriceStr[event.symbol] = event.price
+                updated = true
+                MarketPrice(
+                    symbol = event.symbol,
+                    price = bdPrice,
+                    eventTime = event.eventTime,
+                    dayOpen = latestOpen
+                )
+            }
+        }
+        if (updated) publishPending.trySend(Unit)
+    }
+
+    /** A price whose fresh 24 h open does not come within [FRESH_OPEN_WAIT_MS] is shown with the one there is. */
+    private fun releaseWaitingLater() {
+        if (!waitRelease.compareAndSet(false, true)) return
+        clientScope.launch {
+            delay(FRESH_OPEN_WAIT_MS)
+            waitRelease.set(false)
+            for ((symbol, event) in waitingForOpen) {
+                if (waitingForOpen.remove(symbol, event)) applyPrice(event)
             }
         }
     }
@@ -342,6 +394,8 @@ class MarketDataRepository(
         for (s in gone) {
             priceCache.remove(s)
             dayOpenCache.remove(s)
+            dayOpenAt.remove(s)
+            waitingForOpen.remove(s)
             lastPriceStr.remove(s)
             heardAt.remove(s)
             lastWanted.remove(s)
