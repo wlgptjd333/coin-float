@@ -148,3 +148,127 @@ test('a selected drawing switched off for the new interval is let go; one shown 
     s.DR.sel = 2; s.dropHiddenSel();
     assert.equal(s.DR.sel, 2);
 });
+
+// The time <-> candle mapping, the anchored VWAP and the position outcome on a fake chart: 10 px a candle, x = 100 + 10 x
+// logical index, y = 500 - price (the engine's own conversions round to whole candles, as the real one does).
+var T0 = 1700006400;                                                 // a round hour (UTC)
+function rows(sec, n, at) {
+    var out = [];
+    for (var i = 0; i < n; i++) { var p = at ? at(i) : 100 + i; out.push({ time: T0 + i * sec, open: p, high: p + 1, low: p - 1, close: p, volume: 1 + i, buy: 0.5 }); }
+    return out;
+}
+function geo(pieces, iv, list) {
+    var src = load.read('chart.js'), SECS = { '1m': 60, '15m': 900, '1h': 3600, '4h': 14400 };
+    var code = cut(src, 'function logicalOfTime(', '// does a box (pane pixels)');
+    (pieces || []).forEach(function (p) { code += '\n' + cut(src, p[0], p[1]); });
+    var ctx = {
+        candles: list, interval: iv, symbol: 'BTCUSDT', MAGNET: 'weak', DR: { list: [], redraw: function () {} }, gesture: null,
+        curSec: function () { return SECS[ctx.interval]; }, nextOpen: function (t) { return t + SECS[ctx.interval]; },
+        S: function () { return { scale: 'normal' }; },
+        chart: {
+            timeScale: function () { return {
+                logicalToCoordinate: function (i) { return ctx.empty ? null : 100 + i * 10; },
+                coordinateToLogical: function (x) { return ctx.empty ? null : Math.round((x - 100) / 10); },
+                getVisibleLogicalRange: function () { return { from: 0, to: ctx.candles.length }; }
+            }; },
+            paneSize: function () { return { width: 800, height: 600 }; }
+        },
+        mainSeries: function () { return { priceToCoordinate: function (p) { return 500 - p; }, coordinateToPrice: function (y) { return 500 - y; } }; },
+        clampN: function (v, a, b) { return v < a ? a : v > b ? b : v; },
+        WeakMap: WeakMap, Math: Math, JSON: JSON, isFinite: isFinite, Float64Array: Float64Array
+    };
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    return ctx;
+}
+var AVWAP = ['var avwapCache', 'function paintAvwap('], INIT = ['function initDrawing(', '// writing / editing a text drawing'];
+
+test('an anchored VWAP drawn on 15m starts at the hourly candle that holds its anchor candle', function () {
+    var s = geo([AVWAP], '1h', rows(3600, 10));
+    var d = { id: 1, type: 'avwap', a: { time: T0 + 3 * 3600 + 900, price: 100 } };   // the 15m candle at 03:15
+    assert.equal(s.avwapOf(d).i0, 3, 'the 03:00 hourly candle, not 04:00');
+    s.candles = rows(3600, 10); d = { id: 1, type: 'avwap', a: { time: T0 + 3 * 3600, price: 100 } };
+    assert.equal(s.avwapOf(d).i0, 3, 'a candle\'s own open time is that candle');
+});
+
+test('an anchored VWAP on the forming 1m candle still shows on the hourly chart', function () {
+    var s = geo([AVWAP], '1h', rows(3600, 10));
+    var d = { id: 1, type: 'avwap', a: { time: T0 + 9 * 3600 + 37 * 60, price: 100 } };  // 09:37, inside the forming 09:00 candle
+    var r = s.avwapOf(d);
+    assert.ok(r, 'it vanished: no hourly candle opens at or after 09:37 yet');
+    assert.equal(r.i0, 9);
+    assert.equal(s.avwapOf({ id: 2, type: 'avwap', a: { time: T0 + 10 * 3600, price: 1 } }), null, 'one in the future has no candle');
+});
+
+test('a position drawn on 15m counts the first hourly candle after its entry', function () {
+    // entry at 02:15 inside the 02:00 hourly candle; the 03:00 candle reaches the target
+    var s = geo([['var posCache', 'function paintPosition(']], '1h', rows(3600, 6, function (i) { return i === 3 ? 120 : 100; }));
+    var d = { id: 1, type: 'long', a: { time: T0 + 2 * 3600 + 900, price: 100 }, b: { time: T0 + 5 * 3600, price: 110 }, c: { time: T0 + 2 * 3600 + 900, price: 90 } };
+    var o = s.positionOutcome(d);
+    assert.equal(o.kind, 'target', 'the 03:00 candle was skipped');
+    assert.equal(o.i, 3);
+});
+
+test('an anchored VWAP tapped right of the newest candle starts on the newest, so it is drawn and can be tapped', function () {
+    var s = geo([AVWAP, INIT], '1h', rows(3600, 10));
+    var d = { id: 1, type: 'avwap', a: { time: s.timeOfLogical(12.4), price: 100 } };
+    s.initDrawing(d);
+    assert.equal(d.a.time, T0 + 9 * 3600);
+    assert.ok(s.avwapOf(d), 'it was kept in the future: no candle, nothing drawn');
+    var e = { id: 2, type: 'avwap', a: { time: s.timeOfLogical(4.6), price: 100 } };
+    s.initDrawing(e);
+    assert.equal(e.a.time, T0 + 5 * 3600, 'the candle under the tap, as before');
+});
+
+test('dragging an anchored VWAP\'s handle puts it on the candle under the finger', function () {
+    var s = geo([AVWAP, INIT, ['function anchorAt(', '// ---- interaction'], ['function onMove(', 'var lastTap']], '1h', rows(3600, 10));
+    s.MAGNET = 'off'; s.local = function (e) { return { x: e.x, y: e.y }; }; s.ONE_POINT = { avwap: 1 };
+    var d = { id: 1, type: 'avwap', a: { time: T0 + 2 * 3600, price: 300 } };
+    var ev = function (x, y) { return { x: x, y: y, pointerId: 1, stopPropagation: function () {}, preventDefault: function () {} }; };
+    s.gesture = { mode: 'handle', d: d, which: 'a', startP: { x: 120, y: 200 }, moved: false, id: 1 };
+    s.onMove(ev(147, 200));                                          // x 147 = logical 4.7: on candle 5's body
+    assert.equal(s.avwapOf(d).i0, 5, 'it went to candle 4 (left of the finger)');
+    assert.equal(d.a.time, T0 + 5 * 3600);
+    s.gesture = { mode: 'move', d: d, startP: { x: 150, y: 200 }, moved: false, id: 1, orig: { a: { x: 150, y: 200 }, b: null, c: null } };
+    s.onMove(ev(127, 200));                                          // dragged 2.3 candles left: logical 2.7, on candle 3
+    assert.equal(d.a.time, T0 + 3 * 3600);
+});
+
+test('a second finger (a pinch) before the end point of a tap-tap line keeps its first point and hint', function () {
+    var s = geo([['function anchorAt(', '// ---- interaction'], ['function onDown(', 'function onMove('], ['function cancelGesture()', 'function swallow(']], '1h', rows(3600, 10));
+    var hints = [], tools = [];
+    s.DR = { list: [], tool: 'trend', draft: null, hidden: false, redraw: function () {} };
+    s.rpPicking = function () { return false; }; s.inMain = function () { return true; }; s.local = function (e) { return { x: e.x, y: e.y }; };
+    s.wrap = { setPointerCapture: function () {} }; s.ONE_POINT = {}; s.cloneA = function (a) { return { time: a.time, price: a.price }; };
+    s.showHint = function (m) { hints.push(m); }; s.setTool = function (t) { tools.push(t); s.DR.tool = t; s.DR.draft = null; hints.push('first'); };
+    var ev = function (x, primary) { return { x: x, y: 200, pointerId: primary ? 1 : 2, isPrimary: primary, target: {}, stopPropagation: function () {}, preventDefault: function () {} }; };
+    // the first tap put the start point down and waits for the end point
+    s.DR.draft = { id: 0, type: 'trend', a: { time: T0 + 2 * 3600, price: 300 }, b: { time: T0 + 2 * 3600, price: 300 }, awaiting: true };
+    s.onDown(ev(160, true));                                          // finger one goes down ...
+    s.onDown(ev(190, false));                                         // ... and a second one: a pinch
+    assert.ok(s.DR.draft, 'the start point was thrown away');
+    assert.equal(s.DR.draft.awaiting, true, 'the next tap still places the end point');
+    assert.equal(s.DR.draft.a.time, T0 + 2 * 3600);
+    assert.equal(hints[hints.length - 1], '끝점을 누르세요', 'the hint was cleared while the tool stayed on');
+    // a drag that draws the whole line at once starts again from its first point, with its hint
+    s.DR.draft = null; s.gesture = null;
+    s.onDown(ev(160, true)); s.onDown(ev(190, false));
+    assert.equal(s.DR.draft, null);
+    assert.deepEqual(tools, ['trend'], 'the tool is set again, which puts its first hint back');
+});
+
+test('a line drawn over a position box is picked near the line; the box anywhere else inside it', function () {
+    var s = geo([['function px(a)', 'function label('], ['function segDist(', '// ---- pointer -> anchor'], ['function rayEnd(', 'function drawingColor('], ['function trendEnds(', '// "+1,234.5']], '1h', rows(3600, 10));
+    s.drawingVisible = function () { return true; };
+    var box = { id: 1, type: 'long', a: { time: T0, price: 300 }, b: { time: T0 + 8 * 3600, price: 380 }, c: { time: T0, price: 260 } };
+    var line = { id: 2, type: 'trend', a: { time: T0 + 2 * 3600, price: 310 }, b: { time: T0 + 6 * 3600, price: 350 } };
+    s.DR.list = [box, line];
+    // the box: x 100 .. 180, y 120 (target) .. 240 (stop); the line from (120, 190) to (160, 150)
+    assert.equal(s.hitDrawing({ x: 140, y: 171 }), line, 'the line sat inside the box and could never be selected');
+    assert.equal(s.hitDrawing({ x: 110, y: 230 }), box, 'away from the line the box is picked');
+    var box2 = JSON.parse(JSON.stringify(box)); box2.id = 3;
+    s.DR.list = [box, box2];
+    assert.equal(s.hitDrawing({ x: 110, y: 230 }), box2, 'of two boxes on top of each other, the one on top');
+    s.DR.list = [box, line];
+    assert.equal(s.hitDrawing({ x: 400, y: 50 }), null, 'nothing there');
+});
