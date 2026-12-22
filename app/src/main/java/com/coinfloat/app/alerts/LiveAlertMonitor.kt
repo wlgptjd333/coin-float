@@ -40,6 +40,7 @@ internal object LiveBars {
      * What to do with a forming candle: wait while the history is loading (after unlock or a reconnect the closed
      * candles can be hours old, and checking the new candle against them gives false alerts), load the history when it
      * is missing or a candle is missing (once per gap: a market can be closed for the weekend), otherwise check.
+     * [lastGapOpen] is the gap whose download succeeded: after a failed one the closed candles are still old.
      */
     fun gate(closedLastOpen: Long?, barOpen: Long, intervalMs: Long, weekly: Boolean, loading: Boolean, lastGapOpen: Long): Gate = when {
         loading -> Gate.SKIP
@@ -50,15 +51,30 @@ internal object LiveBars {
     }
 
     /**
+     * Whether a LOAD of [gate] for a gap starts a download now: the first try for a gap at once, a retry of the same gap
+     * (the download failed) at most every [retryMs], so a venue that keeps failing is not asked every 0.7 s.
+     */
+    fun loadNow(barOpen: Long, triedGapOpen: Long, now: Long, lastLoad: Long, retryMs: Long): Boolean =
+        barOpen != triedGapOpen || now - lastLoad >= retryMs
+
+    /**
      * A downloaded history together with the candles that closed while it was on its way (the download drops the
      * forming candle; if that one closed meanwhile it is kept, not lost until the next reload).
      */
     /**
      * How long a venue's socket may stay silent before it is reconnected: [base] at first, doubling with every silent
      * reconnect in a row (a coin delisted from the futures stream is accepted but never sends), up to half an hour.
-     * Any message brings it back to [base].
+     * A candle frame brings it back to [base].
      */
     fun silenceLimit(strikes: Int, base: Long): Long = (base shl strikes.coerceIn(0, 4)).coerceAtMost(30 * 60_000L)
+
+    /**
+     * Whether a frame carries a candle. Only these reset the backoff: Hyperliquid also sends subscription acks, errors
+     * and pongs, and a server that acks and then closes was reconnected (with a history download) every 3 s.
+     */
+    fun isData(isHl: Boolean, o: JSONObject): Boolean =
+        if (isHl) o.optString("channel") == "candle" && o.optJSONObject("data") != null
+        else o.optJSONObject("data")?.optJSONObject("k") != null
 
     fun merge(fetched: List<Bar>, current: List<Bar>, max: Int = 500): List<Bar> {
         if (fetched.isEmpty()) return current
@@ -95,7 +111,8 @@ object LiveAlertMonitor {
         @Volatile var lastEval = 0L
         @Volatile var loading = false
         @Volatile var lastLoad = 0L
-        @Volatile var lastGapOpen = -1L
+        @Volatile var lastGapOpen = -1L                 // the gap whose download succeeded (see LiveBars.gate)
+        @Volatile var gapTry = -1L                      // the gap whose download was started last
         @Volatile var hlCoin: String? = if (Exchange.of(symbol) == Exchange.HYPERLIQUID) LiveAlertMonitor.resolveHlCoin(symbol) else null
     }
 
@@ -241,9 +258,14 @@ object LiveAlertMonitor {
         openSockets()
     }
 
+    /**
+     * [current]: the socket generation a retry was for. Checked under the lock, because a retry that passed its check just
+     * before a reconnect opened a new socket would otherwise tear that one down.
+     */
     @Synchronized
-    private fun reconnectVenue(isHl: Boolean) {
+    private fun reconnectVenue(isHl: Boolean, current: (() -> Boolean)? = null) {
         if (!running || paused || feeds.isEmpty()) return
+        if (current != null && !current()) return
         Log.d(TAG, "reconnecting ${if (isHl) "Hyperliquid" else "Binance"}")
         if (isHl) {
             closeHyperliquidSocket()
@@ -265,12 +287,12 @@ object LiveAlertMonitor {
                 wait = hlRetryMs
                 hlRetryMs = (hlRetryMs * 2).coerceAtMost(60_000L)
                 hlRetryJob?.cancel()
-                hlRetryJob = scope?.launch { delay(wait); if (current()) reconnectVenue(isHl = true) }
+                hlRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = true, current) }
             } else {
                 wait = bnRetryMs
                 bnRetryMs = (bnRetryMs * 2).coerceAtMost(60_000L)
                 bnRetryJob?.cancel()
-                bnRetryJob = scope?.launch { delay(wait); if (current()) reconnectVenue(isHl = false) }
+                bnRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = false, current) }
             }
         }
     }
@@ -292,7 +314,8 @@ object LiveAlertMonitor {
         closeHyperliquidSocket()
     }
 
-    private fun loadHistory(f: Feed, force: Boolean = false) {
+    /** [gapOpen]: the forming candle after a gap; it counts as handled only once the download succeeds. */
+    private fun loadHistory(f: Feed, force: Boolean = false, gapOpen: Long? = null) {
         val now = System.currentTimeMillis()
         if (f.loading || (!force && now - f.lastLoad < HISTORY_GAP_MS)) return
         f.loading = true
@@ -300,7 +323,10 @@ object LiveAlertMonitor {
         scope?.launch {
             try {
                 val bars = AlertRunner.fetchBars(f.symbol, f.interval, System.currentTimeMillis())
-                if (bars.isNotEmpty()) synchronized(f.lock) { f.closed = LiveBars.merge(bars, f.closed) }
+                if (bars.isNotEmpty()) synchronized(f.lock) {
+                    f.closed = LiveBars.merge(bars, f.closed)
+                    if (gapOpen != null) f.lastGapOpen = gapOpen
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -322,12 +348,14 @@ object LiveAlertMonitor {
         val streams = bn.joinToString("/") { it.symbol.lowercase() + "@kline_" + it.interval }
         bnSocket = http.newWebSocket(Request.Builder().url(BN_WS + streams).build(), listener(isHl = false, current = { gen == bnGen.get() }) { text ->
             val o = JSONObject(text)
-            val d = o.optJSONObject("data") ?: return@listener
-            val k = d.optJSONObject("k") ?: return@listener
-            val f = feeds[d.optString("s") to k.optString("i")] ?: return@listener
+            if (!LiveBars.isData(isHl = false, o)) return@listener false
+            val d = o.getJSONObject("data")
+            val k = d.getJSONObject("k")
+            val f = feeds[d.optString("s") to k.optString("i")] ?: return@listener false
             val bar = Bar(k.getLong("t"), k.getString("o").toDouble(), k.getString("h").toDouble(), k.getString("l").toDouble(),
                 k.getString("c").toDouble(), k.getString("v").toDouble(), k.getString("V").toDouble())
             onCandle(f, bar, k.optBoolean("x"))
+            true
         })
     }
 
@@ -339,12 +367,13 @@ object LiveAlertMonitor {
         hlSocket = http.newWebSocket(Request.Builder().url(HL_WS).build(), object : WebSocketListener() {
             val inner = listener(isHl = true, current = { gen == hlGen.get() }) { text ->
                 val o = JSONObject(text)
-                if (o.optString("channel") != "candle") return@listener
-                val d = o.optJSONObject("data") ?: return@listener
-                val f = hl.firstOrNull { it.hlCoin == d.optString("s") && it.interval == d.optString("i") } ?: return@listener
+                if (!LiveBars.isData(isHl = true, o)) return@listener false
+                val d = o.getJSONObject("data")
+                val f = hl.firstOrNull { it.hlCoin == d.optString("s") && it.interval == d.optString("i") } ?: return@listener false
                 val v = d.optString("v").toDoubleOrNull() ?: 0.0
                 onCandle(f, Bar(d.getLong("t"), d.getString("o").toDouble(), d.getString("h").toDouble(), d.getString("l").toDouble(),
                     d.getString("c").toDouble(), v, v / 2), false)
+                true
             }
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (gen != hlGen.get()) return
@@ -361,24 +390,25 @@ object LiveAlertMonitor {
         })
     }
 
-    private fun listener(isHl: Boolean, current: () -> Boolean, handle: (String) -> Unit) = object : WebSocketListener() {
+    /** [handle] answers whether the frame was a candle it used; only those reset the backoff (see LiveBars.isData). */
+    private fun listener(isHl: Boolean, current: () -> Boolean, handle: (String) -> Boolean) = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             if (!current()) return
             if (isHl) hlLastMsg = System.currentTimeMillis() else bnLastMsg = System.currentTimeMillis()
         }
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (!current()) return
-            val now = System.currentTimeMillis()
+            // any frame shows the socket is alive (Hyperliquid's pong too); only a candle shows it is useful
+            if (isHl) hlLastMsg = System.currentTimeMillis() else bnLastMsg = System.currentTimeMillis()
+            val data = try { handle(text) } catch (e: Exception) { Log.w(TAG, "bad message: ${e.message}"); false }
+            if (!data) return
             if (isHl) {
-                hlLastMsg = now
                 hlRetryMs = 3_000L
                 hlSilent = 0
             } else {
-                bnLastMsg = now
                 bnRetryMs = 3_000L
                 bnSilent = 0
             }
-            try { handle(text) } catch (e: Exception) { Log.w(TAG, "bad message: ${e.message}") }
         }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             if (!current()) return
@@ -413,9 +443,9 @@ object LiveAlertMonitor {
                 if (closed.isEmpty()) {
                     // the first download failed: try again now and then, the socket alone never brings the history
                     if (now - f.lastLoad >= HISTORY_RETRY_MS) loadHistory(f, force = true)
-                } else {
-                    f.lastGapOpen = bar.openTime
-                    loadHistory(f, force = true)
+                } else if (LiveBars.loadNow(bar.openTime, f.gapTry, now, f.lastLoad, HISTORY_RETRY_MS)) {
+                    f.gapTry = bar.openTime
+                    loadHistory(f, force = true, gapOpen = bar.openTime)
                 }
                 return
             }
@@ -454,9 +484,10 @@ object LiveAlertMonitor {
             val store = AlertStore(ctx)
             val state = store.state()
             val disable = HashSet<String>()
-            val stillOn = store.activeRules().map { it.id }.toSet()     // a one-shot rule the close check used up
+            // a one-shot rule the close check used up, or a rule edited while it was checked (the next check uses the new settings)
+            val stored = store.activeRules().associateBy { it.id }
             for ((r, sig) in fired) {
-                if (r.id !in stillOn) continue
+                if (stored[r.id] != r) continue
                 val st = state.optJSONObject(r.id) ?: JSONObject()
                 val sent = st.optJSONArray("keys") ?: JSONArray()
                 if ((0 until sent.length()).any { sent.optString(it) == sig.key }) continue
