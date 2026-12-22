@@ -176,9 +176,9 @@ fun HomeContent(
             SwitchRow(
                 title = "시세창",
                 subtitle = when {
-                    overlayOn -> "다른 앱 위에 ${settings.overlaySymbols.size}개 코인 표시 중"
-                    isServiceActive -> "알림에서 숨겨 둠 · 켜면 다시 보여요"
-                    else -> "켜면 다른 앱 위에 작은 가격 창이 떠요"
+                    overlayOn -> "코인 ${settings.overlaySymbols.size}개 표시 중"
+                    isServiceActive -> "숨겨 둠"
+                    else -> "다른 앱 위에 가격을 띄워요"
                 },
                 checked = overlayOn,
                 onCheckedChange = {
@@ -259,13 +259,7 @@ fun HomeContent(
         }
         if (radar.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
-            SectionLabel("시장 레이더") {
-                Text(
-                    "이상치 ${radar.size}개",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Cf.TextMuted
-                )
-            }
+            SectionLabel("시장 레이더")
             MarketRadarCard(radar, symbolInfo, onOpenChart)
         }
         Spacer(Modifier.height(24.dp))
@@ -431,7 +425,7 @@ private fun HeroCard(
     }
 }
 
-/** One plain sentence about the first coin, from its last 24 h: the last hour and where it sits in the day's range. */
+/** One short line about the first coin, from its last 24 h: the last hour and where it sits in the day's range. */
 private fun summaryOf(base: String, line: List<Float>?): String? {
     if (line == null || line.size < 13) return null
     val last = line.last()
@@ -442,17 +436,12 @@ private fun summaryOf(base: String, line: List<Float>?): String? {
     val hi = line.max(); val lo = line.min()
     val pos = if (hi > lo) (last - lo) / (hi - lo) else 0.5f
     val where = when {
-        pos >= 0.8f -> "하루 범위의 위쪽(고점 근처)"
-        pos <= 0.2f -> "하루 범위의 아래쪽(저점 근처)"
-        else -> "하루 범위의 가운데"
+        pos >= 0.8f -> "하루 고점 근처"
+        pos <= 0.2f -> "하루 저점 근처"
+        else -> "하루 중간쯤"
     }
-    val move = when {
-        kotlin.math.abs(hour) < 0.15f -> "최근 1시간 거의 그대로"
-        hour > 0f -> "최근 1시간 %.2f%% 올랐고".format(hour)
-        else -> "최근 1시간 %.2f%% 내렸고".format(-hour)
-    }
-    val joint = if (kotlin.math.abs(hour) < 0.15f) "이고" else ""
-    return "$base $move$joint, 지금은 ${where}예요."
+    val move = if (kotlin.math.abs(hour) < 0.15f) "1시간 거의 그대로" else "1시간 %+.2f%%".format(hour)
+    return "$base $move · $where"
 }
 
 @Composable
@@ -466,12 +455,12 @@ private fun OneLine(text: String, cta: String = "브리핑 ›", onClick: () -> 
             .background(Cf.Surface)
             .clickable(onClickLabel = if (cta.startsWith("브리핑")) "시장 브리핑 열기" else "차트 열기", onClick = onClick)
             .padding(start = 18.dp, end = 10.dp, top = 13.dp, bottom = 13.dp),
-        verticalAlignment = Alignment.Top
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(Cf.Accent))
+        Box(Modifier.size(6.dp).clip(CircleShape).background(Cf.Accent))
         Spacer(Modifier.width(10.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Cf.Text, modifier = Modifier.weight(1f))
-        Text(cta, style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
+        Text(cta, style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

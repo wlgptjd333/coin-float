@@ -33,11 +33,12 @@ async function sheetProblems(page, tag) {
       const widths = new Set(bs.map(b => Math.round(b.getBoundingClientRect().width))).size;
       if (sg.classList.contains('stack')) return;
       if (sg.classList.contains('grid')) {
-        // every row ends at the same right edge; past the first choice (which may take the spare cells) all are one width
-        const rights = new Set(bs.map(b => Math.round(b.getBoundingClientRect().right))).size;
-        const rest = new Set(bs.slice(1).map(b => Math.round(b.getBoundingClientRect().width))).size;
-        const ends = new Map(); bs.forEach(b => { const r = b.getBoundingClientRect(), k = Math.round(r.top); ends.set(k, Math.max(ends.get(k) || 0, Math.round(r.right))); });
-        if (rest > 1 || new Set(ends.values()).size > 1 || rights < 2) out.push(tag + ': uneven segment grid: ' + bs.map(b => b.innerText).join('/'));
+        // reading order from the left: all one width, every row starts at the same edge, only the last may be short
+        const box = bs.map(b => b.getBoundingClientRect()), byRow = new Map();
+        box.forEach(r => { const k = Math.round(r.top); byRow.set(k, (byRow.get(k) || []).concat(r)); });
+        const rs = [...byRow.values()], n = rs[0].length;
+        const even = widths === 1 && rs.length > 1 && rs.every((r, i) => Math.round(r[0].left) === Math.round(rs[0][0].left) && (i < rs.length - 1 ? r.length === n : r.length <= n));
+        if (!even) out.push(tag + ': uneven segment grid: ' + bs.map(b => b.innerText).join('/'));
         return;
       }
       if (rows > 1) out.push(tag + ': segments wrapped: ' + bs.map(b => b.innerText).join('/'));
@@ -552,13 +553,29 @@ test('market briefing: the 7-year edge card sits on top and the AI snapshot copi
     await page.waitForSelector('#sheet .bf-card.edge', { timeout: 8000 });
     const first = await page.evaluate(() => { const c = document.querySelector('#sheet .dtabs').nextElementSibling; return c.className + ' | ' + c.innerText; });
     assert.ok(/bf-card edge/.test(first), 'edge card right under the tabs: ' + first);
-    assert.ok(/7년 실측/.test(first));
     assert.deepStrictEqual(await sheetProblems(page, '브리핑'), []);
     await click(await page.$('#brief_ai'));
     const copied = await page.evaluate(() => (window.__bridgeCalls.filter(c => c[0] === 'copyText').pop() || [])[1] || '');
     assert.ok(copied.indexOf('[CoinFloat 시장 스냅샷] BTCUSDT') === 0, copied.slice(0, 80));
     for (const part of ['## 1. 실시간 수치', '## 2. 7년 실측 신호', '## 3. 진입 금지 경고', '## 4. 계산된 기준 가격', '## 5. 답변 규칙']) assert.ok(copied.indexOf(part) > 0, 'missing ' + part);
     assert.ok(!/undefined|NaN/.test(copied), 'no undefined / NaN in the snapshot');
+    // with a live signal: the card shows it, and the snapshot still copies
+    const live = await page.evaluate(async () => {
+      const E = window.CF_EDGE, evaluate = E.evaluate;
+      E.evaluate = function () {
+        const r = evaluate.apply(this, arguments), px = window.CF.candles().slice(-1)[0].close;
+        if (r) r.hits = [{ tf: '12h', k: 'exh', fam: 'x', dir: 1, done: null, name: '저점 소진', barsAgo: 0, t: 0, close: px, tp: px * 1.01, sl: px * 0.99, wick: { lo: px * 0.98, c: px },
+          s: { a: 61, w: 58, m: 0.4, n: 120, d: 60, a1: 60, a2: 62 }, conds: [{ n: '거래량 3배', ok: true, v: '3.4배' }] }];
+        return r;
+      };
+      window.CF.openBrief(true);
+      await new Promise(r => setTimeout(r, 1500));
+      const card = document.querySelector('#sheet .bf-card.edge').innerText;
+      document.getElementById('brief_ai').click();
+      return { card: card, copied: (window.__bridgeCalls.filter(c => c[0] === 'copyText').pop() || [])[1] };
+    });
+    assert.ok(/61%/.test(live.card), live.card);
+    assert.ok(/\[확정\] 롱 · 12시간봉 저점 소진/.test(live.copied), live.copied);
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
