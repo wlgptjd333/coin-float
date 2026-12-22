@@ -290,6 +290,11 @@ class OverlayController(private val context: Context) {
             }
 
             setupDragListener(view, params)
+            view.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                val oldW = oldRight - oldLeft
+                val newW = right - left
+                if (oldW != newW) mainHandler.post { keepRightEdge(view, params, oldW, newW) }
+            }
 
             try {
                 windowManager.addView(view, params)
@@ -495,20 +500,27 @@ class OverlayController(private val context: Context) {
     private fun snapToEdge(view: OverlayView, params: WindowManager.LayoutParams) {
         val density = context.resources.displayMetrics.density
         val (screenWidth, _) = getRealScreenSize()
-        val snap = (24 * density).toInt()
         val viewW = if (view.width > 0) view.width else return
-        val target = when {
-            params.x < snap -> 0
-            screenWidth - (params.x + viewW) < snap -> (screenWidth - viewW).coerceAtLeast(0)
-            else -> return
-        }
-        if (target == params.x) return
-        params.x = target
+        params.x = EdgeSnap.drop(params.x, viewW, screenWidth, (24 * density).toInt()) ?: return
         try {
             windowManager.updateViewLayout(view, params)
         } catch (e: Exception) {
             Log.e(TAG, "Error snapping overlay: ${e.message}")
         }
+    }
+
+    /** The box got wider or narrower: one snapped to the right side stays flush against it (see [EdgeSnap.keepRight]). */
+    private fun keepRightEdge(view: OverlayView, params: WindowManager.LayoutParams, oldW: Int, newW: Int) {
+        if (isDragging || overlayView !== view || layoutParams !== params) return
+        val (screenWidth, _) = getRealScreenSize()
+        params.x = EdgeSnap.keepRight(params.x, oldW, newW, screenWidth) ?: return
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error keeping overlay at the right edge: ${e.message}")
+            return
+        }
+        onPositionSavedListener?.invoke(params.x, params.y)   // shown again after a restart, it is flush there too
     }
 
     private fun handleOverlayClick(tappedSymbol: String?) {
