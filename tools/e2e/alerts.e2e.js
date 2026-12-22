@@ -417,3 +417,20 @@ test('browser: where a notification cannot be made (Chrome on Android) the test 
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('browser: a coin the exchange refuses (HTTP 400) is not asked again at every check', async () => {
+  const iv = 3e5, now = Math.floor(Date.now() / iv) * iv;
+  const bad = Object.assign({}, RULE, { id: 'x', symbol: 'XYZUSDT' });
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [bad], history: [], enabled: true, seen: { x: now - 3 * iv }, fired: [] }) }, FLAGS);
+  // Binance's answer for a delisted or wrong symbol
+  const init = `(() => { const f = window.fetch; window.__bad = 0; window.fetch = function (u) {
+    if (/klines\\?symbol=XYZUSDT/.test(String(u))) { window.__bad++; return Promise.resolve(new Response('{"code":-1121,"msg":"Invalid symbol."}', { status: 400 })); }
+    return f.apply(this, arguments); }; })()`;
+  const { browser, page, errors } = await open({ storage, init });
+  try {
+    assert.strictEqual(await page.evaluate(() => window.__bad), 1, 'asked once at the start');
+    for (let i = 0; i < 3; i++) { await page.evaluate(() => window.__alerts.check()); await page.waitForTimeout(400); }
+    assert.strictEqual(await page.evaluate(() => window.__bad), 1, 'and not again within the hour');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});

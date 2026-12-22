@@ -1037,6 +1037,11 @@ function webTimeout(p) {
         p.then(function (v) { clearTimeout(t); res(v); }, function () { clearTimeout(t); res(null); });
     });
 }
+// A market the exchange refuses (delisted, a wrong name: HTTP 4xx but the rate limits 418 / 429) is not asked again for an hour
+var webBad = {};
+function webRefused(sym, iv, status) {
+    if (status >= 400 && status < 500 && status !== 418 && status !== 429) webBad[sym + '|' + iv] = Date.now();
+}
 function webFetchBars(sym, iv, now) {
     if (/^HL-/.test(sym) && CF.hlCoin && CF.hlPost) {
         var span = (IV_MS[iv] || 60000) * 502;
@@ -1049,11 +1054,11 @@ function webFetchBars(sym, iv, now) {
                 var v = +k.v || 0;
                 return { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: v, tb: v / 2 };
             });
-        }, function () { return null; }));
+        }, function (err) { webRefused(sym, iv, err && err.status); return null; }));
     }
     if (!/USDT$/.test(sym)) return Promise.resolve(null);
     return webTimeout(fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=501')
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (r) { if (!r.ok) { webRefused(sym, iv, r.status); throw new Error('HTTP ' + r.status); } return r.json(); })
         .then(function (rows) {
             if (!Array.isArray(rows)) return null;
             var cur = webCurOpen(iv, now, sym);
@@ -1108,6 +1113,7 @@ function webCheckAlerts() {
         if (!r.on || last <= (data.seen[r.id] || 0)) return;
         // a market without trades has no newer candle to give: ask three times per close, not every 20 seconds
         if (webMiss[k] && webMiss[k].t === last && webMiss[k].n >= 3) return;
+        if (now - (webBad[k] || 0) < 3600000) return;
         groups[k] = last;
     });
     var keys = Object.keys(groups);
