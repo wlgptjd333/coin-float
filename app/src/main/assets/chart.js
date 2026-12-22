@@ -3986,18 +3986,39 @@ function setDrawingsHidden(on) {
     refreshRail(); DR.redraw();
     toast(DR.hidden ? '그린 선을 숨겼어요' : '그린 선을 다시 표시했어요');
 }
+// The undo on a delete toast puts the drawings back on the coin they were deleted from. The toast stays 8 s, long
+// enough to switch coins: putting them into DR.list then gave them to the coin on screen (and "undo delete all"
+// replaced that coin's drawings, and so its line alerts, with the old coin's).
+function undoDelete(sym, gone, select) {
+    var cur = sym === symbol, list = cur ? DR.list : (LS.get('dr.' + sym, []) || []), ids = {}, top = 0;
+    if (!gone.length) return;
+    list.forEach(function (d) { ids[d.id] = 1; top = Math.max(top, d.id || 0); });
+    if (cur) top = Math.max(top, DR.nextId - 1);
+    // a drawing made since (after a switch away and back) may have taken a deleted one's number
+    var back = gone.map(function (d) { if (ids[d.id]) d.id = ++top; ids[d.id] = 1; return d; });
+    if (cur) DR.nextId = Math.max(DR.nextId, top + 1);
+    if (!cur) {
+        list = list.concat(back); LS.set('dr.' + sym, list.slice(-100));
+        drSaveHooks.forEach(function (fn) { try { fn(sym, list); } catch (e) { console.error(e); } });
+        toast(symLabel(sym) + ' 그림을 되돌렸어요');
+        return;
+    }
+    DR.list = list.concat(back); if (select) DR.sel = back[0].id;
+    DR.save(); DR.redraw(); refreshRail();
+}
 function onTrash() {
+    var sym = symbol;
     if (DR.sel != null) {
         var gone = DR.list.filter(function (d) { return d.id === DR.sel; });
         DR.list = DR.list.filter(function (d) { return d.id !== DR.sel; }); DR.sel = null; DR.save(); DR.redraw(); refreshRail();
-        if (gone.length) toast('그림을 지웠어요', '되돌리기', function () { DR.list = DR.list.concat(gone); DR.sel = gone[0].id; DR.save(); DR.redraw(); refreshRail(); });
+        if (gone.length) toast('그림을 지웠어요', '되돌리기', function () { undoDelete(sym, gone, true); });
         return;
     }
     if (!DR.list.length && !DR.measure) { toast('지울 그림이 없어요'); return; }
     if (trashArmed) {
         clearTimeout(trashArmed); trashArmed = null;
         var all = DR.list.slice(); DR.list = []; DR.measure = null; DR.save(); DR.redraw(); refreshRail();
-        if (all.length) toast('그림 ' + all.length + '개를 지웠어요', '되돌리기', function () { DR.list = all; DR.save(); DR.redraw(); refreshRail(); });
+        if (all.length) toast('그림 ' + all.length + '개를 지웠어요', '되돌리기', function () { undoDelete(sym, all, false); });
         return;
     }
     trashArmed = setTimeout(function () { trashArmed = null; refreshRail(); }, 2500);

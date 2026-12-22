@@ -60,3 +60,55 @@ test('switching coins with a tool on keeps the tool but starts its first point a
     assert.deepEqual(s.calls.tool, ['trend'], 'the tool is set again, which also puts back its first hint');
     assert.equal(s.DR.draft, null);
 });
+
+// onTrash and its undo, on top of the DR sandbox
+function trashBox() {
+    var s = sandbox([['function undoDelete(', 'function setRail(']]);
+    s.symLabel = function (x) { return x; }; s.console = console;
+    return s;
+}
+function ids(list) { return list.map(function (d) { return d.id; }); }
+
+test('undo of a deleted drawing after switching coins puts it back on its own coin, not on the one on screen', function () {
+    var s = trashBox();
+    s.DR.list = [hline(1, 90000), hline(2, 91000)]; s.DR.sel = 2; s.DR.save();
+    s.onTrash();
+    assert.deepEqual(ids(s.DR.list), [1]);
+    var undo = s.toasts[s.toasts.length - 1].fn;
+    s.store['dr.ETHUSDT'] = JSON.stringify([hline(1, 3000)]);
+    s.symbol = 'ETHUSDT'; s.DR.load();
+    undo();
+    assert.deepEqual(ids(s.DR.list), [1], 'the ETH chart keeps only its own drawing');
+    assert.equal(s.DR.list[0].a.price, 3000);
+    assert.deepEqual(ids(JSON.parse(s.store['dr.ETHUSDT'])), [1], 'nothing of BTC saved under ETH');
+    assert.deepEqual(ids(JSON.parse(s.store['dr.BTCUSDT'])), [1, 2], 'BTC has its drawing back');
+    assert.deepEqual(s.saved[s.saved.length - 1], ['BTCUSDT', [1, 2]], 'line alerts are told the BTC list');
+});
+
+test('undo of 전체삭제 after switching coins never replaces the new coin\'s drawings', function () {
+    var s = trashBox();
+    s.DR.list = [hline(1, 90000), hline(2, 91000)]; s.DR.save();
+    s.onTrash(); s.onTrash();                              // arm, then delete all
+    assert.equal(s.DR.list.length, 0);
+    var undo = s.toasts[s.toasts.length - 1].fn;
+    s.store['dr.ETHUSDT'] = JSON.stringify([hline(1, 3000), hline(5, 3100)]);
+    s.symbol = 'ETHUSDT'; s.DR.load();
+    undo();
+    assert.deepEqual(ids(s.DR.list), [1, 5]);
+    assert.deepEqual(JSON.parse(s.store['dr.ETHUSDT']).map(function (d) { return d.a.price; }), [3000, 3100], 'ETH drawings kept');
+    assert.deepEqual(ids(JSON.parse(s.store['dr.BTCUSDT'])), [1, 2], 'BTC drawings back');
+});
+
+test('undo on the same coin still brings the drawing back selected, with a fresh number if a new one took its own', function () {
+    var s = trashBox();
+    s.DR.list = [hline(1, 90000), hline(2, 91000)]; s.DR.nextId = 3; s.DR.sel = 2; s.DR.save();
+    s.onTrash();
+    var undo = s.toasts[s.toasts.length - 1].fn;
+    s.DR.load();                                           // away and back: the next drawing number starts at 2 again
+    s.DR.list.push(hline(s.DR.nextId++, 92000)); s.DR.save();
+    undo();
+    assert.deepEqual(ids(s.DR.list), [1, 2, 3]);
+    assert.equal(s.DR.list[2].a.price, 91000, 'the deleted drawing is back');
+    assert.equal(s.DR.sel, 3);
+    assert.equal(s.DR.nextId, 4);
+});
