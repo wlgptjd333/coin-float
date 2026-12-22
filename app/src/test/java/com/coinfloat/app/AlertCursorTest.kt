@@ -32,6 +32,12 @@ class AlertCursorTest {
         assertFalse(AlertCursor.sameTarget(null, a))
     }
 
+    @Test fun aRestoreFromBackupIsToldApart() {
+        assertTrue(AlertCursor.restored(markerExists = false, hasRules = true))      // a new phone with the old settings
+        assertFalse(AlertCursor.restored(markerExists = true, hasRules = true))      // this phone, as before
+        assertFalse(AlertCursor.restored(markerExists = false, hasRules = false))    // a fresh install
+    }
+
     @Test fun aSwitchedOffLiveRuleIsLetGo() {
         val live = AlertRule(id = "l", symbol = "ETHUSDT", interval = "1m", kind = "line", live = true)
         val plain = AlertRule(id = "p", symbol = "ETHUSDT", interval = "1m", kind = "line")

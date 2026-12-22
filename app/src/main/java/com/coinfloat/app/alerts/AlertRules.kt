@@ -190,6 +190,9 @@ object AlertCursor {
         return o
     }
 
+    /** The alert settings came back from a backup (rules are there, the never-backed-up marker is not). */
+    fun restored(markerExists: Boolean, hasRules: Boolean): Boolean = !markerExists && hasRules
+
     fun sameTarget(a: AlertRule?, b: AlertRule): Boolean = a != null && a.symbol == b.symbol && a.interval == b.interval && a.kind == b.kind
 
     /** A one-shot rule that the close check switched off was also watched live: the live monitor has to let it go. */
