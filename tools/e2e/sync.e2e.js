@@ -150,3 +150,61 @@ test('Android Keystore auth migrates legacy cfauth, wipes localStorage, and refr
     assert.ok(after.cleared >= 1, 'authSessionClear called on forget()');
   } finally { await d.o.browser.close(); }
 });
+
+const J = JSON.stringify;
+const OLD = {
+  'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.proStyleV1982': 'true', 'cf.alertProfileInitV129': 'true', 'cf.alertDefaultsV165': 'true',
+  'cf.ind': J({ vol: true, macd: true, boll: true }), 'cf.cfg': J({ chart: { theme: 'paper' }, vol: { opacity: 77 } }),
+  'cf.indSets': J([{ n: '내 설정 (12/8 저장)', ind: { macd: true }, cfg: {} }, { n: '이전 설정 (백업)', ind: { boll: true }, cfg: {} }]), 'cf.curIndProfile': J('내 설정 (12/8 저장)'),
+  'cf.indPrev': J({ n: '직전 설정', ind: { boll: true }, cfg: {} }), 'cf.alertProfiles': J([{ n: '이전 알람 (백업)', allCoins: true, rules: [] }]), 'cf.curAlertProfile': J('내 알람'),
+  'cf.dr.BTCUSDT': J([{ id: 1, type: 'hline', a: { time: 1, price: 90000 } }]), 'cf.web.fav': J(['SOLUSDT', 'BTCUSDT']),
+  'cf.alertsDev': J({ rules: [{ id: 'x1', symbol: 'ETHUSDT', interval: '1h', kind: 'vol', mult: 9, on: true }], history: [{ ruleId: 'x1', symbol: 'ETHUSDT', interval: '1h', t: 1, at: 1, title: 'old', detail: '' }], enabled: false })
+};
+const keys = page => page.evaluate(() => { const o = {}; Object.keys(localStorage).forEach(k => { try { o[k] = JSON.parse(localStorage.getItem(k)); } catch (e) { o[k] = localStorage.getItem(k); } }); return o; });
+
+test('새로 시작: profiles, backups, drawings, alerts and their history go, here and in the cloud; watchlist and sign-in stay', async () => {
+  const d = await device({ storage: OLD });
+  try {
+    assert.match(d.cloud.chart.json, /12\/8/, 'the old profile was in the cloud');
+    // a newer change from another device must not win over the reset
+    await d.otherEdit('nord');
+    await d.page.evaluate(() => window.CF.openSync());
+    await d.page.click('#sheet .row-opt:has-text("새로 시작")');
+    assert.match(await d.page.textContent('#sheet'), /되돌릴 수 없어요/);
+    assert.ok((await keys(d.page))['cf.indSets'].length, 'nothing goes before the confirmation');
+    await d.page.click('#sheet .row-opt:has-text("새로 시작")');
+    await d.page.waitForTimeout(500);
+    await d.run(20000);
+    const k = await keys(d.page);
+    ['cf.indSets', 'cf.indPrev', 'cf.alertProfiles', 'cf.dr.BTCUSDT'].forEach(n => assert.strictEqual(k[n], undefined, n + ' is gone'));
+    assert.strictEqual(k['cf.curIndProfile'], '기본');
+    assert.ok(!k['cf.ind'].macd && k['cf.ind'].vp && k['cf.ind'].liqmap, 'the indicators of 기본');
+    assert.ok(!k['cf.cfg'].vol && !(k['cf.cfg'].chart || {}).theme, 'settings back to the defaults');
+    assert.strictEqual(k['cf.alertsDev'].rules.length, 7);
+    assert.ok(k['cf.alertsDev'].rules.every(r => r.symbol === 'BTCUSDT'));
+    assert.deepStrictEqual(k['cf.alertsDev'].history, []);
+    assert.strictEqual(k['cf.alertsDev'].enabled, false, 'all-alerts switch as it was');
+    assert.deepStrictEqual(k['cf.web.fav'], ['SOLUSDT', 'BTCUSDT']);
+    assert.ok(k.cfauth, 'still signed in');
+    assert.doesNotMatch(d.cloud.chart.json, /12\/8|백업|nord|x1/, 'the cloud copy was replaced');
+    assert.strictEqual(JSON.parse(d.cloud.chart.json).ls.resetAt, k['cf.resetAt']);
+  } finally { await d.o.browser.close(); }
+});
+
+test('새로 시작 on another device: a page still open here takes it over, even with an edit of its own, and drops its local copies', async () => {
+  const d = await device({ storage: OLD });
+  try {
+    const now = await d.page.evaluate(() => Date.now());
+    // what the other device holds after starting over: every one-time conversion done, no saved profiles
+    const flags = {}; Object.entries(JSON.parse(d.cloud.chart.json).ls).forEach(([k, v]) => { if (v === true) flags[k] = true; });
+    d.cloud.chart = { at: now, hash: 'reset', json: J({ kind: 'coinfloat-settings', v: 1, ls: Object.assign(flags, { resetAt: now, ind: { vol: true, ema: true } }), alerts: [] }) };
+    await d.run(5000);
+    await flipBoll(d.page);                             // edited here after the reset over there
+    await d.run(60000);
+    const k = await keys(d.page);
+    assert.strictEqual(k['cf.resetAt'], now);
+    assert.doesNotMatch(d.cloud.chart.json, /12\/8|백업/, 'the old settings did not come back');
+    assert.strictEqual(k['cf.indPrev'], undefined);
+    assert.deepStrictEqual(k['cf.alertsDev'].history, []);
+  } finally { await d.o.browser.close(); }
+});

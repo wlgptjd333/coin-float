@@ -172,7 +172,7 @@ test('updating from before 1.96 keeps the indicators someone switched on, and a 
   const seed = (ind, prof) => Object.assign({}, done, { 'cf.ind': JSON.stringify(ind), 'cf.curIndProfile': JSON.stringify(prof),
     'cf.cfg': JSON.stringify({ rsi: { period: 9 } }), 'cf.paneLay': JSON.stringify({ groups: [['rsi']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) });
   const read = page => page.evaluate(() => ({ ind: Object.keys(window.__cf.ind).filter(k => window.__cf.ind[k]).sort(),
-    rsi: (JSON.parse(localStorage['cf.cfg']).rsi || {}).period, sets: JSON.parse(localStorage['cf.indSets'] || '[]') }));
+    rsi: window.CF.S('rsi').period, sets: JSON.parse(localStorage['cf.indSets'] || '[]') }));
   let o = await open({ app: true, storage: seed({ auto: true, heat: true, rsi: true }, '내 설정') });
   try {
     const r = await read(o.page);
@@ -186,6 +186,25 @@ test('updating from before 1.96 keeps the indicators someone switched on, and a 
     assert.strictEqual(r.rsi, 14, 'on the built-in profile: today\'s version');
     assert.ok(b && b.cfg.rsi.period === 9, 'their own changes are kept as a profile');
     assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('기본 is the settings\' own defaults; old stored defaults move to today\'s, own choices and 고급 stay', async () => {
+  let o = await open({ app: true });
+  try {
+    const r = await o.page.evaluate(() => { const b = CF._sheets.BUILTIN_SETS; return { cfg: b[0].cfg, stored: Object.keys(CF._.getCFGS()).filter(k => k !== 'chart' && k !== 'watch'), mode: CF.S('liqmap').mode, n: CF.S('liqmap').count, vp: CF.S('vp').opacity }; });
+    assert.deepStrictEqual(r, { cfg: {}, stored: [], mode: 'top', n: 12, vp: 14 });
+  } finally { await o.browser.close(); }
+  const cfg = { liqmap: { side: 'left', mode: 'all', opacity: 60 }, levels: { dopen: true }, vp: { opacity: 24, width: 30 }, rsi: { maOn: true } };
+  const flags = {}; ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'proStyleV1982', 'sideMig1', 'sideMig2', 'xexOptV181', 'depthXexOptV181', 'liqCountV200'].forEach(k => { flags['cf.' + k] = 'true'; });
+  o = await open({ app: true, storage: Object.assign(flags, { 'cf.ind': JSON.stringify({ vol: true, vp: true }), 'cf.cfg': JSON.stringify(cfg), 'cf.indSets': JSON.stringify([{ n: '내 것', ind: { vp: true }, cfg }]) }) });
+  try {
+    const r = await o.page.evaluate(() => ({ cfg: JSON.parse(localStorage['cf.cfg']), set: JSON.parse(localStorage['cf.indSets']) }));
+    const want = { liqmap: { side: 'left', opacity: 60 }, levels: { dopen: true }, vp: { width: 30 }, rsi: {} };
+    delete r.cfg.chart;
+    assert.deepStrictEqual(r.cfg, want);
+    assert.strictEqual(r.set.length, 1, 'saved profiles stay');
+    assert.deepStrictEqual(r.set[0].cfg, want);
   } finally { await o.browser.close(); }
 });
 

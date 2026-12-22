@@ -235,6 +235,7 @@ function syncDoc(doc) {
             return Promise.resolve();
         }
     }
+    if (st && st.force) return upload(doc, text, hash);        // "새로 시작" here: whatever the cloud holds is from before
     return readDoc(doc.name, true).then(function (meta) {
         if (!state || !state.docs) return null;
         if (!st) {                     // a kind of settings this device has not synced yet (added by an update)
@@ -244,7 +245,16 @@ function syncDoc(doc) {
         }
         var cloudMoved = !!meta && meta.at !== st.rev, localMoved = hash !== st.hash;
         // a change not seen by the poll yet was made just now
-        if (!meta || (localMoved && !cloudMoved) || (localMoved && cloudMoved && (st.changed || Date.now()) >= meta.at)) return upload(doc, text, hash);
+        if (!meta || (localMoved && !cloudMoved)) return upload(doc, text, hash);
+        if (localMoved && cloudMoved && (st.changed || Date.now()) >= meta.at) {
+            if (doc.name !== 'chart') return upload(doc, text, hash);
+            // a page left open from before another device's "새로 시작" must not bring the old settings back
+            return readDoc(doc.name).then(function (full) {
+                var ls = null; try { ls = JSON.parse(full.json).ls; } catch (e) { /* unreadable: ours goes up */ }
+                if (!SD.startedOverSince(ls)) return upload(doc, text, hash);
+                return sheetOpen() ? null : applyCloud(doc, full);
+            });
+        }
         if (cloudMoved && meta.hash === hash) { state.docs[doc.name] = { rev: meta.at, hash: hash }; saveState(); return null; }
         // applying the chart settings reloads the page: never while a settings sheet is open (it closed under the finger,
         // one tap at a time). The next sync after the sheet closes picks it up.
@@ -457,6 +467,12 @@ function statusText() {
 function refreshRow() { if (statusRow && statusRow.isConnected) statusRow.querySelector('small').innerHTML = statusText(); }
 function reopen() { if (reopenFn) reopenFn(); }
 window.CF_CLOUD = {
+    signedIn: function () { return !!session; },
+    // the chart settings of this device replace the cloud's at the next sync, however new those are
+    overwrite: function () {
+        if (!session || !state || !state.docs || state.uid !== session.uid) return;
+        state.docs.chart = { rev: 0, hash: '', force: true }; saveState();
+    },
     rows: function (reopenSheet) {
         reopenFn = reopenSheet;
         if (!session) {

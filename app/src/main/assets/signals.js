@@ -36,7 +36,7 @@ CF.defineSettings('exh', {
         { k: 'sc', t: 'bool', label: '투매 (SC) · 보라색 점', def: true },
         { k: 'low', t: 'bool', label: '저점 소진 (EXH) · 노란색 ▲', def: true },
         { k: 'high', t: 'bool', label: '고점 소진 (EXH)', def: false },
-        { k: 'tags', t: 'bool', label: '이름 표시', def: true },
+        { k: 'tags', t: 'bool', label: '이름 표시', def: false },
         { t: 'sec', label: '조건' },
         { k: 'auto', t: 'bool', label: '추천 값 쓰기', def: true },
         { k: 'mult', t: 'num', label: '거래량 (직전 평균의 몇 배)', def: 3, min: 1.2, max: 20, step: 0.1, showIf: function (c) { return !c.auto; } },
@@ -231,7 +231,7 @@ CF.defineSettings('levels', {
     fields: [
         { k: 'day', t: 'bool', label: '어제 고가 · 저가 (PDH · PDL)', def: true },
         { k: 'week', t: 'bool', label: '지난주 고가 · 저가 (PWH · PWL)', def: true },
-        { k: 'dopen', t: 'bool', label: '오늘 시작 가격 (DO)', def: true },
+        { k: 'dopen', t: 'bool', label: '오늘 시작 가격 (DO)', def: false },
         { k: 'wopen', t: 'bool', label: '이번 주 시작 가격 (WO)', def: false },
         { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']] },
         { k: 'labels', t: 'bool', label: '이름 표시', def: true },

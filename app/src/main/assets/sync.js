@@ -52,7 +52,46 @@ function validate(o) {
     return o;
 }
 
+// "새로 시작": this account began again from the defaults at resetAt. Newer than ours means another device did it, so what
+// only this device still holds of the time before goes too: the "직전 설정" copy and the list of fired alerts.
+function resetAtOf(ls) { var v = ls && ls.resetAt; return typeof v === 'number' && isFinite(v) ? v : 0; }
+function startedOverSince(ls) { return resetAtOf(ls) > resetAtOf({ resetAt: CF.LS.get('resetAt', 0) }); }
+
+// Everything the user made or changed on the chart, gone for good: no copy is kept. What stays: the sign-in, the watchlist,
+// the floating window, this device's screen layout keys and the market data caches.
+function startOver() {
+    if (CF._ && CF._.clearCfgSaveT) CF._.clearCfgSaveT();
+    var drop = [];
+    for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf(PREFIX) !== 0) continue;
+        var n = k.slice(PREFIX.length);
+        if (n === 'indPrev' || (!isDeviceKey(n) && n !== 'web.fav' && n !== 'alertsDev')) drop.push(k);
+    }
+    drop.forEach(function (k) { localStorage.removeItem(k); });
+    if (CF.alertsStartOver) CF.alertsStartOver();
+    // the default alerts are in place already: the page must not take them for old ones to convert
+    ALERT_FLAGS.forEach(function (f) { CF.LS.set(f, true); });
+    CF.LS.set('resetAt', Date.now());
+    if (window.CF_CLOUD && window.CF_CLOUD.overwrite) window.CF_CLOUD.overwrite();
+    location.reload();                 // a page without settings starts with the 기본 profile
+}
+var ALERT_FLAGS = ['alertProfileInitV129', 'alertFast139', 'alertDefaultsV165', 'alertLeanV191', 'alertMinimalV196'];
+function confirmStartOver() {
+    var signedIn = !!(window.CF_CLOUD && window.CF_CLOUD.signedIn && window.CF_CLOUD.signedIn());
+    CF.openSheet('새로 시작할까요?', [
+        CF.sectionTitle('지워요'),
+        CF.noteRow('저장한 프로필과 백업, 지표와 차트 설정, 그린 선, 알람과 울린 기록' + (signedIn ? '. 클라우드에 저장된 것도 지워요.' : '')),
+        CF.sectionTitle('그대로 둬요'),
+        CF.noteRow(['관심 종목'].concat(isApp ? ['플로팅 시세창'] : [], signedIn ? ['로그인'] : []).join(', ')),
+        CF.sectionTitle('되돌릴 수 없어요'),
+        row('새로 시작', '', startOver),
+        row('취소', '', function () { CF.openSync(syncBack); })
+    ]);
+}
+
 function apply(o, keepDeviceKeys) {
+    var fresh = !!keepDeviceKeys && startedOverSince(o.ls);
     var drop = [], backup = {}, written = [];
     for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
@@ -80,6 +119,10 @@ function apply(o, keepDeviceKeys) {
         if (keepDeviceKeys) throw err;
         return;
     }
+    if (fresh) {
+        localStorage.removeItem(PREFIX + 'indPrev');
+        if (isApp) { try { B.alertsAction('clear'); } catch (e) { /* older app */ } }
+    }
     if (Array.isArray(o.alerts)) {
         var rules = o.alerts;
         if (isApp) { try { B.alertsPut(JSON.stringify(rules)); } catch (e) { /* kept the chart settings at least */ } }
@@ -87,7 +130,7 @@ function apply(o, keepDeviceKeys) {
             // only the rules are replaced: the history, the all-alerts switch and what was already checked belong to this browser
             var cur = CF.LS.get('alertsDev', null) || {};
             cur.rules = rules;
-            if (!Array.isArray(cur.history)) cur.history = [];
+            if (fresh || !Array.isArray(cur.history)) cur.history = [];
             CF.LS.set('alertsDev', cur);
         }
     }
@@ -111,6 +154,7 @@ function apply(o, keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'xexOptV181', 'true');
         localStorage.setItem(PREFIX + 'depthXexOptV181', 'true');
         localStorage.setItem(PREFIX + 'liqCountV200', 'true');
+        localStorage.setItem(PREFIX + 'defaultsV200', 'true');
         localStorage.setItem(PREFIX + 'alertLeanV191', 'true');
         localStorage.setItem(PREFIX + 'alertMinimalV196', 'true');
         localStorage.setItem(PREFIX + 'indMinimalV196', 'true');
@@ -168,7 +212,9 @@ function row(title, sub, fn) {
     b.onclick = fn; return b;
 }
 
+var syncBack = null;
 CF.openSync = function (backFn) {
+    syncBack = backFn;
     var cloud = window.CF_CLOUD ? window.CF_CLOUD.rows(function () { CF.openSync(backFn); }) : [];
     var rows = cloud.concat([
         CF.sectionTitle('파일로 옮기기'),
@@ -178,7 +224,9 @@ CF.openSync = function (backFn) {
         row('클립보드에 복사', '메신저나 메모에 붙여 넣어 옮기기', copyText),
         CF.sectionTitle('가져오기 (이 기기 설정 덮어쓰기)'),
         row('설정 파일 열기', '저장해 둔 coinfloat-settings 파일 선택', pickFile),
-        row('클립보드에서 가져오기', '복사해 둔 설정 붙여 넣기', pasteText)
+        row('클립보드에서 가져오기', '복사해 둔 설정 붙여 넣기', pasteText),
+        CF.sectionTitle('초기화'),
+        row('새로 시작', '차트와 알람을 처음 상태로', confirmStartOver)
     ]);
     CF.openSheet('계정 · 설정 동기화', rows);
     if (backFn) {
@@ -189,5 +237,5 @@ CF.openSync = function (backFn) {
         }
     }
 };
-CF.syncData = { collect: collect, importText: importText, collectSync: collectSync, applySync: function (o) { apply(validate(o), true); } };
+CF.syncData = { collect: collect, importText: importText, collectSync: collectSync, applySync: function (o) { apply(validate(o), true); }, startedOverSince: startedOverSince, startOver: startOver };
 })();
