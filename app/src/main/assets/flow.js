@@ -2280,27 +2280,6 @@ function lmHours(sym) {
     var own = CF.liveBars && CF.liveBars(sym, '1h', 500);
     return own && own.map(function (c) { return [c.time * 1000, c.open, c.high, c.low, c.close]; });
 }
-// The 10-minute refresh downloaded all three 500-hour histories again (1,500 rows, ~150 KB) where one new hour had come.
-// The rows of the last few coins are kept, and a refresh asks only for those from the newest kept one on (inclusive: an
-// open hour is replaced) and keeps the newest LM_ROWS: the same rows the full answer holds, so the same model.
-var LM_ROWS = 500, LM_RAW = keepBox(4);
-function lmMerge(kept, rows) {
-    var from = rows.length ? rows[0].t : Infinity;
-    var out = kept.filter(function (r) { return r.t < from; }).concat(rows);
-    return out.length > LM_ROWS ? out.slice(out.length - LM_ROWS) : out;
-}
-// one history: from the newest kept row on when it is recent enough, else whole. url ends with its own query.
-function lmRows(kept, url, full, map) {
-    var last = kept && kept.length ? kept[kept.length - 1].t : 0, missed = last ? Math.ceil((Date.now() / 1000 - last) / 3600) : Infinity;
-    var tail = missed >= 0 && missed < LM_ROWS - 10;
-    return (tail ? getJson(url + '&startTime=' + last * 1000 + '&limit=' + (missed + 2)) : full(url + '&limit=' + LM_ROWS)).then(function (rows) {
-        rows = (Array.isArray(rows) ? rows : []).map(map).sort(function (a, b) { return a.t - b.t; });
-        return tail ? lmMerge(kept, rows) : rows;
-    });
-}
-function lmOi(r) { return { t: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }
-function lmLs(r) { return { t: Math.floor(r.timestamp / 1000), v: +r.longAccount }; }
-function lmKl(k) { return { t: Math.floor(k[0] / 1000), o: +k[1], h: +k[2], l: +k[3], c: +k[4] }; }
 function loadLiqMap() {
     var sym = CF.symbol(), seq = ++lmap.seq, own = lmHours(sym), raw = LM_RAW.get(sym) || {};
     Promise.all([
@@ -2324,6 +2303,27 @@ function loadLiqMap() {
         CF.redraw();
     }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
+// The 10-minute refresh downloaded all three 500-hour histories again (1,500 rows, ~150 KB) where one new hour had come.
+// The rows of the last few coins are kept, and a refresh asks only for those from the newest kept one on (inclusive: an
+// open hour is replaced) and keeps the newest LM_ROWS: the same rows the full answer holds, so the same model.
+var LM_ROWS = 500, LM_RAW = keepBox(4);
+function lmMerge(kept, rows) {
+    var from = rows.length ? rows[0].t : Infinity;
+    var out = kept.filter(function (r) { return r.t < from; }).concat(rows);
+    return out.length > LM_ROWS ? out.slice(out.length - LM_ROWS) : out;
+}
+// one history: from the newest kept row on when it is recent enough, else whole. url ends with its own query.
+function lmRows(kept, url, full, map) {
+    var last = kept && kept.length ? kept[kept.length - 1].t : 0, missed = last ? Math.ceil((Date.now() / 1000 - last) / 3600) : Infinity;
+    var tail = missed >= 0 && missed < LM_ROWS - 10;
+    return (tail ? getJson(url + '&startTime=' + last * 1000 + '&limit=' + (missed + 2)) : full(url + '&limit=' + LM_ROWS)).then(function (rows) {
+        rows = (Array.isArray(rows) ? rows : []).map(map).sort(function (a, b) { return a.t - b.t; });
+        return tail ? lmMerge(kept, rows) : rows;
+    });
+}
+function lmOi(r) { return { t: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }
+function lmLs(r) { return { t: Math.floor(r.timestamp / 1000), v: +r.longAccount }; }
+function lmKl(k) { return { t: Math.floor(k[0] / 1000), o: +k[1], h: +k[2], l: +k[3], c: +k[4] }; }
 // The model is built from hourly history (three requests of 500 rows) and refreshed every LMAP_MS. Coming back to the
 // app restarts every feature, and each return downloaded all of it again: a model younger than LMAP_MS is now drawn
 // again (with the prices seen since, which clear the levels they swept) and the refresh comes when it falls due.
