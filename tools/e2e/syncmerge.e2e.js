@@ -485,6 +485,24 @@ test('app: a document that keeps failing does not stop the chart settings from b
   } finally { await d.o.browser.close(); }
 });
 
+test('an edit made while a sync is on its way, and the page left at once: it goes up once that sync ends', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    d.net.hold = m => m === 'PATCH';                           // the poll's upload is slow
+    await d.run(15000);                                         // the poll at 60 s (and not the 20 s time limit after it)
+    assert.strictEqual((d.net.held || []).length, 1, 'the poll is uploading the first edit');
+    d.net.hold = null;
+    await editRuleHere(d.page, 'r2', { mult: 11 });             // edited again, and the page hides at once
+    await vis(d.page, true);
+    await Promise.all(d.net.held.map(f => f()));
+    await d.page.waitForTimeout(800);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 11, 'the second edit went up while the page was still hidden');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
 test('a watchlist coin added here and another added on another device before they synced: both stay', async () => {
   const d = await device({ storage: { 'cf.web.fav': J(['BTCUSDT', 'ETHUSDT']) } });
   try {

@@ -140,7 +140,7 @@ function refreshToken() {
 }
 // this page's hold on the sign-in, let go of; what is still on its way for that account is left to finish unheard (see epoch)
 function drop() {
-    epoch++; busy = false; choosing = false; lastError = ''; lastDone = 0;
+    epoch++; busy = false; choosing = false; picked = null; flushLater = false; lastError = ''; lastDone = 0;
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     clearInterval(pollTimer); pollTimer = 0;
     if (wantAll) { wantAll.done(); wantAll = null; }
@@ -335,10 +335,15 @@ var epoch = 0;
 // when this device changed something, so another device's edits waited for that. It now runs once the other has ended.
 // ("지금 동기화" waits for it too: its toast came at once, before anything had been synced.)
 var wantAll = null;
+// The page hiding while a sync was on its way (the poll uploading the edit before, the sync made on the way back) used to
+// skip the upload made when it hides: an edit made in that second and the page left at once stayed on this device until it
+// was shown again (on the web: the next visit). It now goes up once the other sync has ended, if the page is still hidden.
+var flushLater = false;
 function begin() { busy = true; return epoch; }
 function end(my) {
     if (my !== epoch) return;
     busy = false;
+    if (flushLater) { flushLater = false; if (document.hidden) poll(true); }
     var w = wantAll; if (!w) return;
     wantAll = null;
     setTimeout(function () { (my === epoch && !choosing ? syncAll() : Promise.resolve()).then(w.done, w.done); }, 0);
@@ -706,6 +711,7 @@ function noteEdits() {
 }
 // A change on this device only needs to compare locally; the network is used when something actually changed.
 function poll(flush) {
+    if (busy && flush) flushLater = true;
     if (!session || busy || deleting) return;
     var away = document.hidden || (window.CF && !window.CF.active());
     adopt();
