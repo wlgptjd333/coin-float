@@ -60,6 +60,26 @@ class AlertBatchTest {
         assertEquals(23, count(60 * min))
     }
 
+    @Test fun aPlanMadeJustAfterACloseKeepsThatClosesCheck() {
+        val settle = 2_500L
+        val close = day0 + 4 * 60 * min                                   // a 4h close
+        // unlocking 1 s after the close: the check is still at close + 2.5 s, not 4 hours later
+        assertEquals(close + settle, AlertBatch.wakeAt(setOf("4h"), close + 1_000, 0, settle))
+        assertEquals(day0 + 86_400_000L + settle, AlertBatch.wakeAt(setOf("1d"), day0 + 86_400_000L + 1_000, 0, settle))
+        // once the check has run (after close + 2.5 s) the next one is the next close
+        assertEquals(close + 4 * 60 * min + settle, AlertBatch.wakeAt(setOf("4h"), close + settle + 300, 0, settle))
+        // the same for a batch boundary with the screen off
+        assertEquals(day0 + 15 * min + settle, AlertBatch.wakeAt(setOf("5m"), day0 + 15 * min + 1_000, q, settle))
+        assertEquals(day0 + 30 * min + settle, AlertBatch.wakeAt(setOf("5m"), day0 + 15 * min + 2_600, q, settle))
+        assertEquals(null, AlertBatch.wakeAt(emptySet(), day0, 0, settle))
+    }
+
+    @Test fun aShortTurnStaysOpenWhileItsRepeatIsPending() {
+        assertTrue(AlertBatch.shortTurnDone(fetchedOk = true, retryPending = false))
+        assertFalse(AlertBatch.shortTurnDone(fetchedOk = true, retryPending = true))      // came back without the candle
+        assertFalse(AlertBatch.shortTurnDone(fetchedOk = false, retryPending = false))    // download failed
+    }
+
     @Test fun boundaryPassedOncePerPeriod() {
         val last = day0 + 14 * min
         assertFalse(AlertBatch.boundaryPassed(last, day0 + 14 * min + 50_000, q))
