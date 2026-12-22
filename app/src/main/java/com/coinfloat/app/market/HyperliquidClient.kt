@@ -300,6 +300,11 @@ class HyperliquidClient(
     private val lock = Any()
     private val activeSymbols = linkedSetOf<String>()
     private var isPaused = false
+    // no socket is opened or retried while [NetworkGate.offline]; set when one was wanted then. Guarded by [lock].
+    private var waitingForNetwork = false
+
+    /** Whether the feed waits for a network instead of retrying (tests). */
+    internal val waitsForNetwork: Boolean get() = synchronized(lock) { waitingForNetwork }
 
     // The open mini chart's candles: key, the interval it asked for, the interval Hyperliquid streams.
     private data class CandleStream(val key: String, val interval: String, val hlInterval: String)
@@ -350,6 +355,7 @@ class HyperliquidClient(
         val oldWs: WebSocket?
         synchronized(lock) {
             isPaused = true
+            waitingForNetwork = false
             cancelReconnectJobLocked()
             _connectionState.value = ConnectionState.DISCONNECTED
             oldWs = detachWebSocketLocked()
@@ -364,6 +370,11 @@ class HyperliquidClient(
             reconnectAttempt = 0
         }
         initiateConnection(force = true)
+    }
+
+    override fun resumeAfterNetwork() {
+        synchronized(lock) { if (!waitingForNetwork) return }
+        reconnectNow()
     }
 
     /** The mini chart that is open on a Hyperliquid coin (or null): its candles stream only while it is on screen. */
@@ -434,6 +445,8 @@ class HyperliquidClient(
             if (!force && _connectionState.value == ConnectionState.CONNECTING) return
             oldWs = detachWebSocketLocked()
             _connectionState.value = if (reconnectAttempt > 0) ConnectionState.RECONNECTING else ConnectionState.CONNECTING
+            waitingForNetwork = NetworkGate.offline
+            if (waitingForNetwork) return@synchronized      // [resumeAfterNetwork] opens it when a network comes up
 
             val generation = socketGeneration.get()
             fun isCurrent() = generation == socketGeneration.get()
@@ -503,7 +516,9 @@ class HyperliquidClient(
             }
             _connectionState.value = ConnectionState.RECONNECTING
             cancelReconnectJobLocked()
-            reconnectJob = scope.launch {
+            // no network at all: every try would fail; [resumeAfterNetwork] connects when one comes up
+            waitingForNetwork = NetworkGate.offline
+            if (!waitingForNetwork) reconnectJob = scope.launch {
                 delay(maxOf(Reconnect.delayMs(reconnectAttempt) + Random.nextLong(0, 500), minDelayMs))
                 reconnectAttempt++
                 if (isActive) initiateConnection(force = true)

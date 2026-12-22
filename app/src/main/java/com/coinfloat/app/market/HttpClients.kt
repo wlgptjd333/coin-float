@@ -62,6 +62,18 @@ object HttpClients {
 }
 
 /**
+ * Whether the system reports no default network at all (airplane mode, no signal). Set only by the floating window's
+ * service, which listens for network changes and wakes the sockets when one comes up
+ * ([MarketDataRepository.resumeAfterNetwork]); false whenever nobody listens, so a socket then keeps its own retries.
+ * While it is set a socket waits instead of retrying: every try (DNS lookup, then a 1-30 s backoff step) could only fail,
+ * so the radio was woken about twice a minute for as long as the screen stayed on without a network.
+ */
+object NetworkGate {
+    @Volatile
+    var offline = false
+}
+
+/**
  * Reconnect pacing shared by the market sockets: 1 s, 2 s, 4 s ... 30 s with each failed try. A socket that opened only
  * starts the count over once it has stayed up for [STABLE_MS]; a server that accepts the connection and drops it at once
  * (too many connections, a subscription it refuses, a socket that stays silent) is then tried less and less often

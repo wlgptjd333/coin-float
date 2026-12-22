@@ -712,6 +712,9 @@ class FloatingOverlayService : Service() {
             runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(cb) }
         }
         networkCallback = null
+        // nobody reports the network any more: a screen of the app still using a feed goes back to its own retries
+        com.coinfloat.app.market.NetworkGate.offline = false
+        marketDataRepository.resumeAfterNetwork()
         com.coinfloat.app.alerts.LiveAlertMonitor.stop()
         overlayController.hide()
         marketDataRepository.setMiniChartStream(null, null)
@@ -738,22 +741,31 @@ class FloatingOverlayService : Service() {
                 val lost = lostNetwork
                 currentNetwork = network
                 lostNetwork = null
+                com.coinfloat.app.market.NetworkGate.offline = false
                 val live = marketDataRepository.connectionState.value == ConnectionState.CONNECTED
                 if (MarketDataRepository.networkNeedsReconnect(previous, lost, network, isServiceRunning, live)) {
                     Log.d(TAG, "Default network available/changed: reconnecting the market feed")
                     marketDataRepository.reconnectNow()
                     com.coinfloat.app.alerts.LiveAlertMonitor.reconnectNow()
                 }
+                // a feed that waited for a network and was not reconnected above (the same network back) connects now
+                marketDataRepository.resumeAfterNetwork()
             }
 
             override fun onLost(network: android.net.Network) {
                 if (currentNetwork == network) {
                     currentNetwork = null
                     lostNetwork = network
+                    com.coinfloat.app.market.NetworkGate.offline = true
                 }
             }
         }
-        runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { networkCallback = cb }
+        // Read before registering: the callback reports a network that is up at once (and one that comes up later), so
+        // it always has the last word; read after, a network arriving in between could be overwritten as missing.
+        com.coinfloat.app.market.NetworkGate.offline = runCatching { cm.activeNetwork == null }.getOrDefault(false)
+        runCatching { cm.registerDefaultNetworkCallback(cb) }
+            .onSuccess { networkCallback = cb }
+            .onFailure { com.coinfloat.app.market.NetworkGate.offline = false }
     }
 
     private fun isKeyguardLocked(): Boolean =
