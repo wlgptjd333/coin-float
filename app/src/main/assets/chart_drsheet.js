@@ -50,7 +50,7 @@ function openDrawingList() {
 
 function openTextSheet(d, isNew, back) {
     var box = document.createElement('div'); box.className = 'fld';
-    box.innerHTML = '<textarea class="code memo" rows="4" maxlength="500" placeholder="메모를 입력하세요"></textarea>';
+    box.innerHTML = '<textarea class="code memo" rows="4" maxlength="500" placeholder="메모를 입력해 주세요"></textarea>';
     var ta = box.querySelector('textarea'); ta.value = d.text || '';
     var foot = document.createElement('div'); foot.className = 'dfoot';
     foot.innerHTML = '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">확인</button></div>';

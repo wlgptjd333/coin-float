@@ -3805,10 +3805,10 @@ function setTool(t) {
     DR.tool = t; DR.draft = null;
     document.body.classList.toggle('dr-tool', !!t);
     if (t && activePane) setActivePane(0);
-    var hints = { trend: '시작점을 누르세요', ray: '시작점을 누르세요', vline: '시간 위치를 누르세요', hline: '가격 위치를 누르세요', fib: '시작점을 누르세요', rect: '한쪽 모서리를 누르세요', measure: '시작점을 누르세요',
-        hray: '가격 위치를 누르세요', arrow: '시작점을 누르세요', channel: '추세선 시작점을 누르세요 · 그린 뒤 가운데 손잡이로 폭 조절', text: '글을 쓸 위치를 누르세요',
-        fibext: '추세 시작점을 누르세요 · 되돌림점은 손잡이로 조절', avwap: '기준이 될 봉을 누르세요', frvp: '범위 시작 봉을 누르세요',
-        long: '진입 가격을 누르세요 · 목표 · 손절은 손잡이로 조절', short: '진입 가격을 누르세요 · 목표 · 손절은 손잡이로 조절' };
+    var hints = { trend: '시작점을 눌러 주세요', ray: '시작점을 눌러 주세요', vline: '시간 위치를 눌러 주세요', hline: '가격 위치를 눌러 주세요', fib: '시작점을 눌러 주세요', rect: '한쪽 모서리를 눌러 주세요', measure: '시작점을 눌러 주세요',
+        hray: '가격 위치를 눌러 주세요', arrow: '시작점을 눌러 주세요', channel: '추세선 시작점을 눌러 주세요 · 그린 뒤 가운데 손잡이로 폭을 조절해요', text: '글을 쓸 위치를 눌러 주세요',
+        fibext: '추세 시작점을 눌러 주세요 · 되돌림점은 손잡이로 조절해요', avwap: '기준이 될 봉을 눌러 주세요', frvp: '범위 시작 봉을 눌러 주세요',
+        long: '진입 가격을 눌러 주세요 · 목표 · 손절은 손잡이로 조절해요', short: '진입 가격을 눌러 주세요 · 목표 · 손절은 손잡이로 조절해요' };
     showHint(t ? hints[t] : '');
     refreshRail(); DR.redraw();
 }
@@ -3905,7 +3905,7 @@ function onUp(e) {
     var g = gesture; gesture = null; swallowUntil = Date.now() + 350;
     if (g.mode === 'create') {
         var dr = DR.draft;
-        if (!ONE_POINT[dr.type] && !g.moved) { dr.awaiting = true; showHint('끝점을 누르세요'); DR.redraw(); return; }       // tap-tap flow
+        if (!ONE_POINT[dr.type] && !g.moved) { dr.awaiting = true; showHint('끝점을 눌러 주세요'); DR.redraw(); return; }       // tap-tap flow
         DR.draft = null;
         if (dr.type === 'measure') { DR.measure = dr; setTool(null); moveRead(dr); return; }
         dr.id = DR.nextId++; delete dr.awaiting; applyTemplate(dr); initDrawing(dr);
@@ -3930,7 +3930,7 @@ function cancelGesture() {
         Object.keys(d).forEach(function (k) { if (!(k in o)) delete d[k]; });
         Object.keys(o).forEach(function (k) { d[k] = o[k]; });
     }
-    if (g && g.mode === 'create' && g.second && DR.draft && DR.tool) { DR.draft.awaiting = true; showHint('끝점을 누르세요'); DR.redraw(); return; }
+    if (g && g.mode === 'create' && g.second && DR.draft && DR.tool) { DR.draft.awaiting = true; showHint('끝점을 눌러 주세요'); DR.redraw(); return; }
     DR.draft = null;
     if (g && g.mode === 'create' && DR.tool) { setTool(DR.tool); return; }
     showHint(''); DR.redraw();
@@ -4835,7 +4835,7 @@ function checkConn() {
     if (!down) { connLostAt = 0; pill.className = ''; return; }
     if (!connLostAt) connLostAt = Date.now();
     if (Date.now() - connLostAt < 3500) return;                      // short blips are not worth a banner
-    pill.textContent = navigator.onLine === false ? '오프라인 · 네트워크를 확인하세요' : '실시간 연결 끊김 · 재연결 중…';
+    pill.textContent = navigator.onLine === false ? '오프라인 · 네트워크를 확인해 주세요' : '실시간 연결 끊김 · 재연결 중…';
     pill.className = 'show';
 }
 function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }

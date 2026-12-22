@@ -64,3 +64,17 @@ test('a setting label "name (detail)" puts the detail on its own small line in t
     assert.equal(ctx.f('추세선 (두 점 연결)'), '추세선<small>두 점 연결</small>');
     assert.equal(ctx.f('가운데 선'), '가운데 선');
 });
+
+test('the app asks in one voice: "~해 주세요", never "~하세요" or "~합니다"', function () {
+    FILES.forEach(function (f) {
+        var src = load.read(f);
+        // pro.js aiText builds the prompt pasted into an AI chat: it speaks to that AI, not to the person
+        if (f === 'pro.js') src = src.slice(0, src.indexOf('function aiText(')) + src.slice(src.indexOf('function copyAi('));
+        literals(src).forEach(function (l) {
+            if (!KO.test(l.s)) return;
+            var s = l.s.replace(/그려 보세요/g, '');            // "try drawing", not an order
+            assert.ok(!/[가-힣](?<!주)세요/.test(s), f + ':' + l.line + ' "' + l.s + '"');
+            assert.ok(!/(니다|십시오)(?![가-힣])/.test(s), f + ':' + l.line + ' "' + l.s + '"');
+        });
+    });
+});

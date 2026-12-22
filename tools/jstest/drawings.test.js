@@ -268,7 +268,7 @@ test('a second finger (a pinch) before the end point of a tap-tap line keeps its
     assert.ok(s.DR.draft, 'the start point was thrown away');
     assert.equal(s.DR.draft.awaiting, true, 'the next tap still places the end point');
     assert.equal(s.DR.draft.a.time, T0 + 2 * 3600);
-    assert.equal(hints[hints.length - 1], '끝점을 누르세요', 'the hint was cleared while the tool stayed on');
+    assert.equal(hints[hints.length - 1], '끝점을 눌러 주세요', 'the hint was cleared while the tool stayed on');
     // a drag that draws the whole line at once starts again from its first point, with its hint
     s.DR.draft = null; s.gesture = null;
     s.onDown(ev(160, true)); s.onDown(ev(190, false));

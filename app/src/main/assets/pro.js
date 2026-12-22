@@ -111,7 +111,7 @@ CF.registerSub('whale', {
         var h = '<span style="color:' + CF.C.muted + '">크기별 CVD</span>';
         if (row) {
             for (var k = CLS.length - 1; k >= 0; k--) if (cfg[CLS[k].k]) h += ' <span style="color:' + (CF.legCol ? CF.legCol(CLS[k].color) : CLS[k].color) + '">' + CLS[k].tag + ' ' + fmtS(row.cum[k]) + '</span>';
-        } else if (!wh.rows.length) h += ' <span style="color:' + CF.C.muted + '">' + (bf.total ? '체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : CF.secs() > 3600 ? '1분~15분봉에서 보세요' : '체결 모으는 중') + '</span>';
+        } else if (!wh.rows.length) h += ' <span style="color:' + CF.C.muted + '">' + (bf.total ? '체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : CF.secs() > 3600 ? '1분~15분봉에서 볼 수 있어요' : '체결 모으는 중') + '</span>';
         if (open) {
             var span = wh.rows.length ? (Date.now() / 1000 - wh.rows[0].time) / 3600 : 0;
             h += ' <span style="color:' + CF.C.muted + '">· 최근 ' + (span >= 1 ? span.toFixed(1) + '시간' : Math.round(span * 60) + '분') + (bf.total ? ' · 과거 채우는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : '') + '</span>';
@@ -663,7 +663,7 @@ function aiText(d, base) {
     return L.join('\n');
 }
 function copyAi(text) {
-    var B = window.AndroidBridge, ok = function () { CF.toast('복사했어요. AI 채팅에 붙여 넣으세요'); };
+    var B = window.AndroidBridge, ok = function () { CF.toast('복사했어요. AI 채팅에 붙여 넣어 주세요'); };
     if (B && typeof B.copyText === 'function') { try { B.copyText(text); ok(); } catch (e) { CF.toast('복사하지 못했어요'); } return; }
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(ok, function () { CF.toast('복사하지 못했어요'); }); return; }
     CF.toast('이 브라우저는 복사를 지원하지 않아요');
