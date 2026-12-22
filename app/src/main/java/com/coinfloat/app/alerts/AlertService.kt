@@ -418,6 +418,16 @@ object AlertRunner {
 object AlertNotifier {
     const val CHANNEL_ID = "coinfloat_alerts"
 
+    /**
+     * Alerts can reach the user: notifications are allowed for the app and the alert channel was not switched off on its
+     * own (a long press on one alert, "turn off this category"). Before, only the app switch was read, so a blocked
+     * channel showed no warning and every alert went nowhere. 0 = NotificationManager.IMPORTANCE_NONE.
+     */
+    fun canNotify(appEnabled: Boolean, channelImportance: Int?): Boolean = appEnabled && channelImportance != 0
+
+    /** Whether only the alert channel is off (the app's notifications are on): its own settings page is the one to open. */
+    fun onlyChannelOff(appEnabled: Boolean, channelImportance: Int?): Boolean = appEnabled && channelImportance == 0
+
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return

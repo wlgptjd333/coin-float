@@ -1393,7 +1393,9 @@ private class ChartBridge(
         o.put("rules", org.json.JSONArray().apply { store.rules().forEach { put(it.toJson()) } })
         o.put("history", org.json.JSONArray().apply { store.history().forEach { put(it.toJson()) } })
         o.put("enabled", store.enabled)
-        o.put("notif", androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+        val nmc = androidx.core.app.NotificationManagerCompat.from(ctx)
+        o.put("notif", com.coinfloat.app.alerts.AlertNotifier.canNotify(nmc.areNotificationsEnabled(),
+            nmc.getNotificationChannel(com.coinfloat.app.alerts.AlertNotifier.CHANNEL_ID)?.importance))
         // real-time alerts run inside the floating window's service; without it they are checked at the close only
         o.put("liveOk", com.coinfloat.app.alerts.LiveAlertMonitor.running)
         o.put("liveScreenOff", com.coinfloat.app.alerts.LiveAlertMonitor.screenOffAllowed(ctx))
@@ -1448,7 +1450,13 @@ private class ChartBridge(
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             "notif" -> runCatching {
-                ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                val nmc = androidx.core.app.NotificationManagerCompat.from(ctx)
+                val channelOff = com.coinfloat.app.alerts.AlertNotifier.onlyChannelOff(nmc.areNotificationsEnabled(),
+                    nmc.getNotificationChannel(com.coinfloat.app.alerts.AlertNotifier.CHANNEL_ID)?.importance)
+                val i = if (channelOff) Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, com.coinfloat.app.alerts.AlertNotifier.CHANNEL_ID)
+                else Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                ctx.startActivity(i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             else -> if (arg != null && arg.startsWith("batch:")) arg.removePrefix("batch:").toIntOrNull()?.let {
                 com.coinfloat.app.alerts.AlertBatch.setMinutes(ctx, it)
