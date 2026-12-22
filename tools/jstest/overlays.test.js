@@ -161,3 +161,10 @@ test('고정 범위 매물대: the range box is the theme\'s accent, not a fixed
     assert.ok(!/rgba\(41,\s*98,\s*255/.test(src), 'no fixed blue');
     assert.ok(/fillStyle = hexA\(C\.accent, 0\.05\)/.test(src) && /strokeStyle = hexA\(C\.accent, 0\.35\)/.test(src), 'box fill and outline from C.accent');
 });
+
+test('호가 패널: pulled orders are marked in the theme\'s gold ink (raw yellow is faint on white)', function () {
+    var src = load.read('orderflow.js'), at = src.indexOf('// added: the side\'s color, pulled: amber');
+    assert.ok(at > 0, 'marker');
+    var line = src.slice(src.lastIndexOf('\n', at), at);
+    assert.ok(/: \(CF\.C\.goldInk \|\| '#F0B90B'\)/.test(line), line);
+});

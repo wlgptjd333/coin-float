@@ -890,7 +890,7 @@ function domDraw(force) {
         if (!ref || !cfg.chg) return;
         var was = ref.m.get(key) || 0, d = single - was;
         if (!d || Math.abs(d) < med * 0.5 || Math.abs(d) < 0.3 * Math.max(single, was)) return;
-        var col = d > 0 ? (isAsk ? dn : up) : '#F0B90B';                // added: the side's color, pulled: amber
+        var col = d > 0 ? (isAsk ? dn : up) : (CF.C.goldInk || '#F0B90B');   // added: the side's color, pulled: amber (darker on light themes)
         if (W >= 150) {
             ctx.font = '600 ' + (FS - 1) + 'px ui-monospace, monospace'; ctx.fillStyle = col;
             ctx.fillText((d > 0 ? '+' : '−') + fmtQ(Math.abs(d)), W - 8 - ctx.measureText(qty > 0 ? fmtQ(qty) : '').width - 4, y + rowH / 2);
