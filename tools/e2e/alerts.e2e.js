@@ -113,48 +113,16 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
   } finally { await browser.close(); }
 });
 
-// 1.91.0: one built-in profile. The old defaults' live 5m volume rule becomes the closed-candle 3x + 0.4 % rule, the old 3m
-// flush is switched off (not deleted); rules the user changed, other coins and drawn lines stay as they were.
-const OLD = [
-  { interval: '5m', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, live: true },
-  { interval: '3m', kind: 'exh', mult: 2, vlen: 20, range: 1.2, wick: 0.4, up: false, down: true },
-  { interval: '15m', kind: 'exh', mult: 3, vlen: 20, range: 0.8, wick: 0.4, up: false, down: true },
-  { interval: '4h', kind: 'brk', len: 50, volMult: 1.5, up: true, down: true, emaFilter: true }
-];
-function oldRules() {
-  const out = [];
-  ['BTCUSDT', 'ETHUSDT'].forEach(s => OLD.forEach((r, i) => out.push(Object.assign({ id: s + i, symbol: s, on: true }, r))));
-  out.push({ id: 'mine', symbol: 'ETHUSDT', interval: '5m', kind: 'vol', mult: 6, minBody: 0.2, live: true, on: true });
-  out.push({ id: 'sol', symbol: 'SOLUSDT', interval: '5m', kind: 'vol', mult: 4, minBody: 0.2, live: true, on: true });
-  out.push({ id: 'sol3', symbol: 'SOLUSDT', interval: '3m', kind: 'exh', mult: 2, range: 1.2, on: true });
-  return out;
-}
-
-test('old default alerts: 5m volume becomes 3x + 0.4 % at the close, 3m flush off, the rest stays', async () => {
-  const storage = { 'cf.alertsDev': JSON.stringify({ rules: oldRules(), history: [] }), 'cf.alertProfileInitV129': 'true',
-    'cf.alertFast139': 'true', 'cf.alertDefaultsV165': 'true', 'cf.curAlertProfile': JSON.stringify('🔥 7년 검증 고승률 · 델타/소진 (7개)') };
+test('saved alerts load as they are; a profile name that no longer exists reads as the user\'s own', async () => {
+  const rules = [{ id: 'a', symbol: 'BTCUSDT', interval: '5m', kind: 'vol', mult: 4, minBody: 0.2, live: true, on: true },
+    { id: 'b', symbol: 'ETHUSDT', interval: '3m', kind: 'exh', mult: 2, range: 1.2, on: true }];
+  const storage = { 'cf.alertsDev': JSON.stringify({ rules, history: [] }), 'cf.alertProfileInitV129': 'true',
+    'cf.curAlertProfile': JSON.stringify('🔥 7년 검증 고승률 · 델타/소진 (7개)') };
   const { browser, page, errors } = await open({ storage });
   try {
-    const st = await page.evaluate(() => {
-      const d = window.__alerts.data(), by = {};
-      d.rules.forEach(r => { by[r.id] = { on: r.on, mult: r.mult, minBody: r.minBody, live: !!r.live }; });
-      return { by, n: d.rules.length, flag: localStorage.getItem('cf.alertLeanV191'), prof: localStorage.getItem('cf.curAlertProfile') };
-    });
-    assert.strictEqual(st.n, 11, 'nothing deleted');
-    assert.strictEqual(st.flag, 'true');
-    for (const s of ['BTCUSDT', 'ETHUSDT']) {
-      assert.deepStrictEqual(st.by[s + '0'], { on: true, mult: 3, minBody: 0.4, live: false }, s + ' 5m volume');
-      assert.strictEqual(st.by[s + '1'].on, false, s + ' 3m flush off');
-      assert.strictEqual(st.by[s + '2'].on, true, s + ' 15m flush stays');
-      assert.strictEqual(st.by[s + '3'].on, true, s + ' 4h breakout stays');
-    }
-    assert.deepStrictEqual(st.by.mine, { on: true, mult: 6, minBody: 0.2, live: true }, 'a rule the user changed stays');
-    assert.strictEqual(st.by.sol.mult, 4, 'other coins stay');
-    assert.strictEqual(st.by.sol3.on, true, 'other coins stay');
-    assert.strictEqual(JSON.parse(st.prof), '내 알람', 'a removed built-in profile reads as the user\'s own');
-    // runs once: switched back on, it stays on
-    await page.evaluate(() => { const d = window.__alerts.data(); d.rules.find(r => r.id === 'BTCUSDT1').on = true; localStorage.setItem('cf.alertsDev', JSON.stringify(d)); window.__alerts.load(); });
-    assert.strictEqual(await page.evaluate(() => window.__alerts.data().rules.find(r => r.id === 'BTCUSDT1').on), true);
+    const st = await page.evaluate(() => ({ rules: window.__alerts.data().rules, prof: localStorage.getItem('cf.curAlertProfile') }));
+    assert.deepStrictEqual(st.rules.map(r => [r.id, r.on, r.mult, !!r.live]), [['a', true, 4, true], ['b', true, 2, false]]);
+    assert.strictEqual(JSON.parse(st.prof), '내 알람');
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -171,20 +139,8 @@ test('a fresh start gets the one built-in profile: 7 BTC rules, 5m at the close,
   } finally { await browser.close(); }
 });
 
-test('1.96 tidy: only ETH alerts that double a BTC one go (with a backup); an ETH alert of one\'s own stays', async () => {
-  const storage = { 'cf.alertsDev': JSON.stringify({ rules: oldRules(), history: [] }), 'cf.alertProfileInitV129': 'true',
-    'cf.alertFast139': 'true', 'cf.alertDefaultsV165': 'true', 'cf.alertLeanV191': 'true' };
-  const { browser, page, errors } = await open({ storage });
-  try {
-    const r = await page.evaluate(() => ({ eth: window.__alerts.data().rules.filter(x => x.symbol === 'ETHUSDT').map(x => x.id), n: window.__alerts.data().rules.length,
-      back: JSON.parse(localStorage['cf.alertProfiles'])[0].rules.length }));
-    assert.deepStrictEqual(r, { eth: ['mine'], n: 7, back: 11 }, JSON.stringify(r));
-    assert.deepStrictEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
 // ---- the browser's own watcher -------------------------------------------------------------------------------------------
-const FLAGS = { 'cf.alertProfileInitV129': 'true', 'cf.alertFast139': 'true', 'cf.alertDefaultsV165': 'true', 'cf.alertLeanV191': 'true', 'cf.alertMinimalV196': 'true' };
+const FLAGS = { 'cf.alertProfileInitV129': 'true' };
 const RULE = { id: 'v', symbol: 'ETHUSDT', interval: '5m', kind: 'vol', mult: 3, vlen: 20, minBody: 0, up: true, down: true, on: true, live: false };
 // 5m candles of 10 each up to the real clock; `spikes` (candles back from the newest closed one) trade 80
 function spiky(spikes) {

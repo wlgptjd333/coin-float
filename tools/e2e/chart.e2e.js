@@ -132,8 +132,7 @@ test('merging panes while one is maximized restarts the feeds it hid; a removed 
   // 1.98.3: Bitfinex long/short was removed, but a saved "on" kept the indicator button lit
   // an existing install (every one-time migration done), so the saved indicators are used as they are
   const done = {};
-  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
-    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  ['indProfileInitV129'].forEach(k => { done['cf.' + k] = 'true'; });
   const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ oi: true, bfx: true }), 'cf.paneLay': JSON.stringify({ groups: [['rsi'], ['oi'], ['bfx']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
   try {
     const { page } = o;
@@ -165,26 +164,18 @@ test('a folded lower pane still shows the OI number, without opening the spot st
   } finally { await o.browser.close(); }
 });
 
-test('updating from before 1.96 keeps the indicators someone switched on, and a restyled built-in profile is backed up', async () => {
+test('an existing install keeps the indicators and settings it has', async () => {
   const done = {};
-  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
-    'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  ['indProfileInitV129'].forEach(k => { done['cf.' + k] = 'true'; });
   const seed = (ind, prof) => Object.assign({}, done, { 'cf.ind': JSON.stringify(ind), 'cf.curIndProfile': JSON.stringify(prof),
     'cf.cfg': JSON.stringify({ rsi: { period: 9 } }), 'cf.paneLay': JSON.stringify({ groups: [['rsi']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) });
   const read = page => page.evaluate(() => ({ ind: Object.keys(window.__cf.ind).filter(k => window.__cf.ind[k]).sort(),
     rsi: window.CF.S('rsi').period, sets: JSON.parse(localStorage['cf.indSets'] || '[]') }));
-  let o = await open({ app: true, storage: seed({ auto: true, heat: true, rsi: true }, '내 설정') });
+  const o = await open({ app: true, storage: seed({ auto: true, heat: true, rsi: true }, '내 설정') });
   try {
     const r = await read(o.page);
     assert.ok(r.ind.includes('auto') && r.ind.includes('heat'), r.ind.join());
     assert.strictEqual(r.rsi, 9);
-    assert.deepStrictEqual(o.errors, []);
-  } finally { await o.browser.close(); }
-  o = await open({ app: true, storage: seed({ rsi: true }, '기본') });
-  try {
-    const r = await read(o.page), b = r.sets.find(x => x.n === '이전 설정 (백업)');
-    assert.strictEqual(r.rsi, 14, 'on the built-in profile: today\'s version');
-    assert.ok(b && b.cfg.rsi.period === 9, 'their own changes are kept as a profile');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
@@ -196,7 +187,7 @@ test('기본 is the settings\' own defaults; old stored defaults move to today\'
     assert.deepStrictEqual(r, { cfg: {}, stored: [], mode: 'top', n: 12, vp: 14 });
   } finally { await o.browser.close(); }
   const cfg = { liqmap: { side: 'left', mode: 'all', opacity: 60 }, levels: { dopen: true }, vp: { opacity: 24, width: 30 }, rsi: { maOn: true } };
-  const flags = {}; ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'proStyleV1982', 'sideMig1', 'sideMig2', 'xexOptV181', 'depthXexOptV181', 'liqCountV200'].forEach(k => { flags['cf.' + k] = 'true'; });
+  const flags = {}; ['indProfileInitV129', 'liqCountV200'].forEach(k => { flags['cf.' + k] = 'true'; });
   o = await open({ app: true, storage: Object.assign(flags, { 'cf.ind': JSON.stringify({ vol: true, vp: true }), 'cf.cfg': JSON.stringify(cfg), 'cf.indSets': JSON.stringify([{ n: '내 것', ind: { vp: true }, cfg }]) }) });
   try {
     const r = await o.page.evaluate(() => ({ cfg: JSON.parse(localStorage['cf.cfg']), set: JSON.parse(localStorage['cf.indSets']) }));
@@ -544,7 +535,7 @@ test('세부 설정: looks fields sit one tap deeper, open and close again, and 
 test('zoomed far out (thousands of candles): indicator lines catch up with every tick and keep the closed candle final', async () => {
   const socks = [];
   const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); },
-    storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': JSON.stringify({ vol: true, ema: true, rsi: true }) } });
+    storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': JSON.stringify({ vol: true, ema: true, rsi: true }) } });
   try {
     const { page } = o;
     for (let k = 0; k < 6 && await page.evaluate(() => window.__cf.candles.length) < 4500; k++) {
@@ -883,8 +874,7 @@ test('측정: a finished measurement says who moved the price (futures or spot, 
 
 test('big channel: one daily fetch per closed day, weekly on a daily chart', async () => {
   const done = {};
-  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
-    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  ['indProfileInitV129'].forEach(k => { done['cf.' + k] = 'true'; });
   const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ auto: true }), 'cf.cfg': JSON.stringify({ auto: { bigCh: true, bigChExt: true } }) }) });
   try {
     const { page } = o;
@@ -904,8 +894,7 @@ test('big channel: one daily fetch per closed day, weekly on a daily chart', asy
 
 test('back in the app, a lower pane stretched by hand earlier fits its new data again (CVD zigzag on opening)', async () => {
   const done = {};
-  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
-    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  ['indProfileInitV129'].forEach(k => { done['cf.' + k] = 'true'; });
   const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ vol: true, cvd: true }), 'cf.paneLay': JSON.stringify({ groups: [['cvd']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
   try {
     const { page } = o;
@@ -928,8 +917,7 @@ test('back in the app, a lower pane stretched by hand earlier fits its new data 
 // a set-up phone with these indicators on and this pane layout, past every one-time migration
 function paneStorage(ind, groups) {
   const s = { 'cf.ind': JSON.stringify(ind), 'cf.paneLay': JSON.stringify({ groups, main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) };
-  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
-    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181', 'liqCountV200'].forEach(k => { s['cf.' + k] = 'true'; });
+  ['indProfileInitV129', 'liqCountV200'].forEach(k => { s['cf.' + k] = 'true'; });
   return s;
 }
 
@@ -983,8 +971,7 @@ test('quiet indicators are not blown up to the whole pane', async () => {
 
 test('an install with settings from removed features (Pine, bar stats, options, FVG, harmonics) opens cleanly and tidies them', async () => {
   const done = {};
-  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
-    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181'].forEach(k => { done['cf.' + k] = 'true'; });
+  ['indProfileInitV129'].forEach(k => { done['cf.' + k] = 'true'; });
   const old = {
     'cf.ind': JSON.stringify({ vol: true, cvd: true, bstat: true, optexp: true, optlv: true }),
     'cf.paneLay': JSON.stringify({ groups: [['cvd'], ['bstat'], ['p1']], main: ['p2'], h: { cvd: 0.2, bstat: 0.3, p1: 0.2 }, col: { p1: true }, mainH: 1, max: null, auto: false }),

@@ -54,7 +54,7 @@ test('settings sheet: the grey bar resizes it, the height is kept, a pull to the
 
 test('with a settings sheet open nothing behind it can be dragged: pane borders, panel edge, axis edge', async () => {
   const t = ticker();
-  const o = await open({ viewport: PHONE, app: true, ws: t.ws, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, cvd: true, dom: true }) } });
+  const o = await open({ viewport: PHONE, app: true, ws: t.ws, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ rsi: true, cvd: true, dom: true }) } });
   const stop = t.start(o.page);
   try {
     const { page } = o;
@@ -73,7 +73,7 @@ test('with a settings sheet open nothing behind it can be dragged: pane borders,
 test('a pane name line scrolled sideways stays there while prices tick and tags rebuild', async () => {
   const t = ticker();
   const lay = JSON.stringify({ groups: [['rsi', 'macd', 'cvd', 'oi']], main: [], h: {}, col: {}, mainH: 1, auto: true });
-  const o = await open({ viewport: PHONE, app: true, ws: t.ws, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, macd: true, cvd: true, oi: true }), 'cf.paneLay': lay } });
+  const o = await open({ viewport: PHONE, app: true, ws: t.ws, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ rsi: true, macd: true, cvd: true, oi: true }), 'cf.paneLay': lay } });
   const stop = t.start(o.page);
   try {
     const { page } = o;
@@ -94,7 +94,7 @@ test('a pane name line scrolled sideways stays there while prices tick and tags 
 });
 
 test('order book edge and price axis edge drag to resize, and the widths are saved', async () => {
-  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ dom: true }) } });
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ dom: true }) } });
   try {
     const { page } = o;
     await page.waitForTimeout(600);
@@ -123,7 +123,7 @@ test('order book edge and price axis edge drag to resize, and the widths are sav
 
 test('turning the phone and back keeps every pane height, OI included', async () => {
   for (const lay of [null, { groups: [['cvd'], ['oi']], main: [], h: { cvd: 0.25, oi: 0.3 }, col: {}, mainH: 1, auto: false }]) {
-    const st = { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ cvd: true, oi: true }) }; if (lay) st['cf.paneLay'] = JSON.stringify(lay);
+    const st = { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ cvd: true, oi: true }) }; if (lay) st['cf.paneLay'] = JSON.stringify(lay);
     const o = await open({ viewport: PHONE, app: true, storage: st });
     try {
       const { page } = o;
@@ -140,7 +140,7 @@ test('turning the phone and back keeps every pane height, OI included', async ()
 });
 
 test('pane names: ⠿ drag reorders / merges / lays over the candles, the same ⋯ menu on the chart, ✕ can be undone', async () => {
-  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, cvd: true, oi: true }) } });
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ rsi: true, cvd: true, oi: true }) } });
   try {
     const { page } = o;
     await page.waitForTimeout(500);
@@ -222,7 +222,7 @@ test('pane names: ⠿ drag reorders / merges / lays over the candles, the same �
 });
 
 test('a tap on a line in a lower pane selects that indicator (thicker line, its buttons); a tap elsewhere lets go', async () => {
-  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true }) } });
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ rsi: true }) } });
   try {
     const { page } = o;
     await page.waitForTimeout(500);
@@ -245,7 +245,7 @@ test('a tap on a line in a lower pane selects that indicator (thicker line, its 
 
 test('liquidation bars stay at the bottom of a shared pane whatever the order; merging into a folded pane opens it', async () => {
   const lay = { main: [], groups: [['liq', 'cvd'], ['oi']], h: {}, col: { liq: true, cvd: true }, auto: true };
-  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.liqPaneV174': 'true', 'cf.ind': IND({ cvd: true, liq: true, oi: true }), 'cf.paneLay': JSON.stringify(lay) } });
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ cvd: true, liq: true, oi: true }), 'cf.paneLay': JSON.stringify(lay) } });
   try {
     const { page } = o;
     await page.waitForTimeout(500);
@@ -260,7 +260,7 @@ test('liquidation bars stay at the bottom of a shared pane whatever the order; m
 });
 
 test('tapping a lower pane shows its selection frame and enlarged resize handle; dragging resizes smoothly and saves', async () => {
-  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.ind': IND({ rsi: true, cvd: true }) } });
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': IND({ rsi: true, cvd: true }) } });
   try {
     const { page } = o;
     await page.waitForTimeout(500);

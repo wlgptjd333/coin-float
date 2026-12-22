@@ -49,26 +49,7 @@ function reducedMotion() { return !!(RM && RM.matches); }
 // picked on a monitor was far too big on a phone
 var AXK = window.innerWidth >= 900 ? 'axisFontW' : 'axisFont';
 var CFGS = LS.get('cfg', {}); if (!CFGS || typeof CFGS !== 'object') CFGS = {};
-// 1.64.0: the side bars split by role, once (later choices in each ⚙ stay): left = 매물대 (what already traded),
-// right by the price axis = 호가 벽 + 예상 청산맵 (what price runs into next). Bubble sizes from before the new caps reset.
-if (!LS.get('sideMig1', false)) {
-    [['vp', 'left'], ['depth', 'right'], ['liqmap', 'right']].forEach(function (x) { if (CFGS[x[0]]) CFGS[x[0]].side = x[1]; });
-    ['trades', 'liq'].forEach(function (k) { var o = CFGS[k]; if (o) { delete o.maxR; delete o.ttl; delete o.opacity; delete o.lineA; } });
-    LS.set('cfg', CFGS); LS.set('sideMig1', true);
-}
-// 1.64.1: two bar overlays on one side looked messy; 예상 청산맵 goes back to the left (where it was before 1.64.0) and
-// shows only its biggest clusters there, so the left holds grey 매물대 bars + a few amber marks, the right only 호가 벽
-if (!LS.get('sideMig2', false)) {
-    if (CFGS.liqmap) CFGS.liqmap.side = 'left';
-    if (CFGS.liqmap && CFGS.liqmap.mode === 'top') delete CFGS.liqmap.mode;      // 1.64.2: the whole distribution again (user: 3 is too few)
-    if (CFGS.heat) { delete CFGS.heat.range; delete CFGS.heat.opacity; }
-    LS.set('cfg', CFGS); LS.set('sideMig2', true);
-}
 var SCHEMA = {}, cfgCache = {}, cfgSaveT = null, HEX = /^#[0-9a-fA-F]{6}$/;
-(function migrate() {                                           // 1.4.0 stored only period/on per average
-    var old = LS.get('ma6', null);
-    if (old && old.map && !CFGS.ma) CFGS.ma = { lines: old.map(function (m) { return { p: m.p, on: m.on }; }) };
-})();
 function defineSettings(key, def) { SCHEMA[key] = def; delete cfgCache[key]; }
 var HELP = {};                          // key -> explanation shown on the last tab ("설명") of the settings sheet (help.js)
 function clampN(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -1239,15 +1220,6 @@ function foldLabels() {
         // folded: the name and value are the whole pane; its lines squeezed into the strip ran through the text
         if (isCol(v.g) && !maxed) v.keys.forEach(function (k) { memberSeries(k).forEach(function (se) { try { se.applyOptions({ visible: false, lastValueVisible: false }); } catch (e) { /* gone */ } }); });
     });
-}
-// 1.74.0 (user, 2026-12-09): the CVD pane lost its delta bars (the same numbers as the bar-stats delta row), so the
-// liquidation bars laid over the price chart next to RSI move into that strip: the CVD pane's bottom, under the lines
-function liqToCvd(lay) {
-    if (!lay || !Array.isArray(lay.main) || lay.main.indexOf('liq') < 0 || !Array.isArray(lay.groups)) return false;
-    var g = lay.groups.filter(function (x) { return Array.isArray(x) && x.indexOf('cvd') >= 0; })[0];
-    if (!g || g.indexOf('liq') >= 0) return false;
-    lay.main = lay.main.filter(function (k) { return k !== 'liq'; }); g.push('liq');
-    return true;
 }
 // tear every member down and build the panes again from the layout (cheap: a handful of series)
 function relayout(keepHeights) {
@@ -5536,8 +5508,6 @@ window.CF = {
 // reset profiles one by one). A stored value equal to the OLD default is taken as "never chosen" and removed, so the new
 // default applies; any other value was the user's own choice and stays. One line per change: [flag, settings key, field, old].
 var DEFAULT_CHANGES = [
-    ['xexOptV181', 'liq', 'xex', true],          // 1.81.0: Bybit/OKX liquidation streams opt-in (0 extra WS by default)
-    ['depthXexOptV181', 'depth', 'xex', true],   // 1.81.0: Bybit/OKX orderbook streams opt-in (0 extra WS by default)
     ['liqCountV200', 'liqmap', 'count', 6],      // 6 -> 12 bars (user, 2026-12-22: more than 6)
     // 2026-12-22: the settings' defaults are now the 기본 profile itself. Not listed: a stored liqmap side 'left' and
     // levels.dopen, which the 고급 profile sets on purpose.
@@ -5608,126 +5578,11 @@ function boot() {
     $('app').classList.toggle('rail-closed', !railOpen);
     document.documentElement.style.setProperty('--bg', C.bg);
     DR.attachTo(mainSeries());
-    if (!LS.get('indProfileInitV129', false)) {
-        var hadInd = LS.get('ind', null);
-        if (hadInd && Object.keys(hadInd).some(function (k) { return hadInd[k]; })) {
-            if (!IND_SETS.some(function (x) { return x.n === '이전 내 프로필 (백업)'; })) {
-                IND_SETS.unshift({
-                    n: '이전 내 프로필 (백업)',
-                    d: '업데이트 전 사용하던 지표 · 세부 설정 · 창 배치',
-                    ind: hadInd,
-                    cfg: JSON.parse(JSON.stringify(CFGS || {})),
-                    lay: JSON.parse(JSON.stringify({ groups: paneLay.groups, main: paneLay.main, h: paneLay.h, col: paneLay.col, mainH: paneLay.mainH, auto: paneLay.auto }))
-                });
-                LS.set('indSets', IND_SETS);
-            }
-        }
+    if (!LS.get('indProfileInitV129', false)) {        // first run (an old name, but every device that ran the chart has it)
         LS.set('indProfileInitV129', true);
-        LS.set('indDefaultsV165', true);
-        LS.set('bubbleTidyV165', true);
-        LS.set('styleTidyV165', true);
-        LS.set('bubbleV166', true);
-        LS.set('tidyV167', true);
-        LS.set('liqPaneV174', true);
-        LS.set('lvRankV169', true);
-        LS.set('indMinimalV196', true);
-        LS.set('proStyleV1982', true);
         DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
         SH.applyIndSet(BUILTIN_SETS[0], true);
-    } else if (!LS.get('indDefaultsV165', false)) {
-        // 1.65.1: replace previous setup with the unified candle-first default (backing up prior setup for 1-tap restore)
-        var prevV165 = SH.snapshotSet(SH.PREV_NAME); prevV165.was = SH.getCurProfile(); LS.set('indPrev', prevV165);
-        if (!IND_SETS.some(function (x) { return x.n === '이전 내 프로필 (v1.65 백업)'; })) {
-            IND_SETS.unshift({
-                n: '이전 내 프로필 (v1.65 백업)',
-                d: 'v1.65.1 업데이트 전 사용하던 지표 · 설정 · 창 배치',
-                ind: prevV165.ind, cfg: prevV165.cfg, pine: prevV165.pine, lay: prevV165.lay
-            });
-            LS.set('indSets', IND_SETS);
-        }
-        LS.set('indDefaultsV165', true);
-        LS.set('bubbleTidyV165', true);
-        LS.set('styleTidyV165', true);
-        LS.set('bubbleV166', true);
-        LS.set('tidyV167', true);
-        LS.set('liqPaneV174', true);
-        LS.set('lvRankV169', true);
-        LS.set('indMinimalV196', true);
-        LS.set('proStyleV1982', true);
-        DEFAULT_CHANGES.forEach(function (d) { LS.set(d[0], true); });
-        SH.applyIndSet(BUILTIN_SETS[0], true);
-        CF.markSyncDirty();
     } else {
-        if (!LS.get('bubbleTidyV165', false)) {
-            // 1.65.4: keep every active indicator intact, only turn off large-trade bubbles & keep major ($300K+) hover-only liquidation diamonds
-            LS.set('bubbleTidyV165', true);
-            ind.trades = false;
-            LS.set('ind', ind);
-            CFGS.liq = Object.assign({}, CFGS.liq || {}, { bubbles: true, shape: 'diamond', minUsd: 300000, lpos: 'hover' });
-            delete cfgCache.liq;
-            LS.set('cfg', CFGS);
-            CF.markSyncDirty();
-        }
-        if (!LS.get('styleTidyV165', false)) {
-            // 1.65.5: distinct line hierarchy (solid S/R vs dash-dot levels), centered level labels, and ice-cyan liqmap
-            LS.set('styleTidyV165', true);
-            if (CFGS.levels) { CFGS.levels.lpos = 'center'; CFGS.levels.style = 'dashdot'; delete cfgCache.levels; }
-            if (CFGS.auto) { CFGS.auto.srStyle = 'solid'; delete cfgCache.auto; }
-            if (CFGS.liqmap) { CFGS.liqmap.palette = 'cyan'; delete cfgCache.liqmap; }
-            LS.set('cfg', CFGS);
-            CF.markSyncDirty();
-        }
-        if (!LS.get('bubbleV166', false)) {
-            // 1.66.0: liquidation bubbles summed per candle with a per-coin automatic limit (a single $300K liquidation
-            // almost never happened, so the diamonds hardly ever showed), amounts beside the wick again
-            LS.set('bubbleV166', true);
-            CFGS.liq = Object.assign({}, CFGS.liq || {}, { group: 'candle', mode: 'auto', lpos: 'out' });
-            delete cfgCache.liq;
-            LS.set('cfg', CFGS);
-            CF.markSyncDirty();
-        }
-        if (!LS.get('tidyV167', false)) {
-            // 1.67.0 (2026-12-08): the user's setup is saved as a profile first ("save file"), then tidied: 봉 통계 gets its
-            // own pane again (taken back in 1.67.1 at the user's word), and the default dark theme becomes the softer one
-            // (the neon colours on deep navy tired the eyes)
-            LS.set('tidyV167', true);
-            var mine = SH.snapshotSet('내 설정 (12/8 저장)'); delete mine.was; if (mine.cfg) delete mine.cfg.chart;   // the profile keeps indicators, not the theme
-            if (!IND_SETS.some(function (x) { return x.n === mine.n; })) { IND_SETS.unshift(mine); if (IND_SETS.length > 20) IND_SETS.pop(); LS.set('indSets', IND_SETS); }
-            SH.setCurProfile(mine.n);                                                        // what is on screen now is that profile
-            var cc = CFGS.chart || (CFGS.chart = {});
-            if (!cc.theme || cc.theme === 'dark') {
-                cc.theme = 'soft';
-                if (cc.palette !== 'kr' && cc.palette !== 'custom') cc.palette = 'theme';
-                delete cfgCache.chart; LS.set('cfg', CFGS); computeColors();
-            }
-            CF.markSyncDirty();
-        }
-        if (!LS.get('liqPaneV174', false)) {
-            LS.set('liqPaneV174', true);
-            if (liqToCvd(paneLay)) savePaneLay();
-            var movedSets = false; IND_SETS.forEach(function (x) { if (liqToCvd(x.lay)) movedSets = true; });
-            if (movedSets) LS.set('indSets', IND_SETS);
-            CF.markSyncDirty();
-        }
-        LS.set('lvRankV169', true);
-        // 1.96.0 put the 기본 profile over the whole chart when a heavy indicator (heatmap, footprint, 거래소 합산, 자동 분석)
-        // was on. What someone switched on stays on, so only the flag is left (it travels with synced settings).
-        LS.set('indMinimalV196', true);
-        // The built-in profiles of 1.96.0 were renamed in 1.96.1, and restyled until 1.98.2: whoever is on one gets today's
-        // version, with the chart as it was one tap away among the profiles (it may hold changes of their own)
-        if (!LS.get('proStyleV1982', false)) {
-            LS.set('proStyleV1982', true);
-            var curP = SH.getCurProfile(), next = curP === '메인 · 스윙' || curP === '기본' ? 0 : curP === '타점 · 단타' || curP === '고급' ? 1 : -1;
-            if (next >= 0) {
-                var before = SH.snapshotSet('이전 설정 (백업)');
-                if (!IND_SETS.some(function (x) { return x.n === before.n; })) {
-                    IND_SETS.unshift(before); if (IND_SETS.length > 20) IND_SETS.pop();
-                    LS.set('indSets', IND_SETS);
-                }
-                SH.applyIndSet(BUILTIN_SETS[next], true);
-                CF.markSyncDirty();
-            }
-        }
         applyDefaultChanges();
         applyChartCfg();
         applyType(); applyIndicators();
