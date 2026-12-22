@@ -70,7 +70,7 @@ CF.defineSettings('liq', {
     title: '실시간 청산 설정', onChange: function (c, k) { CF.styleSubs(); redraw(); if (liq.off) liqSyncFade(); if ((k == null || k === 'xex') && liq.key) { liqXStart(); CF.scheduleLegend(); } },
     fields: [
         { t: 'sec', label: '데이터' },
-        { k: 'xex', t: 'bool', label: 'Bybit · OKX 청산 합산', def: false },
+        { k: 'xex', t: 'bool', label: 'Bybit · OKX · Bitget 청산 합산', def: false },
         { k: 'bars', t: 'bool', label: '하단 막대 그래프 표시', def: false },
         { t: 'sec', label: '버블' },
         { k: 'bubbles', t: 'bool', label: '차트에 청산 버블 표시', def: true },
@@ -366,9 +366,9 @@ CF.registerFeature('oi', {
 // =====================================================================================================
 // Live liquidations: bubbles on the chart + long/short liquidation volume per candle.
 // Binance @forceOrder sends at most ONE liquidation per symbol per second (the latest), so in a cascade most of them never
-// arrive; Bybit's allLiquidation sends every one, and OKX's liquidation-orders the USDT swaps. With "합산" on, all three
-// are added up. Per-minute totals are kept for 3 days (they survive reloads and feed the bars on any interval); single
-// events only for the bubbles.
+// arrive; Bybit's allLiquidation sends every one, OKX's liquidation-orders the USDT swaps, and Bitget the largest per
+// second like Binance. With "합산" on, all four are added up. Per-minute totals are kept for 3 days (they survive reloads
+// and feed the bars on any interval); single events only for the bubbles.
 // =====================================================================================================
 var liq = { list: [], min: {}, hasMin: false, ver: 0, saveT: null, off: null, name: null, key: null, mkey: null, x: {}, st: {}, sym: null, cache: null };
 var LIQ_KEEP = 3 * 86400;
@@ -451,7 +451,7 @@ function liqSeriesData() {
 }
 function liqSrcText() {
     var on = ['Binance'], cfg = CF.S('liq');
-    if (cfg.xex) ['by', 'ok'].forEach(function (id) { var s = liq.st[id]; if (s === 'live' || s === 'wait') on.push(id === 'by' ? 'Bybit' : 'OKX'); });
+    if (cfg.xex) Object.keys(LIQ_X).forEach(function (id) { var s = liq.st[id]; if (s === 'live' || s === 'wait') on.push(LIQ_X_NAME[id]); });
     return on.join('+');
 }
 var liqFloorCache = { k: '', v: 50000 };
@@ -847,8 +847,28 @@ var LIQ_X = {
             });
         });
         return handle;
+    },
+    // Bitget (UTA public stream, same source aggr.trade uses): one channel for every USDT perpetual. side is the liquidated
+    // position ("buy" = a long), amount is in USDT. Like Binance it sends only the largest liquidation per symbol and side
+    // each second, so it adds the big ones, not every one.
+    bg: function (sym) {
+        var sp = liqSplit(sym); if (!sp) return null;
+        var alt = sp.mult > 1 ? sp.base + 'USDT' : null;                          // a 1000x coin listed plainly: price x 1000
+        var s = xSock('wss://ws.bitget.com/v3/ws/public', function (ws) {
+            ws.send(JSON.stringify({ op: 'subscribe', args: [{ instType: 'usdt-futures', topic: 'liquidation' }] }));
+        }, function (m) {
+            if (m.event === 'error') { liq.st.bg = 'none'; s.close(); return; }
+            if (!m.arg || m.arg.topic !== 'liquidation' || !Array.isArray(m.data)) return;
+            m.data.forEach(function (d) {
+                var f = d.symbol === sym ? 1 : d.symbol === alt ? sp.mult : 0; if (!f) return;
+                var px = +d.price * f, usd = +d.amount; if (!liqPriceOk('bg', px)) return;
+                liq.st.bg = 'live'; liqAdd('bg', +d.ts || Date.now(), d.side === 'buy' ? 'L' : 'S', lastPrice() || px, usd);
+            });
+        }, 'ping', 25000, function (st) { liq.st.bg = st; });
+        return s;
     }
 };
+var LIQ_X_NAME = { by: 'Bybit', ok: 'OKX', bg: 'Bitget' };
 function liqXStart() {
     liqXStop();
     if (!CF.S('liq').xex) return;
