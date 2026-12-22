@@ -28,6 +28,7 @@ public class Serve {
                     else if (name.endsWith(".svg")) type = "image/svg+xml";
                     else if (name.endsWith(".webmanifest")) type = "application/manifest+json";
                     else if (name.endsWith(".jpg")) type = "image/jpeg";
+                    else if (name.endsWith(".woff2")) type = "font/woff2";
                 }
                 ex.getResponseHeaders().set("Content-Type", type);
                 ex.getResponseHeaders().set("Cache-Control", "no-store");

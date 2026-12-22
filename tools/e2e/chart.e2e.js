@@ -924,8 +924,13 @@ test('the wiki opens from the chart settings (⚙) and its back button returns t
     assert.ok(row, 'a 위키 row in the chart settings');
     await row.click(); await page.waitForTimeout(400);
     const txt = await page.$eval('#sheet', e => e.textContent);
-    assert.strictEqual(await page.$eval('#sheet .h-tag.good', e => e.textContent), '잘 맞음', 'the guide shows strength labels');
-    assert.ok(!/%p/.test(txt), 'no percentage-point figures in the guide');
+    for (const name of ['기본 용어', '거래량', '예상 청산맵', '라이선스']) assert.ok(txt.includes(name), name + ' on the front page');
+    // an article and back to the front page
+    await page.click('#sheet .row-opt:has-text("매물대")'); await page.waitForTimeout(200);
+    assert.strictEqual(await page.$eval('#sheet .h-title', e => e.textContent), '매물대');
+    await page.click('#sheet h3 .back'); await page.waitForTimeout(200);
+    await page.fill('#sheet .isearch input', '청산'); await page.waitForTimeout(100);
+    assert.ok(/청산/.test(await page.$eval('#sheet .row-opt .rt', e => e.textContent)), 'the search finds titles first');
     await page.click('#sheet h3 .back'); await page.waitForTimeout(300);
     assert.ok(/차트 설정|차트/.test(await page.$eval('#sheet h3', e => e.textContent)), 'back to the chart settings');
     assert.deepStrictEqual(o.errors, []);
@@ -955,7 +960,7 @@ test('a tap above an open settings sheet closes it; a drag there leaves it open 
   } finally { await o.browser.close(); }
 });
 
-test('chart settings open straight on the settings (no 설명 tab); the chart engine notice sits at the bottom of the wiki', async () => {
+test('chart settings open straight on the settings (no 설명 tab); the chart engine notice is in the wiki', async () => {
   const o = await open({ viewport: PHONE, app: true });
   try {
     const { page } = o;
@@ -963,27 +968,29 @@ test('chart settings open straight on the settings (no 설명 tab); the chart en
     assert.strictEqual(await page.$('#sheet > .dtabs'), null, 'no 설정 / 설명 tabs');
     assert.ok(!/Lightweight Charts/.test(await page.$eval('#sheet', e => e.textContent)));
     await page.click('#sheet .row-opt:has-text("위키")'); await page.waitForTimeout(400);
-    assert.ok(/TradingView Lightweight Charts™ \(Apache-2\.0\)/.test(await page.$eval('#sheet .wiki-credit', e => e.textContent)), 'the notice is in the wiki');
+    await page.click('#sheet .row-opt:has-text("라이선스")'); await page.waitForTimeout(200);
+    const lic = await page.$eval('#sheet .help', e => e.textContent);
+    assert.ok(/TradingView Lightweight Charts™ \(Apache-2\.0\)/.test(lic) && lic.includes('https://www.tradingview.com'), 'the notice is in the wiki');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
 
-test('wiki and help pages: a title, a lead, rows in one card and coloured strength tags (no raw "•" lines)', async () => {
+test('wiki and help pages: a title, one sentence and a few rows, no advice or figures', async () => {
   const o = await open({ viewport: PHONE, app: true });
   try {
     const { page } = o;
     await page.evaluate(() => window.CF.openGuide(null, 'levels')); await page.waitForTimeout(300);
-    const lv = await page.evaluate(() => {
-      const h = document.querySelector('#sheet .help');
-      return { title: h.querySelector('.h-title').textContent, lead: !!h.querySelector('.h-lead'), rows: h.querySelectorAll('.h-card .h-row').length,
-        tags: Array.from(h.querySelectorAll('.h-tag')).map(e => e.className.replace('h-tag ', '') + ':' + e.textContent), bullets: /•/.test(h.textContent) };
-    });
-    assert.strictEqual(lv.title, '잘 맞는 선, 안 맞는 선');
-    assert.ok(lv.lead && lv.rows === 4 && !lv.bullets, JSON.stringify(lv));
-    assert.deepStrictEqual(lv.tags, ['good:잘 맞음', 'weak:조금 맞음', 'none:효과 없음', 'bad:반대로 감']);
+    assert.ok(await page.$('#sheet .isearch'), 'an old link to a removed page opens the front page');
     await page.evaluate(() => window.CF.openGuide(null, 'levels', 'h:vwap')); await page.waitForTimeout(300);
     const vw = await page.evaluate(() => { const h = document.querySelector('#sheet .help'); return [h.querySelector('.h-title').textContent, h.querySelector('.h-sub').textContent]; });
     assert.deepStrictEqual(vw, ['VWAP', '거래량 가중 평균가'], 'a "(…)" after the title becomes its subtitle');
+    // every indicator in the list has an article, and it stays short
+    const bad = await page.evaluate(() => {
+      const keys = ['vol', 'ma', 'ema', 'boll', 'vwap', 'st', 'vp', 'rsi', 'macd', 'levels', 'exh', 'auto', 'cvd', 'whale', 'fp', 'depth', 'heat', 'dom', 'xex', 'oi', 'fund', 'lsr', 'liq', 'liqmap', 'cbp', 'dvol'];
+      return keys.filter(k => { const t = window.CF.helpTextOf(k), b = window.CF.helpBox(t);
+        return !b.querySelector('.h-lead') || t.length > 130 || /니다|하세요|백테스트|좋아요/.test(t) || /•/.test(b.textContent); });
+    });
+    assert.deepStrictEqual(bad, []);
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });

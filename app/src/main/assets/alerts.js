@@ -8,27 +8,7 @@ var CF = window.CF; if (!CF) return;
 var LS = CF.LS;
 var IVS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h', '1d', '1w'];
 var IV_LABEL = { '1m': '1분', '3m': '3분', '5m': '5분', '15m': '15분', '30m': '30분', '1h': '1시간', '2h': '2시간', '4h': '4시간', '6h': '6시간', '8h': '8시간', '12h': '12시간', '1d': '일봉', '1w': '주봉' };
-// how often "volume >= N x the average of the 20 candles before" fires (Binance USD-M, BTC / ETH / SOL / DOGE, 78 days of 15m and
-// 312 days of 1h candles), so the threshold can be picked by how many alerts a day is bearable
-var VOL_GUIDE = '하루에 몇 번 울리나 (실측, BTC · ETH 기준 / 알트는 20% 정도 적음)\n' +
-    '· 15분봉: 2배 약 10번 · 3배 4~5번 · 4배 2~3번 · 5배 1~1.5번\n' +
-    '· 1시간봉: 2배 약 3번 · 3배 1.3번 · 4배 0.7번 · 5배 0.4번\n' +
-    '· 5분봉 (몸통 0.2%↑): 3배 약 5~7번 · 4배 3~5번 · 5배 2~4번\n' +
-    '· 1분봉 (몸통 0.2%↑): 4배 3~6번 · 6배 2~5번 · 8배 2~4번 (몸통 조건 없으면 6배도 하루 20번 넘게)\n' +
-    '추천: 1분봉 6배 · 5분봉 4배(둘 다 몸통 0.2%), 15분봉은 4~5배, 1시간봉은 3배. 3배 신호의 약 3분의 1이 미국 장 시작 무렵(UTC 12~14시)에 몰립니다.';
 var SRC_LABEL = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', vol: '거래량' };
-// filled in from the backtest (see the profile below)
-var EXH_NOTE = '패닉 매도가 끝난 흔적(신저가 + 거래량 폭발 + 40%↑ 되돌린 꼬리)이 봉 마감으로 확정될 때만 울립니다(실시간 없음).\n' +
-    '· 일봉 저점 소진 + RSI<35 (3배·4%↑): 7년 8코인 실측 5일 +5.31%, +1 ATR 선도달 64.0% (전·후반기 모두 통과).\n' +
-    '· 12시간봉 저점 소진 + RSI<35 (3배·3%↑): 2일 +1.40%, +1 ATR 선도달 58.8% (전·후반기 통과).\n' +
-    '· 15분봉 저점 소진: BTC(+0.43%)·ETH(+0.35%)·SOL(+0.26%) 1~4시간 반등 참고. 3분봉(2배·1.2%)은 반응이 빠르지만 흔들림이 큽니다.\n' +
-    '· 고점(과열) 소진 숏은 강세장에서 손실 폭이 커서 기본 해제했습니다.\n' +
-    '· 참고: 과거 통계이며 미래 수익을 보장하지 않습니다. 꼬리 끝이 절반 가까이 다시 깨질 수 있어 되돌림 구간을 함께 확인하세요.';
-var SC_NOTE = '20봉 신고가/신저가 + 거래량 2배↑ + 바이낸스 테이커 델타% 극단(상위·하위 10%)을 봉 마감 시 확인합니다(하이퍼리퀴드 미지원).\n' +
-    '· 매수 폭발 돌파 · 롱 (숏 추격 주의 구간): 12h + RSI>70 기준 7년 8코인 실측 +1 ATR 선도달 66.7%, 4h BTC·ETH +1 ATR 선도달 65.9%.\n' +
-    '· SC 투매 반등 · 롱: 12h + RSI<30 기준 7년 실측 +1 ATR 선도달 54.3%.\n' +
-    '· 주의: 1시간봉 단독 SC 투매는 7년 실측 마이너스(-0.09%)였으므로 4시간봉·12시간봉 이상을 참고하세요. 과거 통계이며 투자 조언이 아닙니다.';
-
 // ---- storage: the app (bridge); in a desktop browser a local copy so the page can be tried out -------------------------
 var B = window.AndroidBridge;
 var hasBridge = !!(B && typeof B.alertsGet === 'function');
@@ -141,7 +121,7 @@ function load() {
             data.rules = data.rules.filter(function (r) { return !!r.drawing; });
             applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT'], true);
             if (CF.markSyncDirty) CF.markSyncDirty();
-            if (hadNonDef) setTimeout(function () { CF.toast('BTC 기본 알람으로 정리했어요 (이전 알람 백업됨)'); }, 2200);
+            if (hadNonDef) setTimeout(function () { CF.toast('BTC 기본 알람으로 정리했어요'); }, 2200);
         }
     }
     var wasV191 = LS.get('alertLeanV191', false);
@@ -157,7 +137,7 @@ function load() {
         if (changed) {
             store();
             if (CF.markSyncDirty) CF.markSyncDirty();
-            setTimeout(function () { CF.toast('기본 알람을 정리했어요: 5분 거래량 마감 3배·0.4%, 3분봉 꺼짐'); }, 2600);
+            setTimeout(function () { CF.toast('기본 알람을 정리했어요'); }, 2600);
         }
     }
     // 1.96.0: BTC-only minimalist alerts (62-75% overlap with ETH, ETH-alone rules were net negative in 183d test).
@@ -190,7 +170,7 @@ function load() {
             LS.set('curAlertProfile', curAlertProfile);
             store();
             if (CF.markSyncDirty) CF.markSyncDirty();
-            setTimeout(function () { CF.toast('BTC와 겹치는 ETH 알람을 정리했어요 (이전 알람 백업됨)'); }, 2400);
+            setTimeout(function () { CF.toast('BTC와 겹치는 ETH 알람을 정리했어요'); }, 2400);
         }
     }
     if (!BUILTIN_ALERT_PROFILES.concat(ALERT_PROFILES).some(function (p) { return p.n === curAlertProfile; }) && curAlertProfile !== '내 알람') {
@@ -286,7 +266,7 @@ function showEvent(e) {
     if (e.symbol !== CF.symbol()) { CF.toast(base(e.symbol) + ' 차트에서 볼 수 있어요'); return; }
     if (e.interval !== CF.interval()) { CF.changeInterval(e.interval); CF.toast(IV_LABEL[e.interval] + '으로 바꿨어요 · 다시 눌러 위치로 이동'); CF.closeSheet(); return; }
     var i = CF.indexOfTime(Math.floor(e.t / 1000));
-    if (i < 0) { CF.toast('차트를 왼쪽으로 밀어 그 봉을 불러와 주세요'); return; }
+    if (i < 0) { CF.toast('차트를 더 과거로 옮겨 주세요'); return; }
     CF.closeSheet();
     try { CF.chart.timeScale().setVisibleLogicalRange({ from: i - 40, to: i + 12 }); } catch (err) { /* ignore */ }
 }
@@ -390,17 +370,17 @@ function openList() {
     if (!data.notif) rows.push(warnRow('알림 꺼짐', '켜기', 'notif'));
     var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
     if (nPerm === 'default') {
-        var wr = el('div', 'row-opt', '<span style="flex:1;min-width:0">브라우저 데스크톱 알림<small>탭을 열어 둔 동안 PC 팝업 + 상단 속보 바로 알림</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">허용하기</button>');
+        var wr = el('div', 'row-opt', '<span style="flex:1;min-width:0">브라우저 알림<small>탭을 열어 두면 PC 알림으로 알려 드려요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">허용하기</button>');
         wr.querySelector('button').onclick = function () {
             try {
                 Notification.requestPermission().then(function (p) {
-                    CF.toast(p === 'granted' ? '브라우저 데스크톱 알림을 켰어요' : '브라우저 알림이 허용되지 않았어요 (상단 속보 바는 계속 표시)');
+                    CF.toast(p === 'granted' ? '브라우저 알림을 켰어요' : '브라우저 알림이 허용되지 않았어요');
                     openList();
                 });
             } catch (e) { openList(); }
         };
         rows.push(wr);
-    } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 꺼져 있어요. 탭을 열어 둔 동안 위쪽 띠로 알려 드려요.'));
+    } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 꺼져 있어요. 대신 화면 위쪽에 알려 드려요.'));
     if (hasBridge && data.liveOk === false && anyLive)
         rows.push(CF.noteRow('실시간 알람은 시세창이 켜져 있을 때만 울려요'));
     // Doze cuts the network of every app that is not exempt, foreground service or not: a phone left still for an hour
@@ -457,7 +437,7 @@ function openSettings() {
     var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
     if (hasBridge && data.rules.some(function (r) { return r.on && ivMin(r.interval) < BATCH_MAX; })) rows.push(batchBox());
     if (hasBridge && anyLive) {
-        var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간 감시<small>끄면 봉 마감 때만 확인</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
+        var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간으로 확인<small>끄면 봉이 마감할 때만 확인해요</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
         lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openSettings(); };
         rows.push(lr);
     }
@@ -467,8 +447,7 @@ function openSettings() {
         rows.push(gr);
     }
     rows.push(alertProfilesBox());
-    rows.push(CF.navRow('알람 신뢰도 · 사용 가이드', '', function () { if (CF.openGuide) CF.openGuide(openSettings, 'alerts'); }));
-    rows.push(CF.noteRow('알람과 통계 수치는 과거 데이터 기반 참고 정보이며 투자 조언이 아닙니다.'));
+    rows.push(CF.noteRow('투자 조언이 아니에요.'));
     CF.openSheet('알람 설정', rows);
     var h = document.querySelector('#sheet h3');
     if (h && !h.querySelector('.back')) {
@@ -524,19 +503,6 @@ function seg(label, opts, cur, set) {
     return f;
 }
 // the editor's explanations, folded behind one row so the form shows only its controls
-function infoRow(paras) {
-    var row = el('div', 'row-opt nav disc-btn', '<span class="rt">설명</span><span class="rv"></span><span class="chev"></span>'), box = null;
-    row.setAttribute('role', 'button');
-    row.onclick = function () {
-        if (box) { box.remove(); box = null; row.querySelector('.chev').style.transform = ''; return; }
-        box = el('div', 'help', '');
-        paras.join('\n\n').split('\n\n').forEach(function (p) { var d = document.createElement('div'); d.className = 'hp'; d.textContent = p; box.appendChild(d); });
-        row.parentNode.insertBefore(box, row.nextSibling);
-        row.querySelector('.chev').style.transform = 'rotate(135deg)';
-        requestAnimationFrame(function () { if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-    };
-    return row;
-}
 function toggle(label, on, set, sub) {
     var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') +
         '</span><span class="switch' + (on ? ' on' : '') + '"></span></div>');
@@ -602,8 +568,6 @@ function renderForm() {
         rows.push(toggle('양봉일 때', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '오르는 쪽 거래량 폭발'));
         rows.push(toggle('음봉일 때', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '내리는 쪽 거래량 폭발'));
         rows.push(seg('캔들 몸통이 최소', [[0, '제한 없음'], [0.1, '0.1%'], [0.2, '0.2%'], [0.4, '0.4%'], [0.5, '0.5%']], r.minBody, function (v) { r.minBody = v; rr(); }));
-        info.push(('거래량만 크고 가격이 거의 안 움직인 봉(도지 · 흡수)을 거르려면 몸통 조건을 켜세요. 3배 신호의 약 3분의 1이 몸통 0.2% 미만이었습니다.'));
-        info.push((VOL_GUIDE));
     } else if (r.kind === 'sc') {
         var scPre = r.interval === '12h' && r.up && !r.down && !!r.rsiFilter ? '12h_buy'
             : r.interval === '4h' && r.up && !r.down && !r.rsiFilter ? '4h_buy'
@@ -624,8 +588,8 @@ function renderForm() {
         rows.push(toggle('SC 투매 반등 롱', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '신저가 · 델타 하위 10%'));
         rows.push(toggle('RSI 극단 필터', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '매수 폭발은 RSI 70 초과, 투매는 30 미만'));
         rows.push(toggle('EMA 200 위에서만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
-        info.push('추천: RSI 극단 필터 켜기. 4시간 매수 폭발 롱은 BTC·ETH용이에요. EMA 200 위에서만은 상승장 필터예요.');
-        info.push(SC_NOTE);
+        info.push('새 고가나 저가를 거래량과 함께 만들면 울려요.');
+
     } else if (r.kind === 'exh') {
         var exhPre = r.interval === '3m' && r.range >= 1.2 ? '3m'
             : r.interval === '15m' && r.range === 0.8 && r.mult === 3 ? '15m'
@@ -649,21 +613,20 @@ function renderForm() {
         rows.push(toggle('저점 소진', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
         rows.push(toggle('고점 소진', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
         rows.push(toggle('RSI 극단 필터', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '저점은 RSI 35 미만, 고점은 65 초과'));
-        if (r.rsiFilter) info.push('RSI 극단 필터는 12시간봉 · 일봉에서 추천해요.');
-        info.push('캔들 높이는 고가에서 저가까지의 폭이에요.');
-        info.push((EXH_NOTE));
+        info.push('급하게 움직인 가격이 되돌아오며 봉이 마감하면 울려요.');
+
     } else if (r.kind === 'div') {
         var divOpts = [['rsi', 'RSI']];
         if (r.src && r.src !== 'rsi') divOpts.push([r.src, SRC_LABEL[r.src] || r.src]);
         if (divOpts.length > 1) rows.push(seg('지표', divOpts, r.src, function (s) { r.src = s; if (s === 'vol') { r.reg = true; r.hid = false; } rr(); }));
-        else { rows.push(CF.noteRow('RSI 다이버전스')); info.push('MACD · CVD · 거래량 다이버전스는 7년 검증에서 우위가 없어 새 알람에서 뺐어요.'); }
+        else rows.push(CF.noteRow('RSI 다이버전스'));
         if (r.src !== 'vol') rows.push(toggle('히든 다이버전스', r.hid, function (v) { r.hid = v; if (!v && !r.reg) r.reg = true; rr(); }, '추세가 이어질 때 · 일봉'));
-        rows.push(toggle('일반 다이버전스', r.reg, function (v) { r.reg = v; if (!v && !r.hid) r.hid = true; rr(); }, '참고용 · 이것만 보고 진입하긴 약해요'));
+        rows.push(toggle('일반 다이버전스', r.reg, function (v) { r.reg = v; if (!v && !r.hid) r.hid = true; rr(); }));
         rows.push(toggle('상승 다이버전스', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
         rows.push(toggle('하락 다이버전스', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
         rows.push(seg('고점·저점 확인에 필요한 봉 수', [[2, '2'], [3, '3'], [5, '5']], r.right, function (n) { r.right = n; rr(); }));
-        info.push('추천: 히든 다이버전스. 상승은 강세, 하락은 약세 다이버전스예요.');
-        info.push(('7년 검증(BTC·ETH): 일봉 RSI 히든 다이버전스는 24일간 +5.34%(전·후반기 모두 플러스)로 유효했던 반면, 15m~4h 일반 다이버전스는 단독 진입 시 수수료 대비 손실이었어요. 자세한 등급은 "알람 신뢰도 · 사용 가이드"를 보세요.'));
+        info.push('가격과 RSI가 서로 다르게 움직이면 울려요.');
+
     } else if (r.kind === 'ind') {
         var indOpts = [['bbsq', '스퀴즈 돌파'], ['bb', '볼린저 돌파'], ['pma', '가격 × 이평'], ['mama', '이평 교차']];
         var legacyNames = { rsi: 'RSI 레벨(구)', macd: 'MACD 교차(구)', macd0: 'MACD 0선(구)' };
@@ -685,12 +648,11 @@ function renderForm() {
             rows.push(seg('표준편차 배수', [[1.5, '1.5'], [2, '2'], [2.5, '2.5'], [3, '3']], r.bbm, function (v) { r.bbm = v; rr(); }));
             rows.push(toggle('상단 위로 마감', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
             rows.push(toggle('하단 아래로 마감', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
-            if (r.cond === 'bbsq') info.push(('스퀴즈 돌파: 최근 100봉 변동성 하위 25%로 좁아진 뒤 거래량 1.5배 이상으로 밴드를 뚫을 때 울립니다. BTC·ETH·SOL 4시간봉에 적합하고 잡알트에서는 가짜 돌파가 잦아요.'));
+            if (r.cond === 'bbsq') info.push('좁아진 밴드를 거래량과 함께 뚫으면 울려요.');
         } else {
             rows.push(toggle('상향 교차', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }));
             rows.push(toggle('하향 교차', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }));
         }
-        info.push(('봉이 마감된 값으로 판단하고, 조건이 새로 만들어진 봉에서 한 번만 울립니다. 4시간봉 이상에서 신뢰도가 높아요.'));
     } else if (r.kind === 'brk') {
         rows.push(seg('기준 기간', [[20, '20봉'], [50, '50봉'], [100, '100봉'], [200, '200봉']], r.len, function (n) { r.len = n; rr(); }));
         rows.push(toggle('고점 돌파', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '직전 최고가 위로 마감'));
@@ -698,27 +660,24 @@ function renderForm() {
         rows.push(seg('거래량 확인', [[0, '사용 안 함'], [1.5, '1.5배 이상'], [2, '2배 이상']], r.volMult || 0, function (v) { r.volMult = v; rr(); }));
         rows.push(toggle('EMA 200 추세 방향만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
         rows.push(toggle('델타 극단 확인', !!r.deltaFilter, function (v) { r.deltaFilter = v; rr(); }, '돌파 봉의 델타가 상위 · 하위 10%일 때만'));
-        info.push('추천: EMA 200 추세 방향만 켜기.');
-        info.push(('7년 실측 참고: 12h 20봉 고점돌파+거래량 2배+EMA200(+1 ATR 59%), 4h 50봉+1.5배+EMA200(+1.10%), 1d 20봉 저점이탈+델타 하위10%+EMA200(하락 추세 참고). 15분봉 돌파는 수수료 대비 손해였어요.'));
+
     } else if (r.kind === 'line') {
         var sloped = !(r.t1 === r.t2 || r.p1 === r.p2);
-        if (fromLine) rows.push(CF.noteRow((sloped ? '추세선 (' + (r.log ? '로그 스케일' : '일반 스케일') + ' · 오른쪽 연장)' : '수평선 ' + CF.fmtPrice(r.p1)) + ' · 선을 옮기면 알람도 따라갑니다'));
+        if (fromLine) rows.push(CF.noteRow((sloped ? '추세선 (' + (r.log ? '로그 스케일' : '일반 스케일') + ' · 오른쪽 연장)' : '수평선 ' + CF.fmtPrice(r.p1)) + ' · 선을 옮기면 알람도 따라가요'));
         else rows.push(numField('가격', r.p1, function (n) { r.p1 = r.p2 = n; r.label = ''; }));
         if (sloped) rows.push(toggle('로그 스케일 기준', !!r.log, function (v) { r.log = v; rr(); }, '로그 차트(L)에서 그린 추세선이면 켜세요'));
         rows.push(toggle('위로 돌파', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '선 위에서 마감'));
         rows.push(toggle('아래로 이탈', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '선 아래에서 마감'));
         if (sloped) {
             rows.push(toggle('EMA 200 추세 방향만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
-            info.push(('7년 백테스트: 15분봉 추세선 돌파는 페이크아웃이 29.6%로 손실이었어요. 4시간봉·일봉 + 하락 추세선 상향 돌파 위주(+0.74%~+3.60%)가 유리합니다.'));
         }
     }
     if (canLive(r)) {
-        rows.push(toggle('실시간', !!r.live, function (v) { r.live = v; rr(); }, '봉 마감 전에 바로 울림'));
-        if (r.live) info.push(r.kind === 'vol' ? '실시간: 진행 중인 봉의 거래량이 기준을 넘는 순간 울려요.' :
-            r.kind === 'brk' ? '실시간: 가격이 고점·저점을 넘는 순간 울려요.' :
-            r.kind === 'line' ? '실시간: 가격이 선을 넘는 순간 울려요.' : '실시간: 진행 중인 봉 값으로 교차하는 순간 울려요.');
-        if (r.live && r.kind === 'brk') info.push('실시간 고점·저점 돌파의 거래량 조건은 봉이 마감되기 전, 그때까지 쌓인 거래량으로 판단해요.');
-        if (r.live) info.push(('실시간 알람은 빠른 대신, 봉이 마감될 때 조건이 되돌아가 있을 수 있어요(속임 돌파 · 꼬리). 플로팅 시세창이 켜져 있어야 동작하고, 꺼져 있으면 봉 마감 때 확인합니다.'));
+        rows.push(toggle('실시간', !!r.live, function (v) { r.live = v; rr(); }, '시세창이 켜져 있을 때 바로 울려요'));
+
+
+
+
     }
     rows.push(toggle('한 번 울리면 끄기', r.once, function (v) { r.once = v; rr(); }));
     var foot = el('div', 'dfoot', '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">' + (draft.orig ? '저장' : '알람 켜기') + '</button></div>');
@@ -733,7 +692,7 @@ function renderForm() {
         store(); draft = null; openList();
         CF.toast(base(rule.symbol) + ' ' + (IV_LABEL[rule.interval] || rule.interval) + ' 알람을 켰어요 · ' + (isLive(rule) ? '지금부터 실시간 확인' : '다음 봉 마감부터 확인'));
     };
-    if (info.length) rows.push(infoRow(info));
+    if (info.length) rows.push(CF.noteRow(info.join(' ')));
     if (draft.orig) {
         var del = el('button', 'reset', '이 알람 삭제'), armed = false;
         del.style.color = (CF.C && CF.C.down) || '#F6465D';
@@ -1094,7 +1053,7 @@ function webEvalRule(r, bars) {
                 var hitB = r.src === 'vol' ? (r.reg && pLL && osc[p] < osc[q] ? '일반' : null)
                     : (r.reg && pLL && oHL ? '일반' : r.hid && !pLL && lows[p] > lows[q] && osc[p] < osc[q] ? '히든' : null);
                 if (hitB) return { t: last.t, key: 'div-bull-' + bars[q].t + '-' + bars[p].t, title: nm + ' ' + hitB + ' 상승 다이버전스',
-                    detail: r.src === 'vol' ? '가격은 저점을 낮췄는데 거래량은 줄었습니다 (매도 소진)' : '가격 저점 ' + (pLL ? '↓' : '↑') + ' · ' + nm + ' 저점 ' + (oHL ? '↑' : '↓') + ' (' + (p - q) + '봉 간격)', dir: 1 };
+                    detail: r.src === 'vol' ? '가격은 저점을 낮췄는데 거래량은 줄었어요 (매도 소진)' : '가격 저점 ' + (pLL ? '↓' : '↑') + ' · ' + nm + ' 저점 ' + (oHL ? '↑' : '↓') + ' (' + (p - q) + '봉 간격)', dir: 1 };
             }
         }
         if (r.down && wIsPivot(pHi, p, left, right, true)) {
@@ -1104,7 +1063,7 @@ function webEvalRule(r, bars) {
                 var hitS = r.src === 'vol' ? (r.reg && pHH && oLH ? '일반' : null)
                     : (r.reg && pHH && oLH ? '일반' : r.hid && !pHH && highs[p] < highs[q] && osc[p] > osc[q] ? '히든' : null);
                 if (hitS) return { t: last.t, key: 'div-bear-' + bars[q].t + '-' + bars[p].t, title: nm + ' ' + hitS + ' 하락 다이버전스',
-                    detail: r.src === 'vol' ? '가격은 고점을 높였는데 거래량은 줄었습니다 (매수 약화)' : '가격 고점 ' + (pHH ? '↑' : '↓') + ' · ' + nm + ' 고점 ' + (oLH ? '↓' : '↑') + ' (' + (p - q) + '봉 간격)', dir: -1 };
+                    detail: r.src === 'vol' ? '가격은 고점을 높였는데 거래량은 줄었어요 (매수 약화)' : '가격 고점 ' + (pHH ? '↑' : '↓') + ' · ' + nm + ' 고점 ' + (oLH ? '↓' : '↑') + ' (' + (p - q) + '봉 간격)', dir: -1 };
             }
         }
     }
@@ -1137,7 +1096,7 @@ function webDesktopNotify(e) {
 function webTestNotify() {
     var sym = CF.symbol() || 'BTCUSDT';
     var sample = { ruleId: 'test', symbol: sym, interval: CF.interval() || '12h', t: Date.now(), at: Date.now(),
-        title: '매수 폭발 돌파 · 숏 추격 주의 (테스트)', detail: '웹 상단 속보 바와 데스크톱 알림이 정상 작동 중이에요', dir: 1, live: false };
+        title: '매수 폭발 돌파 · 숏 추격 주의 (테스트)', detail: '알림이 잘 작동하고 있어요', dir: 1, live: false };
     showEventTicker(sample);
     webDesktopNotify(sample);
     webChime();

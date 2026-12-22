@@ -186,8 +186,7 @@ defineSettings('watch', {
         { t: 'custom', build: watchListBox, showIf: function (c) { return c.mode === 'fav'; } },
         { k: 'n', t: 'range', label: '순위 개수', min: 3, max: 20, def: 8, showIf: function (c) { return c.mode !== 'off' && c.mode !== 'fav'; } },
         { k: 'layout', t: 'sel', label: '모양', def: 'row', opts: [['row', '가로 한 줄'], ['side', '오른쪽 세로 목록']] },
-        { k: 'show', t: 'sel', label: '표시', def: 'both', opts: [['both', '가격 + 변동률'], ['chg', '변동률만'], ['price', '가격만']] },
-        { t: 'note', label: '종목을 누르면 차트가 그 종목으로 바뀌어요. 변동률은 24시간 기준이에요. 순위는 바이낸스 선물(거래대금 10만 달러 이상)에서 1분마다 다시 뽑아요. 세로 목록은 화면 너비가 700px 이상일 때만 나오고, 좁은 화면에서는 가로 줄로 보여요.' }
+        { k: 'show', t: 'sel', label: '표시', def: 'both', opts: [['both', '가격 + 변동률'], ['chg', '변동률만'], ['price', '가격만']] }
     ]
 });
 var wt = { live: false, syms: [], key: '', subs: {}, px: {}, el: {}, rankT: 0, hlT: 0, paintT: 0, side: null, seq: 0 };

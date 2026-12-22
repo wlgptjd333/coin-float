@@ -32,7 +32,7 @@ jobs:
       - name: Assemble site
         run: |
           mkdir -p _site
-          cp app/src/main/assets/*.js app/src/main/assets/*.txt _site/
+          cp app/src/main/assets/*.js app/src/main/assets/*.txt app/src/main/assets/*.woff2 _site/
           cp web/* _site/
           # chart.html becomes index.html: web.js stands in for the app before chart.js runs, plus the install manifest
           sed -e 's|<script src="chart.js"></script>|<script src="web.js"></script>\n<script src="chart.js"></script>|' \

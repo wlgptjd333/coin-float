@@ -65,7 +65,7 @@ function mockBody(url, opts) {
 }
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..', '..'), ASSETS = path.join(ROOT, 'app', 'src', 'main', 'assets'), WEB = path.join(ROOT, 'web');
-const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
 let server = null, BASE_URL = '';
 function serve() {
   if (server) return Promise.resolve(BASE_URL);

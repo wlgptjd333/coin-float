@@ -33,19 +33,16 @@ CF.defineSettings('exh', {
     title: '소진 마커 설정', onChange: function () { exh.key = ''; sc.key = ''; exhSync(); },
     fields: [
         { t: 'sec', label: '보일 마커' },
-        { k: 'sc', t: 'bool', label: 'SC (Sell Climax)', def: true },
-        { k: 'low', t: 'bool', label: 'EXH 저점 소진 · 노란 ▲ (신저가 뒤 반등 후보)', def: true },
-        { k: 'high', t: 'bool', label: 'EXH 고점 소진', def: false },
-        { k: 'tags', t: 'bool', label: '마커 옆에 SC · EXH 글자', def: true },
+        { k: 'sc', t: 'bool', label: '투매 (SC) · 보라색 점', def: true },
+        { k: 'low', t: 'bool', label: '저점 소진 (EXH) · 노란색 ▲', def: true },
+        { k: 'high', t: 'bool', label: '고점 소진 (EXH)', def: false },
+        { k: 'tags', t: 'bool', label: '이름 표시', def: true },
         { t: 'sec', label: '조건' },
-        { k: 'auto', t: 'bool', label: '봉 길이별 검증된 값 쓰기', def: true },
+        { k: 'auto', t: 'bool', label: '추천 값 쓰기', def: true },
         { k: 'mult', t: 'num', label: '거래량 (직전 평균의 몇 배)', def: 3, min: 1.2, max: 20, step: 0.1, showIf: function (c) { return !c.auto; } },
         { k: 'range', t: 'num', label: '봉 길이 최소 (%)', def: 0.8, min: 0.1, max: 20, step: 0.1, showIf: function (c) { return !c.auto; } },
         { k: 'wick', t: 'range', label: '꼬리로 되돌린 비율 최소', def: 40, min: 10, max: 90, step: 5, unit: '%', showIf: function (c) { return !c.auto; } },
-        { k: 'len', t: 'num', label: '비교할 직전 봉 수', def: 20, min: 5, max: 100, step: 1 },
-        { t: 'note', label: '거래량이 직전 평균의 몇 배로 터지면서 직전 봉들의 신저가(신고가)를 찍고, 꼬리로 일정 비율 이상 되돌린 채 마감한 봉입니다. 알람의 "소진" 조건과 같은 계산이고, 마감한 봉에만 찍힙니다.' },
-        { t: 'note', label: 'SC 7년 백테스트(2020~2026, 8코인, 수수료 0.1% 차감): 1시간봉 단독 SC는 장기적으로 마이너스(-0.09%)였고, 12시간봉 SC + RSI<30 조합이 2일 뒤 +1.19%(승률 67.4%, ±1 ATR 54.9%)로 유효했습니다. 차트의 보라 점은 1시간봉 투매 참고용이며, 실전 알람은 12시간봉 이상 + RSI 필터를 권장합니다.' },
-        { t: 'note', label: '180일 · 7개 코인 백테스트(2026-11-10): 15분 EXH 저점 소진은 1시간 뒤 평균 +0.15%, 4시간 뒤 +0.31%였고, 4시간 안에 꼬리 끝이 다시 깨진 경우가 47%였습니다. 과열 소진(고점)은 차이가 없었습니다. 지나간 기간의 기록이며 앞으로도 그렇다는 뜻은 아닙니다.' }
+        { k: 'len', t: 'num', label: '비교할 직전 봉 수', def: 20, min: 5, max: 100, step: 1 }
     ]
 });
 var exh = { key: '', list: [], byTime: {}, sum: null, off: null };
@@ -201,7 +198,7 @@ function exhLegend(i) {
     var cs = CF.candles(), c = cs[i], m = c && exh.byTime[c.time], hz = horizons(), scH = scLegend(i);
     if (scH && !m) return scH;
     if (m) {
-        var h = (scH ? scH + ' ' : '') + span(goldCol(), (m.dir > 0 ? 'EXH 저점 소진' : 'EXH 고점 소진') + ' · 거래량 ' + m.ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(m.back * 100) + '%');
+        var h = (scH ? scH + ' ' : '') + span(goldCol(), (m.dir > 0 ? 'EXH 저점 소진' : '고점 소진 (EXH)') + ' · 거래량 ' + m.ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(m.back * 100) + '%');
         [0, 1].forEach(function (k) { if (m.ret[k] != null) h += ' ' + muted(hName(k) + ' 뒤') + ' ' + span(col(m.ret[k]), pctS(m.ret[k])); });
         if (m.broken != null) h += ' ' + muted(m.broken ? '꼬리 끝 다시 깨짐' : '꼬리 끝 지킴');
         else if (m.ret[1] == null) h += ' ' + muted(hName(1) + ' 지나는 중');
@@ -230,18 +227,17 @@ function exhSync() {
 // Sweeps of these levels and the turn back from them are what a counter-trend trade often waits for. Days and weeks are
 // the exchange's own (00:00 UTC, weeks from Monday), read from its daily and weekly candles every 10 minutes.
 CF.defineSettings('levels', {
-    title: 'Key Levels 설정', onChange: function () { CF.redrawNow(); CF.scheduleLegend(); },
+    title: '주요 레벨 설정', onChange: function () { CF.redrawNow(); CF.scheduleLegend(); },
     fields: [
-        { k: 'day', t: 'bool', label: 'PDH · PDL (전일 고 · 저)', def: true },
-        { k: 'week', t: 'bool', label: 'PWH · PWL (전주 고 · 저)', def: true },
-        { k: 'dopen', t: 'bool', label: 'DO (오늘 시가)', def: true },
-        { k: 'wopen', t: 'bool', label: 'WO (이번 주 시가)', def: false },
+        { k: 'day', t: 'bool', label: '어제 고가 · 저가 (PDH · PDL)', def: true },
+        { k: 'week', t: 'bool', label: '지난주 고가 · 저가 (PWH · PWL)', def: true },
+        { k: 'dopen', t: 'bool', label: '오늘 시작 가격 (DO)', def: true },
+        { k: 'wopen', t: 'bool', label: '이번 주 시작 가격 (WO)', def: false },
         { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']] },
         { k: 'labels', t: 'bool', label: '이름 표시', def: true },
         { k: 'lpos', t: 'sel', label: '이름 위치', def: 'axis', opts: [['axis', '가격 축 (깔끔)'], ['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
-        { k: 'cDay', t: 'color', label: '일간 색 (PDH·PDL·DO)', def: '#8FA3BF' },
-        { k: 'cWeek', t: 'color', label: '주간 색 (PWH·PWL·WO)', def: '#D4A853' },
-        { t: 'note', label: '이름을 가격 축에 두면 차트 안 글자 겹침이 사라집니다. 선은 기간 시작 시각부터 오른쪽으로 은은하게 이어집니다(UTC 0시 기준).' }
+        { k: 'cDay', t: 'color', label: '하루 선 색', def: '#8FA3BF' },
+        { k: 'cWeek', t: 'color', label: '한 주 선 색', def: '#D4A853' }
     ]
 });
 var lv = { sym: '', at: 0, day: '', d: null, w: null, off: null, axOff: null, seq: 0, lastW: 0, lastH: 0 };

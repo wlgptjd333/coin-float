@@ -82,7 +82,6 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
     assert.strictEqual(await page.$eval('#sheet', s => s.scrollTop), 0, 'the settings page opens at its top');
     rows = await top();
     assert.ok(rows.some(r => /알람 프로필/.test(r.t)), 'profiles inside settings');
-    assert.ok(rows.some(r => /사용 가이드/.test(r.t)), 'guide inside settings');
     const short = await page.evaluate(() => window.__alertSt.rules.some(r => r.on && /^(1|3|5|15|30)m$|^(1|2)h$/.test(r.interval)));
     if (short) assert.ok(rows.some(r => /화면 꺼졌을 때 알람 확인/.test(r.t)), 'screen-off check interval inside settings');
     await page.evaluate(() => document.querySelector('#sheet .tplb').click());

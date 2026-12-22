@@ -1,24 +1,31 @@
 오픈소스 라이선스
 
-CoinFloat은 아래 오픈소스를 사용합니다. 따로 적지 않은 것은 Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0) 입니다.
+CoinFloat이 사용하는 오픈소스예요. 따로 적지 않은 것은 Apache License 2.0이에요.
+https://www.apache.org/licenses/LICENSE-2.0
 
 ■ TradingView Lightweight Charts™
-  Copyright (c) TradingView, Inc.
-  https://www.tradingview.com/lightweight-charts/
-  앱 내 차트의 렌더링 엔진입니다. 이 앱은 TradingView 의 제품이 아니며 TradingView 와 제휴 관계가 없습니다.
-  Powered by TradingView — https://www.tradingview.com
+Copyright (c) TradingView, Inc.
+https://www.tradingview.com/lightweight-charts/
+Powered by TradingView — https://www.tradingview.com
+CoinFloat은 TradingView의 제품이 아니며 제휴 관계도 없어요.
 
-■ OkHttp / Okio
-  Copyright (c) Square, Inc.
-  https://square.github.io/okhttp/
+■ Pretendard
+Copyright (c) 2021, Kil Hyung-jin
+SIL Open Font License 1.1
+https://github.com/orioncactus/pretendard
 
-■ Kotlin / kotlinx.coroutines
-  Copyright (c) JetBrains s.r.o.
-  https://kotlinlang.org/
+■ OkHttp, Okio
+Copyright (c) Square, Inc.
+https://square.github.io/okhttp/
 
-■ Android Jetpack (Compose, Material3, DataStore, Lifecycle, Activity, Core)
-  Copyright (c) Google LLC / The Android Open Source Project
-  https://developer.android.com/jetpack
+■ Kotlin, kotlinx.coroutines
+Copyright (c) JetBrains s.r.o.
+https://kotlinlang.org/
 
-CoinFloat 자체 소스는 GNU AGPL-3.0 입니다 (1.14.1 까지는 MIT). 이 앱을 받은 누구나 아래에서 전체 소스를 받을 수 있습니다.
+■ Android Jetpack
+Copyright (c) Google LLC, The Android Open Source Project
+https://developer.android.com/jetpack
+
+■ CoinFloat
+GNU AGPL-3.0 (1.14.1까지는 MIT). 전체 소스는 누구나 받을 수 있어요.
 https://github.com/wlgptjd333/coin-float
