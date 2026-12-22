@@ -67,12 +67,6 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
-      - name: Alert test across a close (temporary)
-        run: |
-          sed 's/cur + iv - Date.now() < 15000/cur + iv - Date.now() < 400000/' tools/e2e/alerts.e2e.js > tools/e2e/close.tmp.e2e.js
-          for i in 1 2; do node --test --test-name-pattern="storage full an alert that rang" tools/e2e/close.tmp.e2e.js 2>&1 | grep -E "^(ok|not ok)|duration_ms|error:"; done
-          rm tools/e2e/close.tmp.e2e.js
-
       - name: Chart browser tests
         run: node --test --test-concurrency=1 tools/e2e/*.e2e.js
       - name: Keep the settings screenshots
