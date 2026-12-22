@@ -25,6 +25,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -912,6 +914,8 @@ private fun SymbolSearchSheet(
     }
 }
 
+// selectable: TalkBack says which list and venue are picked (the choice showed only as a colour), like the venue
+// choice in 종목 관리
 @Composable
 private fun PickerChip(label: String, selected: Boolean, small: Boolean = false, onClick: () -> Unit) {
     Box(
@@ -919,7 +923,7 @@ private fun PickerChip(label: String, selected: Boolean, small: Boolean = false,
             .heightIn(min = if (small) 32.dp else 36.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) (if (small) LineColor else AccentColor) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = if (small) Role.RadioButton else Role.Tab, onClick = onClick)
             .padding(horizontal = if (small) 10.dp else 12.dp, vertical = if (small) 6.dp else 8.dp),
         contentAlignment = Alignment.Center
     ) {
