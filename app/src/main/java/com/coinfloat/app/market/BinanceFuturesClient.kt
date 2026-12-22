@@ -573,7 +573,11 @@ class BinanceFuturesClient(
 
     internal fun handleMessage(text: String) {          // internal for tests
         if (text.contains("\"e\":\"kline\"")) {
-            val needFullKline = synchronized(lock) { extraStream != null }
+            // Only the open mini chart's own stream needs the whole candle. With a mini chart open in CANDLE mode,
+            // every coin's 1 m candles (four a second each) used to be parsed whole and handed to the floating window,
+            // one main-thread post each, to be dropped there as another coin's.
+            val extra = synchronized(lock) { extraStream }
+            val needFullKline = extra != null && (jsonString(text, "stream")?.let { it == extra } ?: true)
             val candlePrices = priceFeed == RefreshInterval.Feed.CANDLE
             if (!needFullKline && candlePrices) {
                 val sym = jsonString(text, "s")
