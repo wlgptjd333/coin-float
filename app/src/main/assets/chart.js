@@ -3482,16 +3482,25 @@ function leaveReplay() {
 
 // ---- day / week separators and the visible high and low --------------------------------------------------------
 function periodKey(t) { var d = tz(t); return curSec() >= 86400 ? Math.floor((Date.UTC(d.Y, d.M, d.D) / 86400000 + 3) / 7) : d.Y * 400 + d.M * 32 + d.D; }
+// A candle's period never changes, so its key is worked out once: the paint below reads every candle on screen (up to
+// 400 days of them, thousands on 1m-15m) and made a Date for each on every frame, that is on every price tick.
+var sepKeys = { c: null, mode: '', k: [] };
+function sepKeyAt(i) {
+    var mode = curSec() + '|' + S('chart').tz;
+    if (sepKeys.c !== candles || sepKeys.mode !== mode) sepKeys = { c: candles, mode: mode, k: [] };
+    var v = sepKeys.k[i];
+    return v === undefined ? (sepKeys.k[i] = periodKey(candles[i].time)) : v;
+}
 addLayer('bottom', function (ctx, w, h) {
     if (!S('chart').sep || curSec() >= 604800 || !candles.length) return;
     var ts = chart.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
     var a = Math.max(1, Math.floor(r.from)), z = Math.min(candles.length - 1, Math.ceil(r.to)), bw = barSpacingPx() || 6;
     if ((z - a) * (curSec() >= 86400 ? 1 / 7 : curSec() / 86400) > 400) return;          // too many to read: skip
     ctx.strokeStyle = hexA(C.muted, 0.28); ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
-    var prev = periodKey(candles[a - 1].time);
+    var prev = sepKeyAt(a - 1);
     ctx.beginPath();
     for (var i = a; i <= z; i++) {
-        var cur = periodKey(candles[i].time);
+        var cur = sepKeyAt(i);
         if (cur === prev) continue;
         prev = cur;
         var x = ts.logicalToCoordinate(i); if (x == null) continue;
