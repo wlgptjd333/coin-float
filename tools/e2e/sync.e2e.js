@@ -153,7 +153,7 @@ test('Android Keystore auth migrates legacy cfauth, wipes localStorage, and refr
 
 const J = JSON.stringify;
 const OLD = {
-  'cf.indProfileInitV129': 'true', 'cf.indDefaultsV165': 'true', 'cf.proStyleV1982': 'true', 'cf.alertProfileInitV129': 'true', 'cf.alertDefaultsV165': 'true',
+  'cf.indProfileInitV129': 'true', 'cf.alertProfileInitV129': 'true',
   'cf.ind': J({ vol: true, macd: true, boll: true }), 'cf.cfg': J({ chart: { theme: 'paper' }, vol: { opacity: 77 } }),
   'cf.indSets': J([{ n: '내 설정 (12/8 저장)', ind: { macd: true }, cfg: {} }, { n: '이전 설정 (백업)', ind: { boll: true }, cfg: {} }]), 'cf.curIndProfile': J('내 설정 (12/8 저장)'),
   'cf.indPrev': J({ n: '직전 설정', ind: { boll: true }, cfg: {} }), 'cf.alertProfiles': J([{ n: '이전 알람 (백업)', allCoins: true, rules: [] }]), 'cf.curAlertProfile': J('내 알람'),
