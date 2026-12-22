@@ -8,6 +8,15 @@ var LAST = 'cf.web.last', TICKERS = 'https://fapi.binance.com/fapi/v1/ticker/24h
 function readLast() { try { return JSON.parse(localStorage.getItem(LAST)) || {}; } catch (e) { return {}; } }
 function saveLast(s, i) { try { localStorage.setItem(LAST, JSON.stringify({ s: s, i: i })); } catch (e) { /* private mode */ } }
 function clean(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''); }
+// A coin from the address (or this browser's memory) in the chart's own form, '' for what can be no coin. A link typed by
+// hand (?s=eth) asked the exchange for "ETH" and showed its error; one with only stray characters (?s=-, ?s=HL-) opened an
+// empty chart under a broken name. A bare name is the coin against USDT (USDC stays: Binance lists both).
+function coinOf(v) {
+    var s = clean(v);
+    if (/^HL-/.test(s)) return /^HL-[A-Z0-9]+(-[A-Z0-9]+)?$/.test(s) ? s : '';
+    if (!/^[A-Z0-9]{2,30}$/.test(s)) return '';
+    return s.length > 4 && /(USDT|USDC)$/.test(s) ? s : s + 'USDT';
+}
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function shortName(s) { return /^HL-/.test(s) ? (hlNames[s] || hlGuess(s)) : s.replace(/USDT$/, ''); }
 
@@ -377,7 +386,7 @@ window.AndroidBridge = {
 // The page's own top bar from the first paint: the deployed page has it in its markup (tools/site/page.js), and this file,
 // run right after the markup and before chart.js, writes the coin's name, so the bar and the chart's size are final before
 // the chart is drawn. The classes are added here too, for a page served without that step (tools/preview/Serve.java).
-var firstSym = (function () { var p = new URLSearchParams(location.search); return clean(p.get('s')) || clean(readLast().s) || 'BTCUSDT'; })();
+var firstSym = (function () { var p = new URLSearchParams(location.search); return coinOf(p.get('s')) || coinOf(readLast().s) || 'BTCUSDT'; })();
 (function () {
     var st = document.createElement('style');
     st.textContent = '#app.web #exit_btn { display: none !important; }';

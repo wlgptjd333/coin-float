@@ -117,6 +117,31 @@ test('web: a link to a coin that does not load is not remembered for the next vi
   } finally { await o.browser.close(); }
 });
 
+test('web: a coin typed into the address by hand (?s=eth) or a broken one opens a real coin', async () => {
+  const o = await open({ wait: 50 });
+  try {
+    const base = o.page.url().split('?')[0], reqs = recorder(o.ctx);
+    const go = async (q) => {
+      await o.page.goto(base + q);
+      await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3, null, { timeout: 10000 });
+      await o.page.waitForTimeout(300);
+      return o.page.evaluate(() => ({ sym: window.CF.symbol(), url: new URLSearchParams(location.search).get('s'), name: document.getElementById('sym_name').textContent }));
+    };
+    assert.deepStrictEqual(await go('?s=eth&i=1h'), { sym: 'ETHUSDT', url: 'ETHUSDT', name: 'ETHUSDT' }, 'a bare name is the coin against USDT');
+    assert.deepStrictEqual(await go('?s=solusdt&i=1h'), { sym: 'SOLUSDT', url: 'SOLUSDT', name: 'SOLUSDT' }, 'lower case');
+    assert.strictEqual((await go('?s=BTCUSDC&i=1h')).sym, 'BTCUSDC', 'a USDC market stays');
+    // stray characters only: the coin from before, not an empty chart under a broken name
+    for (const q of ['?s=-', '?s=HL-', '?s=HL--X', '?s=%3C%3E', '?s=' + 'A'.repeat(60)]) assert.strictEqual((await go(q + '&i=1h')).sym, 'BTCUSDC', q);
+    assert.deepStrictEqual(reqs.filter(r => /klines/.test(r.url) && !/^(ETHUSDT|SOLUSDT|BTCUSDC)$/.test(r.sym)).map(r => r.url), [], 'no request for a coin that cannot exist');
+    // this browser's memory of the last coin, from an older or broken copy
+    await o.page.evaluate(() => localStorage.setItem('cf.web.last', JSON.stringify({ s: 5, i: 7 })));
+    assert.strictEqual((await go('')).sym, 'BTCUSDT');
+    await o.page.evaluate(() => localStorage.setItem('cf.web.last', JSON.stringify({ s: 'eth', i: '1h' })));
+    assert.strictEqual((await go('')).sym, 'ETHUSDT');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('web: coin search shows Binance\'s coins when Hyperliquid does not answer', async () => {
   // Hyperliquid answers only after 25 s (a stalled connection); Binance at once
   const o = await open({ wait: 50, latency: url => /hyperliquid/.test(url) ? 25000 : 0 });
