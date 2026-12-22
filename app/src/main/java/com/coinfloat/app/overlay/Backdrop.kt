@@ -14,5 +14,11 @@ enum class Backdrop {
             luminance > 0.55 -> LIGHT
             else -> DARK
         }
+
+        /**
+         * Whether the price box and the mini chart draw their 1 dp border at background [opacity]: not at 0 %, where a
+         * border alone would be a frame around nothing. One rule for both windows, so they look alike.
+         */
+        fun hasBorder(opacity: Float): Boolean = opacity.coerceIn(0f, 1f) > 0.005f
     }
 }
