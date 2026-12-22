@@ -884,7 +884,6 @@ function setAllData(skipSubs) {
     var mid = ind.boll && S('boll').midOn;
     bUpS.setData(ind.boll ? pts(D.bUp) : []); bMidS.setData(mid ? pts(D.bMid) : []); bLoS.setData(ind.boll ? pts(D.bLo) : []);
     volMaS.setData(ind.vol && P.volMa ? pts(D.volMa) : []);
-    var vw = S('vwap');
     setVwapData();
     setStData();
     if (!skipSubs) subsSetData();

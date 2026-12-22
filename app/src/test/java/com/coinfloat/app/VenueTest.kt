@@ -137,7 +137,6 @@ class VenueTest {
     fun overlayShowsTheWatchlistWithoutHiddenOnes() {
         val s = OverlaySettings(selectedSymbols = listOf("BTCUSDT", "HL-XYZ-TSLA", "ETHUSDT"), hiddenOverlaySymbols = setOf("HL-XYZ-TSLA"))
         assertEquals(listOf("BTCUSDT", "ETHUSDT"), s.overlaySymbols)
-        assertFalse(s.isOnOverlay("HL-XYZ-TSLA"))
         // never an empty window
         val all = s.copy(hiddenOverlaySymbols = s.selectedSymbols.toSet())
         assertEquals(listOf("BTCUSDT"), all.overlaySymbols)

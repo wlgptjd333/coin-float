@@ -400,7 +400,6 @@ object AlertNotifier {
     const val CHANNEL_ID = "coinfloat_alerts"
 
     fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "차트 알람", NotificationManager.IMPORTANCE_HIGH).apply {

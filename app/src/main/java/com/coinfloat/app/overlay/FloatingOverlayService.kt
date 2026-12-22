@@ -483,6 +483,11 @@ class FloatingOverlayService : Service() {
 
     /** Stops like [handleStop] but leaves "service enabled" as it is (used when the permission is missing). */
     private fun stopWithoutForgetting() {
+        tearDown()
+        stopSelf()
+    }
+
+    private fun tearDown() {
         startJob?.cancel(); startJob = null
         isServiceRunning = false
         _isServiceActive.value = false
@@ -492,33 +497,12 @@ class FloatingOverlayService : Service() {
         stopPulse()
         marketDataRepository.stop()
         priceUpdateJob?.cancel()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
-        stopSelf()
+        stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     private fun handleStop() {
         Log.d(TAG, "Stopping service and shutting down WebSocket connection")
-        startJob?.cancel(); startJob = null
-        isServiceRunning = false
-        _isServiceActive.value = false
-        pendingNotifyJob?.cancel(); pendingNotifyJob = null
-        com.coinfloat.app.alerts.LiveAlertMonitor.stop()
-        overlayController.hide()
-        stopPulse()
-        marketDataRepository.stop()
-        priceUpdateJob?.cancel()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        tearDown()
         stopJob?.cancel()
         stopJob = serviceScope.launch {
             try {

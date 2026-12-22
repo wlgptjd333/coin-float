@@ -352,10 +352,20 @@ test('실시간 청산 bubbles: one per candle and side, same sum as the bars, o
     assert.ok(top && Math.abs(top.usd - 450000) < 1, 'the cascade is one bubble with its sum: ' + JSON.stringify(g.items));
     assert.ok(g.lim >= 5000 && g.lim < 450000, 'limit from this coin: ' + g.lim);
     assert.ok(await page.evaluate(() => !!(window.__flow.liq.flash && window.__flow.liq.flash.seen)), 'the new bubble rang');
-    await page.screenshot({ path: '/tmp/liq-bubbles.png' });
+    // the ring is one element the browser animates (no chart repaint per frame), gone when it ends
+    await page.waitForTimeout(1500); send('SELL', 150000, ts[11] + 4000); await page.waitForTimeout(500);
+    assert.strictEqual(await page.evaluate(() => !!(window.__flow.liq.ring && window.__flow.liq.ring.isConnected)), true, 'ring showing');
+    await page.waitForTimeout(1500);
+    assert.strictEqual(await page.evaluate(() => window.__flow.liq.ring), null, 'ring removed');
     // back to one bubble per liquidation: the 150K ones show on their own
     await page.evaluate(() => window.CF.setCfg('liq', 'group', 'off')); await page.waitForTimeout(400);
-    assert.strictEqual(await page.evaluate(() => window.__flow.liq.list.filter(e => e.usd >= 100000).length), 3);
+    assert.strictEqual(await page.evaluate(() => window.__flow.liq.list.filter(e => e.usd >= 100000).length), 4);
+    // the totals wait for the next write (30 s), but leaving the app stores them at once
+    const saved = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('cf.liq.m.BTCUSDT') || '{}')).reduce((a, m) => a + m.L, 0));
+    send('SELL', 150000, Date.now()); await page.waitForTimeout(300);
+    assert.strictEqual(await saved(), 0, 'not written on every liquidation');
+    await page.evaluate(() => window.setActive(false));
+    assert.ok(Math.abs(await saved() - 150000) < 1, 'saved when hidden');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
