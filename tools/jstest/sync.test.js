@@ -69,3 +69,20 @@ test('every storage key in the scripts is listed as synced or device-only', func
     var known = SYNCED.concat(DEVICE), missing = Object.keys(found).filter(function (k) { return known.indexOf(k) < 0; });
     assert.deepEqual(missing, [], 'new storage keys: decide whether each syncs (see the comment at the top of this file)');
 });
+
+test('a backup file from before a default changed gets the new default at the next start; a newer file keeps its choice', function () {
+    // made before 1.99.15 / 1.99.20: no flags for those changes, the old defaults stored (here in a profile too)
+    var old = { kind: 'coinfloat-settings', v: 1, at: '2026-12-01T10:00:00Z', from: 'app', ls: { cfg: { liqmap: { count: 6 } }, indSets: [{ name: 'A', cfg: { liqmap: { count: 6 } } }] }, alerts: [] };
+    var s = load.sync({ 'cf.liqCountV200': J(true), 'cf.defaultsV200': J(true), 'cf.indProfileInitV129': J(true) });
+    s.api.importText(J(old));
+    assert.equal(s.reloads, 1);
+    assert.equal(s.store['cf.liqCountV200'], undefined, 'the change is still to be made on these settings');
+    assert.equal(s.store['cf.defaultsV200'], undefined);
+    assert.equal(s.store['cf.indProfileInitV129'], 'true', 'not a first run: no default profile over the file');
+    assert.equal(s.store['cf.alertProfileInitV129'], 'true');
+    // a file made after: its flags come with it, and the count chosen after the change stays
+    var now = { kind: 'coinfloat-settings', v: 1, ls: { cfg: { liqmap: { count: 6 } }, liqCountV200: true, defaultsV200: true, indProfileInitV129: true }, alerts: [] };
+    s.api.importText(J(now));
+    assert.equal(s.store['cf.liqCountV200'], 'true');
+    assert.equal(s.store['cf.defaultsV200'], 'true');
+});

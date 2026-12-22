@@ -133,13 +133,12 @@ function apply(o, keepDeviceKeys) {
             CF.LS.set('alertsDev', cur);
         }
     }
-    // imported settings are not a first run: no default profile or alerts on top of them, no default change over them
+    // imported settings are not a first run: no default profile or alerts on top of them. A changed default is another
+    // matter: its flag (DEFAULT_CHANGES in chart.js) travels in the file, so a file made before the change gets it at the next
+    // start, the way that device would have on updating, and a newer file keeps what was chosen after it. Setting those
+    // flags here kept an old file's old defaults (6 liquidation map bars, ...) for good, in the profiles too.
     localStorage.setItem(PREFIX + 'alertProfileInitV129', 'true');
-    if (!keepDeviceKeys) {
-        localStorage.setItem(PREFIX + 'indProfileInitV129', 'true');
-        localStorage.setItem(PREFIX + 'liqCountV200', 'true');
-        localStorage.setItem(PREFIX + 'defaultsV200', 'true');
-    }
+    if (!keepDeviceKeys) localStorage.setItem(PREFIX + 'indProfileInitV129', 'true');
     location.reload();
 }
 
