@@ -102,6 +102,7 @@ class Expiring<T : Any>(private val maxAgeMs: Long, private val clock: () -> Lon
 suspend fun awaitCall(call: Call): Response = call.await()
 
 /** Suspends on an OkHttp [Call] and cancels the underlying socket immediately if the coroutine is cancelled. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     cont.invokeOnCancellation { runCatching { cancel() } }
     enqueue(object : Callback {
@@ -110,8 +111,11 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
         }
 
         override fun onResponse(call: Call, response: Response) {
+            // A cancellation that lands after the response arrived but before the coroutine ran again (a timeout, a
+            // symbol switch, a closed screen) drops the value: the handler closes the response then, or its pooled
+            // connection would leak (OkHttp's "A connection was leaked" warning).
             if (cont.isActive) {
-                cont.resume(response)
+                cont.resume(response) { response.close() }
             } else {
                 response.close()
             }
