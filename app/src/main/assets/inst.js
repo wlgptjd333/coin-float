@@ -81,7 +81,7 @@ function cbRows(a) { return Array.isArray(a) ? a.filter(function (r) { return Ar
 function bnRows(a) { return Array.isArray(a) ? a.map(function (r) { return [Math.floor(+r[0] / 1000), +r[4]]; }) : []; }
 function cbpLoad() {
     var sym = CF.symbol(), base = baseOf(sym), seq = ++cbp.seq, cs = CF.candles();
-    cbp.cb = []; cbp.bn = []; cbp.key = ''; cbp.base = base;
+    cbp.cb = []; cbp.bn = []; cbp.key = ''; cbp.base = base; cbp.of = cbpKey();
     if (!base || base === 'USDC' || !cs.length) { cbp.state = 'none'; CF.scheduleLegend(); return; }
     cbp.state = 'loading'; cbp.g = cbGran();
     var g = cbp.g, iv = CF.secs(), now = Math.floor(Date.now() / 1000);
@@ -112,6 +112,30 @@ function cbpLoad() {
         cbp.state = e && (e.status === 404 || e.status === 400) ? 'none' : 'fail';    // not listed there / not reachable
         CF.scheduleLegend();
     });
+}
+// Back on the chart (the app, the pane or the interval left and taken again) with the same coin and interval: what was
+// loaded before stays and only the buckets since then are asked for, one request on each side. Every return used to
+// download all of it again (up to 6 Coinbase pages and 1,000 Binance candles). Away for longer than a page, or a failed
+// request: loaded in full as before.
+var CBP_KEEP = null;
+function cbpKey() { return CF.symbol() + '|' + CF.interval() + '|' + cbGran(); }
+function cbpStart() {
+    var k = CBP_KEEP; CBP_KEEP = null;
+    var nc = k && k.cb.length, nb = k && k.bn.length, now = Math.floor(Date.now() / 1000), iv = CF.secs();
+    if (!nc || !nb || k.key !== cbpKey() || !CF.candles().length) { cbpLoad(); return; }
+    var lastCb = k.cb[nc - 1][0], lastBn = k.bn[nb - 1][0], missed = Math.ceil((now - lastBn) / iv);
+    if (now - lastCb > (CB_ROWS - 2) * k.g || !(missed >= 0) || missed > 990) { cbpLoad(); return; }
+    var seq = ++cbp.seq, base = k.base, g = k.g;
+    cbp.cb = k.cb; cbp.bn = k.bn; cbp.base = base; cbp.g = g; cbp.key = ''; cbp.state = 'ok'; cbp.of = k.key;
+    CF.refreshSub('cbp');
+    Promise.all([
+        cbFetch('/products/' + base + '-USD/candles?granularity=' + g + '&start=' + iso(lastCb) + '&end=' + iso(now)).then(cbRows),
+        getJson(SPOT + '?symbol=' + base + 'USDT&interval=' + CF.interval() + '&startTime=' + lastBn * 1000 + '&limit=' + Math.min(1000, missed + 2)).then(bnRows)
+    ]).then(function (r) {
+        if (seq !== cbp.seq) return;
+        cbp.cb = mergeRows(cbp.cb, r[0]); cbp.bn = mergeRows(cbp.bn, r[1]); cbp.key = '';
+        CF.refreshSub('cbp');
+    }, function () { if (seq === cbp.seq) cbpLoad(); });
 }
 // once a minute: the last few buckets on both sides (the live one moves until it closes)
 function cbpPoll() {
@@ -171,8 +195,12 @@ CF.registerSub('cbp', {
 });
 CF.registerFeature('cbp', {
     byInterval: true,
-    start: function () { cbpLoad(); cbp.timer = setInterval(cbpPoll, POLL); },
-    stop: function () { cbp.seq++; clearInterval(cbp.timer); cbp.timer = 0; cbp.cb = []; cbp.bn = []; cbp.key = ''; cbp.state = 'idle'; }
+    start: function () { cbpStart(); cbp.timer = setInterval(cbpPoll, POLL); },
+    stop: function () {
+        // under the coin and interval it was loaded for (the chart has already moved on to the next ones here)
+        CBP_KEEP = cbp.state === 'ok' && cbp.of ? { key: cbp.of, cb: cbp.cb, bn: cbp.bn, base: cbp.base, g: cbp.g } : null;
+        cbp.seq++; clearInterval(cbp.timer); cbp.timer = 0; cbp.cb = []; cbp.bn = []; cbp.key = ''; cbp.state = 'idle'; cbp.of = '';
+    }
 });
 
 // =====================================================================================================
@@ -197,7 +225,7 @@ function dvPage(cur, res, start, end) {
 }
 function dvLoad() {
     var cur = dvCur(CF.symbol()), seq = ++dv.seq, cs = CF.candles();
-    dv.rows = []; dv.key = ''; dv.cur = cur;
+    dv.rows = []; dv.key = ''; dv.cur = cur; dv.of = dvKey();
     if (!cur || !cs.length) { dv.state = 'none'; CF.scheduleLegend(); return; }
     var rs = dvRes(); dv.step = rs[0]; dv.res = rs[1]; dv.state = 'loading';
     var start = cs[0].time * 1000, all = [], page = 0;
@@ -213,6 +241,24 @@ function dvLoad() {
         dv.rows = mergeRows([], all); dv.state = dv.rows.length ? 'ok' : 'fail';
         CF.refreshSub('dvol');
     }, function () { if (seq === dv.seq) { dv.state = 'fail'; CF.scheduleLegend(); } });
+}
+// Back with the same coin and interval: the kept rows stay and only those since the last one are asked for (all of
+// them, up to 5 pages, were downloaded again on every return). A gap longer than one page, or a failure: in full.
+var DV_KEEP = null;
+function dvKey() { return dvCur(CF.symbol()) + '|' + CF.interval() + '|' + dvRes()[1]; }
+function dvStart() {
+    var k = DV_KEEP; DV_KEEP = null;
+    var n = k && k.rows.length, now = Date.now();
+    if (!n || k.key !== dvKey() || !CF.candles().length || (now / 1000 - k.rows[n - 1][0]) / k.step > 900) { dvLoad(); return; }
+    var seq = ++dv.seq, last = k.rows[n - 1][0];
+    dv.rows = k.rows; dv.cur = k.cur; dv.res = k.res; dv.step = k.step; dv.key = ''; dv.state = 'ok'; dv.of = k.key;
+    CF.refreshSub('dvol');
+    dvPage(dv.cur, dv.res, last * 1000, now).then(function (p) {
+        if (seq !== dv.seq) return;
+        if (p.cont && p.cont > last * 1000) { dvLoad(); return; }      // more than one page: start over
+        dv.rows = mergeRows(dv.rows, p.rows); dv.key = '';
+        CF.refreshSub('dvol');
+    }, function () { if (seq === dv.seq) dvLoad(); });
 }
 function dvPoll() {
     if (document.hidden || !CF.active() || dv.state !== 'ok') return;
@@ -256,8 +302,11 @@ CF.registerSub('dvol', {
 });
 CF.registerFeature('dvol', {
     byInterval: true,
-    start: function () { dvLoad(); dv.timer = setInterval(dvPoll, POLL); },
-    stop: function () { dv.seq++; clearInterval(dv.timer); dv.timer = 0; dv.rows = []; dv.key = ''; dv.state = 'idle'; }
+    start: function () { dvStart(); dv.timer = setInterval(dvPoll, POLL); },
+    stop: function () {
+        DV_KEEP = dv.state === 'ok' && dv.of ? { key: dv.of, rows: dv.rows, cur: dv.cur, res: dv.res, step: dv.step } : null;
+        dv.seq++; clearInterval(dv.timer); dv.timer = 0; dv.rows = []; dv.key = ''; dv.state = 'idle'; dv.of = '';
+    }
 });
 
 window.__inst = { cbp: cbp, dv: dv, closeAt: closeAt, mergeRows: mergeRows, baseOf: baseOf, cbpPoints: cbpPoints, dvPoints: dvPoints };
