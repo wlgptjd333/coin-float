@@ -137,11 +137,12 @@ function hlGuess(key) { var p = key.slice(3).split('-'); return p.length > 1 ? p
 // The list waits for both exchanges, and fetch() itself gives up only after minutes: one exchange that did not answer kept the
 // whole list at "불러오는 중…". With no answer after LIST_WAIT it counts as failed and the list shows the other's coins (a
 // slow download that has started is left to finish).
+// The request goes through the chart's own helper (CF.fetch): while Binance has told this browser to wait (429, or a 418 ban
+// that grows each time it is ignored) the list does not ask it either; it used to, and so could lengthen the ban for the
+// whole page. Its 429 / 418 answers are noted for the chart's requests too.
 var LIST_WAIT = 10000;
 function timedFetch(url, opt) {
-    var ctl = typeof AbortController === 'function' ? new AbortController() : null, t = 0;
-    if (ctl) { opt = Object.assign({}, opt || {}, { signal: ctl.signal }); t = setTimeout(function () { ctl.abort(); }, LIST_WAIT); }
-    return fetch(url, opt).then(function (r) { clearTimeout(t); return r.json(); }, function (e) { clearTimeout(t); throw e; });
+    return window.CF.fetch(url, opt, null, LIST_WAIT).then(function (r) { return r.json(); });
 }
 function hlPost(body) { return timedFetch(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 // one market group (the main market, or a HIP-3 deployer such as XYZ with stocks and commodities) as search rows

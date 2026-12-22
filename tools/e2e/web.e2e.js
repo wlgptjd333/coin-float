@@ -233,3 +233,16 @@ test('web: back online in the background, the title socket reconnects without wa
     assert.strictEqual(s.list.filter(isTitle).length, n + 1, 'connected again at once');
   } finally { await o.browser.close(); }
 });
+
+test('web: while Binance has asked this browser to wait (418), the coin search does not ask it for the list', async () => {
+  const o = await open({ wait: 50 });
+  try {
+    const reqs = recorder(o.ctx);
+    await o.page.route(/fapi\/v1\/klines\?symbol=ETHUSDT&interval=1h&limit=1500$/, r => r.fulfill({ status: 418, headers: { 'retry-after': '120', 'access-control-allow-origin': '*', 'access-control-expose-headers': 'retry-after' }, body: '{}' }));
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=ETHUSDT&i=1h'); await o.page.waitForTimeout(1500);
+    assert.ok(await o.page.evaluate(() => window.CF.netWait('https://fapi.binance.com/fapi/v1/ticker/24hr') > 60000), 'the wait was noted');
+    await o.page.click('#sym_btn'); await o.page.waitForTimeout(1500);
+    assert.deepStrictEqual(reqs.filter(r => /ticker\/24hr/.test(r.url)).map(r => r.url), [], 'no list request to Binance during the wait');
+  } finally { await o.browser.close(); }
+});
