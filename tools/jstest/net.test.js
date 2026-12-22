@@ -69,3 +69,68 @@ test('a 429 without a readable Retry-After waits 30 s; a 429 from another exchan
     await assert.rejects(n.netJson('https://api.bybit.com/a', null, 1000), /429/);
     assert.equal(vm.runInContext('netWait("https://api.bybit.com/b")', n), 0);
 });
+
+// ---- Binance websocket streams ------------------------------------------------------------------------------------
+function FakeWS(url) { this.url = url; this.sent = []; FakeWS.all.push(this); }
+FakeWS.prototype.send = function (m) { this.sent.push(JSON.parse(m)); };
+FakeWS.prototype.close = function () { this.closed = true; };
+FakeWS.all = [];
+function streamCtx() {
+    FakeWS.all = [];
+    var ctx = { WebSocket: FakeWS, active: true, setTimeout: setTimeout, clearTimeout: clearTimeout, JSON: JSON, Date: Date, Math: Math, Object: Object, console: console };
+    vm.createContext(ctx);
+    vm.runInContext(slice('var FLUSH_MS', 'var streams = {') + '\nFLUSH_MS = 5; this.Stream = Stream;', ctx);
+    return ctx;
+}
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+test('the 시세 줄 taking 20 coins at once sends one message, a ranking change two (Binance drops a socket over 10 a second)', async function () {
+    var st = new (streamCtx().Stream)('market/stream'), h = function () {};
+    st.sub('btcusdt@kline_15m', h);
+    var ws = FakeWS.all[0]; assert.ok(ws, 'connects on the first subscription');
+    ws.onopen();
+    assert.deepEqual(ws.sent, [{ method: 'SUBSCRIBE', params: ['btcusdt@kline_15m'], id: 1 }]);
+    await wait(20); ws.sent = [];
+    var coins = []; for (var i = 0; i < 20; i++) coins.push('c' + i + 'usdt@miniTicker');
+    coins.forEach(function (n) { st.sub(n, h); });
+    await wait(20);
+    assert.equal(ws.sent.length, 1, JSON.stringify(ws.sent));
+    assert.equal(ws.sent[0].method, 'SUBSCRIBE'); assert.equal(ws.sent[0].params.length, 20);
+    ws.sent = [];
+    // the ranking moved: 8 coins out, 8 others in
+    coins.slice(0, 8).forEach(function (n) { st.unsub(n, h); });
+    for (i = 20; i < 28; i++) st.sub('c' + i + 'usdt@miniTicker', h);
+    await wait(20);
+    assert.equal(ws.sent.length, 2, JSON.stringify(ws.sent));
+    assert.equal(ws.sent[0].method, 'UNSUBSCRIBE'); assert.equal(ws.sent[0].params.length, 8);
+    assert.equal(ws.sent[1].method, 'SUBSCRIBE'); assert.equal(ws.sent[1].params.length, 8);
+});
+
+test('changes are sent at most every FLUSH_MS', async function () {
+    var c = streamCtx(), st = new c.Stream('market/stream'), h = function () {};
+    vm.runInContext('FLUSH_MS = 60', c);
+    st.sub('a', h); var ws = FakeWS.all[0]; ws.onopen(); ws.sent = [];
+    st.sub('b', h); await wait(20);
+    assert.equal(ws.sent.length, 0);                                  // the opening SUBSCRIBE went just now
+    await wait(70);
+    assert.deepEqual(ws.sent, [{ method: 'SUBSCRIBE', params: ['b'], id: 2 }]);
+});
+
+test('a stream dropped and taken again in the same moment sends nothing; the last one gone closes the socket', async function () {
+    var st = new (streamCtx().Stream)('public/stream'), h1 = function () {}, h2 = function () {};
+    st.sub('btcusdt@depth@500ms', h1); var ws = FakeWS.all[0]; ws.onopen(); ws.sent = [];
+    st.unsub('btcusdt@depth@500ms', h1); st.sub('btcusdt@depth@500ms', h2);       // another feature takes it over
+    st.sub('btcusdt@bookTicker', h1); st.unsub('btcusdt@bookTicker', h1);          // on and off again before it was sent
+    await wait(20);
+    assert.deepEqual(ws.sent, []);
+    st.unsub('btcusdt@depth@500ms', h2);
+    assert.equal(ws.closed, true); assert.equal(st.ws, null);
+});
+
+test('subscriptions made while connecting go out once, with the opening SUBSCRIBE', async function () {
+    var st = new (streamCtx().Stream)('market/stream'), h = function () {};
+    st.sub('a', h); st.sub('b', h); st.sub('c', h); st.unsub('b', h);
+    var ws = FakeWS.all[0]; assert.equal(FakeWS.all.length, 1);
+    ws.onopen(); await wait(20);
+    assert.deepEqual(ws.sent, [{ method: 'SUBSCRIBE', params: ['a', 'c'], id: 1 }]);
+});

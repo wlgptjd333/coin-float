@@ -5107,7 +5107,13 @@ function loadOlder() {
 
 // One websocket per Binance endpoint (market data / public book data). Features subscribe to the streams they need;
 // a stream with no subscribers holds no connection, and everything pauses while the chart is not visible.
-function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; }
+// Binance closes a connection that sends more than 10 messages a second (and bans an IP that keeps doing it). Each
+// subscription used to go as its own message, so the 시세 줄 taking its 8-20 coins at once on an open socket (turned on,
+// a new ranking), or a profile turning on several features, went over and lost the socket.
+// Changes now wait for the end of the moment (FLUSH_MS apart at most) and go as one UNSUBSCRIBE and one SUBSCRIBE of
+// what changed; a stream dropped and taken again meanwhile is not sent at all.
+var FLUSH_MS = 250;
+function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; this.live = {}; this.flushT = 0; this.flushAt = 0; }
 Stream.prototype.names = function () { return Object.keys(this.subs); };
 Stream.prototype.connect = function () {
     if (this.ws || !active || !this.names().length) return;
@@ -5117,7 +5123,10 @@ Stream.prototype.connect = function () {
     sock.onopen = function () {
         if (gen !== self.gen) return;
         self.open = true; self.delay = 1000;
-        sock.send(JSON.stringify({ method: 'SUBSCRIBE', params: self.names(), id: 1 }));
+        self.live = {}; clearTimeout(self.flushT); self.flushT = 0; self.flushAt = Date.now();
+        var names = self.names();
+        names.forEach(function (n) { self.live[n] = 1; });
+        if (names.length) sock.send(JSON.stringify({ method: 'SUBSCRIBE', params: names, id: 1 }));
         if (self.opened) self.hooks.forEach(function (h) { try { h(); } catch (e) { console.error(e); } });   // re-opened: callers re-sync their data
         self.opened = true;
     };
@@ -5137,23 +5146,36 @@ Stream.prototype.retry = function () {
     this.delay = Math.min(this.delay * 2, 15000);
 };
 Stream.prototype.send = function (method, params) { try { this.ws.send(JSON.stringify({ method: method, params: params, id: 2 })); } catch (e) { /* socket gone */ } };
+// what the server has (live) brought in line with what the features want (subs): at most two messages
+Stream.prototype.flushSoon = function () {
+    if (this.flushT || !this.open) return;
+    var self = this;
+    this.flushT = setTimeout(function () { self.flushT = 0; self.flush(); }, Math.max(0, this.flushAt + FLUSH_MS - Date.now()));
+};
+Stream.prototype.flush = function () {
+    if (!this.open) return;
+    var self = this, add = this.names().filter(function (n) { return !self.live[n]; }), drop = Object.keys(this.live).filter(function (n) { return !self.subs[n]; });
+    this.flushAt = Date.now();
+    if (drop.length) { this.send('UNSUBSCRIBE', drop); drop.forEach(function (n) { delete self.live[n]; }); }
+    if (add.length) { this.send('SUBSCRIBE', add); add.forEach(function (n) { self.live[n] = 1; }); }
+};
 // several features can listen to one stream (big trades and the trade engine both read aggTrade): a handler is removed
 // with unsub(name, handler); unsub(name) drops every listener
 Stream.prototype.sub = function (name, handler) {
-    var list = this.subs[name], had = !!list;
+    var list = this.subs[name];
     if (!list) list = this.subs[name] = [];
     if (list.indexOf(handler) < 0) list.push(handler);
-    if (this.open) { if (!had) this.send('SUBSCRIBE', [name]); } else this.connect();
+    if (this.open) this.flushSoon(); else this.connect();
 };
 Stream.prototype.unsub = function (name, handler) {
     var list = this.subs[name]; if (!list) return;
     if (handler) { var i = list.indexOf(handler); if (i >= 0) list.splice(i, 1); if (list.length) return; }
     delete this.subs[name];
-    if (this.open) this.send('UNSUBSCRIBE', [name]);
     if (!this.names().length) this.shutdown(true);
+    else if (this.open) this.flushSoon();
 };
 Stream.prototype.shutdown = function (reset) {
-    this.gen++; clearTimeout(this.timer); this.open = false; if (reset) this.opened = false;
+    this.gen++; clearTimeout(this.timer); clearTimeout(this.flushT); this.flushT = 0; this.live = {}; this.open = false; if (reset) this.opened = false;
     if (this.ws) { try { this.ws.close(); } catch (e) { /* ignore */ } this.ws = null; }
 };
 var streams = { market: new Stream('market/stream'), pub: new Stream('public/stream') };
