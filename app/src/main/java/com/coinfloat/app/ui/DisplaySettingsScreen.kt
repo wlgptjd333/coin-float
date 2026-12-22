@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -343,14 +344,16 @@ private fun IntervalBlock(
     onChange: (Long) -> Unit
 ) {
     var typing by rememberSaveable(title) { mutableStateOf(false) }
+    // a preset tapped while typing wins: the typed number is not saved when the field closes after it
+    val presetPicked = remember { booleanArrayOf(false) }
     val custom = ms !in presets
     ControlBlock(title, RefreshInterval.label(ms) + (tag?.let { " · $it" } ?: "")) {
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             presets.forEach { preset ->
-                Chip(RefreshInterval.label(preset), ms == preset && !typing) { typing = false; onChange(preset) }
+                Chip(RefreshInterval.label(preset), ms == preset && !typing) { presetPicked[0] = true; typing = false; onChange(preset) }
             }
-            Chip(if (custom && !typing) "직접 ${RefreshInterval.label(ms)}" else "직접", typing || custom) { typing = true }
+            Chip(if (custom && !typing) "직접 ${RefreshInterval.label(ms)}" else "직접", typing || custom) { presetPicked[0] = false; typing = true }
         }
         if (typing) {
             Spacer(Modifier.height(8.dp))
@@ -358,12 +361,16 @@ private fun IntervalBlock(
             val parsed = parse(text)
             // saved once the number is finished (Done, or a short pause), not on every key: typing "15" used to
             // switch the window to 1 s and then 15 s, restarting its price stream each time
+            // also when the field goes away first (another tab, Back within the pause): the typed number was dropped
             val save by rememberUpdatedState(onChange)
-            val commit = { if (parsed != null && parsed != ms) save(parsed) }
+            val latest by rememberUpdatedState(parsed)
+            val sent = remember { longArrayOf(ms) }
+            val commit = { latest?.let { if (it != sent[0]) { sent[0] = it; save(it) } } }
             LaunchedEffect(parsed) {
                 kotlinx.coroutines.delay(INTERVAL_TYPING_SAVE_MS)
-                if (parsed != null && parsed != ms) save(parsed)
+                commit()
             }
+            DisposableEffect(Unit) { onDispose { if (!presetPicked[0]) commit() } }
             // the keyboard comes up with the field, instead of a second tap
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

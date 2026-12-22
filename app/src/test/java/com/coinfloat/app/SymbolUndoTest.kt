@@ -35,4 +35,13 @@ class SymbolUndoTest {
         assertEquals("BTC 삭제됨", undoLabel(listOf(RemovedSymbol("BTCUSDT", 0, true))))
         assertEquals("2개 삭제됨", undoLabel(listOf(RemovedSymbol("BTCUSDT", 0, true), RemovedSymbol("ETHUSDT", 0, true))))
     }
+
+    @Test
+    fun `undo hides again the coin the delete had to show on the window`() {
+        // [BTC on the window, ETH chart-only]: deleting BTC showed ETH so the window was not empty
+        val r = RemovedSymbol("BTCUSDT", 0, true, unhid = "ETHUSDT")
+        val (list, hidden) = SymbolUndo.restore(listOf("ETHUSDT"), emptySet(), listOf(r))
+        assertEquals(listOf("BTCUSDT", "ETHUSDT"), list)
+        assertEquals(setOf("ETHUSDT"), hidden)
+    }
 }

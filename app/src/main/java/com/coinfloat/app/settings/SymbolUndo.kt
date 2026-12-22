@@ -1,7 +1,10 @@
 package com.coinfloat.app.settings
 
-/** A watchlist coin as it was just before the ✕: where it stood and whether it was on the floating window. */
-data class RemovedSymbol(val symbol: String, val index: Int, val onOverlay: Boolean)
+/**
+ * A watchlist coin as it was just before the ✕: where it stood and whether it was on the floating window. [unhid] is
+ * a coin the delete had to show on the window (the window is never left empty), hidden again on undo.
+ */
+data class RemovedSymbol(val symbol: String, val index: Int, val onOverlay: Boolean, val unhid: String? = null)
 
 object SymbolUndo {
     /**
@@ -15,6 +18,7 @@ object SymbolUndo {
             if (r.symbol in out) return@forEach
             out.add(r.index.coerceIn(0, out.size), r.symbol)
             if (r.onOverlay) hid.remove(r.symbol) else hid.add(r.symbol)
+            r.unhid?.let { if (it in out && it != r.symbol) hid.add(it) }
         }
         return out to hid
     }
