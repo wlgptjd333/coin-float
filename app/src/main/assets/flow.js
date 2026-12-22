@@ -1497,12 +1497,14 @@ function updateWalls(cfg) {
     var f = WALL_GROUP[cfg.group] != null ? WALL_GROUP[cfg.group] : WALL_GROUP.auto;
     var step = f ? niceStep((q.bid + q.ask) / 2 * f) : 0;
     if (step !== walls.step) { walls.map.clear(); walls.step = step; }
-    // zone key -> { v: liquidity, p: price of its biggest level (where the wall really sits) }
+    // zone key -> { v: liquidity, p: price of its biggest level (where the wall really sits), i: its zone index }.
+    // Keys are numbers (a string per book level, thousands on every update, was most of this function's time): the zone
+    // index (or the price itself on the tick grid) for a sell zone, -index - 1 for a buy zone, so the two never meet.
     var zones = new Map();
     eachLevel(function (p, qty, bid) {
         if (bid ? p > q.bid : p < q.ask) return;
-        var k = (bid ? 'b' : 'a') + (step ? Math.floor(p / step) : p), v = p * qty, z = zones.get(k);
-        if (!z) zones.set(k, z = { v: 0, top: 0, p: p, bid: bid });
+        var i = step ? Math.floor(p / step) : p, k = bid ? -i - 1 : i, v = p * qty, z = zones.get(k);
+        if (!z) zones.set(k, z = { v: 0, top: 0, p: p, bid: bid, i: i });
         z.v += v; if (v > z.top) { z.top = v; z.p = p; }
     });
     if (!zones.size) return;
@@ -1517,25 +1519,26 @@ function updateWalls(cfg) {
     // are known. Inside the covered run (from the touch out to the first gap of 5 empty zones) empty means empty;
     // outside it a known level is a lone big order, a wall when it is at least the typical covered zone.
     var bIdx = step ? Math.floor(q.bid / step) : 0, aIdx = step ? Math.floor(q.ask / step) : 0;
-    function run(pre, from, dir) {
+    function zoneAt(bid, i) { return zones.get(bid ? -i - 1 : i); }
+    function run(bid, from, dir) {
         var i = from, gap = 0, last = from, vs = [];
-        while (gap < 5 && Math.abs(i - from) < 2000) { var o = zones.get(pre + i); if (o) { gap = 0; last = i; vs.push(o.v); } else gap++; i += dir; }
+        while (gap < 5 && Math.abs(i - from) < 2000) { var o = zoneAt(bid, i); if (o) { gap = 0; last = i; vs.push(o.v); } else gap++; i += dir; }
         vs.sort(function (a, b) { return a - b; });
         return { end: last, med: vs.length ? vs[vs.length >> 1] : 0 };
     }
-    var cov = step ? { b: run('b', bIdx, -1), a: run('a', aIdx, 1) } : null;
-    function prominent(k, z) {
+    var cov = step ? { b: run(true, bIdx, -1), a: run(false, aIdx, 1) } : null;
+    function prominent(z) {
         if (!step) return true;
-        var i = +k.slice(1), c = cov[k[0]], lo = z.bid ? c.end : aIdx, hi = z.bid ? bIdx : c.end;
+        var i = z.i, c = z.bid ? cov.b : cov.a, lo = z.bid ? c.end : aIdx, hi = z.bid ? bIdx : c.end;
         if (i < lo || i > hi) return z.v >= Math.max(cfg.minWall, c.med);
         var arr = [];
-        for (var j = i - 8; j <= i + 8; j++) { if (j === i || j < lo || j > hi) continue; var o = zones.get(k[0] + j); arr.push(o ? o.v : 0); }
+        for (var j = i - 8; j <= i + 8; j++) { if (j === i || j < lo || j > hi) continue; var o = zoneAt(z.bid, j); arr.push(o ? o.v : 0); }
         if (arr.length < 4) return false;
         arr.sort(function (a, b) { return a - b; });
         return z.v >= 2 * Math.max(arr[arr.length >> 1], 1);
     }
     zones.forEach(function (z, k) {
-        if (z.v < thr || !prominent(k, z)) return;
+        if (z.v < thr || !prominent(z)) return;
         var st = walls.map.get(k);
         if (st) { st.v = z.v; st.p = z.p; st.seen = now; }
         else walls.map.set(k, { p: z.p, v: z.v, v0: z.v, bid: z.bid, seen: now, born: now, shown: false });
