@@ -668,12 +668,13 @@ fun OverlayPreview(
                     val info = symbolInfo[key]
                     Triple(key, info?.baseAsset ?: Exchange.baseOf(key), PriceFormatter.formatPrice(p, info?.tickSize)) to (mp.dayChangePercent() ?: 0f)
                 }
-                // before the first prices: the user's own coins with a dash, not made-up BTC / ETH prices
+                // before the first prices: the user's own coins with a price-shaped blank, not made-up BTC / ETH prices (a lone
+                // dash looked like a broken window when names are hidden)
                 val waiting = real.isEmpty()
                 val rows = real.ifEmpty {
                     settings.overlaySymbols.ifEmpty { listOf("BTCUSDT") }.map { sym ->
                         val key = sym.uppercase()
-                        Triple(key, symbolInfo[key]?.baseAsset ?: Exchange.baseOf(key), "—") to 0f
+                        Triple(key, symbolInfo[key]?.baseAsset ?: Exchange.baseOf(key), "--,---.--") to 0f
                     }
                 }
                 rows.take(3).forEach { (row, change) ->
