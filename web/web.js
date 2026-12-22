@@ -18,7 +18,7 @@ function syncUrl() {
     var p = new URLSearchParams(location.search);
     p.set('s', s); p.set('i', i);
     var qs = '?' + p.toString();
-    if (location.search !== qs) history.replaceState(null, '', location.pathname + qs);
+    if (location.search !== qs) history.replaceState(history.state, '', location.pathname + qs);
     saveLast(s, i);
     titleFeed(s);
 }
@@ -272,14 +272,34 @@ function openSearch() {
     if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(function () { inp.focus(); }, 50);
 }
 
+// ---- the browser's Back (and a phone's back swipe) closes what is open, like the app; it used to leave the site ----------
+// While something is open there is one extra history entry. Back takes it away, cfBack goes one step back, and the entry is put
+// back if something is still open. Closing with ✕ takes the entry away too, so Back never needs an extra press.
+var pageOpen = false, leaving = false, histTimer = 0;
+function syncHistory() {
+    histTimer = 0;
+    if (leaving) return;                                               // history.back() is under way: popstate calls this again
+    var has = !!(history.state && history.state.cfOpen);
+    if (pageOpen && !has) history.pushState({ cfOpen: 1 }, '', location.href);
+    else if (!pageOpen && has) { leaving = true; history.back(); }
+}
+function queueHistory() { if (!histTimer) histTimer = setTimeout(syncHistory, 0); }      // a sheet replacing another: no change
+window.addEventListener('popstate', function () {
+    var ours = leaving; leaving = false;
+    if (!ours && pageOpen && !(history.state && history.state.cfOpen) && window.cfBack) window.cfBack();
+    if (window.CF && window.CF.symbol()) syncUrl();                    // the entry below may name the coin from before
+    queueHistory();
+});
+
 window.AndroidBridge = {
     openSymbolSearch: function () { openSearch(); },
     exitImmersive: function () { /* nothing to leave: the browser always shows the page's own top bar */ },
     candleClose: function () { syncUrl(); },          // called when the chart (re)loads a coin or interval
-    backState: function () {}
+    backState: function (v) { pageOpen = v === '1'; queueHistory(); }
 };
 
 window.addEventListener('load', function () {
+    queueHistory();                                                    // reloaded with a sheet open: drop its entry
     var p = new URLSearchParams(location.search), last = readLast();
     var s = clean(p.get('s')) || clean(last.s) || 'BTCUSDT';
     var i = p.get('i') || last.i || '';
@@ -303,7 +323,7 @@ window.addEventListener('load', function () {
             try {
                 var u = new URLSearchParams(location.search); u.delete('wiki');
                 var qs = u.toString();
-                history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+                history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
             } catch (e) { /* ignore */ }
             window.CF.openGuide(null, wikiTab);
         }, 0);

@@ -112,20 +112,11 @@ CF.openGuide = function (backFn, guide, entryId) {
     var query = '', homeY = 0;
     var direct = entryId || (guide ? 'g:' + guide : null);
     function sheetEl() { return document.getElementById('sheet'); }
-    function addBack(fn) {
-        var h = document.querySelector('#sheet h3');
-        if (!fn || !h || h.querySelector('.back')) return;
-        var bk = document.createElement('button');
-        bk.className = 'back'; bk.textContent = '‹'; bk.setAttribute('aria-label', '뒤로');
-        bk.onclick = fn;
-        h.insertBefore(bk, h.firstChild);
-    }
     function article(id, back) {
         var e = wikiEntries().filter(function (x) { return x.id === id; })[0];
         if (!e) { home(); return; }
-        CF.openSheet('위키', [CF.helpBox(e.text)]);
+        CF.openSheet('위키', [CF.helpBox(e.text)], null, back);
         sheetEl().scrollTop = 0;
-        addBack(back);
     }
     function row(e) {
         return CF.navRow(e.title, e.sub, function () { homeY = sheetEl().scrollTop; article(e.id, home); });
@@ -152,9 +143,8 @@ CF.openGuide = function (backFn, guide, entryId) {
         inp.onfocus = function () { var bg = document.getElementById('sheet_bg'); if (bg) bg.classList.add('find'); };
         inp.oninput = function () { query = inp.value; fill(); sheetEl().scrollTop = 0; };
         fill();
-        CF.openSheet('위키', [box, body]);
+        CF.openSheet('위키', [box, body], null, backFn);
         sheetEl().scrollTop = homeY;
-        addBack(backFn);
     }
     if (direct) article(direct, backFn || home); else home();
 };

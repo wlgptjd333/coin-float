@@ -109,7 +109,7 @@ async function open(opts = {}) {
       const calls = window.__bridgeCalls = [];
       const stub = n => function (a) { calls.push([n, a]); if (n === 'alertsGet') return localStorage.getItem('__alerts') || '[]'; if (n === 'appSettingsGet') return localStorage.getItem('__app') || '{}'; if (n === 'appSettingsPut') { localStorage.setItem('__app', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('__app') || '{}'), JSON.parse(a)))); return ''; } if (n === 'readClipboard') return ''; if (n === 'alertsPut') { localStorage.setItem('__alerts', a); return 'ok'; } return ''; };
       window.AndroidBridge = {};
-      ['candleClose','backState','readClipboard','alertsGet','alertsPut','alertsAction','shareImage','saveSettings','googleSignIn','googleSignOut','appSettingsGet','appSettingsPut','copyText','pickSymbol','themeColors','openSymbolSearch','exitImmersive'].forEach(n => window.AndroidBridge[n] = stub(n));
+      ['candleClose','backState','readClipboard','alertsGet','alertsPut','alertsAction','shareImage','saveSettings','googleSignIn','googleSignOut','appSettingsGet','appSettingsPut','copyText','pickSymbol','themeColors','openSymbolSearch','exitImmersive','leaveChart'].forEach(n => window.AndroidBridge[n] = stub(n));
     });
     if (opts.appBridge) await ctx.addInitScript(opts.appBridge);
     await page.goto(base + 'chart.html');
