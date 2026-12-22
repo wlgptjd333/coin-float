@@ -208,7 +208,7 @@ function pasteText() {
 }
 
 function row(title, sub, fn) {
-    var b = el('button', 'row-opt', '<span>' + title + '<small>' + sub + '</small></span><span style="color:var(--muted)">›</span>');
+    var b = el('button', 'row-opt nav', '<span class="rt">' + title + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="chev" aria-hidden="true"></span>');
     b.onclick = fn; return b;
 }
 
@@ -217,14 +217,13 @@ CF.openSync = function (backFn) {
     syncBack = backFn;
     var cloud = window.CF_CLOUD ? window.CF_CLOUD.rows(function () { CF.openSync(backFn); }) : [];
     var rows = cloud.concat([
-        CF.sectionTitle('파일로 옮기기'),
-        CF.noteRow('지표 · 프로필 · 작도 · 배치 · 알람을 한 파일로 옮겨요'),
         CF.sectionTitle('내보내기'),
-        row('설정 파일로 저장', isApp ? '내 파일 · 드라이브 · 메신저로 내보내기' : 'JSON 파일 다운로드', exportFile),
-        row('클립보드에 복사', '메신저나 메모에 붙여 넣어 옮기기', copyText),
-        CF.sectionTitle('가져오기 (이 기기 설정 덮어쓰기)'),
-        row('설정 파일 열기', '저장해 둔 coinfloat-settings 파일 선택', pickFile),
-        row('클립보드에서 가져오기', '복사해 둔 설정 붙여 넣기', pasteText),
+        row('파일로 저장', '', exportFile),
+        row('복사', '', copyText),
+        CF.sectionTitle('가져오기'),
+        row('파일 열기', '', pickFile),
+        row('붙여넣기', '', pasteText),
+        CF.noteRow('가져오면 이 기기의 설정이 바뀌어요.'),
         CF.sectionTitle('초기화'),
         row('새로 시작', '차트와 알람을 처음 상태로', confirmStartOver)
     ]);

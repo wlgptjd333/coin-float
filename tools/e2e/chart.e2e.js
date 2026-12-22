@@ -444,7 +444,7 @@ test('a tap on an indicator line selects it like its legend name; a second tap o
       assert.ok(r1.length === 1 && /\bsel\b/.test(r1[0]) && /EMA/.test(r1[0]), 'EMA row shown and selected while the legend is folded: ' + r1);
       assert.notStrictEqual(await widths(), w0, 'its lines drawn thicker');
       await tap(pt.x, pt.y);
-      assert.ok(/EMA/.test(await page.$eval('#sheet h3', e => e.innerText)), 'second tap opens EMA settings');
+      assert.ok(/지수이동평균선/.test(await page.$eval('#sheet h3', e => e.innerText)), 'second tap opens EMA settings');
       assert.strictEqual(await widths(), w0, 'line widths back');
       await page.$eval('#sheet h3 .x', e => e.click()); await page.waitForTimeout(300);
       await tap(pt.x, pt.y); await tap(pt.x, pt.y - 150);

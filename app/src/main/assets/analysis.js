@@ -120,10 +120,10 @@ CF.defineSettings('auto', {
         st.key = ''; compute(); CF.redrawNow(); CF.scheduleLegend();
     },
     fields: [
-        { t: 'sec', label: '개수 (위 · 아래 각각)' },
+        { t: 'sec', label: '개수' },
         { k: 'nSR', t: 'sel', label: '지지 · 저항', def: '1', opts: CNT },
         { k: 'nTL', t: 'sel', label: '추세선', def: '1', opts: CNT.slice(0, 4) },
-        { k: 'nOB', t: 'sel', label: '오더블록 (OB)', def: '1', opts: CNT.slice(0, 4) },
+        { k: 'nOB', t: 'sel', label: '오더블록', def: '1', opts: CNT.slice(0, 4) },
         { k: 'pos', adv: true, t: 'sel', label: '선 이름 · 숫자 위치', def: 'center', opts: [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] },
         { t: 'sec', label: '지지 · 저항 스타일', adv: true },
         { k: 'srStyle', t: 'sel', label: '선 모양', def: 'solid', opts: [['solid', '실선'], ['dashed', '점선'], ['dotted', '점']], showIf: function (c) { return (+c.nSR || 0) > 0 || !!c.htf; } },
@@ -133,7 +133,7 @@ CF.defineSettings('auto', {
         { t: 'sec', label: '그릴 것' },
         { k: 'htf', t: 'bool', label: '큰 흐름 지지 · 저항', sub: '한 단계 큰 봉 기준', def: true },
         { k: 'fib', t: 'bool', label: '피보나치 되돌림', def: true },
-        { k: 'fibBase', t: 'sel', label: '피보나치 기준 파동', def: 'now', opts: [['now', '지금 파동 (0.705 · 0.786)'], ['big', '큰 파동']], showIf: function (c) { return !!c.fib; } },
+        { k: 'fibBase', t: 'sel', label: '피보나치 기준 파동', def: 'now', opts: [['now', '지금 파동'], ['big', '큰 파동']], showIf: function (c) { return !!c.fib; } },
         { k: 'fibAll', t: 'bool', label: '피보나치 모든 비율', sub: '끄면 핵심 비율만', def: false, showIf: function (c) { return !!c.fib; } },
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
         { k: 'bigCh', t: 'bool', label: '큰 봉 채널', def: false },

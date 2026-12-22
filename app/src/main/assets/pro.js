@@ -28,12 +28,12 @@ var CLS = [
 ];
 var MAIN = 3;                                      // the class on the pane's own axis when every line has its own scale
 CF.defineSettings('whale', {
-    title: '고래 CVD 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('whale'); },
+    title: '고래 CVD', onChange: function () { CF.styleSubs(); CF.refreshSub('whale'); },
     fields: [
         { t: 'sec', label: '보일 주문 크기' }
     ].concat(CLS.slice().reverse().map(function (c) { return { k: c.k, t: 'bool', label: c.name, def: c.def }; })).concat([
         { t: 'sec', label: '표시' },
-        { k: 'axis', t: 'sel', label: '세로축', def: 'own', opts: [['own', '선마다 자기 범위 (모양 비교)'], ['shared', '같은 축 (금액 비교)']] },
+        { k: 'axis', t: 'sel', label: '세로축', def: 'own', opts: [['own', '선마다 따로'], ['shared', '같은 축']] },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' }
     ])
 });
@@ -722,7 +722,7 @@ function renderBrief(d, base) {
         rows.push(warnL);
     }
     rows.push(el('div', 'bf-head', '<div class="t"><span class="' + tone(r1[2]) + '">' + esc(r1[0]) + '</span><small>최근 1시간</small></div><div class="s">' + esc(r1[1]) + '</div>' +
-        '<div class="t2"><b class="' + tone(r4[2]) + '">' + esc(r4[0]) + '</b> <small>최근 4시간 · </small>' + esc(r4[1]) + '</div>'));
+        '<div class="t2"><b class="' + tone(r4[2]) + '">' + esc(r4[0]) + '</b> <small>최근 4시간</small><div>' + esc(r4[1]) + '</div></div>'));
     // the numbers the reading is made of
     var g = '<div class="bf-grid"><span></span>' + d.win.map(function (w) { return '<span class="h">' + w.label + '</span>'; }).join('');
     function line(name, fn) { g += '<span class="n">' + name + '</span>' + d.win.map(function (w) { var v = fn(w); return '<span class="' + (v == null ? '' : cls(v[0])) + '">' + (v == null ? '—' : v[1]) + '</span>'; }).join(''); }

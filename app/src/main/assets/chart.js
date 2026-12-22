@@ -123,7 +123,7 @@ defineSettings('chart', {
     title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k == null || k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
     fields: [
         { t: 'sec', label: '캔들' },
-        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', '테마 색'], ['gr', '초록 / 빨강'], ['kr', '빨강 / 파랑'], ['cb', '파랑 / 주황'], ['mono', '모노 (프로)'], ['custom', '직접 지정']] },
+        { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', '테마 색'], ['gr', '초록 / 빨강'], ['kr', '빨강 / 파랑'], ['cb', '파랑 / 주황'], ['mono', '모노'], ['custom', '직접 지정']] },
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
@@ -147,16 +147,16 @@ defineSettings('chart', {
         { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true },
         { k: 'markA', adv: true, t: 'range', label: '차트 위 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
-        { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표 (탭하면 펼침)'], ['ohlc', '시세만'], ['off', '숨김']] },
+        { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표'], ['ohlc', '시세만'], ['off', '숨김']] },
         { k: 'legendFold', adv: true, t: 'sel', label: '수치를 접었을 때', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
         { k: 'lgBack', adv: true, t: 'bool', label: '수치 뒤 어두운 배경', def: true, showIf: function (c) { return c.legend !== 'off'; } },
         { t: 'sec', label: '하단 지표 창' },
         { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false },
-        { k: 'paneNames', t: 'sel', label: '하단 지표 이름', def: 'full', opts: [['full', '이름 + 값'], ['dot', '점만 (누르면 보임)']] }
+        { k: 'paneNames', t: 'sel', label: '하단 지표 이름', def: 'full', opts: [['full', '이름 + 값'], ['dot', '점만']] }
     ]
 });
 defineSettings('vol', {
-    title: '거래량 설정', onChange: calcChanged,
+    title: '거래량', onChange: calcChanged,
     fields: [
         { k: 'follow', t: 'bool', label: '캔들 색상 따르기', def: true },
         { k: 'up', t: 'color', label: '상승 거래량 색', def: '#0ECB81', showIf: function (c) { return !c.follow; } },
@@ -170,18 +170,18 @@ defineSettings('vol', {
     ]
 });
 defineSettings('ma', {
-    title: '이동평균선 (MA) 설정', onChange: calcChanged,
+    title: '이동평균선', onChange: calcChanged,
     fields: [
         { k: 'lines', t: 'lines', def: lineDef(MA_DEFAULT, 'sma'), types: true },
         { k: 'labels', t: 'bool', label: '가격 축에 현재 값 표시', def: false }
     ]
 });
 defineSettings('ema', {
-    title: '지수이동평균선 (EMA) 설정', onChange: calcChanged,
+    title: '지수이동평균선', onChange: calcChanged,
     fields: [{ k: 'lines', t: 'lines', def: lineDef(EMA_DEFAULT, 'ema'), types: false }]
 });
 defineSettings('boll', {
-    title: '볼린저 밴드 설정', onChange: calcChanged,
+    title: '볼린저 밴드', onChange: calcChanged,
     fields: [
         { t: 'sec', label: '계산' },
         { k: 'period', t: 'num', label: '기간', def: 20, min: 2, max: 200, step: 1 },
@@ -196,7 +196,7 @@ defineSettings('boll', {
     ]
 });
 defineSettings('vp', {
-    title: '매물대 설정', onChange: function () { vpCache.key = ''; vpCache.base = ''; vpCache.res = null; DR.redraw(); scheduleLegend(); },
+    title: '매물대', onChange: function () { vpCache.key = ''; vpCache.base = ''; vpCache.res = null; DR.redraw(); scheduleLegend(); },
     fields: [
         { k: 'range', t: 'sel', label: '계산 구간', def: 'visible', opts: [['visible', '화면에 보이는 봉'], ['all', '불러온 전체 봉']] },
         { k: 'rows', adv: true, t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
@@ -211,7 +211,7 @@ defineSettings('vp', {
     ]
 });
 defineSettings('rsi', {
-    title: 'RSI 설정', onChange: calcChanged,
+    title: 'RSI', onChange: calcChanged,
     fields: [
         { k: 'period', t: 'num', label: '기간', def: 14, min: 2, max: 100, step: 1 },
         { k: 'color', t: 'color', label: '선 색', def: '#A78BFA' },
@@ -229,7 +229,7 @@ defineSettings('rsi', {
     ]
 });
 defineSettings('macd', {
-    title: 'MACD 설정', onChange: calcChanged,
+    title: 'MACD', onChange: calcChanged,
     fields: [
         { t: 'sec', label: '계산' },
         { k: 'fast', t: 'num', label: '단기 EMA', def: 12, min: 2, max: 100, step: 1 },
@@ -246,9 +246,9 @@ defineSettings('macd', {
     ]
 });
 defineSettings('vwap', {
-    title: 'VWAP 설정', onChange: calcChanged,
+    title: 'VWAP', onChange: calcChanged,
     fields: [
-        { k: 'anchor', t: 'sel', label: '초기화 기준', def: 'day', opts: [['day', '매일 (UTC 0시)'], ['week', '매주 (월요일)'], ['month', '매월']] },
+        { k: 'anchor', t: 'sel', label: '초기화 기준', def: 'day', opts: [['day', '매일'], ['week', '매주'], ['month', '매월']] },
         { k: 'color', t: 'color', label: '선 색', def: '#E879F9' },          // soft fuchsia: distinct from blue EMA 50 and cyan Liq Map
         { k: 'width', t: 'range', label: '선 두께', def: 1, min: 1, max: 4, step: 1, unit: 'px' },
         { t: 'sec', label: '표준편차 밴드' },
@@ -260,7 +260,7 @@ defineSettings('vwap', {
     ]
 });
 defineSettings('st', {
-    title: '슈퍼트렌드 설정', onChange: calcChanged,
+    title: '슈퍼트렌드', onChange: calcChanged,
     fields: [
         { k: 'period', t: 'num', label: 'ATR 기간', def: 10, min: 1, max: 100, step: 1 },
         { k: 'factor', t: 'num', label: '배수', def: 3, min: 0.5, max: 10, step: 0.1 },
@@ -270,17 +270,17 @@ defineSettings('st', {
     ]
 });
 defineSettings('cvd', {
-    title: 'CVD · 델타 설정', onChange: calcChanged,
+    title: 'CVD · 델타', onChange: calcChanged,
     fields: [
         { k: 'color', t: 'color', label: 'CVD 선 색', def: '#26C6DA' },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
         { k: 'delta', t: 'bool', label: '봉별 델타 막대', def: true },
-        { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] },
+        { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액'], ['coin', '수량']] },
         { k: 'reset', t: 'sel', label: '누적 초기화', def: 'none', opts: [['none', '안 함'], ['day', '매일'], ['week', '매주'], ['month', '매월']] },
         { t: 'sec', label: '현물 CVD 비교' },
         { k: 'spot', t: 'bool', label: '바이낸스 현물 CVD 함께 보기', def: true, showIf: function (c) { return c.unit === 'usd'; } },
         { k: 'spotColor', t: 'color', label: '현물 CVD 선 색', def: '#CBD5E1', showIf: function (c) { return c.unit === 'usd' && c.spot; } },
-        { k: 'spotAxis', t: 'sel', label: '현물 CVD 세로축', def: 'own', opts: [['own', '따로 (모양 비교)'], ['shared', '선물과 같은 축 (크기 비교)']], showIf: function (c) { return c.unit === 'usd' && c.spot; } },
+        { k: 'spotAxis', t: 'sel', label: '현물 CVD 세로축', def: 'own', opts: [['own', '따로'], ['shared', '선물과 같은 축']], showIf: function (c) { return c.unit === 'usd' && c.spot; } },
         // the one switch for 합산 is the 거래소 합산 indicator; here only whether CVD takes part, once it is on
         { t: 'sec', label: '거래소 합산', showIf: function () { return !!ind.xex; } },
         { k: 'xex', t: 'bool', label: 'CVD에도 다른 거래소 체결 더하기', def: true, showIf: function () { return !!ind.xex; } }
@@ -534,7 +534,7 @@ function computeColors() {
     var tj = JSON.stringify({ bg: th.bg, panel: th.panel, line: th.line, text: th.text, muted: uiMuted, accent: th.accent, strong: C.inkHi, light: light, name: c.theme === 'auto' ? 'Auto · ' + themeLabel(themeKey(c)) : themeLabel(c.theme), pal: c.palette, palName: PAL_NAMES[c.palette] || '', up: C.up, down: C.down });
     if (tj !== sentTheme) { sentTheme = tj; bridge('themeColors', tj); }
 }
-var sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr: '빨강 / 파랑', cb: '파랑 / 주황', mono: '모노 (프로)', custom: '직접 지정' };
+var sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr: '빨강 / 파랑', cb: '파랑 / 주황', mono: '모노', custom: '직접 지정' };
 // (window.openChartSettingsAt is defined in chart_sheets.js)
 // the app's 설정 › 상승 · 하락 색 (home, floating window) and this page's candle colours are one choice: the app sends
 // its pick here, and this page reports its own in themeColors (pal) so the app follows a change made in the chart
@@ -4044,7 +4044,7 @@ function colorStrip(c, fn) { return CF.colorStrip(c, fn); }
 function helpBox(t) { return CF.helpBox(t); }
 function helpTextOf(k) { return CF.helpTextOf(k); }
 function indSearchBox(ph, nh, ct) { return CF._sheets ? CF._sheets.indSearchBox(ph, nh, ct) : document.createElement('div'); }
-var TYPE_NAMES = [['candle', '캔들'], ['bar', '바 (OHLC)'], ['ha', '하이킨 아시'], ['line', '라인'], ['area', '에어리어'], ['baseline', '베이스라인']];
+var TYPE_NAMES = [['candle', '캔들'], ['bar', '바'], ['ha', '하이킨 아시'], ['line', '라인'], ['area', '에어리어'], ['baseline', '베이스라인']];
 function refreshTypeBtn() { $('type_btn').innerHTML = ICON[chartType]; }
 $('type_btn').onclick = function () {
     var rows = TYPE_NAMES.map(function (t) {
