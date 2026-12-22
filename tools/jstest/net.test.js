@@ -161,3 +161,58 @@ test('a connection that held starts the back-off over (the 24-hour cut-off recon
     var o = { delay: 4000, upAt: 0 };
     assert.equal(vm.runInContext('nextDelay', c)(o, 15000), 4000); assert.equal(o.delay, 8000);
 });
+
+test('a socket gone silent is asked once, then dropped and reconnected if nothing comes back', function () {
+    var c = streamCtx(), timers = [];
+    c.setTimeout = function (fn, ms) { timers.push({ fn: fn, ms: ms }); return timers.length; };
+    var st = new c.Stream('market/stream'), hooks = 0;
+    st.hooks.push(function () { hooks++; });
+    st.sub('xauusdt@kline_1m', function () {});
+    var ws = FakeWS.all[0]; ws.onopen(); ws.sent = [];
+    var t0 = st.lastMsg;
+    st.watch(t0 + 29000); assert.deepEqual(ws.sent, []);                       // quiet, but not for long
+    st.watch(t0 + 31000); assert.deepEqual(ws.sent, [{ method: 'LIST_SUBSCRIPTIONS', id: 3 }]);
+    st.watch(t0 + 35000); assert.equal(ws.sent.length, 1);                     // asked once, waiting
+    st.watch(t0 + 41500);
+    assert.equal(ws.closed, true); assert.equal(st.open, false); assert.equal(st.ws, null);
+    var retry = timers.filter(function (t) { return t.ms >= 1000; });
+    assert.equal(retry.length, 1, 'one reconnect scheduled');
+    retry[0].fn();                                                             // the reconnect
+    var ws2 = FakeWS.all[1]; ws2.onopen();
+    assert.equal(hooks, 1, 'a re-open: callers fill in what was missed');
+    assert.deepEqual(ws2.sent, [{ method: 'SUBSCRIBE', params: ['xauusdt@kline_1m'], id: 1 }]);
+});
+
+test('an answer to the question keeps the socket; so does any message', function () {
+    var c = streamCtx();
+    var st = new c.Stream('market/stream');
+    st.sub('a', function () {});
+    var ws = FakeWS.all[0]; ws.onopen(); ws.sent = [];
+    var t0 = st.lastMsg;
+    st.watch(t0 + 31000); assert.equal(ws.sent.length, 1);
+    ws.onmessage({ data: '{"result":["a"],"id":3}' });
+    st.watch(Date.now() + 5000); st.watch(Date.now() + 9000);
+    assert.equal(ws.closed, undefined); assert.equal(st.open, true);
+});
+
+test('the Hyperliquid socket is reconnected once two pings went unanswered', function () {
+    FakeWS.all = [];
+    var timers = [], ctx = { WebSocket: FakeWS, active: true, HL_WS: 'wss://hl', JSON: JSON, Date: Date, Math: Math, Object: Object, console: console,
+        setTimeout: function (fn, ms) { timers.push({ fn: fn, ms: ms }); return timers.length; }, clearTimeout: function () {},
+        setInterval: function () { return 0; }, clearInterval: function () {}, resync: function () { ctx.resynced = (ctx.resynced || 0) + 1; } };
+    vm.createContext(ctx);
+    var src = slice('var hl = {', 'function showLoading'), dl = slice('var STABLE_MS', 'function Stream(');
+    vm.runInContext(dl + src + '\nthis.hl = hl; this.hlSub = hlSub; this.hlWatch = hlWatch;', ctx);
+    ctx.hlSub({ type: 'candle', coin: 'BTC', interval: '1m' }, function () {});
+    var ws = FakeWS.all[0]; ws.onopen();
+    var t0 = ctx.hl.lastMsg;
+    ws.onmessage({ data: '{"channel":"pong"}' });
+    ctx.hlWatch(Date.now() + 60000); assert.equal(ctx.hl.open, true);
+    ctx.hlWatch(Date.now() + 71000);
+    assert.equal(ctx.hl.open, false); assert.equal(ws.closed, true);
+    var retry = timers.filter(function (t) { return t.ms >= 1000; });
+    assert.equal(retry.length, 1); retry[0].fn();
+    FakeWS.all[1].onopen();
+    assert.equal(ctx.resynced, 1, 'reopened: the candles missed are fetched');
+    assert.ok(t0 > 0);
+});

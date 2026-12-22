@@ -4611,7 +4611,7 @@ function checkConn() {
     pill.textContent = navigator.onLine === false ? '오프라인 · 네트워크를 확인하세요' : '실시간 연결 끊김 · 재연결 중…';
     pill.className = 'show';
 }
-function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); }, 1000); }
+function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }
 function stopTimers() { if (cdTimer) { clearInterval(cdTimer); cdTimer = null; } }
 
 var lastPriceTxt = '', lastPriceCol = '';
@@ -4769,7 +4769,7 @@ function hlConnect() {
     hl.ws = sock;
     sock.onopen = function () {
         if (gen !== hl.gen) return;
-        hl.open = true; hl.upAt = Date.now();
+        hl.open = true; hl.upAt = hl.lastMsg = Date.now();
         Object.keys(hl.subs).forEach(function (k) { hlSend('subscribe', hl.subs[k].s); });
         clearInterval(hl.ping);
         hl.ping = setInterval(function () { try { sock.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);   // idle sockets are dropped after a minute
@@ -4778,6 +4778,7 @@ function hlConnect() {
     };
     sock.onmessage = function (e) {
         if (gen !== hl.gen) return;
+        hl.lastMsg = Date.now();                                      // the pong to our 30 s ping counts
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         if (!m || !m.data) return;
         Object.keys(hl.subs).forEach(function (k) { var x = hl.subs[k]; if (x && x.s.type === m.channel) { try { x.h(m.data); } catch (err2) { console.error(err2); } } });
@@ -4790,6 +4791,11 @@ function hlRetry() {
     if (!active || !Object.keys(hl.subs).length) return;
     hl.timer = setTimeout(hlConnect, nextDelay(hl, 15000));
 }
+// the Hyperliquid socket answers our ping every 30 s: two missed answers and it is taken as dead (see Stream.watch)
+function hlWatch(now) {
+    if (hl.open && hl.ws && now - hl.lastMsg >= 70000) { hlShutdown(false); hlRetry(); }
+}
+function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); }
 function hlShutdown(reset) {
     hl.gen++; clearTimeout(hl.timer); clearInterval(hl.ping); hl.open = false; if (reset) hl.opened = false;
     if (hl.ws) { try { hl.ws.close(); } catch (e) { /* ignore */ } hl.ws = null; }
@@ -5131,7 +5137,7 @@ Stream.prototype.connect = function () {
     this.ws = sock;
     sock.onopen = function () {
         if (gen !== self.gen) return;
-        self.open = true; self.upAt = Date.now();
+        self.open = true; self.upAt = self.lastMsg = Date.now(); self.probeAt = 0;
         self.live = {}; clearTimeout(self.flushT); self.flushT = 0; self.flushAt = Date.now();
         var names = self.names();
         names.forEach(function (n) { self.live[n] = 1; });
@@ -5141,6 +5147,7 @@ Stream.prototype.connect = function () {
     };
     sock.onmessage = function (e) {
         if (gen !== self.gen) return;
+        self.lastMsg = Date.now();
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         var hs = m && m.stream && self.subs[m.stream];
         if (hs) for (var i = 0; i < hs.length; i++) { try { hs[i](m.data); } catch (err2) { console.error(err2); } }
@@ -5152,6 +5159,22 @@ Stream.prototype.retry = function () {
     var self = this; clearTimeout(this.timer);
     if (!active || !this.names().length) return;
     this.timer = setTimeout(function () { self.connect(); }, nextDelay(this, 15000));
+};
+// A connection can die without a close event (the phone moving from Wi-Fi to mobile data, a router forgetting it): the
+// chart then sat on its last price, frozen and with no "연결 끊김" pill (the socket still read as open), until the system
+// gave up on it many minutes later. A socket silent for QUIET_MS is asked a question (LIST_SUBSCRIPTIONS, any answer
+// counts); no word within ANSWER_MS more and it is dropped and reconnected, the reconnect filling in what was missed.
+// On a quiet market that costs one small message every 30 s. Checked from the 1-second clock, so it adds no wakeup.
+var QUIET_MS = 30000, ANSWER_MS = 10000;
+Stream.prototype.watch = function (now) {
+    if (!this.open || !this.ws) return;
+    if (now - this.lastMsg < QUIET_MS) { this.probeAt = 0; return; }
+    if (!this.probeAt) {
+        this.probeAt = now;
+        try { this.ws.send(JSON.stringify({ method: 'LIST_SUBSCRIPTIONS', id: 3 })); } catch (e) { /* socket gone */ }
+    } else if (now - this.probeAt >= ANSWER_MS) {
+        this.probeAt = 0; this.shutdown(false); this.retry();
+    }
 };
 Stream.prototype.send = function (method, params) { try { this.ws.send(JSON.stringify({ method: method, params: params, id: 2 })); } catch (e) { /* socket gone */ } };
 // what the server has (live) brought in line with what the features want (subs): at most two messages
