@@ -110,6 +110,7 @@ function apply(o, keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'sideMig2', 'true');
         localStorage.setItem(PREFIX + 'xexOptV181', 'true');
         localStorage.setItem(PREFIX + 'depthXexOptV181', 'true');
+        localStorage.setItem(PREFIX + 'liqCountV200', 'true');
         localStorage.setItem(PREFIX + 'alertLeanV191', 'true');
         localStorage.setItem(PREFIX + 'alertMinimalV196', 'true');
         localStorage.setItem(PREFIX + 'indMinimalV196', 'true');

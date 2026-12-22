@@ -22,6 +22,7 @@ object CoinFloatNotification {
 
     const val CHANNEL_ID = "coinfloat_overlay_service"
     const val NOTIFICATION_ID = 1001
+    const val PERMISSION_NOTIFICATION_ID = 1002
 
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -120,6 +121,24 @@ object CoinFloatNotification {
                 ).also { cachedShowPi = it }
             }
         }
+
+    /** Shown while the floating window is on but its permission was taken away; a tap opens the permission screen. */
+    fun buildPermissionNotification(context: Context): Notification {
+        val open = PendingIntent.getActivity(
+            context.applicationContext, 5,
+            Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.overlay_permission_lost))
+            .setContentIntent(open)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
 
     fun buildNotification(
         context: Context,
