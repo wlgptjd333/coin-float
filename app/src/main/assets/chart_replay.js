@@ -180,8 +180,9 @@ function replayInfo() {
     var el = $('rp_info'); if (!el || !RP) return;
     var cs = CF.candles(), c = cs[cs.length - 1], done = RP.trades.reduce(function (s, x) { return s + x.pnl; }, 0);
     var txt = _.crosshairTimeFmt(c.time) + ' · ' + (RP.full.length - RP.k) + '봉 남음';
-    if (RP.pos) { var u = rpPnl(RP.pos, c.close); txt += ' · <b style="color:' + (u >= 0 ? C.up : C.down) + '">' + (RP.pos.side === 'long' ? '롱 ' : '숏 ') + (u >= 0 ? '+' : '') + u.toFixed(2) + '%</b>'; }
-    if (RP.trades.length) txt += ' · 누적 <b style="color:' + (done >= 0 ? C.up : C.down) + '">' + (done >= 0 ? '+' : '') + done.toFixed(2) + '%</b>';
+    // up / down classes (var(--up) / var(--down)): an inline colour stayed the old palette's while paused after a theme switch
+    if (RP.pos) { var u = rpPnl(RP.pos, c.close); txt += ' · <b class="' + (u >= 0 ? 'up' : 'down') + '">' + (RP.pos.side === 'long' ? '롱 ' : '숏 ') + (u >= 0 ? '+' : '') + u.toFixed(2) + '%</b>'; }
+    if (RP.trades.length) txt += ' · 누적 <b class="' + (done >= 0 ? 'up' : 'down') + '">' + (done >= 0 ? '+' : '') + done.toFixed(2) + '%</b>';
     el.innerHTML = txt;
 }
 function replayBar() {
