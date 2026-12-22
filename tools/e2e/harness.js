@@ -8,10 +8,11 @@ function rnd(seed) { let x = Math.sin(seed) * 10000; return x - Math.floor(x); }
 function priceAt(t, base) { // smooth deterministic walk
   const k = t / 36e5; return base * (1 + 0.05 * Math.sin(k / 30) + 0.02 * Math.sin(k / 5) + 0.004 * Math.sin(k * 1.7));
 }
-function klines(q, base) {
+function klines(q, base, now) {
+  if (now == null) now = NOW;
   const iv = IVMS[q.interval] || 6e4, limit = Math.min(+q.limit || 500, 1500);
-  let end = q.endTime ? +q.endTime : (q.startTime ? +q.startTime + iv * (limit - 1) : NOW);
-  end = Math.min(end, NOW); end = Math.floor(end / iv) * iv;
+  let end = q.endTime ? +q.endTime : (q.startTime ? +q.startTime + iv * (limit - 1) : now);
+  end = Math.min(end, now); end = Math.floor(end / iv) * iv;
   const out = [];
   for (let i = limit - 1; i >= 0; i--) {
     const t = end - i * iv; if (q.startTime && t < +q.startTime) continue;
@@ -26,9 +27,10 @@ function parse(url) { const u = new URL(url); const q = {}; u.searchParams.forEa
 const BASE = { BTCUSDT: 92000, ETHUSDT: 3100, SOLUSDT: 140 };
 function mockBody(url, opts) {
   const { u, q } = parse(url); const p = u.pathname; const base = BASE[q.symbol] || 50;
+  const NOW = opts.now ? opts.now() : module.exports.NOW;          // opts.now: a test that moves the page's clock moves the data too
   if (opts.fail && opts.fail(url)) return null;
   if (p.endsWith('/klines')) {
-    const rows = opts.klines ? opts.klines(q, base) : klines(q, base);
+    const rows = opts.klines ? opts.klines(q, base) : klines(q, base, NOW);
     const share = opts.buy && opts.buy(u);              // taker-buy share per host, e.g. futures 0.7 against spot 0.55
     if (share != null) rows.forEach(r => { r[9] = (+r[5] * share).toFixed(3); r[10] = (+r[7] * share).toFixed(2); });
     return rows;
@@ -53,7 +55,7 @@ function mockBody(url, opts) {
     return out;
   }
   if (p.endsWith('/openInterest')) return { symbol: q.symbol, openInterest: '80000', time: NOW };
-  if (p.endsWith('premiumIndex')) return { symbol: q.symbol, markPrice: String(priceAt(NOW, base)), indexPrice: String(priceAt(NOW, base)), lastFundingRate: '0.0001', nextFundingTime: NOW + 36e5 * 7, time: NOW };
+  if (p.endsWith('premiumIndex')) return { symbol: q.symbol, markPrice: String(priceAt(NOW, base)), indexPrice: String(priceAt(NOW, base)), lastFundingRate: '0.0001', nextFundingTime: Math.floor(NOW / 288e5) * 288e5 + 288e5, time: NOW };   // the next 8-hour settlement
   if (p.endsWith('fundingRate')) { const out = []; for (let i = 0; i < 100; i++) out.push({ symbol: q.symbol, fundingTime: NOW - i * 288e5, fundingRate: String(0.0001 * Math.sin(i)) }); return out.reverse(); }
   if (/LongShort/.test(p) || /takerlongshort/i.test(p)) { const n = +q.limit || 30, iv = IVMS[q.period] || 36e5, out = []; for (let i = n - 1; i >= 0; i--) out.push({ symbol: q.symbol, longShortRatio: '1.5', longAccount: '0.6', shortAccount: '0.4', buySellRatio: '1.0', buyVol: '100', sellVol: '100', timestamp: Math.floor(NOW / iv) * iv - i * iv }); return out; }
   if (p.endsWith('/depth')) { const m = priceAt(NOW, base), b = [], a = []; for (let i = 1; i <= 200; i++) { b.push([(m - i * m * 1e-4).toFixed(2), (rnd(i) * 10).toFixed(3)]); a.push([(m + i * m * 1e-4).toFixed(2), (rnd(i + 9) * 10).toFixed(3)]); } return { lastUpdateId: 1, bids: b, asks: a }; }
@@ -104,6 +106,7 @@ async function open(opts = {}) {
   });
   if (opts.init) await ctx.addInitScript(opts.init);                // e.g. counters wrapped around timers, before any page script
   if (opts.clock) await page.clock.install({ time: opts.clock });
+  if (opts.initAfterClock) await ctx.addInitScript(opts.initAfterClock);   // wraps the fake clock's timers, not the real ones
   if (opts.storage) await ctx.addInitScript(s => { if (!sessionStorage.__init) { sessionStorage.__init = 1; for (const k in s) localStorage.setItem(k, s[k]); } }, opts.storage);
   if (opts.app) {
     await ctx.addInitScript(() => {
