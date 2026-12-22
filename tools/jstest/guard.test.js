@@ -7,7 +7,8 @@ function load(env) {
     var CF = {
         chart: {}, LW: {}, LS: { get: function (k, d) { return d; }, set: noop }, C: {},
         defineSettings: noop, registerSub: noop, registerFeature: noop, onData: noop,
-        symbol: function () { return env.sym; }, candles: function () { return [{ close: 1 }]; }, active: function () { return true; },
+        symbol: function () { return env.sym; }, candles: function () { return env.candles || [{ close: 1 }]; }, active: function () { return true; },
+        shown: function () { return env.onScreen !== false; },
         showTicker: function (item) { env.shown = item; }, clearTicker: function () { env.shown = null; env.cleared++; }
     };
     var ctx = {
@@ -42,4 +43,22 @@ test('a coin with fewer than 60 4h candles is not downloaded again at every cand
     assert.equal(env.calls, 1, 'kept until the 00:00 candle closes');
     clock = Date.UTC(2026, 0, 5, 4, 1); P.scanGuardTicker(); await tick();
     assert.equal(env.calls, 2);
+});
+
+test('the EMA200 side of a 4h volume candle is read against the live price, not a replay\'s or the last coin\'s', function () {
+    var clock = Date.UTC(2026, 0, 5, 1, 0), H4 = 4 * 3600000;
+    var env = { sym: 'BTCUSDT', calls: 0, cleared: 0, shown: null, candles: [{ close: 150 }], onScreen: false, Date: { now: function () { return clock; } }, rows: function () { return []; } };
+    var P = load(env);
+    P.guardKeep('BTCUSDT', { k4: [[0, '1', '1', '1', '1', '1', clock + H4]], at: clock,
+        g: { ema200_4h: 100, bigVol4h: { dir: 1, vRatio: 5, t: clock - H4 } } });
+    P.scanGuardTicker();                                              // replay at 150, live price below the EMA
+    assert.equal(env.shown, null, 'nothing is put up from the replay\'s price');
+    assert.equal(env.calls, 0);
+    env.onScreen = true; env.candles = [{ close: 90 }];
+    P.scanGuardTicker();
+    assert.equal(env.shown, null, 'live 90 is under the EMA: no 양봉 warning');
+    assert.equal(env.cleared, 1);
+    env.candles = [{ close: 120 }];
+    P.scanGuardTicker();
+    assert.ok(env.shown && /EMA200 상단/.test(env.shown.text), 'live 120 is over it');
 });

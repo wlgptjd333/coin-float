@@ -832,13 +832,19 @@ function applyGuardTicker(sym, g, lastClose) {
     if (item) CF.showTicker(item, 'guard');
     else if (CF.clearTicker) CF.clearTicker('guard');
 }
+// the live price of the coin on screen, or 0: a replay's candles are days old, and right after a coin switch the
+// candles are still the last coin's (the guard's EMA200 side was read against those prices)
+function chartPx() {
+    var cs = CF.shown && CF.shown() && CF.candles ? CF.candles() : [];
+    return cs.length ? cs[cs.length - 1].close : 0;
+}
 function scanGuardTicker() {
     if (document.hidden || (CF.active && !CF.active())) return;
     var sym = CF.symbol();
     if (!/USDT$/.test(sym) || /^HL-/.test(sym)) { if (CF.clearTicker) CF.clearTicker('guard'); return; }
-    var cs = CF.candles ? CF.candles() : [], px = cs.length ? cs[cs.length - 1].close : 0;
+    var px = chartPx();
     var cached = guardCache[sym];
-    if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now()) { applyGuardTicker(sym, cached.g, px); return; }
+    if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now()) { if (px > 0) applyGuardTicker(sym, cached.g, px); return; }
     var seq = ++guardSeq;
     soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499')).then(function (k4all) {
         if (!Array.isArray(k4all) || !k4all.length) return;
@@ -847,7 +853,7 @@ function scanGuardTicker() {
         var g = analyze4hGuard(k4all);
         guardKeep(sym, { k4: k4all, g: g, at: Date.now() });
         if (seq !== guardSeq || sym !== CF.symbol()) return;
-        var curCs = CF.candles ? CF.candles() : [], curPx = curCs.length ? curCs[curCs.length - 1].close : (+k4all[k4all.length - 1][4] || 0);
+        var curPx = chartPx() || +k4all[k4all.length - 1][4] || 0;
         applyGuardTicker(sym, g, curPx);
     });
 }
