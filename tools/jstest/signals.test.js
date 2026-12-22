@@ -3,15 +3,17 @@
 var test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), vm = require('vm');
 
 var T0 = 1700000000 - 1400 * 3600;
-function load(secs, cs) {
+function load(secs, cs, env) {
     var noop = function () {};
+    env = env || {};
     var CF = {
-        C: {}, ind: {}, defineSettings: noop, onData: noop, legendItems: noop,
+        C: {}, ind: {}, defineSettings: noop, onData: noop, legendItems: noop, scheduleLegend: noop, redrawNow: noop,
         S: function () { return { sc: true, len: 20, auto: true, low: true, high: false }; },
         candles: function () { return cs; }, secs: function () { return secs; }, interval: function () { return secs === 900 ? '15m' : '1h'; },
         symbol: function () { return 'BTCUSDT'; }, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + secs; }
     };
-    var ctx = { window: { CF: CF }, setInterval: noop, fetch: function () { return new Promise(function () {}); }, Math: Math, JSON: JSON, Date: Date, document: { hidden: false } };
+    var ctx = { window: { CF: CF }, setInterval: noop, fetch: env.fetch || function () { return new Promise(function () {}); }, Math: Math, JSON: JSON,
+                Date: env.Date || Date, document: { hidden: false } };
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'signals.js'), 'utf8'), ctx);
     return ctx.window.__sig;
@@ -59,4 +61,26 @@ test('on 1h candles each mark sits on its own hour', function () {
     S.sc.hours = hs; S.sc.sym = 'BTCUSDT'; S.scCompute();
     assert.ok(S.sc.list.length > 10);
     S.sc.list.forEach(function (m) { assert.equal(cs[m.i].time, m.hour); });
+});
+
+test('the 1h candles are fetched again once a new hour has closed, not every 5 minutes in between', async function () {
+    var clock = Date.UTC(2026, 0, 5, 10, 10) , calls = 0;
+    function rows() {                                                     // 1,500 hours, the last one still forming
+        var out = [], cur = Math.floor(clock / 3600000) * 3600000;
+        for (var i = 1499; i >= 0; i--) out.push([cur - i * 3600000, '100', '101', '99', '100', '10', 0, '1000', 0, '5']);
+        return out;
+    }
+    var env = {
+        Date: { now: function () { return clock; } },
+        fetch: function () { calls++; var r = rows(); return Promise.resolve({ ok: true, json: function () { return r; } }); }
+    };
+    var S = load(60, candles(100, 60), env), tick = function () { return new Promise(function (r) { setImmediate(r); }); };
+    S.scLoad(); await tick();
+    assert.equal(calls, 1);
+    assert.equal(S.sc.hours.length, 1499, 'closed hours only');
+    for (var m = 1; m <= 10; m++) { clock += 5 * 60000; S.scLoad(); await tick(); }   // 10:15 ... 11:00: candles open, no hour closed yet
+    assert.equal(calls, 1, 'no download while no new hour closed');
+    clock = Date.UTC(2026, 0, 5, 11, 1); S.scLoad(); await tick();               // the 10:00 hour closed at 11:00
+    assert.equal(calls, 2);
+    assert.equal(S.sc.hours[S.sc.hours.length - 1].t, Date.UTC(2026, 0, 5, 10) / 1000);
 });

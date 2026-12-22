@@ -101,6 +101,10 @@ function scLoad() {
     var sym = CF.symbol();
     if (!CF.S('exh').sc || CF.venue() !== 'bn') { sc.hours = []; sc.sym = sym; sc.key = ''; return; }
     if (sc.sym === sym && Date.now() - sc.at < 5 * 60000) return;
+    // only closed hours are used: until the next one closes there is nothing new to fetch (1,500 hours every 5 minutes, at
+    // each candle open, was 12 downloads an hour for one new hour)
+    var hs = sc.hours;
+    if (sc.sym === sym && hs.length && Date.now() < (hs[hs.length - 1].t + 2 * 3600) * 1000 + 20000) return;
     if (sc.sym !== sym) { sc.hours = []; sc.key = ''; }                // the last coin's hours must not be marked on this one
     var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
     fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=1500')
@@ -444,5 +448,5 @@ CF.legendItems(function (i) {
 });
 // SC comes from 1h candles: on long intervals no candle opens for hours, so new closed hours are looked for every 10 minutes
 setInterval(function () { if (CF.ind.exh && CF.active() && !document.hidden) exhSync(); }, 10 * 60000);
-window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute };
+window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute, scLoad: scLoad };
 })();
