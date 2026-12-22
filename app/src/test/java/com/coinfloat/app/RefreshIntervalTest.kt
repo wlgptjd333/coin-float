@@ -62,4 +62,12 @@ class RefreshIntervalTest {
         assertTrue(RefreshInterval.frameWait(lastFrameAt = 1_000L, minFrameMs = 500L, now = 1_500L) <= 0L)
         assertTrue(RefreshInterval.frameWait(lastFrameAt = 0L, minFrameMs = 0L, now = 1L) <= 0L)
     }
+
+    @Test
+    fun `labels round the exact milliseconds, not a binary double`() {
+        assertEquals("2.68초", RefreshInterval.label(2_675L))
+        // a typed 1.005 s must not read as the 1-second preset
+        assertEquals("1.01초", RefreshInterval.label(1_005L))
+        assertEquals("0.25초", RefreshInterval.label(250L))
+    }
 }

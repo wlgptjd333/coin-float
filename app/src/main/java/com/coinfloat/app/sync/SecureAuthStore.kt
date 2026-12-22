@@ -148,9 +148,10 @@ object SecureAuthStore {
 
     internal fun readSession(backend: Backend): AuthSession? = synchronized(lock) {
         val blob = backend.readBlob() ?: return null
-        val plain = runCatching {
-            AesGcmCodec.decrypt(backend.getOrCreateKey(), blob)
-        }.getOrNull()
+        // A Keystore that fails to hand out the key (busy right after boot, a one-off error) is not a broken session:
+        // keep the blob and try again next time, instead of signing the user out for good.
+        val key = runCatching { backend.getOrCreateKey() }.getOrNull() ?: return null
+        val plain = runCatching { AesGcmCodec.decrypt(key, blob) }.getOrNull()
         if (plain == null) {
             // Corrupted ciphertext or invalidated Keystore key: wipe safely so the user can sign in cleanly.
             backend.writeBlob(null)

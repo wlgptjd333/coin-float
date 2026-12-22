@@ -132,4 +132,29 @@ class SecureAuthStoreTest {
         assertTrue(SecureAuthStore.clearIfMatches(backend, rotated))
         assertNull(SecureAuthStore.readSession(backend))
     }
+
+    private class FlakyKeyBackend(private val key: SecretKey) : SecureAuthStore.Backend {
+        var blob: String? = null
+        var failures = 0
+        override fun getOrCreateKey(): SecretKey {
+            if (failures > 0) { failures--; throw java.security.KeyStoreException("keystore busy") }
+            return key
+        }
+        override fun deleteKey() {}
+        override fun readBlob(): String? = blob
+        override fun writeBlob(value: String?): Boolean { blob = value; return true }
+    }
+
+    @Test
+    fun aKeystoreHiccupDoesNotSignTheUserOut() {
+        val backend = FlakyKeyBackend(newAesKey())
+        val session = SecureAuthStore.AuthSession("u1", "a@b.c", "rt1")
+        assertTrue(SecureAuthStore.saveSession(backend, session))
+        val stored = backend.blob
+        backend.failures = 1
+        assertNull(SecureAuthStore.readSession(backend))
+        assertEquals("the saved session must survive a failed key load", stored, backend.blob)
+        assertEquals(session, SecureAuthStore.readSession(backend))
+    }
 }
+
