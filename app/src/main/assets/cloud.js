@@ -352,7 +352,16 @@ function chooseCopy(metas) {
 }
 // A change on this device only needs to compare locally; the network is used when something actually changed.
 function poll(flush) {
-    if (!session || busy || deleting || !state || state.uid !== session.uid || (document.hidden || (window.CF && !window.CF.active())) && !flush) return;
+    if (!session || busy || deleting) return;
+    var away = document.hidden || (window.CF && !window.CF.active());
+    if (!state || state.uid !== session.uid) {
+        // the first sync with this account did not go through (no connection at sign-in or at start): nothing tried it again
+        // until the page was reloaded, so no edit was synced. Not while the choice between the two copies is on screen, nor
+        // over another sheet (the choice opens one).
+        if (!flush && !away && !choosing && !sheetOpen()) syncAll();
+        return;
+    }
+    if (away && !flush) return;
     var changed = [];
     DOCS.forEach(function (d) {
         var st = state.docs[d.name]; if (!st || st.settle) return;

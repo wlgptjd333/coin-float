@@ -84,3 +84,16 @@ test('no connection: the sync status says so in Korean, not the browser\'s "Fail
     assert.match(await status(d.page), /마지막 동기화/);
   } finally { await d.o.browser.close(); }
 });
+
+test('a first sync that failed (no connection at sign-in) is tried again by the poll', async () => {
+  const net = { tokens: ['t'], down: true };
+  const d = await device(net);
+  try {
+    await d.run(15000);                                   // the first sync at start fails
+    assert.ok(!d.cloud.chart);
+    net.down = false;
+    await d.run(35000);                                   // one poll later, with nobody touching anything
+    assert.ok(d.cloud.chart, 'the first sync went through');
+    assert.match(await status(d.page), /마지막 동기화/);
+  } finally { await d.o.browser.close(); }
+});
