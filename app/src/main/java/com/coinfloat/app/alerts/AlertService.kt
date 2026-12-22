@@ -218,7 +218,7 @@ object AlertScheduler {
         if (free || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); return } catch (_: SecurityException) { /* not allowed after all */ }
         }
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, AlertBatch.inexactHop(System.currentTimeMillis(), at), pi)
     }
 
     private fun pending(context: Context, code: Int): PendingIntent = PendingIntent.getBroadcast(
@@ -252,6 +252,7 @@ object AlertRunner {
     private const val HL_INFO = "https://api.hyperliquid.xyz/info"
     private val JSON = "application/json".toMediaType()
     private const val MAX_CATCHUP = 6
+    private const val MAX_GAP = 48                     // as the web (WEB_CATCHUP)
 
     /**
      * The newest [BARS] closed candles (the forming one is dropped). Only the candles that closed since the last check
@@ -402,7 +403,7 @@ object AlertRunner {
             if (bars.isEmpty()) continue
             val seen = AlertCursor.seen(initState.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L, AlertTime.key(r.symbol, r.interval), now)
             val fresh = if (seen <= 0L) listOf(bars.lastIndex)
-            else bars.indices.filter { bars[it].openTime > seen }.takeLast(AlertBatch.catchUp(r.interval, coverMs, MAX_CATCHUP))
+            else bars.indices.filter { bars[it].openTime > seen }.takeLast(AlertBatch.catchUpSince(r.interval, coverMs, MAX_CATCHUP, seen, now, MAX_GAP))
             val hits = ArrayList<Signal>()
             var disableOnce = false
             for (k in fresh) {
