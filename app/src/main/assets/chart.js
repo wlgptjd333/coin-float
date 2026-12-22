@@ -3776,6 +3776,10 @@ function anchorAt(p, snap) {
 var wrap = $('chart_wrap'), chartEl = $('chart');
 var gesture = null;               // { mode, d, startP, orig, moved, pointerId }
 var swallowUntil = 0;
+// A locked drawing does not hold the finger: a drag that starts on it pans the chart as if it were not there (it was
+// swallowed, so a locked box was a patch of chart that could not be moved). A tap still selects it, once the chart's own
+// click has run (that click clears the selection), and a second tap opens its settings.
+var lockTap = null, lockTapped = null, lockTapAt = 0;
 
 function local(e) { var r = chartEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 function inMain(p) { var ps = chart.paneSize(0); return p.x >= 0 && p.y >= 0 && p.x <= ps.width && p.y <= ps.height; }
@@ -3796,6 +3800,7 @@ function setTool(t) {
 function showHint(msg) { var h = $('hint'); if (msg) h.textContent = msg; h.className = msg ? 'show' : ''; }
 
 function onDown(e) {
+    lockTap = null;
     if (rpPicking()) return;
     if (e.target.closest && e.target.closest('button, .pane-grip, #replay_bar, #dr_bar, #legend, #pane_tags, #load_err, #toast')) return;
     if (gesture) { cancelGesture(); return; }                       // second finger: let the chart pinch
@@ -3815,8 +3820,9 @@ function onDown(e) {
         else {
             var d = hitDrawing(p);
             if (!d) { return; }
+            if (d.lock) { lockTap = { d: d, startP: p, id: e.pointerId, moved: false }; return; }
             DR.sel = d.id; refreshRail();
-            gesture = { mode: d.lock ? 'select' : 'move', d: d, startP: p, moved: false, snap: d.lock ? null : JSON.stringify(d), orig: { a: px(d.a), b: d.b ? px(d.b) : null, c: d.c ? px(d.c) : null } };
+            gesture = { mode: 'move', d: d, startP: p, moved: false, snap: JSON.stringify(d), orig: { a: px(d.a), b: d.b ? px(d.b) : null, c: d.c ? px(d.c) : null } };
         }
     }
     gesture.id = e.pointerId;
@@ -3827,6 +3833,7 @@ function onDown(e) {
 function onMove(e) {
     var p = local(e);
     if (!gesture) {
+        if (lockTap && e.pointerId === lockTap.id && Math.hypot(p.x - lockTap.startP.x, p.y - lockTap.startP.y) > 8) lockTap.moved = true;
         if (DR.tool && DR.draft && DR.draft.awaiting && inMain(p)) { var h = anchorAt(p, true); if (h) { DR.draft.b = h; DR.redraw(); } }   // mouse hover preview
         return;
     }
@@ -3877,6 +3884,7 @@ function onMove(e) {
 }
 var lastTap = { id: null, t: 0 };
 function onUp(e) {
+    if (lockTap && e.pointerId === lockTap.id) { if (!lockTap.moved) lockTapped = { d: lockTap.d, t: Date.now() }; lockTap = null; }
     if (!gesture || e.pointerId !== gesture.id) return;
     e.stopPropagation(); e.preventDefault();
     var g = gesture; gesture = null; swallowUntil = Date.now() + 350;
@@ -3933,7 +3941,7 @@ wrap.addEventListener('pointerdown', function () { snapAuto(); snapPaneScales();
 wrap.addEventListener('pointerdown', onDown, true);
 wrap.addEventListener('pointermove', onMove, true);
 wrap.addEventListener('pointerup', onUp, true);
-wrap.addEventListener('pointercancel', function () { undoStretch(); if (gesture) cancelGesture(); }, true);
+wrap.addEventListener('pointercancel', function () { undoStretch(); lockTap = null; if (gesture) cancelGesture(); }, true);
 ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'contextmenu'].forEach(function (t) {
     wrap.addEventListener(t, swallow, { capture: true, passive: false });
 });
@@ -3971,7 +3979,18 @@ chartEl.addEventListener('touchmove', function (e) {
 }, { passive: true });
 chartEl.addEventListener('touchend', function (e) { if (e.touches.length !== 2) pinch = null; }, { passive: true });
 chartEl.addEventListener('touchcancel', function () { pinch = null; }, { passive: true });
+// the chart's click after a tap on a locked drawing (see lockTap): select it, or open its settings on the second tap
+function takeLockedTap() {
+    var lt = lockTapped; lockTapped = null;
+    if (!lt || Date.now() - lt.t > 600 || DR.list.indexOf(lt.d) < 0) return false;
+    var now = Date.now(); lockTapAt = now;
+    if (lastTap.id === lt.d.id && now - lastTap.t < 420) { lastTap.id = null; openDrawingSettings(lt.d); }
+    else { lastTap.id = lt.d.id; lastTap.t = now; }
+    DR.sel = lt.d.id; refreshRail(); DR.redraw();
+    return true;
+}
 chart.subscribeClick(function (param) {                            // tap on empty chart: clear selection / measurement
+    if (takeLockedTap()) return;
     var changed = false;
     if (DR.sel != null) { DR.sel = null; changed = true; }
     if (DR.measure) { DR.measure = null; changed = true; }
@@ -3996,7 +4015,7 @@ chart.subscribeClick(function (param) {                            // tap on emp
     if (changed) { refreshRail(); DR.redraw(); }
 });
 chart.subscribeDblClick(function (param) {                         // a double tap on a line: its settings, like TradingView
-    if (DR.tool || rpPicking()) return;
+    if (DR.tool || rpPicking() || Date.now() - lockTapAt < 500) return;   // a double tap on a locked drawing opened its own
     var hit = lineAt(param); if (!hit) return;
     if (param.paneIndex) return;                                    // lower panes: the second tap already opened it
     var it = legendItems(candles.length - 1).filter(function (x) { return x.k === hit; })[0];

@@ -282,3 +282,31 @@ test('a line drawn over a position box is picked near the line; the box anywhere
     s.DR.list = [box, line];
     assert.equal(s.hitDrawing({ x: 400, y: 50 }), null, 'nothing there');
 });
+
+test('a drag that starts on a locked drawing is left to the chart (it pans); a tap still selects it', function () {
+    var s = geo([['// A locked drawing does not hold the finger', 'function local('], ['function onDown(', '// A drag that does not finish'],
+        ['// the chart\'s click after a tap on a locked drawing', 'chart.subscribeClick']], '1h', rows(3600, 10));
+    var box = { id: 7, type: 'rect', lock: true, a: { time: T0, price: 300 }, b: { time: T0 + 5 * 3600, price: 250 } }, opened = [], held = 0;
+    s.DR = { list: [box], tool: null, draft: null, hidden: false, sel: null, redraw: function () {}, save: function () {} };
+    s.rpPicking = function () { return false; }; s.inMain = function () { return true; }; s.local = function (e) { return { x: e.x, y: e.y }; };
+    s.wrap = { setPointerCapture: function () { held++; } }; s.hitDrawing = function () { return box; }; s.hitHandle = function () { return null; };
+    s.refreshRail = function () {}; s.drawingVisible = function () { return true; }; s.px = function (a) { return a; };
+    s.openDrawingSettings = function (d) { opened.push(d.id); }; s.Date = Date;
+    var stopped = 0;
+    var ev = function (x) { return { x: x, y: 200, pointerId: 1, isPrimary: true, target: {}, stopPropagation: function () { stopped++; }, preventDefault: function () {} }; };
+    // a drag: nothing is held, so the chart's own touch / mouse events go on and it pans
+    s.onDown(ev(140)); s.onMove(ev(170)); s.onUp(ev(170));
+    assert.equal(s.gesture, null, 'the drag was taken as a drawing gesture: the chart could not pan');
+    assert.equal(held + stopped, 0, 'the pointer was captured or stopped');
+    assert.equal(s.takeLockedTap(), false, 'a drag is no tap');
+    assert.equal(s.DR.sel, null);
+    // a tap: selected once the chart's click has run; a second tap opens its settings
+    s.onDown(ev(140)); s.onUp(ev(141));
+    assert.equal(s.takeLockedTap(), true); assert.equal(s.DR.sel, 7);
+    s.onDown(ev(140)); s.onUp(ev(140)); s.takeLockedTap();
+    assert.deepEqual(opened, [7]);
+    // an unlocked drawing is still moved by a drag
+    box.lock = false; s.DR.sel = null;
+    s.onDown(ev(140));
+    assert.equal(s.gesture.mode, 'move');
+});
