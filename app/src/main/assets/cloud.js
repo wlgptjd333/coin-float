@@ -426,7 +426,11 @@ function mergeDocs(name, mine, theirs, base, mineWins) {
     return { kind: mine.kind, v: mine.v, ls: ls, alerts: alerts };
 }
 
+// A sync on its way when the account is being deleted (its look at the cloud came back after the documents were deleted)
+// used to write its document again: "계정과 클라우드 설정을 삭제했어요", and the settings stayed in the cloud with no account
+// left to reach them. Nothing is written once the deletion has begun.
 function upload(doc, text, hash, keepalive, cond) {
+    if (deleting) return Promise.resolve(null);
     if (bytes(text) >= MAX_BYTES) { tooBig[doc.name] = hash; return Promise.reject(new Error(BIG_MSG)); }
     var my = epoch;
     return writeDoc(doc.name, text, hash, keepalive, cond).then(function (w) {
@@ -473,7 +477,7 @@ function mineAt(st) { return st.changed ? st.changed + skew : 0; }
 // joined. `quiet`: the page is hiding, so nothing that reloads it. `again`: a write refused because the cloud moved on
 // meanwhile is tried once more with the newer copy.
 function syncDoc(doc, quiet, again) {
-    if (!state || !state.docs) return Promise.resolve();
+    if (!state || !state.docs || deleting) return Promise.resolve();
     var text = doc.get(), hash = hashOf(text), st = state.docs[doc.name];
     if (st && st.settle) {             // the cloud copy was just applied: what this device holds now is "in sync"
         if (!settled(st)) return Promise.resolve();
@@ -485,7 +489,7 @@ function syncDoc(doc, quiet, again) {
     var retry = function (e) { if (e && e.conflict && !again && my === epoch) return syncDoc(doc, quiet, true); throw e; };
     var holds = function () { return !!doc.reloads && (quiet || sheetOpen()); };
     return readDoc(doc.name, true).then(function (meta) {
-        if (my !== epoch || !state || !state.docs) return null;
+        if (my !== epoch || !state || !state.docs || deleting) return null;
         if (!st) {                     // a kind of settings this device has not synced yet (added by an update)
             if (!meta) return upload(doc, text, hash, false, NEW_DOC).catch(retry);
             state.docs[doc.name] = { rev: meta.at, hash: hash, ut: meta.ut }; saveState();

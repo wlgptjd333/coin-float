@@ -484,3 +484,31 @@ test('app: a document that keeps failing does not stop the chart settings from b
     noErrors(d);
   } finally { await d.o.browser.close(); }
 });
+
+test('a sync on its way while the account is deleted does not write its document back into the emptied account', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    d.net.hold = (m, url) => m === 'GET' && /mask/.test(url);   // the poll's look at the cloud is slow to come back
+    await d.run(15000);
+    assert.strictEqual((d.net.held || []).length, 1, 'the poll is looking at the cloud');
+    d.net.hold = null;
+    const authDelete = [];
+    await d.page.route(/identitytoolkit/, r => { authDelete.push(() => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })); });
+    await d.page.evaluate(() => {
+      const tap = t => Array.from(document.querySelectorAll('#sheet .row-opt')).filter(x => x.innerText.indexOf(t) === 0)[0].click();
+      window.CF.openSync(); tap('계정 삭제'); tap('계정 삭제');
+    });
+    await d.page.waitForTimeout(500);
+    assert.strictEqual(authDelete.length, 1, 'the documents are deleted and the sign-in is next');
+    assert.ok(!d.cloud.chart, 'the chart document is gone');
+    await Promise.all(d.net.held.map(f => f()));               // the poll's answer comes back now
+    await d.page.waitForTimeout(500);
+    await Promise.all(authDelete.map(f => f()));
+    await d.page.waitForTimeout(300);
+    assert.ok(!d.cloud.chart, 'nothing was written back');
+    assert.strictEqual(await d.page.evaluate(() => !!window.__cloud.session), false, 'signed out');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
