@@ -32,6 +32,12 @@ async function device(extra) {
     if (method === 'PATCH') {
       const ut = q.get('currentDocument.updateTime'), ex = q.get('currentDocument.exists');
       net.writes++;
+      (net.patchUrls = net.patchUrls || []).push(url);
+      // net.plain400: conditional writes answered with a plain 400 (a number: that many; true: all of them)
+      if ((ut || ex) && net.plain400) {
+        if (typeof net.plain400 === 'number') net.plain400--;
+        return r.fulfill({ status: 400, contentType: 'application/json', body: J({ error: { code: 400, status: 'INVALID_ARGUMENT' } }) });
+      }
       // net.refuseAll: another device always saves just before this one (every condition fails)
       if ((ut && (!d || d.ut !== ut || net.refuseAll)) || (ex === 'false' && d)) {
         net.refusedWrites++;
@@ -42,7 +48,9 @@ async function device(extra) {
       net.patches.push(name);
       return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: f.at }, updateTime: cloud[name].ut }) });
     }
+    if (method === 'DELETE') { delete cloud[name]; return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
     net.gets++;
+    if (net.failGet === name) return r.fulfill({ status: 403, contentType: 'application/json', body: J({ error: { code: 403, status: 'PERMISSION_DENIED' } }) });
     if (!q.has('mask.fieldPaths')) net.fullGets = (net.fullGets || 0) + 1;
     if (!d) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: { integerValue: String(d.at) }, hash: { stringValue: d.hash }, json: { stringValue: d.json } }, updateTime: d.ut }) });
@@ -424,6 +432,117 @@ test('"지금 동기화" while another sync is on its way waits for its own sync
     await d.page.waitForFunction(() => window.__done === true, null, { timeout: 5000 });
     assert.ok(d.net.gets > gets, 'its own sync looked at the cloud');
     assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 9);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+// ---- round 6: interaction bugs ------------------------------------------------------------------------------------
+test('a write refused once with a plain 400 goes up all the same, and later writes still name the version they were based on', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    d.net.plain400 = 1;                                         // one passing refusal of a conditional write
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    await d.run(35000);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 9, 'the edit went up');
+    d.net.patchUrls = [];
+    await d.other(o => { rule(o, 'r1').mult = 7; });          // another device saves
+    await editRuleHere(d.page, 'r2', { mult: 10 });             // this device edits and leaves at once
+    await vis(d.page, true);
+    await d.run(5000);
+    assert.ok(d.net.patchUrls.length >= 1 && d.net.patchUrls.every(u => /currentDocument/.test(u)), 'every write still carries its condition');
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r1').mult, 7, 'so the other device\'s edit was not overwritten');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('a server that refuses every write condition with a plain 400: edits still go up', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    d.net.plain400 = true;
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    await d.run(35000);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 9);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('app: a document that keeps failing does not stop the chart settings from being synced', async () => {
+  const d = await device({ app: true, appBridge, storage: { __rules: J(RULES), __app: J({ symbols: ['BTCUSDT'], font: 12 }) } });
+  try {
+    assert.ok(d.cloud.app);
+    d.net.failGet = 'app';                                      // the floating window's document is refused (403)
+    await d.other(o => { o.ls.zzOther = 5; });                 // another device changes a chart setting
+    await vis(d.page, true); await d.run(35000);
+    const load = d.page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
+    await vis(d.page, false);                                   // back after 35 s: the full sync
+    await d.run(10000);
+    assert.ok(await load, 'the chart settings were taken in');
+    await d.run(5000);
+    assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zzOther')), '5');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('an edit made while a sync is on its way, and the page left at once: it goes up once that sync ends', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    d.net.hold = m => m === 'PATCH';                           // the poll's upload is slow
+    await d.run(15000);                                         // the poll at 60 s (and not the 20 s time limit after it)
+    assert.strictEqual((d.net.held || []).length, 1, 'the poll is uploading the first edit');
+    d.net.hold = null;
+    await editRuleHere(d.page, 'r2', { mult: 11 });             // edited again, and the page hides at once
+    await vis(d.page, true);
+    await Promise.all(d.net.held.map(f => f()));
+    await d.page.waitForTimeout(800);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 11, 'the second edit went up while the page was still hidden');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('a watchlist coin added here and another added on another device before they synced: both stay', async () => {
+  const d = await device({ storage: { 'cf.web.fav': J(['BTCUSDT', 'ETHUSDT']) } });
+  try {
+    await d.run(30000);
+    await d.other(o => { o.ls['web.fav'] = ['BTCUSDT', 'ETHUSDT', 'DOGEUSDT']; });   // ★ added there
+    await d.page.evaluate(() => localStorage.setItem('cf.web.fav', JSON.stringify(['BTCUSDT', 'ETHUSDT', 'XRPUSDT'])));   // and here, a little later
+    const load = d.page.waitForEvent('load', { timeout: 40000 }).then(() => true, () => false);
+    await d.run(35000);
+    assert.ok(await load, 'the joined copy was applied');
+    await d.run(10000);
+    assert.deepStrictEqual(chartDoc(d.cloud).ls['web.fav'], ['BTCUSDT', 'ETHUSDT', 'XRPUSDT', 'DOGEUSDT']);
+    assert.deepStrictEqual(await d.page.evaluate(() => JSON.parse(localStorage.getItem('cf.web.fav'))), ['BTCUSDT', 'ETHUSDT', 'XRPUSDT', 'DOGEUSDT']);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('a sync on its way while the account is deleted does not write its document back into the emptied account', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    d.net.hold = (m, url) => m === 'GET' && /mask/.test(url);   // the poll's look at the cloud is slow to come back
+    await d.run(15000);
+    assert.strictEqual((d.net.held || []).length, 1, 'the poll is looking at the cloud');
+    d.net.hold = null;
+    const authDelete = [];
+    await d.page.route(/identitytoolkit/, r => { authDelete.push(() => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })); });
+    await d.page.evaluate(() => {
+      const tap = t => Array.from(document.querySelectorAll('#sheet .row-opt')).filter(x => x.innerText.indexOf(t) === 0)[0].click();
+      window.CF.openSync(); tap('계정 삭제'); tap('계정 삭제');
+    });
+    await d.page.waitForTimeout(500);
+    assert.strictEqual(authDelete.length, 1, 'the documents are deleted and the sign-in is next');
+    assert.ok(!d.cloud.chart, 'the chart document is gone');
+    await Promise.all(d.net.held.map(f => f()));               // the poll's answer comes back now
+    await d.page.waitForTimeout(500);
+    await Promise.all(authDelete.map(f => f()));
+    await d.page.waitForTimeout(300);
+    assert.ok(!d.cloud.chart, 'nothing was written back');
+    assert.strictEqual(await d.page.evaluate(() => !!window.__cloud.session), false, 'signed out');
     noErrors(d);
   } finally { await d.o.browser.close(); }
 });
