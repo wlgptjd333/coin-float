@@ -458,6 +458,10 @@ function syncDoc(doc, quiet, again) {
             return null;
         }
         var cloudMoved = !!meta && meta.at !== st.rev, localMoved = hash !== st.hash;
+        // The version the upload when the page hides names (see writeDoc). A device whose sync state predates it (an update
+        // from 1.99.82 or older), or whose last write came back without it, had none, and only a sync that found something
+        // to send learnt it: until then that upload went up without a condition and overwrote other devices' edits.
+        if (meta && !cloudMoved && meta.ut && st.ut !== meta.ut) { st.ut = meta.ut; saveState(); }
         // the cloud already holds exactly this (another tab of this browser uploaded the same settings, or an upload whose
         // answer was lost went through): nothing to send. Both moving used to upload the same text once more.
         if (cloudMoved && meta.hash === hash) {

@@ -24,14 +24,16 @@ let utSeq = 0;
 const stamp = ms => new Date(ms).toISOString().replace('Z', String(++utSeq % 1000).padStart(3, '0') + 'Z');
 
 async function device(extra) {
-  const cloud = {}, net = { patches: [], refusedWrites: 0 };
+  const cloud = {}, net = { patches: [], refusedWrites: 0, gets: 0, writes: 0 };
   const o = await open(Object.assign({ viewport: { width: 384, height: 800 }, clock: T0 }, extra, { storage: Object.assign({}, STORAGE, extra && extra.storage) }));
   const { page } = o;
   const answer = async (r, url, method) => {
     const name = url.match(/sync\/(\w+)/)[1], q = new URL(url).searchParams, d = cloud[name];
     if (method === 'PATCH') {
       const ut = q.get('currentDocument.updateTime'), ex = q.get('currentDocument.exists');
-      if ((ut && (!d || d.ut !== ut)) || (ex === 'false' && d)) {
+      net.writes++;
+      // net.refuseAll: another device always saves just before this one (every condition fails)
+      if ((ut && (!d || d.ut !== ut || net.refuseAll)) || (ex === 'false' && d)) {
         net.refusedWrites++;
         return r.fulfill({ status: d ? 400 : 404, contentType: 'application/json', body: J({ error: { code: 400, status: d ? 'FAILED_PRECONDITION' : 'NOT_FOUND' } }) });
       }
@@ -40,6 +42,7 @@ async function device(extra) {
       net.patches.push(name);
       return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: f.at }, updateTime: cloud[name].ut }) });
     }
+    net.gets++;
     if (!d) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: { integerValue: String(d.at) }, hash: { stringValue: d.hash }, json: { stringValue: d.json } }, updateTime: d.ut }) });
   };
@@ -48,6 +51,11 @@ async function device(extra) {
     if (net.down) return r.fulfill({ status: 503, body: '' });
     if (/securetoken/.test(url)) return r.fulfill({ status: 200, contentType: 'application/json', body: J({ id_token: 't', expires_in: '3600' }) });
     if (net.hold && net.hold(method, url)) { (net.held = net.held || []).push(() => answer(r, url, method)); return; }
+    // net.late: the request reaches the cloud now, its answer comes back later (net.lateAnswers)
+    if (net.late && net.late(method, url)) {
+      const later = { request: () => r.request(), fulfill: x => { (net.lateAnswers = net.lateAnswers || []).push(() => r.fulfill(x)); } };
+      return answer(later, url, method);
+    }
     return answer(r, url, method);
   });
   const run = async ms => { for (let t = 0; t < ms; t += 5000) { await page.clock.runFor(5000); await page.waitForTimeout(60); } };
@@ -223,6 +231,32 @@ test('app: a floating-window change made after another phone\'s change was taken
     await d.run(65000);
     assert.strictEqual(app().textColor, '#FF0000', 'the change made here reached the cloud');
     assert.strictEqual(app().font, 20);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+// ---- edge cases of the join and of the conditional writes ----------------------------------------------------------
+const cloudState = page => page.evaluate(() => JSON.parse(JSON.stringify(window.__cloud.state)));
+const deleteRuleHere = (page, id) => page.evaluate(id => {
+  const a = JSON.parse(localStorage.getItem('cf.alertsDev'));
+  a.rules = a.rules.filter(r => r.id !== id);
+  localStorage.setItem('cf.alertsDev', JSON.stringify(a));
+}, id);
+
+test('a sync state from before conditional writes: the upload when the page hides still does not overwrite another device\'s edit', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    // what 1.99.82 and older kept: no version of the cloud copy
+    await d.page.evaluate(() => { const st = window.__cloud.state; delete st.docs.chart.ut; delete st.docs.chart.base; localStorage.setItem('cfsync', JSON.stringify(st)); });
+    await d.page.evaluate(() => window.__cloud.syncAll());   // the start-up sync: nothing moved on either side
+    await d.run(5000);
+    assert.ok((await cloudState(d.page)).docs.chart.ut, 'the cloud copy\'s version is known now');
+    await d.other(o => { rule(o, 'r1').mult = 7; });        // the other device edits an alert
+    await flipBoll(d.page);                                   // this device changes an indicator and leaves at once
+    await vis(d.page, true);
+    await d.run(5000);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r1').mult, 7, 'the other device\'s edit was not overwritten by the flush');
     noErrors(d);
   } finally { await d.o.browser.close(); }
 });
