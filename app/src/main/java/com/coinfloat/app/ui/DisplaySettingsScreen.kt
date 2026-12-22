@@ -196,12 +196,18 @@ fun SettingsContent(
                 onCheckedChange = onTextOutlineChange
             )
             GroupDivider()
-            ControlBlock("배경 색") {
-                ColorRow(BG_COLORS, settings.backgroundColorHex, "배경 색", onBackgroundColorChange)
-            }
-            GroupDivider()
             ControlBlock("배경 진하기", "${(settings.backgroundOpacity * 100).roundToInt()}%") {
                 SmoothSlider(settings.backgroundOpacity, { onBackgroundOpacityChange(wholePercent(it)) }, 0f..1f)
+            }
+            // at 0 % there is no background, so a colour would change nothing: the row comes with the background,
+            // under the slider so nothing moves under the finger while it is dragged up from 0
+            AnimatedVisibility(visible = settings.backgroundOpacity > 0.005f) {
+                Column {
+                    GroupDivider()
+                    ControlBlock("배경 색") {
+                        ColorRow(BG_COLORS, settings.backgroundColorHex, "배경 색", onBackgroundColorChange)
+                    }
+                }
             }
             GroupDivider()
             ControlBlock("여백", "${settings.paddingDp}dp") {
