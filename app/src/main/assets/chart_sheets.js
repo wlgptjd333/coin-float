@@ -49,6 +49,58 @@ function openIntervalPicker() {
 // ---- sheets shell, drag resize & scroll anchor stability ------------------------------------------------------------
 var settingsKey = null, helpTab = {}, advOpen = {}, thMore = false, sheetOnClose = null, setsOpen = false;
 var applySheetH = function () {};
+// How the sheet moves. Everything reads the end state at once (.show, sizes, scroll); the moves are only transforms the
+// browser runs by itself, so nothing is laid out again per frame:
+//  open: up from the bottom edge; close: back down; another height: glides there; another page: its rows fade in
+var mo = { open: false, h: 0, title: '', busy: 0, runs: [] };
+var EASE_IN = 'cubic-bezier(.2, 0, 0, 1)', EASE_OUT = 'cubic-bezier(.4, 0, 1, 1)';
+function moStop() { mo.runs.forEach(function (a) { a.onfinish = null; a.cancel(); }); mo.runs = []; $('sheet').style.boxShadow = ''; }
+// how far the sheet is from its place right now, in the middle of a move
+function moShift() {
+    if (!mo.runs.length) return 0;
+    var m = /^matrix\((?:[^,]+,){5}([^)]+)\)/.exec(getComputedStyle($('sheet')).transform);
+    return m ? parseFloat(m[1]) || 0 : 0;
+}
+function moSlide(from, to, ms, ease, done) {
+    moStop();
+    if (CF.reducedMotion() || !$('sheet').animate) { if (done) done(); return; }
+    mo.runs = [$('sheet_grip'), $('sheet')].map(function (el) {
+        return el.animate([{ transform: 'translateY(' + from + 'px)' }, { transform: 'translateY(' + to + 'px)' }], { duration: ms, easing: ease, fill: done ? 'forwards' : 'none' });
+    });
+    mo.runs[1].onfinish = function () { moStop(); if (done) done(); };
+}
+function moDim(out) {
+    var bg = $('sheet_bg'), c; if (CF.reducedMotion() || !bg.animate) return;
+    c = getComputedStyle(bg).backgroundColor; if (c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return;
+    mo.runs.push(bg.animate(out ? [{ backgroundColor: c }, { backgroundColor: 'rgba(0, 0, 0, 0)' }] : [{ backgroundColor: 'rgba(0, 0, 0, 0)' }, { backgroundColor: c }], { duration: 200, fill: out ? 'forwards' : 'none' }));
+}
+function sheetHeight() { return $('sheet_grip').offsetHeight + $('sheet').offsetHeight; }
+// after any change to the sheet, before it is painted (called by the observers below)
+function sheetMotion() {
+    var bg = $('sheet_bg'), s = $('sheet'), open = bg.classList.contains('show'); if (!open) return;
+    var was = mo.open, h0 = mo.h, h3 = s.querySelector(':scope > h3 > span'), title = h3 ? h3.textContent : '', left = moShift(), back = bg.classList.contains('closing');
+    if (back) bg.classList.remove('closing', 'c-live', 'c-find');         // only then: writing the class wakes the observer that called this
+    if (back && was) { moStop(); left = 0; }
+    var h = mo.h = sheetHeight(), page = was && title !== mo.title, now = Date.now();
+    mo.open = true; mo.title = title;
+    if (!was) { mo.busy = now + 260; s.classList.remove('page-in'); moSlide(back ? Math.min(left, h) : h, 0, 260, EASE_IN); moDim(false); return; }
+    if (page) { s.classList.remove('page-in'); void s.offsetWidth; s.classList.add('page-in'); clearTimeout(mo.pt); mo.pt = setTimeout(function () { s.classList.remove('page-in'); }, 220); }
+    if (Math.abs(h - h0) < 3 || now < mo.busy || bg.classList.contains('find') || $('sheet_grip').classList.contains('drag')) return;
+    moSlide(h - h0 + left, 0, 200, EASE_IN);
+    if (h < h0 && mo.runs.length) s.style.boxShadow = '0 ' + (h0 - h) + 'px 0 var(--sheet)';       // no gap under a sheet still coming down
+}
+// closeSheet() calls it with .show still on: keep the picture as it is and let it slide out after everything else is closed
+function sheetOut() {
+    var bg = $('sheet_bg'), s = $('sheet'), h = sheetHeight(), live = bg.classList.contains('live'), find = bg.classList.contains('find');
+    if (!bg.classList.contains('show') || !h || CF.reducedMotion() || !s.animate) { mo.open = false; return; }
+    var left = moShift();
+    s.style.height = s.offsetHeight + 'px'; s.style.maxHeight = 'none';
+    bg.classList.add('closing'); bg.classList.toggle('c-live', live); bg.classList.toggle('c-find', find);
+    moSlide(left, h, 200, EASE_OUT, function () { bg.classList.remove('closing', 'c-live', 'c-find'); s.style.height = ''; s.style.maxHeight = ''; });
+    moDim(true);
+    // a sheet opened in the same turn takes this one's place: that is a new page, not a close and an open
+    setTimeout(function () { if (!bg.classList.contains('show')) mo.open = false; }, 0);
+}
 function syncSheetOpen() {
     var open = $('sheet_bg').classList.contains('show');
     document.body.classList.toggle('sheet-open', open);
@@ -101,18 +153,23 @@ function openSheet(title, rows, footer, back) {
     var onViewportResize = function () { if (bg.classList.contains('show')) applyH(); };
     window.addEventListener('resize', onViewportResize);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportResize);
-    if (window.MutationObserver) new MutationObserver(function () { syncSheetOpen(); if (bg.classList.contains('show')) applyH(); }).observe(bg, { attributes: true, attributeFilter: ['class'] });
-    var y0 = 0, h0 = 0, on = false, cur = 0;
-    g.addEventListener('pointerdown', function (e) { on = true; y0 = e.clientY; h0 = sh.getBoundingClientRect().height; cur = h0; g.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
+    if (window.MutationObserver) new MutationObserver(function () { syncSheetOpen(); if (bg.classList.contains('show')) { applyH(); sheetMotion(); } }).observe(bg, { attributes: true, attributeFilter: ['class'] });
+    if (window.ResizeObserver) new ResizeObserver(function () { if (mo.open && bg.classList.contains('show')) mo.h = sheetHeight(); }).observe(sh);
+    var y0 = 0, h0 = 0, on = false, cur = 0, ly = 0, lt = 0, vy = 0;
+    g.addEventListener('pointerdown', function (e) { moStop(); on = true; y0 = ly = e.clientY; lt = e.timeStamp; vy = 0; h0 = sh.getBoundingClientRect().height; cur = h0; g.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
     g.addEventListener('pointermove', function (e) {
         if (!on) return;
+        if (e.timeStamp > lt) { vy = vy * 0.4 + (e.clientY - ly) / (e.timeStamp - lt) * 0.6; ly = e.clientY; lt = e.timeStamp; }
         var H = bg.clientHeight; cur = Math.max(40, Math.min(H - 30, h0 + (y0 - e.clientY)));
         sh.style.maxHeight = 'none'; sh.style.height = Math.round(cur) + 'px';
     });
-    function end() {
+    function end(e) {
         if (!on) return; on = false; g.classList.remove('drag');
-        if (cur < 110 && cur < h0) { applyH(); closeSheet(); return; }
+        // let go near the bottom, or flicked down: it leaves from where the finger left it
+        if (cur < h0 && (cur < 110 || (h0 - cur > 40 && vy > 0.6 && e.timeStamp - lt < 80))) { closeSheet(); return; }
+        if (Math.abs(cur - h0) < 1) return;
         LS.set('sheetH', Math.round(cur / bg.clientHeight * 1000) / 1000);
+        mo.h = sheetHeight(); applyH(); sheetMotion();                                       // below the smallest height it glides back up to it
     }
     function cancel() {
         if (!on) return; on = false; g.classList.remove('drag');
@@ -124,9 +181,9 @@ function openSheet(title, rows, footer, back) {
 function closeSheet() {
     var ae = document.activeElement;
     if (ae && $('sheet').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && typeof ae.blur === 'function') ae.blur();
+    sheetOut();
     $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
     tplOpenKey = null; setsOpen = false; advOpen = {}; helpTab = {}; thMore = false; tapAnchor = null; sheetY = {};
-    var pad = $('sheet').querySelector(':scope > .anchor-pad'); if (pad) pad.remove();
     syncSheetOpen();
     var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
     backState();
@@ -152,7 +209,16 @@ function anchorOf(el) {
     var sh = $('sheet'), r = el.closest(ANCHOR_ROWS) || el; if (!sh.contains(r)) return null;
     var head = rowHead(r), same = Array.prototype.filter.call(sh.querySelectorAll(ANCHOR_ROWS), function (x) { return rowHead(x) === head; });
     var h3 = sh.querySelector(':scope > h3');
-    return { head: head, nth: Math.max(0, same.indexOf(r)), top: r.getBoundingClientRect().top, title: h3 ? h3.textContent : '', t: Date.now() };
+    var sw = r.querySelector('.switch');
+    return { sw: sw ? sw.classList.contains('on') : null, head: head, nth: Math.max(0, same.indexOf(r)), top: r.getBoundingClientRect().top - moShift(), title: h3 ? h3.textContent : '', t: Date.now() };
+}
+function switchLook(sw) { return [{ transform: getComputedStyle(sw, '::after').transform }, { backgroundColor: getComputedStyle(sw).backgroundColor }]; }
+function slideSwitch(sw, on) {
+    if (CF.reducedMotion() || !sw.animate) return;
+    sw.classList.add('still'); sw.classList.toggle('on', !on); var a = switchLook(sw);
+    sw.classList.toggle('on', on); var b = switchLook(sw); sw.classList.remove('still');
+    sw.animate([a[1], b[1]], { duration: 200, easing: EASE_IN });
+    try { sw.animate([a[0], b[0]], { duration: 200, easing: EASE_IN, pseudoElement: '::after' }); } catch (e) { /* an old WebView: only the colour moves */ }
 }
 function holdAnchor() {
     if (inHoldAnchor) return;
@@ -160,7 +226,10 @@ function holdAnchor() {
     var h3 = sh.querySelector(':scope > h3'); if ((h3 ? h3.textContent : '') !== a.title) { tapAnchor = null; return; }
     var same = Array.prototype.filter.call(sh.querySelectorAll(ANCHOR_ROWS), function (x) { return rowHead(x) === a.head; }), r = same[a.nth];
     if (!r) return;
-    var d = r.getBoundingClientRect().top - a.top; if (Math.abs(d) < 1) return;
+    // the rows were built again with the switch already over: slide it there from its old side
+    var sw = a.sw == null ? null : r.querySelector('.switch'), on = sw && sw.classList.contains('on');
+    if (sw && on !== a.sw) { a.sw = on; slideSwitch(sw, on); }
+    var d = r.getBoundingClientRect().top - moShift() - a.top; if (Math.abs(d) < 1) return;
     inHoldAnchor = true;
     try {
         var want = sh.scrollTop + d, room = sh.scrollHeight - sh.clientHeight;
@@ -220,7 +289,7 @@ function queueFitSegs() { if (!fitSegsQ) fitSegsQ = requestAnimationFrame(functi
 function rangeFill(r) { var lo = +r.min || 0, hi = r.max === '' ? 100 : +r.max, v = +r.value; r.style.setProperty('--v', (hi > lo ? (v - lo) / (hi - lo) * 100 : 0) + '%'); }
 function fillRanges() { $('sheet').querySelectorAll('input[type=range]').forEach(rangeFill); }
 document.addEventListener('input', function (e) { if (e.target && e.target.type === 'range') rangeFill(e.target); }, true);
-if (window.MutationObserver) new MutationObserver(function () { fitSegs(); fillRanges(); holdAnchor(); }).observe($('sheet'), { childList: true, subtree: true });
+if (window.MutationObserver) new MutationObserver(function () { fitSegs(); fillRanges(); holdAnchor(); sheetMotion(); }).observe($('sheet'), { childList: true, subtree: true });
 window.addEventListener('resize', queueFitSegs);
 
 // ---- indicator search keywords & favorites --------------------------------------------------------------------------

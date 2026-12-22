@@ -5,6 +5,10 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +45,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -65,6 +71,20 @@ private val TABS = listOf(
     NavTab("차트", Icons.AutoMirrored.Outlined.ShowChart, SettingsViewModel.TAB_CHART),
     NavTab("설정", Icons.Outlined.Settings, SettingsViewModel.TAB_SETTINGS)
 )
+
+/**
+ * A tab's content fades in and settles up a few dp when its tab is chosen. Only the layer moves (no layout, no
+ * recomposition per frame), and the system's "remove animations" setting skips it. The chart tab has none: it is a WebView.
+ */
+@Composable
+private fun Modifier.tabEnter(): Modifier {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
+    return graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 12.dp.toPx()
+    }
+}
 
 /** App shell: bottom navigation (홈 · 차트 · 설정); the watchlist editor opens from home. */
 @Composable
@@ -109,7 +129,7 @@ fun SettingsScreen(
     val barIndicator = Cf.SurfaceHigh
     val lightBars = pal.light
     val hostView = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.LaunchedEffect(lightBars, windowBg, navBg) {
+    LaunchedEffect(lightBars, windowBg, navBg) {
         val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
         val bars = androidx.core.view.WindowCompat.getInsetsController(window, hostView)
         if (bars.isAppearanceLightStatusBars != lightBars) bars.isAppearanceLightStatusBars = lightBars
@@ -174,7 +194,8 @@ fun SettingsScreen(
                     TABS.forEach { tab ->
                         val sel = selectedTab == tab.index ||
                             (tab.index == SettingsViewModel.TAB_HOME && selectedTab == SettingsViewModel.TAB_SYMBOLS)
-                        val tint = if (sel) barText else barFaint
+                        val tint by animateColorAsState(if (sel) barText else barFaint, tween(180), label = "tabTint")
+                        val pill by animateColorAsState(if (sel) barIndicator else barIndicator.copy(alpha = 0f), tween(180), label = "tabPill")
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -190,7 +211,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                                    .background(if (sel) barIndicator else Color.Transparent)
+                                    .background(pill)
                                     .padding(horizontal = 14.dp, vertical = 2.dp)
                             ) {
                                 Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
@@ -251,7 +272,7 @@ fun SettingsScreen(
                     SettingsViewModel.TAB_SETTINGS -> settingsScroll
                     else -> homeScroll
                 }
-                key(selectedTab) { Box(Modifier.fillMaxSize().windowInsetsPadding(cutoutHoriz).verticalScroll(tabScroll)) {
+                key(selectedTab) { Box(Modifier.fillMaxSize().tabEnter().windowInsetsPadding(cutoutHoriz).verticalScroll(tabScroll)) {
                     when (selectedTab) {
                         SettingsViewModel.TAB_SYMBOLS -> {
                             val searchQuery by viewModel.searchQuery.collectAsState()

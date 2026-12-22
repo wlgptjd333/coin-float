@@ -18,6 +18,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -49,7 +53,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -87,6 +90,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -326,10 +330,7 @@ fun TradingViewChartScreen(
             onSearchSymbols = onSearchSymbols,
             onAddSymbolToWatchlist = onAddSymbolToWatchlist,
             onRemoveFromWatchlist = onRemoveFromWatchlist,
-            onSelect = {
-                onSymbolSelected(it)
-                showSearchSheet = false
-            },
+            onSelect = onSymbolSelected,
             onDismiss = { showSearchSheet = false }
         )
     }
@@ -502,18 +503,20 @@ private fun ChartHeaderContent(
                             if (candleClose != null) CandleCountdown(candleClose)
                         }
                     }
+                    val turn by animateFloatAsState(if (statsExpanded) 180f else 0f, label = "statsArrow")
                     Icon(
-                        if (statsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
                         tint = MutedText,
-                        modifier = Modifier.padding(start = 2.dp).size(16.dp)
+                        modifier = Modifier.padding(start = 2.dp).size(16.dp).graphicsLayer { rotationZ = turn }
                     )
                 }
               }
                 HeaderIconButton(Icons.Default.ScreenRotation, "화면 회전", onRotate)
                 HeaderIconButton(Icons.Default.Fullscreen, "전체화면", onFullscreen)
             }
-            AnimatedVisibility(visible = statsExpanded) {
+            // Fades only: growing the row a little per frame resized the chart page below it on every frame.
+            AnimatedVisibility(visible = statsExpanded, enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {
                 Box(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp)) {
                     StatsRow(ticker24h = ticker24h, fundingInfo = fundingInfo, tickSize = tickSize, livePrice = livePrice)
                 }
@@ -785,9 +788,16 @@ private fun SymbolSearchSheet(
         }
     }
 
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // the chart changes at once behind the sheet, which slides away instead of vanishing
+    val pick: (String) -> Unit = { sym ->
+        onSelect(sym)
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         containerColor = PanelBg,
         contentColor = StrongText
     ) {
@@ -874,7 +884,7 @@ private fun SymbolSearchSheet(
                             isFavorite = favorite,
                             canToggleFavorite = canToggleFavorite,
                             isCurrent = sym.equals(currentSymbol, true),
-                            onClick = { onSelect(sym) },
+                            onClick = { pick(sym) },
                             onToggleFavorite = { if (favorite) onRemoveFromWatchlist(sym) else onAddSymbolToWatchlist(sym) }
                         )
                         HorizontalDivider(color = LineColor)
