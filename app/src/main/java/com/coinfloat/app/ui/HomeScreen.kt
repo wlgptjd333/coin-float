@@ -57,6 +57,7 @@ import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.market.Ticker24h
 import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.shortSubtitleOf
+import com.coinfloat.app.market.shownPercent
 import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.settings.SymbolDisplayMode
 import com.coinfloat.app.ui.components.CoinAvatar
@@ -354,7 +355,8 @@ private fun HeroCard(
     val info = symbolInfo[symbol]
     val base = info?.baseAsset ?: Exchange.baseOf(symbol)
     val mp = prices[symbol]
-    val change = mp?.dayChangePercent() ?: tickers[symbol]?.priceChangePercent
+    // as shown (two decimals): a -0.004% day is "▲ 0.00%" like the floating window, not a red "▼ 0.00%"
+    val change = (mp?.dayChangePercent() ?: tickers[symbol]?.priceChangePercent)?.let(::shownPercent)
     val diff = run {
         val p = mp?.price?.toDouble(); val o = mp?.dayOpen?.toDouble()
         if (p != null && o != null) (p - o) else tickers[symbol]?.priceChange?.toDouble()
@@ -540,7 +542,7 @@ private fun Watchlist(
             val base = info?.baseAsset ?: Exchange.baseOf(upper)
             // no live tick yet (some markets trade rarely): the last 5-minute close instead of a blank
             val price = prices[upper]?.price ?: lines[upper]?.lastOrNull()?.toBigDecimal()
-            val change = prices[upper]?.dayChangePercent() ?: tickers[upper]?.priceChangePercent
+            val change = (prices[upper]?.dayChangePercent() ?: tickers[upper]?.priceChangePercent)?.let(::shownPercent)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -672,7 +674,7 @@ fun OverlayPreview(
                     val mp = live[key] ?: return@mapNotNull null
                     val p = mp.price ?: return@mapNotNull null
                     val info = symbolInfo[key]
-                    Triple(key, info?.baseAsset ?: Exchange.baseOf(key), PriceFormatter.formatPrice(p, info?.tickSize)) to (mp.dayChangePercent() ?: 0f)
+                    Triple(key, info?.baseAsset ?: Exchange.baseOf(key), PriceFormatter.formatPrice(p, info?.tickSize)) to (mp.dayChangePercent()?.let(::shownPercent) ?: 0f)
                 }
                 // before the first prices: the user's own coins with a price-shaped blank, not made-up BTC / ETH prices (a lone
                 // dash looked like a broken window when names are hidden)

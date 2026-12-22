@@ -14,6 +14,7 @@ import com.coinfloat.app.market.MarketPrice
 import com.coinfloat.app.market.PriceFormatter
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.market.dayChangePercent
+import com.coinfloat.app.market.shownPercent
 import java.util.Locale
 import com.coinfloat.app.overlay.FloatingOverlayService
 
@@ -56,7 +57,7 @@ object CoinFloatNotification {
             val p = prices[upper] ?: return "$base\u00A0—"
             val price = PriceFormatter.formatPrice(p.price, info[upper]?.tickSize)
             // no-break spaces: one coin never splits across lines ("-8.57%" alone on the next line)
-            val change = p.dayChangePercent()?.let { String.format(Locale.US, "\u00A0\u00A0%+.2f%%", it) } ?: ""
+            val change = p.dayChangePercent()?.let { String.format(Locale.US, "\u00A0\u00A0%+.2f%%", shownPercent(it)) } ?: ""
             return "$base\u00A0$price$change"
         }
         val lines = symbols.map(::line)

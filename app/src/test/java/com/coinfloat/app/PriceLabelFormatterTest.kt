@@ -61,5 +61,9 @@ class PriceLabelFormatterTest {
     fun `a change that rounds to zero is not shown as a fall`() {
         assertEquals("+0.00", String.format(java.util.Locale.US, "%+.2f", com.coinfloat.app.market.shownPercent(-0.003f)))
         assertEquals("-0.01", String.format(java.util.Locale.US, "%+.2f", com.coinfloat.app.market.shownPercent(-0.006f)))
+        // the market list's changes are Double: the same rule
+        assertEquals("+0.00", String.format(java.util.Locale.US, "%+.2f", com.coinfloat.app.market.shownPercent(-0.003)))
+        assertEquals(true, com.coinfloat.app.market.shownPercent(-0.003) >= 0.0)
+        assertEquals("-1.25", String.format(java.util.Locale.US, "%+.2f", com.coinfloat.app.market.shownPercent(-1.249)))
     }
 }
