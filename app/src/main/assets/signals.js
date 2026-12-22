@@ -39,12 +39,13 @@ CF.defineSettings('exh', {
         { k: 'low', t: 'bool', label: '저점 소진 (노란색 세모)', def: true },
         { k: 'high', t: 'bool', label: '고점 소진', def: false },
         { k: 'tags', t: 'bool', label: '이름 표시', def: false },
-        { t: 'sec', label: '조건' },
-        { k: 'auto', t: 'bool', label: '추천 값 쓰기', def: true },
-        { k: 'mult', t: 'num', label: '거래량 (평균의 몇 배)', def: 3, min: 1.2, max: 20, step: 0.1, showIf: function (c) { return !c.auto; } },
-        { k: 'range', t: 'num', label: '봉 길이 최소 (%)', def: 0.8, min: 0.1, max: 20, step: 0.1, showIf: function (c) { return !c.auto; } },
-        { k: 'wick', t: 'range', label: '꼬리로 되돌린 비율 최소', def: 40, min: 10, max: 90, step: 5, unit: '%', showIf: function (c) { return !c.auto; } },
-        { k: 'len', t: 'num', label: '비교할 직전 봉 수', def: 20, min: 5, max: 100, step: 1 }
+        // the conditions are for 저점 · 고점 소진 only (투매 has its own): with both off they changed nothing
+        { t: 'sec', label: '조건', showIf: function (c) { return c.low || c.high; } },
+        { k: 'auto', t: 'bool', label: '추천 값 쓰기', def: true, showIf: function (c) { return c.low || c.high; } },
+        { k: 'mult', t: 'num', label: '거래량 (평균의 몇 배)', def: 3, min: 1.2, max: 20, step: 0.1, showIf: function (c) { return (c.low || c.high) && !c.auto; } },
+        { k: 'range', t: 'num', label: '봉 길이 최소 (%)', def: 0.8, min: 0.1, max: 20, step: 0.1, showIf: function (c) { return (c.low || c.high) && !c.auto; } },
+        { k: 'wick', t: 'range', label: '꼬리로 되돌린 비율 최소', def: 40, min: 10, max: 90, step: 5, unit: '%', showIf: function (c) { return (c.low || c.high) && !c.auto; } },
+        { k: 'len', t: 'num', label: '비교할 직전 봉 수', def: 20, min: 5, max: 100, step: 1, showIf: function (c) { return c.low || c.high; } }
     ]
 });
 var exh = { key: '', list: [], byTime: {}, sum: null, off: null };
@@ -303,11 +304,12 @@ CF.defineSettings('levels', {
         { k: 'week', t: 'bool', label: '지난주 고가 · 저가 (PWH · PWL)', def: true },
         { k: 'dopen', t: 'bool', label: '오늘 시작 가격 (DO)', def: false },
         { k: 'wopen', t: 'bool', label: '이번 주 시작 가격 (WO)', def: false },
-        { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']] },
+        // DO and WO are always drawn dotted: the line style is for the highs and lows
+        { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']], showIf: function (c) { return c.day || c.week; } },
         { k: 'labels', t: 'bool', label: '이름 표시', def: true },
         { k: 'lpos', t: 'sel', label: '이름 위치', def: 'axis', opts: [['axis', '가격 축'], ['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
-        { k: 'cDay', t: 'color', label: '하루 선 색', def: '#8FA3BF' },
-        { k: 'cWeek', t: 'color', label: '한 주 선 색', def: '#D4A853' }
+        { k: 'cDay', t: 'color', label: '하루 선 색', def: '#8FA3BF', showIf: function (c) { return c.day || c.dopen; } },
+        { k: 'cWeek', t: 'color', label: '한 주 선 색', def: '#D4A853', showIf: function (c) { return c.week || c.wopen; } }
     ]
 });
 var lv = { sym: '', at: 0, day: '', d: null, w: null, off: null, axOff: null, seq: 0, lastW: 0, lastH: 0 };
@@ -394,12 +396,10 @@ function lvPaint(ctx, w, h) {
     var used = CF.pocY != null ? [CF.pocY] : [];                       // centres of the tags already on screen
     var clear = function (ty) { return used.every(function (u) { return Math.abs(u - ty) >= 12; }); };
     var pos = c.lpos || 'axis', light = !!(CF.C && CF.C.light);
-    // Leave clean clearance for right-edge liquidity bars (Depth / Liq Map / VP) so in-chart tags never collide
-    var rightPad = 6;
-    if (CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') rightPad = Math.max(rightPad, w * CF.S('depth').barW / 100 + 8);
-    if (CF.ind.liqmap && CF.S('liqmap').side === 'right') rightPad = Math.max(rightPad, w * CF.S('liqmap').barW / 100 + 8);
-    if (CF.ind.vp && CF.S('vp').side === 'right') rightPad = Math.max(rightPad, w * CF.S('vp').width / 100 + 8);
-    var xMax = Math.max(40, w - rightPad);
+    // in-chart names keep clear of the side bars (Depth / Liq Map / VP) on whichever edge they are: only the right was kept
+    // clear, so with 매물대 on the left (its default) the names sat on its bars
+    var sb = CF.sideBars ? CF.sideBars(w) : { l: 0, r: 0 };
+    var xMax = Math.max(40, w - Math.max(6, sb.r));
     list.forEach(function (l) {
         var y = CF.yOf(l.p); if (y == null || y < -2 || y > h + 2) return;
         var rawX = l.t && CF.xOf ? CF.xOf(l.t) : 0;
@@ -428,8 +428,8 @@ function lvPaint(ctx, w, h) {
         }
         if (!c.labels) return;
         ctx.font = '600 9.5px ui-monospace, -apple-system, "Segoe UI", Roboto, sans-serif';
-        var nw = ctx.measureText(l.n).width, ty = y - 6.5, tx = lvSpot(nw, ty, pos, x0, xMax, clear);
-        if (tx == null) { ty = y + 7.5; tx = lvSpot(nw, ty, pos, x0, xMax, clear); }
+        var nw = ctx.measureText(l.n).width, ty = y - 6.5, tx = lvSpot(nw, ty, pos, Math.max(x0, sb.l), xMax, clear);
+        if (tx == null) { ty = y + 7.5; tx = lvSpot(nw, ty, pos, Math.max(x0, sb.l), xMax, clear); }
         if (tx == null) return;
         used.push(ty); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         var lAlpha = l.tier === 'w' ? 0.78 : l.tier === 'd' ? 0.66 : 0.56;

@@ -2214,7 +2214,7 @@ function applyChartCfg() {
     lastMerge = !!c.merge;
     document.documentElement.style.setProperty('--bg', C.bg);
     chart.applyOptions({
-        layout: { background: { type: 'solid', color: C.bg }, textColor: C.text, panes: { separatorColor: C.border } },
+        layout: { background: { type: 'solid', color: C.bg }, textColor: C.text, panes: { separatorColor: C.border, separatorHoverColor: hexA(C.accent, 0.35) } },
         rightPriceScale: { borderColor: C.border }, timeScale: { borderColor: C.border },
         grid: { vertLines: { color: C.grid, visible: c.grid === 'both' }, horzLines: { color: C.grid, visible: c.grid !== 'none' } },
         crosshair: { mode: c.cross === 'magnet' ? LW.CrosshairMode.Magnet : LW.CrosshairMode.Normal, vertLine: { labelBackgroundColor: C.crossBg }, horzLine: { labelBackgroundColor: C.crossBg } },
@@ -3084,7 +3084,7 @@ function paintFrvp(ctx, d, selected) {
     var a = px(d.a), b = px(d.b), vp = frvpOf(d); if (!a || !b || !vp) return;
     var x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), maxW = (x2 - x1) * (d.pw || 40) / 100, up = C.up, dn = C.down;
     var yTop = yOf(vp.lo + vp.rows * vp.step), yBot = yOf(vp.lo);
-    if (yTop != null && yBot != null) { ctx.fillStyle = 'rgba(41,98,255,.05)'; ctx.fillRect(x1, yTop, x2 - x1, yBot - yTop); ctx.strokeStyle = 'rgba(41,98,255,.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.strokeRect(x1, yTop, x2 - x1, yBot - yTop); ctx.setLineDash([]); }
+    if (yTop != null && yBot != null) { ctx.fillStyle = hexA(C.accent, 0.05); ctx.fillRect(x1, yTop, x2 - x1, yBot - yTop); ctx.strokeStyle = hexA(C.accent, 0.35); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.strokeRect(x1, yTop, x2 - x1, yBot - yTop); ctx.setLineDash([]); }
     for (var j = 0; j < vp.rows; j++) {
         var v = vp.buy[j] + vp.sell[j]; if (!v) continue;
         var y1 = yOf(vp.lo + (j + 1) * vp.step), y2 = yOf(vp.lo + j * vp.step); if (y1 == null || y2 == null) continue;
@@ -4398,6 +4398,15 @@ function claimBox(x0, y0, x1, y1, owner, prio) {
         for (var i = 0; i < o.boxes.length; i++) { var b = o.boxes[i]; if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) return false; }
     }
     me.boxes.push([x0, y0, x1, y1]); return true;
+}
+// The strips the side bars take at each edge (호가 벽, 예상 청산맵, 매물대), in pane pixels with a little air: labels drawn in
+// the chart keep out of them on whichever side the bars are (매물대 sits on the left by default, the others can move there)
+function sideBars(w) {
+    var l = 0, r = 0, put = function (left, pct) { var px = w * pct / 100 + 8; if (left) l = Math.max(l, px); else r = Math.max(r, px); };
+    if (ind.depth && S('depth').bars) put(S('depth').side === 'left', S('depth').barW);
+    if (ind.liqmap) put(S('liqmap').side !== 'right', S('liqmap').barW);
+    if (ind.vp) put(S('vp').side !== 'right', S('vp').width);
+    return { l: l, r: r };
 }
 function legendHit(x0, y0, x1, y1) {
     var now = Date.now();
@@ -5774,7 +5783,7 @@ window.CF = {
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    legendHit: legendHit, claimBox: claimBox, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
