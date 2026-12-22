@@ -216,8 +216,9 @@ class HyperliquidClient(
                 "req", JSONObject().put("coin", coin).put("interval", interval).put("startTime", startTime).put("endTime", endTime)
             ).toString()
 
-        private val restClient: OkHttpClient
-            get() = HttpClients.shared
+        // whole-call limit: see [HttpClients.REST_CALL_LIMIT_MS] (a group's 24 h stats are fetched under a lock)
+        internal val restClient: OkHttpClient
+            get() = HttpClients.rest
 
         /** Hyperliquid's clock minus the phone's, from the last answer's Date header (0 within its 1 s resolution). */
         @Volatile
@@ -266,7 +267,7 @@ class HyperliquidClient(
     }
 
     private val httpClient: OkHttpClient
-        get() = HttpClients.shared
+        get() = restClient
 
     // The price socket. OkHttp pings it every 20 s and fails it when the pong does not come back, so a socket left
     // half-open by a network change (TCP still "open", nothing arriving) is replaced within about 40 s. Before, only
@@ -480,16 +481,21 @@ class HyperliquidClient(
         runCatching { oldWs?.close(1000, "Normal closure") }
     }
 
-    /** [silent]: the watchdog gave up on a socket that is open but says nothing; it is dropped here. */
+    /**
+     * [silent]: the watchdog gave up on a socket that is open but says nothing. Either way the socket is dropped here: one
+     * that failed or closed used to stay attached with its ping loop running until the reconnect, pinging the dead socket
+     * every 30 s and, once it had been quiet for 75 s, giving up on it as silent, which rescheduled the reconnect without
+     * the wait a 429 had asked for.
+     */
     private fun handleDisconnect(minDelayMs: Long = 0L, silent: Boolean = false) {
-        var stale: WebSocket? = null
+        val stale: WebSocket?
         synchronized(lock) {
             // a silent socket counts as up only until it last spoke: it went quiet 75 s ago, so its open time alone
             // always looked stable and reset the backoff
             reconnectAttempt = if (silent) Reconnect.attemptAfterSilence(reconnectAttempt, openedAt, lastMessageAt)
             else Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
             openedAt = 0L
-            if (silent) stale = detachWebSocketLocked()
+            stale = detachWebSocketLocked()
             if (isPaused || activeSymbols.isEmpty()) {
                 _connectionState.value = ConnectionState.DISCONNECTED
                 stale?.let { runCatching { it.close(1000, "Normal closure") } }
@@ -505,6 +511,9 @@ class HyperliquidClient(
         }
         stale?.let { runCatching { it.close(1000, "Normal closure") } }
     }
+
+    /** Whether the ping loop is running (tests). */
+    internal val pingRunning: Boolean get() = synchronized(lock) { pingJob?.isActive == true }
 
     private fun startPingLocked(generation: Int) {
         pingJob?.cancel()

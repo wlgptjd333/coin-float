@@ -41,4 +41,23 @@ class MarketRadarTest {
         val items = computeRadarItems(tickers, mapOf("TINYUSDT" to 0.2))
         assertTrue(items.isEmpty())
     }
+
+    @Test
+    fun nonFiniteFiguresFromTheFeedAreLeftOut() {
+        // "NaN".toDoubleOrNull() is NaN, and maxByOrNull takes NaN as the largest: the strongest slot went to it and
+        // stayed empty; an infinite funding rate was shown as "+Infinity%"
+        val tickers = mapOf(
+            "BTCUSDT" to MarketTicker("BTCUSDT", 95000.0, 1.0, 5_000_000_000.0),
+            "BADUSDT" to MarketTicker("BADUSDT", 1.0, Double.NaN, 900_000_000.0),
+            "SOLUSDT" to MarketTicker("SOLUSDT", 210.0, 9.2, 800_000_000.0),
+            "DOGEUSDT" to MarketTicker("DOGEUSDT", 0.32, -6.5, 600_000_000.0)
+        )
+        val funding = mapOf("BADUSDT" to Double.POSITIVE_INFINITY, "DOGEUSDT" to Double.NaN)
+        val items = computeRadarItems(tickers, funding)
+        assertEquals(listOf("SOLUSDT", "DOGEUSDT"), items.map { it.symbol })
+        assertTrue(items.none { "NaN" in it.value || "Infinity" in it.value })
+        // a BTC change that is not a number is taken as unknown (0), as when it is missing
+        val noBtc = computeRadarItems(tickers + ("BTCUSDT" to MarketTicker("BTCUSDT", 95000.0, Double.NaN, 5_000_000_000.0)), emptyMap())
+        assertEquals(listOf("SOLUSDT", "DOGEUSDT"), noBtc.map { it.symbol })
+    }
 }
