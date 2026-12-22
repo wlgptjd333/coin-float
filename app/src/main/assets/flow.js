@@ -2005,8 +2005,9 @@ function heatRestore(rec) {
     CF.redraw();
     return true;
 }
+// Not restarted by an interval switch: the map is wall-clock columns drawn at any interval (paintHeat places them by
+// time), and the restart only saved the whole map (about 1.4 MB) to the phone's storage, read it back and rebuilt it.
 CF.registerFeature('heat', {
-    byInterval: true,                                                          // restarts on a switch: the stored map (same key) comes back
     start: function () {
         Heat.dt = 10;
         var seq = Heat.seq = (Heat.seq || 0) + 1;
