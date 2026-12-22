@@ -567,9 +567,18 @@ function syncAll() {
     adopt();
     if (!state || state.uid !== session.uid) return firstSync();
     var my = begin();
-    var p = Promise.resolve();
-    DOCS.forEach(function (d) { p = p.then(function () { return syncDoc(d); }); });
-    return p.catch(function (e) { if (my === epoch) fail(e); }).then(function () { end(my); refreshRow(); });
+    // A document that failed (the floating window's refused, the chart settings too big to send) used to end the whole sync:
+    // the documents after it were not looked at, so another device's chart edits waited for as long as the first one kept
+    // failing. Each document is tried; only a lost connection (or a request that ran out of time) stops the rest, which
+    // would only fail the same way.
+    var p = Promise.resolve(), first = null;
+    DOCS.forEach(function (d) {
+        p = p.then(function () {
+            if (first && offline(first)) return;
+            return syncDoc(d).catch(function (e) { if (!first) first = e; });
+        });
+    });
+    return p.then(function () { if (first && my === epoch) fail(first); end(my); refreshRow(); });
 }
 // The first time this account meets this device: nothing in the cloud means upload; otherwise the user chooses, because either
 // copy could be the one they care about (a fresh install must not overwrite years of settings, nor the reverse).

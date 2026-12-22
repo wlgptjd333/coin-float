@@ -32,6 +32,12 @@ async function device(extra) {
     if (method === 'PATCH') {
       const ut = q.get('currentDocument.updateTime'), ex = q.get('currentDocument.exists');
       net.writes++;
+      (net.patchUrls = net.patchUrls || []).push(url);
+      // net.plain400: conditional writes answered with a plain 400 (a number: that many; true: all of them)
+      if ((ut || ex) && net.plain400) {
+        if (typeof net.plain400 === 'number') net.plain400--;
+        return r.fulfill({ status: 400, contentType: 'application/json', body: J({ error: { code: 400, status: 'INVALID_ARGUMENT' } }) });
+      }
       // net.refuseAll: another device always saves just before this one (every condition fails)
       if ((ut && (!d || d.ut !== ut || net.refuseAll)) || (ex === 'false' && d)) {
         net.refusedWrites++;
@@ -42,7 +48,9 @@ async function device(extra) {
       net.patches.push(name);
       return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: f.at }, updateTime: cloud[name].ut }) });
     }
+    if (method === 'DELETE') { delete cloud[name]; return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
     net.gets++;
+    if (net.failGet === name) return r.fulfill({ status: 403, contentType: 'application/json', body: J({ error: { code: 403, status: 'PERMISSION_DENIED' } }) });
     if (!q.has('mask.fieldPaths')) net.fullGets = (net.fullGets || 0) + 1;
     if (!d) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: { integerValue: String(d.at) }, hash: { stringValue: d.hash }, json: { stringValue: d.json } }, updateTime: d.ut }) });
@@ -424,6 +432,24 @@ test('"지금 동기화" while another sync is on its way waits for its own sync
     await d.page.waitForFunction(() => window.__done === true, null, { timeout: 5000 });
     assert.ok(d.net.gets > gets, 'its own sync looked at the cloud');
     assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 9);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+// ---- round 6: interaction bugs ------------------------------------------------------------------------------------
+test('app: a document that keeps failing does not stop the chart settings from being synced', async () => {
+  const d = await device({ app: true, appBridge, storage: { __rules: J(RULES), __app: J({ symbols: ['BTCUSDT'], font: 12 }) } });
+  try {
+    assert.ok(d.cloud.app);
+    d.net.failGet = 'app';                                      // the floating window's document is refused (403)
+    await d.other(o => { o.ls.zzOther = 5; });                 // another device changes a chart setting
+    await vis(d.page, true); await d.run(35000);
+    const load = d.page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
+    await vis(d.page, false);                                   // back after 35 s: the full sync
+    await d.run(10000);
+    assert.ok(await load, 'the chart settings were taken in');
+    await d.run(5000);
+    assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zzOther')), '5');
     noErrors(d);
   } finally { await d.o.browser.close(); }
 });
