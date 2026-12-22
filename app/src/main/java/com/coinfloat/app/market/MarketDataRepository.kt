@@ -77,6 +77,12 @@ class MarketDataRepository(
                 live[s]?.dayChangePercent() == null
         }
 
+        /**
+         * Whether the chart needs the 24 h snapshot of a symbol: always while its stats row is open (high, low, volume);
+         * with the row folded only the header's 24 h change uses it, and only until the live price carries the 24 h open.
+         */
+        fun dayStatsWanted(statsOpen: Boolean, live: MarketPrice?): Boolean = statsOpen || live?.dayChangePercent() == null
+
         /** After a failed symbol-list download, the next try waits this long. */
         const val VENUE_RETRY_MS = 300_000L
 

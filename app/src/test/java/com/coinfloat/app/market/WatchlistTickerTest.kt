@@ -55,4 +55,14 @@ class WatchlistTickerTest {
         )
         assertEquals(listOf("ETHUSDT", "SOLUSDT", "HL-BTC"), due)
     }
+
+    @Test
+    fun theChartAsksForTheSnapshotOnlyWhenItWouldBeShown() {
+        // before: every symbol switch asked for it, also with the stats row folded and the live change on screen
+        val live = MarketPrice("BTCUSDT", BigDecimal("86000"), dayOpen = BigDecimal("85000"))
+        assertEquals(false, MarketDataRepository.dayStatsWanted(false, live))
+        assertEquals(true, MarketDataRepository.dayStatsWanted(true, live))               // high, low, volume
+        assertEquals(true, MarketDataRepository.dayStatsWanted(false, null))
+        assertEquals(true, MarketDataRepository.dayStatsWanted(false, MarketPrice("BTCUSDT", BigDecimal("86000"))))
+    }
 }
