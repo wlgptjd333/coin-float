@@ -34,6 +34,7 @@ class MiniChartView(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     private val tvSymbol: TextView
+    private val tvSwitchHint: TextView
     private val tvPrice: TextView
     private val btnExpand: TextView
     private val btnClose: TextView
@@ -54,6 +55,8 @@ class MiniChartView(
     private var changePercent: Float? = null
     private var backdrop: Backdrop? = null
     private var lastBgColor: Int? = null
+    // no border at 0 % background, like the price box (it kept a 70 % grey frame around a see-through chart)
+    private var border = true
 
     // Moving window callbacks
     var onMoveStart: (() -> Unit)? = null
@@ -131,7 +134,25 @@ class MiniChartView(
             text = "—"
         }
 
-        symbolContainer.addView(tvSymbol)
+        // the "›" (tap the name for the next coin) beside the name, never cut: a long name such as "xyz:TSLA (HL)" on a
+        // narrow chart is shortened instead (in one text the end with the "›" was cut off)
+        tvSwitchHint = TextView(context).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            text = " ›"
+            visibility = View.GONE
+        }
+        val nameRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            // the name takes the weight: when both do not fit, only the name gives up room
+            addView(tvSymbol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(tvSwitchHint, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+
+        symbolContainer.addView(nameRow)
         symbolContainer.addView(tvPrice)
 
         setupMoveOrClickTouch(symbolContainer, onClick = { onSymbolToggleClicked() })
@@ -325,7 +346,8 @@ class MiniChartView(
         if (symbol != shownSymbol || canCycle != shownCanCycle) {
             shownSymbol = symbol
             shownCanCycle = canCycle
-            tvSymbol.text = if (canCycle) "$symbol ›" else symbol // tap the name to switch to the next coin
+            tvSymbol.text = symbol
+            tvSwitchHint.visibility = if (canCycle) View.VISIBLE else View.GONE // tap the name to switch to the next coin
         }
         this.feedPrice = feedPrice
         this.tickSize = tickSize
@@ -345,8 +367,7 @@ class MiniChartView(
     // fall to show, so the price is neutral (it kept the previous coin's color before).
     private fun renderHeader() {
         val candle = chartView.formingCandle()
-        val price = if (candle != null) PriceFormatter.formatPrice(candle.close.toString(), tickSize)
-        else PriceFormatter.formatPrice(feedPrice, tickSize)
+        val price = formattedPrice(candle)
         val color = if (candle != null) LiveColor.of(candle.open, candle.close, upColor, downColor) else titleColor()
         val change = changePercent?.let { com.coinfloat.app.market.shownPercent(it) }
         if (price == shownPrice && color == shownPriceColor && change == shownChange) return
@@ -361,6 +382,14 @@ class MiniChartView(
             setSpan(ForegroundColorSpan(if (change >= 0f) upColor else downColor), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
+
+    private val headerPrice = HeaderPriceText(
+        { close, tick -> PriceFormatter.formatPrice(close.toString(), tick) },
+        { feed, tick -> PriceFormatter.formatPrice(feed, tick) }
+    )
+
+    private fun formattedPrice(candle: KlineItem?): String =
+        if (candle != null) headerPrice.ofClose(candle.close, tickSize) else headerPrice.ofFeed(feedPrice, tickSize)
 
     fun setActiveInterval(interval: String) {
         currentInterval = interval
@@ -438,7 +467,8 @@ class MiniChartView(
     fun takeMissedCandles(): Boolean = chartView.takeMissedCandles()
 
     private fun normalBorderColor(): Int =
-        if (backdrop == Backdrop.LIGHT) Color.parseColor("#B8C0CC") else Color.argb(180, 0x43, 0x4A, 0x54)
+        if (!border) Color.TRANSPARENT
+        else if (backdrop == Backdrop.LIGHT) Color.parseColor("#B8C0CC") else Color.argb(180, 0x43, 0x4A, 0x54)
 
     fun applyBackgroundStyle(colorHex: String?, opacity: Float) {
         val baseColor = try {
@@ -454,13 +484,16 @@ class MiniChartView(
         val next = Backdrop.of(lum, clampedOpacity)
         val light = next == Backdrop.LIGHT
         val changed = backdrop != next
-        if (bgWithAlpha == lastBgColor && !changed) return
+        val nextBorder = Backdrop.hasBorder(clampedOpacity)
+        if (bgWithAlpha == lastBgColor && !changed && nextBorder == border) return
         lastBgColor = bgWithAlpha
         bgDrawable.setColor(bgWithAlpha)
         backdrop = next
+        border = nextBorder
         bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())
         if (changed) {
             tvSymbol.setTextColor(titleColor())
+            tvSwitchHint.setTextColor(titleColor())
             renderHeader()
             val iconColor = Color.parseColor(if (light) "#4E5663" else "#848E9C")
             btnExpand.setTextColor(iconColor)
