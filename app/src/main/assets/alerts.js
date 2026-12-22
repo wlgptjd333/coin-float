@@ -1203,8 +1203,10 @@ function webCheckAlerts() {
                     if (bars[i].t <= from) continue;
                     var sig = webEvalRule(r, i === bars.length - 1 ? bars : bars.slice(0, i + 1));
                     if (!sig) continue;
-                    // only the candle that just closed makes a sound; what happened while the tab was closed goes to the list
-                    var fresh = bars[i].t === last, ev = webFire(r, sig, false, fresh ? now : bars[i].t + IV_MS[r.interval]);
+                    // only the candle that just closed makes a sound; what happened while the tab was closed goes to the list.
+                    // The newest closed candle counts even when it is newer than `last` (a check in the first seconds after a
+                    // close, inside WEB_SETTLE, already gets that candle from the exchange)
+                    var fresh = i === bars.length - 1 && bars[i].t >= last, ev = webFire(r, sig, false, fresh ? now : bars[i].t + IV_MS[r.interval]);
                     if (ev) { any = true; if (fresh) loud.push(ev); }
                 }
             });
