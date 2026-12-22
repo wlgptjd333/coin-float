@@ -25,12 +25,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -177,7 +182,7 @@ fun SettingsContent(
             }
             GroupDivider()
             ControlBlock("글자 진하기", "${(settings.textOpacity * 100).roundToInt()}%") {
-                SmoothSlider(settings.textOpacity, onTextOpacityChange, 0.1f..1f)
+                SmoothSlider(settings.textOpacity, { onTextOpacityChange(wholePercent(it)) }, 0.1f..1f)
             }
             GroupDivider()
             SwitchRow(
@@ -191,7 +196,7 @@ fun SettingsContent(
             }
             GroupDivider()
             ControlBlock("배경 진하기", "${(settings.backgroundOpacity * 100).roundToInt()}%") {
-                SmoothSlider(settings.backgroundOpacity, onBackgroundOpacityChange, 0f..1f)
+                SmoothSlider(settings.backgroundOpacity, { onBackgroundOpacityChange(wholePercent(it)) }, 0f..1f)
             }
             GroupDivider()
             ControlBlock("여백", "${settings.paddingDp}dp") {
@@ -222,7 +227,7 @@ fun SettingsContent(
                     ms = settings.chartRefreshMs,
                     presets = RefreshInterval.CHART_PRESETS,
                     tag = if (settings.chartRefreshMs <= RefreshInterval.CHART_MIN_MS) "실시간" else null,
-                    rangeHint = "초  (0.25 ~ 60)",
+                    rangeHint = "초 · 0.25 ~ 60",
                     parse = RefreshInterval::parseChartSeconds,
                     note = null,
                     onChange = onChartRefreshMsChange
@@ -314,7 +319,7 @@ private fun RefreshIntervalBlock(ms: Long, onChange: (Long) -> Unit) {
         ms = ms,
         presets = RefreshInterval.PRESETS,
         tag = tag,
-        rangeHint = "초  (0.1 ~ 60)",
+        rangeHint = "초 · 0.1 ~ 60",
         parse = RefreshInterval::parseSeconds,
         note = refreshIntervalNote(ms),
         onChange = onChange
@@ -347,6 +352,17 @@ private fun IntervalBlock(
             Spacer(Modifier.height(8.dp))
             var text by rememberSaveable(title) { mutableStateOf((ms / 1000.0).toString().removeSuffix(".0")) }
             val parsed = parse(text)
+            // saved once the number is finished (Done, or a short pause), not on every key: typing "15" used to
+            // switch the window to 1 s and then 15 s, restarting its price stream each time
+            val save by rememberUpdatedState(onChange)
+            val commit = { if (parsed != null && parsed != ms) save(parsed) }
+            LaunchedEffect(parsed) {
+                kotlinx.coroutines.delay(INTERVAL_TYPING_SAVE_MS)
+                if (parsed != null && parsed != ms) save(parsed)
+            }
+            // the keyboard comes up with the field, instead of a second tap
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -358,19 +374,18 @@ private fun IntervalBlock(
             ) {
                 BasicTextField(
                     value = text,
-                    onValueChange = { v ->
-                        text = v.take(6)
-                        parse(text)?.let(onChange)
-                    },
+                    onValueChange = { v -> text = v.take(6) },
                     singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
                         imeAction = androidx.compose.ui.text.input.ImeAction.Done
                     ),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { typing = false }),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { commit(); typing = false }),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = Cf.Text, fontFamily = FontFamily.Monospace),
                     cursorBrush = SolidColor(Cf.Accent),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focus)
                 )
                 Text(rangeHint, style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
             }
@@ -383,6 +398,11 @@ private fun IntervalBlock(
 }
 
 /** One short line on what [ms] does, in plain words: battery and data detail live in the stability help. */
+private const val INTERVAL_TYPING_SAVE_MS = 700L
+
+/** A slider's 0..1 value in whole percents, as its label shows it: a drag then saves once per percent, not per frame. */
+internal fun wholePercent(v: Float): Float = (v * 100).roundToInt() / 100f
+
 internal fun refreshIntervalNote(ms: Long): String = when {
     ms < 200L -> "체결될 때마다 바로 바뀌어요."
     ms < RefreshInterval.PULSE_FROM_MS -> "가격이 바뀌면 ${RefreshInterval.label(ms)} 안에 보여줘요."
