@@ -41,6 +41,14 @@ function mergeRows(list, add) {
     add.forEach(function (r) { if (r[1] > 0) m[r[0]] = r[1]; });
     return Object.keys(m).map(Number).sort(function (a, b) { return a - b; }).map(function (t) { return [t, m[t]]; });
 }
+// rows no candle on the chart can read (older than the first candle by more than maxAge, see closeAt) are dropped: a pane
+// left on kept one more bucket every poll, and the rows kept across returns to the chart outlived the candles
+function trimRows(rows, maxAge) {
+    var cs = CF.candles(); if (!cs.length || !rows.length) return rows;
+    var from = cs[0].time - maxAge, i = 0;
+    while (i < rows.length && rows[i][0] < from) i++;
+    return i ? rows.slice(i) : rows;
+}
 
 // ---- Coinbase through the app -------------------------------------------------------------------------------------
 var pub = { n: 0, cb: {} };
@@ -133,7 +141,8 @@ function cbpStart() {
         getJson(SPOT + '?symbol=' + base + 'USDT&interval=' + CF.interval() + '&startTime=' + lastBn * 1000 + '&limit=' + Math.min(1000, missed + 2)).then(bnRows)
     ]).then(function (r) {
         if (seq !== cbp.seq) return;
-        cbp.cb = mergeRows(cbp.cb, r[0]); cbp.bn = mergeRows(cbp.bn, r[1]); cbp.key = '';
+        var age = Math.max(cbp.g, CF.secs());
+        cbp.cb = trimRows(mergeRows(cbp.cb, r[0]), age); cbp.bn = trimRows(mergeRows(cbp.bn, r[1]), age); cbp.key = '';
         CF.refreshSub('cbp');
     }, function () { if (seq === cbp.seq) cbpLoad(); });
 }
@@ -145,7 +154,8 @@ function cbpPoll() {
     var bnP = getJson(SPOT + '?symbol=' + base + 'USDT&interval=' + CF.interval() + '&limit=2').then(bnRows);
     Promise.all([cbP, bnP]).then(function (r) {
         if (seq !== cbp.seq) return;
-        cbp.cb = mergeRows(cbp.cb, r[0]); cbp.bn = mergeRows(cbp.bn, r[1]); cbp.key = '';
+        var age = Math.max(cbp.g, CF.secs());
+        cbp.cb = trimRows(mergeRows(cbp.cb, r[0]), age); cbp.bn = trimRows(mergeRows(cbp.bn, r[1]), age); cbp.key = '';
         CF.refreshSub('cbp');
     }, function () { /* keep what is drawn; the next minute tries again */ });
 }
@@ -256,7 +266,7 @@ function dvStart() {
     dvPage(dv.cur, dv.res, last * 1000, now).then(function (p) {
         if (seq !== dv.seq) return;
         if (p.cont && p.cont > last * 1000) { dvLoad(); return; }      // more than one page: start over
-        dv.rows = mergeRows(dv.rows, p.rows); dv.key = '';
+        dv.rows = trimRows(mergeRows(dv.rows, p.rows), Math.max(dv.step, CF.secs())); dv.key = '';
         CF.refreshSub('dvol');
     }, function () { if (seq === dv.seq) dvLoad(); });
 }
@@ -265,7 +275,7 @@ function dvPoll() {
     var seq = dv.seq, now = Date.now();
     dvPage(dv.cur, dv.res, now - 3 * dv.step * 1000, now).then(function (p) {
         if (seq !== dv.seq) return;
-        dv.rows = mergeRows(dv.rows, p.rows); dv.key = '';
+        dv.rows = trimRows(mergeRows(dv.rows, p.rows), Math.max(dv.step, CF.secs())); dv.key = '';
         CF.refreshSub('dvol');
     }, function () { /* next minute */ });
 }
@@ -309,5 +319,5 @@ CF.registerFeature('dvol', {
     }
 });
 
-window.__inst = { cbp: cbp, dv: dv, closeAt: closeAt, mergeRows: mergeRows, baseOf: baseOf, cbpPoints: cbpPoints, dvPoints: dvPoints };
+window.__inst = { cbp: cbp, dv: dv, closeAt: closeAt, mergeRows: mergeRows, trimRows: trimRows, baseOf: baseOf, cbpPoints: cbpPoints, dvPoints: dvPoints };
 })();

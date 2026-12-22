@@ -33,4 +33,18 @@ object EdgeSnap {
         if (viewW <= 0 || oldScreenW == newScreenW || x + viewW != oldScreenW) return null
         return (newScreenW - viewW).coerceAtLeast(0).takeIf { it != x }
     }
+
+    /**
+     * A box gets its first width, [viewW], at the saved [savedX]. Only x is saved, not the screen it was saved on, so a
+     * box flush against the right side of the portrait screen stood in the middle of the landscape one when it was first
+     * shown there (the service restarted, or the box was hidden while the screen turned). It counts as flush when it was
+     * flush when it was last taken off the screen ([wasFlush]), or when it touches the right side of the other
+     * orientation's screen, [otherScreenW] (the same display turned: its height). Then it goes flush against the right side
+     * of this screen. Null when it is not flush or never saved.
+     */
+    fun onFirstLayout(savedX: Int, viewW: Int, screenW: Int, otherScreenW: Int, wasFlush: Boolean): Int? {
+        if (savedX < 0 || viewW <= 0) return null
+        val flush = wasFlush || (otherScreenW != screenW && savedX + viewW == otherScreenW)
+        return if (flush) (screenW - viewW).coerceAtLeast(0) else null
+    }
 }

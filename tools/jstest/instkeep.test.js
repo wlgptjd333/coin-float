@@ -7,6 +7,7 @@ var load = require('./load');
 function tick() { return new Promise(function (r) { setImmediate(r); }); }
 function instCtx() {
     var now = { t: Date.UTC(2026, 11, 22, 9, 30) }, gets = [], sym = 'BTCUSDT', iv = '15m', feats = {}, H = 3600, cs = [];
+    var polls = [];
     var secs = function () { return iv === '15m' ? 900 : 3600; };
     for (var i = 0; i < 1500; i++) cs.push({ time: Math.floor(now.t / 1000 / 900) * 900 - (1499 - i) * 900 });
     function answer(u) {
@@ -36,14 +37,14 @@ function instCtx() {
         json: function (u) { return Promise.resolve(answer(u)); },
         defineSettings: noop, registerSub: noop, registerFeature: function (k, d) { feats[k] = d; },
         symbol: function () { return sym; }, interval: function () { return iv; }, secs: secs, candles: function () { return cs; },
-        nextOpen: function (t) { return t + secs(); }, refreshSub: noop, scheduleLegend: noop, S: function () { return { ma: '0' }; }, hexA: function (c) { return c; }, legCol: function (c) { return c; }
+        nextOpen: function (t) { return t + secs(); }, active: function () { return true; }, refreshSub: noop, scheduleLegend: noop, S: function () { return { ma: '0' }; }, hexA: function (c) { return c; }, legCol: function (c) { return c; }
     };
     var ctx = { window: { CF: CF }, Math: Math, JSON: JSON, Promise: Promise, Object: Object, Array: Array, Error: Error, URL: URL,
                 Date: Object.assign(function (t) { return new Date(t); }, { now: function () { return now.t; }, parse: Date.parse, UTC: Date.UTC }),
-                setInterval: function () { return 1; }, clearInterval: noop, setTimeout: setTimeout, clearTimeout: clearTimeout, document: { hidden: false } };
+                setInterval: function (fn) { polls.push(fn); return 1; }, clearInterval: noop, setTimeout: setTimeout, clearTimeout: clearTimeout, document: { hidden: false } };
     vm.createContext(ctx);
     vm.runInContext(load.read('inst.js'), ctx);
-    return { feats: feats, gets: gets, now: now, I: ctx.window.__inst, set: function (o) { if (o.sym) sym = o.sym; if (o.iv) iv = o.iv; } };
+    return { feats: feats, gets: gets, now: now, cs: cs, polls: polls, I: ctx.window.__inst, set: function (o) { if (o.sym) sym = o.sym; if (o.iv) iv = o.iv; } };
 }
 function count(gets, re) { return gets.filter(function (u) { return re.test(u); }).length; }
 
@@ -88,4 +89,21 @@ test('DVOL: back on the chart, only the rows since then; away too long, in full'
     assert.ok(count(m.gets, /volatility/) >= full * 2 + 1, 'twenty days away: in full');
     f.stop(); m.set({ sym: 'SOLUSDT' }); f.start(); await tick();
     assert.equal(m.I.dv.state, 'none', 'no DVOL for SOL, the kept BTC rows are not shown');
+});
+
+test('a pane left on keeps only the rows the candles on the chart can read', async function () {
+    var m = instCtx();
+    m.feats.cbp.start(); m.feats.dvol.start(); await tick(); await tick();
+    var cbp = m.I.cbp, dv = m.I.dv;
+    var before = {}; m.I.cbpPoints().forEach(function (p) { before[p.time] = p.value; });
+    m.cs.splice(0, 1200);                                    // the chart trimmed its oldest candles (or loaded fewer again)
+    m.now.t += 60000;
+    m.polls.forEach(function (fn) { fn(); }); await tick(); await tick();
+    var first = m.cs[0].time;
+    assert.ok(cbp.cb[0][0] >= first - 900 && cbp.bn[0][0] >= first - 900, 'Coinbase / Binance rows start at the first candle');
+    assert.ok(dv.rows[0][0] >= first - Math.max(dv.step, 900), 'DVOL rows start at the first candle');
+    var pts = m.I.cbpPoints();
+    assert.ok(pts.length > 0 && pts[0].time === first, 'the first candle still has its premium');
+    pts.forEach(function (p) { if (p.time in before) assert.equal(p.value, before[p.time]); });
+    assert.equal(m.I.trimRows([], 900).length, 0);
 });

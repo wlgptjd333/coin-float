@@ -160,13 +160,13 @@ function replayTrade(side) {
     if (RP.pos) {
         var pnl = rpPnl(RP.pos, p);
         RP.trades.push({ side: RP.pos.side, entry: RP.pos.entry, exit: p, t0: RP.pos.t, t1: t, pnl: pnl });
-        RP.marks.push({ time: t, position: RP.pos.side === 'long' ? 'aboveBar' : 'belowBar', shape: 'circle', color: pnl >= 0 ? C.up : C.down, text: (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + '%' });
+        RP.marks.push({ time: t, position: RP.pos.side === 'long' ? 'aboveBar' : 'belowBar', shape: 'circle', up: pnl >= 0, text: (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + '%' });
         RP.pos = null;
         if (side === 'close') { replayMarks(); replayBar(); return; }
     }
     if (side === 'close') return;
     RP.pos = { side: side, entry: p, t: t };
-    RP.marks.push({ time: t, position: side === 'long' ? 'belowBar' : 'aboveBar', shape: side === 'long' ? 'arrowUp' : 'arrowDown', color: side === 'long' ? C.up : C.down, text: side === 'long' ? '롱' : '숏' });
+    RP.marks.push({ time: t, position: side === 'long' ? 'belowBar' : 'aboveBar', shape: side === 'long' ? 'arrowUp' : 'arrowDown', up: side === 'long', text: side === 'long' ? '롱' : '숏' });
     replayMarks(); replayBar();
 }
 function replayMarks() {
@@ -174,7 +174,10 @@ function replayMarks() {
     var ms = mainSeries();
     if (RP.mk && RP.mkOn !== ms) { try { RP.mk.detach(); } catch (e) { /* gone */ } RP.mk = null; }
     if (!RP.mk) { RP.mk = LW.createSeriesMarkers(ms, []); RP.mkOn = ms; }
-    RP.mk.setMarkers(RP.marks.slice().sort(function (a, b) { return a.time - b.time; }));
+    // the colour is looked up here, not kept on the mark: called again after a theme switch, the marks take the new palette
+    RP.mk.setMarkers(RP.marks.map(function (m) {
+        return { time: m.time, position: m.position, shape: m.shape, color: m.up ? C.up : C.down, text: m.text };
+    }).sort(function (a, b) { return a.time - b.time; }));
 }
 function replayInfo() {
     var el = $('rp_info'); if (!el || !RP) return;
@@ -225,10 +228,10 @@ function replayEnd(silent, skipReload) {
     var win = r.trades.filter(function (x) { return x.pnl > 0; }).length, sum = r.trades.reduce(function (s, x) { return s + x.pnl; }, 0);
     var rows = [noteRow('수수료는 빼지 않은 결과예요.')];
     var head = document.createElement('div'); head.className = 'fpi-sum';
-    head.innerHTML = '<span>거래 <b>' + r.trades.length + '번</b></span><span>승률 <b>' + Math.round(win / r.trades.length * 100) + '%</b></span><span>누적 <b style="color:' + (sum >= 0 ? C.up : C.down) + '">' + (sum >= 0 ? '+' : '') + sum.toFixed(2) + '%</b></span>';
+    head.innerHTML = '<span>거래 <b>' + r.trades.length + '번</b></span><span>승률 <b>' + Math.round(win / r.trades.length * 100) + '%</b></span><span>누적 <b class="' + (sum >= 0 ? 'up' : 'down') + '">' + (sum >= 0 ? '+' : '') + sum.toFixed(2) + '%</b></span>';
     rows.unshift(head);
     r.trades.forEach(function (x) {
-        rows.push(el2('div', 'row-opt', '<span style="flex:1">' + (x.side === 'long' ? '롱' : '숏') + ' ' + fmtPrice(x.entry) + ' → ' + fmtPrice(x.exit) + '<small>' + _.crosshairTimeFmt(x.t0) + ' → ' + _.crosshairTimeFmt(x.t1) + '</small></span><b style="color:' + (x.pnl >= 0 ? C.up : C.down) + '">' + (x.pnl >= 0 ? '+' : '') + x.pnl.toFixed(2) + '%</b>'));
+        rows.push(el2('div', 'row-opt', '<span style="flex:1">' + (x.side === 'long' ? '롱' : '숏') + ' ' + fmtPrice(x.entry) + ' → ' + fmtPrice(x.exit) + '<small>' + _.crosshairTimeFmt(x.t0) + ' → ' + _.crosshairTimeFmt(x.t1) + '</small></span><b class="' + (x.pnl >= 0 ? 'up' : 'down') + '">' + (x.pnl >= 0 ? '+' : '') + x.pnl.toFixed(2) + '%</b>'));
     });
     openSheet('리플레이 결과', rows);
 }

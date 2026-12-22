@@ -486,6 +486,13 @@ function gradeTheses(onUpdate) {
 }
 
 var briefCache = {};
+// a briefing is shown again from here for 30 s only: older copies are dropped when one is stored (one per coin opened
+// used to stay for the whole session)
+function briefKeep(sym, d) {
+    var now = Date.now();
+    Object.keys(briefCache).forEach(function (k) { if (now - briefCache[k].at >= 30000) delete briefCache[k]; });
+    briefCache[sym] = { d: d, at: now };
+}
 function briefOpen() {
     var bg = document.getElementById('sheet_bg'), h = document.querySelector('#sheet h3 span');
     return !!(bg && bg.classList.contains('show') && h && h.textContent.indexOf('시장 브리핑') === 0);
@@ -506,7 +513,7 @@ function openBrief(forceRefresh, back) {
         CF.openSheet('시장 브리핑 · ' + esc(base), [ph], null, briefBack);
     }
     briefData(sym, forceRefresh === true).then(function (d) {
-        briefCache[sym] = { d: d, at: Date.now() };
+        briefKeep(sym, d);
         if (seq !== briefSeq || !briefOpen()) return;
         renderBrief(d, base);
     }).catch(function () {
