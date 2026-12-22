@@ -143,12 +143,6 @@ fun SettingsScreen(
         }
     }
 
-    fun openAppInfo() {
-        runCatching {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
-        }
-    }
-
     // the chart's 상승 / 하락 색 is the one setting; the app's own scheme only until the chart has reported its colours
     val chartPal = pal
     val upDown = remember(settings.upDownScheme, chartPal.up, chartPal.down, chartPal.light) {
@@ -312,7 +306,6 @@ fun SettingsScreen(
                             onCustomChartSizeChange = viewModel::updateCustomChartSize,
                             onRefreshMsChange = viewModel::updateRefreshMs,
                             onChartRefreshMsChange = viewModel::updateChartRefreshMs,
-                            onOpenAppInfo = ::openAppInfo,
                             onShowStabilityHelp = { infoSheet = InfoSheet.STABILITY },
                             onOpenAccount = {
                                 returnTab = SettingsViewModel.TAB_SETTINGS
@@ -348,10 +341,8 @@ fun SettingsScreen(
                                 prices = viewModel.marketPrices,
                                 tickers = ticker24hMap,
                                 symbolInfo = symbolInfoMap,
-                                onStartService = viewModel::startService,
                                 onStopService = viewModel::stopService,
                                 onShowOverlay = viewModel::showOverlay,
-                                onHideOverlay = viewModel::hideOverlay,
                                 onOpenOverlayPermission = {
                                     runCatching {
                                         context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))

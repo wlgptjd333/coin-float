@@ -21,6 +21,7 @@ object BarCache {
     const val MAX_TAIL = 100
 
     @Volatile private var dir: File? = null
+    private val tmpSeq = java.util.concurrent.atomic.AtomicLong()
     private val mem = ConcurrentHashMap<String, List<Bar>>()
 
     fun init(context: Context) {
@@ -42,10 +43,10 @@ object BarCache {
         val k = key(symbol, interval)
         mem[k] = bars
         val d = dir ?: return
+        // its own temp file per write: the alarm and the live monitor can save the same chart at the same moment
+        val tmp = File(d, "$k.${System.nanoTime()}.${tmpSeq.incrementAndGet()}.tmp")
         runCatching {
             d.mkdirs()
-            // its own temp file per write: the alarm and the live monitor can save the same chart at the same moment
-            val tmp = File(d, "$k.${Thread.currentThread().id}.${System.nanoTime()}.tmp")
             DataOutputStream(tmp.outputStream().buffered()).use { out ->
                 out.writeInt(VERSION); out.writeInt(bars.size)
                 for (b in bars) {
@@ -54,7 +55,7 @@ object BarCache {
                 }
             }
             if (!tmp.renameTo(File(d, "$k.bin"))) tmp.delete()
-        }
+        }.onFailure { tmp.delete() }                            // a failed write (storage full) leaves no half file behind
     }
 
     private fun read(f: File): List<Bar>? {

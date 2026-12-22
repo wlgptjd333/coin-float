@@ -329,22 +329,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         android.widget.Toast.makeText(context, "시세창을 껐어요", android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    fun hideOverlay() {
-        val context: Context = getApplication()
-        val intent = Intent(context, FloatingOverlayService::class.java).apply {
-            action = FloatingOverlayService.ACTION_HIDE
-        }
-        try {
-            context.startService(intent)
-        } catch (e: Exception) {
-            android.util.Log.e("SettingsViewModel", "Failed to hide overlay: ${e.message}", e)
-        }
-        viewModelScope.launch {
-            settingsRepository.updateOverlayVisible(false)
-        }
-        android.widget.Toast.makeText(context, "시세창을 숨겼어요.", android.widget.Toast.LENGTH_SHORT).show()
-    }
-
     fun showOverlay() {
         val context: Context = getApplication()
         if (!checkOverlayPermission()) {
