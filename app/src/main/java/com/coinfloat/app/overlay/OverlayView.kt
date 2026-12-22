@@ -14,6 +14,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import com.coinfloat.app.market.MarketPrice
 import com.coinfloat.app.market.dayChangePercent
+import com.coinfloat.app.market.shownPercent
 import java.util.Locale
 import com.coinfloat.app.market.PriceFormatter
 import com.coinfloat.app.market.SymbolInfo
@@ -276,7 +277,7 @@ class OverlayView(context: Context) : LinearLayout(context) {
             } else {
                 "$formattedSymbol $formattedPrice"
             }
-            val dayChange = marketPrice?.dayChangePercent()
+            val dayChange = marketPrice?.dayChangePercent()?.let(::shownPercent)
             val change = if (currentSettings.show24hChange) dayChange else null
             // optional: the price itself in the day's rise / fall colour, so the direction shows without extra text
             val tint = if (currentSettings.priceColorByChange && dayChange != null) changeColor(dayChange) else null
