@@ -48,6 +48,20 @@ class MarketDataRepository(
             else -> ConnectionState.DISCONNECTED
         }
 
+        /** After a failed symbol-list download, the next try waits this long. */
+        const val VENUE_RETRY_MS = 300_000L
+
+        /**
+         * Whether a venue's symbol list has to be loaded now. A list in use is kept unless [refreshStale] and it is a day
+         * old ([freshAt] is when it was downloaded): the app process can live for weeks behind the floating window, and
+         * the list used to be read once per process, so new listings stayed unsearchable until the process died.
+         */
+        fun venueNeedsLoad(loaded: Boolean, freshAt: Long?, failedAt: Long?, now: Long, refreshStale: Boolean): Boolean = when {
+            loaded && (!refreshStale || freshAt == null || now - freshAt < SymbolInfoCache.MAX_AGE_MS) -> false
+            now - (failedAt ?: 0L) < VENUE_RETRY_MS -> false
+            else -> true
+        }
+
         /**
          * The symbols to stream. While one of the app's own screens is in front the floating window is hidden
          * (FloatingOverlayService.appInFront), so its coins are not streamed for it: only what the visible screen shows is
@@ -432,28 +446,37 @@ class MarketDataRepository(
     private val venueMutex = Exchange.entries.associateWith { kotlinx.coroutines.sync.Mutex() }
     private val loadedVenues = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Exchange, Boolean>())
     private val venueFailedAt = java.util.concurrent.ConcurrentHashMap<Exchange, Long>()
+    // when the list in use was downloaded (its disk copy's time, or the download's)
+    private val venueFreshAt = java.util.concurrent.ConcurrentHashMap<Exchange, Long>()
     private val activeSymbolLoads = java.util.concurrent.atomic.AtomicInteger(0)
 
-    private suspend fun ensureVenueLoaded(exchange: Exchange): Boolean = venueMutex.getValue(exchange).withLock {
-        if (exchange in loadedVenues) return@withLock true
+    private fun needsLoad(exchange: Exchange, now: Long, refreshStale: Boolean) =
+        venueNeedsLoad(exchange in loadedVenues, venueFreshAt[exchange], venueFailedAt[exchange], now, refreshStale)
+
+    private suspend fun ensureVenueLoaded(exchange: Exchange, refreshStale: Boolean = false): Boolean = venueMutex.getValue(exchange).withLock {
+        val loaded = exchange in loadedVenues
+        if (!needsLoad(exchange, System.currentTimeMillis(), refreshStale)) return@withLock loaded
+        // a list already in use is not read from disk again (it is that same copy): only the download is tried
+        val freshAt = loadVenue(exchange, readDisk = !loaded)
+        if (freshAt != null) {
+            loadedVenues.add(exchange)
+            venueFreshAt[exchange] = freshAt
+        }
         val now = System.currentTimeMillis()
-        if (now - (venueFailedAt[exchange] ?: 0L) < 300_000L) return@withLock false
-        val ok = loadVenue(exchange)
-        if (ok) loadedVenues.add(exchange) else venueFailedAt[exchange] = System.currentTimeMillis()
-        ok
+        if (freshAt == null || now - freshAt >= SymbolInfoCache.MAX_AGE_MS) venueFailedAt[exchange] = now
+        exchange in loadedVenues
     }
 
     /** Loads every venue's symbol list (disk copy first, then the network once a day). True when Binance's is there. */
     suspend fun loadExchangeInfoIfNeeded(): Boolean {
-        if (loadedVenues.size == Exchange.entries.size) return true
         val now = System.currentTimeMillis()
-        val missing = Exchange.entries.filter { it !in loadedVenues && now - (venueFailedAt[it] ?: 0L) >= 300_000L }
+        val missing = Exchange.entries.filter { needsLoad(it, now, refreshStale = true) }
         if (missing.isEmpty()) return Exchange.BINANCE in loadedVenues
         activeSymbolLoads.incrementAndGet()
         if (_symbolInfoCache.value.isEmpty()) _isLoadingSymbols.value = true
         try {
             coroutineScope {
-                missing.map { exchange -> async { ensureVenueLoaded(exchange) } }.forEach { it.await() }
+                missing.map { exchange -> async { ensureVenueLoaded(exchange, refreshStale = true) } }.forEach { it.await() }
             }
         } finally {
             if (activeSymbolLoads.decrementAndGet() == 0) _isLoadingSymbols.value = false
@@ -464,16 +487,18 @@ class MarketDataRepository(
     /** Loads only Hyperliquid's symbol list (used by background alert checks so they never wait on Binance/Variational). */
     suspend fun loadHyperliquidInfoIfNeeded(): Boolean = ensureVenueLoaded(Exchange.HYPERLIQUID)
 
-    private suspend fun loadVenue(exchange: Exchange): Boolean {
+    /** Publishes the venue's list; returns when the list now in use was downloaded, or null when there is none. */
+    private suspend fun loadVenue(exchange: Exchange, readDisk: Boolean): Long? {
         // 1) the copy saved on disk (fresh for a day)
         val file = cacheFileFor(exchange)
-        val cached = file?.let { f ->
+        val cached = if (!readDisk) null else file?.let { f ->
             withContext(Dispatchers.IO) { runCatching { if (f.exists()) SymbolInfoCache.decode(f.readText()) else null }.getOrNull() }
         }
         if (cached != null) {
             publishVenue(exchange, cached.symbols)
-            if (System.currentTimeMillis() - cached.savedAt < SymbolInfoCache.MAX_AGE_MS) return true
+            if (System.currentTimeMillis() - cached.savedAt < SymbolInfoCache.MAX_AGE_MS) return cached.savedAt
         }
+        val inUse = cached?.savedAt ?: venueFreshAt[exchange]
 
         // 2) download (also refreshes a day-old copy; on failure the old copy keeps working)
         return try {
@@ -482,25 +507,26 @@ class MarketDataRepository(
                 Exchange.HYPERLIQUID -> hyperliquidClient.fetchUniverse()
                 Exchange.VARIATIONAL -> variationalClient.fetchUniverse()
             }
-            if (list.isEmpty()) return cached != null
+            if (list.isEmpty()) return inUse
             publishVenue(exchange, list)
+            val downloadedAt = System.currentTimeMillis()
             Log.d(TAG, "Loaded ${list.size} ${exchange.label} symbols")
             if (file != null) withContext(Dispatchers.IO) {
                 runCatching {
                     val tmp = java.io.File(file.parentFile, "${file.name}.tmp")
-                    tmp.writeText(SymbolInfoCache.encode(list, System.currentTimeMillis()))
+                    tmp.writeText(SymbolInfoCache.encode(list, downloadedAt))
                     if (!tmp.renameTo(file)) {
                         file.delete()
                         tmp.renameTo(file)
                     }
                 }
             }
-            true
+            downloadedAt
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load ${exchange.label} symbols: ${e.message}")
-            cached != null
+            inUse
         }
     }
 
