@@ -171,7 +171,7 @@ test('호가 패널: pulled orders are marked in the theme\'s gold ink (raw yell
 
 test('펀딩 · 롱숏 비율: legend colours go through the legend contrast lift (raw yellow was faint on white)', function () {
     var src = cut(load.read('flow.js'), 'function fmtRate(', "name: 'L/S Ratio'");
-    var ls = load.read('flow.js'); ls = ls.slice(ls.indexOf("name: 'L/S Ratio'")); ls = ls.slice(0, ls.indexOf('롱숏 비율 (최근 30일만)'));
+    var ls = load.read('flow.js'); ls = ls.slice(ls.indexOf("name: 'L/S Ratio'")); ls = ls.slice(0, ls.indexOf('롱숏 비율 · 최근 30일만 있어요'));
     [src, ls].forEach(function (s, i) {
         assert.deepEqual(s.match(/style="color:#[0-9A-F]{6}/gi) || [], [], (i ? 'L/S' : 'funding') + ': no raw legend colour');
     });

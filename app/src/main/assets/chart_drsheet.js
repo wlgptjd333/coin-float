@@ -41,7 +41,7 @@ function openDrawingList() {
         rows.push(r);
     });
     if (DR.list.length) {
-        var all = document.createElement('button'); all.className = 'reset down'; all.textContent = '모두 지우기 (↶로 되돌릴 수 있어요)';
+        var all = document.createElement('button'); all.className = 'reset down'; all.textContent = '모두 지우기';
         all.onclick = function () { DR.list = []; DR.sel = null; DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
         rows.push(all);
     }

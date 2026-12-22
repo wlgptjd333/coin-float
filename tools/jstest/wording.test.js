@@ -1,0 +1,53 @@
+// The writing rules of AGENTS.md, checked on the chart's sources: no explanation in brackets outside a setting label's
+// "name (detail)", choices without brackets. alerts.js keeps its own wording tests.
+'use strict';
+var test = require('node:test');
+var assert = require('node:assert');
+var fs = require('fs'), path = require('path');
+var load = require('./load');
+
+var ASSETS = path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets');
+var FILES = fs.readdirSync(ASSETS).filter(function (f) { return /\.js$/.test(f) && f !== 'lightweight-charts.js' && f !== 'alerts.js'; });
+var KO = /[가-힣]/;
+
+// every '...' literal of a source, with the line it starts on
+function literals(src) {
+    var out = [], re = /'((?:[^'\\\n]|\\.)*)'/g, m;
+    while ((m = re.exec(src))) out.push({ s: m[1], line: src.slice(0, m.index).split('\n').length });
+    return out;
+}
+// the labels of every `opts: [[value, 'label'], ...]` of a settings schema
+function optLabels(src) {
+    var out = [], re = /opts:\s*\[/g, m;
+    while ((m = re.exec(src))) {
+        var i = m.index + m[0].length - 1, d = 0, j = i;
+        for (; j < src.length; j++) { if (src[j] === '[') d++; else if (src[j] === ']' && !--d) break; }
+        var body = src.slice(i, j + 1), r = /\[\s*[^,[\]]+,\s*'([^']*)'/g, x;
+        while ((x = r.exec(body))) out.push(x[1]);
+    }
+    return out;
+}
+
+test('choices (segmented buttons) carry no brackets', function () {
+    FILES.forEach(function (f) {
+        optLabels(load.read(f)).forEach(function (l) { assert.ok(!/[()]/.test(l), f + ': choice "' + l + '"'); });
+    });
+});
+
+test('messages, notes, hints, buttons and placeholders carry no explanation in brackets', function () {
+    // only what a person reads as a sentence or a button: toasts, notes, hints, button text, placeholders
+    var call = /(?:toast|noteRow|showHint|CF\.toast)\(\s*'([^']*)'/g, prop = /(?:textContent|placeholder)\s*=\s*'([^']*)'/g, attr = /placeholder="([^"]*)"/g;
+    FILES.concat(['chart.html']).forEach(function (f) {
+        var src = load.read(f);
+        [call, prop, attr].forEach(function (re) {
+            re.lastIndex = 0; var m;
+            while ((m = re.exec(src))) if (KO.test(m[1]) && m[1].indexOf("'") < 0) assert.ok(!/\(/.test(m[1]), f + ': "' + m[1] + '"');
+        });
+    });
+});
+
+test('texts that explained themselves in brackets stay without them', function () {
+    var all = FILES.map(function (f) { return load.read(f); }).join('\n') + load.read('chart.html');
+    ['↶로 되돌릴 수 있어요', '(파일로 옮겨 주세요)', '롱숏 비율 (최근 30일만)', '(매수 − 매도)', '(평균, 되돌린 방향 기준)', 'OTE (ICT)', '(중심 0.705)', '이름 (예:', '(달러 환산)']
+        .forEach(function (t) { assert.ok(all.indexOf(t) < 0, t); });
+});

@@ -365,7 +365,7 @@ function fail(e) { lastError = errText(e); console.warn('sync', lastError); refr
 
 // Settings over the document limit cannot go up until they change: the poll used to find them "changed" every 30 s and ask
 // the cloud for its copy (a request, and the whole text measured again) only for the upload to refuse them once more.
-var BIG_MSG = '설정이 너무 커서 자동 동기화하지 못해요 (파일로 옮겨 주세요)', tooBig = {};
+var BIG_MSG = '설정이 너무 커서 자동 동기화하지 못해요. 파일로 옮겨 주세요', tooBig = {};
 // ---- joining two copies ----------------------------------------------------------------------------------------------
 // When both this device and the cloud had changed a document since the last sync, the newer copy used to replace the other
 // whole: an alert edited on one device was lost to an unrelated chart setting changed on the other a minute later (and the

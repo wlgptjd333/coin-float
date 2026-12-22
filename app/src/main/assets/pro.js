@@ -114,7 +114,7 @@ CF.registerSub('whale', {
         } else if (!wh.rows.length) h += ' <span style="color:' + CF.C.muted + '">' + (bf.total ? '체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : CF.secs() > 3600 ? '1분~15분봉에서 보세요' : '체결 모으는 중') + '</span>';
         if (open) {
             var span = wh.rows.length ? (Date.now() / 1000 - wh.rows[0].time) / 3600 : 0;
-            h += ' <span style="color:' + CF.C.muted + '">· 최근 ' + (span >= 1 ? span.toFixed(1) + '시간' : Math.round(span * 60) + '분') + (bf.total ? ' · 과거 채우는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : '') + ' · 시장가 주문 금액별 누적 (매수 − 매도)</span>';
+            h += ' <span style="color:' + CF.C.muted + '">· 최근 ' + (span >= 1 ? span.toFixed(1) + '시간' : Math.round(span * 60) + '분') + (bf.total ? ' · 과거 채우는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : '') + '</span>';
         }
         return h;
     }
