@@ -24,7 +24,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -223,6 +225,8 @@ object AlertRunner {
         .callTimeout(6, TimeUnit.SECONDS)
         .build()
     private const val BARS = 500
+    private const val HL_INFO = "https://api.hyperliquid.xyz/info"
+    private val JSON = "application/json".toMediaType()
     private const val MAX_CATCHUP = 6
 
     /**
@@ -251,8 +255,7 @@ object AlertRunner {
         com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).get().build())).use { r ->
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
             val a = JSONArray(r.body?.string() ?: "[]")
-            val refNow = r.headers.getDate("Date")?.time ?: now
-            val cur = AlertTime.currentOpen(interval, refNow)
+            val cur = AlertTime.closedCut(interval, now, r.headers.getDate("Date")?.time)
             return (0 until a.length()).map { a.getJSONArray(it) }.filter { it.getLong(0) < cur }.map {
                 Bar(it.getLong(0), it.getString(1).toDouble(), it.getString(2).toDouble(), it.getString(3).toDouble(),
                     it.getString(4).toDouble(), it.getString(5).toDouble(), it.getString(9).toDouble())
@@ -274,8 +277,15 @@ object AlertRunner {
         val coin = repo.getSymbolInfo(symbol)?.pair ?: hl.guessCoin(symbol)
         if (interval !in hl.INTERVALS) throw IllegalStateException("Hyperliquid has no $interval candles")
         val iv = interval
-        val rows = hl.parseCandles(hl.post(hl.candleSnapshotBody(coin, iv, now - hl.intervalMs(iv) * limit, now), http))
-        val cur = AlertTime.currentOpen(interval, now)
+        // the exchange's clock decides what has closed, as for Binance: with a phone clock a few seconds fast the check
+        // ran before the real close and took the forming candle for a closed one (and never checked it again)
+        val req = Request.Builder().url(HL_INFO).post(hl.candleSnapshotBody(coin, iv, now - hl.intervalMs(iv) * limit, now).toRequestBody(JSON)).build()
+        val (body, serverNow) = com.coinfloat.app.market.awaitCall(http.newCall(req)).use { r ->
+            if (!r.isSuccessful) throw IllegalStateException("Hyperliquid HTTP ${r.code}")
+            (r.body?.string() ?: "[]") to r.headers.getDate("Date")?.time
+        }
+        val rows = hl.parseCandles(body)
+        val cur = AlertTime.closedCut(interval, now, serverNow)
         return rows.filter { it[0].toLong() < cur }.map { Bar(it[0].toLong(), it[1], it[2], it[3], it[4], it[5], it[5] / 2) }
     }
 
