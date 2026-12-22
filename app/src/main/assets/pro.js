@@ -421,14 +421,18 @@ function addThesis(d, dir) {
     saveTheses(list);
     CF.toast((dir === 'long' ? '롱' : '숏') + ' 예측을 기록했어요');
 }
+// When each open thesis was last asked about (id -> ms). The tab redraws after every grading, and that redraw graded
+// again: every open thesis was fetched over and over (two requests each) for as long as 내 예측 stayed open.
+var gradeAt = {}, GRADE_GAP = 120000;
 function gradeTheses(onUpdate) {
     if (thesisGradeBusy) return;
     var list = loadTheses(), now = Date.now(), targets = [];
     for (var i = 0; i < list.length && targets.length < 8; i++) {
         var t = list[i];
-        if (!t.done && now - t.at >= 3600000 && /USDT$/.test(t.sym) && !/^HL-/.test(t.sym)) targets.push(t);
+        if (!t.done && now - t.at >= 3600000 && /USDT$/.test(t.sym) && !/^HL-/.test(t.sym) && !(now - (gradeAt[t.id] || 0) < GRADE_GAP)) targets.push(t);
     }
     if (!targets.length) return;
+    targets.forEach(function (t) { gradeAt[t.id] = now; });
     thesisGradeBusy = true;
     var updates = {};
     Promise.all(targets.map(function (t) {
@@ -464,7 +468,7 @@ function gradeTheses(onUpdate) {
             }
             if (now >= t24h) done = true;
             updates[t.id] = { r1h: r1h, r4h: r4h, r24h: r24h, hit: hit, done: done };
-            return true;
+            return r1h !== t.r1h || r4h !== t.r4h || r24h !== t.r24h || hit !== t.hit || done !== t.done;
         });
     })).then(function (changed) {
         thesisGradeBusy = false;
