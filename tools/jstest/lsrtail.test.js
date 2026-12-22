@@ -83,5 +83,7 @@ test('the first download is the shared one: the liquidation map asking for the s
     var lm = src.slice(src.indexOf('function loadLiqMap()'), src.indexOf('var LMAP_MS'));
     assert.match(src.slice(a, b), /sharedJson\(url \+ '&limit=' \+ LSR_ROWS\)/);
     // the same URL as the liquidation map's own (period 1h, 500 rows)
-    assert.match(lm, /sharedJson\(FAPI \+ '\/futures\/data\/globalLongShortAccountRatio\?symbol=' \+ sym \+ '&period=1h&limit=500'\)/);
+    assert.match(lm, /lmRows\(raw\.ls, FAPI \+ '\/futures\/data\/globalLongShortAccountRatio\?symbol=' \+ sym \+ '&period=1h', sharedJson,/);
+    assert.match(lm, /full\(url \+ '&limit=' \+ LM_ROWS\)/);
+    assert.match(lm, /var LM_ROWS = 500\b/);
 });
