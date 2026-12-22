@@ -3386,12 +3386,12 @@ function cmpLegend(i) {
     });
     return parts.join(' ');
 }
-function openCompare() {
+function openCompare(back) {
     var rows = [noteRow('다른 코인을 3개까지 겹쳐서 볼 수 있어요.')];
     cmp.list.forEach(function (sym) {
         var r = document.createElement('div'); r.className = 'row-opt';
         r.innerHTML = '<span style="flex:1"><span style="color:' + cmpText(sym) + '">●</span> ' + sym + '</span><button class="tag" aria-label="빼기" style="color:' + C.down + '">✕</button>';
-        r.querySelector('button').onclick = function () { cmpRemove(sym); cmpSync(); openCompare(); };
+        r.querySelector('button').onclick = function () { cmpRemove(sym); cmpSync(); openCompare(back); };
         rows.push(r);
     });
     if (cmp.list.length < 3) {
@@ -3404,7 +3404,7 @@ function openCompare() {
             v = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!v) return;
             if (!/USDT$/.test(v)) v += 'USDT';
             if (v === symbol || cmp.list.indexOf(v) >= 0) { toast('이미 보고 있는 코인이에요'); return; }
-            cmpAdd(v); cmpSync(); openCompare();
+            cmpAdd(v); cmpSync(); openCompare(back);
         }
         add.querySelector('.sv').onclick = function () { addSym(inp.value); };
         ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT'].filter(function (s) { return s !== symbol && cmp.list.indexOf(s) < 0; }).forEach(function (s) {
@@ -3412,7 +3412,7 @@ function openCompare() {
         });
         rows.push(add);
     }
-    openSheet('코인 비교', rows);
+    openSheet('코인 비교', rows, null, back);
 }
 
 
@@ -4033,7 +4033,7 @@ function changeInterval(i) {
 
 // ---- sheets, settings, indicator catalog & profiles -> moved to chart_sheets.js -------------------------------------
 var indSearchHooks = [];
-function openSheet(title, rows, footer) { return CF.openSheet(title, rows, footer); }
+function openSheet(title, rows, footer, back) { return CF.openSheet(title, rows, footer, back); }
 function closeSheet() { return CF.closeSheet(); }
 function openSettings(key, back) { return CF.openSettings(key, back); }
 function openIndicators() { return CF.openIndicators(); }
