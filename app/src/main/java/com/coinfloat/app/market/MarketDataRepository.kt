@@ -61,7 +61,7 @@ class MarketDataRepository(
         }
 
         /**
-         * The watchlist rows that need a 24 h snapshot now. Variational has none; a row fetched within [maxAgeMs] waits;
+         * The watchlist rows that need a 24 h snapshot now. A row fetched within [maxAgeMs] waits;
          * and a row whose live price already carries the 24 h open ([MarketPrice.dayChangePercent]) shows the live change,
          * not the snapshot, so its request would only be thrown away.
          */
@@ -72,8 +72,7 @@ class MarketDataRepository(
             now: Long,
             maxAgeMs: Long
         ): List<String> = symbols.map { it.uppercase() }.distinct().filter { s ->
-            Exchange.of(s) != Exchange.VARIATIONAL &&
-                now - (fetchedAt[s] ?: 0L) >= maxAgeMs &&
+            now - (fetchedAt[s] ?: 0L) >= maxAgeMs &&
                 live[s]?.dayChangePercent() == null
         }
 

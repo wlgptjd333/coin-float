@@ -49,7 +49,7 @@ class WatchlistTickerTest {
             "ETHUSDT" to MarketPrice("ETHUSDT", BigDecimal("3000"))                 // no 24 h open yet
         )
         val due = MarketDataRepository.watchlistTickersDue(
-            listOf("btcusdt", "ETHUSDT", "SOLUSDT", "XRPUSDT", "VAR-SOXL", "HL-BTC"),
+            listOf("btcusdt", "ETHUSDT", "SOLUSDT", "XRPUSDT", "HL-BTC"),
             mapOf("XRPUSDT" to now - 10_000L, "SOLUSDT" to now - 60_000L),
             live, now, 60_000L
         )
