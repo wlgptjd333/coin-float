@@ -112,3 +112,26 @@ test('undo on the same coin still brings the drawing back selected, with a fresh
     assert.equal(s.DR.sel, 3);
     assert.equal(s.DR.nextId, 4);
 });
+
+test('a drag cut short by a second finger puts the drawing back where it was', function () {
+    var s = sandbox([['function cancelGesture()', 'function swallow(']]);
+    var d = { id: 1, type: 'channel', a: { time: 100, price: 10 }, b: { time: 200, price: 20 }, off: -2, fib: undefined };
+    delete d.fib;
+    s.DR.list = [d]; s.DR.save();
+    s.gesture = { mode: 'move', d: d, moved: false, snap: JSON.stringify(d) };
+    d.a = { time: 130, price: 12 }; d.b = { time: 230, price: 22 }; d.offR = 0.9;   // what onMove did while the finger moved
+    s.gesture.moved = true;
+    s.cancelGesture();
+    assert.equal(s.gesture, null);
+    assert.deepEqual(d, { id: 1, type: 'channel', a: { time: 100, price: 10 }, b: { time: 200, price: 20 }, off: -2 });
+    assert.strictEqual(s.DR.list[0], d, 'the same object stays in the list');
+    assert.equal(s.store['dr.BTCUSDT'], JSON.stringify([d]), 'what is on screen is what is saved');
+});
+
+test('a cancelled tap that never moved leaves the drawing alone', function () {
+    var s = sandbox([['function cancelGesture()', 'function swallow(']]);
+    var d = hline(1, 100);
+    s.gesture = { mode: 'move', d: d, moved: false, snap: JSON.stringify(hline(1, 50)) };
+    s.cancelGesture();
+    assert.equal(d.a.price, 100);
+});

@@ -3609,12 +3609,12 @@ function onDown(e) {
         if (DR.hidden) return;
         var sel = DR.list.filter(function (d) { return d.id === DR.sel; })[0];
         var hk = sel && !sel.lock ? hitHandle(sel, p) : null;
-        if (hk) gesture = { mode: 'handle', d: sel, which: hk, startP: p, moved: false };
+        if (hk) gesture = { mode: 'handle', d: sel, which: hk, startP: p, moved: false, snap: JSON.stringify(sel) };
         else {
             var d = hitDrawing(p);
             if (!d) { return; }
             DR.sel = d.id; refreshRail();
-            gesture = { mode: d.lock ? 'select' : 'move', d: d, startP: p, moved: false, orig: { a: px(d.a), b: d.b ? px(d.b) : null, c: d.c ? px(d.c) : null } };
+            gesture = { mode: d.lock ? 'select' : 'move', d: d, startP: p, moved: false, snap: d.lock ? null : JSON.stringify(d), orig: { a: px(d.a), b: d.b ? px(d.b) : null, c: d.c ? px(d.c) : null } };
         }
     }
     gesture.id = e.pointerId;
@@ -3693,7 +3693,17 @@ function onUp(e) {
     }
     DR.redraw();
 }
-function cancelGesture() { gesture = null; DR.draft = null; showHint(''); DR.redraw(); }
+// A drag that does not finish (a second finger for a pinch, the system taking the touch) puts the drawing back where
+// it was: it was moved on screen only, never saved, so it jumped back on the next start and its line alert stayed behind.
+function cancelGesture() {
+    var g = gesture; gesture = null; DR.draft = null;
+    if (g && g.d && g.moved && g.snap) {
+        var d = g.d, o = JSON.parse(g.snap);
+        Object.keys(d).forEach(function (k) { if (!(k in o)) delete d[k]; });
+        Object.keys(o).forEach(function (k) { d[k] = o[k]; });
+    }
+    showHint(''); DR.redraw();
+}
 function swallow(e) {
     if (gesture || Date.now() < swallowUntil) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }
 }
