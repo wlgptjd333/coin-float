@@ -356,7 +356,7 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
     var i = new URLSearchParams(location.search).get('i') || readLast().i || '', stored = null;
     try { stored = JSON.parse(localStorage.getItem('cf.interval')); } catch (e) { /* none */ }
     var iv = IVS.test(i) ? i : stored != null ? norm(stored) : norm(i || '15m');
-    var url = 'https://fapi.binance.com/fapi/v1/klines?symbol=' + encodeURIComponent(firstSym) + '&interval=' + iv + '&limit=1500';
+    var url = 'https://fapi.binance.com/fapi/v1/klines?symbol=' + encodeURIComponent(firstSym) + '&interval=' + iv + '&limit=1500';   // chart.js REST, PAGE
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
     var p = new Promise(function (res, rej) {
         var t = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, 20000);   // chart.js's own limit
