@@ -539,10 +539,10 @@ function liqItems(w, h, fn) {
     }
     bubbleFrame('liq', liq.list, cfg, cfg.minUsd, function (e) { return (3 + Math.sqrt(e.usd) / 30) * cfg.size; }, w, h).forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank, b.bar); });
 }
-// A new liquidation / large trade makes its bubble ring once (an expanding outline for 1.2 s), so a cascade catches the
+// A new liquidation / large trade makes its bubble ring once (an expanding outline for 1 s), so a cascade catches the
 // eye the moment it happens, while the bars below only grow. The ring is an element over the pane that the browser
-// animates by itself: drawn on the canvas it needed the whole chart repainted every frame for as long as a cascade lasted.
-var FLASH_MS = 1200;
+// animates by itself (30 frames a second, slowing down as it grows): drawn on the canvas it needed the whole chart repainted every frame for as long as a cascade lasted.
+var FLASH_MS = 1000;
 // The event is only recorded here; the ring starts when a paint finds a drawn bubble for it (an event under the limit
 // or off screen costs nothing).
 function flashStart(o, f) { f.ms = Date.now(); o.flash = f; }
@@ -557,7 +557,7 @@ function flashRing(ctx, o, match, x, y, r, col, diamond) {
         var el = o.ring = document.createElement('div'), side = (r + 17) * (diamond ? 1.18 * Math.SQRT2 : 2), turn = diamond ? 'rotate(45deg) ' : '';
         el.style.cssText = 'position:absolute;z-index:3;will-change:transform,opacity;pointer-events:none;box-sizing:border-box;border:2px solid ' + col + ';width:' + side + 'px;height:' + side + 'px;margin:' + -side / 2 + 'px;' + (diamond ? '' : 'border-radius:50%;');
         box.appendChild(el);
-        el.animate([{ transform: turn + 'scale(' + (r + 3) / (r + 17) + ')', opacity: 0.85 }, { transform: turn + 'scale(1)', opacity: 0 }], { duration: FLASH_MS, easing: 'steps(15)' })
+        el.animate([{ transform: turn + 'scale(' + (r + 3) / (r + 17) + ')', opacity: 0.85, easing: 'ease-out' }, { transform: turn + 'scale(1)', opacity: 0 }], { duration: FLASH_MS, easing: 'steps(30)' })
             .onfinish = function () { el.remove(); if (o.ring === el) o.ring = null; };
     }
     if (o.ring) { o.ring.style.left = x + 'px'; o.ring.style.top = y + 'px'; }

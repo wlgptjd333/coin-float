@@ -1,6 +1,7 @@
 package com.coinfloat.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -139,9 +140,11 @@ fun SettingsContent(
                 title = if (more) "세부 설정 접기" else "세부 설정",
                 onClick = { more = !more },
                 trailing = {
+                    val turn by animateFloatAsState(if (more) 180f else 0f, label = "moreArrow")
                     Icon(
-                        if (more) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = null, tint = Cf.TextMuted
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = null, tint = Cf.TextMuted,
+                        modifier = Modifier.graphicsLayer { rotationZ = turn }
                     )
                 }
             )
