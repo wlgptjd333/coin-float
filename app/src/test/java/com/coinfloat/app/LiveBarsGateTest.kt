@@ -66,4 +66,12 @@ class LiveBarsGateTest {
         assertTrue(LiveBars.isData(isHl = false, JSONObject("{\"stream\":\"btcusdt@kline_1m\",\"data\":{\"s\":\"BTCUSDT\",\"k\":{\"i\":\"1m\"}}}")))
         assertFalse(LiveBars.isData(isHl = false, JSONObject("{\"result\":null,\"id\":1}")))
     }
+
+    @Test fun aSignalAlreadyBookedIsNotLookedUpAgain() {
+        // the same signal on the next 0.7 s tick: no store read
+        assertFalse(com.coinfloat.app.alerts.LiveBars.unbooked("vol-100", "vol-100"))
+        // a new candle's signal, or nothing booked yet (after an edit the list is cleared)
+        assertTrue(com.coinfloat.app.alerts.LiveBars.unbooked("vol-100", "vol-200"))
+        assertTrue(com.coinfloat.app.alerts.LiveBars.unbooked(null, "vol-100"))
+    }
 }
