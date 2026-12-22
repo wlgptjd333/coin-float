@@ -315,3 +315,86 @@ test('back on the page while the upload made when it hid is still on its way: th
     noErrors(d);
   } finally { await d.o.browser.close(); }
 });
+
+test('an alert deleted here and edited on another device: the later of the two decides, both ways', async () => {
+  const d = await device();
+  try {
+    // edited there first, deleted here later: it stays deleted
+    d.net.down = true;
+    await d.other(o => { rule(o, 'r1').mult = 7; });
+    await d.run(5000);
+    await deleteRuleHere(d.page, 'r1');
+    await d.run(35000);                                         // the poll saw the deletion; the upload failed
+    d.net.down = false;
+    await d.run(60000);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r1'), undefined, 'the later deletion wins');
+    assert.strictEqual(await localRule(d.page, 'r1'), undefined);
+    assert.ok(rule(chartDoc(d.cloud), 'r2'), 'the other rule is untouched');
+    // deleted here first (while offline), edited there later: the edit wins, the rule comes back
+    d.net.down = true;
+    await deleteRuleHere(d.page, 'r2');
+    await d.run(35000);
+    await d.other(o => { rule(o, 'r2').mult = 11; });
+    d.net.down = false;
+    await d.run(60000);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 11, 'the later edit wins');
+    assert.strictEqual((await localRule(d.page, 'r2')).mult, 11, 'and is back here');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('another device saves between this one\'s look and its write (an old version writing without conditions): both edits survive', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    d.net.hold = m => m === 'PATCH';                           // this device's upload is on its way
+    await d.run(35000);
+    assert.strictEqual(d.net.held.length, 1);
+    d.net.hold = null;
+    await d.other(o => { rule(o, 'r1').mult = 7; });          // the other device's whole document lands first
+    await Promise.all(d.net.held.map(f => f()));
+    await d.run(60000);
+    const c = chartDoc(d.cloud);
+    assert.ok(d.net.refusedWrites >= 1, 'the write based on the older copy was refused');
+    assert.strictEqual(rule(c, 'r1').mult, 7, 'the other device\'s edit');
+    assert.strictEqual(rule(c, 'r2').mult, 9, 'and this one');
+    assert.strictEqual((await localRule(d.page, 'r1')).mult, 7);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('writes refused again and again: a few tries a poll, never a loop', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    d.net.refuseAll = true;
+    const w0 = d.net.writes, g0 = d.net.gets;
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    await d.run(150000);                                        // five polls
+    const writes = d.net.writes - w0, gets = d.net.gets - g0;
+    assert.ok(writes >= 2, 'it kept trying: ' + writes);
+    assert.ok(writes <= 10 && gets <= 20, 'at most two writes a poll: ' + writes + ' writes, ' + gets + ' reads');
+    d.net.refuseAll = false;
+    await d.run(35000);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 9, 'and the edit goes up once the cloud takes it');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('a sync state whose agreed copy is unreadable: the join still keeps an edit from each side', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    await d.page.evaluate(() => { const st = window.__cloud.state; st.docs.chart.base = 'garbage'; localStorage.setItem('cfsync', JSON.stringify(st)); });
+    await d.other(o => { o.ls.zzOther = 4; });
+    await flipBoll(d.page);
+    const mine = await d.page.evaluate(() => window.CF.ind.boll);
+    await d.run(60000);
+    const c = chartDoc(d.cloud);
+    assert.strictEqual(c.ls.zzOther, 4);
+    assert.strictEqual(c.ls.ind.boll, mine);
+    assert.strictEqual(await d.page.evaluate(() => window.CF.ind.boll), mine);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
