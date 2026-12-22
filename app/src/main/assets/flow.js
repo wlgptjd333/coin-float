@@ -2143,12 +2143,33 @@ function loadLiqMap() {
         });
         lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true;
         lmap.end = kl.length ? Math.max(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;
+        lmap.kept = { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end };
         CF.redraw();
     }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
+// The model is built from hourly history (three requests of 500 rows) and refreshed every LMAP_MS. Coming back to the
+// app restarts every feature, and each return downloaded all of it again: a model younger than LMAP_MS is now drawn
+// again (with the prices seen since, which clear the levels they swept) and the refresh comes when it falls due.
+var LMAP_MS = 10 * 60 * 1000;
+function lmSchedule(ms) {
+    clearTimeout(lmap.timer);
+    lmap.timer = setTimeout(function () { if (!document.hidden && CF.active()) loadLiqMap(); lmSchedule(LMAP_MS); }, ms);
+}
 CF.registerFeature('liqmap', {
-    start: function () { lmap.off = CF.layer('top', paintLiqMap); loadLiqMap(); lmap.timer = setInterval(function () { if (!document.hidden && CF.active()) loadLiqMap(); }, 10 * 60 * 1000); },
-    stop: function () { lmap.seq++; clearInterval(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = []; }
+    start: function () {
+        lmap.off = CF.layer('top', paintLiqMap);
+        var k = lmap.kept, age = k && k.sym === CF.symbol() ? Date.now() - k.at : Infinity;
+        if (age >= 0 && age < LMAP_MS) {
+            lmap.levels = k.levels; lmap.end = k.end; lmap.sym = k.sym; lmap.ready = true;
+            lmap.lo = k.lo != null ? k.lo : Infinity; lmap.hi = k.hi != null ? k.hi : -Infinity;
+            CF.redraw();
+        } else { loadLiqMap(); age = 0; }
+        lmSchedule(LMAP_MS - age);
+    },
+    stop: function () {
+        if (lmap.kept && lmap.kept.sym === lmap.sym) { lmap.kept.lo = lmap.lo; lmap.kept.hi = lmap.hi; }   // the sweeps so far
+        lmap.seq++; clearTimeout(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = [];
+    }
 });
 
 // =====================================================================================================
