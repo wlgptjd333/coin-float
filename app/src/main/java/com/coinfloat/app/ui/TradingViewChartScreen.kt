@@ -1433,6 +1433,8 @@ private class ChartBridge(
             st.keys().asSequence().toList().filter { it !in ids }.forEach { st.remove(it) }
             store.saveState(st)
         }
+        com.coinfloat.app.alerts.BarCache.init(ctx)
+        com.coinfloat.app.alerts.BarCache.retain(rules.map { it.symbol to it.interval })
         com.coinfloat.app.alerts.AlertScheduler.schedule(ctx)
         com.coinfloat.app.alerts.LiveAlertMonitor.refresh(ctx)
         return rules.size.toString()

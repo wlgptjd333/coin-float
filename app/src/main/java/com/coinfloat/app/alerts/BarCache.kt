@@ -28,6 +28,8 @@ object BarCache {
         if (dir == null) dir = File(context.applicationContext.cacheDir, "alert_bars")
     }
 
+    internal fun useDir(d: File) { dir = d }                  // tests
+
     private fun key(symbol: String, interval: String) = "${symbol.uppercase()}_$interval"
 
     fun get(symbol: String, interval: String): List<Bar>? {
@@ -56,6 +58,16 @@ object BarCache {
             }
             if (!tmp.renameTo(File(d, "$k.bin"))) tmp.delete()
         }.onFailure { tmp.delete() }                            // a failed write (storage full) leaves no half file behind
+    }
+
+    /**
+     * Drops the candles of every chart no rule uses any more ([keep]: symbol to interval). Each chart ever checked left
+     * its file (about 28 KB) and its copy in memory behind after its rules were deleted.
+     */
+    fun retain(keep: Collection<Pair<String, String>>) {
+        val names = keep.map { key(it.first, it.second) }.toSet()
+        mem.keys.filter { it !in names }.forEach { mem.remove(it) }
+        dir?.listFiles()?.forEach { f -> if (f.name.endsWith(".bin") && f.name.removeSuffix(".bin") !in names) f.delete() }
     }
 
     private fun read(f: File): List<Bar>? {

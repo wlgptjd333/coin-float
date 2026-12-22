@@ -184,6 +184,10 @@ object AlertTime {
 
 /** How a rule's saved state ("last" candle checked, "keys" of the signals already sent) follows edits and checks. */
 object AlertCursor {
+    /** [key] is among the signal keys already sent for a rule. */
+    fun sent(keys: org.json.JSONArray?, key: String): Boolean =
+        keys != null && (0 until keys.length()).any { keys.optString(it) == key }
+
     /**
      * The state of a rule that is new, switched on again or edited: checking starts at the newest closed candle ([last]).
      * The signals already sent are kept while the rule watches the same coin, interval and kind ([keepKeys]): a live
