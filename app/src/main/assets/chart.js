@@ -3573,7 +3573,7 @@ function openCompare(back) {
     var rows = [noteRow('다른 코인을 3개까지 겹쳐서 볼 수 있어요.')];
     cmp.list.forEach(function (sym) {
         var r = document.createElement('div'); r.className = 'row-opt';
-        r.innerHTML = '<span style="flex:1"><span style="color:' + cmpText(sym) + '">●</span> ' + sym + '</span><button class="tag" aria-label="빼기" style="color:' + C.down + '">✕</button>';
+        r.innerHTML = '<span style="flex:1"><span style="color:' + cmpText(sym) + '">●</span> ' + sym + '</span><button class="tag down" aria-label="빼기">✕</button>';
         r.querySelector('button').onclick = function () { cmpRemove(sym); cmpSync(); openCompare(back); };
         rows.push(r);
     });
@@ -4172,7 +4172,7 @@ function refreshDrBar() {
     if (drAlertHook && (d.type === 'hline' || d.type === 'hray' || d.type === 'trend' || d.type === 'ray')) html += '<button class="tag" data-a="alert" aria-label="알람">🔔 알람</button><span class="vsep"></span>';
     html += '<button class="tag" data-a="lock" aria-label="잠금">' + (d.lock ? '🔒' : '🔓') + '</button><button class="tag" data-a="dup" aria-label="복제">복제</button><span class="vsep"></span>';
     html += '<button class="tag" data-a="cfg" aria-label="설정">⚙ 설정</button>' +
-        '<span class="vsep"></span><button class="tag" data-a="x" style="color:' + C.down + '">삭제</button>';
+        '<span class="vsep"></span><button class="tag down" data-a="x">삭제</button>';
     bar.innerHTML = html; bar.className = 'show';
 }
 $('dr_bar').addEventListener('click', function (e) {
