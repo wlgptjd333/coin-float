@@ -759,8 +759,14 @@ class BinanceFuturesClient(
         }
     }
 
-    /** Every contract's 24 h price change and turnover in one request (the market list). */
-    suspend fun fetchAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
+    // The every-contract answer (about 300 KB, request weight 40) for both the market list and the home radar: opening the
+    // list right after the home screen, or both asking at once, downloaded it twice.
+    private val allTickers = SharedFetch<List<MarketTicker>>(DAY_STATS_MAX_AGE_MS, keep = { it.isNotEmpty() })
+
+    /** Every contract's 24 h price change and turnover in one request (the market list, the home radar). */
+    suspend fun fetchAllTickers(): List<MarketTicker> = allTickers.get { downloadAllTickers() }
+
+    private suspend fun downloadAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
         get("https://fapi.binance.com/fapi/v1/ticker/24hr").use { response ->
             if (!response.isSuccessful) throw Exception("Failed to fetch tickers: HTTP ${response.code}")
             val arr = JSONArray(response.body?.string() ?: throw Exception("Empty body"))

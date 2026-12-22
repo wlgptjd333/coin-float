@@ -1,6 +1,8 @@
 package com.coinfloat.app.market
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -125,6 +127,25 @@ class Expiring<T : Any>(private val maxAgeMs: Long, private val clock: () -> Lon
 
     fun put(value: T) {
         entry = clock() to value
+    }
+}
+
+/**
+ * One download shared by everyone who asks for it within [maxAgeMs]: callers that arrive while it runs wait for it
+ * instead of starting their own, and a caller right after it gets the same answer. A failed or cancelled download, or
+ * an answer [keep] refuses (an empty list), is not kept; the next caller tries again.
+ */
+class SharedFetch<T : Any>(
+    maxAgeMs: Long,
+    private val keep: (T) -> Boolean = { true },
+    clock: () -> Long = { System.currentTimeMillis() }
+) {
+    private val last = Expiring<T>(maxAgeMs, clock)
+    private val running = Mutex()
+
+    suspend fun get(load: suspend () -> T): T {
+        last.get()?.let { return it }
+        return running.withLock { last.get() ?: load().also { if (keep(it)) last.put(it) } }
     }
 }
 
