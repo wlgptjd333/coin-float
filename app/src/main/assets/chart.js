@@ -970,7 +970,7 @@ function histPts() {
 // The candle, its volume bar and the price follow every tick; the indicator lines and panes follow at most every
 // indGap() ms, which only grows past the tick rate once thousands of older candles are loaded (zoomed far out). Their
 // values (D) are always current, so the legend reads the same numbers; a candle that opens always draws at once.
-var indLast = 0, indPend = -1, indTimer = 0;
+var indLast = 0, indPend = -1, indTimer = 0, indPendAt = 0;
 var FRAME_MS = 17;
 function indGap() { return Math.max(klineMinMs(), Math.min(2000, candles.length / 10)); }
 function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLast = 0; ungate(); }
@@ -1004,7 +1004,9 @@ function liveUpd(s, p) {
 function flushInd() {
     indTimer = 0;
     var i = indPend; indPend = -1;
-    if (i >= 0 && i === candles.length - 1) { indLast = Date.now(); pushInd(i); }
+    // the gap counts from the candle that was held, not from this late send: counted from here, every later candle
+    // came a little "too early" and was held too, so one held point kept the chart on two repaints per candle
+    if (i >= 0 && i === candles.length - 1) { indLast = indPendAt; pushInd(i); }
 }
 function pushLast() {
     var i = candles.length - 1, c = candles[i], now = Date.now();      // before the work below: the gap counts from the candle
@@ -1036,7 +1038,7 @@ function pushLast() {
         clearTimeout(indTimer); indTimer = 0; indPend = -1;
         pushInd(i); indLast = now;
     } else {
-        indPend = i;
+        indPend = i; indPendAt = now;
         if (!indTimer) indTimer = setTimeout(flushInd, Math.max(0, indGap() - (now - indLast)));
     }
     emitData(isNew ? 'new' : 'last');
