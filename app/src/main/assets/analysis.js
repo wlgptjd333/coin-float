@@ -138,10 +138,7 @@ CF.defineSettings('auto', {
         { k: 'ch', t: 'bool', label: '채널 · 삼각수렴 · 쐐기', def: true },
         { k: 'bigCh', t: 'bool', label: '큰 봉 채널', def: false },
         { k: 'bigChExt', t: 'bool', label: '채널 확장선', def: false, showIf: function (c) { return !!c.bigCh; } },
-        { t: 'custom', build: function () { return pinRow(); } },
-        { t: 'note', label: '큰 흐름 지지 · 저항은 한 단계 큰 봉(15분 → 4시간, 1시간 → 일봉 …)으로 그려요. 피보나치 모든 비율을 끄면 지금 파동은 0.705 · 0.786, 큰 파동은 가격 위 · 아래 두 줄만 보여요.\n큰 봉 채널: 일봉(일봉 이상 차트는 주봉)의 마감된 고점 · 저점 두 개씩으로 그린 평행 채널 하나예요. 그 봉이 마감할 때만 다시 계산해서, 하루 동안은 같은 선이에요. 확장선은 채널 폭만큼 위 · 아래로 한 번 더 그린 선이에요.' },
-        { t: 'note', label: '기준: 지금 보는 봉의 마감된 최근 500개만 씁니다. 화면 크기, 확대, 로그 · 일반 축, 폰 · PC와 상관없이 같은 코인 · 같은 봉이면 같은 선이고, 봉이 마감할 때만 바뀝니다. 봉 단위가 다르면 500봉의 기간이 달라서(1시간봉 약 3주, 4시간봉 약 3달, 일봉 약 1년반) 선도 달라집니다.\n지지 · 저항: 고점 · 저점이 세 번 이상 멈춘 가격대. 지금 가격에서 가까운 순서로 위 · 아래 각각 정한 개수만큼.\n추세선: 저점(고점)을 세 번 이상 이은 선 중 아직 안 깨진 것, 최근 것부터.\n피보나치: 500봉 안에서 가격이 아직 그 안에 있는 가장 최근의 큰 파동(ATR 8배 이상, 없으면 500봉의 최고 · 최저).\n점: 선을 만든 고점 · 저점. 점선: 앞으로 이어 그린 부분.\n선 이름 · 숫자는 봉을 가리지 않는 자리로 옮겨지고, 자리가 없으면 숨습니다.' },
-        { t: 'note', label: '백테스트(BTC 2018~2026, 15분 · 1시간 · 4시간, tools/backtest/levels.js): 같은 거리의 가짜 선과 비교하면 오더블록(+2 ~ +3%p)과 지금 파동의 깊은 피보나치 0.705 · 0.786(+2 ~ +5%p)만 조금 나았고, 지지 · 저항, 추세 · 채널, 골든 포켓(0.618 ~ 0.65), FVG(50% 선 · 큰 갭 · 큰 봉 갭 포함), 하모닉은 차이가 없었습니다. 그래서 FVG와 하모닉은 뺐습니다. 선은 자리 지도이고, 맞는다는 보장이 아닙니다. 자세한 순위는 지표 › 위키 › 지지 · 저항.' }
+        { t: 'custom', build: function () { return pinRow(); } }
     ]
 });
 var st = { key: '', r: null, p: null, show: null, off: null, offT: null, offAx: null, anim: 0 };
@@ -527,10 +524,10 @@ function legend() {
 // ---- 지금 선 고정: the lines on screen become ordinary drawings, and the auto analysis goes off ----------------------------
 function pinRow() {
     var b = document.createElement('button'); b.className = 'row-opt';
-    b.innerHTML = '<span>지금 선 고정<small>보이는 선을 그림으로 옮기고 자동 분석은 꺼요</small></span>';
+    b.innerHTML = '<span>지금 선 고정<small>지금 선을 그림으로 남겨요</small></span>';
     b.onclick = function () {
         var s = st.show, cs = CF.candles(), n = cs.length, out = [], T = function (i) { return cs[Math.max(0, Math.min(n - 1, i))].time; };
-        if (!CF.ind.auto || !s || !n || !CF.addDrawings) { CF.toast('자동 분석을 켜면 그 선을 고정할 수 있어요'); return; }
+        if (!CF.ind.auto || !s || !n || !CF.addDrawings) { CF.toast('자동 분석을 먼저 켜 주세요'); return; }
         var P = CF.patterns, last = T(n - 1);
         s.sup.concat(s.res).forEach(function (l) { out.push({ type: 'hline', a: { time: last, price: l.price }, col: s.sup.indexOf(l) >= 0 ? CF.C.up : CF.C.down }); });
         s.big.forEach(function (l) { out.push({ type: 'hline', a: { time: last, price: l.price }, col: CF.C.inkDim, w: 2 }); });
@@ -565,7 +562,7 @@ if (btn) btn.onclick = function () {
     var on = !CF.ind.auto;
     if (on && !CF.reducedMotion()) st.anim = Date.now();
     CF.setInd('auto', on); sync(on);
-    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.ch && !st.show.fib && !st.show.obs.length && !st.show.big.length) CF.toast('지금 화면 가까이에는 뚜렷한 선이 없어요');
+    if (on && st.r && !st.show.sup.length && !st.show.res.length && !st.show.lines.length && !st.show.ch && !st.show.fib && !st.show.obs.length && !st.show.big.length) CF.toast('이 근처에는 뚜렷한 선이 없어요');
 };
 CF.onData(function (kind) { if (kind === 'last') return; sync(false); });
 // (L on / off changes only how the lines are drawn, not which lines: see compute)

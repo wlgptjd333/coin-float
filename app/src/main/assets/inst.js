@@ -67,11 +67,9 @@ function cbFetch(path) {
 // =====================================================================================================
 CF.defineSettings('cbp', {
     title: '코인베이스 프리미엄 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('cbp'); },
-    help: '코인베이스 프리미엄\n\n코인베이스 달러 가격이 바이낸스 USDT 가격보다 몇 % 높은지예요. 미국 쪽 현물 수요를 봐요.\n• 양수가 이어지면 미국 쪽 매수 우위, 음수면 매도 우위예요.\n• 큰 주문 하나로 튈 수 있어서 한두 봉보다 흐름을 보세요.',
     fields: [
         { k: 'ma', t: 'sel', label: '평균선', def: '0', opts: [['0', '끄기'], ['12', '12봉'], ['24', '24봉'], ['48', '48봉']] },
-        { k: 'cLine', t: 'color', label: '평균선 색', def: '#F0B90B', showIf: function (c) { return +c.ma > 0; } },
-        { t: 'note', label: '코인베이스 달러 시장이 있는 코인만 나옵니다. 1분마다 새로 받고, 과거는 최근 1000봉까지만 채웁니다(4시간봉 이상은 더 짧아요).' }
+        { k: 'cLine', t: 'color', label: '평균선 색', def: '#F0B90B', showIf: function (c) { return +c.ma > 0; } }
     ]
 });
 var cbp = { cb: [], bn: [], seq: 0, timer: 0, state: 'idle', g: 3600, base: null, key: '', pts: null, avg: null, byT: {} };
@@ -181,12 +179,10 @@ CF.registerFeature('cbp', {
 // 2. DVOL (Deribit implied volatility index, BTC · ETH)
 // =====================================================================================================
 CF.defineSettings('dvol', {
-    title: 'DVOL 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('dvol'); },
-    help: 'DVOL (내재 변동성)\n\n옵션 시장이 예상하는 앞으로 30일 변동성이에요(BTC · ETH만). 방향은 알려 주지 않아요.\n• DVOL ÷ 19 ≈ 하루 예상 변동폭(%)이에요.\n• 급등은 공포, 오래 낮으면 큰 움직임이 자주 뒤따라요.',
+    title: '예상 변동성 (DVOL) 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('dvol'); },
     fields: [
         { k: 'color', t: 'color', label: '선 색', def: '#B388FF' },
-        { k: 'day', t: 'bool', label: '범례에 하루 예상 변동폭 표시', def: true },
-        { t: 'note', label: 'BTC · ETH 차트에서만 나옵니다(다른 코인은 BTC를 따르지 않아 보여 주지 않아요). 1분마다 새로 받습니다.' }
+        { k: 'day', t: 'bool', label: '하루 예상 변동폭 표시', def: true }
     ]
 });
 var dv = { rows: [], seq: 0, timer: 0, state: 'idle', cur: null, res: '3600', step: 3600, key: '', pts: null, byT: {} };

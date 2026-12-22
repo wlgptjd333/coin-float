@@ -86,6 +86,7 @@ sync/GoogleSignIn               Google 로그인 토큰 (Credential Manager)
 | 하고 싶은 것 | 열 파일 |
 |---|---|
 | 지표 추가 · 계산 수정 | `chart.js`의 Indicators(`stepInd`), 테스트 `tools/jstest/indicators.test.js` |
+| 지표 설명 글 | 앱에 보이는 뜻은 `help.js`, 해석 · 추천 · 근거는 `docs/indicators.md` |
 | 지표 기본값 바꾸기 | `chart.js` 설정 스키마 + `DEFAULT_CHANGES`에 한 줄 (AGENTS.md "기본값 바꿀 때") |
 | 차트 테마 · 색 | `chart.js`의 테마 목록과 `C`. 앱 바 색은 `ui/ChartTheme.kt` |
 | 호가 · 청산 · 히트맵 | `flow.js` |

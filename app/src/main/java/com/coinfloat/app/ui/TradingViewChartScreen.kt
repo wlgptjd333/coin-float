@@ -850,9 +850,9 @@ private fun SymbolSearchSheet(
                     Text(
                         text = when {
                             searching && symbolInfoCount == 0 -> "종목 목록을 불러오는 중..."
-                            searching -> "검색 결과가 없습니다."
+                            searching -> "검색 결과가 없어요"
                             tickers.isEmpty() -> "시세를 불러오는 중..."
-                            else -> "표시할 종목이 없습니다."
+                            else -> "종목이 없어요"
                         },
                         color = MutedText,
                         fontSize = 13.sp

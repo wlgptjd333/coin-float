@@ -35,7 +35,7 @@ function navRow(title, value, onClick) {
 // ---- interval picker ------------------------------------------------------------------------------------------------
 var IV_FAV = LS.get('ivFav', null);                                  // intervals shown in the bar (null = all)
 function openIntervalPicker() {
-    var rows = [noteRow('위쪽 줄에 보일 시간봉을 고르세요. 지금 보고 있는 시간봉은 항상 보입니다.')];
+    var rows = [];
     INTERVALS.forEach(function (it) {
         rows.push(swRow(it[1], !IV_FAV || IV_FAV.indexOf(it[0]) >= 0, function (on) {
             var cur = IV_FAV ? IV_FAV.slice() : INTERVALS.map(function (x) { return x[0]; });
@@ -259,7 +259,7 @@ function switchRow(text, sub, key, gear, showStar) {
         ind[key] = !ind[key]; LS.set('ind', ind);
         _.clearHiddenKey(key);
         b.querySelector('.switch').classList.toggle('on', ind[key]);
-        if (key === 'xex' && ind.xex && !ind.fp && !ind.dom && !(ind.cvd && S('cvd').xex)) toast('합산은 CVD · 풋프린트 · 호가 · 체결 패널에 더해져요', 'CVD 켜기', function () { ind.cvd = true; LS.set('ind', ind); _.applyIndicators(); });
+        if (key === 'xex' && ind.xex && !ind.fp && !ind.dom && !(ind.cvd && S('cvd').xex)) toast('CVD, 풋프린트, 호가 · 체결 패널에서 보여요', 'CVD 켜기', function () { ind.cvd = true; LS.set('ind', ind); _.applyIndicators(); });
         _.applyIndicators();
     };
     return b;
@@ -339,7 +339,6 @@ function buildField(key, f, rerender) {
     if (f.showIf && !f.showIf(cur)) return null;
     var el = document.createElement('div');
     if (f.t === 'sec') { el.className = 'sec'; el.textContent = f.label; return el; }
-    if (f.t === 'note') { el.className = 'note'; el.textContent = f.label; return el; }
     if (f.t === 'lines') return buildLines(key, f);
     if (f.t === 'custom') return f.build(key, rerender);
     el.className = 'fld';
@@ -446,7 +445,6 @@ function templateBox(key, rerender) {
         inp.onkeydown = function (e) { if (e.key === 'Enter') doSave(); };
         add.querySelector('.sv').onclick = doSave;
         menu.appendChild(add);
-        if (!list.length) menu.appendChild(noteRow('이 항목의 세부 설정만 저장해요 (차트 전체 백업은 지표 › 지표 프로필).'));
         box.appendChild(menu);
     }
     var bar = document.createElement('div'); bar.className = 'drow';
@@ -456,56 +454,29 @@ function templateBox(key, rerender) {
     box.appendChild(bar);
     return box;
 }
-// An explanation laid out like a wiki page: the first paragraph is the title (a "(...)" at its end becomes a subtitle),
-// the next one the lead. Lines that start with "•", or read "label: text" with a short label, become rows of one rounded
-// card; a strength label (잘 맞음, 조금 맞음, 효과 없음, 반대로 감, 방향 없음) becomes a coloured tag. Paragraphs after a card
-// are side notes in smaller, quieter type.
-var HELP_TAGS = { '잘 맞음': 'good', '조금 맞음': 'weak', '효과 없음': 'none', '반대로 감': 'bad', '방향 없음': 'info' };
-function helpRow(line) {
-    var row = document.createElement('div'); row.className = 'h-row';
-    var m = /^([^:.,]{1,20}):\s+(.+)$/.exec(line), txt = document.createElement('div'); txt.className = 'h-txt';
-    if (m) {
-        var lab = m[1].replace(/\s*\((강|약)\)$/, ''), tag = HELP_TAGS[lab];
-        var l = document.createElement('span'); l.className = tag ? 'h-tag ' + tag : 'h-lab'; l.textContent = lab;
-        if (tag) { row.className += ' tagged'; row.appendChild(l); } else txt.appendChild(l);
-        txt.appendChild(document.createTextNode(m[2]));
-    } else txt.textContent = line;
-    row.appendChild(txt);
-    return row;
-}
+// An explanation: the first paragraph is the title (a "(...)" at its end becomes a subtitle), the next one the lead. Lines that
+// start with "•" are rows of one rounded card, "label: meaning" with the label on the left. A paragraph after a card is a quiet
+// side note. U+2028 breaks a line inside a row.
 function helpBox(text) {
     var box = document.createElement('div'); box.className = 'help';
-    var paras = String(text).split('\n\n'), seenCard = false, seenLead = false;
-    paras.forEach(function (para, i) {
+    function add(cls, t, to) { var d = document.createElement('div'); d.className = cls; d.textContent = t.replace(/\u2028/g, '\n'); (to || box).appendChild(d); return d; }
+    var card = null;
+    String(text).split('\n\n').forEach(function (para, i) {
         if (i === 0) {
-            var m = /^(.+?)\s*\(([^()]+)\)$/.exec(para), t = document.createElement('div'); t.className = 'h-title';
-            t.textContent = m ? m[1] : para; box.appendChild(t);
-            if (m) { var sub = document.createElement('div'); sub.className = 'h-sub'; sub.textContent = m[2]; box.appendChild(sub); }
+            var m = /^(.+?)\s*\(([^()]+)\)$/.exec(para);
+            add('h-title', m ? m[1] : para); if (m) add('h-sub', m[2]);
             return;
         }
-        var card = null;
+        if (!/^•/.test(para)) { add(card ? 'h-note' : 'h-lead', para); return; }
+        card = add('h-card', '');
         para.split('\n').forEach(function (line) {
-            line = line.trim(); if (!line) return;
-            var bullet = /^•\s*/.test(line); line = line.replace(/^•\s*/, '');
-            if (bullet || /^[^:.,]{1,20}:\s/.test(line)) {
-                if (!card) { card = document.createElement('div'); card.className = 'h-card'; box.appendChild(card); seenCard = true; }
-                card.appendChild(helpRow(line));
-                return;
-            }
-            card = null;
-            var p = document.createElement('p'); p.className = !seenLead && !seenCard ? 'h-lead' : seenCard ? 'h-note' : 'h-p';
-            p.textContent = line; box.appendChild(p); seenLead = true;
+            var r = add('h-row', '', card), x = /^([^:]+):\s+([\s\S]+)$/.exec(line.replace(/^•\s*/, ''));
+            add('h-lab', x[1], r); add('h-txt', x[2], r);
         });
     });
     return box;
 }
-function helpTextOf(key) {
-    var def = SCHEMA[key]; if (!def) return HELP[key] || '';
-    var extra = def.fields.filter(function (f) { return f.t === 'note'; }).map(function (f) { return f.label; });
-    var help = def.help || HELP[key];
-    if (extra.length) help = (help || def.title) + '\n\n' + extra.join('\n\n');
-    return help || '';
-}
+function helpTextOf(key) { return HELP[key] || ''; }
 function openSettings(key, back) {
     var def = SCHEMA[key]; if (!def) return;
     sheetOnClose = null;
@@ -542,7 +513,6 @@ function openSettings(key, back) {
     var adv = [], inAdv = false;
     def.fields.forEach(function (f) {
         if (f.t === 'sec') inAdv = !!f.adv;
-        if (f.t === 'note') return;
         var r = buildField(key, f, rerender); if (!r) return;
         if (inAdv || f.adv) adv.push(r); else sheet.appendChild(r);
     });
@@ -584,7 +554,7 @@ var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [
 var BUILTIN_SETS = [
     {
         n: '기본',
-        d: 'EMA 20·50·200 · Key Levels · VP(좌) · Liq Map(우) / 하단 1창: CVD·OI·RSI',
+        d: 'EMA · 매물대 · CVD · OI · RSI',
         ind: { vol: true, ema: true, levels: true, vp: true, liqmap: true, exh: true, rsi: true, cvd: true, oi: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 28, height: 13 },
@@ -601,7 +571,7 @@ var BUILTIN_SETS = [
     },
     {
         n: '고급',
-        d: '기본 + VWAP · DO · VP·Liq Map(좌) · Depth(우) / 하단 1창: CVD·OI·RSI',
+        d: 'VWAP · 호가 벽 추가',
         ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, exh: true, rsi: true, cvd: true, oi: true },
         cfg: {
             vol: { maOn: true, maLen: 20, opacity: 24, height: 12 },
@@ -634,7 +604,7 @@ function snapshotSet(name) {
 var PREV_NAME = '직전 설정';
 function undoIndSet() {
     var p = LS.get('indPrev', null); if (!p) return;
-    applyIndSet(p, true); toast('프로필 적용 전 설정으로 되돌렸어요');
+    applyIndSet(p, true); toast('이전 설정으로 되돌렸어요');
     if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
 }
 var indSetGen = 0, undoAt = 0;
@@ -672,7 +642,7 @@ function applyIndSet(set, silent) {
     if (!silent) toast('"' + set.n + '" 프로필을 적용했어요', '되돌리기', undoIndSet);
 }
 function resetAllIndStyles() {
-    if (!window.confirm('켜 둔 지표 · 창 배치 · 차트 테마는 그대로 두고,\n모든 지표의 보이는 모습(버블·글자·선·색 등)만 최신 기본값으로 초기화할까요?\n\n(초기화 직후 "되돌리기"로 바로 복구할 수 있어요)')) return;
+    if (!window.confirm('모든 지표의 색과 모양을 기본값으로 되돌릴까요?\n\n켜 둔 지표와 테마는 그대로예요.')) return;
     var prev = snapshotSet(PREV_NAME); prev.was = curIndProfile; LS.set('indPrev', prev);
     _.clearCfgSaveT();
     var cfgs = _.getCFGS();
@@ -685,24 +655,23 @@ function resetAllIndStyles() {
     Object.keys(SCHEMA).forEach(function (k) { if (k !== 'chart' && k !== 'watch' && SCHEMA[k].onChange) try { SCHEMA[k].onChange(S(k), null); } catch (e) { /* ignore */ } });
     CF.redrawNow();
     CF.scheduleLegend();
-    toast('모든 지표의 보이는 모습만 최신 기본값으로 초기화했어요', '되돌리기', undoIndSet);
+    toast('모양을 기본값으로 되돌렸어요', '되돌리기', undoIndSet);
     if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
 }
 function setsBox() {
     var box = document.createElement('div'); box.className = 'tplbox';
     var bar = document.createElement('div'); bar.className = 'drow';
-    bar.innerHTML = '<button class="tplb">지표 프로필 · ' + escHtml(curIndProfile) + ' ' + (setsOpen ? '▴' : '▾') + '</button><span style="flex:1"></span><button class="tplreset">모습만 초기화</button>';
+    bar.innerHTML = '<button class="tplb">지표 프로필 · ' + escHtml(curIndProfile) + ' ' + (setsOpen ? '▴' : '▾') + '</button><span style="flex:1"></span><button class="tplreset">모양 초기화</button>';
     bar.querySelector('.tplb').onclick = function () { setsOpen = !setsOpen; openIndicators(); };
     bar.querySelector('.tplreset').onclick = resetAllIndStyles;
     box.appendChild(bar);
     if (!setsOpen) return box;
     var menu = document.createElement('div'); menu.className = 'tplmenu';
-    menu.appendChild(noteRow('지표 · 설정 · 창 배치를 한 번에 저장하고 전환해요.'));
     function row(st, mine, onApply) {
         var r = document.createElement('div'); r.className = 'tplrow';
         var isCur = curIndProfile === st.n;
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
-        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:var(--gold)">● </span>' : '') + escHtml(st.n) + '<small style="display:block;color:var(--muted);font-size:11px">' + escHtml(st.d || (Object.keys(st.ind || {}).filter(function (k) { return st.ind[k]; }).length + '개 지표 · 세부 설정 포함')) + '</small>';
+        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:var(--gold)">● </span>' : '') + escHtml(st.n) + '<small style="display:block;color:var(--muted);font-size:13px">' + escHtml(st.d || (Object.keys(st.ind || {}).filter(function (k) { return st.ind[k]; }).length + '개 지표')) + '</small>';
         r.querySelector('.ap').onclick = onApply || function () { setsOpen = false; applyIndSet(st); openIndicators(); };
         if (mine) r.querySelector('.rm').onclick = function () {
             if (!window.confirm('"' + st.n + '" 프로필을 지울까요?')) return;
@@ -713,12 +682,11 @@ function setsBox() {
         menu.appendChild(r);
     }
     var prev = LS.get('indPrev', null);
-    if (prev) row({ n: PREV_NAME, d: (prev.was ? '"' + prev.was + '" 때의 지표 · 세부 설정 · 창 배치' : '마지막으로 프로필을 고르기 직전의 설정') }, false, function () { undoIndSet(); });
-    if (!IND_SETS.length) { var none = document.createElement('div'); none.className = 'tplrow'; none.innerHTML = '<small style="color:var(--muted);padding:10px 12px">저장한 프로필이 없어요. 아래에서 지금 설정을 저장해 두세요.</small>'; menu.appendChild(none); }
+    if (prev) row({ n: PREV_NAME, d: (prev.was ? '"' + prev.was + '"에서 쓰던 설정' : '프로필을 바꾸기 전 설정') }, false, function () { undoIndSet(); });
     IND_SETS.forEach(function (st) { row(st, true); });
     BUILTIN_SETS.forEach(function (st) { row(st, false); });
     var add = document.createElement('div'); add.className = 'tplrow';
-    add.innerHTML = '<input type="text" maxlength="24" placeholder="예: 내 메인 백업"><button class="sv">저장</button>';
+    add.innerHTML = '<input type="text" maxlength="24" placeholder="지금 화면을 새 이름으로 저장"><button class="sv">저장</button>';
     var inp = add.querySelector('input');
     var saveProf = function () {
         _.readPaneHeights();
@@ -737,44 +705,44 @@ function setsBox() {
     box.appendChild(menu);
     return box;
 }
-var IND_TABS = [['all', '전체'], ['fav', '★ 즐겨찾기'], ['basic', '기본'], ['flow', '오더플로우'], ['tools', '도구']];
+var IND_TABS = [['all', '전체'], ['fav', '★ 즐겨찾기'], ['basic', '기본'], ['flow', '체결 · 호가'], ['tools', '도구']];
 function indSpecs() {
     var maLines = S('ma').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · ');
     var b = S('boll'), r = S('rsi'), m = S('macd');
     return {
         basic: [
-            ['Volume', '거래량', 'vol'],
-            ['MA', maLines, 'ma'],
-            ['EMA', S('ema').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · '), 'ema'],
-            ['VWAP', ({ day: 'Day', week: 'Week', month: 'Month' })[S('vwap').anchor], 'vwap'],
-            ['Bollinger Bands', b.period + ', ' + b.mult, 'boll'],
-            ['Supertrend', S('st').period + ', ' + S('st').factor, 'st'],
-            ['Key Levels', 'PWH · PWL · PDH · PDL · DO', 'levels'],
-            ['Volume Profile', 'VP · POC · VA', 'vp'],
+            ['거래량', 'Volume', 'vol'],
+            ['이동평균선', 'MA ' + maLines, 'ma'],
+            ['지수이동평균선', 'EMA ' + S('ema').lines.filter(function (l) { return l.on; }).map(function (l) { return l.p; }).join(' · '), 'ema'],
+            ['매물대', 'Volume Profile', 'vp'],
             ['RSI', String(r.period), 'rsi'],
-            ['MACD', m.fast + ', ' + m.slow + ', ' + m.signal, 'macd']
+            ['MACD', m.fast + ' · ' + m.slow + ' · ' + m.signal, 'macd'],
+            ['볼린저 밴드', 'BB ' + b.period + ' · ' + b.mult, 'boll'],
+            ['VWAP', ({ day: '하루', week: '한 주', month: '한 달' })[S('vwap').anchor], 'vwap'],
+            ['슈퍼트렌드', S('st').period + ' · ' + S('st').factor, 'st'],
+            ['주요 레벨', 'Key Levels', 'levels']
         ],
         flowCore: [
-            ['Exhaustion', 'SC · EXH · 소진', 'exh'],
-            ['CVD · Delta', '선물 · 현물', 'cvd'],
-            ['Open Interest', 'OI · 미결제약정', 'oi'],
-            ['Funding Rate', '펀딩비', 'fund'],
-            ['Liquidations', '실시간 청산', 'liq']
+            ['CVD · 델타', '', 'cvd'],
+            ['미결제약정', 'OI', 'oi'],
+            ['펀딩비', 'Funding Rate', 'fund'],
+            ['실시간 청산', 'Liquidations', 'liq'],
+            ['소진 마커', 'Exhaustion', 'exh']
         ],
         flowPro: [
-            ['Liq Map', '예상 청산맵', 'liqmap'],
-            ['Orderbook Depth', '호가 벽', 'depth'],
-            ['Heatmap', '호가 히트맵', 'heat'],
-            ['DOM · Tape', '호가 · 체결', 'dom'],
-            ['Footprint', '풋프린트', 'fp'],
-            ['Whale CVD', '크기별 CVD', 'whale'],
-            ['Multi-Exchange', '거래소 합산 · 배터리 주의', 'xex'],
-            ['L/S Ratio', '롱숏 비율', 'lsr'],
-            ['Coinbase Prem', '코인베이스 프리미엄', 'cbp']
+            ['예상 청산맵', 'Liq Map', 'liqmap'],
+            ['호가 벽', 'Depth', 'depth'],
+            ['호가 히트맵', 'Heatmap', 'heat'],
+            ['호가 · 체결 패널', 'DOM', 'dom'],
+            ['풋프린트', 'Footprint', 'fp'],
+            ['고래 CVD', '', 'whale'],
+            ['거래소 합산', 'Multi-Exchange', 'xex'],
+            ['롱숏 비율', 'Long/Short', 'lsr'],
+            ['코인베이스 프리미엄', '', 'cbp']
         ],
         tools: [
-            ['Auto S/R', 'OB · 추세선 · 자동 분석', 'auto'],
-            ['DVOL', 'BTC · ETH · 내재변동성', 'dvol']
+            ['자동 분석', 'Auto S/R', 'auto'],
+            ['예상 변동성', 'DVOL', 'dvol']
         ]
     };
 }
@@ -784,7 +752,7 @@ function openIndicators() {
     var cmpNames = _.cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ');
     var toolNavRows = function () {
         return [
-            navRow('시장 브리핑', '7년 실측 · 리스크 · AI 복사', function () { if (CF.openBrief) CF.openBrief(); }),
+            navRow('시장 브리핑', '', function () { if (CF.openBrief) CF.openBrief(); }),
             navRow('코인 비교', cmpNames, _.openCompare),
             navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); })
         ];
@@ -829,7 +797,7 @@ function openIndicators() {
             rows.push(sectionTitle('즐겨찾기 (' + favs.length + ')'));
             favs.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         } else {
-            rows.push(noteRow('지표 왼쪽의 ☆을 눌러 자주 쓰는 지표만 모아두세요.'));
+            rows.push(noteRow('☆을 누르면 여기에 모여요.'));
         }
         var onNow = allSpecs.filter(function (x) { return ind[x[2]] && !isIndFav(x[2]); });
         if (onNow.length) {
@@ -837,28 +805,28 @@ function openIndicators() {
             onNow.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         }
     } else if (indTab === 'basic') {
-        rows.push(sectionTitle('기본 · 추세 · 모멘텀'));
+        rows.push(sectionTitle('기본'));
         sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     } else if (indTab === 'flow') {
-        rows.push(sectionTitle('핵심 수급 · 소진'));
+        rows.push(sectionTitle('사고파는 힘'));
         sp.flowCore.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('고급 오더플로우 · 호가'));
+        rows.push(sectionTitle('고급'));
         sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     } else if (indTab === 'tools') {
-        rows.push(sectionTitle('자동 분석 · 변동성'));
+        rows.push(sectionTitle('분석'));
         sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         rows.push(sectionTitle('도구'));
         rows = rows.concat(toolNavRows());
     } else {
         rows.push(sectionTitle('도구'));
         rows = rows.concat(toolNavRows());
-        rows.push(sectionTitle('기본 · 추세 · 모멘텀'));
+        rows.push(sectionTitle('기본'));
         sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('핵심 수급 · 소진'));
+        rows.push(sectionTitle('사고파는 힘'));
         sp.flowCore.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('고급 오더플로우 · 호가'));
+        rows.push(sectionTitle('고급'));
         sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('자동 분석 · 변동성'));
+        rows.push(sectionTitle('분석'));
         sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     }
     openSheet('지표', rows);

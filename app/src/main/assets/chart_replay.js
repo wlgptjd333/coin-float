@@ -218,7 +218,7 @@ function replayEnd(silent, skipReload) {
     }
     if (silent || !r.trades.length) return;
     var win = r.trades.filter(function (x) { return x.pnl > 0; }).length, sum = r.trades.reduce(function (s, x) { return s + x.pnl; }, 0);
-    var rows = [noteRow('수수료와 슬리피지를 빼지 않은 계산이에요. 진입과 청산은 그 봉의 종가예요.')];
+    var rows = [noteRow('수수료는 빼지 않은 결과예요.')];
     var head = document.createElement('div'); head.className = 'fpi-sum';
     head.innerHTML = '<span>거래 <b>' + r.trades.length + '번</b></span><span>승률 <b>' + Math.round(win / r.trades.length * 100) + '%</b></span><span>누적 <b style="color:' + (sum >= 0 ? C.up : C.down) + '">' + (sum >= 0 ? '+' : '') + sum.toFixed(2) + '%</b></span>';
     rows.unshift(head);

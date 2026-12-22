@@ -130,7 +130,7 @@ function drStyle(d) {
         out.push(numRow('계좌 금액 ($)', d.acc || 1000, 1, 1e9, function (v) { d.acc = v; }));
         out.push(numRow('한 번에 감수할 위험 (%)', d.risk != null ? d.risk : 1, 0.1, 100, function (v) { d.risk = v; }));
         out.push(swRow('수량 · 위험 금액 표시', d.qty !== false, function (v) { d.qty = v; }));
-        out.push(noteRow('수량 = 계좌 × 위험% ÷ (진입가 − 손절가). 목표와 손절 중 먼저 닿은 쪽을 표시하고, 한 봉에서 둘 다 닿으면 손절로 봐요.'));
+        out.push(noteRow('한 봉에서 목표와 손절에 모두 닿으면 손절로 계산해요.'));
         return out;
     }
     if (t === 'text') {
@@ -155,12 +155,12 @@ function drStyle(d) {
     if (t === 'avwap') {
         out.push(swRow('표준편차 밴드 (±1σ)', !!d.bands, function (v) { d.bands = v; }));
         out.push(swRow('현재 값 라벨', d.lbl !== false, function (v) { d.lbl = v; }));
-        out.push(noteRow('누른 봉부터 쌓은 거래량 가중 평균가예요. 그 뒤 들어온 물량의 평균 단가로 보면 돼요. 손잡이로 기준 봉을 옮길 수 있어요.'));
+        out.push(noteRow('고른 봉부터 거래된 평균 가격이에요. 손잡이로 시작 봉을 옮겨요.'));
     }
     if (t === 'frvp') {
         return [segRow('가격 구간 수', [[24, '24'], [40, '40'], [60, '60'], [100, '100']], d.rows || 40, function (v) { d.rows = v; }),
             rangeRow('막대 길이 (범위 폭 대비)', 15, 100, 5, '%', d.pw || 40, function (v) { d.pw = v; }),
-            noteRow('두 시점 사이 가격대별 거래량이에요. 초록은 매수, 빨강은 매도, 진한 구간은 거래의 70%, 노란 선은 가장 많이 거래된 가격(POC)이에요.')];
+            noteRow('고른 구간에서 가격별로 거래된 양이에요. 노란 선은 거래가 가장 많았던 가격이에요.')];
     }
     if (t === 'trend') {
         out.push(segRow('연장', [['none', '안 함'], ['left', '왼쪽'], ['right', '오른쪽'], ['both', '양쪽']], d.ext || 'none', function (v) { d.ext = v; }));
@@ -226,7 +226,7 @@ function fibStyle(d) {
     out.push(sectionTitle('계산'));
     out.push(swRow('뒤집기 (0과 1 바꾸기)', f.rev, function (v) { f.rev = v; }));
     out.push(swRow('로그 스케일 기준', f.log, function (v) { f.log = v; }));
-    out.push(noteRow('1은 첫 번째 점, 0은 두 번째 점입니다. 1보다 크거나 0보다 작은 값은 두 점 바깥의 확장 레벨입니다.'));
+    out.push(noteRow('1은 첫 번째 점, 0은 두 번째 점이에요.'));
     return out;
 }
 function anchorRows(d, key, label, withPrice, withTime) {
@@ -272,7 +272,7 @@ function drVis(d) {
             d.vis = (nv.m !== false && nv.h !== false && nv.d !== false && nv.w !== false) ? undefined : nv;
         }));
     });
-    out.push(noteRow('끈 시간봉에서는 이 그림이 안 보여요. 그림은 코인별로 저장돼요.'));
+    out.push(noteRow('끈 시간봉에서는 이 그림이 안 보여요.'));
     return out;
 }
 function drFooter(d) {
@@ -281,11 +281,11 @@ function drFooter(d) {
         var menu = document.createElement('div'); menu.className = 'tplmenu';
         var items = [];
         if (isFib(d)) FIB_PRESETS.forEach(function (pr) { items.push([pr[1], pr[2], function () { fibPreset(pr[0], d.fib); }]); });
-        items.push(['기본값으로 저장', '새로 그리는 ' + (DR_NAMES[d.type] || '그림') + '에 이 모습을 씁니다', function () {
+        items.push(['기본값으로 저장', '새로 그리는 ' + (DR_NAMES[d.type] || '그림') + '에 이 모양을 써요', function () {
             var t = {}; STYLE_KEYS.forEach(function (k) { if (d[k] !== undefined) t[k] = JSON.parse(JSON.stringify(d[k])); });
             DR_TPL[d.type] = t; LS.set('drTpl', DR_TPL); _.clearFibCaches(); toast('기본값으로 저장했어요');
         }]);
-        items.push(['처음 설정으로', '앱 기본 모습으로 되돌립니다', function () {
+        items.push(['처음 설정으로', '앱 기본 모양으로 되돌려요', function () {
             STYLE_KEYS.forEach(function (k) { delete d[k]; });
             if (d.type === 'fib') d.fib = fixFib(null);
             if (d.type === 'fibext') { d.fib = fibPreset('ext', fixFib(null)); d.fib.trend = true; d.fib.bg = false; }
