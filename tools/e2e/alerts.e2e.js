@@ -154,9 +154,14 @@ function spiky(spikes) {
   };
 }
 
+// A test that would run across a 5-minute close starts after it instead, and past WEB_SETTLE (2.5 s): a check in the
+// settle window still takes the candle before as the newest closed one, so nothing rang until the next check (20 s),
+// after the test's 5 s wait. One second after the close failed whenever a run started in the last 15 s of a candle.
+const AFTER_CLOSE = 4000;
+
 test('browser: alerts of a closed tab are listed quietly, only the newest candle speaks up; prices fit the coin', async () => {
   const iv = 3e5, cur = Math.floor(Date.now() / iv) * iv;
-  if (cur + iv - Date.now() < 15000) await new Promise(r => setTimeout(r, cur + iv - Date.now() + 1000));     // not across a close
+  if (cur + iv - Date.now() < 15000) await new Promise(r => setTimeout(r, cur + iv - Date.now() + AFTER_CLOSE));     // not across a close
   const now = Math.floor(Date.now() / iv) * iv;
   const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [RULE], history: [], enabled: true, seen: { v: now - 30 * iv }, fired: [] }) }, FLAGS);
   const { browser, page, errors } = await open({ storage, klines: spiky([0, 22]) });
@@ -414,7 +419,7 @@ const NOTES = `(() => { window.__notes = []; window.Notification = function (t) 
 
 test('browser: with the storage full an alert that rang does not ring again after the stored copy is read', async () => {
   const iv = 3e5, cur = Math.floor(Date.now() / iv) * iv;
-  if (cur + iv - Date.now() < 15000) await new Promise(r => setTimeout(r, cur + iv - Date.now() + 1000));     // not across a close
+  if (cur + iv - Date.now() < 15000) await new Promise(r => setTimeout(r, cur + iv - Date.now() + AFTER_CLOSE));     // not across a close
   const now = Math.floor(Date.now() / iv) * iv;
   const seed = JSON.stringify({ rules: [RULE], history: [], enabled: true, seen: { v: now - 2 * iv }, fired: [] });
   // every write of the alerts fails like a full storage; the first copy is put there before the page runs
