@@ -334,6 +334,12 @@ class BinanceFuturesClient(
         }
     }
 
+    // Opens a socket (tests swap in a fake).
+    internal var openSocket: (Request, WebSocketListener) -> WebSocket = { request, listener -> httpClient.newWebSocket(request, listener) }
+
+    /** Whether the silence watchdog is running (tests). */
+    internal val watchdogRunning: Boolean get() = synchronized(lock) { watchdogJob?.isActive == true }
+
     private fun initiateConnection(force: Boolean = false) {
         val oldWs: WebSocket?
         val request = Request.Builder().url(WS_URL).build()
@@ -349,7 +355,7 @@ class BinanceFuturesClient(
             fun isCurrent() = generation == socketGeneration.get()
 
             Log.d(TAG, "Initiating WebSocket connection to $WS_URL")
-            webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
+            webSocket = openSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     synchronized(lock) {
                         if (!isCurrent() || isPaused) {
@@ -407,15 +413,20 @@ class BinanceFuturesClient(
         closeQuietly(oldWs)
     }
 
-    /** [silent]: the watchdog gave up on a socket that is open but says nothing; it is dropped now, so a late failure
-     *  of that socket cannot push the scheduled reconnect back. */
+    /**
+     * [silent]: the watchdog gave up on a socket that is open but says nothing. Either way the socket is dropped now, so
+     * a late failure of it cannot push the scheduled reconnect back. A socket that failed or closed used to stay attached
+     * with its watchdog running until the reconnect: every 5 s it checked the dead socket, after 15 s re-sent the
+     * subscriptions into it, and after 25 s gave up on it as silent, which put the reconnect off by a whole backoff step
+     * again (a 30 s wait became about a minute while the connection kept failing).
+     */
     private fun handleDisconnect(silent: Boolean = false, minDelayMs: Long = 0L) {
-        var stale: WebSocket? = null
+        val stale: WebSocket?
         synchronized(lock) {
             reconnectAttempt = if (silent) Reconnect.attemptAfterSilence(reconnectAttempt, openedAt, lastMessageAt)
             else Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
             openedAt = 0L
-            if (silent) stale = detachWebSocketLocked()
+            stale = detachWebSocketLocked()
             if (!isPaused) {
                 _connectionState.value = ConnectionState.RECONNECTING
                 scheduleReconnectLocked(minDelayMs)
