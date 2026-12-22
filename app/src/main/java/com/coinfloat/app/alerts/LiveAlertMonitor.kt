@@ -64,9 +64,17 @@ internal object LiveBars {
     /**
      * How long a venue's socket may stay silent before it is reconnected: [base] at first, doubling with every silent
      * reconnect in a row (a coin delisted from the futures stream is accepted but never sends), up to half an hour.
-     * Any message brings it back to [base].
+     * A candle frame brings it back to [base].
      */
     fun silenceLimit(strikes: Int, base: Long): Long = (base shl strikes.coerceIn(0, 4)).coerceAtMost(30 * 60_000L)
+
+    /**
+     * Whether a frame carries a candle. Only these reset the backoff: Hyperliquid also sends subscription acks, errors
+     * and pongs, and a server that acks and then closes was reconnected (with a history download) every 3 s.
+     */
+    fun isData(isHl: Boolean, o: JSONObject): Boolean =
+        if (isHl) o.optString("channel") == "candle" && o.optJSONObject("data") != null
+        else o.optJSONObject("data")?.optJSONObject("k") != null
 
     fun merge(fetched: List<Bar>, current: List<Bar>, max: Int = 500): List<Bar> {
         if (fetched.isEmpty()) return current
@@ -335,12 +343,14 @@ object LiveAlertMonitor {
         val streams = bn.joinToString("/") { it.symbol.lowercase() + "@kline_" + it.interval }
         bnSocket = http.newWebSocket(Request.Builder().url(BN_WS + streams).build(), listener(isHl = false, current = { gen == bnGen.get() }) { text ->
             val o = JSONObject(text)
-            val d = o.optJSONObject("data") ?: return@listener
-            val k = d.optJSONObject("k") ?: return@listener
-            val f = feeds[d.optString("s") to k.optString("i")] ?: return@listener
+            if (!LiveBars.isData(isHl = false, o)) return@listener false
+            val d = o.getJSONObject("data")
+            val k = d.getJSONObject("k")
+            val f = feeds[d.optString("s") to k.optString("i")] ?: return@listener false
             val bar = Bar(k.getLong("t"), k.getString("o").toDouble(), k.getString("h").toDouble(), k.getString("l").toDouble(),
                 k.getString("c").toDouble(), k.getString("v").toDouble(), k.getString("V").toDouble())
             onCandle(f, bar, k.optBoolean("x"))
+            true
         })
     }
 
@@ -352,12 +362,13 @@ object LiveAlertMonitor {
         hlSocket = http.newWebSocket(Request.Builder().url(HL_WS).build(), object : WebSocketListener() {
             val inner = listener(isHl = true, current = { gen == hlGen.get() }) { text ->
                 val o = JSONObject(text)
-                if (o.optString("channel") != "candle") return@listener
-                val d = o.optJSONObject("data") ?: return@listener
-                val f = hl.firstOrNull { it.hlCoin == d.optString("s") && it.interval == d.optString("i") } ?: return@listener
+                if (!LiveBars.isData(isHl = true, o)) return@listener false
+                val d = o.getJSONObject("data")
+                val f = hl.firstOrNull { it.hlCoin == d.optString("s") && it.interval == d.optString("i") } ?: return@listener false
                 val v = d.optString("v").toDoubleOrNull() ?: 0.0
                 onCandle(f, Bar(d.getLong("t"), d.getString("o").toDouble(), d.getString("h").toDouble(), d.getString("l").toDouble(),
                     d.getString("c").toDouble(), v, v / 2), false)
+                true
             }
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (gen != hlGen.get()) return
@@ -374,24 +385,25 @@ object LiveAlertMonitor {
         })
     }
 
-    private fun listener(isHl: Boolean, current: () -> Boolean, handle: (String) -> Unit) = object : WebSocketListener() {
+    /** [handle] answers whether the frame was a candle it used; only those reset the backoff (see LiveBars.isData). */
+    private fun listener(isHl: Boolean, current: () -> Boolean, handle: (String) -> Boolean) = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             if (!current()) return
             if (isHl) hlLastMsg = System.currentTimeMillis() else bnLastMsg = System.currentTimeMillis()
         }
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (!current()) return
-            val now = System.currentTimeMillis()
+            // any frame shows the socket is alive (Hyperliquid's pong too); only a candle shows it is useful
+            if (isHl) hlLastMsg = System.currentTimeMillis() else bnLastMsg = System.currentTimeMillis()
+            val data = try { handle(text) } catch (e: Exception) { Log.w(TAG, "bad message: ${e.message}"); false }
+            if (!data) return
             if (isHl) {
-                hlLastMsg = now
                 hlRetryMs = 3_000L
                 hlSilent = 0
             } else {
-                bnLastMsg = now
                 bnRetryMs = 3_000L
                 bnSilent = 0
             }
-            try { handle(text) } catch (e: Exception) { Log.w(TAG, "bad message: ${e.message}") }
         }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             if (!current()) return

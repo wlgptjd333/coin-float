@@ -2,6 +2,7 @@ package com.coinfloat.app
 
 import com.coinfloat.app.alerts.LiveBars
 import com.coinfloat.app.alerts.LiveBars.Gate
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,5 +31,15 @@ class LiveBarsGateTest {
         assertFalse(LiveBars.loadNow(gap, triedGapOpen = gap, now = now, lastLoad = now - 1_000L, retryMs = retry))
         // ... until the retry time has passed
         assertTrue(LiveBars.loadNow(gap, triedGapOpen = gap, now = now, lastLoad = now - retry, retryMs = retry))
+    }
+
+    @Test fun onlyCandleFramesCountAsData() {
+        assertTrue(LiveBars.isData(isHl = true, JSONObject("{\"channel\":\"candle\",\"data\":{\"s\":\"BTC\",\"i\":\"1m\"}}")))
+        // an ack, a pong and an error do not reset the backoff
+        assertFalse(LiveBars.isData(isHl = true, JSONObject("{\"channel\":\"subscriptionResponse\",\"data\":{\"method\":\"subscribe\"}}")))
+        assertFalse(LiveBars.isData(isHl = true, JSONObject("{\"channel\":\"pong\"}")))
+        assertFalse(LiveBars.isData(isHl = true, JSONObject("{\"channel\":\"error\",\"data\":\"bad coin\"}")))
+        assertTrue(LiveBars.isData(isHl = false, JSONObject("{\"stream\":\"btcusdt@kline_1m\",\"data\":{\"s\":\"BTCUSDT\",\"k\":{\"i\":\"1m\"}}}")))
+        assertFalse(LiveBars.isData(isHl = false, JSONObject("{\"result\":null,\"id\":1}")))
     }
 }
