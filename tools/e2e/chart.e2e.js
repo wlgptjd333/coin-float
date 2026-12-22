@@ -574,6 +574,25 @@ test('zoomed far out (thousands of candles): indicator lines catch up with every
   } finally { await o.browser.close(); }
 });
 
+test('market briefing: my predictions are judged by the 24-hour direction, finished records included', async () => {
+  const rec = (id, dir, r24h, hit) => ({ id, sym: 'BTCUSDT', iv: '15m', dir, px: 100000, atr: 250, at: Date.now() - 864e5 * 2, rsi: 40, fund: 0.01, r1h: -0.3, r4h: 0.5, r24h, hit, done: true });
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.evaluate(l => localStorage.setItem('cf.theses', JSON.stringify(l)), [rec('a', 'long', 2.9, -1), rec('b', 'short', -1.2, 1)]);
+    await page.evaluate(() => window.CF.openBrief(true));
+    await page.waitForSelector('#sheet .bf-card.edge', { timeout: 8000 });
+    await page.evaluate(() => [...document.querySelectorAll('#sheet .dtabs button')].find(b => b.textContent === '내 예측').click());
+    assert.deepStrictEqual(await page.$$eval('#sheet .bf-badge', b => b.map(x => x.textContent)), ['적중', '빗나감']);
+    assert.ok(/50% 적중/.test(await page.$eval('#sheet .bf-head', h => h.innerText)));
+    assert.deepStrictEqual(await sheetProblems(page, '내 예측'), []);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await page.evaluate(() => [...document.querySelectorAll('#sheet .bf-pills button')][0].click());
+    assert.deepStrictEqual(await page.$$eval('#sheet .bf-badge', b => b.map(x => x.textContent)), ['진행 중', '적중', '빗나감']);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('market briefing: the 7-year edge card sits on top and the AI snapshot copies through the app bridge', async () => {
   const o = await open({ viewport: PHONE, app: true });
   try {
