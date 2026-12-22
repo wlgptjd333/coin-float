@@ -298,15 +298,25 @@ window.AndroidBridge = {
     backState: function (v) { pageOpen = v === '1'; queueHistory(); }
 };
 
-window.addEventListener('load', function () {
-    queueHistory();                                                    // reloaded with a sheet open: drop its entry
-    var p = new URLSearchParams(location.search), last = readLast();
-    var s = clean(p.get('s')) || clean(last.s) || 'BTCUSDT';
-    var i = p.get('i') || last.i || '';
+// The page's own top bar from the first paint: this file runs right after the page's markup and before chart.js, so the
+// bar, the coin's name and the chart's size are final before anything is drawn. They used to change at 'load', after the
+// chart had been laid out and painted for the app's bar (the buttons jumped down a row and the chart was resized).
+var firstSym = (function () { var p = new URLSearchParams(location.search); return clean(p.get('s')) || clean(readLast().s) || 'BTCUSDT'; })();
+(function () {
     var st = document.createElement('style');
     st.textContent = '#app.web #exit_btn { display: none !important; }';
     document.head.appendChild(st);
-    document.getElementById('app').classList.add('web');
+    var app = document.getElementById('app'), name = document.getElementById('sym_name');
+    if (app) { app.classList.add('web'); app.classList.add('immersive'); }
+    if (name) name.textContent = /^HL-/.test(firstSym) ? hlGuess(firstSym) + ' · HL' : /^VAR-/.test(firstSym) ? firstSym.slice(4) + ' · VAR' : firstSym;
+    setTitle(shortName(firstSym) + ' · CoinFloat');
+})();
+
+window.addEventListener('load', function () {
+    queueHistory();                                                    // reloaded with a sheet open: drop its entry
+    var p = new URLSearchParams(location.search), last = readLast();
+    var s = firstSym;
+    var i = p.get('i') || last.i || '';
     // a mouse hovering an icon button says what it does (the app reads the same names out through accessibility)
     Array.prototype.forEach.call(document.querySelectorAll('#topbar [aria-label], #scale_btns [aria-label], #rail_toggle'), function (b) {
         if (!b.title) b.title = b.getAttribute('aria-label') || '';

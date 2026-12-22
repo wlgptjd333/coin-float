@@ -44,3 +44,26 @@ test('start on another coin: nothing is fetched for BTCUSDT before the app hands
     assert.deepStrictEqual(reqs.filter(r => r.sym === 'BTCUSDT').map(r => r.url), [], 'BTCUSDT requests');
   } finally { await o.browser.close(); }
 });
+
+test('web: the page\'s top bar, coin name and tab title are in place before the chart is laid out (no jump at load)', async () => {
+  const o = await open({ wait: 50, init: () => {
+    window.__shift = 0;
+    try { new PerformanceObserver(l => l.getEntries().forEach(e => { window.__shift += e.value; })).observe({ type: 'layout-shift', buffered: true }); } catch (e) { /* none */ }
+    // registered before any page script: runs before chart.js's boot and before web.js's 'load'
+    document.addEventListener('DOMContentLoaded', () => {
+      const app = document.getElementById('app');
+      window.__dcl = { cls: app.className, name: document.getElementById('sym_name').textContent, title: document.title };
+    });
+  } });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=HL-XYZ-TSLA&i=1h');
+    await o.page.waitForTimeout(2500);
+    const r = await o.page.evaluate(() => ({ dcl: window.__dcl, shift: window.__shift }));
+    assert.match(r.dcl.cls, /\bimmersive\b/, 'the page\'s own bar from the start');
+    assert.strictEqual(r.dcl.name, 'xyz:TSLA · HL');
+    assert.strictEqual(r.dcl.title, 'xyz:TSLA · CoinFloat');
+    assert.ok(r.shift < 0.03, 'layout shift ' + r.shift.toFixed(4));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
