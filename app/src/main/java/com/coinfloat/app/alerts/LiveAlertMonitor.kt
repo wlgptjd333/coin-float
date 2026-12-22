@@ -258,9 +258,14 @@ object LiveAlertMonitor {
         openSockets()
     }
 
+    /**
+     * [current]: the socket generation a retry was for. Checked under the lock, because a retry that passed its check just
+     * before a reconnect opened a new socket would otherwise tear that one down.
+     */
     @Synchronized
-    private fun reconnectVenue(isHl: Boolean) {
+    private fun reconnectVenue(isHl: Boolean, current: (() -> Boolean)? = null) {
         if (!running || paused || feeds.isEmpty()) return
+        if (current != null && !current()) return
         Log.d(TAG, "reconnecting ${if (isHl) "Hyperliquid" else "Binance"}")
         if (isHl) {
             closeHyperliquidSocket()
@@ -282,12 +287,12 @@ object LiveAlertMonitor {
                 wait = hlRetryMs
                 hlRetryMs = (hlRetryMs * 2).coerceAtMost(60_000L)
                 hlRetryJob?.cancel()
-                hlRetryJob = scope?.launch { delay(wait); if (current()) reconnectVenue(isHl = true) }
+                hlRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = true, current) }
             } else {
                 wait = bnRetryMs
                 bnRetryMs = (bnRetryMs * 2).coerceAtMost(60_000L)
                 bnRetryJob?.cancel()
-                bnRetryJob = scope?.launch { delay(wait); if (current()) reconnectVenue(isHl = false) }
+                bnRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = false, current) }
             }
         }
     }
