@@ -143,7 +143,6 @@ class CandleStickChartView @JvmOverloads constructor(
 
     // Touch inspection: open time of the candle under the finger (its index moves when a new candle opens)
     private var touchedOpenTime: Long? = null
-    var onCandleTouched: ((KlineItem?) -> Unit)? = null
 
     private var upColor = UP
     private var downColor = DOWN
@@ -245,7 +244,6 @@ class CandleStickChartView @JvmOverloads constructor(
                 val idx = start + ((event.x - padLeft) / slot).toInt().coerceIn(0, count - 1)
                 if (klines[idx].openTime != touchedOpenTime) {
                     touchedOpenTime = klines[idx].openTime
-                    onCandleTouched?.invoke(klines[idx])
                     invalidate()
                 }
                 return true
@@ -253,7 +251,6 @@ class CandleStickChartView @JvmOverloads constructor(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 touchedOpenTime = null
-                onCandleTouched?.invoke(null)
                 invalidate()
                 return true
             }

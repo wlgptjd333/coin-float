@@ -58,7 +58,6 @@ class MiniChartView(
     // Moving window callbacks
     var onMoveStart: (() -> Unit)? = null
     var onMoveDelta: ((dx: Int, dy: Int) -> Unit)? = null
-    var onMoveEnd: (() -> Unit)? = null
 
     // Resizing window callbacks
     var onResizeStart: (() -> Unit)? = null
@@ -266,21 +265,10 @@ class MiniChartView(
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (drag.moved) {
-                        onMoveEnd?.invoke()
-                    } else {
-                        val duration = System.currentTimeMillis() - downTime
-                        if (duration < 400) {
-                            onClick()
-                        }
-                        onMoveEnd?.invoke()
-                    }
+                    if (!drag.moved && System.currentTimeMillis() - downTime < 400) onClick()
                     true
                 }
-                MotionEvent.ACTION_CANCEL -> {
-                    onMoveEnd?.invoke()
-                    true
-                }
+                MotionEvent.ACTION_CANCEL -> true
                 else -> false
             }
         }
