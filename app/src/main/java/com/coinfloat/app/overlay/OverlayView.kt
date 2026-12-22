@@ -32,6 +32,9 @@ class OverlayView(context: Context) : LinearLayout(context) {
     private var latestPrices: Map<String, MarketPrice> = emptyMap()
 
     init {
+        // Left to right in every language: with names hidden a row is only digits, which in a right-to-left language
+        // (Arabic, Hebrew) read "1.23%+ 104,523.4" and no longer lined up with the outline, drawn left to right.
+        layoutDirection = LAYOUT_DIRECTION_LTR
         orientation = VERTICAL
         gravity = Gravity.START or Gravity.TOP
         clipToPadding = false

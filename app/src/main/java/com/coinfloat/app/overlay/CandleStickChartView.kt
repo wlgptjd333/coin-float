@@ -46,7 +46,7 @@ class CandleStickChartView @JvmOverloads constructor(
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#848E9C")
-        textSize = 9f * density
+        textSize = AXIS_TEXT_DP * density
     }
     private val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#9E9E9E")
@@ -62,12 +62,12 @@ class CandleStickChartView @JvmOverloads constructor(
     private val priceBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = UP; style = Paint.Style.FILL }
     private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textSize = 8.5f * density
+        textSize = BADGE_TEXT_DP * density
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
     private val crosshairBadgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textSize = 8.5f * density
+        textSize = BADGE_TEXT_DP * density
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
     private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -227,10 +227,8 @@ class CandleStickChartView @JvmOverloads constructor(
     private var dynamicPadRight = 46f * density
     private val padRight get() = dynamicPadRight
     private fun chartWidth() = width - padLeft - padRight
-    private fun visibleStart(): Int {
-        val fit = max(8, (chartWidth() / (MIN_SLOT_DP * density)).toInt())
-        return max(0, klines.size - fit)
-    }
+    private fun fit(): Int = CandleGeometry.fit(chartWidth(), MIN_SLOT_DP * density)
+    private fun visibleStart(): Int = max(0, klines.size - fit())
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -243,8 +241,8 @@ class CandleStickChartView @JvmOverloads constructor(
                 parent?.requestDisallowInterceptTouchEvent(true)
                 val start = visibleStart()
                 val count = klines.size - start
-                val slot = cw / count
-                val idx = start + ((event.x - padLeft) / slot).toInt().coerceIn(0, count - 1)
+                val slot = CandleGeometry.slot(cw, fit())
+                val idx = start + CandleGeometry.indexAt(event.x, CandleGeometry.firstLeft(padLeft, cw, count, slot), slot, count)
                 if (klines[idx].openTime != touchedOpenTime) {
                     touchedOpenTime = klines[idx].openTime
                     invalidate()
@@ -278,7 +276,7 @@ class CandleStickChartView @JvmOverloads constructor(
         val fullH = h - padTop - padBottom
         if (fullH <= 0) return
         // Measure max/min labels first so sub-dollar (0.00001234) and 6-digit prices never clip the right axis.
-        val approxStart = max(0, klines.size - max(8, ((w - padLeft - 46f * density) / (MIN_SLOT_DP * density)).toInt()))
+        val approxStart = max(0, klines.size - CandleGeometry.fit(w - padLeft - 46f * density, MIN_SLOT_DP * density))
         var minPrice = Float.MAX_VALUE
         var maxPrice = -Float.MAX_VALUE
         for (i in approxStart until klines.size) {
@@ -287,8 +285,12 @@ class CandleStickChartView @JvmOverloads constructor(
             if (k.high > maxPrice) maxPrice = k.high
         }
         if (minPrice >= maxPrice) { val pad = flatPad(minPrice); minPrice -= pad; maxPrice += pad }
-        val maxLblW = max(textPaint.measureText(measureMax.of(maxPrice)), textPaint.measureText(measureMin.of(minPrice)))
-        dynamicPadRight = max(46f * density, maxLblW + 10f * density).coerceAtMost(w * 0.34f)
+        // measured at the current scale, taken back to full size (text width grows with its size)
+        val maxLblW = max(textPaint.measureText(measureMax.of(maxPrice)), textPaint.measureText(measureMin.of(minPrice))) / axisTextScale
+        val maxPad = w * 0.34f
+        val scale = CandleGeometry.axisTextScale(maxLblW, 10f * density, maxPad)
+        setAxisTextScale(scale)
+        dynamicPadRight = max(46f * density, maxLblW * scale + 10f * density).coerceAtMost(maxPad)
 
         val cw = chartWidth()
         if (cw <= 0) return
@@ -319,14 +321,24 @@ class CandleStickChartView @JvmOverloads constructor(
         val lowY = y(minPrice)
         canvas.drawLine(padLeft, highY, padLeft + cw, highY, gridPaint)
         canvas.drawLine(padLeft, lowY, padLeft + cw, lowY, gridPaint)
-        canvas.drawText(axisMax.of(maxPrice), padLeft + cw + 4f * density, highY + 3f * density, textPaint)
-        canvas.drawText(axisMin.of(minPrice), padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
+        // the badge (live price, or the touched candle's close) covers the axis: a high / low label it would cut through
+        // is left out, as TradingView does. Before, the badge hid half of the label and the rest stuck out around it.
+        val touchIdx = touchedOpenTime?.let { t -> klines.indexOfFirst { it.openTime == t } } ?: -1
+        val badgeY = if (touchIdx >= start) y(klines[touchIdx].close) else y(klines.last().close).coerceIn(padTop, padTop + candleH)
+        val labelHalf = textPaint.textSize * 0.4f
+        if (CandleGeometry.clearOfBadge(highY, badgeY, BADGE_H_DP * density, labelHalf)) {
+            canvas.drawText(axisMax.of(maxPrice), padLeft + cw + 4f * density, highY + 3f * density, textPaint)
+        }
+        if (CandleGeometry.clearOfBadge(lowY, badgeY, BADGE_H_DP * density, labelHalf)) {
+            canvas.drawText(axisMin.of(minPrice), padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
+        }
 
-        val slot = cw / count
+        val slot = CandleGeometry.slot(cw, fit())
+        val firstLeft = CandleGeometry.firstLeft(padLeft, cw, count, slot)
         val bodyW = (slot * 0.7f).coerceAtLeast(1.5f)
         for (j in 0 until count) {
             val c = klines[start + j]
-            val cx = padLeft + (j + 0.5f) * slot
+            val cx = firstLeft + (j + 0.5f) * slot
             val up = c.close >= c.open
             canvas.drawLine(cx, y(c.high), cx, y(c.low), if (up) wickUpPaint else wickDownPaint)
             val top = min(y(c.open), y(c.close))
@@ -338,11 +350,10 @@ class CandleStickChartView @JvmOverloads constructor(
             }
         }
 
-        val touchIdx = touchedOpenTime?.let { t -> klines.indexOfFirst { it.openTime == t } } ?: -1
         if (touchIdx >= start) {
             val c = klines[touchIdx]
-            val cx = padLeft + (touchIdx - start + 0.5f) * slot
-            val cy = y(c.close)
+            val cx = firstLeft + (touchIdx - start + 0.5f) * slot
+            val cy = badgeY
             canvas.drawLine(cx, padTop, cx, padTop + fullH, crosshairPaint)
             canvas.drawLine(padLeft, cy, padLeft + cw, cy, crosshairPaint)
             drawBadge(canvas, formatLabelPrice(c.close), cy, cw, crosshairBadgePaint, crosshairBadgeTextPaint)
@@ -353,7 +364,7 @@ class CandleStickChartView @JvmOverloads constructor(
             // followed the last tick's direction, so a red candle ticking up showed a green line and badge.
             val lineColor = LiveColor.of(klines.last().open, live, upColor, downColor)
             currentPriceLinePaint.color = lineColor; priceBadgePaint.color = lineColor
-            val ly = y(live).coerceIn(padTop, padTop + candleH)
+            val ly = badgeY
             canvas.drawLine(padLeft, ly, padLeft + cw, ly, currentPriceLinePaint)
             drawBadge(canvas, liveLabel.of(live), ly, cw, priceBadgePaint)
         }
@@ -361,7 +372,7 @@ class CandleStickChartView @JvmOverloads constructor(
 
     private fun drawBadge(canvas: Canvas, text: String, cy: Float, cw: Float, paint: Paint, txtPaint: Paint = badgeTextPaint) {
         val bw = padRight - 4f * density
-        val bh = 14f * density
+        val bh = BADGE_H_DP * density
         val left = padLeft + cw + 2f * density
         badgeRect.set(left, cy - bh / 2f, left + bw, cy + bh / 2f)
         canvas.drawRoundRect(badgeRect, 3f * density, 3f * density, paint)
@@ -380,13 +391,11 @@ class CandleStickChartView @JvmOverloads constructor(
     private fun drawReadout(canvas: Canvas, c: KlineItem, cw: Float) {
         readoutDate.time = c.openTime
         val time = (if (intervalMs >= 86_400_000L) dateFmt else timeFmt).format(readoutDate)
-        val full = "$time  O ${formatLabelPrice(c.open)}  H ${formatLabelPrice(c.high)}  L ${formatLabelPrice(c.low)}  C ${formatLabelPrice(c.close)}"
         val maxW = (cw - 8f * density).coerceAtLeast(24f * density)
-        val text = if (readoutPaint.measureText(full) <= maxW) {
-            full
-        } else {
-            "$time  H ${formatLabelPrice(c.high)}  L ${formatLabelPrice(c.low)}  C ${formatLabelPrice(c.close)}"
-        }
+        val text = TouchReadout.text(
+            time, formatLabelPrice(c.open), formatLabelPrice(c.high), formatLabelPrice(c.low), formatLabelPrice(c.close),
+            maxW, readoutPaint::measureText
+        )
         val tw = min(readoutPaint.measureText(text), maxW)
         val top = 2f * density
         badgeRect.set(padLeft, top, padLeft + tw + 8f * density, top + 14f * density)
@@ -395,6 +404,16 @@ class CandleStickChartView @JvmOverloads constructor(
         canvas.clipRect(badgeRect)
         canvas.drawText(text, padLeft + 4f * density, top + 10f * density, readoutPaint)
         canvas.restore()
+    }
+
+    // the axis labels and both badges shrink together on a narrow chart (see [CandleGeometry.axisTextScale])
+    private var axisTextScale = 1f
+    private fun setAxisTextScale(scale: Float) {
+        if (scale == axisTextScale) return
+        axisTextScale = scale
+        textPaint.textSize = AXIS_TEXT_DP * density * scale
+        badgeTextPaint.textSize = BADGE_TEXT_DP * density * scale
+        crosshairBadgeTextPaint.textSize = BADGE_TEXT_DP * density * scale
     }
 
     private fun formatLabelPrice(price: Float): String = PriceFormatter.formatLabelPrice(price, tickSize)
@@ -408,6 +427,9 @@ class CandleStickChartView @JvmOverloads constructor(
         // parsed once: drawBadge runs with every frame, and parseColor makes a new string each time
         private val BADGE_DARK_TEXT = Color.parseColor("#15181E")
         private const val MIN_SLOT_DP = 5f
+        private const val AXIS_TEXT_DP = 9f
+        private const val BADGE_TEXT_DP = 8.5f
+        private const val BADGE_H_DP = 14f
         private const val MAX_CANDLES = 120
 
         /** "15m" → 900 000 ms; unknown → 0 (no automatic roll-over). */
