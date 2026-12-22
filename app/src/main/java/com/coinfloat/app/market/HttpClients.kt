@@ -86,6 +86,18 @@ class RateLimitGate(private val clock: () -> Long = { System.currentTimeMillis()
 
 class RateLimitedException(val waitMs: Long) : IOException("Rate limited for ${waitMs / 1000} s more")
 
+/** A value that is good for [maxAgeMs] after it was put (things that rarely change, asked for often). */
+class Expiring<T : Any>(private val maxAgeMs: Long, private val clock: () -> Long = { System.currentTimeMillis() }) {
+    @Volatile
+    private var entry: Pair<Long, T>? = null
+
+    fun get(): T? = entry?.takeIf { clock() - it.first in 0 until maxAgeMs }?.second
+
+    fun put(value: T) {
+        entry = clock() to value
+    }
+}
+
 /** Suspends on an OkHttp [Call] and cancels the underlying socket immediately if the coroutine is cancelled. */
 suspend fun awaitCall(call: Call): Response = call.await()
 

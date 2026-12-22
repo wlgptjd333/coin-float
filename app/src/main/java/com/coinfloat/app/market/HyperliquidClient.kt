@@ -54,6 +54,8 @@ class HyperliquidClient(
         private const val PING_MS = 30_000L
         private const val SILENCE_LIMIT_MS = 75_000L
         private const val CTX_MAX_AGE_MS = 15_000L
+        // the list of HIP-3 market groups changes rarely (a new deployer now and then)
+        private const val DEX_LIST_MAX_AGE_MS = 3_600_000L
         private val JSON_TYPE = "application/json".toMediaType()
 
         /** Candle intervals Hyperliquid serves. */
@@ -117,9 +119,31 @@ class HyperliquidClient(
             return out
         }
 
-        /** metaAndAssetCtxs of one market group as market-list rows (delisted coins left out). */
-        fun parseAssetCtxs(json: String): List<MarketTicker> {
+        /** perpDexs as (name, full name) of each HIP-3 market group; the main market (a null entry) is left out. */
+        fun parseDexes(json: String): List<Pair<String, String>> {
             val arr = JSONArray(json)
+            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { d ->
+                val name = d.optString("name").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                name to d.optString("fullName", name).ifEmpty { name }
+            }
+        }
+
+        /** Each coin's asset context in a metaAndAssetCtxs answer, by coin name. */
+        fun ctxByCoin(arr: JSONArray): Map<String, JSONObject> {
+            val universe = arr.optJSONObject(0)?.optJSONArray("universe") ?: return emptyMap()
+            val ctxs = arr.optJSONArray(1) ?: return emptyMap()
+            val map = HashMap<String, JSONObject>()
+            for (i in 0 until minOf(universe.length(), ctxs.length())) {
+                val name = universe.optJSONObject(i)?.optString("name")?.takeIf { it.isNotEmpty() } ?: continue
+                ctxs.optJSONObject(i)?.let { map[name] = it }
+            }
+            return map
+        }
+
+        /** metaAndAssetCtxs of one market group as market-list rows (delisted coins left out). */
+        fun parseAssetCtxs(json: String): List<MarketTicker> = parseAssetCtxs(JSONArray(json))
+
+        fun parseAssetCtxs(arr: JSONArray): List<MarketTicker> {
             val universe = arr.optJSONObject(0)?.optJSONArray("universe") ?: return emptyList()
             val ctxs = arr.optJSONArray(1) ?: return emptyList()
             val out = ArrayList<MarketTicker>()
@@ -451,18 +475,22 @@ class HyperliquidClient(
     // ---- REST -------------------------------------------------------------------------------------------------------
     private val dexGate = Semaphore(4)
 
+    // The market groups, kept for an hour: the market list asked for them on every refresh (every 30 s while open).
+    private val dexList = Expiring<List<Pair<String, String>>>(DEX_LIST_MAX_AGE_MS)
+
+    private suspend fun dexes(): List<Pair<String, String>> =
+        dexList.get() ?: parseDexes(post("{\"type\":\"perpDexs\"}", httpClient)).also { dexList.put(it) }
+
     /** Every listed perpetual: the main market and each HIP-3 market. A market group that fails is left out. */
     suspend fun fetchUniverse(): List<SymbolInfo> = withContext(Dispatchers.IO) {
-        val dexes = JSONArray(post("{\"type\":\"perpDexs\"}", httpClient))
-        val named = (0 until dexes.length()).mapNotNull { dexes.optJSONObject(it) }.filter { it.optString("name").isNotEmpty() }
+        val named = dexes()
         val main = parseMeta(post("{\"type\":\"meta\"}", httpClient), "")
         val others = coroutineScope {
-            named.map { d ->
+            named.map { (name, fullName) ->
                 async {
                     dexGate.withPermit {
                         runCatching {
-                            val name = d.optString("name")
-                            parseMeta(post(JSONObject().put("type", "meta").put("dex", name).toString(), httpClient), d.optString("fullName", name).ifEmpty { name })
+                            parseMeta(post(JSONObject().put("type", "meta").put("dex", name).toString(), httpClient), fullName)
                         }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
                     }
                 }
@@ -473,16 +501,18 @@ class HyperliquidClient(
 
     /** 24 h change and turnover of every market (main and HIP-3) for the market list. A group that fails is left out. */
     suspend fun fetchAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
-        val dexes = runCatching { JSONArray(post("{\"type\":\"perpDexs\"}", httpClient)) }
-            .onFailure { if (it is CancellationException) throw it }.getOrNull()
-        val names = listOf("") + (0 until (dexes?.length() ?: 0)).mapNotNull { dexes?.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotEmpty() } }
+        val named = runCatching { dexes() }.onFailure { if (it is CancellationException) throw it }.getOrNull().orEmpty()
+        val names = listOf("") + named.map { it.first }
         coroutineScope {
             names.map { dex ->
                 async {
                     dexGate.withPermit {
                         runCatching {
                             val body = JSONObject().put("type", "metaAndAssetCtxs").apply { if (dex.isNotEmpty()) put("dex", dex) }.toString()
-                            parseAssetCtxs(post(body, httpClient))
+                            val arr = JSONArray(post(body, httpClient))
+                            // the same answer the chart's 24 h stats and funding read: they need not fetch it again
+                            ctxByCoin(arr).takeIf { it.isNotEmpty() }?.let { ctxCache[dex] = System.currentTimeMillis() to it }
+                            parseAssetCtxs(arr)
                         }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
                     }
                 }
@@ -515,13 +545,10 @@ class HyperliquidClient(
         if (cached != null && System.currentTimeMillis() - cached.first < CTX_MAX_AGE_MS) return cached.second
         val body = JSONObject().put("type", "metaAndAssetCtxs").apply { if (dex.isNotEmpty()) put("dex", dex) }.toString()
         val arr = JSONArray(post(body, httpClient))
-        val universe = arr.getJSONObject(0).getJSONArray("universe")
-        val ctxs = arr.getJSONArray(1)
-        val map = HashMap<String, JSONObject>()
-        for (i in 0 until minOf(universe.length(), ctxs.length())) {
-            val name = universe.optJSONObject(i)?.optString("name") ?: continue
-            ctxs.optJSONObject(i)?.let { map[name] = it }
-        }
+        // a malformed answer fails here as before instead of caching an empty group
+        arr.getJSONObject(0).getJSONArray("universe")
+        arr.getJSONArray(1)
+        val map = ctxByCoin(arr)
         ctxCache[dex] = System.currentTimeMillis() to map
         return map
     }

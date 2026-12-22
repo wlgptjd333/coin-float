@@ -36,6 +36,9 @@ class VariationalClient(
         const val POLL_MS = 30_000L
         private val RETRY_MS = longArrayOf(5_000L, 10_000L, 30_000L)
 
+        /** Whether a document fetched at [fetchedAt] is still the one the edge serves at [now]. */
+        fun isFresh(fetchedAt: Long, now: Long): Boolean = fetchedAt > 0L && now - fetchedAt in 0 until POLL_MS
+
         data class Listing(val ticker: String, val name: String, val markPrice: String, val volume24h: Double = 0.0)
 
         fun parseStats(json: String): List<Listing> {
@@ -205,8 +208,21 @@ class VariationalClient(
 
     suspend fun fetchUniverse(): List<SymbolInfo> = fetchListings().map { toSymbolInfo(it) }
 
+    /** Listings to show: what the price poll fetched if that is younger than a poll period (the edge serves the same
+     *  document for about that long), else a new download, which the poll then reuses too. */
+    private suspend fun listings(): List<Listing> {
+        val cached = last
+        if (isFresh(lastFetchAt, System.currentTimeMillis()) && cached.isNotEmpty()) return cached.values.toList()
+        val fetched = fetchListings()
+        if (fetched.isNotEmpty()) {
+            last = fetched.associateBy { Exchange.variationalKey(it.ticker) }
+            lastFetchAt = System.currentTimeMillis()
+        }
+        return fetched
+    }
+
     /** Market-list rows: price and turnover; Variational publishes no 24 h change. */
-    suspend fun fetchAllTickers(): List<MarketTicker> = fetchListings().mapNotNull { l ->
+    suspend fun fetchAllTickers(): List<MarketTicker> = listings().mapNotNull { l ->
         val price = l.markPrice.toDoubleOrNull() ?: return@mapNotNull null
         MarketTicker(Exchange.variationalKey(l.ticker), price, null, l.volume24h)
     }
