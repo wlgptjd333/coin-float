@@ -26,7 +26,7 @@ test('a price tick that crosses no level keeps the ranking: the map does not sor
     var c0 = src.indexOf('function paintLiqLevels('), c1 = src.indexOf('function loadLiqMap(');
     var last = 106, cfgs = { liqmap: { barW: 20, side: 'left', mode: 'top', count: 12, labels: false, labelN: 4, opacity: 30, palette: 'cyan', lines: 'off' }, chart: { scale: 'lin' }, depth: {} };
     var g = { CF: { S: function (k) { return cfgs[k]; }, priceAt: function (y) { return 200 - y / 2; }, yOf: function (p) { return (200 - p) * 2; },
-            hexA: function (c) { return c; }, ind: {}, legCol: null, legendHit: null },
+            hexA: function (c) { return c; }, ind: {}, legCol: null, legendHit: null, C: { inkHi: '#FFFFFF' } },
         lmap: { seq: 1 }, lastPrice: function () { return last; }, tag: function () {}, fmtAmt: String, LIQ_COL: '#38BDF8', Math: Math, Map: Map, Set: Set, isFinite: isFinite };
     vm.createContext(g);
     vm.runInContext(src.slice(a, b + 2) + '\n' + src.slice(src.indexOf('function lmBarCol('), src.indexOf('// The model is rebuilt')) + src.slice(c0, c1), g);
