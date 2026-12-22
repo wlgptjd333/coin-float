@@ -289,7 +289,14 @@ object AlertRunner {
     /** How far the phone's clock ran ahead of the exchange's at the last answer (ms, < 0 behind); null if not measured. */
     @Volatile var clockAhead: Long? = null
         private set
-    private fun noteClock(server: Long?) { if (server != null) clockAhead = System.currentTimeMillis() - server }
+    /**
+     * Measured when the answer's headers arrived, half the round trip back (not after reading a 500-candle body, which
+     * on a slow network looked like a lead of seconds); the lowest of a run's downloads counts, the one least delayed.
+     */
+    private fun noteClock(r: okhttp3.Response, server: Long?) {
+        val lead = AlertBatch.clockLead(r.sentRequestAtMillis, r.receivedResponseAtMillis, server) ?: return
+        clockAhead = clockAhead?.let { minOf(it, lead) } ?: lead
+    }
 
     /**
      * The newest [BARS] closed candles (the forming one is dropped). Only the candles that closed since the last check
@@ -318,7 +325,7 @@ object AlertRunner {
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
             val a = JSONArray(r.body?.string() ?: "[]")
             val server = r.headers.getDate("Date")?.time
-            noteClock(server)
+            noteClock(r, server)
             val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, server)
             return (0 until a.length()).map { a.getJSONArray(it) }.filter { it.getLong(0) < cur }.map {
                 Bar(it.getLong(0), it.getString(1).toDouble(), it.getString(2).toDouble(), it.getString(3).toDouble(),
@@ -346,9 +353,9 @@ object AlertRunner {
         val req = Request.Builder().url(HL_INFO).post(hl.candleSnapshotBody(coin, iv, now - hl.intervalMs(iv) * limit, now).toRequestBody(JSON)).build()
         val (body, serverNow) = com.coinfloat.app.market.awaitCall(http.newCall(req)).use { r ->
             if (!r.isSuccessful) throw IllegalStateException("Hyperliquid HTTP ${r.code}")
+            noteClock(r, r.headers.getDate("Date")?.time)
             (r.body?.string() ?: "[]") to r.headers.getDate("Date")?.time
         }
-        noteClock(serverNow)
         val rows = hl.parseCandles(body)
         val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, serverNow)
         return rows.filter { it[0].toLong() < cur }.map { Bar(it[0].toLong(), it[1], it[2], it[3], it[4], it[5], it[5] / 2) }
@@ -378,8 +385,11 @@ object AlertRunner {
         val store = AlertStore(context)
         store.settleRestore()
         val rules = store.activeRules()
-        if (rules.isEmpty()) return
+        // nothing to check: a repeat planned for a candle that has since been settled (an edit, the switch off and on)
+        // would otherwise stay stored and stop the next miss from being repeated (AlertRetry.missedBefore)
+        if (rules.isEmpty()) { AlertRetry.update(context, System.currentTimeMillis(), emptyList()); return }
         val now = System.currentTimeMillis()
+        clockAhead = null
         val snapshot = store.state()
         // rules whose interval closed a candle they have not seen yet, grouped so each chart is fetched once
         val unseen = rules.filter { r ->
@@ -393,7 +403,11 @@ object AlertRunner {
         val due = if (shortTurn) unseen else unseen.filter { !AlertBatch.batched(it.interval, batchMs) }
         val periodMs = AlertBatch.minutes(context) * 60_000L
         val markShort = shortTurn && rules.any { AlertBatch.batched(it.interval, periodMs) }
-        if (due.isEmpty()) { if (markShort) AlertBatch.setLastShortCheck(context, now); return }
+        if (due.isEmpty()) {
+            if (markShort) AlertBatch.setLastShortCheck(context, now)
+            if (unseen.isEmpty()) AlertRetry.update(context, now, emptyList())
+            return
+        }
         val groups = due.groupBy { it.symbol to it.interval }
         val fetched = kotlinx.coroutines.coroutineScope {
             groups.keys.map { k ->

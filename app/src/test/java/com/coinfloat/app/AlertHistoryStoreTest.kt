@@ -38,4 +38,21 @@ class AlertHistoryStoreTest {
         store.addHistory(listOf(e, e.copy(candleTime = 2_000L), e.copy(candleTime = 3_000L)), sync = true)
         assertEquals(listOf(3_000L, 2_000L, 1_000L), AlertStore(ctx).history().map { it.candleTime })
     }
+
+    @Test fun aCheckWithNothingDueClearsAnOldRepeat() {
+        val p = ctx.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE)
+        val store = AlertStore(ctx)
+        store.enabled = true
+        store.saveRules(listOf(com.coinfloat.app.alerts.AlertRule(id = "d", symbol = "BTCUSDT", interval = "4h", kind = "vol")), sync = true)
+        // a repeat was planned for a candle the user has since settled (edit, switch off and on): every rule has seen
+        // its newest closed candle, so the check finds nothing due
+        val now = System.currentTimeMillis()
+        val last = com.coinfloat.app.alerts.AlertTime.lastClosedOpen("4h", now)
+        store.saveState(org.json.JSONObject().put("d", org.json.JSONObject().put("last", last)), sync = true)
+        java.io.File(ctx.noBackupFilesDir, "alerts_here").createNewFile()
+        p.edit().putLong("retryCandle", last).putInt("retryCount", 1).putLong("retryAt", now + 60_000L).commit()
+        kotlinx.coroutines.runBlocking { com.coinfloat.app.alerts.AlertRunner.run(ctx) }
+        assertFalse(p.contains("retryCandle"))
+        assertEquals(null, com.coinfloat.app.alerts.AlertRetry.pending(ctx, now))
+    }
 }
