@@ -13,6 +13,18 @@ function UP() { return CF.C.up; }
 function DOWN() { return CF.C.down; }
 
 function getJson(url) { return CF.json(url); }                        // with a time limit (chart.js netJson)
+// a request another feature may be making at the same moment (one request for both, chart.js netShared)
+function sharedJson(url) { return CF.shared ? CF.shared(url, 5000) : getJson(url); }
+// What a feature downloaded for the last few coins, by coin: going back and forth between a handful of coins (the usual
+// way the app is used) found each one's history again instead of downloading it again. Each use says how long it holds.
+function keepBox(max) {
+    var m = {}, order = [];
+    return {
+        get: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; },
+        set: function (k, v) { var i = order.indexOf(k); if (i >= 0) order.splice(i, 1); order.push(k); m[k] = v; while (order.length > max) delete m[order.shift()]; },
+        del: function (k) { var i = order.indexOf(k); if (i >= 0) { order.splice(i, 1); delete m[k]; } }
+    };
+}
 function fmtUsd(v) {
     var a = Math.abs(v);
     if (a >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
@@ -191,7 +203,11 @@ CF.defineSettings('liqmap', {
 // =====================================================================================================
 var OI_PERIOD = { '1m': '5m', '3m': '5m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '12h': '12h', '1d': '1d', '3d': '1d', '1w': '1d', '1M': '1d' };
 var PERIOD_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '12h': 43200, '1d': 86400 };
-var oi = { pts: [], lv: [], timer: null, seq: 0, period: '15m', lastT: 0, lastVal: null, prevVal: null };
+var oi = { pts: [], lv: [], timer: null, seq: 0, period: '15m', lastT: 0, lastVal: null, prevVal: null, key: '', newest: 0, whole: false };
+// Coming back to the app, the coin or the interval downloaded the 500 samples (and on short intervals up to 8 pages of
+// Bybit's older ones) every time. Binance adds one sample per period, stamped with the period's start: while the kept
+// history already holds the sample of the period we are in, the exchange has nothing newer, and it is used again.
+var OI_KEEP = keepBox(4);
 
 function oiVal(p) { return CF.S('oi').unit === 'coin' ? p.coin : p.usd; }
 // Binance keeps only the last 30 days of open-interest history, so on 1h-1d charts the pane stopped a month back. Bybit
@@ -312,20 +328,28 @@ CF.registerSub('oi', {
 CF.registerFeature('oi', {
     byInterval: true,
     start: function () {
-        var sym = CF.symbol(), seq = ++oi.seq;
-        oi.period = OI_PERIOD[CF.interval()] || '1h';
-        oi.pts = []; oi.lv = [];
-        getJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + oi.period + '&limit=500').then(function (rows) {
+        var sym = CF.symbol(), seq = ++oi.seq, per = oi.period = OI_PERIOD[CF.interval()] || '1h', step = PERIOD_SEC[per] || 3600;
+        var key = sym + '|' + per, k = OI_KEEP.get(key);
+        oi.pts = []; oi.lv = []; oi.key = key; oi.newest = 0; oi.whole = false;
+        if (k && k.newest === Math.floor(Date.now() / 1000 / step) * step) {
+            // the newest sample the exchange can have is already in the kept history (the next one comes with the next
+            // period): the same 500 samples, and Bybit's older ones, are not downloaded again
+            oi.pts = k.pts; oi.newest = k.newest; oi.whole = true;
+            CF.refreshSub('oi');
+        } else sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + per + '&limit=500').then(function (rows) {
             if (seq !== oi.seq || !Array.isArray(rows)) return;
             oi.pts = rows.map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }).sort(function (a, b) { return a.time - b.time; });
+            oi.newest = oi.pts.length ? oi.pts[oi.pts.length - 1].time : 0;
             CF.refreshSub('oi');
             var cs = CF.candles(), first = oi.pts[0];
-            if (first && cs.length && cs[0].time < first.time - (PERIOD_SEC[oi.period] || 3600) && CF.venue() === 'bn') {
-                oiOlder(sym, oi.period, cs[0].time, first).then(function (old) {
-                    if (seq !== oi.seq || !old.length) return;
+            if (first && cs.length && cs[0].time < first.time - step && CF.venue() === 'bn') {
+                oiOlder(sym, per, cs[0].time, first).then(function (old) {
+                    if (seq !== oi.seq) return;
+                    oi.whole = true;
+                    if (!old.length) return;
                     oi.pts = old.concat(oi.pts); CF.refreshSub('oi');
                 });
-            }
+            } else oi.whole = true;
         }).catch(function () { if (seq === oi.seq) CF.toast('미결제약정 데이터를 불러오지 못했어요'); });
         var oiMs = CF.secs() >= 3600 ? 60000 : CF.secs() >= 900 ? 30000 : 20000;
         oi.timer = setInterval(function () {
@@ -354,7 +378,10 @@ CF.registerFeature('oi', {
             }).catch(function () { /* next poll */ });
         }, oiMs);
     },
-    stop: function () { oi.seq++; clearInterval(oi.timer); oi.timer = null; oi.pts = []; oi.lv = []; oi.lastT = 0; oi.lastVal = null; oi.prevVal = null; }
+    stop: function () {
+        if (oi.whole && oi.newest && oi.pts.length) OI_KEEP.set(oi.key, { pts: oi.pts, newest: oi.newest });   // its older part included
+        oi.seq++; clearInterval(oi.timer); oi.timer = null; oi.pts = []; oi.lv = []; oi.lastT = 0; oi.lastVal = null; oi.prevVal = null; oi.whole = false;
+    }
 });
 
 // =====================================================================================================
@@ -372,7 +399,7 @@ function liqPrune() {
     Object.keys(liq.min).forEach(function (k) { if (+k < cut) delete liq.min[k]; else any = true; });
     liq.hasMin = any;
 }
-function liqStore() { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
+function liqStore() { liqPrune(); liq.dirty = false; if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
 // Three days of minutes are about 300 KB, so at most one write per LIQ_SAVE_MS however often liquidations come (a timer
 // restarted by each one never saved during a cascade). Hiding the page or changing coin saves at once (liqClose), so the
 // timer only guards against the page being killed while on screen: every 30 s it rewrote ~0.3 MB of localStorage (and
@@ -391,7 +418,7 @@ function liqAdd(src, tMs, side, price, usd) {
     b['p' + side] = (b['p' + side] || 0) + price * usd;                                // for the per-candle bubble's price
     b['u' + side] = (b['u' + side] || 0) + usd;
     if (src !== 'bn') b.x = (b.x || 0) + usd;                                          // part from the other exchanges
-    liq.ver++;
+    liq.ver++; liq.dirty = true;
     var lc = CF.S('liq');
     if (lc.bubbles && lc.flash !== false) flashStart(liq, { t: t, side: side });
     if (lc.bubbles && lc.group !== 'off') CF.redraw();                                 // the candle's bubble grows
@@ -900,14 +927,20 @@ function liqCollect(who, on) {
     if (was && (!now || liq.sym !== sym)) liqClose();
     if (now && (!was || liq.sym !== sym)) liqOpen(sym);
 }
+// Leaving the chart (the app to the background, another coin) saved the stored minutes (about 0.3 MB of JSON, written on
+// the main thread) every time, even when no liquidation had come since the last save, and coming back read and parsed
+// them again. They are now written only when something changed, and the last coin's are kept in memory, so a return to
+// it reads nothing (what is stored is the same).
 function liqOpen(sym) {
-    var cutoff = Date.now() / 1000 - LIQ_KEEP;
-    liq.sym = sym; liq.name = sym.toLowerCase() + '@forceOrder'; liq.key = liqKey(); liq.mkey = 'liq.m.' + sym;
-    liq.list = (LS.get(liq.key, []) || []).filter(function (e) { return e && e.t > cutoff; });
-    liq.min = LS.get(liq.mkey, null);
+    var cutoff = Date.now() / 1000 - LIQ_KEEP, mem = liq.mem && liq.mem.sym === sym ? liq.mem : null;
+    liq.mem = null;
+    liq.sym = sym; liq.name = sym.toLowerCase() + '@forceOrder'; liq.key = liqKey(); liq.mkey = 'liq.m.' + sym; liq.dirty = false;
+    liq.list = (mem ? mem.list : LS.get(liq.key, []) || []).filter(function (e) { return e && e.t > cutoff; });
+    liq.min = mem ? mem.min : LS.get(liq.mkey, null);
     if (!liq.min || typeof liq.min !== 'object') {                                    // first run after the update: rebuild from the saved events
         liq.min = {};
         liq.list.forEach(function (e) { var m = e.t - e.t % 60, b = liq.min[m] || (liq.min[m] = { L: 0, S: 0 }); b[e.side] += e.usd; });
+        liq.dirty = true;
     }
     liqPrune(); liq.ver++; liq.cache = null;
     streams.market.sub(liq.name, liq.handler = function (d) {
@@ -923,7 +956,8 @@ function liqClose() {
     liqXStop();
     clearTimeout(liq.refT); liq.refT = null;
     clearTimeout(liq.saveT); liq.saveT = null;
-    if (liq.key) liqStore();
+    if (liq.key && liq.dirty) liqStore();
+    if (liq.sym) liq.mem = { sym: liq.sym, list: liq.list.slice(-400), min: liq.min };
     liq.list = []; liq.min = {}; liq.hasMin = false; liq.ver++; liq.cache = null; liq.sym = null; liq.key = null;
 }
 function liqSyncFade() {
@@ -2128,11 +2162,16 @@ function paintLiqLevels(ctx, w, h, levels) {
     });
     // (the "model, not data" caption that sat here covered the volume bars: the legend row says 예상 청산맵 instead)
 }
+// the chart's own last 500 hours when it shows them (the same answer as the request), as the exchange's rows
+function lmHours(sym) {
+    var own = CF.liveBars && CF.liveBars(sym, '1h', 500);
+    return own && own.map(function (c) { return [c.time * 1000, c.open, c.high, c.low, c.close]; });
+}
 function loadLiqMap() {
-    var sym = CF.symbol(), seq = ++lmap.seq;
+    var sym = CF.symbol(), seq = ++lmap.seq, own = lmHours(sym);
     Promise.all([
-        getJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=1h&limit=500'),
-        getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=500'),
+        sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=1h&limit=500'),      // the OI pane on 1h asks the same
+        own ? Promise.resolve(own) : getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=500'),
         getJson(FAPI + '/futures/data/globalLongShortAccountRatio?symbol=' + sym + '&period=1h&limit=500').catch(function () { return []; })
     ]).then(function (res) {
         if (seq !== lmap.seq) return;
@@ -2146,14 +2185,14 @@ function loadLiqMap() {
         });
         lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true;
         lmap.end = kl.length ? Math.max(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;
-        lmap.kept = { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end };
+        LM_KEEP.set(sym, { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end });
         CF.redraw();
     }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
 // The model is built from hourly history (three requests of 500 rows) and refreshed every LMAP_MS. Coming back to the
 // app restarts every feature, and each return downloaded all of it again: a model younger than LMAP_MS is now drawn
 // again (with the prices seen since, which clear the levels they swept) and the refresh comes when it falls due.
-var LMAP_MS = 10 * 60 * 1000;
+var LMAP_MS = 10 * 60 * 1000, LM_KEEP = keepBox(4);
 function lmSchedule(ms) {
     clearTimeout(lmap.timer);
     lmap.timer = setTimeout(function () { if (!document.hidden && CF.active()) loadLiqMap(); lmSchedule(LMAP_MS); }, ms);
@@ -2161,7 +2200,7 @@ function lmSchedule(ms) {
 CF.registerFeature('liqmap', {
     start: function () {
         lmap.off = CF.layer('top', paintLiqMap);
-        var k = lmap.kept, age = k && k.sym === CF.symbol() ? Date.now() - k.at : Infinity;
+        var k = LM_KEEP.get(CF.symbol()), age = k ? Date.now() - k.at : Infinity;
         if (age >= 0 && age < LMAP_MS) {
             lmap.levels = k.levels; lmap.end = k.end; lmap.sym = k.sym; lmap.ready = true;
             lmap.lo = k.lo != null ? k.lo : Infinity; lmap.hi = k.hi != null ? k.hi : -Infinity;
@@ -2170,7 +2209,7 @@ CF.registerFeature('liqmap', {
         lmSchedule(LMAP_MS - age);
     },
     stop: function () {
-        if (lmap.kept && lmap.kept.sym === lmap.sym) { lmap.kept.lo = lmap.lo; lmap.kept.hi = lmap.hi; }   // the sweeps so far
+        var kept = lmap.sym && LM_KEEP.get(lmap.sym); if (kept) { kept.lo = lmap.lo; kept.hi = lmap.hi; }   // the sweeps so far
         lmap.seq++; clearTimeout(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = [];
     }
 });
@@ -2263,7 +2302,7 @@ CF.defineSettings('fund', {
         { k: 'annual', t: 'bool', label: '수치에 연환산 함께 표시', def: true }
     ]
 });
-var fund = { list: [], pred: null, next: 0, hours: 8, timer: 0, seq: 0, cacheKey: '', pts: [], byTime: {} };
+var fund = { list: [], pred: null, next: 0, hours: 8, timer: 0, seq: 0, cacheKey: '', pts: [], byTime: {}, sym: '' };
 function fundPoints() {
     var cs = CF.candles(), key = fund.seq + '|' + fund.list.length + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0) + '|' + CF.interval() + '|' + UP() + '|' + DOWN();
     if (fund.cacheKey === key) return fund.pts;
@@ -2282,14 +2321,29 @@ function fundPoints() {
     fund.cacheKey = key; fund.pts = pts; fund.byTime = byT;
     return pts;
 }
+// The past fundings only change when the next one is settled. Coming back to the app (or to the pane, or to the coin)
+// restarted the feature and downloaded all 1,000 of them again each time: until the next funding time read before
+// leaving, the list kept then is used again (as long as it already held the funding before that one, so none can be
+// missing). The last 4 coins are kept.
+var FUND_KEEP = keepBox(4);
+function fundKeptFor(sym, now) {
+    var k = FUND_KEEP.get(sym), n = k && k.list.length;
+    return n && now < k.next && k.next - k.list[n - 1].t * 1000 <= k.hours * 3600000 ? k : null;
+}
 function fundLoad() {
-    var sym = CF.symbol(), seq = ++fund.seq;
-    getJson(FAPI + '/fapi/v1/fundingRate?symbol=' + sym + '&limit=1000').then(function (rows) {
-        if (seq !== fund.seq || !Array.isArray(rows)) return;
-        fund.list = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
-        var n = fund.list.length; if (n > 1) fund.hours = Math.max(1, Math.round((fund.list[n - 1].t - fund.list[n - 2].t) / 3600));
+    var sym = CF.symbol(), seq = ++fund.seq, k = fundKeptFor(sym, Date.now());
+    fund.sym = sym;
+    if (k) {
+        fund.list = k.list; fund.hours = k.hours; fund.next = k.next; fund.pred = k.pred;
         CF.refreshSub('fund');
-    }).catch(function () { if (seq === fund.seq) CF.toast('펀딩비 기록을 불러오지 못했어요'); });
+    } else {
+        getJson(FAPI + '/fapi/v1/fundingRate?symbol=' + sym + '&limit=1000').then(function (rows) {
+            if (seq !== fund.seq || !Array.isArray(rows)) return;
+            fund.list = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
+            var n = fund.list.length; if (n > 1) fund.hours = Math.max(1, Math.round((fund.list[n - 1].t - fund.list[n - 2].t) / 3600));
+            CF.refreshSub('fund');
+        }).catch(function () { if (seq === fund.seq) CF.toast('펀딩비 기록을 불러오지 못했어요'); });
+    }
     fundPred();
 }
 function fundPred() {
@@ -2298,7 +2352,7 @@ function fundPred() {
         if (seq !== fund.seq) return;
         var was = fund.next;
         fund.pred = +r.lastFundingRate; fund.next = +r.nextFundingTime;
-        if (was && fund.next !== was) fundLoad();                       // a funding was settled: take it into the history
+        if (was && fund.next !== was) { FUND_KEEP.del(sym); fundLoad(); }   // a funding was settled: take it into the history
         var o = CF.subSeries('fund'); if (o) CF.styleSubs();
         CF.scheduleLegend();
     }).catch(function () { /* next poll */ });
@@ -2330,7 +2384,10 @@ CF.registerSub('fund', {
 });
 CF.registerFeature('fund', {
     start: function () { fundLoad(); fund.timer = setInterval(function () { if (!document.hidden && CF.active()) fundPred(); }, 60000); },
-    stop: function () { fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0; }
+    stop: function () {
+        if (fund.list.length && fund.next) FUND_KEEP.set(fund.sym, { list: fund.list, hours: fund.hours, next: fund.next, pred: fund.pred });
+        fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0;
+    }
 });
 
 // =====================================================================================================

@@ -1188,11 +1188,21 @@ function sweepOld(open) {
         } catch (e) { /* the next session tries again */ }
     });
 }
-setTimeout(function () {
-    if (document.hidden || !CF.active()) return;
-    if (E.users) sweepOld(db);
-    if (CF.ind.xex) sweepOld(xdb);
-}, 30000);
+// It used to run only while the footprint (or the other exchanges' CVD) was on at that moment, so the minutes of a
+// feature turned off for good, or simply off at that moment, stayed on the phone forever (megabytes per coin and day).
+// Now it runs for each store the phone holds, used or not, once the chart is on screen; a store never created is not
+// created for it (that would be an empty database on every phone).
+function sweepKept() {
+    if (document.hidden || !CF.active()) { setTimeout(sweepKept, 10 * 60000); return; }
+    var has = window.indexedDB && typeof indexedDB.databases === 'function'
+        ? indexedDB.databases().then(function (l) { var n = {}; (l || []).forEach(function (x) { n[x.name] = 1; }); return n; }, function () { return null; })
+        : Promise.resolve(null);
+    has.then(function (n) {
+        if (n ? n.cf_orderflow : E.users) sweepOld(db);
+        if (n ? n.cf_xcvd : CF.ind.xex) sweepOld(xdb);
+    });
+}
+setTimeout(sweepKept, 30000);
 function xcChanged() { if (CF.ind.cvd) CF.scheduleRefresh(true); }
 CF.cvdExtra(xcDelta);
 CF.onData(function (kind) { if (kind === 'all') xSync(); });

@@ -97,6 +97,14 @@ function exhCompute() {
 // bars at the candle that holds the hour. Binance coins only (the candles carry taker buy volume).
 var PURPLE = '#B388FF';
 var sc = { sym: '', at: 0, seq: 0, hours: [], key: '', list: [], byTime: {}, hitsOf: null, hits: [] };
+// the closed hours of the last 4 coins: switching back and forth downloaded each coin's 1,500 hours every time
+var SC_KEEP = { m: {}, order: [] };
+function scKept(sym) { var h = SC_KEEP.m[sym]; return h && h.length ? h : null; }
+function scKeep(sym, hours) {
+    var o = SC_KEEP.order, i = o.indexOf(sym); if (i >= 0) o.splice(i, 1);
+    o.push(sym); SC_KEEP.m[sym] = hours;
+    while (o.length > 4) delete SC_KEEP.m[o.shift()];
+}
 function scLoad() {
     var sym = CF.symbol();
     // off: the hours are dropped, so switching it back on must fetch at once (it waited up to 5 minutes with no marks)
@@ -106,13 +114,26 @@ function scLoad() {
     // each candle open, was 12 downloads an hour for one new hour)
     var hs = sc.hours;
     if (sc.sym === sym && hs.length && Date.now() < (hs[hs.length - 1].t + 2 * 3600) * 1000 + 20000) return;
-    if (sc.sym !== sym) { sc.hours = []; sc.key = ''; }                // the last coin's hours must not be marked on this one
+    if (sc.sym !== sym) {
+        sc.hours = []; sc.key = '';                                   // the last coin's hours must not be marked on this one
+        // back to one of the last few coins before another hour closed: its hours are still all there are
+        var kh = scKept(sym);
+        if (kh && Date.now() < (kh[kh.length - 1].t + 2 * 3600) * 1000 + 20000) { sc.seq++; sc.sym = sym; sc.at = Date.now(); sc.hours = kh; return; }
+    }
     var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
+    // the chart itself on 1h already holds these 1,500 hours (its first page is exactly that request): they are taken
+    // from it instead of being downloaded a second time
+    var own = CF.liveBars && CF.liveBars(sym, '1h', 1500, true);   // closed hours only
+    if (own) {
+        sc.hours = own.slice(0, -1).map(function (c) { return { t: c.time, h: c.high, l: c.low, v: c.volume, b: c.buy, q: c.qv }; });
+        sc.key = ''; scKeep(sym, sc.hours);
+        return;                                                       // exhSync computes the marks right after this
+    }
     CF.json('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=1500')
         .then(function (rows) {
             if (seq !== sc.seq || !Array.isArray(rows)) return;
             sc.hours = rows.slice(0, -1).map(function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], v: +k[5], b: +k[9], q: +k[7] }; });   // closed hours
-            sc.key = ''; exhSync();
+            sc.key = ''; scKeep(sym, sc.hours); exhSync();
         }, function () { if (seq === sc.seq) sc.at = 0; });
 }
 // the hours that qualify, from the hours alone: worked out once per fetch (every 5 minutes at most), not on every candle
@@ -266,17 +287,33 @@ function lvBars(iv) {
     return CF.hlCoin(sym).then(function (coin) { return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: end - span, endTime: end } }); })
         .then(function (a) { return (Array.isArray(a) ? a : []).slice(-2).map(function (k) { return { t: k.t, o: +k.o, h: +k.h, l: +k.l }; }); });
 }
+// The levels are the previous day's and week's high and low and the current ones' opens: none of them can change until
+// the day (or the week) is over. They were downloaded again every 10 minutes all day (at each candle open), and on every
+// return to a coin. Once both current candles are in, the levels are kept until the next one starts (the last 4 coins);
+// a coin with no previous day yet, or an answer from before the new day began, is asked again every 10 minutes.
+var LV_KEEP = { m: {}, order: [] };
+function lvWhole(d, w, now) { return !!(d && w && d.cur.t <= now && now < d.cur.t + 86400000 && w.cur.t <= now && now < w.cur.t + 7 * 86400000); }
+function lvKeep(sym, e) {
+    var o = LV_KEEP.order, i = o.indexOf(sym); if (i >= 0) o.splice(i, 1);
+    o.push(sym); LV_KEEP.m[sym] = e;
+    while (o.length > 4) delete LV_KEEP.m[o.shift()];
+}
 function lvLoad() {
-    var sym = CF.symbol(), today = new Date().toISOString().slice(0, 10);
-    if (lv.sym === sym && lv.day === today && Date.now() - lv.at < 600000) return;
-    if (lv.sym !== sym) lv.d = lv.w = null;                           // another coin: never draw the last one's levels
+    var sym = CF.symbol(), now = Date.now(), today = new Date(now).toISOString().slice(0, 10);
+    if (lv.sym === sym && lv.day === today && (lvWhole(lv.d, lv.w, now) || now - lv.at < 600000)) return;
+    if (lv.sym !== sym) {
+        lv.d = lv.w = null;                                           // another coin: never draw the last one's levels
+        var k = LV_KEEP.m[sym];
+        if (k && lvWhole(k.d, k.w, now)) { lv.seq++; lv.sym = sym; lv.day = today; lv.at = now; lv.d = k.d; lv.w = k.w; CF.redrawNow(); CF.scheduleLegend(); return; }
+    }
     var seq = ++lv.seq;
-    lv.sym = sym; lv.day = today; lv.at = Date.now();
+    lv.sym = sym; lv.day = today; lv.at = now;
     Promise.all([lvBars('1d'), lvBars('1w')]).then(function (r) {
         if (seq !== lv.seq) return;
         // [previous, current] of each
         lv.d = r[0].length === 2 ? { prev: r[0][0], cur: r[0][1] } : null;
         lv.w = r[1].length === 2 ? { prev: r[1][0], cur: r[1][1] } : null;
+        if (lvWhole(lv.d, lv.w, Date.now())) lvKeep(sym, { d: lv.d, w: lv.w });
         CF.redrawNow(); CF.scheduleLegend();
     }, function () { if (seq === lv.seq) lv.at = 0; });
 }
@@ -443,5 +480,5 @@ CF.legendItems(function (i) {
 });
 // SC comes from 1h candles: on long intervals no candle opens for hours, so new closed hours are looked for every 10 minutes
 setInterval(function () { if (CF.ind.exh && CF.active() && !document.hidden) exhSync(); }, 10 * 60000);
-window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute, scLoad: scLoad };
+window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute, scLoad: scLoad, lvLoad: lvLoad };
 })();

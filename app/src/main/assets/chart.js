@@ -303,6 +303,7 @@ var candles = [];            // { time(sec), open, high, low, close, volume, buy
 var haBars = [];             // heikin-ashi view of candles (same indexes)
 var loadSeq = 0, loadingOlder = false, noMoreOlder = false;
 var loadedKey = '';         // symbol|interval the candles on screen belong to ('' = none)
+var freshAt = 0;            // when the candles were last brought up to date by the exchange (a full answer, a resync, a live candle)
 var provisional = false;    // the candles on screen came from the candle cache: the exchange's answer is still on its way
 
 function normInterval(v) { v = String(v || '').trim(); if (SEC[v]) return v; v = v.toLowerCase(); return SEC[v] ? v : '15m'; }
@@ -4741,6 +4742,33 @@ function netFetch(url, opt, read, ms) {
 function netJson(url, opt, ms) {
     return netFetch(url, opt, function (r) { if (!r.ok) throw netErr(r.status); return r.json(); }, ms);
 }
+// The same GET asked by two features at the same moment shares one request: opening a coin with the OI pane and the
+// predicted liquidation map both on asked Binance for the same 500 hours of OI twice. The answer is kept for `keep` ms
+// (a few seconds at most) for an asker that comes right after; a failure is not kept. Callers must not change it.
+var NET_SHARED = {};
+function netShared(url, keep) {
+    var now = Date.now(), e = NET_SHARED[url];
+    if (e && (!e.at || now - e.at < keep)) return e.p;
+    Object.keys(NET_SHARED).forEach(function (k) { var x = NET_SHARED[k]; if (x.at && now - x.at >= 60000) delete NET_SHARED[k]; });
+    var ent = { at: 0, p: null };
+    ent.p = netJson(url).then(function (v) { ent.at = Date.now(); return v; }, function (err) { if (NET_SHARED[url] === ent) delete NET_SHARED[url]; throw err; });
+    NET_SHARED[url] = ent;
+    return ent.p;
+}
+// The chart's own candles of `sym` on `iv`, the last `count` of them, when they are the exchange's live ones (not the
+// cached copy, not a replay, brought up to date within the last minute), with none missing and the last one the candle forming now: then they are exactly what a
+// request for the last `count` candles would answer, and a feature that needs them (Sell Climax's 1,500 hours, the
+// liquidation map's 500) takes these instead of downloading them again. null otherwise.
+// closed: only the closed ones will be used. They are final once the candle forming now is among the candles, so the
+// cached copy (drawn while the exchange's answer is on its way) serves too.
+function liveBars(sym, iv, count, closed) {
+    var n = candles.length, sec = SEC[iv], now = Date.now() / 1000;
+    if (loadedKey !== sym + '|' + iv || !sec || sec > 86400 || rpActive() || n < count || count < 1) return null;
+    if (!closed && (provisional || Date.now() - freshAt > 60000)) return null;
+    var last = candles[n - 1];
+    if (last.time > now || last.time + sec <= now || last.time - candles[n - count].time !== (count - 1) * sec) return null;
+    return candles.slice(n - count);
+}
 // ---- Hyperliquid: exact coin names ("kPEPE", "xyz:TSLA") behind the upper-case keys, candles, one socket ----------
 var hlCoins = {};
 function hlKey(coin) { return 'HL-' + String(coin).split(':').map(function (p) { return p.toUpperCase().replace(/[^A-Z0-9]/g, ''); }).join('-'); }
@@ -5042,6 +5070,24 @@ function mergeTail(rows, dec) {
     showPrice(candles[candles.length - 1].close, 0);
     return true;
 }
+// The exchange's latest candles (a short answer) after a cached copy on screen: they continue it when the copy's last
+// candle is among them and every closed candle both have is the same; false leaves everything as it was (the full page
+// is asked for then). A few new candles go in like live ticks (mergeTail), more in one rebuild that keeps the view.
+var TAIL_MAX = 500, TAIL_WAIT_MS = 300;
+function joinTail(rows, dec) {
+    var n = candles.length, m = rows.length, k = -1, i;
+    if (n < 30 || m < 3 || Math.max(0, Math.min(8, dec)) > precision) return false;   // a finer price than the copy's: start over
+    var last = candles[n - 1].time;
+    for (i = 0; i < m; i++) if (rows[i].time === last) { k = i; break; }
+    if (k < 2) return false;
+    for (i = 1; i <= k; i++) {
+        var a = candles[n - 1 - i], b = rows[k - i];
+        if (!a || a.time !== b.time || a.open !== b.open || a.high !== b.high || a.low !== b.low || a.close !== b.close || a.volume !== b.volume) return false;
+    }
+    if (mergeTail(rows, precision)) return true;
+    paintRows(candles.slice(0, n - 1).concat(rows.slice(k)), precision, true);
+    return true;
+}
 
 function reload(symbolChanged) {
     var seq = ++loadSeq, key = symbol + '|' + interval, fresh = false;
@@ -5058,44 +5104,74 @@ function reload(symbolChanged) {
     if (closeReported) { closeReported = ''; bridge('candleClose', ''); }     // the header hides it until the data is in
     // seen before: the cached candles go on screen at once (usually long before the network answers) and the
     // exchange's candles replace them when they come. Too old a copy would only jump: it waits for the network.
-    if (loadedKey !== key) bcGet(key).then(function (e) {
-        if (seq !== loadSeq || fresh || !e || !e.a || e.a.length < BC.F * 30) return;
-        // candles missed since the copy was saved: the jump the real candles would make (the copy was current then)
-        if ((Date.now() - e.t) / 1000 > curSec() * BC.STALE) return;
-        try { paintRows(bcRows(e.a), e.dec, false); setProvisional(true); } catch (err) { console.error(err); }
-    });
-    getKlines(symbol, interval, { limit: PAGE })
-        .then(function (raw) {
+    // A copy a few hundred candles old or less is completed instead: only the candles since it was saved are asked for
+    // (a switch between coins downloaded all 1,500 again each time, about 180 KB, where 10-60 rows were missing).
+    // The store gets TAIL_WAIT_MS to answer before the full request goes anyway, as it did before.
+    var asked = false;
+    function done() {
+        freshAt = Date.now();
+        setProvisional(false);
+        if (active) subscribeKline();
+        syncFeatures();
+        bcSaveSoon(seq); prefetchSoon(seq);
+    }
+    function full() {
+        if (asked || seq !== loadSeq) return;
+        asked = true;
+        loadFull();
+    }
+    if (loadedKey !== key) {
+        var waitT = setTimeout(full, TAIL_WAIT_MS);
+        bcGet(key).then(function (e) {
+            clearTimeout(waitT);
             if (seq !== loadSeq) return;
-            fresh = true;
-            if (!Array.isArray(raw) || !raw.length) throw new Error('empty');
-            showLoadError('');
-            var res = parseRows(raw), keep = provisional && loadedKey === key;
-            if (!(keep && mergeTail(res.rows, res.dec))) paintRows(res.rows, res.dec, keep);
-            setProvisional(false);
-            if (active) subscribeKline();
-            syncFeatures();
-            bcSaveSoon(seq); prefetchSoon(seq);
-        })
-        .catch(function (e) {
-            if (seq !== loadSeq) return;
-            fresh = true;
-            showLoading(false);
-            var why = e && e.message || '';
-            // the candles on screen are another coin's (or interval's): never leave them under this name. A failed retry of
-            // the same coin and interval keeps what is there.
-            if (loadedKey !== symbol + '|' + interval || why === 'nointerval') clearChart();
-            if (why === 'nointerval') {
-                showLoadError('Hyperliquid는 ' + interval + ' 봉을 제공하지 않아요. 다른 시간 단위를 골라 주세요.');
-                return;
-            }
-            // the old candles are still on screen (a failed retry of the same coin): a toast is enough
-            if (candles.length) { showLoadError(''); toast('차트 데이터를 불러오지 못했어요', '다시 시도', function () { reload(false); }); return; }
-            if (why === 'empty') { showLoadError('이 종목은 아직 ' + intervalLabel(interval) + ' 차트 데이터가 없어요.', true); return; }
-            // a blocked browser may not even see the status (no CORS headers on the refusal), so the plain failure mentions it too
-            showLoadError(/451/.test(why) ? '이 지역에서는 Binance 시세를 받을 수 없어요.'
-                : '차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' + (venueOf(symbol) === 'hl' ? '' : ' 미국 등 Binance 접속 제한 지역에서는 볼 수 없어요.'), true);
+            if (fresh || !e || !e.a || e.a.length < BC.F * 30 || (Date.now() - e.t) / 1000 > curSec() * BC.STALE) { full(); return; }
+            try { paintRows(bcRows(e.a), e.dec, false); setProvisional(true); } catch (err) { console.error(err); full(); return; }
+            if (asked) return;
+            var missed = Math.ceil((Date.now() / 1000 - candles[candles.length - 1].time) / curSec());
+            if (venueOf(symbol) !== 'bn' || interval === '1M' || !(missed >= 0) || missed > TAIL_MAX) { full(); return; }
+            asked = true;
+            getKlines(symbol, interval, { limit: Math.max(10, missed + 3) }).then(function (raw) {
+                if (seq !== loadSeq) return;
+                var res = Array.isArray(raw) && raw.length ? parseRows(raw) : null;
+                if (!res || !provisional || loadedKey !== key || !joinTail(res.rows, res.dec)) { asked = false; full(); return; }
+                fresh = true;
+                showLoadError('');
+                done();
+            }, function () { if (seq === loadSeq) { asked = false; full(); } });
         });
+    } else full();
+    function loadFull() {
+        getKlines(symbol, interval, { limit: PAGE })
+            .then(function (raw) {
+                if (seq !== loadSeq) return;
+                fresh = true;
+                if (!Array.isArray(raw) || !raw.length) throw new Error('empty');
+                showLoadError('');
+                var res = parseRows(raw), keep = provisional && loadedKey === key;
+                if (!(keep && mergeTail(res.rows, res.dec))) paintRows(res.rows, res.dec, keep);
+                done();
+            })
+            .catch(function (e) {
+                if (seq !== loadSeq) return;
+                fresh = true;
+                showLoading(false);
+                var why = e && e.message || '';
+                // the candles on screen are another coin's (or interval's): never leave them under this name. A failed retry of
+                // the same coin and interval keeps what is there.
+                if (loadedKey !== symbol + '|' + interval || why === 'nointerval') clearChart();
+                if (why === 'nointerval') {
+                    showLoadError('Hyperliquid는 ' + interval + ' 봉을 제공하지 않아요. 다른 시간 단위를 골라 주세요.');
+                    return;
+                }
+                // the old candles are still on screen (a failed retry of the same coin): a toast is enough
+                if (candles.length) { showLoadError(''); toast('차트 데이터를 불러오지 못했어요', '다시 시도', function () { reload(false); }); return; }
+                if (why === 'empty') { showLoadError('이 종목은 아직 ' + intervalLabel(interval) + ' 차트 데이터가 없어요.', true); return; }
+                // a blocked browser may not even see the status (no CORS headers on the refusal), so the plain failure mentions it too
+                showLoadError(/451/.test(why) ? '이 지역에서는 Binance 시세를 받을 수 없어요.'
+                    : '차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' + (venueOf(symbol) === 'hl' ? '' : ' 미국 등 Binance 접속 제한 지역에서는 볼 수 없어요.'), true);
+            });
+    }
 }
 
 // Older history for the empty space on the left. Zoomed far out that can be thousands of candles, so the pages it
@@ -5306,6 +5382,7 @@ function resync(fromHook) {
             while (cut > 0 && candles[cut - 1].time >= firstNew) cut--;
             candles = candles.slice(0, cut).concat(rows);
             if (candles.length > MAX_BARS + 600) candles = candles.slice(candles.length - MAX_BARS);
+            freshAt = Date.now();
             D = newD();
             computeAllInd(); if (chartType === 'ha') toHA();
             setAllData(); refitLowerPanes(); scheduleLegend(); DR.redraw();
@@ -5337,7 +5414,7 @@ function flushKline() {
     if (k) applyKline(k);
 }
 function applyKline(k) {
-    klineLast = Date.now();
+    klineLast = freshAt = Date.now();
     var t = Math.floor(k.t / 1000), n = candles.length, last = candles[n - 1];
     var bar = { time: t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v, buy: +k.V, qv: +k.q, qb: +k.Q, n: +k.n };
     if (t === last.time) candles[n - 1] = bar;
@@ -5447,7 +5524,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, netWait: netWait, nextDelay: nextDelay,
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,

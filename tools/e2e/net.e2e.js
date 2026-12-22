@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { open, NOW } = require('./harness');
+const { open, NOW, klines } = require('./harness');
 
 const PHONE = { width: 360, height: 780 };
 // the CVD pane on (with its spot line, the default), past every first-run migration
@@ -50,5 +50,76 @@ test('away longer than a page of spot candles: the spot CVD starts over', async 
     await page.evaluate(() => window.setActive(true));
     for (let k = 0; k < 10; k++) { await page.clock.runFor(500); await page.waitForTimeout(80); }
     assert.ok(spot.length >= 1 && !spot[0].get('startTime'), 'a full page again: ' + spot.map(String).join(' | '));
+  } finally { await o.browser.close(); }
+});
+
+// ---- a coin seen before: its cached candles are completed, not downloaded again ------------------------------------------
+async function cycle(page, ms) {
+  for (let k = 0; k < Math.ceil(ms / 500); k++) { await page.clock.runFor(500); await page.waitForTimeout(60); }
+}
+test('back to a coin seen minutes ago: only its missed candles are asked for, and they continue the copy', async () => {
+  let t = NOW - 3 * 3600000;                                          // the fake exchange's "now" follows the page's clock
+  const o = await open({ viewport: PHONE, app: true, clock: t, klines: (q, base) => klines(Object.assign({}, q, { endTime: q.endTime || String(t) }), base) });
+  try {
+    const { page } = o, kl = [];
+    await page.evaluate(() => { window.__cf.pf.MAX = 0; });           // no prefetch: only what the switches ask
+    page.on('request', r => { const u = new URL(r.url()); if (/fapi\/v1\/klines/.test(u.pathname) && u.searchParams.get('interval') === '15m') kl.push(u.searchParams); });
+    await cycle(page, 3000);                                          // BTC 15m loaded and saved
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await cycle(page, 3000);
+    kl.length = 0;
+    await page.clock.fastForward(50 * 60000); t += 50 * 60000 + 6000;  // 50 minutes later: 3-4 new candles
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '', '')); await page.waitForTimeout(250); await cycle(page, 3000);   // the store answers in real time
+    const btc = kl.filter(q => q.get('symbol') === 'BTCUSDT');
+    assert.strictEqual(btc.length, 1, 'one request: ' + btc.map(String).join(' | '));
+    assert.ok(+btc[0].get('limit') <= 10, 'a short one: ' + btc[0]);
+    const s = await page.evaluate(() => {
+      const a = window.__cf.candles, gaps = a.filter((c, i) => i && c.time - a[i - 1].time !== 900).length;
+      return { n: a.length, last: a[a.length - 1].time, gaps, fresh: window.__cf.fresh, kline: Object.keys(window.CF.streams.market.subs).some(k => /btcusdt@kline_15m/.test(k)) };
+    });
+    assert.ok(s.fresh && s.kline, 'live again: ' + JSON.stringify(s));
+    assert.strictEqual(s.gaps, 0, 'no candle missing');
+    assert.ok(s.n > 1500 && s.n <= 1506, 'the copy and the new candles: ' + s.n);
+    const expect = await page.evaluate(() => Math.floor(Date.now() / 1000 / 900) * 900);
+    assert.strictEqual(s.last, expect, 'up to the candle forming now');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('a copy whose closed candles the exchange no longer agrees with is replaced by a full page', async () => {
+  let shift = 0;
+  const o = await open({ viewport: PHONE, app: true, clock: NOW, klines: (q, base) => klines(q, base * (1 + shift)) });
+  try {
+    const { page } = o, kl = [];
+    await page.evaluate(() => { window.__cf.pf.MAX = 0; });
+    page.on('request', r => { const u = new URL(r.url()); if (/fapi\/v1\/klines/.test(u.pathname) && u.searchParams.get('symbol') === 'BTCUSDT' && u.searchParams.get('interval') === '15m') kl.push(u.searchParams); });
+    await cycle(page, 3000);
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await cycle(page, 3000);
+    kl.length = 0; shift = 0.001;                                     // the exchange's past candles differ from the copy now
+    await page.clock.fastForward(50 * 60000);
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '', '')); await page.waitForTimeout(250); await cycle(page, 3000);   // the store answers in real time
+    assert.strictEqual(kl.length, 2, 'the short request, then the full page: ' + kl.map(String).join(' | '));
+    assert.strictEqual(+kl[1].get('limit'), 1500);
+    const s = await page.evaluate(() => ({ n: window.__cf.candles.length, fresh: window.__cf.fresh }));
+    assert.ok(s.fresh && s.n === 1500, JSON.stringify(s));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('Sell Climax on a 1h chart takes the chart\'s own hours: the 1,500 hours are downloaded once, for the chart', async () => {
+  let t = NOW - 3 * 3600000;
+  const o = await open({ viewport: PHONE, app: true, clock: t, iv: '1h', storage: paneStorage({ vol: true, exh: true }, []),
+    klines: (q, base) => klines(Object.assign({}, q, { endTime: q.endTime || String(t) }), base) });
+  try {
+    const { page } = o, big = [];
+    await page.evaluate(() => { window.__cf.pf.MAX = 0; });
+    page.on('request', r => { const u = new URL(r.url()); if (/fapi\/v1\/klines/.test(u.pathname) && u.searchParams.get('interval') === '1h' && +u.searchParams.get('limit') >= 1500) big.push(u.searchParams.get('symbol')); });
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '1h', '')); await page.waitForTimeout(250); await cycle(page, 3000);
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '1h', '')); await page.waitForTimeout(250); await cycle(page, 3000);
+    await page.clock.fastForward(20 * 60000); t += 20 * 60000 + 8000;
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '1h', '')); await page.waitForTimeout(250); await cycle(page, 3000);
+    const sc = await page.evaluate(() => window.__sig.sc.hours.length);
+    assert.strictEqual(sc, 1499, 'the Sell Climax hours are there');
+    assert.deepStrictEqual(big, ['ETHUSDT'], 'only ETH\'s first chart load: ' + big.join(','));
+    assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
