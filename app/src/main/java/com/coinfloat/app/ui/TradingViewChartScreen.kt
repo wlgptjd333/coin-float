@@ -634,8 +634,9 @@ private fun StatsRow(ticker24h: Ticker24h?, fundingInfo: FundingInfo?, tickSize:
             // Hyperliquid reports no 24 h high / low
             val low = ticker24h.lowPrice
             val high = ticker24h.highPrice
-            if (low > 0f && high > low && livePrice != null && livePrice > 0.0) {
-                RangeStat(low, high, livePrice, tickSize)
+            val range = dayRange(low, high, livePrice?.let { BigDecimal.valueOf(it) })
+            if (range != null) {
+                RangeStat(range, tickSize)
             } else {
                 if (high > 0f) Stat("24h 고가", PriceFormatter.formatPrice(high.toBigDecimal(), tickSize))
                 if (low > 0f) Stat("24h 저가", PriceFormatter.formatPrice(low.toBigDecimal(), tickSize))
@@ -667,12 +668,12 @@ private fun Stat(label: String, value: String) {
 
 /** 24 h low and high with a dot where the live price sits between them (near the low after a flush, near the high after a spike). */
 @Composable
-private fun RangeStat(low: Float, high: Float, price: Double, tickSize: String?) {
-    val pos = ((price - low) / (high - low)).toFloat().coerceIn(0f, 1f)
+private fun RangeStat(range: DayRange, tickSize: String?) {
+    val pos = range.position
     Column {
         Text("24h 범위", color = MutedText, fontSize = 10.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(PriceFormatter.formatPrice(low.toBigDecimal(), tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
+            Text(PriceFormatter.formatPrice(range.low, tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
             Box(
                 modifier = Modifier.padding(horizontal = 6.dp).width(48.dp).height(8.dp),
                 contentAlignment = Alignment.CenterStart
@@ -680,7 +681,7 @@ private fun RangeStat(low: Float, high: Float, price: Double, tickSize: String?)
                 Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(RangeTrack))
                 Box(Modifier.offset(x = 40.dp * pos).size(8.dp).clip(CircleShape).background(MainText))
             }
-            Text(PriceFormatter.formatPrice(high.toBigDecimal(), tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
+            Text(PriceFormatter.formatPrice(range.high, tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
         }
     }
 }
