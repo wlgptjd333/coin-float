@@ -1520,7 +1520,7 @@ SUBS.cvd = {
     }
 };
 // ---- spot CVD: Binance spot candles of the same coin (taker buy quote volume), live while the CVD pane is on ------------
-var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, none: false, busy: false, ws: null, wsT: 0, bo: { delay: 1000, upAt: 0 }, updT: 0, updLast: 0, vals: null, seq: 0 };
+var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, last: 0, none: false, busy: false, ws: null, wsT: 0, bo: { delay: 1000, upAt: 0 }, updT: 0, updLast: 0, vals: null, seq: 0 };
 function spotOn() { var c = S('cvd'); return c.unit === 'usd' && c.spot; }
 function spotSymbol() { var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(symbol); return m ? m[2] + 'USDT' : null; }
 // the kept spot candles belong to the chart's coin and interval: they outlive a switch, and the last coin's spot CVD was
@@ -1548,7 +1548,7 @@ function spotRefresh() { clearTimeout(spot.updT); spot.updT = 0; var o = subLive
 function spotFill() {
     if (!ind.cvd || !spotOn() || !candles.length || !active) return;
     var sym = spotSymbol(); if (!sym) { spot.none = true; spotRefresh(); return; }
-    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.none = noSpot()[sym] === 1; spot.seq++; }
+    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.last = 0; spot.none = noSpot()[sym] === 1; spot.seq++; }
     if (spot.none) { spotRefresh(); return; }
     if (spot.busy) return;
     var first = candles[0].time;
@@ -1563,6 +1563,7 @@ function spotFill() {
         if (seq !== spot.seq || !rows) return;
         fetched = true;
         rows.forEach(function (k) { spot.map.set(Math.floor(k[0] / 1000), { qv: +k[7], qb: +k[10] }); });
+        if (rows.length) spot.last = Math.max(spot.last || 0, Math.floor(rows[rows.length - 1][0] / 1000));
         spot.from = rows.length ? Math.floor(rows[0][0] / 1000) : first;
         if (rows.length < 1000) spot.from = Math.min(spot.from, first);       // listed later than our first candle
     }).catch(function () { /* the perp CVD still works */ }).then(function () {
@@ -1586,7 +1587,7 @@ function spotLive(on) {
     ws.onmessage = function (e) {
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         var k = m && m.k; if (!k || spot.wsKey !== key) return;
-        var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q });
+        var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q }); if (t > (spot.last || 0)) spot.last = t;
         var n = candles.length; if (!n || candles[n - 1].time !== t || !subLive.cvd || !spot.vals) return;
         var prev = null, fresh = n > 1 && P.cvdReset !== 'none' && cvdPeriod(t) !== cvdPeriod(candles[n - 2].time);
         if (!fresh) {
@@ -1619,10 +1620,33 @@ function spotLive(on) {
         }
     };
 }
+// Back on the chart (the app or the tab was away, the pane shown again) with the same coin and interval: the spot candles
+// kept stay, and only the ones missed meanwhile are asked for. The kept ones used to be thrown away on every stop, so
+// each return downloaded the first 1,000 spot candles again (and every older page the chart had scrolled back to), where
+// the futures candles were already only resynced. Away for longer than a page, or a failed request: starts over.
+function spotTail(done) {
+    var missed = Math.ceil((Date.now() / 1000 - spot.last) / curSec()), seq = spot.seq, ok = false;
+    if (!(missed >= 0) || missed > 990) { spot.sym = null; done(); return; }
+    spot.busy = true;
+    netJson('https://api.binance.com/api/v3/klines?symbol=' + spot.sym + '&interval=' + interval + '&startTime=' + spot.last * 1000 + '&limit=' + Math.min(1000, missed + 2)).then(function (rows) {
+        if (seq !== spot.seq || !Array.isArray(rows)) return;
+        rows.forEach(function (k) { var t = Math.floor(k[0] / 1000); spot.map.set(t, { qv: +k[7], qb: +k[10] }); if (t > spot.last) spot.last = t; });
+        ok = true;
+    }).catch(function () { /* start over below */ }).then(function () {
+        if (seq !== spot.seq) return;
+        spot.busy = false;
+        if (!ok) spot.sym = null;
+        spotRefresh(); done();
+    });
+}
 var CVDSPOT = {
     byInterval: true,
-    start: function () { spotFill(); spotLive(true); },
-    stop: function () { spotLive(false); spot.seq++; spot.busy = false; spot.sym = null; }
+    start: function () {
+        if (spotMine() && spot.sym === spotSymbol() && spot.last && spot.map.size && ind.cvd && spotOn() && active) spotTail(spotFill);
+        else spotFill();
+        spotLive(true);
+    },
+    stop: function () { spotLive(false); spot.seq++; spot.busy = false; }
 };
 
 // ---- features: self-contained data feeds/overlays (order book, liquidations ...) -----------------------------------
