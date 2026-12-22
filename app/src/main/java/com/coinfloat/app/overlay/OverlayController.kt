@@ -110,6 +110,7 @@ class OverlayController(private val context: Context) {
 
         // Never saved yet: use the default spot.
         if (settings.overlayX < 0 || settings.overlayY < 0) {
+            pulledInside = false
             return Pair(defaultX, defaultY)
         }
 
@@ -119,8 +120,13 @@ class OverlayController(private val context: Context) {
         val viewH = overlayView?.height?.takeIf { it > 0 } ?: (30 * density).toInt()
         val maxX = (screenWidth - viewW).coerceAtLeast(0)
         val maxY = (screenHeight - viewH).coerceAtLeast(0)
-        return Pair(settings.overlayX.coerceIn(0, maxX), settings.overlayY.coerceIn(0, maxY))
+        val x = settings.overlayX.coerceIn(0, maxX)
+        pulledInside = EdgeSnap.pulledInside(settings.overlayX, x)
+        return Pair(x, settings.overlayY.coerceIn(0, maxY))
     }
+
+    /** The box stands where [getSafePosition] pulled it inside this screen, not at its saved spot (see [EdgeSnap.pulledInside]). */
+    private var pulledInside = false
 
     /** Re-clamps the overlay after a rotation / display-size change. */
     fun onConfigurationChanged() {
@@ -151,7 +157,7 @@ class OverlayController(private val context: Context) {
             }
             val params = layoutParams
             val boxW = overlayView?.width?.takeIf { it > 0 } ?: lastBoxW
-            val rightX = if (moved && params != null && !isDragging) EdgeSnap.onNewScreen(params.x, boxW, oldScreen.first, screen.first) else null
+            val rightX = if (moved && params != null && !isDragging) EdgeSnap.onNewScreen(params.x, boxW, oldScreen.first, screen.first, pulledInside) else null
             // Flush against the right side before the turn: flush against it after, and saved there. Before, only x was
             // clamped, so a box at the right side of the portrait screen stood in the middle of the landscape one. The
             // saved height stays, so the box still returns to it when the screen turns back.
@@ -462,6 +468,7 @@ class OverlayController(private val context: Context) {
         // drag left the window at a spot that was never saved, so the next rotation or hide / show put it back there.
         fun drop() {
             isDragging = false
+            pulledInside = false                        // put here by hand: saved here
             snapToEdge(view, params)
             onPositionSavedListener?.invoke(params.x, params.y)
         }
@@ -553,6 +560,7 @@ class OverlayController(private val context: Context) {
             Log.e(TAG, "Error placing overlay at the right edge: ${e.message}")
             return
         }
+        pulledInside = false
         onPositionSavedListener?.invoke(x, latestSettings.overlayY.takeIf { it >= 0 } ?: params.y)
     }
 
@@ -567,7 +575,8 @@ class OverlayController(private val context: Context) {
             Log.e(TAG, "Error keeping overlay at the right edge: ${e.message}")
             return
         }
-        onPositionSavedListener?.invoke(params.x, params.y)   // shown again after a restart, it is flush there too
+        // shown again after a restart, it is flush there too; a box only pulled against the side keeps its saved spot
+        if (!pulledInside) onPositionSavedListener?.invoke(params.x, params.y)
     }
 
     private fun handleOverlayClick(tappedSymbol: String?) {
