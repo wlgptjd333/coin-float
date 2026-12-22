@@ -2239,8 +2239,10 @@ function xToLogical(x) {
 function xOf(time) { return logicalToX(logicalOfTime(time)); }
 function yOf(price) { return mainSeries().priceToCoordinate(price); }
 // does a box (pane pixels) touch a candle's wick? Labels drawn on the chart keep off the candles.
-// Visible candle y-bounds are cached once per paint frame (cleared on microtask) so hundreds of label probes pay zero library calls.
-var ocFrame = null;
+// The candles' y-bounds are read once per paint frame (dropped on the next microtask), and only for the candles a label is
+// tested against: zoomed far out (thousands of candles on screen) a paint used to map every visible high and low (two
+// engine calls a candle) and allocate two screen-wide arrays as soon as one label was placed. The buffers are reused.
+var ocFrame = null, ocBuf = { len: 0, yh: null, yl: null, st: null }, ocGen = 0;
 function onCandle(x0, x1, y0, y1) {
     var f = ocFrame;
     if (!f) {
@@ -2249,19 +2251,22 @@ function onCandle(x0, x1, y0, y1) {
         var vr = chart.timeScale().getVisibleLogicalRange();
         var a = vr ? Math.max(0, Math.floor(vr.from) - 2) : 0;
         var z = vr ? Math.min(n - 1, Math.ceil(vr.to) + 2) : n - 1;
-        var len = Math.max(0, z - a + 1), yh = new Float32Array(len), yl = new Float32Array(len);
-        for (var k = 0; k < len; k++) {
-            var ck = candles[a + k], h = yOf(ck.high), l = yOf(ck.low);
-            yh[k] = h == null ? NaN : h;
-            yl[k] = l == null ? NaN : l;
-        }
-        f = ocFrame = { n: n, bs: bs, xl: xl, a: a, z: z, yh: yh, yl: yl };
+        var len = Math.max(0, z - a + 1);
+        if (ocBuf.len < len) { var cap = Math.max(len, 256); ocBuf = { len: cap, yh: new Float32Array(cap), yl: new Float32Array(cap), st: new Uint32Array(cap) }; }
+        ocGen = ocGen >= 4294967295 ? 1 : ocGen + 1;
+        f = ocFrame = { n: n, bs: bs, xl: xl, a: a, z: z, g: ocGen, b: ocBuf };
         Promise.resolve().then(function () { ocFrame = null; });
     }
     var i0 = Math.max(f.a, Math.floor(f.n - 1 + (x0 - 2 - f.xl) / f.bs - 0.5));
     var i1 = Math.min(f.z, Math.ceil(f.n - 1 + (x1 + 2 - f.xl) / f.bs + 0.5));
+    var yh = f.b.yh, yl = f.b.yl, st = f.b.st, g = f.g;
     for (var i = i0; i <= i1; i++) {
-        var idx = i - f.a, h2 = f.yh[idx], l2 = f.yl[idx];
+        var idx = i - f.a;
+        if (st[idx] !== g) {
+            var ck = candles[i], h = yOf(ck.high), l = yOf(ck.low);
+            yh[idx] = h == null ? NaN : h; yl[idx] = l == null ? NaN : l; st[idx] = g;
+        }
+        var h2 = yh[idx], l2 = yl[idx];
         if (h2 === h2 && l2 === l2 && h2 - 2 < y1 && l2 + 2 > y0) return true;
     }
     return false;

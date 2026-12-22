@@ -53,3 +53,48 @@ test('day separators work out each candle\'s day once, not on every paint', func
     assert.equal(s.paint().length, 1);
     assert.equal(s.calls.tz, 100);
 });
+
+// ---- labels keep off the candles (CF.onCandle) ----------------------------------------------------------------------
+function ocSandbox(rows, bs, lastX) {
+    var calls = { y: 0 };
+    var ctx = {
+        candles: rows, calls: calls, Promise: Promise, Math: Math, Float32Array: Float32Array, Uint32Array: Uint32Array,
+        barSpacingPx: function () { return bs; },
+        logicalToX: function (l) { return lastX + (l - (ctx.candles.length - 1)) * bs; },
+        yOf: function (p) { calls.y++; return 300 - p; },
+        chart: { timeScale: function () { return { getVisibleLogicalRange: function () { var n = ctx.candles.length; return { from: n - 1 - lastX / bs, to: n - 1 }; } }; } }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read('chart.js'), 'var ocFrame = null', '// Fibonacci retracement: 24 level slots') + '\nthis.onCandle = onCandle;', ctx);
+    return ctx;
+}
+// the plain reading: every candle whose wick the box touches
+function touches(rows, bs, lastX, x0, x1, y0, y1) {
+    var n = rows.length;
+    for (var i = 0; i < n; i++) {
+        var x = lastX + (i - (n - 1)) * bs; if (x < x0 - 2 - bs || x > x1 + 2 + bs) continue;
+        if (300 - rows[i].high - 2 < y1 && 300 - rows[i].low + 2 > y0) return true;
+    }
+    return false;
+}
+
+test('a label tested against the candles reads only the candles under it, once per paint', async function () {
+    var rows = bars(4500, 60), s = ocSandbox(rows, 0.08, 360);       // zoomed out as far as it goes: 4,500 candles on a phone
+    assert.equal(s.onCandle(300, 330, 0, 12), false, 'over the candles');
+    assert.ok(s.calls.y < 1000, 'the 30 px under the label, not the whole screen: ' + s.calls.y + ' engine calls (was 9,000)');
+    var first = s.calls.y;
+    s.onCandle(300, 330, 20, 32);
+    assert.equal(s.calls.y, first, 'the same candles again in the same paint: no engine call');
+    await Promise.resolve();
+    s.onCandle(300, 330, 0, 12);
+    assert.equal(s.calls.y, first * 2, 'the next paint reads them again (the price scale may have moved)');
+});
+
+test('the candles a label touches are found as before', async function () {
+    var rows = bars(3000, 60), s = ocSandbox(rows, 0.4, 380);
+    for (var k = 0; k < 400; k++) {
+        var x0 = (k * 37) % 400 - 10, y0 = 180 + (k * 13) % 40;
+        assert.equal(s.onCandle(x0, x0 + 24, y0, y0 + 10), touches(rows, 0.4, 380, x0, x0 + 24, y0, y0 + 10), 'box ' + k);
+        if (k % 50 === 49) await Promise.resolve();                   // a few paints
+    }
+});
