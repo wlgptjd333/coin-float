@@ -5761,8 +5761,10 @@ function boot() {
     startTimers();
     // a page opened in a background tab is as good as hidden: visibilitychange only fires on a change, so the live
     // sockets and feeds ran in the background until the tab had been looked at once and left again
-    // (web only: in the app the native layer starts and stops the page with the activity)
-    if (document.hidden && !window.AndroidBridge) window.setActive(false);
+    // (web only: in the app the native layer starts and stops the page with the activity. web.js has a bridge of its own,
+    // without the app's alert store, so that is what tells the two apart)
+    var nativeApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
+    if (document.hidden && !nativeApp) window.setActive(false);
     // The native layer (or web.js) calls loadSymbol() as soon as the page has loaded; standalone, start anyway. With a bridge
     // the wait is long: on a busy phone the app's call can come later than 700 ms, and BTCUSDT was then loaded (1,500
     // candles, drawn for a moment) only to be replaced by the coin the app asked for.
