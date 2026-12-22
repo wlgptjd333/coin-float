@@ -48,6 +48,18 @@ class MarketDataRepository(
             else -> ConnectionState.DISCONNECTED
         }
 
+        /**
+         * Whether the default network the system just reported needs fresh sockets. A switch (Wi-Fi <-> mobile) does.
+         * So does a network that comes up after the last one was lost ([lost]): sockets opened on the lost network can
+         * still look connected but nothing reaches them, until a ping or the silence check gives up (15 s to minutes of
+         * frozen prices). The very first report reconnects only a feed that is down.
+         */
+        fun networkNeedsReconnect(previous: Any?, lost: Any?, network: Any, running: Boolean, live: Boolean): Boolean = when {
+            previous != null -> previous != network
+            lost != null -> running && lost != network
+            else -> running && !live
+        }
+
         /** After a failed symbol-list download, the next try waits this long. */
         const val VENUE_RETRY_MS = 300_000L
 
