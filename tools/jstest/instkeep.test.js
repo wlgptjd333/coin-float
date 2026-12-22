@@ -1,0 +1,91 @@
+// The Coinbase premium and DVOL panes (inst.js) on a return to the chart with the same coin and interval: what was
+// loaded stays and only what came since is asked for; another coin or interval never shows the last one's figures.
+'use strict';
+var test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
+var load = require('./load');
+
+function tick() { return new Promise(function (r) { setImmediate(r); }); }
+function instCtx() {
+    var now = { t: Date.UTC(2026, 11, 22, 9, 30) }, gets = [], sym = 'BTCUSDT', iv = '15m', feats = {}, H = 3600, cs = [];
+    var secs = function () { return iv === '15m' ? 900 : 3600; };
+    for (var i = 0; i < 1500; i++) cs.push({ time: Math.floor(now.t / 1000 / 900) * 900 - (1499 - i) * 900 });
+    function answer(u) {
+        gets.push(u);
+        var q = new URL(u), p = q.pathname, n = Math.floor(now.t / 1000);
+        if (/candles$/.test(p)) {                                         // Coinbase: newest first
+            var g = +q.searchParams.get('granularity'), st = Date.parse(q.searchParams.get('start')) / 1000, en = Date.parse(q.searchParams.get('end')) / 1000, out = [];
+            for (var t = Math.floor(en / g) * g; t >= st; t -= g) out.push([t, 1, 1, 1, 101, 1]);
+            return out;
+        }
+        if (/klines$/.test(p)) {
+            var s2 = q.searchParams.get('startTime'), lim = +q.searchParams.get('limit'), step = secs(), top = Math.floor(n / step) * step, rows = [];
+            var first = s2 ? Math.ceil(+s2 / 1000 / step) * step : top - (lim - 1) * step;
+            for (var t2 = first; t2 <= top && rows.length < lim; t2 += step) rows.push([t2 * 1000, '100', '100', '100', '100']);
+            return rows;
+        }
+        if (/volatility/.test(p)) {
+            var a = +q.searchParams.get('start_timestamp'), b = +q.searchParams.get('end_timestamp'), r = +q.searchParams.get('resolution') * 1000 || 3600000, data = [];
+            for (var t3 = Math.ceil(a / r) * r; t3 <= b; t3 += r) data.push([t3, 50, 50, 50, 50]);
+            return { result: { data: data, continuation: null } };
+        }
+        return [];
+    }
+    var noop = function () {};
+    var CF = {
+        LW: {}, chart: {}, C: { muted: '#888', up: '#0f0', down: '#f00', inkDim: '#999' },
+        json: function (u) { return Promise.resolve(answer(u)); },
+        defineSettings: noop, registerSub: noop, registerFeature: function (k, d) { feats[k] = d; },
+        symbol: function () { return sym; }, interval: function () { return iv; }, secs: secs, candles: function () { return cs; },
+        nextOpen: function (t) { return t + secs(); }, refreshSub: noop, scheduleLegend: noop, S: function () { return { ma: '0' }; }, hexA: function (c) { return c; }, legCol: function (c) { return c; }
+    };
+    var ctx = { window: { CF: CF }, Math: Math, JSON: JSON, Promise: Promise, Object: Object, Array: Array, Error: Error, URL: URL,
+                Date: Object.assign(function (t) { return new Date(t); }, { now: function () { return now.t; }, parse: Date.parse, UTC: Date.UTC }),
+                setInterval: function () { return 1; }, clearInterval: noop, setTimeout: setTimeout, clearTimeout: clearTimeout, document: { hidden: false } };
+    vm.createContext(ctx);
+    vm.runInContext(load.read('inst.js'), ctx);
+    return { feats: feats, gets: gets, now: now, I: ctx.window.__inst, set: function (o) { if (o.sym) sym = o.sym; if (o.iv) iv = o.iv; } };
+}
+function count(gets, re) { return gets.filter(function (u) { return re.test(u); }).length; }
+
+test('Coinbase premium: back on the chart, only the buckets since then are asked for', async function () {
+    var m = instCtx(), f = m.feats.cbp;
+    f.start(); await tick(); await tick();
+    var full = m.gets.length;
+    assert.ok(full >= 3, 'loaded in full: ' + full);
+    assert.equal(m.I.cbp.state, 'ok');
+    var nCb = m.I.cbp.cb.length;
+    f.stop(); m.now.t += 20 * 60000; f.start();
+    assert.equal(m.I.cbp.state, 'ok', 'the kept premium is drawn at once');
+    await tick(); await tick();
+    assert.equal(m.gets.length, full + 2, 'one request on each side');
+    var tail = m.gets.slice(full);
+    assert.ok(tail.some(function (u) { return /candles/.test(u) && /start=/.test(u); }));
+    assert.ok(tail.some(function (u) { return /klines/.test(u) && /startTime=/.test(u) && +new URL(u).searchParams.get('limit') <= 5; }), tail.join(' | '));
+    assert.ok(m.I.cbp.cb.length > nCb, 'the new buckets were added');
+});
+
+test('Coinbase premium: another coin or interval loads its own, never the last one\'s', async function () {
+    var m = instCtx(), f = m.feats.cbp;
+    f.start(); await tick(); await tick();
+    var full = m.gets.length;
+    f.stop(); m.set({ sym: 'ETHUSDT' }); f.start(); await tick(); await tick();       // the chart moved on before stop
+    assert.equal(m.gets.length, full * 2, 'ETH in full');
+    assert.ok(m.gets.slice(full).every(function (u) { return /ETH/.test(u); }));
+    var was = m.gets.length;
+    f.stop(); m.set({ iv: '1h' }); f.start(); await tick(); await tick();
+    var mine = m.gets.slice(was);
+    assert.ok(mine.some(function (u) { return /granularity=3600/.test(u); }) && mine.some(function (u) { return /interval=1h/.test(u); }), 'another interval: its own buckets');
+});
+
+test('DVOL: back on the chart, only the rows since then; away too long, in full', async function () {
+    var m = instCtx(), f = m.feats.dvol;
+    f.start(); await tick(); await tick();
+    var full = count(m.gets, /volatility/);
+    assert.equal(m.I.dv.state, 'ok');
+    f.stop(); m.now.t += 20 * 60000; f.start(); await tick();
+    assert.equal(count(m.gets, /volatility/), full + 1);
+    f.stop(); m.now.t += 20 * 86400000; f.start(); await tick(); await tick();
+    assert.ok(count(m.gets, /volatility/) >= full * 2 + 1, 'twenty days away: in full');
+    f.stop(); m.set({ sym: 'SOLUSDT' }); f.start(); await tick();
+    assert.equal(m.I.dv.state, 'none', 'no DVOL for SOL, the kept BTC rows are not shown');
+});
