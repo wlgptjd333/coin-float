@@ -89,3 +89,41 @@ test('big channel: rising parallel daily swings give one channel, the forming ca
     assert.strictEqual(r.t0, t);
     assert.strictEqual(r.until, (cs[cs.length - 2].time + 2 * D) * 1000 + 60000);
 });
+
+test('big-timeframe levels: downloaded again once the big candle has closed, not every 5 minutes before', async function () {
+    var clock = Date.UTC(2026, 0, 5, 1, 0), calls = 0, H4 = 4 * 3600;
+    var FakeDate = function (v) { return new Date(v === undefined ? clock : v); };
+    FakeDate.now = function () { return clock; }; FakeDate.UTC = Date.UTC;
+    var ctx = { window: {}, document: { getElementById: function () { return null; } }, Math: Math, JSON: JSON, Promise: Promise, Date: FakeDate };
+    ctx.window.CF = {
+        defineSettings: function () {}, onData: function () {}, legendItems: function () {}, redrawNow: function () {},
+        S: function () { return { htf: true, nSR: '1', nTL: '1', nOB: '1' }; }, interval: function () { return '15m'; }, symbol: function () { return 'BTCUSDT'; },
+        candles: function () { return []; },
+        klines: function () {
+            calls++;
+            var cs = [], cur = Math.floor(clock / 1000 / H4) * H4;               // the 4h candles, the last one forming
+            for (var i = 499; i >= 0; i--) { var t = cur - i * H4, p = 100 + 5 * Math.sin(i / 6); cs.push(bar(t, p, p + 1, p - 1, p)); }
+            return Promise.resolve(cs);
+        }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'analysis.js'), 'utf8'), ctx);
+    var A = ctx.window.__auto, tick = function () { return new Promise(function (r) { setImmediate(r); }); };
+    A.bigFetch(); await tick();
+    assert.strictEqual(calls, 1);
+    assert.ok(A.big.r, 'levels read');
+    for (var m = 0; m < 30; m++) { clock += 5 * 60000; A.bigFetch(); await tick(); }   // 01:05 ... 03:30: 15m candles open
+    assert.strictEqual(calls, 1, 'no download while the 00:00 4h candle is still forming');
+    clock = Date.UTC(2026, 0, 5, 4, 2); A.bigFetch(); await tick();                // it closed at 04:00
+    assert.strictEqual(calls, 2);
+    assert.strictEqual(A.closeOf(Date.UTC(2026, 1, 1) / 1000, Date.UTC(2026, 0, 1) / 1000, '1M'), Date.UTC(2026, 2, 1) / 1000, 'a month closes when the next one starts');
+});
+
+test('flat candles: no Fibonacci drawn on one price', function () {
+    var cs = [], i;
+    for (i = 0; i < 200; i++) cs.push(bar(i, 1, 1, 1, 1));
+    var A = load(), r = A.analyze(cs, 198, true);
+    assert.strictEqual(r.atr, 0);
+    assert.strictEqual(A.bigFib(cs, 198, r.atr, false), null);
+    assert.strictEqual(A.bigFib(cs, 198, r.atr, true), null);
+});

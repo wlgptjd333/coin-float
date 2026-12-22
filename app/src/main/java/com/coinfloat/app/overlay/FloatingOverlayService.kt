@@ -222,6 +222,11 @@ class FloatingOverlayService : Service() {
         overlayAllowed = allowed
         val settings = settingsRepository.settingsFlow.value
         val visible = pendingOverlayVisibility ?: settings.isOverlayVisible
+        // Nothing can be drawn without the permission: the feed pauses like for a hidden window (the notification then
+        // says "paused · last price"). Before, the socket kept streaming for a window that could not be shown until the
+        // permission came back, which may be never.
+        feedOverlayVisible = visible && allowed
+        syncFeed()
         if (allowed) {
             notificationManager.cancel(CoinFloatNotification.PERMISSION_NOTIFICATION_ID)
             if (visible) showOverlay(settings)
@@ -453,14 +458,25 @@ class FloatingOverlayService : Service() {
         feedOverlayVisible = false
         pendingOverlayVisibility = false
         syncFeed()
-        serviceScope.launch {
-            settingsRepository.updateOverlayVisible(false)
-        }
         // Play specialUse policy: do not keep an idle foreground service running when both overlay and live alerts are inactive.
         val hasLiveRules = com.coinfloat.app.alerts.AlertStore(this).activeRules().any { it.live }
         if (!hasLiveRules) {
-            stopWithoutForgetting()
+            // Stop only once "hidden" is saved, as handleStop does: stopSelf right away destroyed the service, and the
+            // cancelled scope could drop the write (DataStore runs the edit in the caller's context). The window then
+            // came back by itself on the next boot or app start although it had been hidden.
+            tearDown()
+            stopJob?.cancel()
+            stopJob = serviceScope.launch {
+                try {
+                    settingsRepository.updateOverlayVisible(false)
+                } finally {
+                    if (!_isServiceActive.value && !isServiceRunning) stopSelf()
+                }
+            }
             return
+        }
+        serviceScope.launch {
+            settingsRepository.updateOverlayVisible(false)
         }
         updateNotification(shownState(), force = wasStarting)
     }
@@ -544,8 +560,8 @@ class FloatingOverlayService : Service() {
             pendingOverlayVisibility = null
         }
         val effectiveVisible = pendingOverlayVisibility ?: settings.isOverlayVisible
-        if (feedOverlayVisible != effectiveVisible) {
-            feedOverlayVisible = effectiveVisible
+        if (feedOverlayVisible != (effectiveVisible && overlayAllowed)) {
+            feedOverlayVisible = effectiveVisible && overlayAllowed
             syncFeed()
         }
         if (effectiveVisible) {
