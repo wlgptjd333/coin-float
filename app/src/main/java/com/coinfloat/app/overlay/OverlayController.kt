@@ -73,7 +73,7 @@ class OverlayController(private val context: Context) {
             if (isMiniChartShowing && event.symbol == currentChartSymbol && event.interval == currentChartInterval) {
                 val chart = miniChartView ?: return@runOnMainThread
                 chart.applyKline(event.item)      // the header follows with the same frame
-                if (chart.takeMissedCandles()) reloadAfterGap()
+                reloadAfterGap(gap = chart.takeMissedCandles())
                 retryOnLiveData()
             }
         }
@@ -240,7 +240,7 @@ class OverlayController(private val context: Context) {
             applySuppressed()
             if (on) {
                 chartLoadGen.incrementAndGet()
-                chartLoadJob?.cancel(); chartLoadJob = null; gapLoadJob?.cancel()
+                chartLoadJob?.cancel(); chartLoadJob = null; cancelGapLoad()
                 stopChartRefreshLoop()
                 if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
@@ -413,7 +413,7 @@ class OverlayController(private val context: Context) {
             if (price != null && price !== chartFeedPrice) {
                 chartFeedPrice = price
                 price.toFloat().takeIf { it > 0f }?.let { miniChartView?.updateLivePrice(it) }
-                if (miniChartView?.takeMissedCandles() == true) reloadAfterGap()
+                reloadAfterGap(gap = miniChartView?.takeMissedCandles() == true)
                 retryOnLiveData()
             }
             updateMiniChartHeader()
@@ -745,7 +745,7 @@ class OverlayController(private val context: Context) {
     fun hideMiniChart() {
         runOnMainThread {
             chartLoadGen.incrementAndGet()
-            chartLoadJob?.cancel(); gapLoadJob?.cancel()
+            chartLoadJob?.cancel(); cancelGapLoad()
             chartLoadJob = null
             stopChartRefreshLoop()
             if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
@@ -785,6 +785,7 @@ class OverlayController(private val context: Context) {
         // A newer request (user switched symbol/interval) supersedes this one: cancel it and, as
         // a safety net for responses already in flight, drop any result whose generation no longer matches.
         chartLoadJob?.cancel()
+        cancelGapLoad()                         // the full load has the candles a gap load would get
         val gen = chartLoadGen.incrementAndGet()
         if (attempt == 0 && !suppressed && isScreenOn) {
             onChartStreamChanged?.invoke(symbol, interval)
@@ -841,21 +842,24 @@ class OverlayController(private val context: Context) {
     }
 
     private var gapLoadJob: Job? = null
-    private var gapLoadAt = 0L
+    private val gapReload = GapReload()
+
+    private fun cancelGapLoad() {
+        gapLoadJob?.cancel(); gapLoadJob = null
+        gapReload.reset()
+    }
 
     /**
      * Live data skipped whole candles (the feed was down for a while, or closed between pulses): the chart lacked them,
      * and the last one before the gap kept a close that was never final, until the next 5-minute refresh. Loads the
-     * candles again in the background, the chart staying as it is meanwhile (and when the load fails). At most once a
-     * minute, so a coin that really has no trades for a while does not reload with every new candle.
+     * candles again in the background, the chart staying as it is meanwhile (and when the load fails). Called with every
+     * live update of the chart's coin: [GapReload] decides when a load is due (at most once a minute, and a gap seen
+     * while a load runs or during that minute is loaded once it is over).
      */
-    private fun reloadAfterGap(force: Boolean = false) {
-        if (gapLoadJob?.isActive == true || suppressed || !isScreenOn) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (!force && gapLoadAt != 0L && now - gapLoadAt < 60_000L) return
-        // a forced load (the chart back on screen) does not hold off the next gap: when it fails because the network is
-        // not up yet, the first live candle after the gap loads again at once
-        gapLoadAt = if (force) 0L else now
+    private fun reloadAfterGap(gap: Boolean = false, force: Boolean = false) {
+        if (suppressed || !isScreenOn) return
+        val token = gapReload.request(android.os.SystemClock.elapsedRealtime(), gap, force)
+        if (token == 0) return
         val symbol = currentChartSymbol
         val interval = currentChartInterval
         val gen = chartLoadGen.get()            // a newer load, a coin / interval switch, a close or the screen going off wins
@@ -867,16 +871,18 @@ class OverlayController(private val context: Context) {
             } catch (_: Exception) {
                 null
             }
-            if (klines.isNullOrEmpty()) return@launch
+            val data = klines?.takeIf { it.isNotEmpty() }
             mainHandler.post {
-                if (gen == chartLoadGen.get() && isMiniChartShowing &&
+                gapReload.finished(token, data != null)
+                if (data != null && gen == chartLoadGen.get() && isMiniChartShowing &&
                     symbol == currentChartSymbol && interval == currentChartInterval
                 ) {
-                    miniChartView?.setChartData(klines)
-                    chartCandlesFor = chartKey(symbol, interval, klines)
+                    miniChartView?.setChartData(data)
+                    chartCandlesFor = chartKey(symbol, interval, data)
                 }
             }
         }
+        if (gapLoadJob == null) gapReload.finished(token, false)
     }
 
     @Volatile
@@ -888,7 +894,7 @@ class OverlayController(private val context: Context) {
             isScreenOn = screenOn
             if (!screenOn) {
                 chartLoadGen.incrementAndGet()
-                chartLoadJob?.cancel(); chartLoadJob = null; gapLoadJob?.cancel()
+                chartLoadJob?.cancel(); chartLoadJob = null; cancelGapLoad()
                 stopChartRefreshLoop()
                 if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
