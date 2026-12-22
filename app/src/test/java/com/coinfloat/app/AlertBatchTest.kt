@@ -88,6 +88,11 @@ class AlertBatchTest {
         assertEquals(close, AlertTime.closedCut("1h", close + 2_500, close + 2_000))
     }
 
+    @Test fun aLastCheckInTheFutureCountsAsPassed() {
+        // the clock was an hour ahead and has been set back: the short rules are checked at once, not in an hour
+        assertTrue(AlertBatch.boundaryPassed(day0 + 75 * min, day0 + 15 * min + 2_500, q))
+    }
+
     @Test fun boundaryPassedOncePerPeriod() {
         val last = day0 + 14 * min
         assertFalse(AlertBatch.boundaryPassed(last, day0 + 14 * min + 50_000, q))

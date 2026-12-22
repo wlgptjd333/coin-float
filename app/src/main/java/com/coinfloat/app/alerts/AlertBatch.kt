@@ -49,9 +49,12 @@ object AlertBatch {
     /** Batch boundaries are aligned to UTC like candles (a 15-minute batch lands on the 15m closes). */
     fun nextBoundary(now: Long, batchMs: Long): Long = Math.floorDiv(now, batchMs) * batchMs + batchMs
 
-    /** A batch boundary has passed since the batched rules were last checked. */
+    /**
+     * A batch boundary has passed since the batched rules were last checked. A last check "in the future" means the clock
+     * was set back since: it counts as passed, or the short rules waited until the clock caught up again, hours maybe.
+     */
     fun boundaryPassed(lastShort: Long, now: Long, batchMs: Long): Boolean =
-        Math.floorDiv(now, batchMs) > Math.floorDiv(lastShort, batchMs)
+        lastShort > now || Math.floorDiv(now, batchMs) > Math.floorDiv(lastShort, batchMs)
 
     /** When the next check is due: each rule's next close, or the next boundary for a batched rule. Null without rules. */
     fun nextWake(intervals: Collection<String>, now: Long, batchMs: Long): Long? = intervals.minOfOrNull {
