@@ -16,7 +16,9 @@ function ctx() {
         LS: { get: function (k, d) { return k in store ? JSON.parse(store[k]) : d; }, set: function (k, v) { store[k] = JSON.stringify(v); } },
         getJson: function (url) {
             asks.push(url);
-            return fail ? Promise.reject(new Error('timeout')) : Promise.resolve({ symbols: [{ symbol: 'BTCUSDT', filters: [{ filterType: 'PRICE_FILTER', tickSize: '0.10' }] }] });
+            return fail ? Promise.reject(new Error('timeout')) : Promise.resolve({ symbols: [
+                { symbol: 'BTCUSDT', filters: [{ filterType: 'LOT_SIZE', stepSize: '0.001' }, { filterType: 'PRICE_FILTER', tickSize: '0.10' }] },
+                { symbol: 'ETHUSDT', filters: [{ filterType: 'PRICE_FILTER', tickSize: '0.01' }] }] });
         },
         CF: { precision: function () { return 2; }, candles: function () { return [{ close: 100000 }]; } }
     };
@@ -50,4 +52,44 @@ test('a coin whose step is stored keeps it without asking', async function () {
     m.store.ofBin = JSON.stringify({ BTCUSDT: 5 });
     assert.equal(await m.c.tickFor('BTCUSDT'), 5);
     assert.equal(m.asks.length, 0);
+});
+
+test('one exchangeInfo for every coin: the ticks of all contracts are kept on the device for a day', async function () {
+    var m = ctx(); m.ok();
+    var both = await Promise.all([m.c.tickFor('BTCUSDT'), m.c.tickFor('ETHUSDT')]);
+    assert.equal(m.asks.length, 1, 'two coins at once share one request');
+    assert.equal(m.asks[0], 'https://fapi.binance.com/fapi/v1/exchangeInfo', 'no ?symbol=: futures ignores it and sends the whole list');
+    assert.equal(both[0], 2);
+    assert.ok(both[1] > 0);
+    assert.deepEqual(JSON.parse(m.store.ofTicks).m, { BTCUSDT: '0.10', ETHUSDT: '0.01' });
+    delete m.store.ofBin;
+    m.tick(3600000);
+    assert.equal(await m.c.tickFor('ETHUSDT'), both[1], 'the same step from the kept tick');
+    assert.equal(m.asks.length, 1, 'a new coin within the day does not download the list again');
+    delete m.store.ofBin;
+    m.tick(24 * 3600000);
+    await m.c.tickFor('BTCUSDT');
+    assert.equal(m.asks.length, 2, 'a day-old list is asked for again');
+});
+
+test('a coin the kept list lacks: guessed, asked again only once the list is 10 minutes old', async function () {
+    var m = ctx(); m.ok();
+    await m.c.tickFor('BTCUSDT');
+    assert.equal(m.asks.length, 1);
+    var g = await m.c.tickFor('NEWUSDT');
+    assert.ok(g > 0);
+    assert.equal(m.asks.length, 1, 'a fresh list is not asked for again at once');
+    assert.equal(JSON.parse(m.store.ofBin).NEWUSDT, undefined, 'the guess is not stored');
+    m.tick(11 * 60000);
+    await m.c.tickFor('NEWUSDT');
+    assert.equal(m.asks.length, 2, 'asked again later (listed since)');
+});
+
+test('a failed list is not kept and a later call asks again', async function () {
+    var m = ctx();
+    await m.c.tickFor('BTCUSDT');
+    assert.equal(m.store.ofTicks, undefined);
+    m.ok(); m.tick(11 * 60000);
+    assert.equal(await m.c.tickFor('BTCUSDT'), 2);
+    assert.equal(m.asks.length, 2);
 });

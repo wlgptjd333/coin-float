@@ -173,9 +173,15 @@ function loadHl() {
         return Promise.all([hlRows('', '')].concat(dexes.map(function (x) { return hlRows(x.name, x.fullName || x.name); })));
     }, function () { return Promise.all([hlRows('', '')]); }).then(function (parts) { return [].concat.apply([], parts); });
 }
-var tickers = null, tickersAt = 0;
+// One download at a time: the search opened again (or 다시 시도) while the list was still on its way asked for all of it
+// again, the whole 24h ticker list and every Hyperliquid market group.
+var tickers = null, tickersAt = 0, tickersAsk = null;
 function loadTickers() {
     if (tickers && Date.now() - tickersAt < 60000) return Promise.resolve(tickers);
+    if (!tickersAsk) tickersAsk = askTickers().then(function (t) { tickersAsk = null; return t; }, function (e) { tickersAsk = null; throw e; });
+    return tickersAsk;
+}
+function askTickers() {
     var bn = timedFetch(TICKERS).then(function (a) {
         return (Array.isArray(a) ? a : []).filter(function (t) { return /USDT$/.test(t.symbol) && +t.quoteVolume > 0; })
             .map(function (t) { return { symbol: t.symbol, name: t.symbol.replace(/USDT$/, ''), venue: 'Binance', lastPrice: +t.lastPrice, quoteVolume: +t.quoteVolume, priceChangePercent: +t.priceChangePercent }; });

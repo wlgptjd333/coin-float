@@ -332,3 +332,38 @@ test('web: while Binance has asked this browser to wait (418), the coin search d
     assert.deepStrictEqual(reqs.filter(r => /ticker\/24hr/.test(r.url)).map(r => r.url), [], 'no list request to Binance during the wait');
   } finally { await o.browser.close(); }
 });
+
+test('시세 줄 ranking: settings changes and a quick return reuse the last list; the next one comes after a minute', async () => {
+  const o = await open({ clock: T0 });
+  try {
+    const reqs = recorder(o.ctx), n = async () => reqs.filter(r => /fapi\/v1\/ticker\/24hr/.test(r.url)).length;
+    await o.page.evaluate(() => window.CF.setCfg('watch', 'mode', 'vol'));
+    await runFor(o.page, 2000);
+    assert.strictEqual(await n(), 1, 'the ranking asked once');
+    // the slider dragged (each step is a change), the display and layout changed: the same list, resorted and cut
+    await o.page.evaluate(() => { for (let k = 9; k <= 20; k++) window.CF.setCfg('watch', 'n', k); window.CF.setCfg('watch', 'show', 'chg'); window.CF.setCfg('watch', 'mode', 'up'); });
+    await runFor(o.page, 2000);
+    assert.strictEqual(await n(), 1, 'no new download for a change of how it is shown');
+    await hide(o.page); await runFor(o.page, 5000);
+    await o.page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+    await runFor(o.page, 2000);
+    assert.strictEqual(await n(), 1, 'a quick return uses the list it has');
+    await runFor(o.page, 52000);
+    assert.strictEqual(await n(), 2, 'refreshed when the minute is up');
+    await runFor(o.page, 61000);
+    assert.strictEqual(await n(), 3, 'and every minute after');
+  } finally { await o.browser.close(); }
+});
+
+test('web: the coin search opened again while its list is on the way waits for the same download', async () => {
+  const o = await open({ wait: 50, latency: u => (/ticker\/24hr|hyperliquid/.test(u) ? 1500 : 0) });
+  try {
+    await o.page.waitForTimeout(1500);
+    const reqs = recorder(o.ctx), n = () => reqs.filter(r => /fapi\/v1\/ticker\/24hr/.test(r.url)).length;
+    await o.page.click('#sym_btn'); await o.page.waitForTimeout(200);
+    await o.page.evaluate(() => window.CF.closeSheet()); await o.page.waitForTimeout(200);
+    await o.page.click('#sym_btn');
+    await o.page.waitForFunction(() => document.querySelectorAll('#sheet .row-opt[role="button"]').length > 0, null, { timeout: 10000 });
+    assert.strictEqual(n(), 1, 'one list download');
+  } finally { await o.browser.close(); }
+});

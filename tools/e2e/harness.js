@@ -61,7 +61,10 @@ function mockBody(url, opts) {
   if (p.endsWith('/depth')) { const m = priceAt(NOW, base), b = [], a = []; for (let i = 1; i <= 200; i++) { b.push([(m - i * m * 1e-4).toFixed(2), (rnd(i) * 10).toFixed(3)]); a.push([(m + i * m * 1e-4).toFixed(2), (rnd(i + 9) * 10).toFixed(3)]); } return { lastUpdateId: 1, bids: b, asks: a }; }
   if (p.endsWith('ticker/24hr')) return Object.keys(BASE).map(s => ({ symbol: s, lastPrice: String(priceAt(NOW, BASE[s])), priceChangePercent: '1.23', quoteVolume: '1000000000' }));
   if (p.endsWith('ticker/price')) return { symbol: q.symbol, price: String(priceAt(NOW, base)) };
-  if (p.endsWith('exchangeInfo')) return { symbols: [{ symbol: q.symbol || 'BTCUSDT', pricePrecision: 2, quantityPrecision: 3, filters: [{ filterType: 'PRICE_FILTER', tickSize: '0.10' }, { filterType: 'LOT_SIZE', stepSize: '0.001' }] }] };
+  // like Binance futures: the whole list, whatever ?symbol= says (every coin the tests open, one tick each as before)
+  if (p.endsWith('exchangeInfo')) return { symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT'].concat(q.symbol && !/^(BTC|ETH|SOL|XRP|DOGE)USDT$/.test(q.symbol) ? [q.symbol] : []).map(function (s) {
+    return { symbol: s, pricePrecision: 2, quantityPrecision: 3, filters: [{ filterType: 'PRICE_FILTER', tickSize: '0.10' }, { filterType: 'LOT_SIZE', stepSize: '0.001' }] };
+  }) };
   if (p.endsWith('aggTrades')) return [];
   return [];
 }

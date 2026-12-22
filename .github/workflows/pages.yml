@@ -36,10 +36,9 @@ jobs:
           cp app/src/main/assets/*.js app/src/main/assets/*.txt app/src/main/assets/*.woff2 _site/
           cp web/* _site/
           # chart.html becomes index.html (tools/site/page.js): web.js stands in for the app, the page's own top bar is in the
-          # markup from the first paint, the install manifest
-          node tools/site/page.js app/src/main/assets/chart.html > _site/index.html
-          # every deploy gets new script addresses, so browsers never mix a cached old script with a new page
-          sed -i -E "s#<script src=\"([a-z_-]+\.js)\"></script>#<script src=\"\1?v=${GITHUB_SHA::8}\"></script>#g" _site/index.html
+          # markup from the first paint, the install manifest; each script's address carries its content hash (?v=), so a
+          # changed script is fetched anew and an unchanged one stays in the browser's cache across deploys
+          node tools/site/page.js app/src/main/assets/chart.html _site > _site/index.html
           grep -q 'src="web.js?v=' _site/index.html
           grep -q 'src="lightweight-charts.js?v=' _site/index.html
           touch _site/.nojekyll
