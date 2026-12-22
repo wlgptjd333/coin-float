@@ -22,6 +22,7 @@ var SAVE_MS = 20000;
 var E = {
     users: 0, sym: null, tick: 0, gen: 0,
     min: new Map(),              // minute start (s) -> { ver, src: { bn: { b: Map(tickIdx -> qty), s: Map, bq, sq } } }
+    lo: Infinity, hi: -Infinity, // the first and last minute held
     ver: 0,
     cov: [],                     // Binance aggTrade id ranges we hold completely: { a0, a1, t0, t1 (ms) }
     liveFirst: 0, liveLast: 0, liveT: 0,
@@ -30,6 +31,13 @@ var E = {
     listeners: []                // fn(trade) for live consumers (tape, signals)
 };
 function minuteOf(T) { return Math.floor(T / 60000) * 60; }
+// The engine holds a few hours of minutes (E.lo .. E.hi, minute starts in s). The per-candle walks below went over every
+// minute of the candle: on a daily, weekly or monthly chart zoomed in far enough for the footprint, 1,440 to 43,200
+// lookups per candle on screen, twice per repaint, and a footprint repaints with every trade. They now walk only the
+// minutes the engine can hold.
+function minNew(mt) { var m = { ver: 0, src: {} }; E.min.set(mt, m); if (mt < E.lo) E.lo = mt; if (mt > E.hi) E.hi = mt; return m; }
+function minFrom(t0) { return Math.max(t0 - (t0 % 60), E.lo); }
+function minTo(t1) { return Math.min(t1, E.hi + 60); }
 // ---- order sizes: who is trading, not only how much ----------------------------------------------------------------------
 // One market order that walks the book arrives as several aggTrades with the same timestamp and side; they are put back
 // together and the order's dollar size picks its class. Per minute and class: taker buys and sells in dollars
@@ -40,8 +48,7 @@ function sizeClass(usd) { for (var i = 0; i < SIZE_EDGES.length; i++) if (usd < 
 function sizeFlush(chan) {
     var p = sizeChan[chan]; if (!p) return;
     sizeChan[chan] = null;
-    var mt = minuteOf(p.T), m = E.min.get(mt);
-    if (!m) { m = { ver: 0, src: {} }; E.min.set(mt, m); }
+    var mt = minuteOf(p.T), m = E.min.get(mt) || minNew(mt);
     if (!m.sz) m.sz = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     m.sz[2 * sizeClass(p.usd) + (p.buy ? 0 : 1)] += p.usd;
     m.ver++; E.szVer = (E.szVer || 0) + 1; E.dirty.add(mt);
@@ -56,7 +63,7 @@ function sizeFeed(chan, T, price, qty, buy) {
 // dollars per class over [t0, t1) seconds: [buy0, sell0, buy1, sell1 ...], or null when no minute of it is held
 function sizes(t0, t1) {
     var out = null;
-    for (var mt = t0 - (t0 % 60); mt < t1; mt += 60) {
+    for (var mt = minFrom(t0), end = minTo(t1); mt < end; mt += 60) {
         var m = E.min.get(mt); if (!m || !m.sz) continue;
         if (!out) out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         for (var i = 0; i < 10; i++) out[i] += m.sz[i];
@@ -64,8 +71,7 @@ function sizes(t0, t1) {
     return out;
 }
 function addTrade(src, T, price, qty, buy) {
-    var mt = minuteOf(T), m = E.min.get(mt);
-    if (!m) { m = { ver: 0, src: {} }; E.min.set(mt, m); }
+    var mt = minuteOf(T), m = E.min.get(mt) || minNew(mt);
     var s = m.src[src] || (m.src[src] = { b: new Map(), s: new Map(), bq: 0, sq: 0 });
     var k = Math.round(price / E.tick), map = buy ? s.b : s.s;
     map.set(k, (map.get(k) || 0) + qty);
@@ -265,7 +271,8 @@ function save() {
 function memFrom() { return Math.floor(Date.now() / 1000) - (histHours() + 1) * 3600; }
 function prune() {
     var from = memFrom(), fromMs = from * 1000;
-    E.min.forEach(function (m, mt) { if (mt < from) E.min.delete(mt); });
+    E.lo = Infinity; E.hi = -Infinity;
+    E.min.forEach(function (m, mt) { if (mt < from) E.min.delete(mt); else { if (mt < E.lo) E.lo = mt; if (mt > E.hi) E.hi = mt; } });
     E.cov = E.cov.filter(function (r) { return r.t1 >= fromMs || (r.a1 === E.liveLast && E.liveLast); });
 }
 function load(sym, tick) {
@@ -321,7 +328,7 @@ function engineUse(history) {
     if (++E.users > 1) return;
     E.histStarted = false;
     var sym = CF.symbol(), gen = ++E.gen;
-    E.sym = sym; E.min = new Map(); E.cov = []; E.liveR = null; E.ver++; E.szVer = (E.szVer || 0) + 1; E.liveFirst = E.liveLast = 0; E.dirty = new Set(); sizeChan = {};
+    E.sym = sym; E.min = new Map(); E.lo = Infinity; E.hi = -Infinity; E.cov = []; E.liveR = null; E.ver++; E.szVer = (E.szVer || 0) + 1; E.liveFirst = E.liveLast = 0; E.dirty = new Set(); sizeChan = {};
     E.bf = { q: [], cur: null, busy: false, timer: 0, done: 0, total: 0, pauseUntil: 0 };
     tickFor(sym).then(function (tick) {
         if (gen !== E.gen) return;
@@ -332,7 +339,7 @@ function engineUse(history) {
                 st.min.forEach(function (r) {
                     var m = { ver: 1, src: {} }; Object.keys(r[1].src || {}).forEach(function (k) { m.src[k] = dec(r[1].src[k]); });
                     if (Array.isArray(r[1].sz) && r[1].sz.length === 10) m.sz = r[1].sz.slice();
-                    E.min.set(r[0], m);
+                    E.min.set(r[0], m); if (r[0] < E.lo) E.lo = r[0]; if (r[0] > E.hi) E.hi = r[0];
                 });
                 var covFloor = memFrom() * 1000;
                 (st.cov || []).forEach(function (r) { if (r.t1 >= covFloor) addCov(r.a0, r.a1, r.t0, r.t1); });
@@ -368,12 +375,13 @@ function engineRelease(history) {
 var cellCache = new Map();
 function cells(t0, t1, srcs) {
     var vs = 0, mt, m, any = false;
-    for (mt = t0 - (t0 % 60); mt < t1; mt += 60) { m = E.min.get(mt); if (m) { vs += m.ver * 31 + mt; any = true; } }
+    var mFrom = minFrom(t0), mTo = minTo(t1);
+    for (mt = mFrom; mt < mTo; mt += 60) { m = E.min.get(mt); if (m) { vs += m.ver * 31 + mt; any = true; } }
     if (!any) return null;
     var key = t1 + '|' + srcs + '|' + vs + '|' + E.gen, hit = cellCache.get(t0);
     if (hit && hit.key === key) return hit.res;
     var rows = new Map(), bq = 0, sq = 0, srcList = srcs.split(',');
-    for (mt = t0 - (t0 % 60); mt < t1; mt += 60) {
+    for (mt = mFrom; mt < mTo; mt += 60) {
         m = E.min.get(mt); if (!m) continue;
         for (var si = 0; si < srcList.length; si++) {
             var s = m.src[srcList[si]]; if (!s) continue;
@@ -448,7 +456,7 @@ function fpIsActive() {
 }
 // zero-allocation check: does [t0, t1) hold any trades in srcList?
 function hasTrades(t0, t1, srcList) {
-    for (var mt = t0 - (t0 % 60); mt < t1; mt += 60) {
+    for (var mt = minFrom(t0), end = minTo(t1); mt < end; mt += 60) {
         var m = E.min.get(mt); if (!m) continue;
         for (var si = 0; si < srcList.length; si++) {
             var s = m.src[srcList[si]];
