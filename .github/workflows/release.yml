@@ -68,8 +68,9 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # the debug variant, as CI runs it: the Compose screenshot tests need ui-test-manifest, which only debug builds carry
       - name: Run Unit Tests
-        run: ./gradlew test
+        run: ./gradlew testDebugUnitTest
 
       # Updates only install over an earlier version when every release is signed with the same key.
       # Provide it as repository secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD);

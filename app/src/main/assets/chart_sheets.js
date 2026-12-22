@@ -289,7 +289,13 @@ function queueFitSegs() { if (!fitSegsQ) fitSegsQ = requestAnimationFrame(functi
 function rangeFill(r) { var lo = +r.min || 0, hi = r.max === '' ? 100 : +r.max, v = +r.value; r.style.setProperty('--v', (hi > lo ? (v - lo) / (hi - lo) * 100 : 0) + '%'); }
 function fillRanges() { $('sheet').querySelectorAll('input[type=range]').forEach(rangeFill); }
 document.addEventListener('input', function (e) { if (e.target && e.target.type === 'range') rangeFill(e.target); }, true);
-if (window.MutationObserver) new MutationObserver(function () { fitSegs(); fillRanges(); holdAnchor(); sheetMotion(); }).observe($('sheet'), { childList: true, subtree: true });
+// A value label's text swapped while a slider moves (or a ★, a time step) changes no row: no layout work for it, every drag frame
+function layoutMutation(recs) {
+    function textOnly(list) { for (var j = 0; j < list.length; j++) if (list[j].nodeType !== 3) return false; return true; }
+    for (var i = 0; i < recs.length; i++) if (!textOnly(recs[i].addedNodes) || !textOnly(recs[i].removedNodes)) return true;
+    return false;
+}
+if (window.MutationObserver) new MutationObserver(function (recs) { if (!layoutMutation(recs)) return; fitSegs(); fillRanges(); holdAnchor(); sheetMotion(); }).observe($('sheet'), { childList: true, subtree: true });
 window.addEventListener('resize', queueFitSegs);
 
 // ---- indicator search keywords & favorites --------------------------------------------------------------------------
@@ -791,7 +797,7 @@ function indSpecs() {
             ['지수이동평균선', 'EMA ' + periods('ema'), 'ema'],
             ['매물대', 'Volume Profile', 'vp'],
             ['RSI', String(r.period), 'rsi'],
-            ['MACD', m.fast + ' · ' + m.slow + ' · ' + m.signal, 'macd'],
+            ['MACD', m.fast + ' · ' + Math.max(m.slow, m.fast + 1) + ' · ' + m.signal, 'macd'],          // the slow period the engine uses
             ['볼린저 밴드', 'BB ' + b.period + ' · ' + b.mult, 'boll'],
             ['VWAP', ({ day: '하루', week: '한 주', month: '한 달' })[S('vwap').anchor], 'vwap'],
             ['슈퍼트렌드', S('st').period + ' · ' + S('st').factor, 'st'],
@@ -968,11 +974,8 @@ CF._sheets = {
     fldRow: fldRow, swRow: swRow,
     openIntervalPicker: openIntervalPicker, ivFav: function () { return IV_FAV; },
     clearCurTpl: function (key) { if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); } },
-    IND_SETS: IND_SETS, BUILTIN_SETS: BUILTIN_SETS, PREV_NAME: PREV_NAME,
-    snapshotSet: snapshotSet, applyIndSet: applyIndSet,
+    IND_SETS: IND_SETS, BUILTIN_SETS: BUILTIN_SETS, applyIndSet: applyIndSet,
     indSetGen: function () { return indSetGen; },
-    markUndo: function () { undoAt = Date.now(); },
-    getCurProfile: function () { return curIndProfile; },
-    setCurProfile: function (n) { curIndProfile = n; LS.set('curIndProfile', curIndProfile); }
+    markUndo: function () { undoAt = Date.now(); }
 };
 })();

@@ -70,13 +70,12 @@ function startOver() {
     }
     drop.forEach(function (k) { localStorage.removeItem(k); });
     if (CF.alertsStartOver) CF.alertsStartOver();
-    // the default alerts are in place already: the page must not take them for old ones to convert
-    ALERT_FLAGS.forEach(function (f) { CF.LS.set(f, true); });
+    // the default alerts are in place already: the page must not add them again
+    CF.LS.set('alertProfileInitV129', true);
     CF.LS.set('resetAt', Date.now());
     if (window.CF_CLOUD && window.CF_CLOUD.overwrite) window.CF_CLOUD.overwrite();
     location.reload();                 // a page without settings starts with the 기본 profile
 }
-var ALERT_FLAGS = ['alertProfileInitV129', 'alertFast139', 'alertDefaultsV165', 'alertLeanV191', 'alertMinimalV196'];
 function confirmStartOver() {
     var signedIn = !!(window.CF_CLOUD && window.CF_CLOUD.signedIn && window.CF_CLOUD.signedIn());
     CF.openSheet('새로 시작할까요?', [
@@ -134,31 +133,12 @@ function apply(o, keepDeviceKeys) {
             CF.LS.set('alertsDev', cur);
         }
     }
-    // the alert profiles' one-time migration must not run again on top of manually imported rules;
-    // when pulling from cloud (keepDeviceKeys), legacy v1.64 exports without *DefaultsV165 still upgrade once and push back
+    // imported settings are not a first run: no default profile or alerts on top of them, no default change over them
     localStorage.setItem(PREFIX + 'alertProfileInitV129', 'true');
     if (!keepDeviceKeys) {
         localStorage.setItem(PREFIX + 'indProfileInitV129', 'true');
-        localStorage.setItem(PREFIX + 'alertFast139', 'true');
-        localStorage.setItem(PREFIX + 'alertDefaultsV165', 'true');
-        localStorage.setItem(PREFIX + 'indDefaultsV165', 'true');
-        localStorage.setItem(PREFIX + 'bubbleTidyV165', 'true');
-        localStorage.setItem(PREFIX + 'styleTidyV165', 'true');
-        localStorage.setItem(PREFIX + 'bubbleV166', 'true');
-        localStorage.setItem(PREFIX + 'tidyV167', 'true');
-        localStorage.setItem(PREFIX + 'liqPaneV174', 'true');
-        localStorage.setItem(PREFIX + 'lvRankV169', 'true');
-        localStorage.setItem(PREFIX + 'defaultsV1691', 'true');
-        localStorage.setItem(PREFIX + 'sideMig1', 'true');
-        localStorage.setItem(PREFIX + 'sideMig2', 'true');
-        localStorage.setItem(PREFIX + 'xexOptV181', 'true');
-        localStorage.setItem(PREFIX + 'depthXexOptV181', 'true');
         localStorage.setItem(PREFIX + 'liqCountV200', 'true');
         localStorage.setItem(PREFIX + 'defaultsV200', 'true');
-        localStorage.setItem(PREFIX + 'alertLeanV191', 'true');
-        localStorage.setItem(PREFIX + 'alertMinimalV196', 'true');
-        localStorage.setItem(PREFIX + 'indMinimalV196', 'true');
-        localStorage.setItem(PREFIX + 'proStyleV1982', 'true');
     }
     location.reload();
 }

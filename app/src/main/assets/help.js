@@ -141,6 +141,11 @@ CF.openGuide = function (backFn, guide, entryId) {
             });
         }
         inp.onfocus = function () { var bg = document.getElementById('sheet_bg'); if (bg) bg.classList.add('find'); };
+        // left empty: back to the sheet's own height and grip. A moment later, so a tap on a row that took the focus away
+        // lands on that row before the sheet changes height under the finger
+        inp.onblur = function () {
+            setTimeout(function () { var bg = document.getElementById('sheet_bg'); if (bg && document.activeElement !== inp && !inp.value.trim()) bg.classList.remove('find'); }, 250);
+        };
         inp.oninput = function () { query = inp.value; fill(); sheetEl().scrollTop = 0; };
         fill();
         CF.openSheet('위키', [box, body], null, backFn);
