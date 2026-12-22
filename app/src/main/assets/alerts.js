@@ -1175,9 +1175,13 @@ function webNotify(events) {
     webChime();
 }
 var webBusy = false, webMiss = {};
+// With several tabs open only one watches (the holder of a Web Lock; the next tab takes over when it closes): each tab
+// used to open its own sockets and check on its own, and the same signal reached two tabs within milliseconds, before
+// either saw the other's booking, so it rang twice. Browsers without Web Locks keep every tab watching.
+var webLeader = !(window.navigator && navigator.locks && navigator.locks.request);
 var WEB_SETTLE = 2500, WEB_CATCHUP = 48;               // the exchange needs a moment after the close to serve the final candle
 function webCheckAlerts() {
-    if (hasBridge || !allOn()) return;
+    if (hasBridge || !allOn() || !webLeader) return;
     webLiveWatch();                                     // revives silent sockets even while a download is still out
     if (webBusy) return;
     var now = Date.now(), groups = {};
@@ -1240,7 +1244,7 @@ function webLiveClose() {
 }
 function webLiveSync() {
     var want = {};
-    if (allOn()) data.rules.forEach(function (r) { if (r.on && isLive(r)) want[r.symbol + '|' + r.interval] = 1; });
+    if (allOn() && webLeader) data.rules.forEach(function (r) { if (r.on && isLive(r)) want[r.symbol + '|' + r.interval] = 1; });
     var keys = Object.keys(want).sort(), key = keys.join();
     if (key === wl.key) return;
     wl.key = key; wl.wait = 3000; wl.feeds = {};
@@ -1336,11 +1340,21 @@ CF.alertsStartOver = function () {
 load();
 if (!hasBridge) {
     store();
+    if (!webLeader) navigator.locks.request('cf-alert-watcher', function () {
+        webLeader = true; webLiveSync(); webCheckAlerts();
+        return new Promise(function () { /* held until the tab closes */ });
+    });
     webCheckAlerts();
     setInterval(webCheckAlerts, 20000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) webCheckAlerts(); });
-    // another tab changed the rules or fired one
-    window.addEventListener('storage', function (e) { if (e.key === 'cf.alertsDev') { readStore(); webLiveSync(); refreshBadge(); refreshMarkers(); } });
+    // another tab changed the rules or fired one: a fresh alert shows in this tab's ticker too
+    var tickedAt = Date.now();
+    window.addEventListener('storage', function (e) {
+        if (e.key !== 'cf.alertsDev') return;
+        readStore(); webLiveSync(); refreshBadge(); refreshMarkers();
+        var h = data.history && data.history[0];
+        if (!webLeader && h && h.at > tickedAt && Date.now() - h.at < 180000) { tickedAt = h.at; showEventTicker(h); }
+    });
 } else {
     // in the Android app: surface a very recent (< 3 min) fired alert on the current symbol in the top ticker bar
     var checkAppRecent = function () {
@@ -1352,5 +1366,5 @@ if (!hasBridge) {
     setInterval(function () { if (CF.active() && !document.hidden) { load(); checkAppRecent(); } }, 60000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); checkAppRecent(); } });
 }
-window.__alerts = { data: function () { return data; }, openList: openList, openForm: openForm, load: load, webEvalRule: webEvalRule, check: webCheckAlerts };
+window.__alerts = { data: function () { return data; }, openList: openList, openForm: openForm, load: load, webEvalRule: webEvalRule, check: webCheckAlerts, leader: function () { return webLeader; } };
 })();

@@ -53,6 +53,13 @@ internal object LiveBars {
      * A downloaded history together with the candles that closed while it was on its way (the download drops the
      * forming candle; if that one closed meanwhile it is kept, not lost until the next reload).
      */
+    /**
+     * How long a venue's socket may stay silent before it is reconnected: [base] at first, doubling with every silent
+     * reconnect in a row (a coin delisted from the futures stream is accepted but never sends), up to half an hour.
+     * Any message brings it back to [base].
+     */
+    fun silenceLimit(strikes: Int, base: Long): Long = (base shl strikes.coerceIn(0, 4)).coerceAtMost(30 * 60_000L)
+
     fun merge(fetched: List<Bar>, current: List<Bar>, max: Int = 500): List<Bar> {
         if (fetched.isEmpty()) return current
         val lastOpen = fetched.last().openTime
@@ -107,6 +114,8 @@ object LiveAlertMonitor {
     private var hlRetryJob: Job? = null
     @Volatile private var bnLastMsg = 0L
     @Volatile private var hlLastMsg = 0L
+    @Volatile private var bnSilent = 0                  // silent reconnects in a row (see LiveBars.silenceLimit)
+    @Volatile private var hlSilent = 0
     private var watchdog: Job? = null
     private var screenOn = true
     @Volatile private var paused = false
@@ -207,8 +216,8 @@ object LiveAlertMonitor {
                 delay(10_000L)
                 if (!paused) {
                     val now = System.currentTimeMillis()
-                    if (bnSocket != null && now - bnLastMsg > SILENCE_MS) reconnectVenue(isHl = false)
-                    if (hlSocket != null && now - hlLastMsg > SILENCE_MS) reconnectVenue(isHl = true)
+                    if (bnSocket != null && now - bnLastMsg > LiveBars.silenceLimit(bnSilent, SILENCE_MS)) { bnSilent++; reconnectVenue(isHl = false) }
+                    if (hlSocket != null && now - hlLastMsg > LiveBars.silenceLimit(hlSilent, SILENCE_MS)) { hlSilent++; reconnectVenue(isHl = true) }
                 }
                 // Hyperliquid closes sockets that send nothing for a minute; it wants its own ping message (its pong
                 // also counts as a message for the silence check)
@@ -347,6 +356,7 @@ object LiveAlertMonitor {
             }
             override fun onMessage(webSocket: WebSocket, text: String) = inner.onMessage(webSocket, text)
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = inner.onFailure(webSocket, t, response)
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = inner.onClosing(webSocket, code, reason)
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = inner.onClosed(webSocket, code, reason)
         })
     }
@@ -362,9 +372,11 @@ object LiveAlertMonitor {
             if (isHl) {
                 hlLastMsg = now
                 hlRetryMs = 3_000L
+                hlSilent = 0
             } else {
                 bnLastMsg = now
                 bnRetryMs = 3_000L
+                bnSilent = 0
             }
             try { handle(text) } catch (e: Exception) { Log.w(TAG, "bad message: ${e.message}") }
         }
@@ -372,6 +384,11 @@ object LiveAlertMonitor {
             if (!current()) return
             Log.w(TAG, "socket failed: ${t.message}")
             retryLater(isHl, current)
+        }
+        // The exchange closes the socket (Binance after 24 hours, maintenance): answer the close so OkHttp finishes it and
+        // onClosed reconnects. Without the answer it stayed half closed until a ping failed, up to 40 s with no alerts.
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
         }
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             if (!current()) return
