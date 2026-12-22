@@ -41,7 +41,7 @@ CF.defineSettings('exh', {
         { k: 'tags', t: 'bool', label: '이름 표시', def: false },
         // the conditions are for 저점 · 고점 소진 only (투매 has its own): with both off they changed nothing
         { t: 'sec', label: '조건', showIf: function (c) { return c.low || c.high; } },
-        { k: 'auto', t: 'bool', label: '추천 값 쓰기', def: true, showIf: function (c) { return c.low || c.high; } },
+        { k: 'auto', t: 'bool', label: '자동', def: true, showIf: function (c) { return c.low || c.high; } },
         { k: 'mult', t: 'num', label: '거래량 (평균의 몇 배)', def: 3, min: 1.2, max: 20, step: 0.1, showIf: function (c) { return (c.low || c.high) && !c.auto; } },
         { k: 'range', t: 'num', label: '봉 길이 최소 (%)', def: 0.8, min: 0.1, max: 20, step: 0.1, showIf: function (c) { return (c.low || c.high) && !c.auto; } },
         { k: 'wick', t: 'range', label: '꼬리로 되돌린 비율 최소', def: 40, min: 10, max: 90, step: 5, unit: '%', showIf: function (c) { return (c.low || c.high) && !c.auto; } },

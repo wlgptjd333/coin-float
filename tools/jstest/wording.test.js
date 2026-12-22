@@ -78,3 +78,13 @@ test('the app asks in one voice: "~해 주세요", never "~하세요" or "~합�
         });
     });
 });
+
+test('no judgement words in settings or messages: 추천, 권장, 검증된', function () {
+    FILES.forEach(function (f) {
+        var src = load.read(f);
+        if (f === 'pro.js') src = src.slice(0, src.indexOf('function aiText(')) + src.slice(src.indexOf('function copyAi('));
+        literals(src).forEach(function (l) {
+            if (KO.test(l.s)) assert.ok(!/추천|권장|검증된/.test(l.s), f + ':' + l.line + ' "' + l.s + '"');
+        });
+    });
+});

@@ -211,7 +211,7 @@ test('소진 마커: the conditions are offered only while 저점 or 고점 소�
     assert.ok(off.indexOf('sc') >= 0 && off.indexOf('tags') >= 0, '투매 and its names stay');
     var on = shownAll(def, { low: true, auto: false });
     ['조건', 'auto', 'mult', 'range', 'wick', 'len'].forEach(function (k) { assert.ok(on.indexOf(k) >= 0, k + ' shown'); });
-    assert.ok(shownAll(def, { high: true }).indexOf('mult') < 0, 'the own values only without 추천 값');
+    assert.ok(shownAll(def, { high: true }).indexOf('mult') < 0, 'the own values only without 자동');
 });
 
 test('주요 레벨: the line style and each colour are offered only while a line they change is on', function () {
