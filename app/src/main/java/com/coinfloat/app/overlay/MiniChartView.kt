@@ -34,6 +34,7 @@ class MiniChartView(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     private val tvSymbol: TextView
+    private val tvSwitchHint: TextView
     private val tvPrice: TextView
     private val btnExpand: TextView
     private val btnClose: TextView
@@ -133,7 +134,25 @@ class MiniChartView(
             text = "—"
         }
 
-        symbolContainer.addView(tvSymbol)
+        // the "›" (tap the name for the next coin) beside the name, never cut: a long name such as "xyz:TSLA (HL)" on a
+        // narrow chart is shortened instead (in one text the end with the "›" was cut off)
+        tvSwitchHint = TextView(context).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            text = " ›"
+            visibility = View.GONE
+        }
+        val nameRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            // the name takes the weight: when both do not fit, only the name gives up room
+            addView(tvSymbol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(tvSwitchHint, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+
+        symbolContainer.addView(nameRow)
         symbolContainer.addView(tvPrice)
 
         setupMoveOrClickTouch(symbolContainer, onClick = { onSymbolToggleClicked() })
@@ -327,7 +346,8 @@ class MiniChartView(
         if (symbol != shownSymbol || canCycle != shownCanCycle) {
             shownSymbol = symbol
             shownCanCycle = canCycle
-            tvSymbol.text = if (canCycle) "$symbol ›" else symbol // tap the name to switch to the next coin
+            tvSymbol.text = symbol
+            tvSwitchHint.visibility = if (canCycle) View.VISIBLE else View.GONE // tap the name to switch to the next coin
         }
         this.feedPrice = feedPrice
         this.tickSize = tickSize
@@ -466,6 +486,7 @@ class MiniChartView(
         bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())
         if (changed) {
             tvSymbol.setTextColor(titleColor())
+            tvSwitchHint.setTextColor(titleColor())
             renderHeader()
             val iconColor = Color.parseColor(if (light) "#4E5663" else "#848E9C")
             btnExpand.setTextColor(iconColor)
