@@ -55,3 +55,25 @@ test('the sheet offers only the values on the allowed side', function () {
     var b = e.ctx.__rel(f, { fast: 20, slow: 26, signal: 9 }, f[1]);
     assert.deepEqual(Array.from(b), [21, 200]);
 });
+
+test('switching band 2 on moves band 1, and that recomputes the bands (no style-only refresh with the old width)', function () {
+    // v1.99.58's ordering made a band switch (b1, b2: style fields) change the widths the engine reads; the style-only
+    // refresh of v1.99.43 then kept the bands at the old width while the sheet showed the new one
+    var e = env(), src = load.read('chart.js');
+    var a = src.indexOf('var CALC_FIELDS = '), b = src.indexOf("defineSettings('chart'", a);
+    assert.ok(a >= 0 && b > a, 'markers in chart.js');
+    var calls = [];
+    e.ctx.CORE_CALC_KEYS = ['vwap'];
+    e.ctx.scheduleRefresh = function (calc) { calls.push(calc); };
+    e.ctx.JSON = JSON; e.ctx.Object = Object;
+    vm.runInContext(src.slice(a, b) + '\nthis.__changed = calcChanged;', e.ctx);
+    function set(saved, k) { var c = e.S('vwap', saved); e.ctx.__changed(c, k); return c; }
+    set({ b1: true, b2: false, m1: 3, m2: 2 }, null);
+    var c = set({ b1: true, b2: false, m1: 3, m2: 2 }, 'bandColor');
+    assert.equal(calls[calls.length - 1], false, 'a colour alone only restyles');
+    c = set({ b1: true, b2: true, m1: 3, m2: 2 }, 'b2');
+    assert.ok(c.m1 < 3, 'band 1 moved under band 2: ' + c.m1);
+    assert.equal(calls[calls.length - 1], true, 'the moved width is computed');
+    set({ b1: true, b2: true, m1: 3, m2: 2 }, 'bandColor');
+    assert.equal(calls[calls.length - 1], false, 'and nothing more after that');
+});

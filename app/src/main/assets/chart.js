@@ -133,7 +133,19 @@ function lineDef(arr, type, width) { return arr.map(function (d) { return { p: d
 // the fields newD() reads: only these change the computed values. A colour, width or opacity (a slider dragged) only
 // restyles, instead of computing every indicator again over every loaded candle on each frame of the drag
 var CALC_FIELDS = { lines: 1, period: 1, mult: 1, fast: 1, slow: 1, signal: 1, oscType: 1, sigType: 1, reset: 1, unit: 1, xex: 1, maOn: 1, maLen: 1, maType: 1, anchor: 1, m1: 1, m2: 1, factor: 1 };
-var calcChanged = function (c, k) { scheduleRefresh(k == null || CALC_FIELDS[k] === 1); };
+// A switch can still move what the engine reads: a number kept above or below another (keepOrder) follows that other one
+// only while it is shown, so 밴드 2 switched on pulls 밴드 1's width under its own. The values the engine reads are
+// compared too, or the band stayed at the old width while the sheet showed the new one.
+var calcSigLast = '';
+function calcSig() {
+    return CORE_CALC_KEYS.map(function (key) {
+        var c = S(key); return Object.keys(CALC_FIELDS).map(function (f) { return f in c ? JSON.stringify(c[f]) : ''; }).join(',');
+    }).join('|');
+}
+var calcChanged = function (c, k) {
+    var sig = calcSig(), calc = k == null || CALC_FIELDS[k] === 1 || sig !== calcSigLast;
+    calcSigLast = sig; scheduleRefresh(calc);
+};
 
 defineSettings('chart', {
     title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k == null || k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
