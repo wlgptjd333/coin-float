@@ -187,7 +187,10 @@ fun TradingViewChartScreen(
     val fundingInfo = fundingInfoMap[currentSymbol]
     val refreshTicker by rememberUpdatedState(onRefreshTicker)
     val refreshFunding by rememberUpdatedState(onRefreshFunding)
-    LaunchedEffect(currentSymbol, statsExpanded, lifecycleOwner) {
+    LaunchedEffect(currentSymbol, statsExpanded, immersive, lifecycleOwner) {
+        // Full screen and sideways hide this header (the page shows its own 24 h figures): no requests for it then.
+        // The open stats row is remembered, so it used to keep asking for ticker and funding every 30 s.
+        if (immersive) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // The header's 24h change is live from the stream; the REST stats only matter while the row is open, and
             // otherwise only while the stream has not brought the 24 h open. Asked at once on every symbol switch,
