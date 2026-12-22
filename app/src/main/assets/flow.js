@@ -374,8 +374,10 @@ function liqPrune() {
 }
 function liqStore() { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
 // Three days of minutes are about 300 KB, so at most one write per LIQ_SAVE_MS however often liquidations come (a timer
-// restarted by each one never saved during a cascade). Hiding the page or changing coin saves at once (liqClose).
-var LIQ_SAVE_MS = 30000;
+// restarted by each one never saved during a cascade). Hiding the page or changing coin saves at once (liqClose), so the
+// timer only guards against the page being killed while on screen: every 30 s it rewrote ~0.3 MB of localStorage (and
+// stringified it on the main thread) all the time BTC is open, about 40 MB of writes an hour; 5 minutes is enough.
+var LIQ_SAVE_MS = 5 * 60000;
 function liqSave() {
     if (liq.saveT) return;
     liq.saveT = setTimeout(function () { liq.saveT = null; liqStore(); }, LIQ_SAVE_MS);
