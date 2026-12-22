@@ -281,6 +281,8 @@ class HyperliquidClient(
             isPaused = false
             activeSymbols.clear()
             activeSymbols.addAll(symbols.map { it.uppercase() })
+            // a new socket subscribes these afresh; names of coins left behind (the feed was paused) are no use
+            sentCoins.keys.retainAll(activeSymbols)
             reconnectAttempt = 0
             cancelReconnectJobLocked()
         }
@@ -297,7 +299,7 @@ class HyperliquidClient(
             activeSymbols.clear()
             activeSymbols.addAll(next)
         }
-        toRemove.forEach { send("unsubscribe", ctxSubscription(it)) }
+        toRemove.forEach { send("unsubscribe", ctxUnsubscription(it)) }
         toAdd.forEach { send("subscribe", ctxSubscription(it)) }
     }
 
@@ -335,13 +337,21 @@ class HyperliquidClient(
     }
 
     // The coin name each key was last subscribed under, to tell whether a guessed name has to be corrected.
-    private val sentCoins = ConcurrentHashMap<String, String>()
+    internal val sentCoins = ConcurrentHashMap<String, String>()
 
-    private fun ctxSubscription(key: String): JSONObject {
+    internal fun ctxSubscription(key: String): JSONObject {
         val c = coin(key)
         sentCoins[key] = c
         return JSONObject().put("type", "activeAssetCtx").put("coin", c)
     }
+
+    /**
+     * Ends a key's price stream under the name it was subscribed with (a guess made before the listing arrived can
+     * differ from the listed name, and the server only drops the exact subscription), and forgets that name: every coin
+     * ever streamed used to stay in [sentCoins] for the life of the process.
+     */
+    internal fun ctxUnsubscription(key: String): JSONObject =
+        JSONObject().put("type", "activeAssetCtx").put("coin", sentCoins.remove(key) ?: coin(key))
 
     /** The listing arrived: reconnect only if a subscription went out under a guessed name that was wrong ("kPEPE"). */
     fun listingLoaded() {
