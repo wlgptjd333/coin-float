@@ -484,9 +484,10 @@ object LiveAlertMonitor {
             val store = AlertStore(ctx)
             val state = store.state()
             val disable = HashSet<String>()
-            val stillOn = store.activeRules().map { it.id }.toSet()     // a one-shot rule the close check used up
+            // a one-shot rule the close check used up, or a rule edited while it was checked (the next check uses the new settings)
+            val stored = store.activeRules().associateBy { it.id }
             for ((r, sig) in fired) {
-                if (r.id !in stillOn) continue
+                if (stored[r.id] != r) continue
                 val st = state.optJSONObject(r.id) ?: JSONObject()
                 val sent = st.optJSONArray("keys") ?: JSONArray()
                 if ((0 until sent.length()).any { sent.optString(it) == sig.key }) continue
