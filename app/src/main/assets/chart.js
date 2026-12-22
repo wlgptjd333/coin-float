@@ -2480,8 +2480,10 @@ function undoDrawing(redo) {
     var h = DR.hist, from = redo ? h.future : h.past, to = redo ? h.past : h.future;
     if (!from.length) { toast(redo ? '다시 할 것이 없어요' : '되돌릴 것이 없어요'); return; }
     to.push(h.snap); h.snap = from.pop();
-    DR.list = JSON.parse(h.snap); DR.sel = null; DR.draft = null;
-    DR.save(true); DR.redraw(); refreshRail();
+    DR.list = JSON.parse(h.snap); DR.sel = null;
+    DR.save(true);
+    // a drawing half made goes, and its tool asks for the first point again (the end point's hint stayed, over no point)
+    if (DR.tool) setTool(DR.tool); else { DR.draft = null; DR.redraw(); refreshRail(); }
 }
 function refreshUndo() {
     var u = $('undo'), r = $('redo');
@@ -2879,7 +2881,7 @@ function paint(ctx, d, selected, w, h) {
             mv.forEach(function (ln, k) {
                 var y2 = ly + dy * (k + 1), w2 = ctx.measureText(ln).width + 10;
                 if (y2 < 9 || y2 > h - 9) return;
-                label(ctx, ln, Math.max(2, Math.min(w - w2 - 2, cx - w2 / 2)), y2, bg, C.light ? '#1a1a1a' : '#E6E8EE');
+                label(ctx, ln, Math.max(2, Math.min(w - w2 - 2, cx - w2 / 2)), y2, bg, C.ink);
             });
         }
     }
@@ -4230,7 +4232,8 @@ function refreshDrBar() {
     var cur = String(d.col || (d.type === 'hline' || d.type === 'hray' ? C.gold : d.type === 'avwap' ? '#E040FB' : C.accent)).toLowerCase(), html = '';
     var plain = !isFib(d) && d.type !== 'long' && d.type !== 'short' && d.type !== 'frvp';     // positions and fibs have their own colors
     if (plain) {
-        DR_COLORS.forEach(function (c) { html += '<button class="sw' + (cur === c.toLowerCase() ? ' on' : '') + '" data-c="' + c + '" style="background:' + c + '"></button>'; });
+        // the swatch shows the colour the line is drawn in: white is the theme's ink (dark on a light theme)
+        DR_COLORS.forEach(function (c) { html += '<button class="sw' + (cur === c.toLowerCase() ? ' on' : '') + '" data-c="' + c + '" style="background:' + ink(c) + '"></button>'; });
         html += '<span class="vsep"></span>';
     }
     if (plain && d.type !== 'text') html += '<button class="tag" data-a="w">' + Math.round(d.w || 1.6) + 'px</button>' +
@@ -4846,14 +4849,15 @@ function fmtLeft(s) {
 }
 var closeReported = '';
 function reportClose() {
-    var v = candles.length ? interval + '|' + nextOpen(candles[candles.length - 1].time) * 1000 : '';
+    // a replay's last candle closed long ago: its countdown read 00:00 in the header the whole replay
+    var v = candles.length && !rpActive() ? interval + '|' + nextOpen(candles[candles.length - 1].time) * 1000 : '';
     if (v === closeReported) return;
     closeReported = v; bridge('candleClose', v);
 }
 function updateCountdown() {
     if (!immersive) return;
     var el = $('top_cd'); if (!el) return;
-    var txt = candles.length ? fmtLeft(nextOpen(candles[candles.length - 1].time) - Math.floor(Date.now() / 1000)) : '';
+    var txt = candles.length && !rpActive() ? fmtLeft(nextOpen(candles[candles.length - 1].time) - Math.floor(Date.now() / 1000)) : '';
     if (el.textContent !== txt) el.textContent = txt;
 }
 var cdTimer = null;
@@ -5888,7 +5892,9 @@ window.CF = {
         setCandles: function (arr) { candles = arr; },
         bumpLoadSeq: function () { loadSeq++; },
         syncLastMerge: function (v) { lastMerge = !!v; },
-        rebuildAfterReplay: function () { D = newD(); computeAllInd(); if (chartType === 'ha') toHA(); setAllData(); },
+        // the price at the top follows the candles on screen: the live price stayed there from the start of a replay until
+        // its first step, and the replay's last close stayed after it when the history could not be asked for again (offline)
+        rebuildAfterReplay: function () { D = newD(); computeAllInd(); if (chartType === 'ha') toHA(); setAllData(); if (candles.length) showPrice(candles[candles.length - 1].close, 0); },
         pushLast: pushLast, showPrice: showPrice, reload: reload,
         firstIndexAtOrAfter: firstIndexAtOrAfter, spotSymbol: spotSymbol, noSpot: noSpot, markNoSpot: markNoSpot,
         spot: spot, SEC: SEC, venueOf: venueOf, hlCoins: hlCoins, hlGuess: hlGuess,
