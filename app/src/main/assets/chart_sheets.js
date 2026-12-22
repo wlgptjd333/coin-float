@@ -34,6 +34,7 @@ function navRow(title, value, onClick) {
 
 // ---- interval picker ------------------------------------------------------------------------------------------------
 var IV_FAV = LS.get('ivFav', null);                                  // intervals shown in the bar (null = all)
+if (!Array.isArray(IV_FAV)) IV_FAV = null;
 function openIntervalPicker() {
     var rows = [];
     INTERVALS.forEach(function (it) {
