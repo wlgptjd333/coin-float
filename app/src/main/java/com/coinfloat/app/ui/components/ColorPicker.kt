@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +65,14 @@ class HsvColor(hex: String) {
 
     init { setHex(hex) }
 
+    companion object {
+        /** hue, saturation and brightness as numbers: a grey keeps the hue the user had picked */
+        val Saver = androidx.compose.runtime.saveable.listSaver<HsvColor, Float>(
+            save = { listOf(it.hue, it.sat, it.value) },
+            restore = { v -> HsvColor("#FFFFFF").apply { hue = v[0]; sat = v[1]; value = v[2] } }
+        )
+    }
+
     val color: Color get() = Color.hsv(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), value.coerceIn(0f, 1f))
     val hex: String get() = String.format("#%06X", color.toArgb() and 0xFFFFFF)
 
@@ -84,14 +93,17 @@ private val HUES = listOf(0f, 60f, 120f, 180f, 240f, 300f, 360f).map { Color.hsv
 /** Saturation/brightness pad, hue bar, before/after preview, HEX field and preset swatches. */
 @Composable
 fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
+    // the gesture handlers below live as long as the panel: they read the current state through this, so a new
+    // state (the sheet reopened for another colour) is not left behind with the drags going to the old one
+    val st by rememberUpdatedState(state)
     Column {
         // saturation (x) / brightness (y) pad
         var padSize by remember { mutableStateOf(IntSize.Zero) }
         val pad by rememberUpdatedState(padSize)
         fun setSv(o: Offset) {
             if (pad.width == 0 || pad.height == 0) return
-            state.sat = (o.x / pad.width).coerceIn(0f, 1f)
-            state.value = 1f - (o.y / pad.height).coerceIn(0f, 1f)
+            st.sat = (o.x / pad.width).coerceIn(0f, 1f)
+            st.value = 1f - (o.y / pad.height).coerceIn(0f, 1f)
         }
         Box(
             modifier = Modifier
@@ -122,9 +134,9 @@ fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
         val bar by rememberUpdatedState(barSize)
         fun setHue(o: Offset) {
             if (bar.width == 0) return
-            state.hue = (o.x / bar.width).coerceIn(0f, 1f) * 360f
-            if (state.sat < 0.05f) state.sat = 1f          // picking a hue on grey: show that hue
-            if (state.value < 0.05f) state.value = 1f
+            st.hue = (o.x / bar.width).coerceIn(0f, 1f) * 360f
+            if (st.sat < 0.05f) st.sat = 1f          // picking a hue on grey: show that hue
+            if (st.value < 0.05f) st.value = 1f
         }
         Box(
             modifier = Modifier
@@ -238,7 +250,9 @@ fun ColorPickerSheet(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val state = remember(initialHex) { HsvColor(initialHex) }
+    // kept through a rotation or a dark/light switch (the sheet itself reopens after one), and not reset when the
+    // saved colour changes underneath an edit in progress (a sync)
+    val state = rememberSaveable(saver = HsvColor.Saver) { HsvColor(initialHex) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

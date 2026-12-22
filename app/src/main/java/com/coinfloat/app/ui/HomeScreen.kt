@@ -91,9 +91,9 @@ fun HomeContent(
     onOpenBrief: (String) -> Unit = onOpenChart,
     onEditSymbols: () -> Unit,
     onRefreshTickers: () -> Unit,
-    sparklines: StateFlow<Map<String, List<Float>>>? = null,
+    sparklines: StateFlow<Map<String, List<Float>>>,
     onRefreshSparklines: () -> Unit = {},
-    radarItems: StateFlow<List<com.coinfloat.app.market.RadarItem>>? = null,
+    radarItems: StateFlow<List<com.coinfloat.app.market.RadarItem>>,
     onRefreshRadar: () -> Unit = {},
     alertsOn: Boolean = true,
     alertsCount: Int = 0,
@@ -118,8 +118,8 @@ fun HomeContent(
             }
         }
     }
-    val lines by (sparklines ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, List<Float>>()) }).collectAsState()
-    val radar by (radarItems ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.coinfloat.app.market.RadarItem>()) }).collectAsState()
+    val lines by sparklines.collectAsState()
+    val radar by radarItems.collectAsState()
 
     Column {
         ScreenHeader(title = "CoinFloat", brand = true) {
@@ -619,7 +619,7 @@ fun OverlayPreview(
     pricesFlow: StateFlow<Map<String, MarketPrice>>? = null,
     symbolInfo: Map<String, SymbolInfo> = emptyMap()
 ) {
-    // the coins really on the window, with their last prices (sample numbers only before any has arrived)
+    // the coins really on the window, with their last prices (a dash before any has arrived)
     val live by (pricesFlow ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, MarketPrice>()) }).collectAsState()
     fun parse(hex: String, alpha: Float, fallback: Color): Color = runCatching {
         val c = android.graphics.Color.parseColor(hex)
@@ -668,11 +668,13 @@ fun OverlayPreview(
                     val info = symbolInfo[key]
                     Triple(key, info?.baseAsset ?: Exchange.baseOf(key), PriceFormatter.formatPrice(p, info?.tickSize)) to (mp.dayChangePercent() ?: 0f)
                 }
+                // before the first prices: the user's own coins with a dash, not made-up BTC / ETH prices
+                val waiting = real.isEmpty()
                 val rows = real.ifEmpty {
-                    listOf(
-                        Triple("BTCUSDT", "BTC", "85,136.70") to 0.99f,
-                        Triple("ETHUSDT", "ETH", "3,240.20") to -1.42f
-                    )
+                    settings.overlaySymbols.ifEmpty { listOf("BTCUSDT") }.map { sym ->
+                        val key = sym.uppercase()
+                        Triple(key, symbolInfo[key]?.baseAsset ?: Exchange.baseOf(key), "—") to 0f
+                    }
                 }
                 rows.take(3).forEach { (row, change) ->
                     val (full, short, p) = row
@@ -683,10 +685,10 @@ fun OverlayPreview(
                     }
                     val line = buildAnnotatedString {
                         append(label)
-                        if (settings.priceColorByChange) {
+                        if (settings.priceColorByChange && !waiting) {
                             withStyle(SpanStyle(color = (if (change >= 0f) updown.up else updown.down).copy(alpha = text.alpha))) { append(p) }
                         } else append(p)
-                        if (settings.show24hChange) {
+                        if (settings.show24hChange && !waiting) {
                             withStyle(SpanStyle(color = (if (change >= 0f) updown.up else updown.down).copy(alpha = text.alpha))) {
                                 append(" %+.2f%%".format(change))
                             }
