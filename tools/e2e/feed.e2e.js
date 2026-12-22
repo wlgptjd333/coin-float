@@ -42,3 +42,41 @@ test('live feed: no timer per trade, the indicator points go with their candle, 
     assert.deepStrictEqual(o.errors, []);
   } finally { f.stop(); await o.browser.close(); }
 });
+
+test('DOM ladder: the book is walked only when it changed; the tape lists the newest order first', async () => {
+  const f = feed();
+  const o = await open({ app: true, iv: '1m', ws: f.ws, klines: klinesNow });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.CF.setInd('dom', true));
+    await page.waitForTimeout(500);
+    const base = await page.evaluate(() => { const a = window.__cf.candles; return a[a.length - 1].close; });
+    f.start(base);
+    await page.waitForFunction(() => window.__flow.Book.has, null, { timeout: 8000 });
+    await page.waitForTimeout(1500);
+    // the book stands still, trades keep coming: the ladder still redraws (last price, traded column)
+    f.depthOn = false;
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const B = window.__flow.Book, c = window.__walk = { asks: 0, draws: 0 }, fe = B.asks.forEach;
+      B.asks.forEach = function () { c.asks++; return fe.apply(this, arguments); };
+      const ctx = window.__of.dom.cv.getContext('2d'), cr = ctx.clearRect;
+      ctx.clearRect = function () { c.draws++; return cr.apply(this, arguments); };
+    });
+    await page.waitForTimeout(3000);
+    const w = await page.evaluate(() => window.__walk);
+    console.log('FEED dom ' + JSON.stringify(w));
+    assert.ok(w.draws >= 8, 'the ladder kept drawing: ' + w.draws);
+    assert.ok(w.asks <= 1, 'book walked ' + w.asks + ' times for ' + w.draws + ' draws of an unchanged book');
+    // the tape: newest order first
+    await page.evaluate(() => document.querySelector('#flowpanel .fp-tab[data-t="tape"]').click());
+    await page.waitForTimeout(800);
+    f.stop();
+    await page.waitForTimeout(800);                                    // the last order closes (300 ms) and is drawn
+    const rows = await page.evaluate(() => Array.prototype.filter.call(document.querySelectorAll('#flowpanel .tp'), r => r.style.display !== 'none').map(r => r.querySelector('.p').textContent));
+    const want = await page.evaluate(ps => ps.map(p => window.CF.fmtPrice(+p)), f.lastTrades.slice(-3).reverse());
+    assert.ok(rows.length > 10 && rows.length <= 120, 'rows ' + rows.length);
+    assert.deepStrictEqual(rows.slice(0, 3), want, 'newest first');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { f.stop(); await o.browser.close(); }
+});

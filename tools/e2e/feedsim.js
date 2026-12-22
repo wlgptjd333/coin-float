@@ -21,12 +21,12 @@ function klinesNow(q, base) {
 
 function feed() {
   const socks = [];
-  let aId = 1000, lastU = 1, n = 0, timer = null;
+  let aId = 1000, lastU = 1, n = 0, timer = null, lastT = 0;
   const sub = ws => { const s = { ws, names: new Set() }; socks.push(s); ws.onMessage(m => { try { const j = JSON.parse(String(m)); if (j.method === 'SUBSCRIBE') j.params.forEach(x => s.names.add(x)); if (j.method === 'UNSUBSCRIBE') j.params.forEach(x => s.names.delete(x)); } catch (e) { /* ignore */ } }); };
   const send = (name, data) => socks.forEach(s => { if (s.names.has(name)) { try { s.ws.send(JSON.stringify({ stream: name, data })); } catch (e) { /* closed */ } } });
-  const counts = { trade: 0, depth: 0, kline: 0 };
-  return {
-    counts,
+  const counts = { trade: 0, depth: 0, kline: 0 }, lastTrades = [];
+  const api = {
+    counts, lastTrades, depthOn: true,
     ws: ws => { if (/fstream/.test(ws.url())) sub(ws); },
     start(base) {
       const t0 = Date.now();
@@ -34,11 +34,11 @@ function feed() {
         n++;
         const now = Date.now(), mid = base * (1 + 0.001 * Math.sin(now / 5000));
         // aggTrade: 50/s (one per 20 ms tick)
-        const p = (mid + (rnd(n) - 0.5) * 20).toFixed(1);
-        send('btcusdt@aggTrade', { e: 'aggTrade', E: now, s: 'BTCUSDT', a: aId, p, q: (rnd(n + 7) * 0.5).toFixed(3), f: aId * 2, l: aId * 2 + 1, T: now, m: rnd(n + 3) > 0.5 });
-        aId++; counts.trade++;
+        const p = (mid + (rnd(n) - 0.5) * 20).toFixed(1), T = lastT = Math.max(now, lastT + 1);   // one order per trade
+        send('btcusdt@aggTrade', { e: 'aggTrade', E: now, s: 'BTCUSDT', a: aId, p, q: (rnd(n + 7) * 0.5).toFixed(3), f: aId * 2, l: aId * 2 + 1, T, m: rnd(n + 3) > 0.5 });
+        aId++; counts.trade++; lastTrades.push(p); if (lastTrades.length > 10) lastTrades.shift();
         // depth diffs every 100 ms, ~40 levels each
-        if (n % 5 === 0) {
+        if (n % 5 === 0 && api.depthOn) {
           const b = [], a = [];
           for (let i = 0; i < 20; i++) {
             b.push([(mid - 0.1 - Math.floor(rnd(n * 40 + i) * 900) * 0.1).toFixed(1), rnd(n + i) < 0.15 ? '0' : (rnd(n * 3 + i) * 5).toFixed(3)]);
@@ -61,6 +61,7 @@ function feed() {
     stop() { clearInterval(timer); },
     names: () => socks.map(s => [...s.names])
   };
+  return api;
 }
 
 module.exports = { feed, klinesNow };

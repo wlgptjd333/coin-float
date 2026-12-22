@@ -753,9 +753,11 @@ function domTrade(t) {
     }
     dom.tver++;
 }
+var TAPE_KEEP = 400;
 function domOrder(o) {
     o.p = o.pq / o.q; o.usd = o.pq;
-    dom.orders.unshift(o); if (dom.orders.length > 400) dom.orders.length = 400;
+    // newest last, the newest TAPE_KEEP read: an unshift moved the whole list for every order (50 a second when busy)
+    dom.orders.push(o); if (dom.orders.length > 2 * TAPE_KEEP) dom.orders.splice(0, dom.orders.length - TAPE_KEEP);
     dom.over++;
 }
 var XLETTER = { by: 'Y', ok: 'O', hl: 'H' };
@@ -884,7 +886,7 @@ function domDraw(force) {
     for (var k = 0; k < n; k++) row(top - (k + 1) * rowH, (a0 + k) * step, asks[k], ra ? ra[k] : asks[k] - (k ? asks[k - 1] : 0), true, k);
     for (k = 0; k < n; k++) row(top + midH + k * rowH, (b0 - k) * step, bids[k], rb ? rb[k] : bids[k] - (k ? bids[k - 1] : 0), false, n + k);
     // middle: last trade price and the row step
-    var last = dom.orders[0] || dom.pend, lp = last ? (last.p || last.pq / last.q) : (q.bid + q.ask) / 2;
+    var last = dom.orders[dom.orders.length - 1] || dom.pend, lp = last ? (last.p || last.pq / last.q) : (q.bid + q.ask) / 2;
     ctx.fillStyle = CF.hexA(CF.C.ink, 0.06); ctx.fillRect(0, top, W, midH);
     var mf = FS + 3, mt = CF.fmtPrice(lp);
     while (mf > 8 && pxW(mt, mf) > W - 6) mf--;                          // the full last price always fits the panel
@@ -939,7 +941,7 @@ function tapeDraw(force) {
     dom.tapeDrawn = dom.over;
     tapePoolInit();
     var cfg = CF.S('dom'), min = +cfg.min, big = +cfg.big, shown = 0;
-    for (var i = 0; i < dom.orders.length && shown < 120; i++) {
+    for (var i = dom.orders.length - 1; i >= Math.max(0, dom.orders.length - TAPE_KEEP) && shown < 120; i--) {
         var o = dom.orders[i]; if (o.usd < min) continue;
         var row = tapeRowAt(shown++), col = o.buy ? CF.C.up : CF.C.down, hi = o.usd >= big;
         row.el.style.display = '';
