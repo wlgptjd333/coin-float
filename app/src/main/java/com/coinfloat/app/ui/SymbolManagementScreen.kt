@@ -143,7 +143,7 @@ fun SymbolsContent(
                     Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), color = Cf.Accent, strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text("거래소 종목 정보를 불러오는 중…", style = MaterialTheme.typography.bodyMedium, color = Cf.TextMuted)
+                        Text("불러오는 중…", style = MaterialTheme.typography.bodyMedium, color = Cf.TextMuted)
                     }
                 }
                 // found elsewhere, just not on the picked venue: say so, instead of "no match" for a coin that exists

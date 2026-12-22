@@ -400,7 +400,7 @@ private fun LetterAvatar(base: String, size: Int) {
 fun Notice(
     icon: ImageVector,
     title: String,
-    body: String,
+    body: String = "",
     tint: Color = Cf.Warn,
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
@@ -418,8 +418,10 @@ fun Notice(
             Spacer(Modifier.width(8.dp))
             Text(title, style = MaterialTheme.typography.titleSmall, color = Cf.Text)
         }
-        Spacer(Modifier.height(6.dp))
-        Text(body, style = MaterialTheme.typography.bodySmall, color = Cf.TextMuted)
+        if (body.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(body, style = MaterialTheme.typography.bodySmall, color = Cf.TextMuted)
+        }
         if (actions != null) {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
