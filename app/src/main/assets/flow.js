@@ -2598,7 +2598,7 @@ CF.registerSub('lsr', {
         if (cfg.acc && a) out.push('<span style="color:' + legC('#F0B90B') + '">롱숏 ' + a.v.toFixed(2) + (a.long ? ' (롱 ' + (a.long * 100).toFixed(1) + '%)' : '') + '</span>');
         if (cfg.top && t) out.push('<span style="color:' + legC('#E040FB') + '">상위 ' + t.v.toFixed(2) + '</span>');
         if (cfg.taker && k) out.push('<span style="color:' + legC('#00BCD4') + '">테이커 ' + k.v.toFixed(2) + '</span>');
-        return out.join(' ') || '<span style="color:' + CF.C.muted + '">롱숏 비율 (최근 30일만)</span>';
+        return out.join(' ') || '<span style="color:' + CF.C.muted + '">롱숏 비율 · 최근 30일만 있어요</span>';
     }
 });
 CF.registerFeature('lsr', {

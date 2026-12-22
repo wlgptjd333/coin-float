@@ -171,7 +171,7 @@ test('호가 패널: pulled orders are marked in the theme\'s gold ink (raw yell
 
 test('펀딩 · 롱숏 비율: legend colours go through the legend contrast lift (raw yellow was faint on white)', function () {
     var src = cut(load.read('flow.js'), 'function fmtRate(', "name: 'L/S Ratio'");
-    var ls = load.read('flow.js'); ls = ls.slice(ls.indexOf("name: 'L/S Ratio'")); ls = ls.slice(0, ls.indexOf('롱숏 비율 (최근 30일만)'));
+    var ls = load.read('flow.js'); ls = ls.slice(ls.indexOf("name: 'L/S Ratio'")); ls = ls.slice(0, ls.indexOf('롱숏 비율 · 최근 30일만 있어요'));
     [src, ls].forEach(function (s, i) {
         assert.deepEqual(s.match(/style="color:#[0-9A-F]{6}/gi) || [], [], (i ? 'L/S' : 'funding') + ': no raw legend colour');
     });
@@ -211,7 +211,7 @@ test('소진 마커: the conditions are offered only while 저점 or 고점 소�
     assert.ok(off.indexOf('sc') >= 0 && off.indexOf('tags') >= 0, '투매 and its names stay');
     var on = shownAll(def, { low: true, auto: false });
     ['조건', 'auto', 'mult', 'range', 'wick', 'len'].forEach(function (k) { assert.ok(on.indexOf(k) >= 0, k + ' shown'); });
-    assert.ok(shownAll(def, { high: true }).indexOf('mult') < 0, 'the own values only without 추천 값');
+    assert.ok(shownAll(def, { high: true }).indexOf('mult') < 0, 'the own values only without 자동');
 });
 
 test('주요 레벨: the line style and each colour are offered only while a line they change is on', function () {

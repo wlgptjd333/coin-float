@@ -1250,7 +1250,7 @@ function liveSources() {
 function xLegend() {
     if (!X.want) return '';
     // it adds to the CVD, the footprint and the DOM's tape; with none of them on there is nothing to add to
-    if (!E.users && !cvdUses()) return '<span style="color:' + (CF.C.goldInk || '#F0B90B') + '">CVD, 풋프린트, 호가 · 체결 패널 중 하나를 켜세요</span>';
+    if (!E.users && !cvdUses()) return '<span style="color:' + (CF.C.goldInk || '#F0B90B') + '">CVD, 풋프린트, 호가 · 체결 패널 중 하나를 켜 주세요</span>';
     var parts = [];
     Object.keys(X.status).forEach(function (id) {
         var st = X.status[id], txt = st.state === 'live' ? '✓' : st.state === 'none' ? '없음' : st.state === 'mismatch' ? '제외' : '연결 중';

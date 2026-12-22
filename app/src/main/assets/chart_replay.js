@@ -114,7 +114,7 @@ function replayPick() {
     closeSheet(); _.setTool(null);
     RP = { picking: true, needReload: needReload };
     $('replay_bar').className = 'show picking';
-    $('replay_bar').innerHTML = '<span class="rp-msg">시작할 봉을 누르세요</span><button class="rp-x">취소</button>';
+    $('replay_bar').innerHTML = '<span class="rp-msg">시작할 봉을 눌러 주세요</span><button class="rp-x">취소</button>';
     $('replay_bar').querySelector('.rp-x').onclick = function () { replayEnd(true); };
     backState();
 }

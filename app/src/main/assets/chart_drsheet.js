@@ -8,7 +8,7 @@ var _ = CF._, SH = CF._sheets, $ = _.$;
 var LS = CF.LS, fmtPrice = CF.fmtPrice, logicalOfTime = CF.logicalOfTime;
 var openSheet = CF.openSheet, closeSheet = CF.closeSheet, sectionTitle = CF.sectionTitle, noteRow = CF.noteRow, colorStrip = CF.colorStrip;
 var toast = CF.toast, backState = CF.backState;
-var fldRow = SH.fldRow, swRow = SH.swRow, syncSheetOpen = SH.syncSheetOpen;
+var fldRow = SH.fldRow, swRow = SH.swRow, labelHtml = SH.labelHtml, syncSheetOpen = SH.syncSheetOpen;
 var DR = _.DR, DR_TPL = _.DR_TPL, STYLE_KEYS = _.STYLE_KEYS, FIB_PRESETS = _.FIB_PRESETS;
 var isFib = _.isFib, fibOf = _.fibOf, fibPreset = _.fibPreset, fixFib = _.fixFib;
 var drawingColor = _.drawingColor, drawingVisible = _.drawingVisible, fmtLevel = _.fmtLevel, clampN = _.clampN, escHtml = _.escHtml;
@@ -41,7 +41,7 @@ function openDrawingList() {
         rows.push(r);
     });
     if (DR.list.length) {
-        var all = document.createElement('button'); all.className = 'reset down'; all.textContent = '모두 지우기 (↶로 되돌릴 수 있어요)';
+        var all = document.createElement('button'); all.className = 'reset down'; all.textContent = '모두 지우기';
         all.onclick = function () { DR.list = []; DR.sel = null; DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
         rows.push(all);
     }
@@ -50,7 +50,7 @@ function openDrawingList() {
 
 function openTextSheet(d, isNew, back) {
     var box = document.createElement('div'); box.className = 'fld';
-    box.innerHTML = '<textarea class="code memo" rows="4" maxlength="500" placeholder="메모를 입력하세요"></textarea>';
+    box.innerHTML = '<textarea class="code memo" rows="4" maxlength="500" placeholder="메모를 입력해 주세요"></textarea>';
     var ta = box.querySelector('textarea'); ta.value = d.text || '';
     var foot = document.createElement('div'); foot.className = 'dfoot';
     foot.innerHTML = '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">확인</button></div>';
@@ -103,7 +103,7 @@ function drChanged() { DR.redraw(); }
 function rerenderDr() { if (drEdit) openDrawingSettings(drEdit.d); }
 function segRow(label, opts, cur, set) {
     var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span></div><div class="seg"></div>';
+    el.innerHTML = '<div class="top"><span>' + labelHtml(label) + '</span></div><div class="seg"></div>';
     opts.forEach(function (o) {
         var b = document.createElement('button'); b.className = o[0] === cur ? 'on' : ''; b.textContent = o[1];
         b.onclick = function () { set(o[0]); drChanged(); rerenderDr(); };
@@ -126,7 +126,7 @@ function colorRow(label, id, cur, set) {
 function rangeRow(label, min, max, step, unit, cur, set) {
     var cv = isFinite(+cur) ? +cur : min;
     var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span><span class="val">' + cv + unit + '</span></div>' +
+    el.innerHTML = '<div class="top"><span>' + labelHtml(label) + '</span><span class="val">' + cv + unit + '</span></div>' +
         '<input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + cv + '">';
     var rg = el.querySelector('input'), vl = el.querySelector('.val');
     rg.oninput = function () { var n = parseFloat(rg.value); vl.textContent = n + unit; set(n); drChanged(); };
@@ -242,7 +242,7 @@ function fibStyle(d) {
 function anchorRows(d, key, label, withPrice, withTime) {
     var el = document.createElement('div'); el.className = 'fld';
     var pt = d[key], prec = CF.precision(), step = Math.pow(10, -prec);
-    el.innerHTML = '<div class="top"><span>' + label + '</span></div>' +
+    el.innerHTML = '<div class="top"><span>' + labelHtml(label) + '</span></div>' +
         (withPrice ? '<div class="top"><span class="lbl2">가격</span><input class="pin" type="number" inputmode="decimal" step="' + step + '" value="' + pt.price.toFixed(prec) + '"></div>' : '') +
         (withTime ? '<div class="top"><span class="lbl2">시간</span><span class="tstep"><button class="tag" data-dt="-1">◀</button><span class="tval">' + crosshairTimeFmt(pt.time) + '</span><button class="tag" data-dt="1">▶</button></span></div>' : '');
     var pin = el.querySelector('.pin');
@@ -261,7 +261,7 @@ function anchorRows(d, key, label, withPrice, withTime) {
 function numRow(label, v, min, max, set) {
     var nv = isFinite(+v) ? +v : min;
     var el = document.createElement('div'); el.className = 'fld';
-    el.innerHTML = '<div class="top"><span>' + label + '</span><input type="number" inputmode="decimal" step="any" value="' + nv + '"></div>';
+    el.innerHTML = '<div class="top"><span>' + labelHtml(label) + '</span><input type="number" inputmode="decimal" step="any" value="' + nv + '"></div>';
     var inp = el.querySelector('input');
     inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = nv; n = clampN(n, min, max); inp.value = n; set(n); drChanged(); };
     return el;
