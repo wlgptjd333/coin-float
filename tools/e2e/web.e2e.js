@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { open } = require('./harness');
+const { open, NOW } = require('./harness');
 
 // exchange requests (method, path and the symbol asked for) from the page's start
 function recorder(ctx) {
@@ -116,5 +116,136 @@ test('app: a late loadSymbol from the app (busy phone) does not first load BTCUS
     await o.page.waitForFunction(() => window.__cf.candles.length > 3 && window.CF.symbol() === 'SOLUSDT', null, { timeout: 10000 });
     await o.page.waitForTimeout(1000);
     assert.deepStrictEqual(reqs.filter(r => r.sym === 'BTCUSDT').map(r => r.url), [], 'BTCUSDT requests');
+  } finally { await o.browser.close(); }
+});
+
+// fetch() calls for candles from the page's own scripts, with the time each was made (before any page script runs)
+const fetchLog = () => {
+  window.__kl = [];
+  const f = window.fetch;
+  window.fetch = function (u) { if (/\/klines\?/.test(String(u))) window.__kl.push({ url: String(u), at: performance.now() }); return f.apply(this, arguments); };
+  document.addEventListener('DOMContentLoaded', () => { window.__dcl = performance.now(); });
+};
+
+test('web: the first candles are asked for while the scripts load, once, and the chart uses that answer', async () => {
+  const o = await open({ wait: 50, init: fetchLog, latency: url => /klines/.test(url) ? 300 : 0 });
+  try {
+    const base = o.page.url().split('?')[0];
+    // the page's clock on the fake candles' time: the Sell Climax marks then read the chart's own hours (the same address)
+    await o.page.clock.setFixedTime(NOW + 60000);
+    await o.page.goto(base + '?s=ETHUSDT&i=1h');
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.__cf.fresh && window.CF.symbol() === 'ETHUSDT', null, { timeout: 10000 });
+    const r = await o.page.evaluate(() => ({ kl: window.__kl, dcl: window.__dcl, iv: window.CF.interval(), early: window.__cfEarly }));
+    const first = r.kl.filter(k => /symbol=ETHUSDT&interval=1h&limit=1500$/.test(k.url));
+    assert.strictEqual(first.length, 1, 'one request for the first page: ' + JSON.stringify(r.kl.map(k => k.url)));
+    assert.ok(first[0].at < r.dcl, 'asked for before chart.js ran (' + first[0].at.toFixed(0) + ' ms, DOMContentLoaded ' + r.dcl.toFixed(0) + ' ms)');
+    assert.strictEqual(r.iv, '1h');
+    assert.strictEqual(r.early, null, 'taken by the chart');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('web: an early request that fails on the way is asked again by the chart, which loads as usual', async () => {
+  const o = await open({ wait: 50, init: fetchLog });
+  try {
+    let dropped = 0;
+    await o.page.route(/klines\?symbol=SOLUSDT&interval=4h&limit=1500$/, r => dropped++ ? r.fallback() : r.abort('connectionreset'));
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=SOLUSDT&i=4h');
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.__cf.fresh && window.CF.symbol() === 'SOLUSDT', null, { timeout: 10000 });
+    const kl = await o.page.evaluate(() => window.__kl.map(k => k.url).filter(u => /symbol=SOLUSDT&interval=4h&limit=1500$/.test(u)));
+    assert.strictEqual(dropped, 2, 'the early request was dropped, the second went through');
+    assert.strictEqual(kl.length, 2, 'asked once more');
+    assert.strictEqual(await o.page.evaluate(() => document.getElementById('load_err').textContent), '');
+  } finally { await o.browser.close(); }
+});
+
+test('web: a stored interval is what the early request asks for when the address has none', async () => {
+  const o = await open({ wait: 50, init: fetchLog, storage: { 'cf.interval': '"4h"' } });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=ETHUSDT');
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.__cf.fresh, null, { timeout: 10000 });
+    const r = await o.page.evaluate(() => ({ iv: window.CF.interval(), kl: window.__kl.map(k => k.url).filter(u => /symbol=ETHUSDT&interval=\w+&limit=1500$/.test(u)) }));
+    assert.strictEqual(r.iv, '4h');
+    assert.deepStrictEqual(r.kl.map(u => /interval=(\w+)/.exec(u)[1]).filter(i => i === '4h'), ['4h'], 'one request for the stored interval');
+    assert.strictEqual(/interval=(\w+)/.exec(r.kl[0])[1], '4h', 'and it was the first');
+  } finally { await o.browser.close(); }
+});
+
+// ---- the price in the tab's title while the tab is in the background (its own small socket) ------------------------
+const hide = page => page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+// title sockets: the market stream opened while the page is hidden (the chart's own sockets are closed then)
+function titleSockets(mode) {
+  const list = [];
+  return { list, ws: ws => {
+    const rec = { url: ws.url(), msgs: [], closed: false, ws };
+    list.push(rec);
+    ws.onClose(() => { rec.closed = true; });
+    ws.onMessage(m => {
+      rec.msgs.push(String(m));
+      const j = JSON.parse(String(m));
+      if (j.method === 'SUBSCRIBE' && mode.answer !== false) ws.send(JSON.stringify({ result: null, id: j.id }));
+      if (j.method === 'SUBSCRIBE' && mode.drop) setTimeout(() => ws.close(), 50);       // takes the connection, then drops it
+    });
+  } };
+}
+// the title's socket asks for the coin's mini ticker and nothing else (the chart's own ask for candles too)
+// (the chart's socket can also open on the mini ticker alone, its candles following in the next batch)
+const isTitle = r => r.msgs.length && /^\{"method":"SUBSCRIBE","params":\["\w+@miniTicker"\]/.test(r.msgs[0]) && !r.msgs.some(m => /@kline_/.test(m));
+const T0 = Date.UTC(2026, 11, 5, 9, 0, 0);
+async function runFor(page, ms) { for (let t = 0; t < ms; t += 1000) { await page.clock.runFor(1000); await page.waitForTimeout(15); } }
+
+test('web: a background title socket that went silent is replaced', async () => {
+  const mode = { answer: true }, s = titleSockets(mode);
+  const o = await open({ clock: T0, ws: s.ws });
+  try {
+    await hide(o.page);
+    await runFor(o.page, 4000);
+    const title = () => s.list.filter(isTitle);
+    assert.strictEqual(title().filter(r => !r.closed).length, 1, 'one title socket while hidden');
+    mode.answer = false;                                   // the connection dies without a close: nothing answers any more
+    await runFor(o.page, 95000);
+    const t = title();
+    assert.ok(t[0].msgs.some(m => /LIST_SUBSCRIPTIONS/.test(m)), 'the quiet socket was asked');
+    assert.ok(t[0].closed, 'and dropped when no answer came: ' + JSON.stringify(t.map(r => [r.closed, r.msgs])));
+    assert.strictEqual(t.filter(r => !r.closed).length, 1, 'a new one in its place');
+  } finally { await o.browser.close(); }
+});
+
+test('web: a server that takes the title socket and drops it at once is not asked every second', async () => {
+  const s = titleSockets({ drop: true });
+  const o = await open({ clock: T0, ws: s.ws });
+  try {
+    await hide(o.page);
+    await runFor(o.page, 64000);
+    const n = s.list.filter(isTitle).length;
+    assert.ok(n <= 8, n + ' connections in a minute');
+  } finally { await o.browser.close(); }
+});
+
+test('web: back online in the background, the title socket reconnects without waiting out its retry', async () => {
+  const s = titleSockets({ drop: true });
+  const o = await open({ clock: T0, ws: s.ws });
+  try {
+    await hide(o.page);
+    await runFor(o.page, 40000);                           // several failures: the next try is many seconds away
+    const n = s.list.filter(isTitle).length;
+    await o.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await runFor(o.page, 1000);
+    assert.strictEqual(s.list.filter(isTitle).length, n + 1, 'connected again at once');
+  } finally { await o.browser.close(); }
+});
+
+test('web: while Binance has asked this browser to wait (418), the coin search does not ask it for the list', async () => {
+  const o = await open({ wait: 50 });
+  try {
+    const reqs = recorder(o.ctx);
+    await o.page.route(/fapi\/v1\/klines\?symbol=ETHUSDT&interval=1h&limit=1500$/, r => r.fulfill({ status: 418, headers: { 'retry-after': '120', 'access-control-allow-origin': '*', 'access-control-expose-headers': 'retry-after' }, body: '{}' }));
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=ETHUSDT&i=1h'); await o.page.waitForTimeout(1500);
+    assert.ok(await o.page.evaluate(() => window.CF.netWait('https://fapi.binance.com/fapi/v1/ticker/24hr') > 60000), 'the wait was noted');
+    await o.page.click('#sym_btn'); await o.page.waitForTimeout(1500);
+    assert.deepStrictEqual(reqs.filter(r => /ticker\/24hr/.test(r.url)).map(r => r.url), [], 'no list request to Binance during the wait');
   } finally { await o.browser.close(); }
 });
