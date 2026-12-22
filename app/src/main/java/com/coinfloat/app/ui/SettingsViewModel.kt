@@ -26,6 +26,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,31 +80,43 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     // one at a time: two quick taps, or a tap during the resume refresh, could land out of order and leave
     // the switch showing off while alerts stayed on (or the reverse)
     private val alertsLock = Mutex()
-    @Volatile private var alertsWrites = 0
+    // both counters are read and written on the main thread only
+    private var alertsWrites = 0
+    private var alertsPending = 0
 
     /** Reads the switch and how many alerts are on (the chart page may have changed them). */
     fun refreshAlerts() {
         val writesBefore = alertsWrites
-        viewModelScope.launch(Dispatchers.IO) {
-            alertsLock.withLock {
-                val store = com.coinfloat.app.alerts.AlertStore(getApplication())
-                // a tap that came in meanwhile wins over what this read found
-                if (alertsWrites == writesBefore) _alertsOn.value = store.enabled
-                _alertsCount.value = store.rules().count { it.on }
+        viewModelScope.launch {
+            val (enabled, count) = withContext(Dispatchers.IO) {
+                alertsLock.withLock {
+                    val store = com.coinfloat.app.alerts.AlertStore(getApplication())
+                    store.enabled to store.rules().count { it.on }
+                }
             }
+            // a tap that came in meanwhile, or is still being saved, wins over what this read found
+            if (alertsPending == 0 && alertsWrites == writesBefore) _alertsOn.value = enabled
+            _alertsCount.value = count
         }
     }
 
     fun setAlertsOn(on: Boolean) {
         _alertsOn.value = on
         alertsWrites++
-        viewModelScope.launch(Dispatchers.IO) {
-            alertsLock.withLock {
-                val app = getApplication<Application>()
-                val want = _alertsOn.value // the latest tap, if several queued up
-                com.coinfloat.app.alerts.AlertStore(app).enabled = want
-                com.coinfloat.app.alerts.AlertScheduler.schedule(app)
-                com.coinfloat.app.alerts.LiveAlertMonitor.refresh(app)
+        alertsPending++
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    alertsLock.withLock {
+                        val app = getApplication<Application>()
+                        val want = _alertsOn.value // the latest tap, if several queued up
+                        com.coinfloat.app.alerts.AlertStore(app).enabled = want
+                        com.coinfloat.app.alerts.AlertScheduler.schedule(app)
+                        com.coinfloat.app.alerts.LiveAlertMonitor.refresh(app)
+                    }
+                }
+            } finally {
+                alertsPending--
             }
         }
     }
@@ -447,9 +460,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val removedSymbols: StateFlow<List<com.coinfloat.app.settings.RemovedSymbol>> = _removedSymbols.asStateFlow()
     private var undoTimer: Job? = null
 
+    private val removals = mutableListOf<Job>()   // ✕ taps still being saved (main thread only)
+    private var undoGen = 0                        // bumped whenever the pill is cleared
+
     fun removeWatchlistSymbol(symbol: String) {
-        viewModelScope.launch {
+        val gen = undoGen
+        val job = viewModelScope.launch {
             val r = settingsRepository.removeSymbol(symbol) ?: return@launch
+            if (gen != undoGen) return@launch // the pill was cleared meanwhile: no lone pill coming back for this one
             _removedSymbols.update { it + r }
             undoTimer?.cancel()
             undoTimer = viewModelScope.launch {
@@ -457,15 +475,23 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 _removedSymbols.value = emptyList()
             }
         }
+        removals += job
+        job.invokeOnCompletion { removals.remove(job) }
     }
 
     fun undoRemovals() {
-        val batch = _removedSymbols.value
-        dismissUndo()
-        if (batch.isNotEmpty()) viewModelScope.launch { settingsRepository.restoreSymbols(batch) }
+        // a ✕ still being saved belongs to this undo too: wait for it, then put the whole run back
+        val inFlight = removals.toList()
+        viewModelScope.launch {
+            inFlight.joinAll()
+            val batch = _removedSymbols.value
+            dismissUndo()
+            if (batch.isNotEmpty()) settingsRepository.restoreSymbols(batch)
+        }
     }
 
     fun dismissUndo() {
+        undoGen++
         undoTimer?.cancel()
         _removedSymbols.value = emptyList()
     }
