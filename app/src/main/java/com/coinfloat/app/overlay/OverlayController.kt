@@ -126,14 +126,26 @@ class OverlayController(private val context: Context) {
             val density = context.resources.displayMetrics.density
             val screen = getRealScreenSize()
             // Night mode, language, a keyboard ...: the screen is the same, the windows stay as they are. After a rotation
-            // the chart moves next to the price box again (it was closed before). Another display size: its views are
-            // built for the old density, so it closes.
+            // the chart moves next to the price box again (it was closed before). Another display size or system font
+            // size: the views hold their sizes in pixels of the old scale (a TextView does not redo its sp size), so the
+            // chart closes and the price box is built again; before, it kept its old text size and padding until the
+            // service restarted.
+            val fontScale = context.resources.configuration.fontScale
             val moved = screen != laidOutScreen
-            val rescaled = density != laidOutDensity
+            val rescaled = density != laidOutDensity || fontScale != laidOutFontScale
             laidOutScreen = screen
             laidOutDensity = density
+            laidOutFontScale = fontScale
             if (rescaled) hideMiniChart()
             if (!isOverlayAttached || overlayView == null) return@runOnMainThread
+            if (rescaled) {
+                val listener = onPositionSavedListener
+                if (listener != null) {
+                    removeOverlayInternal()
+                    show(latestSettings, latestSymbolInfoMap, latestPriceMap, listener)
+                    return@runOnMainThread
+                }
+            }
             val (posX, posY) = getSafePosition(latestSettings)
             updatePosition(posX, posY)
             if (moved) layoutMiniChart(latestSettings, besideBox = true)
@@ -142,6 +154,7 @@ class OverlayController(private val context: Context) {
 
     private var laidOutScreen = getRealScreenSize()
     private var laidOutDensity = context.resources.displayMetrics.density
+    private var laidOutFontScale = context.resources.configuration.fontScale
 
     /** The chart's size in px: the chosen size, as far as it fits the screen. */
     private fun miniChartSize(settings: OverlaySettings): Pair<Int, Int> {
