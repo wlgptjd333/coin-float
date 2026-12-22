@@ -121,6 +121,15 @@ class BinanceFuturesClient(
         fun onPhoneClock(serverTime: Long, serverNow: Long?, phoneNow: Long): Long =
             if (serverTime <= 0L) serverTime else serverTime - HyperliquidClient.clockOffset(serverNow, phoneNow, 0L)
 
+        /** Binance's clock minus the phone's, from the last REST answer's Date header (0 within its 1 s resolution). */
+        @Volatile
+        var clockOffsetMs = 0L
+            private set
+
+        fun noteServerDate(serverMs: Long?, phoneMs: Long) {
+            clockOffsetMs = HyperliquidClient.clockOffset(serverMs, phoneMs, clockOffsetMs)
+        }
+
         /**
          * Binance's answer for a contract it does not have (delisted, or settled): HTTP 400 with error code -1121
          * ("Invalid symbol."). A coin delisted while on the watchlist was asked for its candles and 24 h stats again on
@@ -192,6 +201,7 @@ class BinanceFuturesClient(
     private suspend fun get(url: String): Response {
         HttpClients.binanceRest.check()
         val response = httpClient.newCall(Request.Builder().url(url).get().build()).await()
+        noteServerDate(response.headers.getDate("Date")?.time, System.currentTimeMillis())
         noteHttp(response.code)
         HttpClients.binanceRest.note(response.code, response.header("Retry-After"))
         return response

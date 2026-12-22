@@ -42,6 +42,16 @@ class MarketDataRepository(
         }
 
         /** Overall state of the feeds in use: live only when every one of them is. */
+        /**
+         * Now on [exchange]'s clock, for working out which candle is forming there. The phone's own clock was used: with
+         * it more than one candle behind the exchange, the newest cached candle looked like it was in the future and every
+         * small chart was downloaded in full on every refresh.
+         */
+        fun exchangeNow(exchange: Exchange, phoneNow: Long): Long = phoneNow + when (exchange) {
+            Exchange.BINANCE -> BinanceFuturesClient.clockOffsetMs
+            Exchange.HYPERLIQUID -> HyperliquidClient.clockOffsetMs
+        }
+
         fun combinedState(states: List<ConnectionState>): ConnectionState = when {
             states.isEmpty() -> ConnectionState.DISCONNECTED
             states.all { it == ConnectionState.CONNECTED } -> ConnectionState.CONNECTED
@@ -487,7 +497,7 @@ class MarketDataRepository(
         recentCandles.entries.removeIf { now - it.value.first > RECENT_CANDLES_KEEP_MS }
         val cached = recentCandles[key]?.second
         val ivMs = HyperliquidClient.intervalMs(interval)
-        val tail = CandleTail.limit(cached, ivMs, now, count)
+        val tail = CandleTail.limit(cached, ivMs, exchangeNow(Exchange.of(symbol), now), count)
         val merged = if (cached != null && tail != null) CandleTail.merge(cached, fetchKlines(symbol, interval, tail), ivMs, count) else null
         val out = merged ?: fetchKlines(symbol, interval, count)
         if (out.size >= count) recentCandles[key] = System.currentTimeMillis() to out else recentCandles.remove(key)
