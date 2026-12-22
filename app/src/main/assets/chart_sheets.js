@@ -289,7 +289,13 @@ function queueFitSegs() { if (!fitSegsQ) fitSegsQ = requestAnimationFrame(functi
 function rangeFill(r) { var lo = +r.min || 0, hi = r.max === '' ? 100 : +r.max, v = +r.value; r.style.setProperty('--v', (hi > lo ? (v - lo) / (hi - lo) * 100 : 0) + '%'); }
 function fillRanges() { $('sheet').querySelectorAll('input[type=range]').forEach(rangeFill); }
 document.addEventListener('input', function (e) { if (e.target && e.target.type === 'range') rangeFill(e.target); }, true);
-if (window.MutationObserver) new MutationObserver(function () { fitSegs(); fillRanges(); holdAnchor(); sheetMotion(); }).observe($('sheet'), { childList: true, subtree: true });
+// A value label's text swapped while a slider moves (or a ★, a time step) changes no row: no layout work for it, every drag frame
+function layoutMutation(recs) {
+    function textOnly(list) { for (var j = 0; j < list.length; j++) if (list[j].nodeType !== 3) return false; return true; }
+    for (var i = 0; i < recs.length; i++) if (!textOnly(recs[i].addedNodes) || !textOnly(recs[i].removedNodes)) return true;
+    return false;
+}
+if (window.MutationObserver) new MutationObserver(function (recs) { if (!layoutMutation(recs)) return; fitSegs(); fillRanges(); holdAnchor(); sheetMotion(); }).observe($('sheet'), { childList: true, subtree: true });
 window.addEventListener('resize', queueFitSegs);
 
 // ---- indicator search keywords & favorites --------------------------------------------------------------------------
