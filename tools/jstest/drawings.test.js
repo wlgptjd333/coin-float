@@ -174,13 +174,14 @@ function geo(pieces, iv, list) {
             paneSize: function () { return { width: 800, height: 600 }; }
         },
         mainSeries: function () { return { priceToCoordinate: function (p) { return 500 - p; }, coordinateToPrice: function (y) { return 500 - y; } }; },
+        clampN: function (v, a, b) { return v < a ? a : v > b ? b : v; },
         WeakMap: WeakMap, Math: Math, JSON: JSON, isFinite: isFinite, Float64Array: Float64Array
     };
     vm.createContext(ctx);
     vm.runInContext(code, ctx);
     return ctx;
 }
-var AVWAP = ['var avwapCache', 'function paintAvwap('];
+var AVWAP = ['var avwapCache', 'function paintAvwap('], INIT = ['function initDrawing(', '// writing / editing a text drawing'];
 
 test('an anchored VWAP drawn on 15m starts at the hourly candle that holds its anchor candle', function () {
     var s = geo([AVWAP], '1h', rows(3600, 10));
@@ -206,4 +207,29 @@ test('a position drawn on 15m counts the first hourly candle after its entry', f
     var o = s.positionOutcome(d);
     assert.equal(o.kind, 'target', 'the 03:00 candle was skipped');
     assert.equal(o.i, 3);
+});
+
+test('an anchored VWAP tapped right of the newest candle starts on the newest, so it is drawn and can be tapped', function () {
+    var s = geo([AVWAP, INIT], '1h', rows(3600, 10));
+    var d = { id: 1, type: 'avwap', a: { time: s.timeOfLogical(12.4), price: 100 } };
+    s.initDrawing(d);
+    assert.equal(d.a.time, T0 + 9 * 3600);
+    assert.ok(s.avwapOf(d), 'it was kept in the future: no candle, nothing drawn');
+    var e = { id: 2, type: 'avwap', a: { time: s.timeOfLogical(4.6), price: 100 } };
+    s.initDrawing(e);
+    assert.equal(e.a.time, T0 + 5 * 3600, 'the candle under the tap, as before');
+});
+
+test('dragging an anchored VWAP\'s handle puts it on the candle under the finger', function () {
+    var s = geo([AVWAP, INIT, ['function anchorAt(', '// ---- interaction'], ['function onMove(', 'var lastTap']], '1h', rows(3600, 10));
+    s.MAGNET = 'off'; s.local = function (e) { return { x: e.x, y: e.y }; }; s.ONE_POINT = { avwap: 1 };
+    var d = { id: 1, type: 'avwap', a: { time: T0 + 2 * 3600, price: 300 } };
+    var ev = function (x, y) { return { x: x, y: y, pointerId: 1, stopPropagation: function () {}, preventDefault: function () {} }; };
+    s.gesture = { mode: 'handle', d: d, which: 'a', startP: { x: 120, y: 200 }, moved: false, id: 1 };
+    s.onMove(ev(147, 200));                                          // x 147 = logical 4.7: on candle 5's body
+    assert.equal(s.avwapOf(d).i0, 5, 'it went to candle 4 (left of the finger)');
+    assert.equal(d.a.time, T0 + 5 * 3600);
+    s.gesture = { mode: 'move', d: d, startP: { x: 150, y: 200 }, moved: false, id: 1, orig: { a: { x: 150, y: 200 }, b: null, c: null } };
+    s.onMove(ev(127, 200));                                          // dragged 2.3 candles left: logical 2.7, on candle 3
+    assert.equal(d.a.time, T0 + 3 * 3600);
 });

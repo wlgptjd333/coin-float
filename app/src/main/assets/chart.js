@@ -3154,7 +3154,15 @@ function initDrawing(d) {
         var la = logicalOfTime(d.a.time), lb = logicalOfTime(d.b.time);
         d.c = { time: timeOfLogical(lb + Math.max(3, Math.abs(lb - la) / 2)), price: d.b.price - (d.b.price - d.a.price) * 0.5 };
     }
-    if (d.type === 'avwap') { var ia = Math.round(logicalOfTime(d.a.time)); if (ia >= 0 && ia < candles.length) d.a.time = candles[ia].time; }
+    if (d.type === 'avwap') avwapAnchor(d.a);
+}
+// an anchored VWAP starts on the candle under its anchor point: one tapped right of the newest candle starts on the
+// newest (it was kept in the future, where no candle holds it: drawn nowhere and impossible to tap), and a drag lands
+// on the candle under the finger, not the next one when the finger is left of that candle's middle
+function avwapAnchor(a) {
+    var n = candles.length; if (!n) return a;
+    a.time = candles[clampN(Math.round(logicalOfTime(a.time)), 0, n - 1)].time;
+    return a;
 }
 // writing / editing a text drawing -> moved to chart_drsheet.js
 function openTextSheet(d, isNew) { if (CF._drsheet) CF._drsheet.text(d, isNew); }
@@ -3823,6 +3831,7 @@ function onMove(e) {
             if (nb && (!gesture.orig.c || nc)) { d.a = na; d.b = nb; if (nc) d.c = nc; }
         }
     }
+    if (gesture.d && gesture.d.type === 'avwap' && gesture.moved) avwapAnchor(gesture.d.a);
     DR.redraw();
 }
 var lastTap = { id: null, t: 0 };
