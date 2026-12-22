@@ -4,7 +4,7 @@
 var test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 var load = require('./load');
 
-function bookCtx(answer) {
+function bookCtx(answer, opt) {
     var src = load.read('flow.js');
     var a = src.indexOf('function diffFollows('), b = src.indexOf("// ---- other exchanges' books", a);
     if (a < 0 || b < 0) throw new Error('marker not found in flow.js');
@@ -17,12 +17,12 @@ function bookCtx(answer) {
         FAPI: 'https://fapi.binance.com', bandCache: {}, XB: { sync: function () {}, stop: function () {}, prune: function () {} },
         getJson: function (url) { asks.push(url); return answer(); },
         streams: { pub: { sub: function () {}, unsub: function () {}, hooks: hooks } },
-        CF: { symbol: function () { return 'BTCUSDT'; }, ind: {}, redraw: function () {} }
+        CF: { symbol: function () { return (opt && opt.sym) || 'BTCUSDT'; }, ind: {}, redraw: function () {}, active: opt && opt.active }
     };
     vm.createContext(ctx);
     vm.runInContext(src.slice(a, b) + '\nthis.Book = Book;', ctx);
     return {
-        Book: ctx.Book, asks: asks, hooks: hooks,
+        Book: ctx.Book, asks: asks, hooks: hooks, ctx: ctx,
         run: async function (ms) {
             var end = now + ms;
             for (;;) {
@@ -86,4 +86,27 @@ test('best bid / ask: a removed best level rescans only its own side, and the qu
     }
     assert.ok(scans.bids >= 90 && scans.bids <= 110, 'the bid side is walked when its best goes: ' + scans.bids);
     assert.equal(scans.asks, 0, 'the ask side, whose best never went, is never walked');
+});
+
+test('an interval switch (the heatmap stops and starts) keeps the live book: no new snapshot', async function () {
+    var on = true, xb = [], opt = { active: function () { return on; } };
+    var m = bookCtx(function () { return Promise.resolve({ lastUpdateId: 5, bids: [['100', '1']], asks: [['101', '1']] }); }, opt);
+    m.ctx.XB.stop = function () { xb.push('stop'); };
+    m.Book.start(); await m.run(10);
+    assert.equal(m.asks.length, 1); assert.equal(m.Book.has, true);
+    m.Book.stop(); await m.run(800);                                  // the candles of the new interval are on their way
+    assert.equal(m.Book.has, true, 'kept for a moment');
+    m.Book.start(); await m.run(60000);
+    assert.equal(m.asks.length, 1, 'handed back as it is, not asked for again');
+    assert.equal(m.Book.has, true); assert.deepEqual(xb, [], 'the other exchanges kept too');
+    m.Book.stop(); await m.run(6000);
+    assert.equal(m.Book.has, false, 'nobody came back: gone'); assert.deepEqual(xb, ['stop']);
+    // another coin within the moment starts over
+    m.Book.start(); await m.run(10); m.Book.stop(); await m.run(100);
+    opt.sym = 'ETHUSDT'; m.Book.start(); await m.run(10);
+    assert.equal(m.Book.sym, 'ETHUSDT'); assert.equal(m.asks.length, 3);
+    assert.ok(/ETHUSDT/.test(m.asks[2]));
+    // off screen it goes at once
+    on = false; m.Book.stop();
+    assert.equal(m.Book.has, false);
 });

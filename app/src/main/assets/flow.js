@@ -1181,8 +1181,9 @@ function applyDiff(bids, asks, d) {
     for (i = 0; i < d.b.length; i++) { l = d.b[i]; if (+l[1] === 0) bids.delete(+l[0]); else bids.set(+l[0], +l[1]); }
     for (i = 0; i < d.a.length; i++) { l = d.a[i]; if (+l[1] === 0) asks.delete(+l[0]); else asks.set(+l[0], +l[1]); }
 }
+var BOOK_LINGER_MS = 5000;
 var Book = {
-    users: 0, bids: new Map(), asks: new Map(), has: false, syncing: false, buf: [], lastU: 0, first: false, ver: 0,
+    users: 0, lingerT: 0, bids: new Map(), asks: new Map(), has: false, syncing: false, buf: [], lastU: 0, first: false, ver: 0,
     name: null, sym: null, seq: 0, pruneT: 0, snapAt: 0, best: null, fast: 0, handler: null, redrawT: 0, retryT: 0, fails: 0, gaps: 0,
     // 500 ms updates are plenty for walls and the heatmap; the DOM ladder asks for 100 ms while it is open
     streamName: function () { return this.sym.toLowerCase() + (this.fast ? '@depth@100ms' : '@depth@500ms'); },
@@ -1195,14 +1196,30 @@ var Book = {
     },
     start: function () {
         if (++this.users > 1) return;
+        if (this.lingerT) {                                               // given back a moment ago (see stop)
+            clearTimeout(this.lingerT); this.lingerT = 0;
+            if (this.sym === CF.symbol()) { XB.sync(); return; }          // the same coin: the live book goes on as it is
+            this.teardown();                                               // another coin: start over
+        }
         var self = this; this.sym = CF.symbol(); this.name = this.streamName();
         this.reset();
         streams.pub.sub(this.name, this.handler = function (d) { self.onDiff(d); });
         this.snapshot();
         XB.sync();
     },
+    // The heatmap restarts on every interval switch (it is redrawn for the new candles), and with nothing else holding
+    // the book that threw it away and built it again: a new 1,000-level snapshot from Binance (weight 20) and new Bybit /
+    // OKX books for each switch, the walls gone until they came. While the chart is on screen the book now stays
+    // BOOK_LINGER_MS after its last user goes, kept live, and is handed back as it is to a user that comes for the same
+    // coin within it. Off screen it goes at once.
     stop: function () {
         if (this.users === 0 || --this.users > 0) return;
+        if (!CF.active || !CF.active()) { this.teardown(); return; }
+        var self = this; clearTimeout(this.lingerT);
+        this.lingerT = setTimeout(function () { self.lingerT = 0; if (!self.users) self.teardown(); }, BOOK_LINGER_MS);
+    },
+    teardown: function () {
+        clearTimeout(this.lingerT); this.lingerT = 0;
         streams.pub.unsub(this.name, this.handler); this.reset(); this.seq++;
         XB.stop();
     },
@@ -1401,6 +1418,9 @@ XB_FEEDS.okd = function (sym) {
 };
 XB.sync = function () {
     // Only connect cross-exchange books when depth or heat actually uses them (dom only reads Binance book)
+    // a book kept for a moment (Book.stop) keeps the other exchanges' books as they are: its next user, or the end of
+    // the moment (XB.stop), settles them
+    if (!Book.users && Book.lingerT) return;
     var want = Book.users > 0 && ((CF.ind.depth || CF.ind.heat) && !!CF.S('depth').xex || heatDeep()), sym = CF.symbol();
     if (!want || XB.sym !== sym) XB.stop();
     if (!want) return;
@@ -1690,7 +1710,7 @@ function paintDepth(ctx, w, h) {
 // resting liquidity within ±pct of the market, both sides (cached for a second: the legend asks on every tick)
 var bandCache = { t: 0, ver: null, sym: '', v: null };
 function bookBands() {
-    if (!Book.has) return null;
+    if (!Book.has || Book.sym !== CF.symbol()) return null;                  // a book kept a moment after a coin switch is the last coin's
     var now = Date.now(), ver = bookVer();
     if (bandCache.v && bandCache.sym === Book.sym && (bandCache.ver === ver || now - bandCache.t < 1000)) return bandCache.v;
     var q = Book.quotes(); if (!q) return null;
@@ -1990,7 +2010,7 @@ CF.registerFeature('heat', {
     start: function () {
         Heat.dt = 10;
         var seq = Heat.seq = (Heat.seq || 0) + 1;
-        Book.start(); Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = [];
+        Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = [];
         Heat.key = heatKey(); Heat.savedCols = null; Heat.loading = true;
         Heat.off = CF.layer('bottom', paintHeat);
         Heat.last = 0;                                                         // first column as soon as the book is ready, then every dt
@@ -2015,6 +2035,7 @@ CF.registerFeature('heat', {
             Heat.wake();
         });
         Heat.timer = setTimeout(heatTick, 1000);
+        Book.start();                                                          // after the timer: a book handed back settles the deep book (heatDeep) at once
         XB.sync();                                                             // the deep book for far prices
     },
     stop: function () {
