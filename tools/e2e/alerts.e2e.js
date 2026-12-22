@@ -113,6 +113,54 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
   } finally { await browser.close(); }
 });
 
+test('app: a warning fixed in the phone\'s settings is gone on return, on the list and on the settings page; another sheet is left alone', async () => {
+  const { browser, page, errors } = await open({ app: true, iv: '15m' });
+  try {
+    await page.evaluate(() => {
+      const st = { rules: [], history: [], enabled: true, notif: false, battOk: false, exact: true, liveOk: true, batchMin: 15 };
+      window.AndroidBridge.alertsGet = () => JSON.stringify(st);
+      window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+      window.__alertSt = st;
+      window.__alerts.openList();
+    });
+    await page.waitForTimeout(200);
+    const texts = () => page.evaluate(() => Array.from(document.querySelectorAll('#sheet > *')).map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+    const title = () => page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim());
+    // back from the system settings: the page shows again (document.hidden is false in a shown page)
+    const back = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const clickText = t => page.evaluate(t => { const e = Array.from(document.querySelectorAll('#sheet > .row-opt, #sheet > button')).filter(x => x.innerText.indexOf(t) === 0)[0]; if (e) e.click(); return !!e; }, t);
+
+    assert.ok((await texts()).some(t => /^알림 꺼짐/.test(t)), 'the warning shows while notifications are off');
+    await page.evaluate(() => { window.__alertSt.notif = true; });
+    await back(); await page.waitForTimeout(200);
+    assert.ok(!(await texts()).some(t => /^알림 꺼짐/.test(t)), 'gone once they are on');
+    assert.strictEqual(await title(), '알람');
+
+    assert.ok(await clickText('알람 설정'));
+    await page.waitForTimeout(200);
+    assert.ok((await texts()).some(t => /^배터리 제한 풀기/.test(t)), 'the battery row shows while the app is restricted');
+    await page.evaluate(() => { window.__alertSt.battOk = true; });
+    await back(); await page.waitForTimeout(200);
+    assert.ok(!(await texts()).some(t => /배터리 제한 풀기/.test(t)), 'gone once the restriction is lifted');
+    assert.strictEqual(await title(), '알람 설정', 'still on the settings page');
+
+    // another sheet opened from the list stays as it is
+    await page.evaluate(() => document.querySelector('#sheet h3 .back').click());
+    await page.waitForTimeout(200);
+    assert.ok(await clickText('＋ 알람 추가'));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => { window.__alertSt.notif = false; });
+    await back(); await page.waitForTimeout(200);
+    assert.strictEqual(await title(), '알람 추가');
+    // and a closed sheet is not opened again
+    await page.evaluate(() => document.querySelector('#sheet .x').click());
+    await page.waitForTimeout(400);
+    await back(); await page.waitForTimeout(200);
+    assert.ok(!(await page.evaluate(() => document.getElementById('sheet_bg').classList.contains('show'))));
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('saved alerts load as they are; a profile name that no longer exists reads as the user\'s own', async () => {
   const rules = [{ id: 'a', symbol: 'BTCUSDT', interval: '5m', kind: 'vol', mult: 4, minBody: 0.2, live: true, on: true },
     { id: 'b', symbol: 'ETHUSDT', interval: '3m', kind: 'exh', mult: 2, range: 1.2, on: true }];
