@@ -143,7 +143,6 @@ class CandleStickChartView @JvmOverloads constructor(
 
     // Touch inspection: open time of the candle under the finger (its index moves when a new candle opens)
     private var touchedOpenTime: Long? = null
-    var onCandleTouched: ((KlineItem?) -> Unit)? = null
 
     private var upColor = UP
     private var downColor = DOWN
@@ -171,7 +170,7 @@ class CandleStickChartView @JvmOverloads constructor(
     fun setTickSize(tick: String?) {
         if (tick == tickSize) return
         tickSize = tick
-        cachedMaxPrice = Float.NaN; cachedMinPrice = Float.NaN
+        cachedMaxPrice = Float.NaN; cachedMinPrice = Float.NaN; cachedLivePrice = Float.NaN
         invalidate()
     }
 
@@ -206,12 +205,19 @@ class CandleStickChartView @JvmOverloads constructor(
     private var cachedMinPrice = Float.NaN
     private var cachedMaxLabel = ""
     private var cachedMinLabel = ""
+    // the live price's badge text, kept like the axis labels: a frame for a candle message that only moved the volume,
+    // or a redraw for colors or the end of a touch, ran String.format (a new Formatter and string) for the same text
+    private var cachedLivePrice = Float.NaN
+    private var cachedLiveLabel = ""
 
     /** Exact candle from the kline stream: replaces the matching candle (or opens the next one), volume included. */
     fun applyKline(item: KlineItem) {
         if (isLoading || errorMessage != null) return
         if (series.onKline(item, System.currentTimeMillis())) requestLiveFrame()
     }
+
+    /** True once after live data skipped whole candles ([CandleSeries.takeMissed]): only a fresh load has them. */
+    fun takeMissedCandles(): Boolean = series.takeMissed()
 
     // ---- geometry shared by drawing and touch ----------------------------------------------------------------------
     private val padLeft get() = 4f * density
@@ -238,7 +244,6 @@ class CandleStickChartView @JvmOverloads constructor(
                 val idx = start + ((event.x - padLeft) / slot).toInt().coerceIn(0, count - 1)
                 if (klines[idx].openTime != touchedOpenTime) {
                     touchedOpenTime = klines[idx].openTime
-                    onCandleTouched?.invoke(klines[idx])
                     invalidate()
                 }
                 return true
@@ -246,7 +251,6 @@ class CandleStickChartView @JvmOverloads constructor(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 touchedOpenTime = null
-                onCandleTouched?.invoke(null)
                 invalidate()
                 return true
             }
@@ -352,7 +356,8 @@ class CandleStickChartView @JvmOverloads constructor(
             currentPriceLinePaint.color = lineColor; priceBadgePaint.color = lineColor
             val ly = y(live).coerceIn(padTop, padTop + candleH)
             canvas.drawLine(padLeft, ly, padLeft + cw, ly, currentPriceLinePaint)
-            drawBadge(canvas, formatLabelPrice(live), ly, cw, priceBadgePaint)
+            if (live != cachedLivePrice) { cachedLivePrice = live; cachedLiveLabel = formatLabelPrice(live) }
+            drawBadge(canvas, cachedLiveLabel, ly, cw, priceBadgePaint)
         }
     }
 

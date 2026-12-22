@@ -126,7 +126,7 @@ fun SettingsScreen(
     val navBg = pal.bg
     val barText = Cf.Text
     val barFaint = Cf.TextMuted
-    val barIndicator = Cf.SurfaceHigh
+    val barIndicator = Cf.Selected
     val lightBars = pal.light
     val hostView = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(lightBars, windowBg, navBg) {

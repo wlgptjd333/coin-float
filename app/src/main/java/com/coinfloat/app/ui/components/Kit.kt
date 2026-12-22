@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,7 +154,8 @@ fun ListRow(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (enabled) Cf.Text else Cf.TextFaint,
-                maxLines = 1,
+                // two lines: at a large font size a long setting name was cut to "시세창을 누르면 …"
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (subtitle != null) {
@@ -201,13 +207,14 @@ fun SwitchRow(
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null
 ) {
+    // the whole row is one switch: TalkBack reads "title, on/off" once, instead of a row and a separate switch
     ListRow(
         title = title,
+        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
         subtitle = subtitle,
         enabled = enabled,
-        onClick = { onCheckedChange(!checked) },
         leading = leading,
-        trailing = { CfSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) }
+        trailing = { CfSwitch(checked = checked, onCheckedChange = null, enabled = enabled) }
     )
 }
 
@@ -224,7 +231,8 @@ fun <T> Segmented(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Cf.Bg)
-            .padding(3.dp),
+            .padding(3.dp)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         options.forEach { (value, label) ->
@@ -234,8 +242,8 @@ fun <T> Segmented(
                     .weight(1f)
                     .heightIn(min = 38.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (on) Cf.SurfaceHigh else Color.Transparent)
-                    .clickable { onSelect(value) }
+                    .background(if (on) Cf.Selected else Color.Transparent)
+                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(value) })
                     .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -279,11 +287,19 @@ fun SmoothSlider(
 ) {
     var local by remember { mutableFloatStateOf(value) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(value, dragging) { if (!dragging) local = value }
+    var settleUntil by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(value, dragging) {
+        if (dragging) return@LaunchedEffect
+        // Right after the finger lifts, [value] is still a few saved frames behind it: copying it at once made the
+        // thumb jump back and then forward. Wait until the saved value stops changing.
+        val wait = settleUntil - android.os.SystemClock.uptimeMillis()
+        if (wait > 0) kotlinx.coroutines.delay(wait)
+        local = value
+    }
     Slider(
         value = local,
         onValueChange = { dragging = true; local = it; onValueChange(it) },
-        onValueChangeFinished = { dragging = false },
+        onValueChangeFinished = { dragging = false; settleUntil = android.os.SystemClock.uptimeMillis() + SLIDER_SETTLE_MS },
         valueRange = valueRange,
         steps = steps,
         modifier = modifier.heightIn(min = 44.dp),
@@ -296,6 +312,8 @@ fun SmoothSlider(
         )
     )
 }
+
+private const val SLIDER_SETTLE_MS = 400L
 
 /** The app icon (floating price window on mint) as a small mark for headers. */
 @Composable

@@ -135,8 +135,9 @@ fun rankMarket(
         .filter { it.price > 0.0 }
     return when (sort) {
         MarketSort.VOLUME -> pool.filter { it.quoteVolume > 0.0 }.sortedByDescending { it.quoteVolume }
-        MarketSort.GAINERS -> pool.filter { it.changePercent != null && it.quoteVolume >= minVolume }.sortedByDescending { it.changePercent }
-        MarketSort.LOSERS -> pool.filter { it.changePercent != null && it.quoteVolume >= minVolume }.sortedBy { it.changePercent }
+        // finite only: a "NaN" from the feed parses as a number and sorted above every real gainer
+        MarketSort.GAINERS -> pool.filter { it.changePercent?.isFinite() == true && it.quoteVolume >= minVolume }.sortedByDescending { it.changePercent }
+        MarketSort.LOSERS -> pool.filter { it.changePercent?.isFinite() == true && it.quoteVolume >= minVolume }.sortedBy { it.changePercent }
     }.take(limit).toList()
 }
 

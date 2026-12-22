@@ -84,7 +84,9 @@ object PriceFormatter {
             abs >= 0.01f -> String.format(Locale.US, "%.4f", price)
             abs == 0f -> "0"
             else -> {
-                val decimals = (3 - Math.floor(Math.log10(abs.toDouble())).toInt()).coerceIn(4, 10)
+                // the float's own digits ("1.0E-5"), not its binary value: 0.00001f is 9.99e-6 as a double, whose
+                // log10 floored one step low and gave a fifth significant digit
+                val decimals = (3 - Math.floor(Math.log10(abs.toString().toDouble())).toInt()).coerceIn(4, 10)
                 String.format(Locale.US, "%.${decimals}f", price)
             }
         }
@@ -100,10 +102,11 @@ object PriceFormatter {
      */
     fun formatCompactVolume(value: Float): String {
         val abs = abs(value)
+        // the unit goes by the rounded figure: 999_999 is "1.00M", not "1000.0K"
         return when {
-            abs >= 1_000_000_000f -> String.format(Locale.US, "%.2fB", value / 1_000_000_000f)
-            abs >= 1_000_000f -> String.format(Locale.US, "%.2fM", value / 1_000_000f)
-            abs >= 1_000f -> String.format(Locale.US, "%.1fK", value / 1_000f)
+            abs >= 999_995_000f -> String.format(Locale.US, "%.2fB", value / 1_000_000_000f)
+            abs >= 999_950f -> String.format(Locale.US, "%.2fM", value / 1_000_000f)
+            abs >= 999.95f -> String.format(Locale.US, "%.1fK", value / 1_000f)
             else -> String.format(Locale.US, "%.1f", value)
         }
     }

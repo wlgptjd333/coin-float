@@ -19,11 +19,13 @@ class CandleSeries(private val maxCandles: Int) {
 
     private var streamAt = 0L
     private var lastIsLocal = false     // the last candle was opened here from a price, not reported by the exchange
+    private var missed = false
 
     fun setData(data: List<KlineItem>) {
         list.clear()
         list.addAll(data)
         lastIsLocal = false
+        missed = false
     }
 
     /** Another coin or interval is about to load. */
@@ -31,6 +33,18 @@ class CandleSeries(private val maxCandles: Int) {
         list.clear()
         lastIsLocal = false
         streamAt = 0L
+        missed = false
+    }
+
+    /**
+     * True once (then false until it happens again) when live data opened a candle more than one period after the last
+     * one: the feed was down for a while (network lost, the phone in a lift) or closed between two pulses, so the candles
+     * in between, and the true close of the last one, never arrived. Only a fresh load has them.
+     */
+    fun takeMissed(): Boolean {
+        val m = missed
+        missed = false
+        return m
     }
 
     /** A price from the price feed; true when a candle changed. */
@@ -40,6 +54,7 @@ class CandleSeries(private val maxCandles: Int) {
         if (intervalMs > 0 && now >= last.openTime + intervalMs) {
             // the period ended: open the next candle from the live price instead of stretching the old one
             val periods = (now - last.openTime) / intervalMs
+            if (periods > 1) missed = true
             append(KlineItem(last.openTime + periods * intervalMs, last.close, max(last.close, price), min(last.close, price), price, 0f))
             lastIsLocal = true
             return true
@@ -54,6 +69,7 @@ class CandleSeries(private val maxCandles: Int) {
         val last = last ?: return false
         streamAt = now
         if (item.openTime > last.openTime) {
+            if (intervalMs > 0 && item.openTime > last.openTime + intervalMs) missed = true
             append(item)
             lastIsLocal = false
             return true

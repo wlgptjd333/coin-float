@@ -228,6 +228,54 @@ test('browser: alerts of a closed tab are listed quietly, only the newest candle
   } finally { await browser.close(); }
 });
 
+test('browser: a computer clock that runs fast does not check the candle that is still forming', async () => {
+  const iv = 3e5;
+  // the page's clock is 5 s past the next close; the exchange (the mock) still has that candle forming, with a spike on it
+  const real = Date.now(), cur = Math.floor(real / iv) * iv, off = cur + iv + 5000 - real;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [RULE], history: [], enabled: true, seen: { v: cur - iv }, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage, klines: spiky([-1]), init: `(() => { const n = Date.now; Date.now = () => n() + ${off}; })()` });
+  try {
+    await page.evaluate(() => window.__alerts.check()); await page.waitForTimeout(1500);
+    assert.deepStrictEqual(await page.evaluate(() => window.__alerts.data().history), [], 'nothing booked for the forming candle');
+    assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage['cf.alertsDev']).seen.v), cur - iv, 'and it is not marked seen');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: a download that never answers does not stop the checks', async () => {
+  const iv = 3e5, cur = Math.floor(Date.now() / iv) * iv;
+  if (cur + iv - Date.now() < 25000) await new Promise(r => setTimeout(r, cur + iv - Date.now() + 3000));     // not across a close
+  const now = Math.floor(Date.now() / iv) * iv;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [RULE], history: [], enabled: true, seen: { v: now - 3 * iv }, fired: [] }) }, FLAGS);
+  let first = true;
+  const latency = url => { if (/klines/.test(url) && /ETHUSDT/.test(url) && /interval=5m/.test(url) && first) { first = false; return 20000; } return 0; };
+  const { browser, page, errors } = await open({ storage, klines: spiky([0]), latency });
+  try {
+    await page.waitForTimeout(9000);                                 // the stuck download gives up after 8 s
+    await page.evaluate(() => window.__alerts.check());
+    await page.waitForFunction(() => window.__alerts.data().history.length >= 1, null, { timeout: 5000 });
+    assert.strictEqual(await page.evaluate(() => (Date.now() - window.__alerts.data().history[0].t) < 2 * 3e5), true);
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: with two tabs open only one watches, and the other takes over when it closes', async () => {
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true })], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  let socks = 0;
+  const { browser, page, errors } = await open({ storage, klines: spiky([]), ws: ws => { if (/ethusdt@kline_5m/.test(ws.url())) socks++; } });
+  try {
+    const p2 = await page.context().newPage();
+    await p2.goto(page.url()); await p2.waitForTimeout(2500);
+    assert.deepStrictEqual([await page.evaluate(() => window.__alerts.leader()), await p2.evaluate(() => window.__alerts.leader())], [true, false]);
+    assert.strictEqual(socks, 1, 'one real-time socket for both tabs');
+    await page.close();
+    await p2.waitForFunction(() => window.__alerts.leader(), null, { timeout: 5000 });
+    await p2.waitForTimeout(1500);
+    assert.strictEqual(socks, 2, 'the tab that took over opened its own');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('알람 추가: 종류를 고르면 문장과 함께 열리고, 고른 대로 문장이 바뀌고, 저장됨', async () => {
   const { browser, page, errors } = await open({ viewport: { width: 360, height: 780 }, storage: Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS) });
   try {

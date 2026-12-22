@@ -30,6 +30,44 @@ import java.util.concurrent.TimeUnit
  * rules are still checked at every close by [AlertScheduler]. One Binance combined stream and one Hyperliquid socket
  * carry the candles of every (symbol, interval) a live rule uses; nothing is open while there are no live rules.
  */
+/**
+ * The decisions of [LiveAlertMonitor] about its closed candles, kept pure so they can be tested without sockets.
+ */
+internal object LiveBars {
+    enum class Gate { SKIP, LOAD, EVAL }
+
+    /**
+     * What to do with a forming candle: wait while the history is loading (after unlock or a reconnect the closed
+     * candles can be hours old, and checking the new candle against them gives false alerts), load the history when it
+     * is missing or a candle is missing (once per gap: a market can be closed for the weekend), otherwise check.
+     */
+    fun gate(closedLastOpen: Long?, barOpen: Long, intervalMs: Long, weekly: Boolean, loading: Boolean, lastGapOpen: Long): Gate = when {
+        loading -> Gate.SKIP
+        closedLastOpen == null -> Gate.LOAD
+        closedLastOpen >= barOpen -> Gate.SKIP
+        barOpen - closedLastOpen != intervalMs && !weekly && lastGapOpen != barOpen -> Gate.LOAD
+        else -> Gate.EVAL
+    }
+
+    /**
+     * A downloaded history together with the candles that closed while it was on its way (the download drops the
+     * forming candle; if that one closed meanwhile it is kept, not lost until the next reload).
+     */
+    /**
+     * How long a venue's socket may stay silent before it is reconnected: [base] at first, doubling with every silent
+     * reconnect in a row (a coin delisted from the futures stream is accepted but never sends), up to half an hour.
+     * Any message brings it back to [base].
+     */
+    fun silenceLimit(strikes: Int, base: Long): Long = (base shl strikes.coerceIn(0, 4)).coerceAtMost(30 * 60_000L)
+
+    fun merge(fetched: List<Bar>, current: List<Bar>, max: Int = 500): List<Bar> {
+        if (fetched.isEmpty()) return current
+        val lastOpen = fetched.last().openTime
+        val newer = current.filter { it.openTime > lastOpen }
+        return if (newer.isEmpty()) fetched else (fetched + newer).takeLast(max)
+    }
+}
+
 object LiveAlertMonitor {
     private const val TAG = "LiveAlerts"
     private const val EVAL_MS = 700L                 // a forming candle updates every 250 ms; checking more often adds nothing
@@ -37,6 +75,7 @@ object LiveAlertMonitor {
     // for a while, so it is generous)
     private const val SILENCE_MS = 120_000L
     private const val HISTORY_GAP_MS = 5_000L        // a missing candle refetches the history at most this often
+    private const val HISTORY_RETRY_MS = 60_000L     // a history download that failed is tried again at most this often
     private const val HL_WS = "wss://api.hyperliquid.xyz/ws"
     private const val BN_WS = "wss://fstream.binance.com/market/stream?streams="
     private const val PREFS_SCREEN_OFF = "liveScreenOff"
@@ -75,6 +114,8 @@ object LiveAlertMonitor {
     private var hlRetryJob: Job? = null
     @Volatile private var bnLastMsg = 0L
     @Volatile private var hlLastMsg = 0L
+    @Volatile private var bnSilent = 0                  // silent reconnects in a row (see LiveBars.silenceLimit)
+    @Volatile private var hlSilent = 0
     private var watchdog: Job? = null
     private var screenOn = true
     @Volatile private var paused = false
@@ -175,8 +216,8 @@ object LiveAlertMonitor {
                 delay(10_000L)
                 if (!paused) {
                     val now = System.currentTimeMillis()
-                    if (bnSocket != null && now - bnLastMsg > SILENCE_MS) reconnectVenue(isHl = false)
-                    if (hlSocket != null && now - hlLastMsg > SILENCE_MS) reconnectVenue(isHl = true)
+                    if (bnSocket != null && now - bnLastMsg > LiveBars.silenceLimit(bnSilent, SILENCE_MS)) { bnSilent++; reconnectVenue(isHl = false) }
+                    if (hlSocket != null && now - hlLastMsg > LiveBars.silenceLimit(hlSilent, SILENCE_MS)) { hlSilent++; reconnectVenue(isHl = true) }
                 }
                 // Hyperliquid closes sockets that send nothing for a minute; it wants its own ping message (its pong
                 // also counts as a message for the silence check)
@@ -259,7 +300,7 @@ object LiveAlertMonitor {
         scope?.launch {
             try {
                 val bars = AlertRunner.fetchBars(f.symbol, f.interval, System.currentTimeMillis())
-                if (bars.isNotEmpty()) synchronized(f.lock) { f.closed = bars }
+                if (bars.isNotEmpty()) synchronized(f.lock) { f.closed = LiveBars.merge(bars, f.closed) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -315,6 +356,7 @@ object LiveAlertMonitor {
             }
             override fun onMessage(webSocket: WebSocket, text: String) = inner.onMessage(webSocket, text)
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = inner.onFailure(webSocket, t, response)
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = inner.onClosing(webSocket, code, reason)
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = inner.onClosed(webSocket, code, reason)
         })
     }
@@ -330,9 +372,11 @@ object LiveAlertMonitor {
             if (isHl) {
                 hlLastMsg = now
                 hlRetryMs = 3_000L
+                hlSilent = 0
             } else {
                 bnLastMsg = now
                 bnRetryMs = 3_000L
+                bnSilent = 0
             }
             try { handle(text) } catch (e: Exception) { Log.w(TAG, "bad message: ${e.message}") }
         }
@@ -340,6 +384,11 @@ object LiveAlertMonitor {
             if (!current()) return
             Log.w(TAG, "socket failed: ${t.message}")
             retryLater(isHl, current)
+        }
+        // The exchange closes the socket (Binance after 24 hours, maintenance): answer the close so OkHttp finishes it and
+        // onClosed reconnects. Without the answer it stayed half closed until a ping failed, up to 40 s with no alerts.
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
         }
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             if (!current()) return
@@ -357,14 +406,20 @@ object LiveAlertMonitor {
         if (now - f.lastEval < EVAL_MS) return
         f.lastEval = now
         val closed = f.closed
-        if (closed.isEmpty() || closed.last().openTime >= bar.openTime) return
         // A gap may be missed candles OR a legitimate weekend/holiday closure (TradFi/HIP-3). Refresh history once per gap.
-        if (bar.openTime - closed.last().openTime != AlertTime.length(f.interval) && f.interval != "1w") {
-            if (f.lastGapOpen != bar.openTime) {
-                f.lastGapOpen = bar.openTime
-                loadHistory(f)
+        when (LiveBars.gate(closed.lastOrNull()?.openTime, bar.openTime, AlertTime.length(f.interval), f.interval == "1w", f.loading, f.lastGapOpen)) {
+            LiveBars.Gate.SKIP -> return
+            LiveBars.Gate.LOAD -> {
+                if (closed.isEmpty()) {
+                    // the first download failed: try again now and then, the socket alone never brings the history
+                    if (now - f.lastLoad >= HISTORY_RETRY_MS) loadHistory(f, force = true)
+                } else {
+                    f.lastGapOpen = bar.openTime
+                    loadHistory(f, force = true)
+                }
                 return
             }
+            LiveBars.Gate.EVAL -> Unit
         }
         // Zero-copy view over (closed + forming bar) — avoids copying 500 Bar refs every 700ms
         val view = object : AbstractList<Bar>() {
