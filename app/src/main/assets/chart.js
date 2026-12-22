@@ -1095,6 +1095,8 @@ function subMember(key) {
         close: function () { ind[key] = false; LS.set('ind', ind); applyIndicators(); },
         mount: function (pane, sid) {
             var o = subLive[key] = SUBS[key].create(pane, sid);
+            // how each series came out, before folding hides it: unfold() puts it back (see there)
+            eachSeries(o, function (se) { try { var op = se.options(); se.__base = { visible: op.visible !== false, lastValueVisible: !!op.lastValueVisible }; } catch (e) { /* older engine */ } });
             if (sid && pane) eachSeries(o, function (se) { try { se.priceScale().applyOptions({ scaleMargins: PANE_MARGINS }); } catch (e) { /* ignore */ } });
             if (SUBS[key].style) SUBS[key].style(o);
             if (candles.length) { ungate(); SUBS[key].setData(o); }
@@ -1214,6 +1216,10 @@ function groupH(g) {
 function isCol(g) { return g.some(function (k) { return paneLay.col[k]; }); }
 function isMax(g) { return !!paneLay.max && g.indexOf(paneLay.max) >= 0; }
 var appliedH = [];                                      // the stretch factors last set, to tell a drag from no change
+// The first drag of a pane border ends auto heights. The heights saved before then (the first layout's, a profile's) were
+// never on screen: a pane the drag did not touch jumped to one of them on the next rebuild (RSI from a third of the
+// chart to 0.18 after an indicator was switched on). They go, so the other panes keep the auto height they showed.
+function leaveAuto() { if (!paneLay.auto) return; paneLay.auto = false; paneLay.h = {}; paneLay.mainH = 1; }
 function readPaneHeights() {                            // the heights the user dragged, before panes are rebuilt
     if (paneLay.max || !visGroups.length) return;
     var ps = chart.panes();
@@ -1225,7 +1231,7 @@ function readPaneHeights() {                            // the heights the user 
                 if (a > 0 && Math.abs(f0 - a) / a > 0.03) moved = true;
             }
             if (!moved) return;
-            paneLay.auto = false;
+            leaveAuto();
         }
         // only what was dragged: a height the app set itself (a pane's minimum, worked out for a short landscape screen)
         // must not be saved as the user's, or bar stats came back huge after turning the phone back upright
@@ -1277,7 +1283,8 @@ function relayout(keepHeights) {
     fresh.forEach(function (k) {                        // new members: their own pane, or the last pane when merging
         var host = null;
         if (S('chart').merge) paneLay.groups.forEach(function (g) { if (g.some(function (x) { return live[x]; })) host = g; });
-        if (host) host.push(k); else paneLay.groups.push([k]);
+        // into a folded pane (the 기본 profile's one pane is folded) it opens, or the indicator just switched on is unseen
+        if (host) { host.push(k); unfold(host); } else paneLay.groups.push([k]);
     });
     function mountKey(k, pane, sid) { try { memberOf(k).mount(pane, sid); mounted.push(k); } catch (e) { console.error(e); } }
     paneLay.main.forEach(function (k) { if (live[k]) mountKey(k, 0, 'm_' + k); });
@@ -1308,6 +1315,9 @@ function applySubs() {
 function mergeAllPanes(on) {
     readPaneHeights();
     var keys = []; paneLay.groups.forEach(function (g) { keys = keys.concat(g); });
+    // one folded pane folds the merged one: RSI and the rest went into the CVD strip and out of sight. Like a merge from
+    // the menu, the merged pane is open unless every pane that was showing was folded.
+    if (on && visGroups.some(function (v) { return !isCol(v.g); })) unfold(keys);
     paneLay.groups = on ? (keys.length ? [keys] : []) : keys.map(function (k) { return [k]; });
     paneLay.max = null;
     relayout(true);
@@ -1338,8 +1348,16 @@ function paneAct(k, act) {
     relayout(true);
     syncFeatures();
 }
-// merging into a folded pane opens it: the indicator just put there would otherwise vanish into the fold
-function unfold(g) { g.forEach(function (x) { delete paneLay.col[x]; }); }
+// merging into a folded pane opens it: the indicator just put there would otherwise vanish into the fold.
+// Folding hid each line; a pane dragged open by its border is not rebuilt, and the styles (which run next) set only
+// the lines that a setting can hide, so the CVD, RSI and MACD lines and their last values stayed hidden in the open pane.
+// Every line goes back to how it was made, and the styles then apply the settings, as on a rebuild.
+function unfold(g) {
+    g.forEach(function (x) {
+        delete paneLay.col[x];
+        memberSeries(x).forEach(function (se) { if (se.__base) { try { se.applyOptions(se.__base); } catch (e) { /* gone */ } } });
+    });
+}
 // a drop from the drag handle: t = { main: true } (over the candles) | { join: visible pane index } | { gap: insert before
 // visible pane index (= count: at the end) }. One indicator moves, like dragging a legend in TradingView.
 function paneMoveTo(k, t) {
@@ -1962,7 +1980,7 @@ function finishPaneResize(e, cancel) {
         paneResizeEndT = Date.now();
         paneDragEndT = paneResizeEndT;
         var ps = chart.panes();
-        paneLay.auto = false;
+        leaveAuto();
         try {
             if (r.topIdx === 0 && ps[0] && ps[0].getStretchFactor) paneLay.mainH = ps[0].getStretchFactor();
             [r.topIdx, r.botIdx].forEach(function (idx) {
