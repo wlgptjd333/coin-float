@@ -384,12 +384,29 @@ function itemsOf(name, o) {
     return it;
 }
 function parse(text) { try { var o = JSON.parse(text); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
+// The watchlist is one item too (cf.web.fav; the app document's symbols and the coins kept off the floating window), and
+// a coin added on two devices before they synced lost one of them to the newer list. For these lists the agreed copy also
+// keeps the list itself (under '#' and the item's key: a few dozen symbols), and two changed lists are joined: the newer
+// one, without what the other removed, followed by what the other added.
+var LISTS = { chart: ['lweb.fav'], app: ['fsymbols', 'fhidden'] };
+function strs(v) { return Array.isArray(v) && v.every(function (s) { return typeof s === 'string'; }); }
 function baseOf(name, o) {
     if (typeof o === 'string') o = parse(o);
     if (!o) return null;
     var it = itemsOf(name, o), b = {};
     Object.keys(it).forEach(function (k) { b[k] = cyrb53(canon(it[k])); });
+    (LISTS[name] || []).forEach(function (k) { if (has(it, k) && strs(it[k])) b['#' + k] = it[k].slice(); });
     return b;
+}
+// the agreed list (joinBase puts both agreed forms of it together), or null when none was kept
+function baseList(base, k) {
+    var l = base && typeof base === 'object' && has(base, '#' + k) ? base['#' + k] : null;
+    return Array.isArray(l) ? l.filter(function (s) { return typeof s === 'string' && s; }) : null;
+}
+function joinList(newer, older, base) {
+    var out = newer.filter(function (s) { return base.indexOf(s) < 0 || older.indexOf(s) >= 0; });
+    older.forEach(function (s) { if (base.indexOf(s) < 0 && out.indexOf(s) < 0) out.push(s); });
+    return out.filter(function (s, i) { return out.indexOf(s) === i; });
 }
 // '' stands for "not there"; an item may have two agreed forms (the cloud's text and this device's after applying it)
 function inBase(base, k, h) { var b = has(base, k) ? base[k] : ''; return Array.isArray(b) ? b.indexOf(h) >= 0 : b === h; }
@@ -407,7 +424,8 @@ function mergeDocs(name, mine, theirs, base, mineWins) {
         if (has(pick, k)) return;
         var ha = has(a, k) ? cyrb53(canon(a[k])) : '', hb = has(b, k) ? cyrb53(canon(b[k])) : '';
         var useA = ha === hb ? true : inBase(base, k, ha) ? false : inBase(base, k, hb) ? true : mineWins;
-        var src = useA ? a : b;
+        var src = useA ? a : b, bl = ha !== hb && !inBase(base, k, ha) && !inBase(base, k, hb) && (LISTS[name] || []).indexOf(k) >= 0 ? baseList(base, k) : null;
+        if (bl && has(a, k) && has(b, k) && strs(a[k]) && strs(b[k])) { pick[k] = { v: joinList(mineWins ? a[k] : b[k], mineWins ? b[k] : a[k], bl) }; return; }
         pick[k] = has(src, k) ? { v: src[k] } : null;
     });
     var first = mineWins ? mine : theirs, second = mineWins ? theirs : mine;

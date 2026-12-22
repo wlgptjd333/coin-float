@@ -485,6 +485,22 @@ test('app: a document that keeps failing does not stop the chart settings from b
   } finally { await d.o.browser.close(); }
 });
 
+test('a watchlist coin added here and another added on another device before they synced: both stay', async () => {
+  const d = await device({ storage: { 'cf.web.fav': J(['BTCUSDT', 'ETHUSDT']) } });
+  try {
+    await d.run(30000);
+    await d.other(o => { o.ls['web.fav'] = ['BTCUSDT', 'ETHUSDT', 'DOGEUSDT']; });   // ★ added there
+    await d.page.evaluate(() => localStorage.setItem('cf.web.fav', JSON.stringify(['BTCUSDT', 'ETHUSDT', 'XRPUSDT'])));   // and here, a little later
+    const load = d.page.waitForEvent('load', { timeout: 40000 }).then(() => true, () => false);
+    await d.run(35000);
+    assert.ok(await load, 'the joined copy was applied');
+    await d.run(10000);
+    assert.deepStrictEqual(chartDoc(d.cloud).ls['web.fav'], ['BTCUSDT', 'ETHUSDT', 'XRPUSDT', 'DOGEUSDT']);
+    assert.deepStrictEqual(await d.page.evaluate(() => JSON.parse(localStorage.getItem('cf.web.fav'))), ['BTCUSDT', 'ETHUSDT', 'XRPUSDT', 'DOGEUSDT']);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
 test('a sync on its way while the account is deleted does not write its document back into the emptied account', async () => {
   const d = await device();
   try {
