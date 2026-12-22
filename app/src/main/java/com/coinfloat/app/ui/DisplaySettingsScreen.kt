@@ -79,7 +79,6 @@ fun SettingsContent(
     onCustomChartSizeChange: (widthDp: Int, heightDp: Int) -> Unit,
     onRefreshMsChange: (Long) -> Unit,
     onChartRefreshMsChange: (Long) -> Unit,
-    onOpenAppInfo: () -> Unit,
     onShowStabilityHelp: () -> Unit,
     onOpenAccount: () -> Unit,
     onShowLicenses: () -> Unit,
