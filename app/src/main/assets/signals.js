@@ -120,6 +120,9 @@ function scLoad() {
         var kh = scKept(sym);
         if (kh && Date.now() < (kh[kh.length - 1].t + 2 * 3600) * 1000 + 20000) { sc.seq++; sc.sym = sym; sc.at = Date.now(); sc.hours = kh; return; }
     }
+    // the chart on this coin's 1h candles with them still on their way: their arrival calls this again (asking now
+    // downloaded the same 1,500 hours as the chart's own first page, at the same moment)
+    if (CF.interval() === '1h' && CF.shown && !CF.shown()) return;
     var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
     // the chart itself on 1h already holds these 1,500 hours (its first page is exactly that request): they are taken
     // from it instead of being downloaded a second time

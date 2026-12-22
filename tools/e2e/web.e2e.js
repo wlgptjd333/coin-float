@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { open } = require('./harness');
+const { open, NOW } = require('./harness');
 
 // exchange requests (method, path and the symbol asked for) from the page's start
 function recorder(ctx) {
@@ -131,6 +131,8 @@ test('web: the first candles are asked for while the scripts load, once, and the
   const o = await open({ wait: 50, init: fetchLog, latency: url => /klines/.test(url) ? 300 : 0 });
   try {
     const base = o.page.url().split('?')[0];
+    // the page's clock on the fake candles' time: the Sell Climax marks then read the chart's own hours (the same address)
+    await o.page.clock.setFixedTime(NOW + 60000);
     await o.page.goto(base + '?s=ETHUSDT&i=1h');
     await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.__cf.fresh && window.CF.symbol() === 'ETHUSDT', null, { timeout: 10000 });
     const r = await o.page.evaluate(() => ({ kl: window.__kl, dcl: window.__dcl, iv: window.CF.interval(), early: window.__cfEarly }));
@@ -189,7 +191,8 @@ function titleSockets(mode) {
   } };
 }
 // the title's socket asks for the coin's mini ticker and nothing else (the chart's own ask for candles too)
-const isTitle = r => r.msgs.length && /^\{"method":"SUBSCRIBE","params":\["\w+@miniTicker"\]/.test(r.msgs[0]);
+// (the chart's socket can also open on the mini ticker alone, its candles following in the next batch)
+const isTitle = r => r.msgs.length && /^\{"method":"SUBSCRIBE","params":\["\w+@miniTicker"\]/.test(r.msgs[0]) && !r.msgs.some(m => /@kline_/.test(m));
 const T0 = Date.UTC(2026, 11, 5, 9, 0, 0);
 async function runFor(page, ms) { for (let t = 0; t < ms; t += 1000) { await page.clock.runFor(1000); await page.waitForTimeout(15); } }
 

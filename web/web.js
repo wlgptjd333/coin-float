@@ -350,7 +350,7 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
 // (window.__cfEarly) for its first request when that is the same address, once; anything else is asked for as before.
 // The interval is worked out the way loadSymbol does it: the address's ?i=, else the interval this browser last used.
 (function () {
-    if (/^(HL|VAR)-/.test(firstSym) || typeof fetch !== 'function') return;  // Hyperliquid needs the coin's exact name first
+    if (/^HL-/.test(firstSym) || typeof fetch !== 'function') return;  // Hyperliquid needs the coin's exact name first
     var IVS = /^(1m|3m|5m|15m|30m|1h|2h|4h|6h|8h|12h|1d|3d|1w|1M)$/;
     var norm = function (v) { v = String(v || '').trim(); return IVS.test(v) ? v : IVS.test(v.toLowerCase()) ? v.toLowerCase() : '15m'; };
     var i = new URLSearchParams(location.search).get('i') || readLast().i || '', stored = null;

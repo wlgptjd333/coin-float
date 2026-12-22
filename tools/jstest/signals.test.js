@@ -10,7 +10,7 @@ function load(secs, cs, env) {
         C: {}, ind: {}, defineSettings: noop, onData: noop, legendItems: noop, scheduleLegend: noop, redrawNow: noop,
         S: function () { return { sc: env.sc !== false, len: 20, auto: true, low: true, high: false }; },
         candles: function () { return cs; }, secs: function () { return secs; }, interval: function () { return secs === 900 ? '15m' : '1h'; },
-        symbol: function () { return 'BTCUSDT'; }, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + secs; }
+        symbol: function () { return 'BTCUSDT'; }, shown: env.shown, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + secs; }
     };
     var ctx = { window: { CF: CF }, setInterval: noop, fetch: env.fetch || function () { return new Promise(function () {}); }, Math: Math, JSON: JSON,
                 Date: env.Date || Date, document: { hidden: false } };
@@ -142,4 +142,14 @@ test('the qualifying hours are the same as sorting each trailing window (the win
         assert.equal(JSON.stringify(got), JSON.stringify(want), 'set ' + n + ': ' + got.length + ' vs ' + want.length);
         if (n >= 3) assert.ok(got.length > 0, 'set ' + n + ' has marks');
     });
+});
+
+test('on a 1h chart whose candles are still on their way, the same 1,500 hours are not downloaded alongside them', async function () {
+    var calls = 0, loaded = false;
+    var env = { shown: function () { return loaded; }, fetch: function () { calls++; return new Promise(function () {}); } };
+    var S = load(3600, [], env);
+    S.scLoad();
+    assert.equal(calls, 0, 'waits for the chart');
+    loaded = true; S.scLoad();                                            // on screen but not live: asked as before
+    assert.equal(calls, 1);
 });
