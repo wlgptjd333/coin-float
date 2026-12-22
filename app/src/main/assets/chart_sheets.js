@@ -484,7 +484,10 @@ function buildField(key, f, rerender) {
     } else if (f.t === 'sel') {
         el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + '</span></div><div class="seg"></div>';
         var seg = el.querySelector('.seg');
-        f.opts.forEach(function (o) {
+        // options that do nothing on this chart (optOk) are not offered; a stored one shows as the first that does
+        var opts = f.optOk ? f.opts.filter(f.optOk) : f.opts;
+        if (!opts.some(function (o) { return o[0] === v; })) v = opts[0][0];
+        opts.forEach(function (o) {
             var b = document.createElement('button'); b.className = o[0] === v ? 'on' : ''; b.textContent = o[1];
             b.onclick = function () { setCfg(key, f.k, o[0]); rerender(); };
             seg.appendChild(b);

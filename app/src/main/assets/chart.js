@@ -292,7 +292,7 @@ defineSettings('cvd', {
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
         { k: 'delta', t: 'bool', label: '봉별 델타 막대', def: true },
         { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액'], ['coin', '수량']] },
-        { k: 'reset', t: 'sel', label: '누적 초기화', def: 'none', opts: [['none', '안 함'], ['day', '매일'], ['week', '매주'], ['month', '매월']] },
+        { k: 'reset', t: 'sel', label: '누적 초기화', def: 'none', opts: [['none', '안 함'], ['day', '매일'], ['week', '매주'], ['month', '매월']], optOk: cvdResetOk },
         { t: 'sec', label: '현물 CVD 비교' },
         { k: 'spot', t: 'bool', label: '바이낸스 현물 CVD 함께 보기', def: true, showIf: function (c) { return c.unit === 'usd'; } },
         { k: 'spotColor', t: 'color', label: '현물 CVD 선 색', def: '#CBD5E1', showIf: function (c) { return c.unit === 'usd' && c.spot; } },
@@ -702,6 +702,8 @@ function fitPool(pool, n) {
     while (pool.length > n) { var se = pool.pop(); try { chart.removeSeries(se); } catch (e) { /* gone */ } }
 }
 var CVD_RESET_SEC = { day: 86400, week: 604800, month: 28 * 86400 };   // the shortest each period can be
+// a reset period no longer than one candle does nothing on this interval, so the sheet does not offer it there
+function cvdResetOk(o) { return o[0] === 'none' || CVD_RESET_SEC[o[0]] > curSec(); }
 function newD() {
     P.ma = S('ma').lines; P.ema = S('ema').lines;
     fitPool(maS, P.ma.length); fitPool(emaS, P.ema.length);
@@ -710,7 +712,7 @@ function newD() {
     var m = S('macd'); P.fast = m.fast; P.slow = m.slow; P.sig = m.signal;
     // A reset that comes on every candle (매일 on daily candles or longer, 매주 on weekly ones) left no running sum: the
     // line was each candle's own delta, swinging from the top of the pane to the bottom. Those candles keep adding up.
-    var cv = S('cvd'); P.cvdReset = CVD_RESET_SEC[cv.reset] > curSec() ? cv.reset : 'none'; P.cvdUsd = cv.unit === 'usd'; P.cvdX = cv.xex && ind.xex && !!cvdExtra;
+    var cv = S('cvd'); P.cvdReset = cvdResetOk([cv.reset]) ? cv.reset : 'none'; P.cvdUsd = cv.unit === 'usd'; P.cvdX = cv.xex && ind.xex && !!cvdExtra;
     var r = S('rsi'); P.rsiMa = r.maOn ? r.maLen : 0; P.rsiMaE = r.maType === 'ema';
     P.oscS = m.oscType === 'sma'; P.sigS = m.sigType === 'sma';
     var vo = S('vol'); P.volMa = vo.maOn ? vo.maLen : 0;
