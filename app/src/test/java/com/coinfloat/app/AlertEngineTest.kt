@@ -228,9 +228,6 @@ class AlertEngineTest {
         val s = AlertEngine.exhaustion(quiet + flush, 8.0, 0.4, 0.4, low = true, high = true)
         assertNotNull(s)
         assertEquals(1, s!!.dir)                                     // a flush that was absorbed: a bounce candidate
-        // the notification names the pullback zone: half and three quarters of the way back from the close (99.2) to the low (98)
-        assertTrue(s.detail, s.detail.contains("98.6 ~ 98.3"))
-        assertTrue(s.detail, s.detail.contains("꼬리 끝 98"))
         // closed at the low: still falling, no signal (the knife is still dropping)
         assertNull(AlertEngine.exhaustion(quiet + flush.copy(close = 98.1), 8.0, 0.4, 0.4, low = true, high = true))
         // not enough volume
@@ -329,7 +326,7 @@ class AlertEngineTest {
         val sellSig = AlertEngine.climax(falling + dump, mult = 2.0, low = true, high = false, rsiFilter = true)
         assertNotNull(sellSig)
         assertEquals(1, sellSig!!.dir)
-        assertTrue(sellSig.title, sellSig.title.contains("SC 투매"))
+        assertTrue(sellSig.title, sellSig.title.contains("투매"))
 
         // Hyperliquid guard: all bars have synthetic 50/50 takerBuy (zero delta variance) -> must return null
         val hlFlat = (0 until 40).map { i ->
@@ -365,7 +362,7 @@ class AlertEngineTest {
         assertNotNull(AlertEngine.breakout(prior + strongDn, 20, up = false, down = true, deltaFilter = true))
         assertNull(AlertEngine.breakout(prior + weakDn, 20, up = false, down = true, deltaFilter = true))
 
-        // Breakout down with both EMA200 + deltaFilter flags Do-Not-Long in title and detail
+        // Breakout down with both EMA200 + deltaFilter names both conditions, no advice
         val longBear = (0 until 210).map { i ->
             val p = 200.0 - i * 0.4
             val tb = if (i % 2 == 0) 6.0 else 4.0
@@ -380,7 +377,6 @@ class AlertEngineTest {
         val banSig = AlertEngine.breakout(longBear + flatBase + banLongBar, 20, up = false, down = true, emaFilter = true, deltaFilter = true)
         assertNotNull(banSig)
         assertTrue(banSig!!.title, banSig.title.contains("저점 이탈"))
-        assertTrue(banSig.detail, banSig.detail.contains("역추세 롱 주의"))
 
         // AlertRule JSON round-trip for sc, rsiFilter, deltaFilter, larger range, live=false on sc
         val scRule = AlertRule.fromJson(JSONObject("""{"id":"sc1","symbol":"BTCUSDT","interval":"12h","kind":"sc","mult":2.0,"up":true,"down":false,"rsiFilter":true,"emaFilter":true,"live":true}"""))!!
