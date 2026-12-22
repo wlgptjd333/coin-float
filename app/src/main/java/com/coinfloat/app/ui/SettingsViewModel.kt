@@ -205,7 +205,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val now = System.currentTimeMillis()
         val symbols = settings.value.selectedSymbols.map { it.uppercase() }
         val stale = symbols.filter { s ->
-            (_sparklines.value[s] == null || now - (sparklineFetchedAt[s] ?: 0L) >= maxAgeMs) &&
+            (_sparklines.value[s] == null || !com.coinfloat.app.market.ageWithin(sparklineFetchedAt[s] ?: 0L, now, maxAgeMs)) &&
                 sparklinesInFlight.add(s)
         }
         if (stale.isEmpty()) return

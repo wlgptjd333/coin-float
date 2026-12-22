@@ -410,7 +410,7 @@ private fun HeroCard(
                         if (change == null) append("—") else {
                             append(if (change >= 0f) "▲ " else "▼ ")
                             if (diff != null) append(PriceFormatter.formatPrice(java.math.BigDecimal.valueOf(kotlin.math.abs(diff)), info?.tickSize)).append(" (")
-                            append("%.2f%%".format(kotlin.math.abs(change)))
+                            append(pct("%.2f%%", kotlin.math.abs(change)))
                             if (diff != null) append(")")
                         }
                     },
@@ -450,7 +450,7 @@ private fun summaryOf(base: String, line: List<Float>?): String? {
         pos <= 0.2f -> "하루 저점 근처"
         else -> "하루 중간쯤"
     }
-    val move = if (kotlin.math.abs(hour) < 0.15f) "1시간 거의 그대로" else "1시간 %+.2f%%".format(hour)
+    val move = if (kotlin.math.abs(hour) < 0.15f) "1시간 거의 그대로" else pct("1시간 %+.2f%%", hour)
     return "$base $move · $where"
 }
 
@@ -594,8 +594,8 @@ private fun ChangeTag(change: Float?) {
     Text(
         text = when {
             change == null -> "—"
-            change >= 0f -> "▲ %.2f%%".format(change)
-            else -> "▼ %.2f%%".format(-change)
+            change >= 0f -> pct("▲ %.2f%%", change)
+            else -> pct("▼ %.2f%%", -change)
         },
         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
         fontWeight = FontWeight.SemiBold,
@@ -605,10 +605,16 @@ private fun ChangeTag(change: Float?) {
 }
 
 /** What TalkBack says for a change: "상승 1.23%", not "black up-pointing triangle 1.23%". */
+/**
+ * A percentage in the app's own number style (1.23%), like every other screen (Locale.US). String.format without a
+ * locale took the phone's: "1,23%" on a German or French phone, while the chart and the floating window showed 1.23%.
+ */
+private fun pct(pattern: String, value: Float): String = String.format(java.util.Locale.US, pattern, value)
+
 internal fun changeSpoken(change: Float?): String = when {
     change == null -> "등락 정보 없음"
-    change >= 0f -> "상승 %.2f%%".format(change)
-    else -> "하락 %.2f%%".format(-change)
+    change >= 0f -> pct("상승 %.2f%%", change)
+    else -> pct("하락 %.2f%%", -change)
 }
 
 /** The floating window as it will look, on a mock phone wallpaper. */
@@ -691,7 +697,7 @@ fun OverlayPreview(
                         } else append(p)
                         if (settings.show24hChange && !waiting) {
                             withStyle(SpanStyle(color = (if (change >= 0f) updown.up else updown.down).copy(alpha = text.alpha))) {
-                                append(" %+.2f%%".format(change))
+                                append(pct(" %+.2f%%", change))
                             }
                         }
                     }

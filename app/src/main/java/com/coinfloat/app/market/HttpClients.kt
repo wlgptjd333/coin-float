@@ -1,6 +1,8 @@
 package com.coinfloat.app.market
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -27,6 +29,21 @@ object HttpClients {
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
     }
+    /** How long the chart page waits for a request it hands the app (inst.js cbFetch): it gives up after this. */
+    const val PAGE_PROXY_LIMIT_MS = 25_000L
+
+    /**
+     * The client for the chart page's Coinbase requests (only the page's allowed URL, no redirects). OkHttp's own limits
+     * are per step (connect 8 s, each read 15 s), so an answer that trickled in kept the call, a connection and a thread
+     * busy for minutes after the page had given up and thrown the answer away; the whole call now ends when the page does.
+     */
+    fun pageProxyClient(base: OkHttpClient): OkHttpClient = base.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(PAGE_PROXY_LIMIT_MS, TimeUnit.MILLISECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 }
 
 /**
@@ -44,6 +61,14 @@ object Reconnect {
     /** The attempt count after a socket opened at [openedAt] (0 when it never opened) dropped at [now]. */
     fun attemptAfterDrop(attempt: Int, openedAt: Long, now: Long): Int =
         if (openedAt > 0L && now - openedAt >= STABLE_MS) 0 else attempt
+
+    /**
+     * The attempt count after a socket opened at [openedAt] was given up for saying nothing since [lastMessageAt]: it was
+     * of use only until then. Counting to the moment it was given up made every silent socket look stable (the silence
+     * limit itself can be longer than [STABLE_MS]) and started the backoff over each time.
+     */
+    fun attemptAfterSilence(attempt: Int, openedAt: Long, lastMessageAt: Long): Int =
+        attemptAfterDrop(attempt, openedAt, lastMessageAt)
 }
 
 /**
@@ -86,6 +111,13 @@ class RateLimitGate(private val clock: () -> Long = { System.currentTimeMillis()
 
 class RateLimitedException(val waitMs: Long) : IOException("Rate limited for ${waitMs / 1000} s more")
 
+/**
+ * Whether something done at [at] is less than [maxAgeMs] old at [now]. A time after [now] (the clock was set back since,
+ * by hand or by a network time correction) counts as old: `now - at < maxAgeMs` took it as fresh until the clock caught
+ * up again, which could keep a list or a snapshot from refreshing, or a failed download from being retried, for days.
+ */
+fun ageWithin(at: Long, now: Long, maxAgeMs: Long): Boolean = now - at in 0 until maxAgeMs
+
 /** A value that is good for [maxAgeMs] after it was put (things that rarely change, asked for often). */
 class Expiring<T : Any>(private val maxAgeMs: Long, private val clock: () -> Long = { System.currentTimeMillis() }) {
     @Volatile
@@ -95,6 +127,25 @@ class Expiring<T : Any>(private val maxAgeMs: Long, private val clock: () -> Lon
 
     fun put(value: T) {
         entry = clock() to value
+    }
+}
+
+/**
+ * One download shared by everyone who asks for it within [maxAgeMs]: callers that arrive while it runs wait for it
+ * instead of starting their own, and a caller right after it gets the same answer. A failed or cancelled download, or
+ * an answer [keep] refuses (an empty list), is not kept; the next caller tries again.
+ */
+class SharedFetch<T : Any>(
+    maxAgeMs: Long,
+    private val keep: (T) -> Boolean = { true },
+    clock: () -> Long = { System.currentTimeMillis() }
+) {
+    private val last = Expiring<T>(maxAgeMs, clock)
+    private val running = Mutex()
+
+    suspend fun get(load: suspend () -> T): T {
+        last.get()?.let { return it }
+        return running.withLock { last.get() ?: load().also { if (keep(it)) last.put(it) } }
     }
 }
 

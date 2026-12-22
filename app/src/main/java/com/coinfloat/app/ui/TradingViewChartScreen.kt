@@ -1325,12 +1325,7 @@ private fun WebView.destroyChart() {
 // Coinbase Exchange's public candles (코인베이스 프리미엄): only this host and path shape are fetched for the page.
 private val PUB_URL = Regex("""^https://api\.exchange\.coinbase\.com/products/[A-Z0-9]{1,15}-USD/candles\?granularity=[0-9]{2,5}&start=[0-9TZ:.\-]{10,30}&end=[0-9TZ:.\-]{10,30}$""")
 private val pubHttp: okhttp3.OkHttpClient by lazy {
-    com.coinfloat.app.market.HttpClients.shared.newBuilder()
-        .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
+    com.coinfloat.app.market.HttpClients.pageProxyClient(com.coinfloat.app.market.HttpClients.shared)
 }
 private val chartBridgeIoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 

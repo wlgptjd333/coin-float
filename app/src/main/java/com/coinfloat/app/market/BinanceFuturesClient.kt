@@ -121,6 +121,15 @@ class BinanceFuturesClient(
         fun onPhoneClock(serverTime: Long, serverNow: Long?, phoneNow: Long): Long =
             if (serverTime <= 0L) serverTime else serverTime - HyperliquidClient.clockOffset(serverNow, phoneNow, 0L)
 
+        /** Binance's clock minus the phone's, from the last REST answer's Date header (0 within its 1 s resolution). */
+        @Volatile
+        var clockOffsetMs = 0L
+            private set
+
+        fun noteServerDate(serverMs: Long?, phoneMs: Long) {
+            clockOffsetMs = HyperliquidClient.clockOffset(serverMs, phoneMs, clockOffsetMs)
+        }
+
         /**
          * Binance's answer for a contract it does not have (delisted, or settled): HTTP 400 with error code -1121
          * ("Invalid symbol."). A coin delisted while on the watchlist was asked for its candles and 24 h stats again on
@@ -192,6 +201,7 @@ class BinanceFuturesClient(
     private suspend fun get(url: String): Response {
         HttpClients.binanceRest.check()
         val response = httpClient.newCall(Request.Builder().url(url).get().build()).await()
+        noteServerDate(response.headers.getDate("Date")?.time, System.currentTimeMillis())
         noteHttp(response.code)
         HttpClients.binanceRest.note(response.code, response.header("Retry-After"))
         return response
@@ -392,7 +402,8 @@ class BinanceFuturesClient(
     private fun handleDisconnect(silent: Boolean = false, minDelayMs: Long = 0L) {
         var stale: WebSocket? = null
         synchronized(lock) {
-            reconnectAttempt = Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
+            reconnectAttempt = if (silent) Reconnect.attemptAfterSilence(reconnectAttempt, openedAt, lastMessageAt)
+            else Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
             openedAt = 0L
             if (silent) stale = detachWebSocketLocked()
             if (!isPaused) {
@@ -748,8 +759,14 @@ class BinanceFuturesClient(
         }
     }
 
-    /** Every contract's 24 h price change and turnover in one request (the market list). */
-    suspend fun fetchAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
+    // The every-contract answer (about 300 KB, request weight 40) for both the market list and the home radar: opening the
+    // list right after the home screen, or both asking at once, downloaded it twice.
+    private val allTickers = SharedFetch<List<MarketTicker>>(DAY_STATS_MAX_AGE_MS, keep = { it.isNotEmpty() })
+
+    /** Every contract's 24 h price change and turnover in one request (the market list, the home radar). */
+    suspend fun fetchAllTickers(): List<MarketTicker> = allTickers.get { downloadAllTickers() }
+
+    private suspend fun downloadAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
         get("https://fapi.binance.com/fapi/v1/ticker/24hr").use { response ->
             if (!response.isSuccessful) throw Exception("Failed to fetch tickers: HTTP ${response.code}")
             val arr = JSONArray(response.body?.string() ?: throw Exception("Empty body"))
