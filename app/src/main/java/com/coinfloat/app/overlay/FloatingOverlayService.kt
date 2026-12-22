@@ -133,8 +133,12 @@ class FloatingOverlayService : Service() {
             return
         }
         pulseJob = serviceScope.launch {
+            // Nothing to show: the screen is off, the window hidden, or one of the app's screens is in front (the window
+            // steps aside there and the app streams what it shows itself). Before, pulses went on while the app was in
+            // front, each polling every 100 ms for up to 8 s for coins the app was not streaming.
+            fun idle() = !(feedScreenOn && feedOverlayVisible) || appInFront.value
             while (true) {
-                if (!(feedScreenOn && feedOverlayVisible)) {
+                if (idle()) {
                     feedPulseOpen = false
                     // no window to draw (the permission was taken away, or it is hidden): no pulses run, so the last one
                     // says nothing about now. The notification said live over frozen prices instead of "일시정지".
@@ -150,7 +154,9 @@ class FloatingOverlayService : Service() {
                 // done once every shown coin has a fresh message; a quiet coin (a stock out of hours) may send none,
                 // so a pulse also ends a moment after the feed is up, and never stays open long
                 var connectedAt = 0L
+                var stopped = false
                 while (true) {
+                    if (idle()) { stopped = true; break }     // the screen went off (or the app came up) mid-pulse
                     val now = System.currentTimeMillis()
                     val connected = marketDataRepository.connectionState.value == ConnectionState.CONNECTED
                     if (connected && connectedAt == 0L) connectedAt = now
@@ -158,9 +164,10 @@ class FloatingOverlayService : Service() {
                     if (heard || (connectedAt > 0L && now - connectedAt >= PULSE_QUIET_GRACE_MS) || now - start >= PULSE_OPEN_MAX_MS) break
                     delay(100L)
                 }
-                pulseHealthy.value = connectedAt > 0L
+                if (!stopped) pulseHealthy.value = connectedAt > 0L
                 feedPulseOpen = false
                 syncFeed()
+                if (stopped) continue
                 val rest = (pulseMs - (System.currentTimeMillis() - start)).coerceAtLeast(PULSE_MIN_REST_MS)
                 kotlinx.coroutines.withTimeoutOrNull(rest) { pulseKick.receive() }
             }
