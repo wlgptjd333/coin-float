@@ -99,3 +99,9 @@ test('web: coin search shows Binance\'s coins when Hyperliquid does not answer',
     assert.deepStrictEqual(names.slice(0, 3), ['BTC', 'ETH', 'SOL']);
   } finally { await o.browser.close(); }
 });
+
+test('the connection for the first candles is opened while the scripts load (preconnect, before the first script)', async () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'chart.html'), 'utf8');
+  const link = html.search(/<link rel="preconnect" href="https:\/\/fapi\.binance\.com" crossorigin>/), script = html.indexOf('<script');
+  assert.ok(link > 0 && link < script, 'preconnect to fapi.binance.com (anonymous, like fetch) ahead of the first script');
+});
