@@ -109,6 +109,13 @@ class RateLimitGate(private val clock: () -> Long = { System.currentTimeMillis()
 
 class RateLimitedException(val waitMs: Long) : IOException("Rate limited for ${waitMs / 1000} s more")
 
+/**
+ * Whether something done at [at] is less than [maxAgeMs] old at [now]. A time after [now] (the clock was set back since,
+ * by hand or by a network time correction) counts as old: `now - at < maxAgeMs` took it as fresh until the clock caught
+ * up again, which could keep a list or a snapshot from refreshing, or a failed download from being retried, for days.
+ */
+fun ageWithin(at: Long, now: Long, maxAgeMs: Long): Boolean = now - at in 0 until maxAgeMs
+
 /** A value that is good for [maxAgeMs] after it was put (things that rarely change, asked for often). */
 class Expiring<T : Any>(private val maxAgeMs: Long, private val clock: () -> Long = { System.currentTimeMillis() }) {
     @Volatile

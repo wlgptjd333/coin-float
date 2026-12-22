@@ -655,7 +655,7 @@ class HyperliquidClient(
 
     private suspend fun groupCtx(dex: String): Map<String, JSONObject> {
         val cached = ctxCache[dex]
-        if (cached != null && System.currentTimeMillis() - cached.first < CTX_MAX_AGE_MS) return cached.second
+        if (cached != null && ageWithin(cached.first, System.currentTimeMillis(), CTX_MAX_AGE_MS)) return cached.second
         val body = JSONObject().put("type", "metaAndAssetCtxs").apply { if (dex.isNotEmpty()) put("dex", dex) }.toString()
         val arr = JSONArray(post(body, httpClient))
         // a malformed answer fails here as before instead of caching an empty group

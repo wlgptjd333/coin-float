@@ -84,7 +84,7 @@ class MarketDataRepository(
             now: Long,
             maxAgeMs: Long
         ): List<String> = symbols.map { it.uppercase() }.distinct().filter { s ->
-            now - (fetchedAt[s] ?: 0L) >= maxAgeMs &&
+            !ageWithin(fetchedAt[s] ?: 0L, now, maxAgeMs) &&
                 live[s]?.dayChangePercent() == null
         }
 
@@ -103,8 +103,8 @@ class MarketDataRepository(
          * the list used to be read once per process, so new listings stayed unsearchable until the process died.
          */
         fun venueNeedsLoad(loaded: Boolean, freshAt: Long?, failedAt: Long?, now: Long, refreshStale: Boolean): Boolean = when {
-            loaded && (!refreshStale || freshAt == null || now - freshAt < SymbolInfoCache.MAX_AGE_MS) -> false
-            now - (failedAt ?: 0L) < VENUE_RETRY_MS -> false
+            loaded && (!refreshStale || freshAt == null || ageWithin(freshAt, now, SymbolInfoCache.MAX_AGE_MS)) -> false
+            failedAt != null && ageWithin(failedAt, now, VENUE_RETRY_MS) -> false
             else -> true
         }
 
@@ -538,7 +538,7 @@ class MarketDataRepository(
 
     /** Refreshes the snapshot unless it is younger than [maxAgeMs]. Each venue that fails keeps its previous rows. */
     suspend fun loadMarketTickers(maxAgeMs: Long = 20_000L) = marketMutex.withLock {
-        if (System.currentTimeMillis() - marketLoadedAt < maxAgeMs) return@withLock
+        if (ageWithin(marketLoadedAt, System.currentTimeMillis(), maxAgeMs)) return@withLock
         val parts = coroutineScope {
             val b = async { runCatching { binanceClient.fetchAllTickers() }.onFailure { if (it is CancellationException) throw it }.getOrNull() }
             val h = async { runCatching { hyperliquidClient.fetchAllTickers() }.onFailure { if (it is CancellationException) throw it }.getOrNull() }
@@ -564,10 +564,10 @@ class MarketDataRepository(
 
     suspend fun loadMarketRadar(maxAgeMs: Long = 180_000L) = radarMutex.withLock {
         val now = System.currentTimeMillis()
-        if (now - radarLoadedAt < maxAgeMs) return@withLock
-        if (now - radarFailedAt < 30_000L) return@withLock
+        if (ageWithin(radarLoadedAt, now, maxAgeMs)) return@withLock
+        if (ageWithin(radarFailedAt, now, 30_000L)) return@withLock
         // Radar only inspects Binance USDT contracts: fetch Binance tickers + funding in parallel.
-        val useCachedTickers = now - marketLoadedAt < 60_000L &&
+        val useCachedTickers = ageWithin(marketLoadedAt, now, 60_000L) &&
             _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.BINANCE }
         val (fetchedRows, fetchedFunding) = coroutineScope {
             val tDef = if (useCachedTickers) null else async {
@@ -631,7 +631,7 @@ class MarketDataRepository(
             venueFreshAt[exchange] = freshAt
         }
         val now = System.currentTimeMillis()
-        if (freshAt == null || now - freshAt >= SymbolInfoCache.MAX_AGE_MS) venueFailedAt[exchange] = now
+        if (freshAt == null || !ageWithin(freshAt, now, SymbolInfoCache.MAX_AGE_MS)) venueFailedAt[exchange] = now
         exchange in loadedVenues
     }
 
@@ -664,7 +664,7 @@ class MarketDataRepository(
         }
         if (cached != null) {
             publishVenue(exchange, cached.symbols)
-            if (System.currentTimeMillis() - cached.savedAt < SymbolInfoCache.MAX_AGE_MS) return cached.savedAt
+            if (ageWithin(cached.savedAt, System.currentTimeMillis(), SymbolInfoCache.MAX_AGE_MS)) return cached.savedAt
         }
         val inUse = cached?.savedAt ?: venueFreshAt[exchange]
 
