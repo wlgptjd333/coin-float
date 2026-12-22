@@ -113,3 +113,11 @@ test('locking from the drawing list redraws the selection bar, so its lock shows
     assert.equal(d.lock, true);
     assert.ok(s.calls.rail > rail);
 });
+
+test('picking a drawing from the list while every drawing is hidden (숨기기) shows them again, so the selection is on screen', function () {
+    var s = drSheet([hl(1)], '15m');
+    s.DR.hidden = true;
+    s.open()[0].onclick();
+    assert.equal(s.DR.sel, 1);
+    assert.equal(s.DR.hidden, false, 'a selection bar for a drawing no one sees is gone: the drawings are shown again');
+});

@@ -31,8 +31,13 @@ function openDrawingList() {
         r.querySelector('.lk').onclick = function (e) { e.stopPropagation(); d.lock = !d.lock || undefined; DR.save(); refreshRail(); openDrawingList(); };
         r.querySelector('.ey').onclick = function (e) { e.stopPropagation(); d.hide = !d.hide || undefined; dropIfHidden(d); DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
         r.querySelector('.rm').onclick = function (e) { e.stopPropagation(); DR.list = DR.list.filter(function (x) { return x !== d; }); if (DR.sel === d.id) DR.sel = null; DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
-        // one hidden, or switched off for this interval (보임 tab), is not on screen: nothing to select
-        r.onclick = function () { if (!drawingVisible(d)) return; DR.sel = d.id; closeSheet(); refreshRail(); DR.redraw(); };
+        // one hidden, or switched off for this interval (보임 tab), is not on screen: nothing to select. With every drawing
+        // hidden (rail 숨기기) the row picks it and shows them again, as picking a drawing tool does
+        r.onclick = function () {
+            if (!drawingVisible(d)) return;
+            if (DR.hidden) { DR.hidden = false; LS.set('drHidden', false); }
+            DR.sel = d.id; closeSheet(); refreshRail(); DR.redraw();
+        };
         rows.push(r);
     });
     if (DR.list.length) {
