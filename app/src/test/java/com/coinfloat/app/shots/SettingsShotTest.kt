@@ -64,7 +64,7 @@ class SettingsShotTest {
             Group {
                 SwitchRow("시세창", checked = true, onCheckedChange = {}, subtitle = "코인 2개 표시 중")
                 GroupDivider()
-                SwitchRow("24시간 등락률 함께 표시", checked = false, onCheckedChange = {})
+                SwitchRow("24시간 등락률", checked = false, onCheckedChange = {})
                 GroupDivider()
                 ControlBlock("창 크기") {
                     Segmented(listOf(1 to "작게", 2 to "보통", 3 to "크게", 4 to "직접"), selected = 2, onSelect = {})

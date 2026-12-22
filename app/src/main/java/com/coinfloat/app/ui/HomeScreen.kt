@@ -138,7 +138,7 @@ fun HomeContent(
             Notice(
                 icon = Icons.Outlined.Layers,
                 title = "이 지역에서는 시세를 받을 수 없어요",
-                body = "Binance가 이 지역(미국 등)의 접속을 막고 있어요."
+                body = "Binance가 이 지역의 접속을 막고 있어요."
             )
         }
 
@@ -168,8 +168,8 @@ fun HomeContent(
             Spacer(Modifier.height(8.dp))
             Notice(
                 icon = Icons.Outlined.NotificationsNone,
-                title = "알림을 허용해야 알람이 울려요",
-                body = "시세창도 알림창에서 숨기거나 끌 수 있어요.",
+                // one line about what the permission is for here: the alarms, or the floating window's controls
+                title = if (alertsOn) "알림을 허용해야 알람이 울려요" else "알림을 허용하면 알림창에서 시세창을 끌 수 있어요",
                 tint = Cf.Accent
             ) {
                 PillButton("알림 허용", onRequestNotificationPermission)
