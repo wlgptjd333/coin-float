@@ -350,6 +350,7 @@ class FloatingOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val action = intent?.action ?: ACTION_START
         Log.d(TAG, "onStartCommand with action: $action")
 
@@ -361,7 +362,7 @@ class FloatingOverlayService : Service() {
         // A stale "hide" (e.g. from an old notification) must not leave a foreground service running
         // with nothing to show.
         if (action == ACTION_HIDE && !isServiceRunning && startJob?.isActive != true) {
-            stopSelf()
+            stopSelf(lastStartId)
             return START_NOT_STICKY
         }
 
@@ -426,6 +427,11 @@ class FloatingOverlayService : Service() {
 
     private var startJob: Job? = null
     private var stopJob: Job? = null
+    // The newest command handled. Every stop passes it to stopSelf: a start that is already on its way (the switch turned
+    // back on while "off" was still being saved) has a newer id, so the service stays for it. A plain stopSelf() ended the
+    // service anyway: the window did not come up although it had just been turned on, and since that start came through
+    // startForegroundService, Android counted the service ending before its startForeground as a crash of the app.
+    private var lastStartId = 0
 
     private fun handleStart() {
         Log.d(TAG, "handleStart: starting foreground service and overlay")
@@ -483,7 +489,7 @@ class FloatingOverlayService : Service() {
                 try {
                     settingsRepository.updateOverlayVisible(false)
                 } finally {
-                    if (!_isServiceActive.value && !isServiceRunning) stopSelf()
+                    if (!_isServiceActive.value && !isServiceRunning) stopSelf(lastStartId)
                 }
             }
             return
@@ -514,7 +520,7 @@ class FloatingOverlayService : Service() {
     /** Stops like [handleStop] but leaves "service enabled" as it is (used when the permission is missing). */
     private fun stopWithoutForgetting() {
         tearDown()
-        stopSelf()
+        stopSelf(lastStartId)
     }
 
     private fun tearDown() {
@@ -538,7 +544,7 @@ class FloatingOverlayService : Service() {
             try {
                 settingsRepository.updateServiceEnabled(false)
             } finally {
-                if (!_isServiceActive.value && !isServiceRunning) stopSelf()
+                if (!_isServiceActive.value && !isServiceRunning) stopSelf(lastStartId)
             }
         }
     }
