@@ -233,3 +233,26 @@ test('dragging an anchored VWAP\'s handle puts it on the candle under the finger
     s.onMove(ev(127, 200));                                          // dragged 2.3 candles left: logical 2.7, on candle 3
     assert.equal(d.a.time, T0 + 3 * 3600);
 });
+
+test('a second finger (a pinch) before the end point of a tap-tap line keeps its first point and hint', function () {
+    var s = geo([['function anchorAt(', '// ---- interaction'], ['function onDown(', 'function onMove('], ['function cancelGesture()', 'function swallow(']], '1h', rows(3600, 10));
+    var hints = [], tools = [];
+    s.DR = { list: [], tool: 'trend', draft: null, hidden: false, redraw: function () {} };
+    s.rpPicking = function () { return false; }; s.inMain = function () { return true; }; s.local = function (e) { return { x: e.x, y: e.y }; };
+    s.wrap = { setPointerCapture: function () {} }; s.ONE_POINT = {}; s.cloneA = function (a) { return { time: a.time, price: a.price }; };
+    s.showHint = function (m) { hints.push(m); }; s.setTool = function (t) { tools.push(t); s.DR.tool = t; s.DR.draft = null; hints.push('first'); };
+    var ev = function (x, primary) { return { x: x, y: 200, pointerId: primary ? 1 : 2, isPrimary: primary, target: {}, stopPropagation: function () {}, preventDefault: function () {} }; };
+    // the first tap put the start point down and waits for the end point
+    s.DR.draft = { id: 0, type: 'trend', a: { time: T0 + 2 * 3600, price: 300 }, b: { time: T0 + 2 * 3600, price: 300 }, awaiting: true };
+    s.onDown(ev(160, true));                                          // finger one goes down ...
+    s.onDown(ev(190, false));                                         // ... and a second one: a pinch
+    assert.ok(s.DR.draft, 'the start point was thrown away');
+    assert.equal(s.DR.draft.awaiting, true, 'the next tap still places the end point');
+    assert.equal(s.DR.draft.a.time, T0 + 2 * 3600);
+    assert.equal(hints[hints.length - 1], '끝점을 누르세요', 'the hint was cleared while the tool stayed on');
+    // a drag that draws the whole line at once starts again from its first point, with its hint
+    s.DR.draft = null; s.gesture = null;
+    s.onDown(ev(160, true)); s.onDown(ev(190, false));
+    assert.equal(s.DR.draft, null);
+    assert.deepEqual(tools, ['trend'], 'the tool is set again, which puts its first hint back');
+});

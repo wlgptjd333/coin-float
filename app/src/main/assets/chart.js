@@ -3763,7 +3763,7 @@ function onDown(e) {
     if (!inMain(p) || !candles.length) return;
     if (DR.tool) {
         var a = anchorAt(p, true); if (!a) return;
-        if (DR.draft && DR.draft.awaiting) { DR.draft.b = a; DR.draft.awaiting = false; gesture = { mode: 'create', startP: p, moved: true }; }
+        if (DR.draft && DR.draft.awaiting) { DR.draft.b = a; DR.draft.awaiting = false; gesture = { mode: 'create', startP: p, moved: true, second: true }; }
         else if (ONE_POINT[DR.tool]) { DR.draft = { id: 0, type: DR.tool, a: a }; gesture = { mode: 'create', startP: p, moved: true }; }
         else { DR.draft = { id: 0, type: DR.tool, a: a, b: cloneA(a) }; gesture = { mode: 'create', startP: p, moved: false }; }
     } else {
@@ -3857,13 +3857,18 @@ function onUp(e) {
 }
 // A drag that does not finish (a second finger for a pinch, the system taking the touch) puts the drawing back where
 // it was: it was moved on screen only, never saved, so it jumped back on the next start and its line alert stayed behind.
+// A second finger while the end point of a tap-tap drawing goes down (to zoom before placing it) keeps the first point
+// and its hint; any other drawing being made starts again from its first point, with that hint.
 function cancelGesture() {
-    var g = gesture; gesture = null; DR.draft = null;
+    var g = gesture; gesture = null;
     if (g && g.d && g.moved && g.snap) {
         var d = g.d, o = JSON.parse(g.snap);
         Object.keys(d).forEach(function (k) { if (!(k in o)) delete d[k]; });
         Object.keys(o).forEach(function (k) { d[k] = o[k]; });
     }
+    if (g && g.mode === 'create' && g.second && DR.draft && DR.tool) { DR.draft.awaiting = true; showHint('끝점을 누르세요'); DR.redraw(); return; }
+    DR.draft = null;
+    if (g && g.mode === 'create' && DR.tool) { setTool(DR.tool); return; }
     showHint(''); DR.redraw();
 }
 function swallow(e) {
