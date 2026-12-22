@@ -425,12 +425,14 @@ object AlertEngine {
         return null
     }
 
-    /** Bollinger bands like ta.bb: SMA and the population standard deviation of the closes. */
-    fun bollinger(close: DoubleArray, len: Int, mult: Double): Pair<DoubleArray, DoubleArray> {
-        val mid = sma(close, len)
+    /**
+     * Bollinger bands like ta.bb: SMA and the population standard deviation of the closes. The deviation is worked
+     * out only from index [from] on (NaN before it), with the same sums in the same order as for the whole series.
+     */
+    fun bollinger(close: DoubleArray, len: Int, mult: Double, mid: DoubleArray = sma(close, len), from: Int = 0): Pair<DoubleArray, DoubleArray> {
         val up = DoubleArray(close.size) { Double.NaN }
         val lo = DoubleArray(close.size) { Double.NaN }
-        for (i in close.indices) {
+        for (i in max(0, from) until close.size) {
             if (mid[i].isNaN()) continue
             var sq = 0.0
             for (j in i - len + 1..i) { val d = close[j] - mid[i]; sq += d * d }
@@ -485,14 +487,14 @@ object AlertEngine {
                 if (down && crossDn(m[a], m[z], ref[a], ref[z])) return Signal(t, "$cond-dn-$t", "MACD $what 아래로 교차", "MACD ${fmtP(m[z])}", "MACD↓", dir = -1)
             }
             "bb" -> {
-                val (u, l) = bollinger(close, len, bbm)
+                val (u, l) = bollinger(close, len, bbm, from = a)
                 if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bb-up-$t", "볼린저 밴드 위로 돌파", "상단 ${fmtP(u[z])} 위에서 마감", "BB↑", dir = 1)
                 if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bb-dn-$t", "볼린저 밴드 아래로 이탈", "하단 ${fmtP(l[z])} 아래에서 마감", "BB↓", dir = -1)
             }
             "bbsq" -> {
                 if (n < max(len, 100) + 2) return null
                 val mid = sma(close, len)
-                val (u, l) = bollinger(close, len, bbm)
+                val (u, l) = bollinger(close, len, bbm, mid, max(0, a - 99))
                 val curW = if (!mid[a].isNaN() && mid[a] > 0) (u[a] - l[a]) / mid[a] else Double.NaN
                 if (curW.isNaN()) return null
                 var below = 0
