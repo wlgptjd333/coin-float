@@ -231,7 +231,7 @@ fun SettingsContent(
                     ms = settings.chartRefreshMs,
                     presets = RefreshInterval.CHART_PRESETS,
                     tag = if (settings.chartRefreshMs <= RefreshInterval.CHART_MIN_MS) "실시간" else null,
-                    rangeHint = "초  (0.25 ~ 60)",
+                    rangeHint = "초 · 0.25 ~ 60",
                     parse = RefreshInterval::parseChartSeconds,
                     note = null,
                     onChange = onChartRefreshMsChange
@@ -323,7 +323,7 @@ private fun RefreshIntervalBlock(ms: Long, onChange: (Long) -> Unit) {
         ms = ms,
         presets = RefreshInterval.PRESETS,
         tag = tag,
-        rangeHint = "초  (0.1 ~ 60)",
+        rangeHint = "초 · 0.1 ~ 60",
         parse = RefreshInterval::parseSeconds,
         note = refreshIntervalNote(ms),
         onChange = onChange
