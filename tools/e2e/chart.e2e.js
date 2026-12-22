@@ -1174,3 +1174,28 @@ test('wiki and help pages: a title, one sentence and a few rows, no advice or fi
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('a page opened in a background tab keeps its live feeds closed until it is looked at', async () => {
+  // web.js keeps one light price stream for the tab title while hidden (by design); the chart's own candle and market
+  // subscriptions must wait for the first look
+  const sent = [];
+  const init = () => {
+    window.__hidden = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (window.__hidden ? 'hidden' : 'visible') });
+  };
+  const o = await open({ init, ws: ws => { ws.onMessage(m => sent.push(String(m))); } });
+  try {
+    const { page } = o;
+    await page.waitForTimeout(1500);
+    assert.strictEqual(await page.evaluate(() => window.CF.active()), false, 'boot saw the hidden tab');
+    assert.ok(await page.evaluate(() => window.__cf.candles.length > 0), 'the candles still load, ready for the first look');
+    const chartSubs = () => sent.filter(m => /@kline|@aggTrade|@depth|@forceOrder/.test(m));
+    assert.deepStrictEqual(chartSubs(), [], 'no chart subscription while nobody has looked');
+    await page.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForTimeout(1200);
+    assert.strictEqual(await page.evaluate(() => window.CF.active()), true);
+    assert.ok(chartSubs().some(m => /@kline/.test(m)), 'live once shown: ' + sent.join(' | ').slice(0, 300));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
