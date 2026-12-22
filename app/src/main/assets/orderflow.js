@@ -35,10 +35,9 @@ function minuteOf(T) { return Math.floor(T / 60000) * 60; }
 // together and the order's dollar size picks its class. Per minute and class: taker buys and sells in dollars
 // (m.sz[2 * class] = buys, [2 * class + 1] = sells). Binance only: the other exchanges' trades carry other id schemes.
 var SIZE_EDGES = [1e3, 1e4, 1e5, 1e6];           // < $1K | $1K-10K | $10K-100K | $100K-1M | $1M+
-var sizeChan = {}, sizeT = 0;                    // 'l' live, 'h' history: the order being put together
+var sizeChan = {}, sizeT = null;                 // 'l' live, 'h' history: the order being put together
 function sizeClass(usd) { for (var i = 0; i < SIZE_EDGES.length; i++) if (usd < SIZE_EDGES[i]) return i; return SIZE_EDGES.length; }
 function sizeFlush(chan) {
-    if (chan === 'l') { clearTimeout(sizeT); sizeT = 0; }
     var p = sizeChan[chan]; if (!p) return;
     sizeChan[chan] = null;
     var mt = minuteOf(p.T), m = E.min.get(mt);
@@ -52,7 +51,7 @@ function sizeFeed(chan, T, price, qty, buy) {
     if (p && p.T === T && p.buy === buy) { p.usd += price * qty; return; }
     if (p) sizeFlush(chan);
     sizeChan[chan] = { T: T, buy: buy, usd: price * qty };
-    if (chan === 'l' && !sizeT) sizeT = setTimeout(function () { sizeT = 0; sizeFlush('l'); }, 500);
+    if (chan === 'l') (sizeT || (sizeT = CF.orderTimer(500, function () { sizeFlush('l'); }))).begin();   // the last order closes 0.5 s on
 }
 // dollars per class over [t0, t1) seconds: [buy0, sell0, buy1, sell1 ...], or null when no minute of it is held
 function sizes(t0, t1) {
@@ -120,7 +119,9 @@ function onAgg(d) {
     else { E.liveLast = id; addCov(id, id, T, T); }
     E.liveLast = id; E.liveT = T;
     for (var i = 0; i < E.listeners.length; i++) { try { E.listeners[i]({ src: 'bn', T: T, p: price, q: qty, buy: buy }); } catch (e) { console.error(e); } }
-    CF.redraw();
+    // the chart pane shows trades only as footprint cells (zoomed in) and in the volume profile: with the engine running
+    // for the DOM ladder, the whale CVD or a zoomed-out footprint, each trade repainted the pane 4 times a second for nothing
+    if (fp.active || CF.ind.vp) CF.redraw();
 }
 
 // ---- history (newest first, throttled) ---------------------------------------------------------------------------------
@@ -345,7 +346,7 @@ function engineRelease(history) {
     xSync();                                                              // the CVD may still want the other exchanges
     clearInterval(E.pruneT); E.pruneT = 0;
     clearTimeout(E.bf.timer); E.bf.timer = 0; E.bf.q = []; E.bf.cur = null;
-    sizeFlush('l');
+    sizeFlush('l'); if (sizeT) sizeT.cancel();
     save();
     E.liveR = null;
     E.histInFlight = false;
@@ -754,9 +755,11 @@ function domTrade(t) {
     }
     dom.tver++;
 }
+var TAPE_KEEP = 400;
 function domOrder(o) {
     o.p = o.pq / o.q; o.usd = o.pq;
-    dom.orders.unshift(o); if (dom.orders.length > 400) dom.orders.length = 400;
+    // newest last, the newest TAPE_KEEP read: an unshift moved the whole list for every order (50 a second when busy)
+    dom.orders.push(o); if (dom.orders.length > 2 * TAPE_KEEP) dom.orders.splice(0, dom.orders.length - TAPE_KEEP);
     dom.over++;
 }
 var XLETTER = { by: 'Y', ok: 'O', hl: 'H' };
@@ -786,18 +789,26 @@ function domDraw(force) {
     var cfg = CF.S('dom'), q = B.quotes(); if (!q) return;
     var step = domStep(), rowH = 17, midH = 30, GH = 18, n = Math.max(3, Math.floor((H - midH - GH) / 2 / rowH));
     var a0 = Math.ceil(q.ask / step - 1e-9), b0 = Math.floor(q.bid / step + 1e-9);
-    var asks = new Float64Array(n), bids = new Float64Array(n), i;
-    B.asks.forEach(function (qty, p) { var k = Math.ceil(p / step - 1e-9) - a0; if (k >= 0 && k < n) asks[k] += qty; });
-    B.bids.forEach(function (qty, p) { var k = b0 - Math.floor(p / step + 1e-9); if (k >= 0 && k < n) bids[k] += qty; });
-    var single = Array.prototype.slice.call(asks).concat(Array.prototype.slice.call(bids)).filter(function (v) { return v > 0; }).sort(function (x, y) { return x - y; });
-    var med = single.length ? single[Math.floor(single.length / 2)] : 0;
-    var sumA = 0, sumB = 0; for (i = 0; i < n; i++) { sumA += asks[i]; sumB += bids[i]; }
+    // the rows' resting size: the whole book is walked only when it changed. The ladder redraws 5 times a second for the
+    // trades (last price, traded column) while the 500 ms book changes twice, and the walk is over every level held
+    // (thousands on a busy coin, far more than the rows on screen).
+    var asks, bids, med, sumA, sumB, max, i, bk = B.ver + '|' + step + '|' + a0 + '|' + b0 + '|' + n + '|' + (cfg.cum ? 1 : 0), bc = dom.bkCache;
+    if (bc && bc.k === bk) { asks = bc.asks; bids = bc.bids; med = bc.med; sumA = bc.sumA; sumB = bc.sumB; max = bc.max; }
+    else {
+        asks = new Float64Array(n); bids = new Float64Array(n);
+        B.asks.forEach(function (qty, p) { var k = Math.ceil(p / step - 1e-9) - a0; if (k >= 0 && k < n) asks[k] += qty; });
+        B.bids.forEach(function (qty, p) { var k = b0 - Math.floor(p / step + 1e-9); if (k >= 0 && k < n) bids[k] += qty; });
+        var single = Array.prototype.slice.call(asks).concat(Array.prototype.slice.call(bids)).filter(function (v) { return v > 0; }).sort(function (x, y) { return x - y; });
+        med = single.length ? single[Math.floor(single.length / 2)] : 0;
+        sumA = 0; sumB = 0; for (i = 0; i < n; i++) { sumA += asks[i]; sumB += bids[i]; }
+        if (cfg.cum) { for (i = 1; i < n; i++) { asks[i] += asks[i - 1]; bids[i] += bids[i - 1]; } }
+        max = 0; for (i = 0; i < n; i++) max = Math.max(max, asks[i], bids[i]); if (!max) max = 1;
+        dom.bkCache = { k: bk, asks: asks, bids: bids, med: med, sumA: sumA, sumB: sumB, max: max };
+    }
     // liquidity a second or two ago, per row, to show what was added or pulled since
     var nowMs = Date.now(), ref = null, cur = new Map();
     dom.snaps = dom.snaps || [];
     for (i = 0; i < dom.snaps.length; i++) if (dom.snaps[i].step === step && nowMs - dom.snaps[i].t >= 1500) ref = dom.snaps[i];
-    if (cfg.cum) { for (i = 1; i < n; i++) { asks[i] += asks[i - 1]; bids[i] += bids[i - 1]; } }
-    var max = 0; for (i = 0; i < n; i++) max = Math.max(max, asks[i], bids[i]); if (!max) max = 1;
     // traded in the last 5 minutes, per row: cached per trade version & grid so 100ms book diffs don't rescan E.min
     var tBuy, tSell, tmax = 0;
     if (cfg.traded && E.tick > 0) {
@@ -877,7 +888,7 @@ function domDraw(force) {
     for (var k = 0; k < n; k++) row(top - (k + 1) * rowH, (a0 + k) * step, asks[k], ra ? ra[k] : asks[k] - (k ? asks[k - 1] : 0), true, k);
     for (k = 0; k < n; k++) row(top + midH + k * rowH, (b0 - k) * step, bids[k], rb ? rb[k] : bids[k] - (k ? bids[k - 1] : 0), false, n + k);
     // middle: last trade price and the row step
-    var last = dom.orders[0] || dom.pend, lp = last ? (last.p || last.pq / last.q) : (q.bid + q.ask) / 2;
+    var last = dom.orders[dom.orders.length - 1] || dom.pend, lp = last ? (last.p || last.pq / last.q) : (q.bid + q.ask) / 2;
     ctx.fillStyle = CF.hexA(CF.C.ink, 0.06); ctx.fillRect(0, top, W, midH);
     var mf = FS + 3, mt = CF.fmtPrice(lp);
     while (mf > 8 && pxW(mt, mf) > W - 6) mf--;                          // the full last price always fits the panel
@@ -932,7 +943,7 @@ function tapeDraw(force) {
     dom.tapeDrawn = dom.over;
     tapePoolInit();
     var cfg = CF.S('dom'), min = +cfg.min, big = +cfg.big, shown = 0;
-    for (var i = 0; i < dom.orders.length && shown < 120; i++) {
+    for (var i = dom.orders.length - 1; i >= Math.max(0, dom.orders.length - TAPE_KEEP) && shown < 120; i--) {
         var o = dom.orders[i]; if (o.usd < min) continue;
         var row = tapeRowAt(shown++), col = o.buy ? CF.C.up : CF.C.down, hi = o.usd >= big;
         row.el.style.display = '';
@@ -970,13 +981,13 @@ function domSyncStream() {
 }
 CF.registerFeature('dom', {
     start: function () {
-        dom.on = true; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true; dom.trCache = null;
+        dom.on = true; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true; dom.trCache = null; dom.bkCache = null;
         domBuild(); dom.el.style.display = '';
         domFast(); domSyncStream(); domLayout();
         window.addEventListener('resize', domLayout);
     },
     stop: function () {
-        dom.on = false; dom.snaps = []; dom.geo = []; dom.trCache = null;
+        dom.on = false; dom.snaps = []; dom.geo = []; dom.trCache = null; dom.bkCache = null;
         clearInterval(dom.timer); dom.timer = 0; dom.timerMs = 0;
         domSyncStream();
         if (dom.fastOn) { dom.fastOn = false; FL.Book.setFast(false); }
