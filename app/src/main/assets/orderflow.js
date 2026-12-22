@@ -301,20 +301,27 @@ function load(sym, tick) {
 // ---- lifecycle ---------------------------------------------------------------------------------------------------------
 // Trades are binned by a fixed price step per symbol: the exchange tick, or a nice multiple of it near 0.002 % of the
 // price (BTC: $2), so a day of a busy market stays a few MB. Footprint rows are multiples of this step.
+// A failed exchangeInfo used the chart's price precision as the tick and stored the step made from it for good: that coin
+// never asked again, and its footprint rows stayed on a guessed step. The guess is used for this session only (asked
+// again after TICK_RETRY_MS); a step made from the exchange tick is stored as before.
+var TICK_RETRY_MS = 10 * 60000, tickGuess = {};
 function tickFor(sym) {
-    var cache = LS.get('ofBin', {}) || {};
+    var cache = LS.get('ofBin', {}) || {}, g = tickGuess[sym];
     if (cache[sym]) return Promise.resolve(cache[sym]);
+    if (g && Date.now() - g.at < TICK_RETRY_MS) return Promise.resolve(g.bin);
+    var real = true;
     return getJson(FAPI + '/fapi/v1/exchangeInfo?symbol=' + sym).then(function (info) {
         var s = (info.symbols || []).filter(function (x) { return x.symbol === sym; })[0];
         var f = s && (s.filters || []).filter(function (x) { return x.filterType === 'PRICE_FILTER'; })[0];
         var t = f ? +f.tickSize : 0;
         if (!(t > 0)) throw new Error('no tick');
         return t;
-    }).catch(function () { return Math.pow(10, -CF.precision()); }).then(function (t) {
+    }).catch(function () { real = false; return Math.pow(10, -CF.precision()); }).then(function (t) {
         var cs = CF.candles(), p = cs.length ? cs[cs.length - 1].close : 0, want = p * 0.00002, m = 1;
         for (var i = 0; i < NICE.length && t * NICE[i] < want; i++) m = NICE[Math.min(i + 1, NICE.length - 1)];
         var bin = +(t * m).toPrecision(6);
-        cache[sym] = bin; LS.set('ofBin', cache);
+        if (real) { delete tickGuess[sym]; cache = LS.get('ofBin', {}) || {}; cache[sym] = bin; LS.set('ofBin', cache); }
+        else if (!g || Date.now() - g.at >= TICK_RETRY_MS) tickGuess[sym] = { bin: g ? g.bin : bin, at: Date.now() };   // the same guess all session
         return bin;
     });
 }
