@@ -161,6 +161,10 @@ function pump() {
             sizeFlush('h');
             if (n) addCov(job.from, job.to, t0, t1);
             bf.done += job.to - job.from + 1;
+            // this answer already reaches back past the history window: every older job holds only trades that prune()
+            // drops at once. A gap of hours (the chart left open in the background, then shown again) used to queue
+            // all of it, thousands of requests over most of an hour, newest first, for trades thrown away.
+            if (rows.length && +rows[0].T < histFloor()) dropOlder(job.from);
             CF.redraw(); CF.scheduleLegend();
         }).catch(function () {
             if (gen === E.gen) {
@@ -179,12 +183,20 @@ function pump() {
     }, wait);
 }
 function histHours() { return +CF.S('fp').hist || 4; }
+// the oldest trade time (ms) worth fetching: the footprint's history window (memFrom keeps an hour more for slack)
+function histFloor() { return Date.now() - histHours() * 3600000; }
+// forget the queued history jobs that end before id `below` (ids rise with time: they are all older)
+function dropOlder(below) {
+    var bf = E.bf, keep = [];
+    for (var i = 0; i < bf.q.length; i++) { var j = bf.q[i]; if (j.to < below) bf.done += j.to - j.from + 1; else keep.push(j); }
+    bf.q = keep;
+}
 // what is missing between the start of the history window and the first live trade, minus what the phone already has or already queued
 function startHistory(firstLive) {
     if (E.histInFlight || CF.secs() >= 14400) return;
     E.histStarted = true;
     E.histInFlight = true;
-    var gen = E.gen, from = Date.now() - histHours() * 3600000;
+    var gen = E.gen, from = histFloor();
     getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + E.sym + '&startTime=' + from + '&limit=1').then(function (r) {
         if (gen === E.gen) E.histInFlight = false;
         if (gen !== E.gen || !Array.isArray(r) || !r.length) return;
