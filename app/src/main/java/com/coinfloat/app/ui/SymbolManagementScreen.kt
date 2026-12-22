@@ -55,7 +55,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -268,7 +270,16 @@ fun SymbolsContent(
                                                 }
                                             )
                                         }
-                                        .semantics { contentDescription = "$base 순서 바꾸기 (끌기)" },
+                                        .semantics {
+                                            contentDescription = "$base 순서"
+                                            // TalkBack and switch users cannot drag: the same move as two actions
+                                            val list = current
+                                            val at = list.indexOf(symbol)
+                                            customActions = buildList {
+                                                if (at > 0) add(CustomAccessibilityAction("위로") { onMoveTo(symbol, at - 1); true })
+                                                if (at >= 0 && at < list.size - 1) add(CustomAccessibilityAction("아래로") { onMoveTo(symbol, at + 1); true })
+                                            }
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Default.DragHandle, contentDescription = null, tint = Cf.TextMuted, modifier = Modifier.size(22.dp))

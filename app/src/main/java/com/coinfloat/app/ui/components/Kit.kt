@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,7 +153,8 @@ fun ListRow(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (enabled) Cf.Text else Cf.TextFaint,
-                maxLines = 1,
+                // two lines: at a large font size a long setting name was cut to "시세창을 누르면 …"
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (subtitle != null) {
@@ -201,13 +206,14 @@ fun SwitchRow(
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null
 ) {
+    // the whole row is one switch: TalkBack reads "title, on/off" once, instead of a row and a separate switch
     ListRow(
         title = title,
+        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
         subtitle = subtitle,
         enabled = enabled,
-        onClick = { onCheckedChange(!checked) },
         leading = leading,
-        trailing = { CfSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) }
+        trailing = { CfSwitch(checked = checked, onCheckedChange = null, enabled = enabled) }
     )
 }
 
@@ -224,7 +230,8 @@ fun <T> Segmented(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Cf.Bg)
-            .padding(3.dp),
+            .padding(3.dp)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         options.forEach { (value, label) ->
@@ -234,8 +241,8 @@ fun <T> Segmented(
                     .weight(1f)
                     .heightIn(min = 38.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (on) Cf.SurfaceHigh else Color.Transparent)
-                    .clickable { onSelect(value) }
+                    .background(if (on) Cf.Selected else Color.Transparent)
+                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(value) })
                     .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
