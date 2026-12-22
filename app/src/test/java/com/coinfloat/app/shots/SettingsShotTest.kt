@@ -34,7 +34,7 @@ import java.io.File
 /** The settings building blocks and the floating-window preview, dark and light, to app/build/screens/. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w360dp-h900dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w360dp-h900dp-xxhdpi")
 class SettingsShotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
