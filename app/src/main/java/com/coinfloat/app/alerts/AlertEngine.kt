@@ -267,8 +267,8 @@ object AlertEngine {
         val r14 = if (rsiFilter) rsi14Last(bars) else Double.NaN
         val ratio = last.volume / avg
         val back = if (low) (last.close - last.low) / rng else 0.0
-        if (low && last.low < lo && back >= wick) {
-            if (rsiFilter && (r14.isNaN() || r14 >= 35.0)) return null
+        // with both sides on, a low that fails the RSI check still leaves the high side to look at
+        if (low && last.low < lo && back >= wick && (!rsiFilter || (!r14.isNaN() && r14 < 35.0))) {
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
             return Signal(last.openTime, "exh-low-${last.openTime}", "저점 소진",
                 "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 찍고 꼬리 ${Math.round(back * 100)}% 회복해 ${fmtP(last.close)}에서 마감$rsiNote",
@@ -392,10 +392,15 @@ object AlertEngine {
     /**
      * A price level or a line drawn on the chart: (t1, p1) - (t2, p2), times in ms, extended both ways; a horizontal line
      * has p1 == p2. Fires when the newest close is on the other side of the line than the close before it.
+     * `from` / `to` (ms, 0 = no end) keep it to the part that is drawn: a ray runs only one way from its start, a
+     * horizontal ray only right of its point. Both candles of the cross have to open inside.
      */
-    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, intervalMs: Long, up: Boolean, down: Boolean, label: String, log: Boolean = false, emaFilter: Boolean = false): Signal? {
+    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, intervalMs: Long, up: Boolean, down: Boolean, label: String, log: Boolean = false, emaFilter: Boolean = false,
+                  from: Long = 0L, to: Long = 0L): Signal? {
         val n = bars.size
         if (n < 2) return null
+        if (from > 0L && bars[n - 2].openTime < from) return null
+        if (to > 0L && bars[n - 1].openTime > to) return null
         fun at(t: Long): Double = when {
             t1 == t2 || p1 == p2 -> p1
             log && p1 > 0.0 && p2 > 0.0 -> p1 * Math.pow(p2 / p1, (t - t1).toDouble() / (t2 - t1).toDouble())
