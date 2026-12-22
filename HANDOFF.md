@@ -18,7 +18,7 @@
 | 웹 | https://coinfloat.byhyesung.com/ |
 | 릴리즈 | https://github.com/wlgptjd333/coin-float/releases/latest |
 | 도메인 | byhyesung.com (Cloudflare Registrar). coinfloat 서브도메인은 GitHub Pages로 CNAME, 문의 메일 support@는 Cloudflare Email Routing으로 전달 |
-| 데이터 | Binance USDⓈ-M 선물(TRADIFI_PERPETUAL 주식 · 원자재 포함), Hyperliquid(주 시장 + HIP-3 시장), Variational(30초 폴링, 캔들 없음) 공개 API. 차트 합산 기능은 Bybit · OKX · Hyperliquid · Bitfinex 공개 스트림도 사용 |
+| 데이터 | Binance USDⓈ-M 선물(TRADIFI_PERPETUAL 주식 · 원자재 포함), Hyperliquid(주 시장 + HIP-3 시장), Variational(30초 폴링, 캔들 없음, 1.99.27부터 검색 · 목록에서 제외하고 이미 담은 종목만 유지) 공개 API. 차트 합산 기능은 Bybit · OKX · Hyperliquid · Bitfinex 공개 스트림도 사용 |
 | 서버 | 자체 서버 없음. 로그인 · 설정 동기화는 Firebase(Authentication, Firestore, 프로젝트 `coin-float`)를 REST로 사용 |
 | 테스트 기기 | Galaxy S23+ (SM-S916N), Android 17 빌드. 최신 릴리즈를 `adb install -r`로 설치해 씀 |
 | 사용자 | 개발자가 아닙니다. 설명은 한국어로, 결과 위주로 해 주세요. |
