@@ -7,19 +7,24 @@
 // exported state, IndexedDB rows, localStorage bytes, JS heap after GC), the running timers and open sockets, and the
 // requests made in that hour by endpoint. Growth between hour 3 and hour 6 is a leak or a store with no bound;
 // requests in hours 4-6 are the steady-state cost of leaving the chart open.
-// Run: node --test --test-concurrency=1 tools/e2e/longrun.slow.js   (LONGRUN_HOURS=2 for a shorter run)
+// Run: node --test --test-concurrency=1 tools/e2e/longrun.slow.js   (LONGRUN_HOURS=2 for a shorter run; LONGRUN_WEB=1
+// for the web page, hidden as a background tab is: the page's own visibilitychange, and the tab title's price socket)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const { open, NOW, klines } = require('./harness');
 
-const HOURS = +(process.env.LONGRUN_HOURS || 6), STEP_MS = 10000, H = 36e5;
+const HOURS = +(process.env.LONGRUN_HOURS || 6), STEP_MS = 10000, H = 36e5, WEB = !!process.env.LONGRUN_WEB;
 const BASE = { BTCUSDT: 92000, ETHUSDT: 3100, SOLUSDT: 140 };
 const COINS = ['ETHUSDT', 'SOLUSDT', 'BTCUSDT'], IVS = ['1h', '5m', '15m'];
 const ON = ['oi', 'liq', 'liqmap', 'fund', 'lsr', 'depth', 'heat', 'fp', 'dom', 'bidask', 'trades', 'whale', 'cvd', 'vp', 'levels'];
 
 // after the fake clock: timers the page has pending (timeouts) and running (intervals), sockets open and ever opened
 const COUNT = () => {
+  // the web page hides as a tab does (document.hidden and its event); the app is told by setActive
+  window.__hid = false;
+  Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: () => window.__hid });
+  Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => (window.__hid ? 'hidden' : 'visible') });
   const pend = new Set(), iv = new Set(), st = window.setTimeout, ct = window.clearTimeout, si = window.setInterval, ci = window.clearInterval;
   window.setTimeout = function (fn, ms) { const a = [].slice.call(arguments, 2); const id = st(function () { pend.delete(id); if (typeof fn === 'function') fn.apply(this, a); }, ms); pend.add(id); return id; };
   window.clearTimeout = function (id) { pend.delete(id); return ct(id); };
@@ -123,8 +128,9 @@ test('long run: six hours open with hiding, coin and interval switches: bounded 
   let hidden = false;
   const sk = sockets(() => simNow);
   const o = await open({
-    app: true, iv: '15m', clock: NOW, now: () => simNow, ws: sk.ws, initAfterClock: COUNT,
-    fail: url => { const k = key(url), m = hidden ? away : reqs; m.set(k, (m.get(k) || 0) + 1); return false; }
+    app: !WEB, iv: '15m', clock: NOW, now: () => simNow, ws: sk.ws, initAfterClock: COUNT,
+    // (on the web, the alert watcher's candle checks run in a background tab by design: alerts.js, limit=501)
+    fail: url => { const k = (hidden && WEB && /\/klines\?.*limit=501/.test(url) ? 'alerts ' : '') + key(url), m = hidden ? away : reqs; m.set(k, (m.get(k) || 0) + 1); return false; }
   });
   const { page, ctx } = o;
   try {
@@ -139,6 +145,8 @@ test('long run: six hours open with hiding, coin and interval switches: bounded 
     simNow = await page.evaluate(() => Date.now());
     await page.evaluate(on => on.forEach(k => window.CF.setInd(k, true)), ON);
     const hours = [];
+    const show = on => page.evaluate(([on, web]) => { if (web) { window.__hid = !on; document.dispatchEvent(new Event('visibilitychange')); } else window.setActive(on); }, [on, WEB]);
+    if (WEB) await page.evaluate(() => window.CF.changeInterval('15m'));
     const advance = async ms => { await page.clock.runFor(ms); simNow = await page.evaluate(() => Date.now()); sk.step(); await page.waitForTimeout(40); };
     for (let h = 0; h < HOURS; h++) {
       reqs.clear();
@@ -147,10 +155,10 @@ test('long run: six hours open with hiding, coin and interval switches: bounded 
         // the hour's schedule (each action once, at the first step of its minute)
         if (m % 6e4 === 0) {
           if (min === 5) await page.evaluate(c => window.loadSymbol(c, '', ''), COINS[h % 3]);
-          if (min === 20) { await page.evaluate(() => window.setActive(false)); await page.waitForTimeout(100); hidden = true; }   // what was asked just before may still land
-          if (min === 27) { hidden = false; await page.evaluate(() => window.setActive(true)); }
+          if (min === 20) { await show(false); await page.waitForTimeout(100); hidden = true; }   // what was asked just before may still land
+          if (min === 27) { hidden = false; await show(true); }
           if (min === 40) await page.evaluate(iv => window.CF.changeInterval(iv), IVS[h % 3]);
-          if (min === 50) { await page.evaluate(() => window.setActive(false)); await page.waitForTimeout(20); await page.evaluate(() => window.setActive(true)); }   // a quick look away
+          if (min === 50) { await show(false); await page.waitForTimeout(20); await show(true); }   // a quick look away
         }
         await advance(STEP_MS);
       }
@@ -176,7 +184,7 @@ test('long run: six hours open with hiding, coin and interval switches: bounded 
     console.log('LONGRUN localStorage h' + a.h + ' ' + a.snap.lsBytes + ' -> h' + b.h + ' ' + b.snap.lsBytes + ' top ' + JSON.stringify(b.snap.lsTop));
     console.log('LONGRUN idb h' + a.h + ' ' + JSON.stringify(a.idb) + ' -> h' + b.h + ' ' + JSON.stringify(b.idb));
     assert.deepStrictEqual(o.errors, []);
-    assert.deepStrictEqual(Object.fromEntries(away), {}, 'requests while the app was hidden');
+    assert.deepStrictEqual(Object.fromEntries([...away].filter(e => !/^alerts /.test(e[0]))), {}, 'requests while the app was hidden');
     assert.ok(b.st.intervals <= a.st.intervals, 'intervals left running: ' + a.st.intervals + ' -> ' + b.st.intervals);
     assert.ok(b.st.timeouts <= a.st.timeouts + 5, 'timeouts piling up: ' + a.st.timeouts + ' -> ' + b.st.timeouts);
     assert.ok(b.st.sockets <= 4, 'sockets open: ' + JSON.stringify(b.st.socketUrls));
