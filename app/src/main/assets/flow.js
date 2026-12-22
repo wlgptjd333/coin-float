@@ -175,14 +175,14 @@ CF.defineSettings('liqmap', {
     fields: [
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'mode', t: 'sel', label: '보이기', def: 'all', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
+        { k: 'count', t: 'range', label: '막대 개수', def: 12, min: 3, max: 30, step: 1, unit: '개', showIf: function (c) { return c.mode === 'top'; } },
         { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'dual', opts: [['cyan', 'Ice Cyan'], ['dual', 'Cyan · Amber (방향 2색)'], ['amber', 'Amber'], ['custom', '직접 지정']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#38BDF8', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 34, min: 15, max: 90, step: 1, unit: '%' },
         { k: 'labels', t: 'bool', label: '금액 표시', def: true },
-        { t: 'sec', label: '큰 구간', adv: true },
-        { k: 'count', t: 'range', label: '큰 구간 개수', def: 6, min: 1, max: 12, step: 1 },
-        { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] }
+        { k: 'labelN', t: 'range', label: '금액 표시 개수', def: 6, min: 1, max: 15, step: 1, unit: '개', showIf: function (c) { return c.labels; } },
+        { k: 'lines', t: 'sel', label: '큰 구간 점선', adv: true, def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] }
     ]
 });
 
@@ -280,9 +280,10 @@ function oiDeltas(pts) {
 }
 CF.registerSub('oi', {
     create: function (pane, sid) {
-        var o = { line: chart.addSeries(LW.LineSeries, Object.assign({ color: '#FFB300', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: CF.compactFormat }, sid ? { priceScaleId: sid } : {}), pane) };
+        var o = { line: chart.addSeries(LW.LineSeries, Object.assign({ color: '#FFB300', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: CF.compactFormat,
+            autoscaleInfoProvider: CF.atLeast(function (lo, hi) { return 0.01 * Math.abs(lo + hi) / 2; }) }, sid ? { priceScaleId: sid } : {}), pane) };   // at least 1 % of the OI tall
         // the bars get their own (hidden) scale: billions of OI and millions of change do not share an axis
-        o.bars = chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: CF.compactFormat, priceScaleId: (sid || 'oi') + 'd' }, pane);
+        o.bars = chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: CF.compactFormat, priceScaleId: (sid || 'oi') + 'd', autoscaleInfoProvider: CF.aroundZero(function () { return 0.001 * Math.abs(oi.lastVal || 0); }) }, pane);
         try { o.bars.priceScale().applyOptions({ visible: false, scaleMargins: { top: 0.55, bottom: 0 } }); } catch (e) { /* ignore */ }
         return o;
     },
@@ -1996,12 +1997,28 @@ function paintLiqMap(ctx, w, h) {
     }
     paintLiqLevels(ctx, w, h, lmap.levels);
 }
+// The n biggest levels, `gap` px apart (up / down: the levels over and under the price, biggest first). Each side gets
+// a third of the places first: by size alone one side could take them all, and the map said nothing about the other.
+function lmPick(up, down, n, gap, yOf) {
+    var hot = new Set(), ys = [], val = function (c) { return c.L + c.S; };
+    function add(list, max) {
+        for (var i = 0, k = 0; i < list.length && k < max && hot.size < n; i++) {
+            var c = list[i], y = yOf(c.price);
+            if (hot.has(c) || y == null || ys.some(function (py) { return Math.abs(py - y) < gap; })) continue;   // pixels: the same on linear and log scales
+            ys.push(y); hot.add(c); k++;
+        }
+    }
+    var side = Math.floor(n / 3), first = up.length && (!down.length || val(up[0]) >= val(down[0])) ? [up, down] : [down, up];
+    add(first[0], side); add(first[1], side);
+    add(up.concat(down).sort(function (a, b) { return val(b) - val(a); }), n);
+    return hot;
+}
 function paintLiqLevels(ctx, w, h, levels) {
     if (!levels.length) return;
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
     var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right', curPx = lastPrice() || (pTop + pBot) / 2;
     // Cache hot-cluster ranking & pixel spacing per geometry/sweep key so crosshair moves & live ticks pay zero sorts
-    var hk = (lmap.swKey || lmap.seq) + '|' + levels.length + '|' + pTop + '|' + pBot + '|' + h + '|' + cfg.count + '|' + curPx + '|' + CF.S('chart').scale;
+    var hk = (lmap.swKey || lmap.seq) + '|' + levels.length + '|' + pTop + '|' + pBot + '|' + h + '|' + cfg.mode + '|' + cfg.count + '|' + (cfg.labels ? cfg.labelN : 0) + '|' + curPx + '|' + CF.S('chart').scale;
     var hc = lmap.hotCache;
     if (!hc || hc.k !== hk) {
         var max = 1, vis = [];
@@ -2012,21 +2029,14 @@ function paintLiqLevels(ctx, w, h, levels) {
         var byVal = function (a, b) { return (b.L + b.S) - (a.L + a.S); };
         var upC = vis.filter(function (c) { return c.price >= curPx; }).sort(byVal);
         var dnC = vis.filter(function (c) { return c.price < curPx; }).sort(byVal);
-        var hot = new Set(), hotRank = new Map(), ys = [];
-        function tryHot(c) {
-            if (!c || hot.size >= cfg.count || hot.has(c)) return false;
-            var y = CF.yOf(c.price);
-            if (y == null || ys.some(function (py) { return Math.abs(py - y) < 16; })) return false;   // pixel spacing: accurate on both linear & log scales
-            ys.push(y); hot.add(c); return true;
-        }
-        if (upC.length && (upC[0].L + upC[0].S) >= max * 0.20) tryHot(upC[0]);
-        if (dnC.length && (dnC[0].L + dnC[0].S) >= max * 0.20) tryHot(dnC[0]);
-        vis.slice().sort(byVal).forEach(function (c) { tryHot(c); });
+        var hotRank = new Map(), hot = lmPick(upC, dnC, cfg.mode === 'top' ? cfg.count : cfg.labels ? cfg.labelN : 6, cfg.mode === 'top' ? 10 : 16, CF.yOf);
         hot.forEach(function (c) {
             var r = (c.L + c.S) / max;
             hotRank.set(c, r >= 0.60 ? 1 : r >= 0.28 ? 2 : 3);
         });
-        hc = lmap.hotCache = { k: hk, vis: vis, max: max, hot: hot, hotRank: hotRank };
+        // the amounts: the biggest of those, again with both sides
+        var inHot = function (c) { return hot.has(c); };
+        hc = lmap.hotCache = { k: hk, vis: vis, max: max, hot: hot, hotRank: hotRank, named: cfg.labels ? lmPick(upC.filter(inHot), dnC.filter(inHot), cfg.labelN, 16, CF.yOf) : null };
     }
     var max = hc.max, vis = hc.vis, hot = hc.hot, hotRank = hc.hotRank;
     var only = cfg.mode !== 'all' ? hot : null;
@@ -2051,7 +2061,7 @@ function paintLiqLevels(ctx, w, h, levels) {
                 ctx.fillStyle = CF.hexA('#FFFFFF', Math.min(0.55, al * 0.65));
                 ctx.fillRect(R ? x0 : x0 + bw - 2, y - bh / 2, 2, bh);
             }
-            tops.push({ y: y, v: v, col: col, bw: bw, rk: rk });
+            if (!hc.named || hc.named.has(c)) tops.push({ y: y, v: v, col: col, bw: bw, rk: rk });
         } else {
             ctx.fillStyle = CF.hexA(col, baseAl * 0.26);
             ctx.fillRect(x0, y - 0.8, bw, 1.6);
@@ -2246,7 +2256,7 @@ CF.registerSub('fund', {
     name: 'Funding', color: function () { return '#F0B90B'; },
     create: function (pane, sid) {
         var pf = { type: 'custom', minMove: 0.0001, formatter: function (v) { return v.toFixed(4) + '%'; } };
-        return { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: false, priceFormat: pf }, sid ? { priceScaleId: sid } : {}), pane), pl: [] };
+        return { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: false, priceFormat: pf, autoscaleInfoProvider: CF.aroundZero(0.01) }, sid ? { priceScaleId: sid } : {}), pane), pl: [] };
     },
     style: function (o) {
         o.pl.forEach(function (l) { try { o.bars.removePriceLine(l); } catch (e) { /* gone */ } }); o.pl = [];
@@ -2307,7 +2317,7 @@ function lsrAt(list, t) {
 CF.registerSub('lsr', {
     name: 'L/S Ratio', color: function () { return '#F0B90B'; },
     create: function (pane, sid) {
-        var opt = function (c) { return Object.assign({ color: c, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 2, minMove: 0.01 } }, sid ? { priceScaleId: sid } : {}); };
+        var opt = function (c) { return Object.assign({ color: c, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 2, minMove: 0.01 }, autoscaleInfoProvider: CF.atLeast(0.2) }, sid ? { priceScaleId: sid } : {}); };
         var o = { acc: chart.addSeries(LW.LineSeries, opt('#F0B90B'), pane), top: chart.addSeries(LW.LineSeries, opt('#E040FB'), pane), taker: chart.addSeries(LW.LineSeries, opt('#00BCD4'), pane), pl: [] };
         o.pl.push(o.acc.createPriceLine({ price: 1, color: 'rgba(132,142,156,.45)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
         return o;
@@ -2329,5 +2339,5 @@ CF.registerFeature('lsr', {
     stop: function () { lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; }
 });
 
-window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
+window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
 })();
