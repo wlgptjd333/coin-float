@@ -213,3 +213,13 @@ test('소진 마커: the conditions are offered only while 저점 or 고점 소�
     ['조건', 'auto', 'mult', 'range', 'wick', 'len'].forEach(function (k) { assert.ok(on.indexOf(k) >= 0, k + ' shown'); });
     assert.ok(shownAll(def, { high: true }).indexOf('mult') < 0, 'the own values only without 추천 값');
 });
+
+test('주요 레벨: the line style and each colour are offered only while a line they change is on', function () {
+    var def = schemaOf('signals.js', 'levels', 'var lv = {');
+    var opens = shownAll(def, { day: false, week: false, dopen: true, wopen: false });
+    assert.ok(opens.indexOf('style') < 0, 'DO and WO are always dotted');
+    assert.ok(opens.indexOf('cDay') >= 0 && opens.indexOf('cWeek') < 0, 'DO takes the day colour, nothing the week one');
+    var dflt = shownAll(def, {});
+    ['style', 'cDay', 'cWeek'].forEach(function (k) { assert.ok(dflt.indexOf(k) >= 0, k + ' with the defaults'); });
+    assert.ok(shownAll(def, { day: false, wopen: true }).indexOf('cDay') < 0);
+});

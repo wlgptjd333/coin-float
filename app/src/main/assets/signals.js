@@ -293,11 +293,12 @@ CF.defineSettings('levels', {
         { k: 'week', t: 'bool', label: '지난주 고가 · 저가 (PWH · PWL)', def: true },
         { k: 'dopen', t: 'bool', label: '오늘 시작 가격 (DO)', def: false },
         { k: 'wopen', t: 'bool', label: '이번 주 시작 가격 (WO)', def: false },
-        { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']] },
+        // DO and WO are always drawn dotted: the line style is for the highs and lows
+        { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']], showIf: function (c) { return c.day || c.week; } },
         { k: 'labels', t: 'bool', label: '이름 표시', def: true },
         { k: 'lpos', t: 'sel', label: '이름 위치', def: 'axis', opts: [['axis', '가격 축'], ['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
-        { k: 'cDay', t: 'color', label: '하루 선 색', def: '#8FA3BF' },
-        { k: 'cWeek', t: 'color', label: '한 주 선 색', def: '#D4A853' }
+        { k: 'cDay', t: 'color', label: '하루 선 색', def: '#8FA3BF', showIf: function (c) { return c.day || c.dopen; } },
+        { k: 'cWeek', t: 'color', label: '한 주 선 색', def: '#D4A853', showIf: function (c) { return c.week || c.wopen; } }
     ]
 });
 var lv = { sym: '', at: 0, day: '', d: null, w: null, off: null, axOff: null, seq: 0, lastW: 0, lastH: 0 };
