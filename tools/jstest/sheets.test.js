@@ -54,7 +54,7 @@ function drSheet(list, iv, extra) {
         fmtPrice: String, logicalOfTime: Number, precision: function () { return 2; }, symbol: function () { return 'BTCUSDT'; },
         openSheet: function (t, rows) { opened.push(rows); }, closeSheet: function () { calls.closed++; },
         sectionTitle: fakeEl, noteRow: fakeEl, colorStrip: fakeEl, toast: function () {}, backState: function () {},
-        _sheets: { fldRow: fakeEl, swRow: fakeEl, syncSheetOpen: function () {}, setOnClose: function (fn) { calls.onClose = fn; } },
+        _sheets: { fldRow: fakeEl, swRow: fakeEl, labelHtml: function (t) { return t; }, syncSheetOpen: function () {}, setOnClose: function (fn) { calls.onClose = fn; } },
         _: {
             $: fakeEl, DR: DR, DR_TPL: {}, STYLE_KEYS: [], FIB_PRESETS: [], isFib: function () { return false; },
             drawingColor: function () { return '#fff'; }, escHtml: String, crosshairTimeFmt: String, TOOL_NAME: {},

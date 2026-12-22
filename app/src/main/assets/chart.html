@@ -233,12 +233,12 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 #flowpanel .tp .p { flex: 1; text-align: right; }
 #flowpanel .tp .v { min-width: 44px; text-align: right; }
 #flowpanel .tp.big .v { font-weight: 700; }
-.fpi-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 16px 10px; font-size: 12.5px; color: var(--muted); }
+.fpi-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 16px 10px; font-size: 14px; color: var(--muted); }
 .fpi-sum b { color: var(--text); font-weight: 600; }
 .fpi-sum b.up { color: var(--up); } .fpi-sum b.down { color: var(--down); }
-.fpi { padding: 0 12px 12px; font: 12px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.fpi { padding: 0 12px 12px; font: 13px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 .fpi-h, .fpi-r { display: grid; grid-template-columns: 1.3fr 1fr 1fr 0.9fr; gap: 6px; align-items: center; }
-.fpi-h { color: var(--muted); font-size: 11px; padding: 4px 4px; border-bottom: 1px solid var(--line); }
+.fpi-h { color: var(--muted); font-size: 13px; padding: 4px 4px; border-bottom: 1px solid var(--line); }
 .fpi-r { padding: 3px 4px; border-bottom: 1px solid rgba(var(--line-rgb), .45); }
 .fpi-r span { position: relative; text-align: right; }
 .fpi-r span:first-child { text-align: left; color: var(--text); }
@@ -370,7 +370,7 @@ body.pdragging, body.pdragging * { cursor: grabbing !important; user-select: non
 #to_latest svg { width: 16px; height: 16px; stroke-width: 2.2; }
 #hint {
     position: absolute; left: 8px; right: 8px; bottom: 40px; margin: 0 auto; width: fit-content; max-width: calc(100% - 16px); z-index: 9; padding: 6px 12px; border-radius: 14px;
-    background: rgba(var(--accent-rgb, 41, 98, 255), .92); color: var(--accent-fg, #fff); font-size: 12px; pointer-events: none; text-align: center;
+    background: rgba(var(--accent-rgb, 41, 98, 255), .92); color: var(--accent-fg, #fff); font-size: 13px; pointer-events: none; text-align: center;
 }
 #conn { position: absolute; top: 8px; left: 8px; right: 8px; margin: 0 auto; width: fit-content; max-width: calc(100% - 16px); z-index: 25; padding: 5px 12px; border-radius: 14px; background: rgba(240, 185, 11, .94); color: #1a1a1a; font-size: 11.5px; font-weight: 600; pointer-events: none; text-align: center; }
 #loading { position: absolute; inset: 0; z-index: 20; background: var(--bg); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; gap: 10px; transition: opacity .2s; pointer-events: none; }
@@ -379,13 +379,13 @@ body.pdragging, body.pdragging * { cursor: grabbing !important; user-select: non
 #loading.hide .spinner { animation: none; }
 .spinner { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-#toast { position: absolute; top: 44px; left: 12px; right: 12px; margin: 0 auto; width: fit-content; max-width: calc(100% - 24px); z-index: 120; padding: 7px 12px; border-radius: 14px; background: rgba(var(--panel-rgb), .97); border: 1px solid var(--line); font-size: 12px; display: flex; align-items: center; gap: 8px; }
+#toast { position: absolute; top: 44px; left: 12px; right: 12px; margin: 0 auto; width: fit-content; max-width: calc(100% - 24px); z-index: 120; padding: 7px 12px; border-radius: 14px; background: rgba(var(--panel-rgb), .97); border: 1px solid var(--line); font-size: 13px; display: flex; align-items: center; gap: 8px; }
 /* small floating pieces fade both ways; hidden they take no taps, and nothing runs while they are still */
 #toast, #conn, #hint, #dr_bar, #to_latest { opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .15s ease-in, transform .15s ease-in, visibility 0s linear .15s; }
 #toast, #conn { transform: translateY(-8px); }
 #to_latest { transform: scale(.8); }
 #toast.show, #conn.show, #hint.show, #dr_bar.show, #to_latest.show { opacity: 1; visibility: visible; transform: none; transition: opacity .2s ease-out, transform .2s cubic-bezier(.2, 0, 0, 1), visibility 0s; }
-#toast button { flex: 0 0 auto; white-space: nowrap; background: var(--accent); color: var(--accent-fg, #fff); border-radius: 10px; padding: 3px 9px; font-size: 11.5px; }
+#toast button { flex: 0 0 auto; white-space: nowrap; background: var(--accent); color: var(--accent-fg, #fff); border-radius: 10px; padding: 3px 9px; font-size: 13px; }
 
 /* ---- bottom sheet -------------------------------------------------------------------------------- */
 #sheet_bg { position: absolute; inset: 0; z-index: 100; background: rgba(0, 0, 0, .45); display: none; flex-direction: column; align-items: center; justify-content: flex-end; }
@@ -442,7 +442,7 @@ html.light #sheet_grip { box-shadow: 0 -6px 22px rgba(0, 0, 0, .12); }
 .fld .val { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
 .fld small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
 .fld input[type=number], .hex { width: 76px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--strong); font-size: 14px; padding: 5px 8px; text-align: right; -webkit-user-select: text; user-select: text; }
-.hex { width: 84px; text-align: left; font-size: 12px; padding: 4px 6px; }
+.hex { width: 84px; text-align: left; font-size: 13px; padding: 4px 6px; }
 .fld input[type=range] { width: 100%; margin: 6px 0 0; height: 22px; -webkit-appearance: none; appearance: none; background: transparent; --v: 50%; --rt: color-mix(in srgb, var(--muted) 30%, transparent); }
 .fld input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--v), var(--rt) var(--v)); }
 .fld input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; border: 0; background: var(--accent); }
@@ -453,13 +453,13 @@ html.light #sheet_grip { box-shadow: 0 -6px 22px rgba(0, 0, 0, .12); }
 .seg button { padding: 5px 10px; border-radius: 14px; border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .seg button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }
 .thgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; }
-.thcard { display: flex; flex-direction: column; gap: 7px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--line); text-align: left; color: var(--text); font-size: 12.5px; }
+.thcard { display: flex; flex-direction: column; gap: 7px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--line); text-align: left; color: var(--text); font-size: 13px; }
 .thcard.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .thsw { display: flex; height: 14px; border-radius: 7px; overflow: hidden; border: 1px solid rgba(var(--fg-rgb), .22); }   /* a border, not an inset shadow: the colour blocks painted over that, so white vanished on a light card */
 .thsw i { flex: 1; }
 .advb { display: block; width: 100%; margin: 6px 0 2px; padding: 11px 24px 6px; border: 0; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; text-align: left; }
 .advb.on { color: var(--text); }
-.tag { flex: 0 0 auto; min-height: 28px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--hair); background: rgba(var(--fg-rgb), .05); font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+.tag { flex: 0 0 auto; min-height: 28px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--hair); background: rgba(var(--fg-rgb), .05); font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
 .tag:active { background: var(--card-press); }
 .tag.down, .reset.down { color: var(--down); }     /* delete buttons: a class, so a palette switch recolours them */
 .thmore { margin-top: 8px; padding: 6px 2px; color: var(--muted); font-size: 12.5px; background: none; border: 0; }
@@ -514,11 +514,11 @@ textarea.memo { height: 112px; font: 14px/1.55 inherit; white-space: pre-wrap; b
 .cbx { flex: 0 0 20px; width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--faint); position: relative; }
 .cbx.on { background: var(--accent); border-color: var(--accent); }
 .cbx.on::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid var(--accent-fg, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.lbl2 { color: var(--muted); font-size: 12.5px; }
+.lbl2 { color: var(--muted); font-size: 14px; }
 .pin { width: 140px !important; }
 .tstep { display: flex; align-items: center; gap: 8px; }
-.tstep .tag { padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line); font-size: 11px; color: var(--text); }
-.tval { font-size: 12.5px; font-variant-numeric: tabular-nums; min-width: 96px; text-align: center; }
+.tstep .tag { padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line); font-size: 13px; color: var(--text); }
+.tval { font-size: 14px; font-variant-numeric: tabular-nums; min-width: 96px; text-align: center; }
 .dfoot { position: sticky; bottom: 0; background: var(--sheet); border-top: 1px solid var(--hair); padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); margin-top: 10px; z-index: 4; }
 .dfoot .tplmenu { max-height: min(36vh, 230px); overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 0; margin-bottom: 10px; background: var(--card); }
 #sheet:has(> .dfoot) { padding-bottom: 0; }
@@ -560,7 +560,7 @@ html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
 .switch { flex: 0 0 46px; width: 46px; height: 28px; border-radius: 14px; background: rgba(120, 120, 128, .32); }
 .switch::after { top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
 .switch.on::after { transform: translateX(18px); }
-.sec { padding: 20px 20px 6px; font-size: 12.5px; letter-spacing: 0; }
+.sec { padding: 20px 20px 6px; font-size: 13px; letter-spacing: 0; }
 .note { padding: 8px 20px 4px; font-size: 13px; line-height: 1.55; word-break: keep-all; }
 .gear { flex: 0 0 auto; font-size: 16px; width: 34px; height: 34px; padding: 0; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
 .fld { padding: 9px 16px; font-size: 15px; }
@@ -651,7 +651,7 @@ html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
 .bf-card .cs.edge-warn { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); color: var(--text); font-weight: 600; }
 .bf-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(var(--fg-rgb), .08); color: var(--muted); }
 .bf-badge.up { color: var(--up); } .bf-badge.down { color: var(--down); }
-.bf-del { padding: 2px 6px; font-size: 12px; color: var(--muted); border-radius: 6px; }
+.bf-del { padding: 2px 6px; font-size: 13px; color: var(--muted); border-radius: 6px; }
 .bf-ret { display: flex; gap: 10px; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .bf-ret b.up { color: var(--up); } .bf-ret b.down { color: var(--down); }
 /* ---- design system (1.52.0 + 1.84.0): rounded cards even inside .card-wrap, crisp light theme tokens ---------------- */
@@ -748,7 +748,7 @@ html.light .seg:not(.acts) > button.on { background: #fff; }
     <div id="mstrip" class="imm">
         <span id="ms_rng" class="ms-it off" title="24시간 저가 ~ 고가 사이에서 현재가의 위치"><span class="ms-k">24h</span><b id="ms_lo"></b><i class="ms-bar"><i id="ms_dot"></i></i><b id="ms_hi"></b></span>
         <span id="ms_fund" class="ms-it off" title="펀딩비: 플러스면 롱이, 마이너스면 숏이 내요. 옆 숫자는 다음 정산까지 남은 시간"><span class="ms-k">펀딩</span><b id="ms_fr"></b><span id="ms_who"></span><span id="ms_fcd" class="ms-k"></span></span>
-        <span id="ms_oi" class="ms-it off" title="미결제약정 (달러 환산)"><span class="ms-k">미결제</span><b id="ms_oiv"></b></span>
+        <span id="ms_oi" class="ms-it off" title="미결제약정 · 달러 환산"><span class="ms-k">미결제</span><b id="ms_oiv"></b></span>
         <span id="ms_kp" class="ms-it off" title="업비트 원화 가격과 해외 가격 × 환율의 차이"><span class="ms-k">김프</span><b id="ms_kpv"></b></span>
         <span id="ms_vol" class="ms-it off" title="24시간 거래대금"><span class="ms-k">거래대금</span><b id="ms_q"></b></span>
     </div>

@@ -2395,7 +2395,7 @@ var FIB_SLOTS = [
 var FIB_PRESETS = [
     ['core', '핵심 되돌림', '0.236 ~ 0.786 + 목표 1.618', [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618]],
     ['tv', '트레이딩뷰 기본', '0 ~ 1 + 확장 1.618 · 2.618 · 3.618 · 4.236', [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618, 3.618, 4.236]],
-    ['ote', 'OTE (ICT)', '진입 0.62 ~ 0.79 (중심 0.705), 목표 −0.27 · −0.62', [0, 0.5, 0.62, 0.705, 0.79, 1, -0.27, -0.62]],
+    ['ote', 'ICT OTE', '진입 0.62 ~ 0.79 · 중심 0.705, 목표 −0.27 · −0.62', [0, 0.5, 0.62, 0.705, 0.79, 1, -0.27, -0.62]],
     ['harmonic', '하모닉', '0.382 ~ 0.886, 1.13 · 1.272 · 1.618', [0.382, 0.5, 0.618, 0.786, 0.886, 1, 1.13, 1.272, 1.618]],
     ['ext', '확장 목표', '1 · 1.272 · 1.414 · 1.618 · 2 · 2.618', [0, 0.5, 1, 1.272, 1.414, 1.618, 2, 2.618]]
 ];
@@ -3597,7 +3597,7 @@ function openCompare(back) {
     });
     if (cmp.list.length < 3) {
         var add = document.createElement('div'); add.className = 'tplbox';
-        add.innerHTML = '<div class="tplmenu"><div class="tplrow"><input type="text" maxlength="20" placeholder="코인 이름 (예: ETH, SOL)" autocapitalize="characters"><button class="sv">추가</button></div></div><div class="seg acts" style="padding:8px 0 0"></div>';
+        add.innerHTML = '<div class="tplmenu"><div class="tplrow"><input type="text" maxlength="20" placeholder="예: ETH, SOL" autocapitalize="characters"><button class="sv">추가</button></div></div><div class="seg acts" style="padding:8px 0 0"></div>';
         var inp = add.querySelector('input'), seg = add.querySelector('.seg');
         inp.onclick = function (e) { e.stopPropagation(); };
         inp.onkeydown = function (e) { if (e.key === 'Enter') addSym(inp.value); };
@@ -3805,10 +3805,10 @@ function setTool(t) {
     DR.tool = t; DR.draft = null;
     document.body.classList.toggle('dr-tool', !!t);
     if (t && activePane) setActivePane(0);
-    var hints = { trend: '시작점을 누르세요', ray: '시작점을 누르세요', vline: '시간 위치를 누르세요', hline: '가격 위치를 누르세요', fib: '시작점을 누르세요', rect: '한쪽 모서리를 누르세요', measure: '시작점을 누르세요',
-        hray: '가격 위치를 누르세요', arrow: '시작점을 누르세요', channel: '추세선 시작점을 누르세요 · 그린 뒤 가운데 손잡이로 폭 조절', text: '글을 쓸 위치를 누르세요',
-        fibext: '추세 시작점을 누르세요 · 되돌림점은 손잡이로 조절', avwap: '기준이 될 봉을 누르세요', frvp: '범위 시작 봉을 누르세요',
-        long: '진입 가격을 누르세요 · 목표 · 손절은 손잡이로 조절', short: '진입 가격을 누르세요 · 목표 · 손절은 손잡이로 조절' };
+    var hints = { trend: '시작점을 눌러 주세요', ray: '시작점을 눌러 주세요', vline: '시간 위치를 눌러 주세요', hline: '가격 위치를 눌러 주세요', fib: '시작점을 눌러 주세요', rect: '한쪽 모서리를 눌러 주세요', measure: '시작점을 눌러 주세요',
+        hray: '가격 위치를 눌러 주세요', arrow: '시작점을 눌러 주세요', channel: '추세선 시작점을 눌러 주세요 · 그린 뒤 가운데 손잡이로 폭을 조절해요', text: '글을 쓸 위치를 눌러 주세요',
+        fibext: '추세 시작점을 눌러 주세요 · 되돌림점은 손잡이로 조절해요', avwap: '기준이 될 봉을 눌러 주세요', frvp: '범위 시작 봉을 눌러 주세요',
+        long: '진입 가격을 눌러 주세요 · 목표 · 손절은 손잡이로 조절해요', short: '진입 가격을 눌러 주세요 · 목표 · 손절은 손잡이로 조절해요' };
     showHint(t ? hints[t] : '');
     refreshRail(); DR.redraw();
 }
@@ -3905,7 +3905,7 @@ function onUp(e) {
     var g = gesture; gesture = null; swallowUntil = Date.now() + 350;
     if (g.mode === 'create') {
         var dr = DR.draft;
-        if (!ONE_POINT[dr.type] && !g.moved) { dr.awaiting = true; showHint('끝점을 누르세요'); DR.redraw(); return; }       // tap-tap flow
+        if (!ONE_POINT[dr.type] && !g.moved) { dr.awaiting = true; showHint('끝점을 눌러 주세요'); DR.redraw(); return; }       // tap-tap flow
         DR.draft = null;
         if (dr.type === 'measure') { DR.measure = dr; setTool(null); moveRead(dr); return; }
         dr.id = DR.nextId++; delete dr.awaiting; applyTemplate(dr); initDrawing(dr);
@@ -3930,7 +3930,7 @@ function cancelGesture() {
         Object.keys(d).forEach(function (k) { if (!(k in o)) delete d[k]; });
         Object.keys(o).forEach(function (k) { d[k] = o[k]; });
     }
-    if (g && g.mode === 'create' && g.second && DR.draft && DR.tool) { DR.draft.awaiting = true; showHint('끝점을 누르세요'); DR.redraw(); return; }
+    if (g && g.mode === 'create' && g.second && DR.draft && DR.tool) { DR.draft.awaiting = true; showHint('끝점을 눌러 주세요'); DR.redraw(); return; }
     DR.draft = null;
     if (g && g.mode === 'create' && DR.tool) { setTool(DR.tool); return; }
     showHint(''); DR.redraw();
@@ -4073,9 +4073,9 @@ var ICON = {
     list: '<svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>'
 };
 var TOOLS = [['cursor', '선택'], ['trend', '추세선'], ['ray', '연장선'], ['hray', '수평 레이'], ['hline', '수평선'], ['vline', '수직선'], ['arrow', '화살표'], ['channel', '평행 채널'],
-    ['fib', '피보나치'], ['fibext', '피보 확장'], ['rect', '사각형'], ['avwap', '앵커 VWAP'], ['frvp', '범위 매물대'], ['text', '텍스트'], ['long', '롱 포지션'], ['short', '숏 포지션'], ['measure', '측정']];
+    ['fib', '피보나치 되돌림'], ['fibext', '피보나치 확장'], ['rect', '사각형'], ['avwap', '앵커드 VWAP'], ['frvp', '고정 범위 매물대'], ['text', '텍스트'], ['long', '롱 포지션'], ['short', '숏 포지션'], ['measure', '측정']];
 var TOOL_NAME = {}; TOOLS.forEach(function (t) { TOOL_NAME[t[0]] = t[1]; });
-var RAIL_NAME = { long: '롱', short: '숏', hray: '수평레이', channel: '채널', fibext: '피보확장', avwap: 'AVWAP', frvp: '매물대' };   // what fits the narrow rail
+var RAIL_NAME = { long: '롱', short: '숏', hray: '수평레이', channel: '채널', fib: '피보나치', fibext: '피보확장', avwap: 'AVWAP', frvp: '매물대' };   // what fits the narrow rail
 var TOOL_GROUPS = [
     { id: 'cursor', tools: ['cursor'] },
     { id: 'lines', tools: ['trend', 'ray', 'hray', 'hline', 'vline', 'arrow', 'channel'] },
@@ -4835,7 +4835,7 @@ function checkConn() {
     if (!down) { connLostAt = 0; pill.className = ''; return; }
     if (!connLostAt) connLostAt = Date.now();
     if (Date.now() - connLostAt < 3500) return;                      // short blips are not worth a banner
-    pill.textContent = navigator.onLine === false ? '오프라인 · 네트워크를 확인하세요' : '실시간 연결 끊김 · 재연결 중…';
+    pill.textContent = navigator.onLine === false ? '오프라인 · 네트워크를 확인해 주세요' : '실시간 연결 끊김 · 재연결 중…';
     pill.className = 'show';
 }
 function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }

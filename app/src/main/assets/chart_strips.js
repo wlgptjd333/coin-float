@@ -220,7 +220,7 @@ function watchListBox(key, rerender) {
     if (!list.length) box.appendChild(noteRow('아래에서 종목을 더해 주세요'));
     if (list.length < WATCH_MAX) {
         var add = document.createElement('div');
-        add.innerHTML = '<div class="tplmenu"><div class="tplrow"><input type="text" maxlength="24" placeholder="종목 이름 (예: ETH, SOXL)" autocapitalize="characters"><button class="sv">추가</button></div></div><div class="seg acts" style="padding:8px 0 0"></div>';
+        add.innerHTML = '<div class="tplmenu"><div class="tplrow"><input type="text" maxlength="24" placeholder="예: ETH, SOXL" autocapitalize="characters"><button class="sv">추가</button></div></div><div class="seg acts" style="padding:8px 0 0"></div>';
         var inp = add.querySelector('input'), seg = add.querySelector('.seg');
         inp.onclick = function (e) { e.stopPropagation(); };
         var addSym = function (v) {
