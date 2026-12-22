@@ -14,11 +14,11 @@ var INTERVALS = [
 var SEC = {}; INTERVALS.forEach(function (i) { SEC[i[0]] = i[2]; });
 function intervalLabel(iv) { for (var i = 0; i < INTERVALS.length; i++) if (INTERVALS[i][0] === iv) return INTERVALS[i][1] + '봉'; return iv; }
 var REST = 'https://fapi.binance.com/fapi/v1/klines';
-// Other venues. Their symbols carry a prefix: "HL-BTC", "HL-XYZ-TSLA" (Hyperliquid, incl. its stock and commodity
-// markets), "VAR-SOXL" (Variational, which publishes prices but no candles). The order-flow features read Binance only.
+// Hyperliquid symbols carry a prefix: "HL-BTC", "HL-XYZ-TSLA" (incl. its stock and commodity markets). The order-flow
+// features read Binance only.
 var HL_INFO = 'https://api.hyperliquid.xyz/info', HL_WS = 'wss://api.hyperliquid.xyz/ws';
 var HL_IV = { '1m': 1, '3m': 1, '5m': 1, '15m': 1, '30m': 1, '1h': 1, '2h': 1, '4h': 1, '8h': 1, '12h': 1, '1d': 1, '3d': 1, '1w': 1, '1M': 1 };
-function venueOf(sym) { return /^HL-/.test(sym) ? 'hl' : /^VAR-/.test(sym) ? 'var' : 'bn'; }
+function venueOf(sym) { return /^HL-/.test(sym) ? 'hl' : 'bn'; }
 var MAX_BARS = 20000;                // history kept in memory: zooming out keeps loading older pages up to this
 var PAGE = 1500;                     // candles per history request (the exchange maximum)
 // candle width limits in px. 0.08 is ~5,000 candles per phone screen; beyond that every frame gets slow (measured),
@@ -4631,7 +4631,7 @@ function checkConn() {
     // Only the live socket decides. navigator.onLine is a hint for the wording: an Android WebView can report
     // "offline" long after the network is back (it misses the change while the app is in the background), which kept
     // the banner up although prices were streaming.
-    var venue = venueOf(symbol), live = venue === 'hl' ? hl.open : venue === 'var' || streams.market.open;   // Variational has no stream
+    var venue = venueOf(symbol), live = venue === 'hl' ? hl.open : streams.market.open;
     var down = active && started && candles.length > 0 && !live && !rpActive();
     if (!down) { connLostAt = 0; pill.className = ''; return; }
     if (!connLostAt) connLostAt = Date.now();
@@ -4771,7 +4771,7 @@ function hlCoin(key) {
 }
 function symLabel(sym) {
     var v = venueOf(sym);
-    return v === 'hl' ? (hlCoins[sym] || hlGuess(sym)) + ' · HL' : v === 'var' ? sym.slice(4) + ' · VAR' : sym;
+    return v === 'hl' ? (hlCoins[sym] || hlGuess(sym)) + ' · HL' : sym;
 }
 // Candles of any venue, as Binance-shaped rows (parseRows reads them all the same). q: { limit, endTime, startTime }.
 // Hyperliquid has no taker-buy volume: half the volume, so delta and CVD read flat rather than wrong.
@@ -4780,7 +4780,6 @@ function getKlines(sym, iv, q) {
     if (v === 'bn') {
         return netJson(REST + '?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&limit=' + q.limit + (q.endTime ? '&endTime=' + q.endTime : '') + (q.startTime ? '&startTime=' + q.startTime : ''));
     }
-    if (v === 'var') return Promise.reject(new Error('novenue'));
     if (!HL_IV[iv]) return Promise.reject(new Error('nointerval'));
     var end = q.endTime || Date.now(), start = q.startTime || end - q.limit * SEC[iv] * 1000;
     return hlCoin(sym).then(function (coin) {
@@ -4955,7 +4954,7 @@ function prefetch(seq) {
     }).then(function (idx) {
         if (idx === false || !live()) return;
         var want = [], seen = {}; seen[symbol] = 1;
-        var add = function (s) { if (s && !seen[s] && venueOf(s) !== 'var' && want.length < PF.MAX) { seen[s] = 1; want.push(s); } };
+        var add = function (s) { if (s && !seen[s] && want.length < PF.MAX) { seen[s] = 1; want.push(s); } };
         (Array.isArray(idx) ? idx : []).forEach(function (k) { add(String(k).split('|')[0]); });
         watchList().forEach(add);
         var i = 0;
@@ -5087,10 +5086,9 @@ function reload(symbolChanged) {
             var why = e && e.message || '';
             // the candles on screen are another coin's (or interval's): never leave them under this name. A failed retry of
             // the same coin and interval keeps what is there.
-            if (loadedKey !== symbol + '|' + interval || why === 'novenue' || why === 'nointerval') clearChart();
-            if (why === 'novenue' || why === 'nointerval') {
-                showLoadError(why === 'novenue' ? 'Variational은 차트를 제공하지 않아요. 가격은 홈과 시세창에서 볼 수 있어요.'
-                    : 'Hyperliquid는 ' + interval + ' 봉을 제공하지 않아요. 다른 시간 단위를 골라 주세요.');
+            if (loadedKey !== symbol + '|' + interval || why === 'nointerval') clearChart();
+            if (why === 'nointerval') {
+                showLoadError('Hyperliquid는 ' + interval + ' 봉을 제공하지 않아요. 다른 시간 단위를 골라 주세요.');
                 return;
             }
             // the old candles are still on screen (a failed retry of the same coin): a toast is enough
@@ -5270,7 +5268,6 @@ function unsubKline() {
 function subscribeKline() {
     unsubKline();
     var sym = symbol, intv = interval, venue = venueOf(sym);
-    if (venue === 'var') return;                                     // no live candles there
     if (venue === 'hl') {
         var my = klineSeq;
         hlCoin(sym).then(function (coin) {
@@ -5414,7 +5411,6 @@ function syncDayTicker() {
     dayName = want; setDayChange(null);
     if (!want) return;
     var sym = symbol, venue = venueOf(sym);
-    if (venue === 'var') return;                                     // Variational publishes no 24h figures
     if (venue === 'hl') {
         hlCoin(sym).then(function (coin) {
             if (dayName !== sym || dayHl) return;
