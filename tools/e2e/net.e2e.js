@@ -123,3 +123,46 @@ test('Sell Climax on a 1h chart takes the chart\'s own hours: the 1,500 hours ar
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+// ---- the spot CVD's own socket (Binance spot klines) -------------------------------------------------------------------
+async function spotSocket(extra) {
+  const socks = [];
+  const o = await open(Object.assign({ viewport: PHONE, app: true, clock: NOW, storage: CVD, ws: ws => {
+    if (!/\/\/stream\.binance\.com/.test(ws.url())) return;
+    const s = { ws, sent: [] }; socks.push(s); ws.onMessage(m => s.sent.push(String(m)));
+  } }, extra || {}));
+  const spot = [];
+  o.page.on('request', r => { if (/api\.binance\.com\/api\/v3\/klines/.test(r.url())) spot.push(new URL(r.url()).searchParams); });
+  await o.page.clock.runFor(3000); await o.page.waitForTimeout(300);
+  return { o, page: o.page, socks, spot };
+}
+test('spot CVD: a dropped spot socket comes back and asks for the spot candles that closed meanwhile', async () => {
+  const x = await spotSocket();
+  try {
+    assert.strictEqual(x.socks.length, 1, 'the spot kline socket is open');
+    x.spot.length = 0;
+    await x.socks[0].ws.close();                                          // dropped by the server (the 24-hour cut-off)
+    await x.page.clock.fastForward(5 * 60000);                              // 5 minutes: the next socket opens after the back-off
+    await cycle(x.page, 3000);
+    assert.ok(x.socks.length >= 2, 'opened again');
+    assert.strictEqual(x.spot.length, 1, 'the missed spot candles asked for: ' + x.spot.map(String).join(' | '));
+    assert.ok(x.spot[0].get('startTime') && +x.spot[0].get('limit') <= 10, 'only those: ' + x.spot[0]);
+    assert.deepStrictEqual(x.o.errors, []);
+  } finally { await x.o.browser.close(); }
+});
+test('spot CVD: a spot socket that went silent is asked once, then replaced', async () => {
+  const x = await spotSocket();
+  try {
+    assert.strictEqual(x.socks.length, 1);
+    await cycle(x.page, 31000);                                             // 30 s without a word
+    assert.ok(x.socks[0].sent.some(m => /LIST_SUBSCRIPTIONS/.test(m)), 'asked: ' + x.socks[0].sent.join(' '));
+    assert.strictEqual(x.socks.length, 1, 'not replaced yet');
+    await cycle(x.page, 12000);                                             // no answer
+    assert.strictEqual(x.socks.length, 2, 'replaced after no answer');
+    // an answering socket stays
+    x.socks[1].ws.onMessage(m => { if (/LIST_SUBSCRIPTIONS/.test(String(m))) x.socks[1].ws.send('{"result":[],"id":3}'); });
+    await cycle(x.page, 45000);
+    assert.strictEqual(x.socks.length, 2, 'an answering socket is kept');
+    assert.deepStrictEqual(x.o.errors, []);
+  } finally { await x.o.browser.close(); }
+});
