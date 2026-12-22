@@ -138,6 +138,15 @@ class HyperliquidClient(
             return out
         }
 
+        /**
+         * The listing from the main market and each HIP-3 group's coins (null where that group's request failed). A
+         * failed group used to drop out of the list, which is then saved as fresh for a day: one 429 during the daily
+         * refresh left that group's coins unsearchable, without their names or price steps, until the next day. Its coins
+         * from [previous] stay instead.
+         */
+        fun universeOf(main: List<SymbolInfo>, groups: List<Pair<String, List<SymbolInfo>?>>, previous: Collection<SymbolInfo>): List<SymbolInfo> =
+            main + groups.flatMap { (name, coins) -> coins ?: previous.filter { it.exchange == Exchange.HYPERLIQUID && dexOf(it.pair) == name } }
+
         /** perpDexs as (name, full name) of each HIP-3 market group; the main market (a null entry) is left out. */
         fun parseDexes(json: String): List<Pair<String, String>> {
             val arr = JSONArray(json)
@@ -550,22 +559,25 @@ class HyperliquidClient(
     private suspend fun dexes(): List<Pair<String, String>> =
         dexList.get() ?: parseDexes(post("{\"type\":\"perpDexs\"}", httpClient)).also { dexList.put(it) }
 
-    /** Every listed perpetual: the main market and each HIP-3 market. A market group that fails is left out. */
-    suspend fun fetchUniverse(): List<SymbolInfo> = withContext(Dispatchers.IO) {
+    /**
+     * Every listed perpetual: the main market and each HIP-3 market. A market group that fails keeps its coins from
+     * [previous] (the list in use), and is left out when there is none.
+     */
+    suspend fun fetchUniverse(previous: Collection<SymbolInfo> = emptyList()): List<SymbolInfo> = withContext(Dispatchers.IO) {
         val named = dexes()
         val main = parseMeta(post("{\"type\":\"meta\"}", httpClient), "")
         val others = coroutineScope {
             named.map { (name, fullName) ->
                 async {
-                    dexGate.withPermit {
+                    name to dexGate.withPermit {
                         runCatching {
                             parseMeta(post(JSONObject().put("type", "meta").put("dex", name).toString(), httpClient), fullName)
-                        }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
+                        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                     }
                 }
-            }.awaitAll().flatten()
+            }.awaitAll()
         }
-        main + others
+        universeOf(main, others, previous)
     }
 
     /** 24 h change and turnover of every market (main and HIP-3) for the market list. A group that fails is left out. */

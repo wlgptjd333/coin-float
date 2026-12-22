@@ -608,7 +608,7 @@ class MarketDataRepository(
         return try {
             val list = when (exchange) {
                 Exchange.BINANCE -> binanceClient.fetchExchangeInfo()
-                Exchange.HYPERLIQUID -> hyperliquidClient.fetchUniverse()
+                Exchange.HYPERLIQUID -> hyperliquidClient.fetchUniverse(_symbolInfoCache.value.values.filter { it.exchange == Exchange.HYPERLIQUID })
             }
             if (list.isEmpty()) return inUse
             publishVenue(exchange, list)
