@@ -1,0 +1,16 @@
+name: TEMP hl weekly probe
+on:
+  push:
+    branches: [claude/hl-week-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          now=$(($(date +%s)*1000)); start=$((now-60*86400000))
+          for iv in 1w 1d; do
+            curl -s -X POST https://api.hyperliquid.xyz/info -H 'content-type: application/json' \
+              -d "{\"type\":\"candleSnapshot\",\"req\":{\"coin\":\"BTC\",\"interval\":\"$iv\",\"startTime\":$start,\"endTime\":$now}}" \
+              | python3 -c "import sys,json,datetime;r=json.load(sys.stdin);print('$iv',len(r));[print(datetime.datetime.utcfromtimestamp(x['t']/1000).strftime('%a %Y-%m-%d %H:%M'), x['T']-x['t']+1) for x in r[-4:]]"
+          done
