@@ -1112,7 +1112,7 @@ function applyDiff(bids, asks, d) {
 }
 var Book = {
     users: 0, bids: new Map(), asks: new Map(), has: false, syncing: false, buf: [], lastU: 0, first: false, ver: 0,
-    name: null, sym: null, seq: 0, pruneT: 0, snapAt: 0, best: null, fast: 0, handler: null, redrawT: 0,
+    name: null, sym: null, seq: 0, pruneT: 0, snapAt: 0, best: null, fast: 0, handler: null, redrawT: 0, retryT: 0, fails: 0,
     // 500 ms updates are plenty for walls and the heatmap; the DOM ladder asks for 100 ms while it is open
     streamName: function () { return this.sym.toLowerCase() + (this.fast ? '@depth@100ms' : '@depth@500ms'); },
     setFast: function (on) {
@@ -1135,7 +1135,7 @@ var Book = {
         streams.pub.unsub(this.name, this.handler); this.reset(); this.seq++;
         XB.stop();
     },
-    reset: function () { clearTimeout(this.redrawT); this.redrawT = 0; this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; bandCache.v = null; bandCache.sym = ''; },
+    reset: function () { clearTimeout(this.redrawT); this.redrawT = 0; clearTimeout(this.retryT); this.retryT = 0; this.fails = 0; this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; bandCache.v = null; bandCache.sym = ''; },
     snapshot: function () {
         var self = this, seq = ++this.seq, sym = this.sym;
         this.syncing = true; this.buf = []; this.snapAt = Date.now();
@@ -1152,10 +1152,17 @@ var Book = {
                 applyDiff(nb, na, d); last = d.u;
             });
             if (!ok) { setTimeout(function () { if (seq === self.seq && self.users) self.snapshot(); }, 1200); return; }
+            self.fails = 0;
             self.bids = nb; self.asks = na; self.lastU = last; self.first = !started;
             self.buf = []; self.syncing = false; self.has = true; self.best = null; self.ver++;
             if (CF.ind.depth) CF.redraw();
-        }).catch(function () { setTimeout(function () { if (seq === self.seq && self.users) self.snapshot(); }, 3000); });
+        }).catch(function () {
+            // offline, or refused for good (451 in a blocked region): every 3 s forever kept the radio awake for nothing.
+            // 3 s, 6 s, 12 s ... up to a minute; the socket coming back asks again at once (hook below).
+            var wait = Math.min(60000, 3000 * Math.pow(2, Math.min(5, self.fails++)));
+            clearTimeout(self.retryT);
+            self.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && self.users) self.snapshot(); }, wait);
+        });
     },
     resync: function () {
         if (this.syncing) return;
@@ -1220,7 +1227,11 @@ var Book = {
         XB.prune(lo, hi);
     }
 };
-streams.pub.hooks.push(function () { if (Book.users) Book.resync(); });          // socket re-opened → rebuild quietly
+streams.pub.hooks.push(function () {                                          // socket re-opened → rebuild quietly
+    if (!Book.users) return;
+    if (Book.retryT) { clearTimeout(Book.retryT); Book.retryT = 0; Book.fails = 0; Book.snapshot(); }   // was waiting out failures
+    else Book.resync();
+});
 
 // ---- other exchanges' books -------------------------------------------------------------------------------------------
 // Bybit (1000 levels) and OKX (400 levels) books of the same perpetual, in Binance price / coin units. Added to the depth
