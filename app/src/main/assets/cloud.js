@@ -140,7 +140,7 @@ function refreshToken() {
 }
 // this page's hold on the sign-in, let go of; what is still on its way for that account is left to finish unheard (see epoch)
 function drop() {
-    epoch++; busy = false; choosing = false; lastError = ''; lastDone = 0;
+    epoch++; busy = false; choosing = false; picked = null; flushLater = false; lastError = ''; lastDone = 0;
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     clearInterval(pollTimer); pollTimer = 0;
     if (wantAll) { wantAll.done(); wantAll = null; }
@@ -196,7 +196,7 @@ function now() { return Date.now() + skew; }
 // document's updateTime; cond.none: there was none) and Firestore refuses it when the document has moved on: the sync
 // then reads the newer copy and joins the two (merge below).
 var NEW_DOC = { none: true }, condOff = false;
-function writeDoc(name, text, hash, keepalive, cond) {
+function writeDoc(name, text, hash, keepalive, cond, tried) {
     var at = now(), from = isApp ? 'app' : 'web', sent = Date.now();
     var pre = condOff || !cond ? '' : cond.ut ? '&currentDocument.updateTime=' + encodeURIComponent(cond.ut) : cond.none ? '&currentDocument.exists=false' : '';
     return api(docUrl(name) + '?mask.fieldPaths=at' + pre, {
@@ -208,13 +208,28 @@ function writeDoc(name, text, hash, keepalive, cond) {
             if (pre && (r.status === 409 || r.status === 404 || why === 'FAILED_PRECONDITION' || why === 'ALREADY_EXISTS')) {
                 var e = new Error('동기화 오류 (' + r.status + ')'); e.conflict = true; throw e;
             }
-            // a condition the server would not take at all: write as before rather than never again
-            if (pre && r.status === 400) { condOff = true; return writeDoc(name, text, hash, keepalive); }
+            // A condition the server would not take at all: write as before rather than never again. Any other refusal of
+            // the write (a plain 400 for something else, a document the server found too big, one passing hiccup) used to
+            // count as that, and every write for the rest of the session went up without a condition, over other devices'
+            // edits. The version is read again and the write tried once more with it (a version this device kept wrongly is
+            // a moved cloud copy, joined as usual); conditions are given up only when that is refused the same way and the
+            // write without one then goes through.
+            if (pre && r.status === 400) {
+                if (!tried) return plainRefusal(name, text, hash, keepalive, cond, r.status);
+                return writeDoc(name, text, hash, keepalive).then(function (w) { condOff = true; return w; });
+            }
             throw new Error('동기화 오류 (' + r.status + ')');
         });
         var got = Date.now();
         return r.json().then(function (d) { noteSkew(sent, got, d && d.updateTime); return { at: at, ut: (d && d.updateTime) || '' }; },
             function () { return { at: at, ut: '' }; });     // saved all the same
+    });
+}
+
+function plainRefusal(name, text, hash, keepalive, cond, status) {
+    return readDoc(name, true).then(function (m) {
+        if (cond.ut ? !m || m.ut !== cond.ut : !!m) { var e = new Error('동기화 오류 (' + status + ')'); e.conflict = true; throw e; }
+        return writeDoc(name, text, hash, keepalive, cond, true);
     });
 }
 
@@ -320,10 +335,15 @@ var epoch = 0;
 // when this device changed something, so another device's edits waited for that. It now runs once the other has ended.
 // ("지금 동기화" waits for it too: its toast came at once, before anything had been synced.)
 var wantAll = null;
+// The page hiding while a sync was on its way (the poll uploading the edit before, the sync made on the way back) used to
+// skip the upload made when it hides: an edit made in that second and the page left at once stayed on this device until it
+// was shown again (on the web: the next visit). It now goes up once the other sync has ended, if the page is still hidden.
+var flushLater = false;
 function begin() { busy = true; return epoch; }
 function end(my) {
     if (my !== epoch) return;
     busy = false;
+    if (flushLater) { flushLater = false; if (document.hidden) poll(true); }
     var w = wantAll; if (!w) return;
     wantAll = null;
     setTimeout(function () { (my === epoch && !choosing ? syncAll() : Promise.resolve()).then(w.done, w.done); }, 0);
@@ -369,12 +389,29 @@ function itemsOf(name, o) {
     return it;
 }
 function parse(text) { try { var o = JSON.parse(text); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
+// The watchlist is one item too (cf.web.fav; the app document's symbols and the coins kept off the floating window), and
+// a coin added on two devices before they synced lost one of them to the newer list. For these lists the agreed copy also
+// keeps the list itself (under '#' and the item's key: a few dozen symbols), and two changed lists are joined: the newer
+// one, without what the other removed, followed by what the other added.
+var LISTS = { chart: ['lweb.fav'], app: ['fsymbols', 'fhidden'] };
+function strs(v) { return Array.isArray(v) && v.every(function (s) { return typeof s === 'string'; }); }
 function baseOf(name, o) {
     if (typeof o === 'string') o = parse(o);
     if (!o) return null;
     var it = itemsOf(name, o), b = {};
     Object.keys(it).forEach(function (k) { b[k] = cyrb53(canon(it[k])); });
+    (LISTS[name] || []).forEach(function (k) { if (has(it, k) && strs(it[k])) b['#' + k] = it[k].slice(); });
     return b;
+}
+// the agreed list (joinBase puts both agreed forms of it together), or null when none was kept
+function baseList(base, k) {
+    var l = base && typeof base === 'object' && has(base, '#' + k) ? base['#' + k] : null;
+    return Array.isArray(l) ? l.filter(function (s) { return typeof s === 'string' && s; }) : null;
+}
+function joinList(newer, older, base) {
+    var out = newer.filter(function (s) { return base.indexOf(s) < 0 || older.indexOf(s) >= 0; });
+    older.forEach(function (s) { if (base.indexOf(s) < 0 && out.indexOf(s) < 0) out.push(s); });
+    return out.filter(function (s, i) { return out.indexOf(s) === i; });
 }
 // '' stands for "not there"; an item may have two agreed forms (the cloud's text and this device's after applying it)
 function inBase(base, k, h) { var b = has(base, k) ? base[k] : ''; return Array.isArray(b) ? b.indexOf(h) >= 0 : b === h; }
@@ -392,7 +429,8 @@ function mergeDocs(name, mine, theirs, base, mineWins) {
         if (has(pick, k)) return;
         var ha = has(a, k) ? cyrb53(canon(a[k])) : '', hb = has(b, k) ? cyrb53(canon(b[k])) : '';
         var useA = ha === hb ? true : inBase(base, k, ha) ? false : inBase(base, k, hb) ? true : mineWins;
-        var src = useA ? a : b;
+        var src = useA ? a : b, bl = ha !== hb && !inBase(base, k, ha) && !inBase(base, k, hb) && (LISTS[name] || []).indexOf(k) >= 0 ? baseList(base, k) : null;
+        if (bl && has(a, k) && has(b, k) && strs(a[k]) && strs(b[k])) { pick[k] = { v: joinList(mineWins ? a[k] : b[k], mineWins ? b[k] : a[k], bl) }; return; }
         pick[k] = has(src, k) ? { v: src[k] } : null;
     });
     var first = mineWins ? mine : theirs, second = mineWins ? theirs : mine;
@@ -411,7 +449,11 @@ function mergeDocs(name, mine, theirs, base, mineWins) {
     return { kind: mine.kind, v: mine.v, ls: ls, alerts: alerts };
 }
 
+// A sync on its way when the account is being deleted (its look at the cloud came back after the documents were deleted)
+// used to write its document again: "계정과 클라우드 설정을 삭제했어요", and the settings stayed in the cloud with no account
+// left to reach them. Nothing is written once the deletion has begun.
 function upload(doc, text, hash, keepalive, cond) {
+    if (deleting) return Promise.resolve(null);
     if (bytes(text) >= MAX_BYTES) { tooBig[doc.name] = hash; return Promise.reject(new Error(BIG_MSG)); }
     var my = epoch;
     return writeDoc(doc.name, text, hash, keepalive, cond).then(function (w) {
@@ -458,7 +500,7 @@ function mineAt(st) { return st.changed ? st.changed + skew : 0; }
 // joined. `quiet`: the page is hiding, so nothing that reloads it. `again`: a write refused because the cloud moved on
 // meanwhile is tried once more with the newer copy.
 function syncDoc(doc, quiet, again) {
-    if (!state || !state.docs) return Promise.resolve();
+    if (!state || !state.docs || deleting) return Promise.resolve();
     var text = doc.get(), hash = hashOf(text), st = state.docs[doc.name];
     if (st && st.settle) {             // the cloud copy was just applied: what this device holds now is "in sync"
         if (!settled(st)) return Promise.resolve();
@@ -470,7 +512,7 @@ function syncDoc(doc, quiet, again) {
     var retry = function (e) { if (e && e.conflict && !again && my === epoch) return syncDoc(doc, quiet, true); throw e; };
     var holds = function () { return !!doc.reloads && (quiet || sheetOpen()); };
     return readDoc(doc.name, true).then(function (meta) {
-        if (my !== epoch || !state || !state.docs) return null;
+        if (my !== epoch || !state || !state.docs || deleting) return null;
         if (!st) {                     // a kind of settings this device has not synced yet (added by an update)
             if (!meta) return upload(doc, text, hash, false, NEW_DOC).catch(retry);
             state.docs[doc.name] = { rev: meta.at, hash: hash, ut: meta.ut }; saveState();
@@ -567,14 +609,24 @@ function syncAll() {
     adopt();
     if (!state || state.uid !== session.uid) return firstSync();
     var my = begin();
-    var p = Promise.resolve();
-    DOCS.forEach(function (d) { p = p.then(function () { return syncDoc(d); }); });
-    return p.catch(function (e) { if (my === epoch) fail(e); }).then(function () { end(my); refreshRow(); });
+    // A document that failed (the floating window's refused, the chart settings too big to send) used to end the whole sync:
+    // the documents after it were not looked at, so another device's chart edits waited for as long as the first one kept
+    // failing. Each document is tried; only a lost connection (or a request that ran out of time) stops the rest, which
+    // would only fail the same way.
+    var p = Promise.resolve(), first = null;
+    DOCS.forEach(function (d) {
+        p = p.then(function () {
+            if (first && offline(first)) return;
+            return syncDoc(d).catch(function (e) { if (!first) first = e; });
+        });
+    });
+    return p.then(function () { if (first && my === epoch) fail(first); end(my); refreshRow(); });
 }
 // The first time this account meets this device: nothing in the cloud means upload; otherwise the user chooses, because either
 // copy could be the one they care about (a fresh install must not overwrite years of settings, nor the reverse).
 function firstSync() {
     var my = begin();
+    choosing = false;                  // asked again below if the two copies still differ (a closed question is "later")
     var metas = [];
     var p = Promise.resolve();
     DOCS.forEach(function (d) { p = p.then(function () { return readDoc(d.name, true).then(function (m) { metas.push({ doc: d, meta: m }); }); }); });
@@ -583,6 +635,7 @@ function firstSync() {
         freshState();
         var differs = metas.filter(function (x) { return x.meta && x.meta.hash !== hashOf(x.doc.get()); });
         if (!differs.length) {
+            picked = null;
             var up = Promise.resolve();
             metas.forEach(function (x) {
                 var text = x.doc.get(), hash = hashOf(text);
@@ -592,10 +645,35 @@ function firstSync() {
         }
         end(my);
         lsSet(STATE_KEY, null); state = null;
+        if (picked && picked.uid === session.uid) { picked.fn(metas); return; }
         chooseCopy(metas);
     }).catch(function (e) { if (my !== epoch) return; end(my); fail(e); });
 }
-var choosing = false;
+// choosing: the question was asked and not answered yet (closed, it waits for the next full sync); choiceRow: one of its
+// rows, to tell its sheet from another one
+var choosing = false, choiceRow = null, picked = null;
+function choiceShown() { return !!choiceRow && choiceRow.isConnected && sheetOpen(); }
+// The choice, carried out. A step that failed (no connection on the way) used to leave the choice counted as made: the
+// state was there, the document not yet synced counted as "in sync" when the next sync met it, so the cloud copy the user
+// chose was never taken (and this device's next edit then went up over it), or this device's copy chosen never went up.
+// The choice now counts once every step went through; until then this page remembers it (picked) and the next sync
+// finishes it without asking again.
+function carryOut(metas, fn, done) {
+    var uid = session.uid;
+    choosing = false; picked = { uid: uid, fn: function (m) { carryOut(m, fn, done); } };
+    var my = begin();
+    freshState();
+    var p = Promise.resolve();
+    metas.forEach(function (x) { p = p.then(function () { return my === epoch ? fn(x, my) : null; }); });
+    p.then(function () {
+        if (my !== epoch) return;
+        picked = null; end(my); if (choiceShown()) CF.closeSheet(); CF.toast(done); refreshRow();
+    }, function (e) {
+        if (my !== epoch) return;
+        lsSet(STATE_KEY, null); state = null;
+        end(my); fail(e); if (choiceShown()) CF.toast(lastError);       // tapped just now; a retry in the background stays quiet
+    });
+}
 // The choice belongs to the account it was asked for: signed out, or another account taken over from another tab, while it
 // was on screen, it stayed up, and a tap on "이 기기 설정 쓰기" then wrote this device's settings over the other account's
 // without asking that account's question (the sheet is closed when that happens; the taps check it too).
@@ -604,26 +682,25 @@ function chooseCopy(metas) {
     var uid = session.uid, mine = function () { return !busy && !!session && session.uid === uid; };
     var newest = metas.reduce(function (a, x) { return Math.max(a, x.meta ? x.meta.at : 0); }, 0);
     var when = newest ? new Date(newest - skew).toLocaleString() : '';    // on this device's clock
+    var note = CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.');
+    choiceRow = note;
     CF.openSheet('이 계정에 저장된 설정이 있어요', [
-        CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.'),
+        note,
         row('클라우드 설정 쓰기', '이 기기의 설정을 클라우드 내용으로 바꿔요', function () {
             if (!mine()) return;
-            choosing = false; var my = begin();
-            freshState();
-            var p = Promise.resolve();
-            metas.forEach(function (x) { p = p.then(function () { return x.meta ? readDoc(x.doc.name).then(function (f) { return my === epoch ? applyCloud(x.doc, f) : null; }) : upload(x.doc, x.doc.get(), hashOf(x.doc.get())); }); });
-            p.then(function () { if (my !== epoch) return; end(my); CF.closeSheet(); CF.toast('클라우드 설정으로 바꿨어요'); }, function (e) { if (my !== epoch) return; end(my); fail(e); });
+            carryOut(metas, takeCloud, '클라우드 설정으로 바꿨어요');
         }),
         row('이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 덮어써요', function () {
             if (!mine()) return;
-            choosing = false; var my = begin();
-            freshState();
-            var p = Promise.resolve();
-            metas.forEach(function (x) { p = p.then(function () { var text = x.doc.get(); return upload(x.doc, text, hashOf(text)); }); });
-            p.then(function () { if (my !== epoch) return; end(my); CF.closeSheet(); CF.toast('이 기기 설정을 클라우드에 저장했어요'); refreshRow(); }, function (e) { if (my !== epoch) return; end(my); fail(e); });
+            carryOut(metas, keepMine, '이 기기 설정을 클라우드에 저장했어요');
         })
     ]);
 }
+function takeCloud(x, my) {
+    if (!x.meta) return upload(x.doc, x.doc.get(), hashOf(x.doc.get()));
+    return readDoc(x.doc.name).then(function (f) { return my === epoch ? applyCloud(x.doc, f) : null; });
+}
+function keepMine(x) { var text = x.doc.get(); return upload(x.doc, text, hashOf(text)); }
 // the time of the edit, not of the poll that saw it upload: while uploads fail (offline) the poll runs every 30 s, and
 // stamping each run made an edit from hours ago look newer than another device's later change
 function noteEdit(st, hash) { if (st.pend !== hash) { st.pend = hash; st.changed = Date.now(); saveState(); } }
@@ -634,6 +711,7 @@ function noteEdits() {
 }
 // A change on this device only needs to compare locally; the network is used when something actually changed.
 function poll(flush) {
+    if (busy && flush) flushLater = true;
     if (!session || busy || deleting) return;
     var away = document.hidden || (window.CF && !window.CF.active());
     adopt();
@@ -694,7 +772,7 @@ if (!hasNativeAuth && typeof window.addEventListener === 'function') window.addE
     if (next && session && next.uid === session.uid) { session.refresh = next.refresh; session.email = next.email || session.email; return; }
     if (!next && !session) return;
     var shown = !!(statusRow && statusRow.isConnected) || (!session && sheetOpen() && !!document.querySelector('#sheet .gbtn'));
-    var asked = choosing && sheetOpen();                                // the choice of copy, for the account that is going
+    var asked = choiceShown();                                         // the choice of copy, for the account that is going
     drop();                                                            // the other tab has written cfauth and cfsync already
     if (next) { session = next; state = lsGet(STATE_KEY); pollOn(); }
     if (shown) reopen(); else if (asked) CF.closeSheet();

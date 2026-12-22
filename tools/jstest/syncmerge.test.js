@@ -68,3 +68,31 @@ test('the app document merges field by field', function () {
     var out = plain(M.mergeDocs('app', mine, theirs, M.baseOf('app', base), false));
     assert.deepEqual(out, { symbols: ['BTCUSDT', 'ETHUSDT'], font: 20, textColor: '#FF0000' });
 });
+
+test('a watchlist changed on both sides keeps the coins each side added and drops the ones each removed', function () {
+    var base = chart({ 'web.fav': ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'] });
+    var mine = chart({ 'web.fav': ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT'] });       // added XRP here
+    var theirs = chart({ 'web.fav': ['DOGEUSDT', 'BTCUSDT', 'ETHUSDT'] });              // added DOGE first, removed SOL there
+    var b = M.baseOf('chart', base);
+    assert.deepEqual(plain(M.mergeDocs('chart', mine, theirs, b, true)).ls['web.fav'], ['BTCUSDT', 'ETHUSDT', 'XRPUSDT', 'DOGEUSDT'], 'newer here: its order, then theirs added');
+    assert.deepEqual(plain(M.mergeDocs('chart', mine, theirs, b, false)).ls['web.fav'], ['DOGEUSDT', 'BTCUSDT', 'ETHUSDT', 'XRPUSDT'], 'newer there: its order, then ours added');
+    // a base kept by an older version holds no list: the newer list, whole, as before
+    var old = M.baseOf('chart', base); delete old['#lweb.fav'];
+    assert.deepEqual(plain(M.mergeDocs('chart', mine, theirs, old, false)).ls['web.fav'], ['DOGEUSDT', 'BTCUSDT', 'ETHUSDT']);
+    // changed on one side only: that side's list, untouched
+    assert.deepEqual(plain(M.mergeDocs('chart', base, theirs, b, true)).ls['web.fav'], ['DOGEUSDT', 'BTCUSDT', 'ETHUSDT']);
+});
+
+test('the app document\'s coin list and floating-window list join the same way; both agreed forms count as the base', function () {
+    var cloudCopy = { symbols: ['BTCUSDT', 'ETHUSDT', 'bad coin'], hidden: ['ETHUSDT'] };
+    var tidied = { symbols: ['BTCUSDT', 'ETHUSDT'], hidden: ['ETHUSDT'] };
+    var base = M.joinBase(M.baseOf('app', cloudCopy), M.baseOf('app', tidied));
+    var mine = { symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'], hidden: ['ETHUSDT', 'SOLUSDT'] };
+    var theirs = { symbols: ['BTCUSDT', 'ETHUSDT', 'TRXUSDT'], hidden: ['ETHUSDT', 'TRXUSDT'] };
+    var out = plain(M.mergeDocs('app', mine, theirs, base, true));
+    assert.deepEqual(out.symbols, ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'TRXUSDT']);
+    assert.deepEqual(out.hidden, ['ETHUSDT', 'SOLUSDT', 'TRXUSDT']);
+    // a value that is no list of symbols is not joined
+    var odd = plain(M.mergeDocs('app', { symbols: 'x' }, theirs, base, true));
+    assert.equal(odd.symbols, 'x');
+});
