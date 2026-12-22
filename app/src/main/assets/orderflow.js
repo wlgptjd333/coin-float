@@ -565,7 +565,7 @@ function paintFpText(ctx, w, h) {
         }
         if (cfg.poc && poc != null) {
             var pT = CF.yOf((poc + 1) * step), pB = CF.yOf(poc * step);
-            if (pT != null && pB != null) { ctx.strokeStyle = 'rgba(240,185,11,.9)'; ctx.lineWidth = 1; ctx.strokeRect(x - cw / 2 + 0.5, pT + 0.5, cw - 1, Math.max(1, pB - pT - 1)); }
+            if (pT != null && pB != null) { ctx.strokeStyle = CF.hexA(CF.C.goldInk || '#F0B90B', 0.9); ctx.lineWidth = 1; ctx.strokeRect(x - cw / 2 + 0.5, pT + 0.5, cw - 1, Math.max(1, pB - pT - 1)); }
         }
         stacks.forEach(function (s) {                      // a bar on the side of the candle along the stacked rows
             var yA = CF.yOf(((s.j1 || s.j0 + 2) + 1) * step), yB = CF.yOf(s.j0 * step); if (yA == null || yB == null) return;

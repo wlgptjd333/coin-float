@@ -137,20 +137,20 @@ CF.defineSettings('depth', {
         { k: 'summary', t: 'bool', label: '매수 · 매도 물량 수치', def: true },
         { t: 'sec', label: '깊이 막대' },
         { k: 'bars', t: 'bool', label: '깊이 막대 표시', def: true },
-        { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']] },
+        { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']], showIf: function (c) { return c.bars || c.walls > 0; } },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 15, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 26, min: 10, max: 80, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { t: 'sec', label: '매수 · 매도 벽' },
         { k: 'walls', t: 'range', label: '표시할 벽 개수', def: 6, min: 0, max: 12, step: 1 },
-        { k: 'labels', t: 'bool', label: '벽 금액 표시', def: true },
-        { k: 'lpos', t: 'sel', label: '금액 위치', def: 'edge', opts: [['edge', '진한 막대 끝'], ['beside', '연한 막대 바깥']], showIf: function (c) { return c.labels; } },
+        { k: 'labels', t: 'bool', label: '벽 금액 표시', def: true, showIf: function (c) { return c.walls > 0; } },
+        { k: 'lpos', t: 'sel', label: '금액 위치', def: 'edge', opts: [['edge', '진한 막대 끝'], ['beside', '연한 막대 바깥']], showIf: function (c) { return c.walls > 0 && c.labels; } },
         { t: 'sec', label: '벽 · 막대 세부', adv: true },
         { k: 'rowPx', t: 'range', label: '막대 두께', def: 6, min: 3, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bars; } },
-        { k: 'group', t: 'sel', label: '벽을 묶는 가격 폭', def: 'auto', opts: [['fine', '좁게'], ['auto', '보통'], ['wide', '넓게'], ['tick', '묶지 않음']] },
-        { k: 'minWall', t: 'num', label: '벽으로 볼 최소 금액 (달러)', def: 60000, min: 5000, max: 50000000, step: 10000 },
-        { k: 'lstyle', t: 'sel', label: '표시 내용', def: 'amt', opts: [['amt', '금액'], ['dist', '금액 + 거리'], ['full', '가격까지 모두']], showIf: function (c) { return c.labels; } },
-        { k: 'font', t: 'range', label: '글자 크기', def: 10, min: 8, max: 15, step: 1, unit: 'px', showIf: function (c) { return c.labels; } },
-        { k: 'lines', t: 'sel', label: '벽 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] }
+        { k: 'group', t: 'sel', label: '벽을 묶는 가격 폭', def: 'auto', opts: [['fine', '좁게'], ['auto', '보통'], ['wide', '넓게'], ['tick', '묶지 않음']], showIf: function (c) { return c.walls > 0; } },
+        { k: 'minWall', t: 'num', label: '벽으로 볼 최소 금액 (달러)', def: 60000, min: 5000, max: 50000000, step: 10000, showIf: function (c) { return c.walls > 0; } },
+        { k: 'lstyle', t: 'sel', label: '표시 내용', def: 'amt', opts: [['amt', '금액'], ['dist', '금액 + 거리'], ['full', '가격까지 모두']], showIf: function (c) { return c.walls > 0 && c.labels; } },
+        { k: 'font', t: 'range', label: '글자 크기', def: 10, min: 8, max: 15, step: 1, unit: 'px', showIf: function (c) { return c.walls > 0 && c.labels; } },
+        { k: 'lines', t: 'sel', label: '벽 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']], showIf: function (c) { return c.walls > 0; } }
     ]
 });
 CF.defineSettings('heat', {
@@ -1689,7 +1689,7 @@ function paintDepth(ctx, w, h) {
         }
         ctx.fillStyle = CF.hexA(col, rk === 1 ? 0.96 : rk === 2 ? 0.78 : 0.58); ctx.fillRect(xBar, y - thick / 2, len, thick);     // the wall itself, drawn solid
         if (rk === 1) {
-            ctx.fillStyle = CF.hexA('#FFFFFF', 0.5);
+            ctx.fillStyle = CF.hexA(CF.C.inkHi, 0.5);                  // the bright tip (white was a gap on light themes)
             ctx.fillRect(L ? xBar + len - 2 : xBar, y - thick / 2, 2, thick);
         }
         // the label clears the depth bars beside it too, not just its own wall: on a bar of its own color it was unreadable
@@ -2203,7 +2203,7 @@ function paintLiqLevels(ctx, w, h, levels) {
             ctx.fillStyle = gr;
             ctx.fillRect(x0, y - bh / 2, bw, bh);
             if (rk === 1) {
-                ctx.fillStyle = CF.hexA('#FFFFFF', Math.min(0.55, al * 0.65));
+                ctx.fillStyle = CF.hexA(CF.C.inkHi, Math.min(0.55, al * 0.65));
                 ctx.fillRect(R ? x0 : x0 + bw - 2, y - bh / 2, 2, bh);
             }
             if (!hc.named || hc.named.has(c)) tops.push({ y: y, v: v, col: col, bw: bw, rk: rk });
@@ -2304,7 +2304,10 @@ function paintBidAsk(ctx, w, h) {
     if (!cfg.lines && !inChart) return;
     var yb = CF.yOf(ba.bid), ya = CF.yOf(ba.ask);
     var dash = cfg.style === 'solid' ? [] : cfg.style === 'dashed' ? [6, 4] : [1.5, 3];
-    var right = cfg.label === 'right', x = right ? w - 6 - (CF.ind.depth && CF.S('depth').bars ? w * CF.S('depth').barW / 100 : 0) : 6;   // clear of the depth bars
+    // clear of the depth bars when they grow in from the same edge (bars on the left covered the left labels, and pushed
+    // the right ones in for nothing)
+    var right = cfg.label === 'right', dc = CF.ind.depth && CF.S('depth'), dW = dc && dc.bars && (dc.side === 'left') !== right ? w * dc.barW / 100 : 0;
+    var x = right ? w - 6 - dW : 6 + dW;
     var off = cfg.font * 0.7 + 1;
     function one(y, col, text, above) {
         if (y == null || y < -4 || y > h + 4) return;

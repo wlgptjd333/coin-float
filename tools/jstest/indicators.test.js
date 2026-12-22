@@ -82,8 +82,8 @@ test('RSI with Wilder smoothing, and its moving average', function () {
     }
 });
 
-test('MACD, signal and histogram', function () {
-    var f = emaSeries(closes, 12, false), s = emaSeries(closes, 26, false), macd = [];
+test('MACD, signal and histogram (both averages start from their simple average, like ta.ema)', function () {
+    var f = emaSeries(closes, 12, true), s = emaSeries(closes, 26, true), macd = [];
     for (var i = 0; i < C.length; i++) macd[i] = i >= 25 ? f[i] - s[i] : null;
     var sig = emaSeries(macd.slice(25), 9, true);
     for (i = 0; i < C.length; i++) {
