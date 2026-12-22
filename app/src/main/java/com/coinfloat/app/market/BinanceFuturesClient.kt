@@ -40,6 +40,23 @@ class BinanceFuturesClient(
         // the home screen asks for its rows right after the radar's every-contract download; the chart's stats every 30 s
         const val DAY_STATS_MAX_AGE_MS = 15_000L
 
+        /** The stream that carries a coin's price with [feed] (none in TICKER mode: its mini ticker does). */
+        fun priceStreamOf(feed: RefreshInterval.Feed, symbol: String): String? = when (feed) {
+            RefreshInterval.Feed.TRADES -> symbol.lowercase() + "@aggTrade"
+            RefreshInterval.Feed.CANDLE -> symbol.lowercase() + "@kline_1m"
+            RefreshInterval.Feed.TICKER -> null
+        }
+
+        /**
+         * The streams to drop and to add on the open socket when the price feed changes from [old] to [new]; the mini
+         * chart's [extra] stream stays (it may be one of them, the 1 m candles).
+         */
+        fun feedSwap(symbols: Collection<String>, old: RefreshInterval.Feed, new: RefreshInterval.Feed, extra: String?): Pair<List<String>, List<String>> {
+            val before = symbols.mapNotNull { priceStreamOf(old, it) }.toSet()
+            val after = symbols.mapNotNull { priceStreamOf(new, it) }.toSet()
+            return (before - after - setOfNotNull(extra)).toList() to (after - before - setOfNotNull(extra)).toList()
+        }
+
         /** Binance answers 451 from the countries it does not serve (the United States, for one). */
         fun isRegionBlock(code: Int?) = code == 451
 
@@ -213,8 +230,6 @@ class BinanceFuturesClient(
             Log.d(TAG, "Initiating WebSocket connection to $WS_URL")
             webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
-                    val currentSymbols: List<String>
-                    val extraToSub: String?
                     synchronized(lock) {
                         if (!isCurrent() || isPaused) {
                             runCatching { webSocket.close(1000, "Stale or paused") }
@@ -226,16 +241,9 @@ class BinanceFuturesClient(
                         openedAt = System.currentTimeMillis()
                         lastMessageAt = openedAt
                         startWatchdogLocked(generation)
-                        currentSymbols = activeSymbols.toList()
-                        val extra = extraStream
-                        extraToSub = if (extra != null && currentSymbols.none { priceStream(it) == extra }) extra else null
-                    }
-
-                    if (currentSymbols.isNotEmpty()) {
-                        sendSubscriptionCommand("SUBSCRIBE", currentSymbols)
-                    }
-                    if (extraToSub != null) {
-                        sendStreams("SUBSCRIBE", listOf(extraToSub))
+                        // sent under the lock (send only queues), so a price-feed change cannot slip in between and
+                        // leave the old feed's streams subscribed as well
+                        subscribeAllLocked(webSocket)
                     }
                 }
 
@@ -324,6 +332,16 @@ class BinanceFuturesClient(
     private var lastMessageAt = 0L
     private var watchdogJob: Job? = null
 
+    /** Subscribes everything the socket should carry: every coin's streams and the mini chart's. */
+    private fun subscribeAllLocked(ws: WebSocket) {
+        val symbols = activeSymbols.toList()
+        if (symbols.isNotEmpty()) ws.send(buildSubscriptionPayload("SUBSCRIBE", symbols, requestId.getAndIncrement()))
+        val extra = extraStream
+        if (extra != null && symbols.none { priceStream(it) == extra }) {
+            ws.send(JSONObject().put("method", "SUBSCRIBE").put("params", JSONArray(listOf(extra))).put("id", requestId.getAndIncrement()).toString())
+        }
+    }
+
     private fun startWatchdogLocked(generation: Int) {
         watchdogJob?.cancel()
         watchdogJob = scope.launch {
@@ -375,16 +393,24 @@ class BinanceFuturesClient(
     var priceFeed = RefreshInterval.Feed.CANDLE
         private set
 
-    private fun priceStream(symbol: String): String? = when (priceFeed) {
-        RefreshInterval.Feed.TRADES -> symbol.lowercase() + "@aggTrade"
-        RefreshInterval.Feed.CANDLE -> symbol.lowercase() + "@kline_1m"
-        RefreshInterval.Feed.TICKER -> null
-    }
+    private fun priceStream(symbol: String): String? = priceStreamOf(priceFeed, symbol)
 
+    /**
+     * Swaps the price streams on the open socket (each coin's mini ticker stays). It used to close the socket and open a
+     * new one, a TLS handshake and a moment without prices for every change of the refresh interval that crossed a
+     * feed. A socket that is not open yet subscribes with the new feed when it opens.
+     */
     fun setPriceFeed(feed: RefreshInterval.Feed) {
-        if (feed == priceFeed) return
-        priceFeed = feed
-        reconnectNow()                 // resubscribe with the other stream; harmless when not connected
+        synchronized(lock) {
+            val old = priceFeed
+            if (feed == old) return
+            priceFeed = feed
+            val ws = webSocket ?: return
+            if (_connectionState.value != ConnectionState.CONNECTED) return
+            val (drop, add) = feedSwap(activeSymbols, old, feed, extraStream)
+            if (drop.isNotEmpty()) ws.send(JSONObject().put("method", "UNSUBSCRIBE").put("params", JSONArray(drop)).put("id", requestId.getAndIncrement()).toString())
+            if (add.isNotEmpty()) ws.send(JSONObject().put("method", "SUBSCRIBE").put("params", JSONArray(add)).put("id", requestId.getAndIncrement()).toString())
+        }
     }
 
     fun buildSubscriptionPayload(method: String, symbols: List<String>, id: Int): String {
