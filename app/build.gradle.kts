@@ -83,6 +83,10 @@ android {
             excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "/META-INF/*.kotlin_module", "/kotlin/**", "DebugProbesKt.bin", "/kotlin-tooling-metadata.json")
         }
     }
+    // Compose screenshots in unit tests (Robolectric, native graphics): app/build/screens/, kept by CI
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
     // the dependency list Google Play reads stays in the Play bundle; the GitHub APK does not need it
     dependenciesInfo {
         includeInApk = false
@@ -121,4 +125,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
