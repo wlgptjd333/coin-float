@@ -315,6 +315,19 @@ class BinanceFuturesClient(
     private var openedAt = 0L
     private var isPaused = false
 
+    // Binance refused the socket's handshake with 451 (see [isRegionBlock]); no new socket is opened until something that
+    // can change the answer happens: another network ([reconnectNow]) or the app coming back to the front
+    // ([retryAfterRegionBlock]). Guarded by [lock].
+    private var regionHold = false
+
+    /** Whether a refused handshake holds the socket closed (tests). */
+    internal val heldByRegion: Boolean get() = synchronized(lock) { regionHold }
+
+    /**
+     * Every change of screen or coin list asks for the socket again ([MarketDataRepository] connects a feed that is
+     * disconnected). After a 451 that was a new TLS handshake refused the same way each time, for nothing; while the
+     * hold is on, the coins are only noted and the region notice stays.
+     */
     override fun connect(symbols: List<String>) {
         synchronized(lock) {
             isPaused = false
@@ -322,8 +335,23 @@ class BinanceFuturesClient(
             activeSymbols.addAll(symbols.map { it.uppercase() })
             reconnectAttempt = 0
             cancelReconnectJobLocked()
+            if (regionHold) {
+                _connectionState.value = ConnectionState.DISCONNECTED
+                return
+            }
         }
         initiateConnection()
+    }
+
+    /** The app came back to the front: a handshake Binance refused for the region is tried once more (if one is wanted). */
+    fun retryAfterRegionBlock() {
+        synchronized(lock) {
+            if (!regionHold) return
+            regionHold = false
+            if (isPaused || activeSymbols.isEmpty()) return
+            reconnectAttempt = 0
+        }
+        initiateConnection(force = true)
     }
 
     override fun pause() {
@@ -409,9 +437,10 @@ class BinanceFuturesClient(
                     Log.e(TAG, "WebSocket failure: ${t.message}")
                     if (isCurrent()) {
                         if (isRegionBlock(response?.code)) {
-                            // Stop infinite 451 reconnect storm until network changes or user explicitly reconnects
+                            // no reconnect, and no new socket for the next screen change either (see [regionHold])
                             synchronized(lock) {
                                 _regionBlocked.value = true
+                                regionHold = true
                                 cancelReconnectJobLocked()
                                 _connectionState.value = ConnectionState.DISCONNECTED
                                 detachWebSocketLocked()
@@ -518,6 +547,7 @@ class BinanceFuturesClient(
     /** Replaces the socket right away (keeps the subscriptions). Ignored while paused or disconnected on purpose. */
     override fun reconnectNow() {
         synchronized(lock) {
+            regionHold = false                  // another network may be let in
             if (isPaused || activeSymbols.isEmpty()) return
             cancelReconnectJobLocked()
             reconnectAttempt = 0

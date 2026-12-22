@@ -226,6 +226,9 @@ class MarketDataRepository(
     /** Drops the current sockets and connects again right away (network changed). No-op while paused/stopped. */
     fun reconnectNow() = feeds.values.forEach { it.reconnectNow() }
 
+    /** The app came back to the front: Binance is asked again if it refused this region (see [BinanceFuturesClient.connect]). */
+    fun retryAfterRegionBlock() = binanceClient.retryAfterRegionBlock()
+
     /** The mini chart that is open (or null): its candle stream is subscribed only while it is on screen. */
     fun setMiniChartStream(symbol: String?, interval: String?) {
         val exchange = symbol?.let { Exchange.of(it) }
