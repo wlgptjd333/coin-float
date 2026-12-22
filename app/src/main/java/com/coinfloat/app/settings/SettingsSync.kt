@@ -46,7 +46,7 @@ object SettingsSync {
         return base.copy(
             selectedSymbols = symbols,
             symbolDisplayMode = enumOr(o, "mode", base.symbolDisplayMode),
-            fontSizeSp = number(o, "font", 3.0, 40.0)?.toFloat() ?: base.fontSizeSp,
+            fontSizeSp = number(o, "font", 3.0, 24.0)?.toFloat() ?: base.fontSizeSp, // the slider's range: 30 sp had no slider spot
             textColorHex = color(o, "textColor") ?: base.textColorHex,
             textOpacity = number(o, "textOpacity", 0.1, 1.0)?.toFloat() ?: base.textOpacity, // the slider stops at 10 %: 0 hid the prices
             backgroundColorHex = color(o, "bgColor") ?: base.backgroundColorHex,
