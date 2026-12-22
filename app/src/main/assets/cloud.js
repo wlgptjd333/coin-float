@@ -621,6 +621,7 @@ function syncAll() {
 // copy could be the one they care about (a fresh install must not overwrite years of settings, nor the reverse).
 function firstSync() {
     var my = begin();
+    choosing = false;                  // asked again below if the two copies still differ (a closed question is "later")
     var metas = [];
     var p = Promise.resolve();
     DOCS.forEach(function (d) { p = p.then(function () { return readDoc(d.name, true).then(function (m) { metas.push({ doc: d, meta: m }); }); }); });
@@ -629,6 +630,7 @@ function firstSync() {
         freshState();
         var differs = metas.filter(function (x) { return x.meta && x.meta.hash !== hashOf(x.doc.get()); });
         if (!differs.length) {
+            picked = null;
             var up = Promise.resolve();
             metas.forEach(function (x) {
                 var text = x.doc.get(), hash = hashOf(text);
@@ -638,10 +640,35 @@ function firstSync() {
         }
         end(my);
         lsSet(STATE_KEY, null); state = null;
+        if (picked && picked.uid === session.uid) { picked.fn(metas); return; }
         chooseCopy(metas);
     }).catch(function (e) { if (my !== epoch) return; end(my); fail(e); });
 }
-var choosing = false;
+// choosing: the question was asked and not answered yet (closed, it waits for the next full sync); choiceRow: one of its
+// rows, to tell its sheet from another one
+var choosing = false, choiceRow = null, picked = null;
+function choiceShown() { return !!choiceRow && choiceRow.isConnected && sheetOpen(); }
+// The choice, carried out. A step that failed (no connection on the way) used to leave the choice counted as made: the
+// state was there, the document not yet synced counted as "in sync" when the next sync met it, so the cloud copy the user
+// chose was never taken (and this device's next edit then went up over it), or this device's copy chosen never went up.
+// The choice now counts once every step went through; until then this page remembers it (picked) and the next sync
+// finishes it without asking again.
+function carryOut(metas, fn, done) {
+    var uid = session.uid;
+    choosing = false; picked = { uid: uid, fn: function (m) { carryOut(m, fn, done); } };
+    var my = begin();
+    freshState();
+    var p = Promise.resolve();
+    metas.forEach(function (x) { p = p.then(function () { return my === epoch ? fn(x, my) : null; }); });
+    p.then(function () {
+        if (my !== epoch) return;
+        picked = null; end(my); if (choiceShown()) CF.closeSheet(); CF.toast(done); refreshRow();
+    }, function (e) {
+        if (my !== epoch) return;
+        lsSet(STATE_KEY, null); state = null;
+        end(my); fail(e); if (choiceShown()) CF.toast(lastError);       // tapped just now; a retry in the background stays quiet
+    });
+}
 // The choice belongs to the account it was asked for: signed out, or another account taken over from another tab, while it
 // was on screen, it stayed up, and a tap on "이 기기 설정 쓰기" then wrote this device's settings over the other account's
 // without asking that account's question (the sheet is closed when that happens; the taps check it too).
@@ -650,26 +677,25 @@ function chooseCopy(metas) {
     var uid = session.uid, mine = function () { return !busy && !!session && session.uid === uid; };
     var newest = metas.reduce(function (a, x) { return Math.max(a, x.meta ? x.meta.at : 0); }, 0);
     var when = newest ? new Date(newest - skew).toLocaleString() : '';    // on this device's clock
+    var note = CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.');
+    choiceRow = note;
     CF.openSheet('이 계정에 저장된 설정이 있어요', [
-        CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.'),
+        note,
         row('클라우드 설정 쓰기', '이 기기의 설정을 클라우드 내용으로 바꿔요', function () {
             if (!mine()) return;
-            choosing = false; var my = begin();
-            freshState();
-            var p = Promise.resolve();
-            metas.forEach(function (x) { p = p.then(function () { return x.meta ? readDoc(x.doc.name).then(function (f) { return my === epoch ? applyCloud(x.doc, f) : null; }) : upload(x.doc, x.doc.get(), hashOf(x.doc.get())); }); });
-            p.then(function () { if (my !== epoch) return; end(my); CF.closeSheet(); CF.toast('클라우드 설정으로 바꿨어요'); }, function (e) { if (my !== epoch) return; end(my); fail(e); });
+            carryOut(metas, takeCloud, '클라우드 설정으로 바꿨어요');
         }),
         row('이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 덮어써요', function () {
             if (!mine()) return;
-            choosing = false; var my = begin();
-            freshState();
-            var p = Promise.resolve();
-            metas.forEach(function (x) { p = p.then(function () { var text = x.doc.get(); return upload(x.doc, text, hashOf(text)); }); });
-            p.then(function () { if (my !== epoch) return; end(my); CF.closeSheet(); CF.toast('이 기기 설정을 클라우드에 저장했어요'); refreshRow(); }, function (e) { if (my !== epoch) return; end(my); fail(e); });
+            carryOut(metas, keepMine, '이 기기 설정을 클라우드에 저장했어요');
         })
     ]);
 }
+function takeCloud(x, my) {
+    if (!x.meta) return upload(x.doc, x.doc.get(), hashOf(x.doc.get()));
+    return readDoc(x.doc.name).then(function (f) { return my === epoch ? applyCloud(x.doc, f) : null; });
+}
+function keepMine(x) { var text = x.doc.get(); return upload(x.doc, text, hashOf(text)); }
 // the time of the edit, not of the poll that saw it upload: while uploads fail (offline) the poll runs every 30 s, and
 // stamping each run made an edit from hours ago look newer than another device's later change
 function noteEdit(st, hash) { if (st.pend !== hash) { st.pend = hash; st.changed = Date.now(); saveState(); } }
@@ -740,7 +766,7 @@ if (!hasNativeAuth && typeof window.addEventListener === 'function') window.addE
     if (next && session && next.uid === session.uid) { session.refresh = next.refresh; session.email = next.email || session.email; return; }
     if (!next && !session) return;
     var shown = !!(statusRow && statusRow.isConnected) || (!session && sheetOpen() && !!document.querySelector('#sheet .gbtn'));
-    var asked = choosing && sheetOpen();                                // the choice of copy, for the account that is going
+    var asked = choiceShown();                                         // the choice of copy, for the account that is going
     drop();                                                            // the other tab has written cfauth and cfsync already
     if (next) { session = next; state = lsGet(STATE_KEY); pollOn(); }
     if (shown) reopen(); else if (asked) CF.closeSheet();

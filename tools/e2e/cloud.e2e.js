@@ -348,3 +348,59 @@ test('another tab signed in with another account and made the first sync: this t
     assert.deepStrictEqual(o.errors.filter(e => !/Failed to load resource|sync/.test(e)), []);
   } finally { await o.browser.close(); }
 });
+
+// ---- the question which copy to keep: closed, and a choice that could not be carried out --------------------------------
+async function asked(opts) {
+  const o = await open({ viewport: { width: 384, height: 800 }, clock: T0, storage: SIGNED_IN });
+  const { page } = o;
+  const doc = { at: T0 - 864e5, hash: 'other', json: JSON.stringify({ kind: 'coinfloat-settings', v: 1, ls: { zz: 1 }, alerts: [] }) };
+  const net = { writes: [], fullDown: 0 };
+  await page.route(/securetoken|firestore/, r => {
+    const url = r.request().url();
+    if (/securetoken/.test(url)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id_token: 't', expires_in: '3600' }) });
+    if (r.request().method() === 'PATCH') { net.writes.push(r.request().postData()); return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
+    if (!/sync\/chart/.test(url)) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+    // net.fullDown: that many downloads of the whole copy fail on the way (the connection went)
+    if (!/mask/.test(url) && net.fullDown > 0) { net.fullDown--; return r.abort('internetdisconnected'); }
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ fields: { at: { integerValue: String(doc.at) }, hash: { stringValue: doc.hash }, json: { stringValue: doc.json } }, updateTime: '2026-12-04T09:00:00.000001Z' }) });
+  });
+  const run = async ms => { for (let t = 0; t < ms; t += 5000) { await page.clock.runFor(5000); await page.waitForTimeout(60); } };
+  const sheet = () => page.evaluate(() => document.getElementById('sheet_bg').classList.contains('show') ? document.getElementById('sheet').innerText : '');
+  const tap = text => page.evaluate(t => Array.from(document.querySelectorAll('#sheet .row-opt')).filter(x => x.innerText.indexOf(t) >= 0)[0].click(), text);
+  await run(10000);
+  assert.match(await sheet(), /클라우드 설정 쓰기/, 'the first sync asks which copy to keep');
+  return { o, page, net, run, sheet, tap };
+}
+
+test('"클라우드 설정 쓰기" whose download failed: the choice is finished later, and this device\'s copy never goes over the cloud\'s', async () => {
+  const d = await asked();
+  try {
+    d.net.fullDown = 1;
+    await d.tap('클라우드 설정 쓰기');
+    await d.page.waitForTimeout(500);
+    assert.match(await d.sheet(), /클라우드 설정 쓰기/, 'not done: the question stays');
+    await d.page.evaluate(() => window.CF.closeSheet());                   // left for later
+    const load = d.page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
+    await d.run(35000);                                                     // the poll finishes what was chosen
+    assert.ok(await load, 'the cloud copy was applied');
+    await d.run(10000);
+    assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zz')), '1', 'the cloud\'s settings are here');
+    assert.deepStrictEqual(d.net.writes.filter(w => !/\\"zz\\":1/.test(w)), [], 'nothing without them was written to the cloud');
+    assert.deepStrictEqual(d.o.errors.filter(e => !/Failed to load resource|sync|ERR_INTERNET_DISCONNECTED/.test(e)), []);
+  } finally { await d.o.browser.close(); }
+});
+
+test('the question closed without an answer: a later sign-out in another tab does not close another sheet opened meanwhile', async () => {
+  const d = await asked();
+  try {
+    await d.page.evaluate(() => window.CF.closeSheet());
+    await d.page.evaluate(() => { const n = document.createElement('div'); n.textContent = '다른 시트'; window.CF.openSheet('다른 시트', [n]); });
+    await d.page.evaluate(() => {                                           // another tab signs out
+      localStorage.removeItem('cfauth');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'cfauth', newValue: null, storageArea: localStorage }));
+    });
+    await d.page.waitForTimeout(200);
+    assert.match(await d.sheet(), /다른 시트/, 'the sheet the user opened stays');
+    assert.deepStrictEqual(d.net.writes, []);
+  } finally { await d.o.browser.close(); }
+});
