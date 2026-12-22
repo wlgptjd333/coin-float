@@ -119,7 +119,9 @@ function load() {
     readStore();
     if (!LS.get('alertProfileInitV129', false)) {      // first run (an old name, but every device that ran the chart has it)
         LS.set('alertProfileInitV129', true);
-        if (!data.rules.length) applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT'], true);
+        // the app puts its own defaults in when it has no list: an empty one there is the user's (every alert deleted, then
+        // restored onto a new phone without this page's storage), and stays empty
+        if (!hasBridge && !data.rules.length) applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT'], true);
     }
     if (!BUILTIN_ALERT_PROFILES.concat(ALERT_PROFILES).some(function (p) { return p.n === curAlertProfile; }) && curAlertProfile !== '내 알람') {
         curAlertProfile = (curAlertProfile.indexOf('⚡ 기본') === 0 || curAlertProfile.indexOf('기본') === 0) ? BUILTIN_ALERT_PROFILES[0].n : '내 알람';
@@ -317,6 +319,16 @@ function foldRow(title, value, open, onClick) {
     row.querySelector('.chev').style.transform = open ? 'rotate(135deg)' : '';
     return row;
 }
+// the alert page on the sheet (the list or the settings) and the heading it drew: a return from the phone's settings draws
+// it again, so a warning the user has just fixed goes away. Any other sheet draws a new heading, and is left alone.
+var alertPage = null;
+function shownPage(fn) { var sh = document.getElementById('sheet'); alertPage = { fn: fn, h: sh && sh.querySelector(':scope > h3') }; }
+function redrawAlertPage() {
+    var sb = document.getElementById('sheet_bg'), sh = document.getElementById('sheet');
+    if (!alertPage || !sb || !sb.classList.contains('show') || !sh || sh.querySelector(':scope > h3') !== alertPage.h) return false;
+    alertPage.fn();
+    return true;
+}
 function openList() {
     var sb = document.getElementById('sheet_bg');
     if (!sb || !sb.classList.contains('show')) { alertProfOpen = false; openCoin = null; histAll = false; }
@@ -327,7 +339,7 @@ function openList() {
     master.setAttribute('role', 'button');
     master.onclick = function () { setAllOn(!allOn()); openList(); };
     rows.push(master);
-    if (!allOn()) { rows.push(CF.noteRow('모든 알람이 꺼져 있어요')); CF.openSheet('알람', rows); return; }
+    if (!allOn()) { rows.push(CF.noteRow('모든 알람이 꺼져 있어요')); CF.openSheet('알람', rows); shownPage(openList); return; }
     // only what is wrong shows above the list
     if (!data.notif) rows.push(warnRow('알림 꺼짐', '켜기', 'notif'));
     var nPerm = hasBridge ? 'app' : webNotifyPerm();
@@ -384,6 +396,7 @@ function openList() {
     rows.push(el('div', 'sec gap'));
     rows.push(CF.navRow('알람 설정', '', openSettings));
     CF.openSheet('알람', rows);
+    shownPage(openList);
 }
 function openSettings() {
     load();
@@ -410,6 +423,7 @@ function openSettings() {
     rows.push(alertProfilesBox());
     rows.push(CF.noteRow('투자 조언이 아니에요.'));
     CF.openSheet('알람 설정', rows, null, openList);
+    shownPage(openSettings);
 }
 // Screen off: alerts on candles shorter than this many minutes are checked together once per period (0 = every close).
 // The app keeps the value; the presets and the custom field match the floating window's refresh interval setting.
@@ -1423,7 +1437,7 @@ if (!hasBridge) {
     };
     checkAppRecent();
     setInterval(function () { if (CF.active() && !document.hidden) { load(); checkAppRecent(); } }, 60000);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); checkAppRecent(); } });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); checkAppRecent(); redrawAlertPage(); } });
 }
 window.__alerts = { data: function () { return data; }, openList: openList, openForm: openForm, load: load, webEvalRule: webEvalRule, check: webCheckAlerts, leader: function () { return webLeader; } };
 })();
