@@ -321,7 +321,8 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
     ) {
         Icon(Icons.Default.Search, contentDescription = null, tint = Cf.TextMuted, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f)) {
+        // the padding sits on the box, so the hint and the typed text share one line (the hint sat above the icon)
+        Box(Modifier.weight(1f).padding(vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
                 Text("종목 검색: SOL, TSLA, GOLD", style = MaterialTheme.typography.bodyLarge, color = Cf.TextMuted)
             }
@@ -332,7 +333,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Cf.Text),
                 cursorBrush = SolidColor(Cf.Accent),
                 // the placeholder is a separate Text, so the field had no name for TalkBack
-                modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp).semantics { contentDescription = "종목 검색" }
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "종목 검색" }
             )
         }
         if (query.isNotEmpty()) {
