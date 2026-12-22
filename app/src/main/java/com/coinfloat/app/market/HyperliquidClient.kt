@@ -191,12 +191,37 @@ class HyperliquidClient(
         private val restClient: OkHttpClient
             get() = HttpClients.shared
 
+        /** Hyperliquid's clock minus the phone's, from the last answer's Date header (0 within its 1 s resolution). */
+        @Volatile
+        var clockOffsetMs = 0L
+            private set
+
+        /** The offset an answer dated [serverMs] (whole seconds) and received at [phoneMs] shows; null keeps the last one. */
+        fun clockOffset(serverMs: Long?, phoneMs: Long, last: Long): Long {
+            serverMs ?: return last
+            val d = serverMs - phoneMs
+            return if (kotlin.math.abs(d) < 2_000L) 0L else d
+        }
+
+        fun noteServerDate(serverMs: Long?, phoneMs: Long) {
+            clockOffsetMs = clockOffset(serverMs, phoneMs, clockOffsetMs)
+        }
+
+        /**
+         * The candleSnapshot window for the newest [limit] candles at [serverNow] (the exchange's time): it ends one
+         * candle after now, so a phone clock running slow (taken as now before the offset was known) still gets the
+         * forming candle, which a window ending at the phone's now left out until the stream brought it.
+         */
+        fun candleWindow(serverNow: Long, intervalMs: Long, limit: Int): Pair<Long, Long> =
+            (serverNow - intervalMs * limit) to (serverNow + intervalMs)
+
         /** One info request (cancellable on coroutine timeout). Fails at once while Hyperliquid asked to wait (429). */
         suspend fun post(body: String, http: OkHttpClient = restClient): String {
             HttpClients.hyperliquidRest.check()
             val req = Request.Builder().url(INFO_URL).post(body.toRequestBody(JSON_TYPE)).build()
             http.newCall(req).await().use { r ->
                 HttpClients.hyperliquidRest.note(r.code, r.header("Retry-After"))
+                noteServerDate(r.headers.getDate("Date")?.time, System.currentTimeMillis())
                 if (!r.isSuccessful) throw Exception("Hyperliquid HTTP ${r.code}")
                 return r.body?.string() ?: throw Exception("Empty body")
             }
@@ -530,8 +555,8 @@ class HyperliquidClient(
 
     suspend fun fetchKlines(symbol: String, interval: String, limit: Int): List<KlineItem> = withContext(Dispatchers.IO) {
         val iv = supportedInterval(interval)
-        val end = System.currentTimeMillis()
-        val rows = parseCandles(post(candleSnapshotBody(coin(symbol), iv, end - intervalMs(iv) * limit, end), httpClient))
+        val (start, end) = candleWindow(System.currentTimeMillis() + clockOffsetMs, intervalMs(iv), limit)
+        val rows = parseCandles(post(candleSnapshotBody(coin(symbol), iv, start, end), httpClient))
         rows.takeLast(limit).map {
             KlineItem(it[0].toLong(), it[1].toFloat(), it[2].toFloat(), it[3].toFloat(), it[4].toFloat(), it[5].toFloat())
         }
