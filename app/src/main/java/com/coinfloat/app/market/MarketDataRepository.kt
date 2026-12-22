@@ -343,6 +343,26 @@ class MarketDataRepository(
         Exchange.HYPERLIQUID -> hyperliquidClient.fetchKlines(symbol, interval, limit)
     }
 
+    // The newest candles last handed out by [recentKlines], with when they were asked for (unused ones are dropped).
+    private val recentCandles = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<KlineItem>>>()
+
+    /**
+     * The newest [count] candles, like [fetchKlines], but a list asked for before is only brought up to date: its newest
+     * candles are downloaded and appended (see [CandleTail]), and everything only when that does not line up.
+     */
+    suspend fun recentKlines(symbol: String, interval: String, count: Int): List<KlineItem> {
+        val key = symbol.uppercase() + "|" + interval
+        val now = System.currentTimeMillis()
+        recentCandles.entries.removeIf { now - it.value.first > 3_600_000L }
+        val cached = recentCandles[key]?.second
+        val ivMs = HyperliquidClient.intervalMs(interval)
+        val tail = CandleTail.limit(cached, ivMs, now, count)
+        val merged = if (cached != null && tail != null) CandleTail.merge(cached, fetchKlines(symbol, interval, tail), ivMs, count) else null
+        val out = merged ?: fetchKlines(symbol, interval, count)
+        if (out.size >= count) recentCandles[key] = System.currentTimeMillis() to out else recentCandles.remove(key)
+        return out
+    }
+
     suspend fun load24hTicker(symbol: String): Ticker24h? {
         val ticker = when (Exchange.of(symbol)) {
             Exchange.BINANCE -> binanceClient.fetch24hTicker(symbol)

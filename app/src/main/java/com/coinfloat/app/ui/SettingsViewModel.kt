@@ -203,7 +203,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         async {
                             try {
                                 val closes = sparklineGate.withPermit {
-                                    marketDataRepository.fetchKlines(s, "5m", 289)
+                                    marketDataRepository.recentKlines(s, "5m", 289)
                                 }.map { it.close }
                                 if (closes.size >= 2) s to closes else null
                             } catch (e: CancellationException) {
