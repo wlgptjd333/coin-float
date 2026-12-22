@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.28] - 2026-12-22
+
+### 정리
+- 실시간 알람: 화면이 꺼진 동안 알람 목록이 바뀌면 연결 점검 타이머가 10초마다 계속 깨던 것을 멈추게 함.
+- 안 쓰는 버튼 스타일(.seg button.primary) 삭제.
+
+---
+
 ## [1.99.27] - 2026-12-22
 
 ### 종목 검색에서 Variational 제외

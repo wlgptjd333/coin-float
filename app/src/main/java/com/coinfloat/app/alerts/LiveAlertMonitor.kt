@@ -161,7 +161,7 @@ object LiveAlertMonitor {
         if (feeds.isEmpty()) { watchdog?.cancel(); watchdog = null; Log.d(TAG, "no live rules"); return }
         Log.d(TAG, "watching ${feeds.keys}")
         paused = !screenOn && !screenOffAllowed(ctx)
-        if (paused) return
+        if (paused) { watchdog?.cancel(); watchdog = null; return }     // no sockets to watch until the screen is on
         feeds.values.forEach { loadHistory(it, force = true) }
         openSockets()
         ensureWatchdog()
