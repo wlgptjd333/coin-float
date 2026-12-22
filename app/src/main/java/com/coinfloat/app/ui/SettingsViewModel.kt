@@ -34,7 +34,9 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
@@ -64,27 +66,43 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val hasNotificationPermission: StateFlow<Boolean> = _hasNotificationPermission.asStateFlow()
 
     // the one switch for every alert (1.92.0), also on the home screen next to the floating window's switch (1.92.1)
-    private val _alertsOn = MutableStateFlow(true)
+    // starts from the stored flag (off by default since 1.95), not "on": the home row used to show 켜짐 for a moment
+    private val _alertsOn = MutableStateFlow(
+        application.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE).getBoolean("enabled", false)
+    )
     val alertsOn: StateFlow<Boolean> = _alertsOn.asStateFlow()
     private val _alertsCount = MutableStateFlow(0)
     val alertsCount: StateFlow<Int> = _alertsCount.asStateFlow()
 
+    // one at a time: two quick taps, or a tap during the resume refresh, could land out of order and leave
+    // the switch showing off while alerts stayed on (or the reverse)
+    private val alertsLock = Mutex()
+    @Volatile private var alertsWrites = 0
+
     /** Reads the switch and how many alerts are on (the chart page may have changed them). */
     fun refreshAlerts() {
+        val writesBefore = alertsWrites
         viewModelScope.launch(Dispatchers.IO) {
-            val store = com.coinfloat.app.alerts.AlertStore(getApplication())
-            _alertsOn.value = store.enabled
-            _alertsCount.value = store.rules().count { it.on }
+            alertsLock.withLock {
+                val store = com.coinfloat.app.alerts.AlertStore(getApplication())
+                // a tap that came in meanwhile wins over what this read found
+                if (alertsWrites == writesBefore) _alertsOn.value = store.enabled
+                _alertsCount.value = store.rules().count { it.on }
+            }
         }
     }
 
     fun setAlertsOn(on: Boolean) {
         _alertsOn.value = on
+        alertsWrites++
         viewModelScope.launch(Dispatchers.IO) {
-            val app = getApplication<Application>()
-            com.coinfloat.app.alerts.AlertStore(app).enabled = on
-            com.coinfloat.app.alerts.AlertScheduler.schedule(app)
-            com.coinfloat.app.alerts.LiveAlertMonitor.refresh(app)
+            alertsLock.withLock {
+                val app = getApplication<Application>()
+                val want = _alertsOn.value // the latest tap, if several queued up
+                com.coinfloat.app.alerts.AlertStore(app).enabled = want
+                com.coinfloat.app.alerts.AlertScheduler.schedule(app)
+                com.coinfloat.app.alerts.LiveAlertMonitor.refresh(app)
+            }
         }
     }
 
@@ -465,10 +483,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 if (_selectedTabIndex.value == TAB_HOME || _selectedTabIndex.value == TAB_SETTINGS) publishAppActive()
             }
         }
-    }
-
-    fun updateUpDownScheme(scheme: com.coinfloat.app.settings.UpDownScheme) {
-        viewModelScope.launch { settingsRepository.updateUpDownScheme(scheme) }
     }
 
     fun updateTextOutline(on: Boolean) {
