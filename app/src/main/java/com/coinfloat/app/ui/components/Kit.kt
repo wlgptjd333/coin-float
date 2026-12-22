@@ -204,8 +204,7 @@ fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     subtitle: String? = null,
-    enabled: Boolean = true,
-    leading: (@Composable () -> Unit)? = null
+    enabled: Boolean = true
 ) {
     // the whole row is one switch: TalkBack reads "title, on/off" once, instead of a row and a separate switch
     ListRow(
@@ -213,7 +212,6 @@ fun SwitchRow(
         modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
         subtitle = subtitle,
         enabled = enabled,
-        leading = leading,
         trailing = { CfSwitch(checked = checked, onCheckedChange = null, enabled = enabled) }
     )
 }
