@@ -139,17 +139,17 @@ defineSettings('chart', {
         { k: 'theme', t: 'themes', label: '테마', def: 'soft', main: 5, opts: [['auto', 'Auto'], ['soft', 'Soft Dark'], ['paper', 'Paper'], ['night', 'Night'], ['day', 'Daylight'], ['dark', 'Vivid Dark'], ['tokyo', 'Tokyo Night'], ['mocha', 'Catppuccin Mocha'], ['latte', 'Catppuccin Latte'], ['everforest', 'Everforest'], ['kanagawa', 'Kanagawa'], ['black', 'Black'], ['nord', 'Nord'], ['onedark', 'One Dark'], ['gruvbox', 'Gruvbox Dark'], ['dracula', 'Dracula'], ['nightowl', 'Night Owl'], ['ayu', 'Ayu Dark'], ['mirage', 'Ayu Mirage'], ['rosepine', 'Rosé Pine'], ['github', 'GitHub Dark'], ['solarized', 'Solarized Dark'], ['monokai', 'Monokai'],
             ['light', '라이트'], ['ghlight', 'GitHub Light'], ['ayulight', 'Ayu Light'], ['sollight', 'Solarized Light'], ['custom', '직접 지정']] },
         { k: 'tBg', t: 'color', label: '배경 색', def: '#16161E', showIf: function (c) { return c.theme === 'custom'; } },
-        { k: 'tAccent', t: 'color', label: '강조 색 (선 차트 · 선택 표시)', def: '#7AA2F7', showIf: function (c) { return c.theme === 'custom'; } },
+        { k: 'tAccent', t: 'color', label: '강조 색', def: '#7AA2F7', showIf: function (c) { return c.theme === 'custom'; } },
         { k: 'grid', t: 'sel', label: '격자', def: 'both', opts: [['both', '가로·세로'], ['horz', '가로만'], ['none', '없음']] },
         { k: 'cross', t: 'sel', label: '십자선', def: 'free', opts: [['free', '자유'], ['magnet', '캔들에 붙이기']] },
         { k: 'tz', t: 'sel', label: '시간대', def: 'local', opts: [['local', '휴대폰 시간'], ['utc', 'UTC']] },
         { k: 'sep', adv: true, t: 'bool', label: '날짜 구분선', def: false },
         { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true },
-        { k: 'markA', adv: true, t: 'range', label: '차트 위 숫자 · 알람 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
+        { k: 'markA', adv: true, t: 'range', label: '차트 위 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표 (탭하면 펼침)'], ['ohlc', '시세만'], ['off', '숨김']] },
-        { k: 'legendFold', adv: true, t: 'sel', label: '상단 수치를 접었을 때 (▴)', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
-        { k: 'lgBack', adv: true, t: 'bool', label: '상단 수치 글자 뒤 어두운 띠', def: true, showIf: function (c) { return c.legend !== 'off'; } },
+        { k: 'legendFold', adv: true, t: 'sel', label: '수치를 접었을 때', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
+        { k: 'lgBack', adv: true, t: 'bool', label: '수치 뒤 어두운 배경', def: true, showIf: function (c) { return c.legend !== 'off'; } },
         { t: 'sec', label: '하단 지표 창' },
         { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false },
         { k: 'paneNames', t: 'sel', label: '하단 지표 이름', def: 'full', opts: [['full', '이름 + 값'], ['dot', '점만 (누르면 보임)']] }
@@ -173,8 +173,7 @@ defineSettings('ma', {
     title: '이동평균선 (MA) 설정', onChange: calcChanged,
     fields: [
         { k: 'lines', t: 'lines', def: lineDef(MA_DEFAULT, 'sma'), types: true },
-        { k: 'labels', t: 'bool', label: '가격 축에 현재 값 표시', def: false },
-        { t: 'note', label: '기간은 현재 차트 봉 개수 기준입니다 (일봉이면 일 단위). SMA = 단순, EMA = 지수 이동평균.' }
+        { k: 'labels', t: 'bool', label: '가격 축에 현재 값 표시', def: false }
     ]
 });
 defineSettings('ema', {
@@ -204,12 +203,11 @@ defineSettings('vp', {
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'width', t: 'range', label: '막대 최대 길이', def: 16, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '진하기', def: 24, min: 10, max: 80, step: 1, unit: '%' },
-        { k: 'split', t: 'bool', label: '매수 · 매도 체결 나눠 보기 (초록 · 빨강)', def: false },
+        { k: 'split', t: 'bool', label: '매수 · 매도 나눠 보기', def: false },
         { k: 'color', t: 'color', label: '막대 색', def: '#848E9C', showIf: function (c) { return !c.split; } },
-        { k: 'va', t: 'bool', label: '가치 영역(거래량 70%) 강조', def: true },
-        { k: 'poc', t: 'bool', label: 'POC (최대 거래 가격) 선', def: true },
-        { k: 'trades', adv: true, t: 'bool', label: '실제 체결 가격 사용', def: true },
-        { t: 'note', label: '가격대별 거래량입니다. 막대가 긴 가격대(매물대)는 지지·저항이 되기 쉽습니다. 체결 기록이 없는 봉은 거래량을 고가~저가 구간에 고르게 나눠 추정합니다.' }
+        { k: 'va', t: 'bool', label: '가치 영역 강조', def: true },
+        { k: 'poc', t: 'bool', label: 'POC 선', def: true },
+        { k: 'trades', adv: true, t: 'bool', label: '실제 체결 가격 사용', def: true }
     ]
 });
 defineSettings('rsi', {
@@ -258,8 +256,7 @@ defineSettings('vwap', {
         { k: 'm1', t: 'num', label: '밴드 1 배수', def: 1, min: 0.1, max: 5, step: 0.1, showIf: function (c) { return c.b1; } },
         { k: 'b2', t: 'bool', label: '밴드 2', def: false },
         { k: 'm2', t: 'num', label: '밴드 2 배수', def: 2, min: 0.1, max: 5, step: 0.1, showIf: function (c) { return c.b2; } },
-        { k: 'bandColor', t: 'color', label: '밴드 색', def: '#4CAF50', showIf: function (c) { return c.b1 || c.b2; } },
-        { t: 'note', label: '거래량 가중 평균 가격입니다. 기준 시점부터 거래된 물량의 평균 단가라, 위면 매수 쪽이 유리하고 아래면 매도 쪽이 유리한 구간으로 봅니다. 가격은 (고가+저가+종가)/3 을 씁니다.' }
+        { k: 'bandColor', t: 'color', label: '밴드 색', def: '#4CAF50', showIf: function (c) { return c.b1 || c.b2; } }
     ]
 });
 defineSettings('st', {
@@ -269,8 +266,7 @@ defineSettings('st', {
         { k: 'factor', t: 'num', label: '배수', def: 3, min: 0.5, max: 10, step: 0.1 },
         { k: 'up', t: 'color', label: '상승 추세 색', def: '#0ECB81' },
         { k: 'down', t: 'color', label: '하락 추세 색', def: '#F6465D' },
-        { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
-        { t: 'note', label: 'ATR(평균 변동폭)만큼 떨어진 추적 선입니다. 종가가 선을 뚫으면 추세가 바뀝니다. 기간을 늘리거나 배수를 키우면 신호가 줄고 느려집니다.' }
+        { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' }
     ]
 });
 defineSettings('cvd', {
@@ -287,9 +283,7 @@ defineSettings('cvd', {
         { k: 'spotAxis', t: 'sel', label: '현물 CVD 세로축', def: 'own', opts: [['own', '따로 (모양 비교)'], ['shared', '선물과 같은 축 (크기 비교)']], showIf: function (c) { return c.unit === 'usd' && c.spot; } },
         // the one switch for 합산 is the 거래소 합산 indicator; here only whether CVD takes part, once it is on
         { t: 'sec', label: '거래소 합산', showIf: function () { return !!ind.xex; } },
-        { k: 'xex', t: 'bool', label: 'CVD에도 다른 거래소 체결 더하기', def: true, showIf: function () { return !!ind.xex; } },
-        { t: 'note', label: '다른 거래소의 과거 체결은 받아 오지 않아서, 합산은 켜 둔 동안 받은 체결부터 쌓입니다(폰에 48시간 보관). 범례에 "합산"이 보이면 그 봉에 다른 거래소 체결이 들어간 것입니다.' },
-        { t: 'note', label: 'CVD = 시장가 매수 체결 − 시장가 매도 체결의 누적입니다. 거래소가 기록한 체결 방향을 그대로 써서 추정치가 아닙니다. 현물 비교는 금액($) 단위일 때 보입니다(코인 수량은 선물·현물 단위가 다를 수 있음). 초기화 기준은 UTC입니다.' }
+        { k: 'xex', t: 'bool', label: 'CVD에도 다른 거래소 체결 더하기', def: true, showIf: function () { return !!ind.xex; } }
     ]
 });
 
@@ -495,7 +489,7 @@ function txtCol(c, a) { return liftTo(c, 60, C.bg, C.light, a); }
 // darken bright accent colours on light themes so small chart tags stay legible over cream / white
 function legCol(c) { return txtCol(c); }
 // text on a coloured tag: dark on light colours, white on dark ones
-function fgOn(c) { return hexOk(c) && lum(c) < 0.33 ? '#FFFFFF' : '#1a1a1a'; }
+function fgOn(c) { return hexOk(c) && lum(c) < 0.42 ? '#FFFFFF' : '#1a1a1a'; }
 // matches lightweight-charts' price-axis badge contrast (0.199*R + 0.687*G + 0.114*B > 160 -> black, else white)
 function contrastFg(c) {
     if (!hexOk(c)) return '#FFFFFF';
@@ -1587,7 +1581,7 @@ function syncFeatures() {
     var binance = venueOf(symbol) === 'bn';
     Object.keys(features).forEach(function (key) {
         var f = features[key], on = !!(FEATURE_IND[key] ? FEATURE_IND[key]() : ind[key]);
-        if (on && !binance && active && candles.length && featureNote !== symbol) { featureNote = symbol; toast('오더플로우 지표는 바이낸스 종목에서만 나와요'); }
+        if (on && !binance && active && candles.length && featureNote !== symbol) { featureNote = symbol; toast('이 지표는 바이낸스 종목에서만 나와요'); }
         var shown = !PANE_FEATURE[key] || paneVisible(PANE_FEATURE[key]);
         var want = on && shown && binance && active && candles.length > 0 && !provisional && !rpActive();
         if (want && !f.running) { f.running = true; try { f.start(); } catch (e) { console.error(e); } }
@@ -3333,7 +3327,7 @@ function cmpLegend(i) {
     return parts.join(' ');
 }
 function openCompare() {
-    var rows = [noteRow('다른 코인을 최대 3개 겹쳐, 화면 첫 봉부터 몇 % 움직였는지 비교해요.')];
+    var rows = [noteRow('다른 코인을 3개까지 겹쳐서 볼 수 있어요.')];
     cmp.list.forEach(function (sym) {
         var r = document.createElement('div'); r.className = 'row-opt';
         r.innerHTML = '<span style="flex:1"><span style="color:' + cmpText(sym) + '">●</span> ' + sym + '</span><button class="tag" aria-label="빼기" style="color:' + C.down + '">✕</button>';
@@ -3925,7 +3919,7 @@ function setDrawingsHidden(on) {
     DR.hidden = !!on; LS.set('drHidden', DR.hidden);
     if (DR.hidden) { DR.sel = null; if (DR.tool) setTool(null); }
     refreshRail(); DR.redraw();
-    toast(DR.hidden ? '그린 선을 숨겼어요' : '그린 선을 다시 표시합니다');
+    toast(DR.hidden ? '그린 선을 숨겼어요' : '그린 선을 다시 표시했어요');
 }
 function onTrash() {
     if (DR.sel != null) {
@@ -3934,7 +3928,7 @@ function onTrash() {
         if (gone.length) toast('그림을 지웠어요', '되돌리기', function () { DR.list = DR.list.concat(gone); DR.sel = gone[0].id; DR.save(); DR.redraw(); refreshRail(); });
         return;
     }
-    if (!DR.list.length && !DR.measure) { toast('지울 그림이 없습니다'); return; }
+    if (!DR.list.length && !DR.measure) { toast('지울 그림이 없어요'); return; }
     if (trashArmed) {
         clearTimeout(trashArmed); trashArmed = null;
         var all = DR.list.slice(); DR.list = []; DR.measure = null; DR.save(); DR.redraw(); refreshRail();
@@ -4897,7 +4891,7 @@ function reload(symbolChanged) {
             // the same coin and interval keeps what is there.
             if (loadedKey !== symbol + '|' + interval || why === 'novenue' || why === 'nointerval') clearChart();
             if (why === 'novenue' || why === 'nointerval') {
-                showLoadError(why === 'novenue' ? 'Variational은 공개 차트 데이터(캔들)를 제공하지 않아요. 가격은 홈 화면과 시세창에서 볼 수 있어요.'
+                showLoadError(why === 'novenue' ? 'Variational은 차트를 제공하지 않아요. 가격은 홈과 시세창에서 볼 수 있어요.'
                     : 'Hyperliquid는 ' + interval + ' 봉을 제공하지 않아요. 다른 시간 단위를 골라 주세요.');
                 return;
             }
@@ -4905,7 +4899,7 @@ function reload(symbolChanged) {
             if (candles.length) { showLoadError(''); toast('차트 데이터를 불러오지 못했어요', '다시 시도', function () { reload(false); }); return; }
             if (why === 'empty') { showLoadError('이 종목은 아직 ' + intervalLabel(interval) + ' 차트 데이터가 없어요.', true); return; }
             // a blocked browser may not even see the status (no CORS headers on the refusal), so the plain failure mentions it too
-            showLoadError(/451/.test(why) ? '이 지역에서는 Binance 시세를 받을 수 없어요 (미국 등 접속 제한 지역).'
+            showLoadError(/451/.test(why) ? '이 지역에서는 Binance 시세를 받을 수 없어요.'
                 : '차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' + (venueOf(symbol) === 'hl' ? '' : ' 미국 등 Binance 접속 제한 지역에서는 볼 수 없어요.'), true);
         });
 }
@@ -5480,7 +5474,7 @@ function boot() {
                 var prev196 = SH.snapshotSet(SH.PREV_NAME); prev196.was = SH.getCurProfile(); LS.set('indPrev', prev196);
                 SH.applyIndSet(BUILTIN_SETS[0], true);
                 CF.markSyncDirty();
-                setTimeout(function () { toast('차트를 기본 프로필로 정리했어요 (이전 설정 백업됨)'); }, 2000);
+                setTimeout(function () { toast('차트를 기본 프로필로 정리했어요'); }, 2000);
             }
         }
         // One-time upgrade for built-in profiles ('메인 · 스윙'/'타점 · 단타' or earlier '기본'/'고급') to v1.97.3+ clean pro styling

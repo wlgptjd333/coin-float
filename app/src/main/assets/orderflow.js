@@ -391,7 +391,6 @@ CF.defineSettings('fp', {
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'hist', t: 'sel', label: '켤 때 불러올 과거 체결', def: '4', opts: [['1', '1시간'], ['2', '2시간'], ['4', '4시간'], ['8', '8시간'], ['12', '12시간']] },
-        { t: 'note', label: '비트코인은 1시간치를 받는 데 약 1분 반 걸립니다(최근 것부터 채워짐). 받은 체결은 폰에 48시간 보관되어 다음에는 빠진 구간만 받습니다. 거래량이 적은 코인은 훨씬 빠릅니다.' },
         { t: 'sec', label: '표시' },
         { k: 'minW', adv: true, t: 'range', label: '풋프린트로 바뀌는 봉 너비', def: 30, min: 16, max: 90, step: 1, unit: 'px' },
         { k: 'mode', t: 'sel', label: '칸 숫자', def: 'split', opts: [['split', '매도 × 매수'], ['delta', '델타'], ['vol', '거래량']] },
@@ -401,10 +400,9 @@ CF.defineSettings('fp', {
         { t: 'sec', label: '강조' },
         { k: 'imb', t: 'bool', label: '불균형 칸 강조', def: true },
         { k: 'ratio', adv: true, t: 'range', label: '불균형 기준', def: 300, min: 150, max: 800, step: 10, unit: '%', showIf: function (c) { return c.imb; } },
-        { k: 'stack', t: 'bool', label: '연속 불균형(3칸 이상) 표시', def: true, showIf: function (c) { return c.imb; } },
-        { k: 'poc', t: 'bool', label: '봉별 POC (최다 체결 가격) 테두리', def: true },
-        { k: 'sum', t: 'bool', label: '봉 아래 델타 · 거래량', def: true },
-        { t: 'note', label: '봉을 두 번 탭하면 그 봉의 가격별 체결 내역(POC · 가치 영역 포함)을 표로 볼 수 있어요. 차트를 확대해 봉이 넓어지면 캔들이 가격 칸으로 바뀌고, 칸마다 그 가격에서 체결된 시장가 매도(왼쪽)·매수(오른쪽) 수량을 보여줍니다. 체결 기록이 없는 봉은 일반 캔들로 남습니다.' }
+        { k: 'stack', t: 'bool', label: '연속 불균형 표시', def: true, showIf: function (c) { return c.imb; } },
+        { k: 'poc', t: 'bool', label: '봉별 POC 테두리', def: true },
+        { k: 'sum', t: 'bool', label: '봉 아래 델타 · 거래량', def: true }
     ]
 });
 var fp = { on: false, active: false, k: 1, tintKey: '', lastVer: -1, lastVis: '' };
@@ -654,8 +652,7 @@ CF.defineSettings('dom', {
         { k: 'fast', t: 'bool', label: '빠른 갱신 (0.1초)', def: false },
         { t: 'sec', label: '체결' },
         { k: 'min', t: 'sel', label: '표시할 최소 금액', def: '1000', opts: [['0', '전체'], ['1000', '$1K'], ['10000', '$10K'], ['50000', '$50K'], ['100000', '$100K']] },
-        { k: 'big', t: 'sel', label: '강조할 금액', def: '100000', opts: [['50000', '$50K'], ['100000', '$100K'], ['250000', '$250K'], ['1000000', '$1M']] },
-        { t: 'note', label: '바이낸스 선물의 실시간 호가와 체결입니다. 맨 위 막대는 보이는 호가의 매수·매도 잔량 비율입니다. 호가 줄을 누르면 그 가격에 수평선이나 알람을 만들 수 있어요. 보기 전용이며 주문 기능은 없습니다.' }
+        { k: 'big', t: 'sel', label: '강조할 금액', def: '100000', opts: [['50000', '$50K'], ['100000', '$100K'], ['250000', '$250K'], ['1000000', '$1M']] }
     ]
 });
 var dom = { on: false, el: null, cv: null, list: null, tab: LS.get('domTab', 'book'), shut: LS.get('domShut', false), orders: [], pend: null, ver: -1, tver: 0, over: 0, tapeDrawn: -1, w: 0, h: 0, sizeDirty: true, timer: 0, timerMs: 0, fastOn: false, trCache: null };
@@ -896,7 +893,7 @@ function domTap(e) {
     (dom.geo || []).forEach(function (g) { if (y >= g.y0 && y < g.y1) hit = g; });
     if (!hit) return;
     var p = hit.price, rows = [];
-    var line = document.createElement('button'); line.className = 'row-opt'; line.innerHTML = '<span>수평선 그리기<small>' + CF.fmtPrice(p) + '에 선을 긋습니다</small></span>';
+    var line = document.createElement('button'); line.className = 'row-opt'; line.innerHTML = '<span>수평선 그리기<small>' + CF.fmtPrice(p) + '에 선을 그어요</small></span>';
     line.onclick = function () { CF.closeSheet(); CF.addHline(p); };
     rows.push(line);
     if (CF.alertAt) {
@@ -997,8 +994,7 @@ CF.defineSettings('xex', {
     fields: [
         { k: 'by', t: 'bool', label: 'Bybit', def: true },
         { k: 'ok', t: 'bool', label: 'OKX', def: true },
-        { k: 'hl', t: 'bool', label: 'Hyperliquid', def: true },
-        { t: 'note', label: '켜 둔 거래소의 실시간 체결을 CVD · 델타, 풋프린트 · 체결 목록 · 호가 패널의 체결량에 더합니다. 다른 거래소는 과거 체결을 받지 않아서, 켠 뒤부터 합산됩니다. 1000PEPE처럼 단위가 다른 코인은 바이낸스 단위로 환산하고, 가격이 1% 넘게 다르면 잘못 짝지어진 것으로 보고 자동으로 뺍니다.' }
+        { k: 'hl', t: 'bool', label: 'Hyperliquid', def: true }
     ]
 });
 var X = { want: false, conns: {}, status: {}, sym: null };
@@ -1208,7 +1204,7 @@ function liveSources() {
 function xLegend() {
     if (!X.want) return '';
     // it adds to the CVD, the footprint and the DOM's tape; with none of them on there is nothing to add to
-    if (!E.users && !cvdUses()) return '<span style="color:' + (CF.C.goldInk || '#F0B90B') + '">CVD · 풋프린트 · 호가 · 체결 패널 중 하나를 켜면 합산돼요</span>';
+    if (!E.users && !cvdUses()) return '<span style="color:' + (CF.C.goldInk || '#F0B90B') + '">CVD, 풋프린트, 호가 · 체결 패널 중 하나를 켜세요</span>';
     var parts = [];
     Object.keys(X.status).forEach(function (id) {
         var st = X.status[id], txt = st.state === 'live' ? '✓' : st.state === 'none' ? '없음' : st.state === 'mismatch' ? '제외' : '연결 중';

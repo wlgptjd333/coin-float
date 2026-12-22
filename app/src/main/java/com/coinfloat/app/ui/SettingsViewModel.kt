@@ -283,7 +283,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         if (!checkOverlayPermission()) {
             android.widget.Toast.makeText(
                 context,
-                "다른 앱 위에 표시 권한을 먼저 허용해주세요. (권한이 꺼질 경우 앱 정보 > 점 3개 > 제한된 설정 허용 필요)",
+                "'다른 앱 위에 표시' 권한을 먼저 허용해 주세요",
                 android.widget.Toast.LENGTH_LONG
             ).show()
             return
@@ -305,7 +305,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 settingsRepository.updateServiceEnabled(true)
                 settingsRepository.updateOverlayVisible(true)
             }
-            if (announce) android.widget.Toast.makeText(context, "CoinFloat 시세창을 시작합니다.", android.widget.Toast.LENGTH_SHORT).show()
+            if (announce) android.widget.Toast.makeText(context, "시세창을 켰어요", android.widget.Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             android.util.Log.e("SettingsViewModel", "Failed to start service: ${e.message}", e)
             android.widget.Toast.makeText(context, "시세창 시작 실패: ${e.localizedMessage}", android.widget.Toast.LENGTH_LONG).show()
@@ -330,7 +330,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             settingsRepository.updateServiceEnabled(false)
         }
-        android.widget.Toast.makeText(context, "CoinFloat 시세창을 종료했습니다.", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, "시세창을 껐어요", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun hideOverlay() {
@@ -354,7 +354,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         if (!checkOverlayPermission()) {
             android.widget.Toast.makeText(
                 context,
-                "다른 앱 위에 표시 권한을 먼저 허용해주세요. (권한이 꺼질 경우 앱 정보 > 점 3개 > 제한된 설정 허용 필요)",
+                "'다른 앱 위에 표시' 권한을 먼저 허용해 주세요",
                 android.widget.Toast.LENGTH_LONG
             ).show()
             return
@@ -376,7 +376,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             settingsRepository.updateOverlayVisible(true)
         }
-        android.widget.Toast.makeText(context, "시세창을 표시합니다.", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, "시세창을 켰어요", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun onSearchQueryChanged(query: String) {

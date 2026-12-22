@@ -62,8 +62,7 @@ CF.defineSettings('oi', {
         { k: 'mode', t: 'sel', label: '표시', def: 'line', opts: [['line', 'OI 선'], ['delta', '봉마다 OI 증감 막대'], ['both', '선 + 증감 막대']] },
         { k: 'color', t: 'color', label: '선 색', def: '#F59E0B' },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
-        { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] },
-        { t: 'note', label: '증감 막대: 초록 = 그 봉 동안 포지션이 새로 열림(OI 증가), 빨강 = 포지션이 닫힘(OI 감소). 가격 상승 + OI 증가는 새 롱 유입, 가격 상승 + OI 감소는 숏 청산 · 숏 커버링 쪽입니다. 바이낸스 OI 기록은 5분 단위라 1분 · 3분봉에서는 5분마다 막대가 생기고, 진행 중인 봉은 시간봉에 맞춰 20~60초마다 갱신됩니다.' }
+        { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] }
     ]
 });
 CF.defineSettings('liq', {
@@ -78,19 +77,18 @@ CF.defineSettings('liq', {
         { k: 'mode', t: 'sel', label: '기준', def: 'auto', opts: [['auto', '자동 (이 코인의 큰 청산만)'], ['fixed', '직접 지정']], showIf: function (c) { return c.bubbles && c.group !== 'off'; } },
         { k: 'minUsd', t: 'num', label: '최소 금액 ($)', def: 100000, min: 0, max: 5000000, step: 1000, showIf: function (c) { return c.bubbles && (c.group === 'off' || c.mode === 'fixed'); } },
         { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.bubbles && c.group === 'off'; } },
-        { k: 'flash', t: 'bool', label: '새 청산이 들어오면 잠깐 반짝', def: true, showIf: function (c) { return c.bubbles; } },
-        { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 3, min: 0, max: 20, step: 1, showIf: function (c) { return c.bubbles; } },
+        { k: 'flash', t: 'bool', label: '새 청산 반짝임', def: true, showIf: function (c) { return c.bubbles; } },
+        { k: 'labelN', t: 'range', label: '금액 표시 개수', def: 3, min: 0, max: 20, step: 1, showIf: function (c) { return c.bubbles; } },
         { k: 'lpos', t: 'sel', label: '금액 위치', def: 'out', opts: [['out', '봉 바깥'], ['hover', '십자선만'], ['center', '버블 안']], showIf: function (c) { return c.bubbles && c.labelN > 0; } },
         { t: 'sec', label: '버블 모양', adv: true },
         { k: 'shape', t: 'sel', label: '모양', def: 'diamond', opts: [['diamond', '다이아몬드 ◇'], ['circle', '원 ○']], showIf: function (c) { return c.bubbles; } },
-        { k: 'maxN', t: 'range', label: '최대 개수 (큰 것부터)', def: 25, min: 5, max: 100, step: 5, showIf: function (c) { return c.bubbles; } },
+        { k: 'maxN', t: 'range', label: '최대 개수', def: 25, min: 5, max: 100, step: 5, showIf: function (c) { return c.bubbles; } },
         { k: 'size', t: 'range', label: '크기', def: 0.9, min: 0.2, max: 2.5, step: 0.1, unit: '×', showIf: function (c) { return c.bubbles; } },
         { k: 'maxR', t: 'range', label: '최대 크기', def: 16, min: 6, max: 40, step: 1, unit: 'px', showIf: function (c) { return c.bubbles; } },
         { k: 'opacity', t: 'range', label: '채우기 진하기', def: 18, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%', showIf: function (c) { return c.bubbles; } },
         { k: 'font', t: 'range', label: '금액 글자 크기', def: 9, min: 7, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bubbles && c.labelN > 0; } },
-        { k: 'labelA', t: 'range', label: '금액 글자 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return c.bubbles && c.labelN > 0 && c.lpos !== 'hover'; } },
-        { t: 'note', label: '빨강 = 롱 청산, 초록 = 숏 청산. 자동 기준은 화면에 있는 봉들의 청산 합계 중 위쪽 20%만 버블로 보여서 코인 · 봉 주기가 바뀌어도 알맞게 맞춰집니다. 거래소가 지난 청산 기록을 주지 않아 차트를 켜 둔 동안 받은 것만 쌓입니다(3일 보관). 거래가 적은 종목(SOXL 같은 주식 선물, 작은 알트)은 청산 자체가 드물어 한참 비어 있을 수 있어요.' }
+        { k: 'labelA', t: 'range', label: '금액 글자 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return c.bubbles && c.labelN > 0 && c.lpos !== 'hover'; } }
     ]
 });
 CF.defineSettings('trades', {
@@ -103,19 +101,18 @@ CF.defineSettings('trades', {
         { t: 'sec', label: '어떻게 보일까' },
         { k: 'group', t: 'sel', label: '묶기', def: 'candle', opts: [['off', '개별 체결'], ['candle', '봉마다 합산 (매수·매도 각 1개)']] },
         { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']] },
-        { k: 'flash', t: 'bool', label: '새 대형 체결이 들어오면 잠깐 반짝', def: true },
-        { k: 'labelN', t: 'range', label: '금액 표시 개수 (큰 것부터)', def: 3, min: 0, max: 20, step: 1 },
+        { k: 'flash', t: 'bool', label: '새 체결 반짝임', def: true },
+        { k: 'labelN', t: 'range', label: '금액 표시 개수', def: 3, min: 0, max: 20, step: 1 },
         { k: 'lpos', t: 'sel', label: '금액 위치', def: 'out', opts: [['out', '봉 바깥'], ['hover', '십자선만'], ['center', '버블 안']], showIf: function (c) { return c.labelN > 0; } },
         { t: 'sec', label: '버블 모양', adv: true },
-        { k: 'maxN', t: 'range', label: '최대 개수 (큰 것부터)', def: 30, min: 5, max: 100, step: 5 },
+        { k: 'maxN', t: 'range', label: '최대 개수', def: 30, min: 5, max: 100, step: 5 },
         { k: 'size', t: 'range', label: '크기', def: 0.8, min: 0.2, max: 2.5, step: 0.1, unit: '×' },
         { k: 'maxR', t: 'range', label: '최대 크기', def: 14, min: 6, max: 40, step: 1, unit: 'px' },
         { k: 'ring', t: 'bool', label: '테두리만 (속 비우기)', def: false },
         { k: 'opacity', t: 'range', label: '채우기 진하기', def: 16, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return !c.ring; } },
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%' },
         { k: 'font', t: 'range', label: '금액 글자 크기', def: 9, min: 7, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.labelN > 0; } },
-        { k: 'labelA', t: 'range', label: '금액 글자 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return c.labelN > 0 && c.lpos !== 'hover'; } },
-        { t: 'note', label: '초록 = 시장가 매수, 빨강 = 시장가 매도. 버블은 캔들 뒤에 그려지고, 작을수록 연합니다.' }
+        { k: 'labelA', t: 'range', label: '금액 글자 진하기', def: 50, min: 15, max: 100, step: 5, unit: '%', showIf: function (c) { return c.labelN > 0 && c.lpos !== 'hover'; } }
     ]
 });
 CF.defineSettings('depth', {
@@ -123,7 +120,7 @@ CF.defineSettings('depth', {
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 호가 합산', def: false },
-        { k: 'summary', t: 'bool', label: '±0.5 · 1 · 2% 매수 · 매도 물량 (상단 수치)', def: true },
+        { k: 'summary', t: 'bool', label: '매수 · 매도 물량 수치', def: true },
         { t: 'sec', label: '깊이 막대' },
         { k: 'bars', t: 'bool', label: '깊이 막대 표시', def: true },
         { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']] },
@@ -134,27 +131,25 @@ CF.defineSettings('depth', {
         { k: 'labels', t: 'bool', label: '벽 금액 표시', def: true },
         { k: 'lpos', t: 'sel', label: '금액 위치', def: 'edge', opts: [['edge', '진한 막대 끝'], ['beside', '연한 막대 바깥']], showIf: function (c) { return c.labels; } },
         { t: 'sec', label: '벽 · 막대 세부', adv: true },
-        { k: 'rowPx', t: 'range', label: '막대 두께(촘촘함)', def: 6, min: 3, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bars; } },
+        { k: 'rowPx', t: 'range', label: '막대 두께', def: 6, min: 3, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bars; } },
         { k: 'group', t: 'sel', label: '벽을 묶는 가격 폭', def: 'auto', opts: [['fine', '좁게 (가격의 0.02%)'], ['auto', '보통 (0.05%, BTC 약 $50)'], ['wide', '넓게 (0.1%)'], ['tick', '묶지 않음 (호가 한 칸)']] },
         { k: 'minWall', t: 'num', label: '벽으로 볼 최소 금액 ($)', def: 60000, min: 5000, max: 50000000, step: 10000 },
         { k: 'lstyle', t: 'sel', label: '표시 내용', def: 'amt', opts: [['amt', '금액만 (14.9M)'], ['dist', '금액 + 거리 (14.9M -1.6%)'], ['full', '자세히 (매수벽 · 가격 · 거리)']], showIf: function (c) { return c.labels; } },
         { k: 'font', t: 'range', label: '글자 크기', def: 10, min: 8, max: 15, step: 1, unit: 'px', showIf: function (c) { return c.labels; } },
-        { k: 'lines', t: 'sel', label: '벽 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
-        { t: 'note', label: '벽 = 그 가격대(묶는 폭 안)에 쌓인 대기 주문 합계가 유난히 큰 곳. 가장 큰 매수벽 · 매도벽은 굵게 표시합니다. 현재가 아래는 매수벽, 위는 매도벽만 보이고, 1.2초 이상 유지된 주문만 인정해 깜빡임을 줄였습니다. 호가는 언제든 취소될 수 있어(스푸핑) 벽이 지지 · 저항을 보장하지는 않습니다.' }
+        { k: 'lines', t: 'sel', label: '벽 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] }
     ]
 });
 CF.defineSettings('heat', {
     title: '호가 히트맵 설정', onChange: function (c, k) { if ((k == null || k === 'range') && Heat.timer) heatRegrid(); if (k == null || k === 'deep' || k === 'range') XB.sync(); heatRecolor(); redraw(); },
     fields: [
         { k: 'range', t: 'sel', label: '가격 범위', def: '3', opts: [['3', '현재가 ±3%'], ['5', '±5%'], ['10', '±10%']] },
-        { k: 'deep', t: 'bool', label: '먼 호가까지 채우기 (OKX 깊은 호가)', def: true, showIf: function (c) { return c.range !== '3'; } },
+        { k: 'deep', t: 'bool', label: '먼 호가까지 채우기', def: true, showIf: function (c) { return c.range !== '3'; } },
         { k: 'palette', t: 'sel', label: '색상', def: 'fire', opts: [['fire', 'Thermal'], ['violet', 'Violet'], ['ice', 'Ice'], ['mono', 'Mono']] },
         { k: 'opacity', t: 'range', label: '전체 진하기', def: 60, min: 20, max: 100, step: 1, unit: '%' },
         { t: 'sec', label: '색 세부', adv: true },
-        { k: 'gain', t: 'range', label: '민감도 (높을수록 작은 물량도 진하게)', def: 5, min: 1, max: 10, step: 1 },
-        { k: 'cut', t: 'range', label: '약한 구간 숨기기 (필터)', def: 25, min: 0, max: 80, step: 5, unit: '%' },
-        { k: 'ext', t: 'sel', label: '오른쪽 이어 그리기', def: 'short', opts: [['short', '짧게'], ['clear', '벽 앞까지'], ['full', '끝까지'], ['off', '끔']] },
-        { t: 'note', label: '지난 시간 동안 호가창에 걸려 있던 대기 주문을 색으로 남깁니다. 밝을수록 물량이 많았던 가격입니다. "짧게"는 마지막 캔들 옆에만 은은하게 이어 그려 1시간봉에서도 잘 보이고 오른쪽 호가 벽과 겹치지 않습니다. "약한 구간 숨기기"를 높이면 잔잔한 배경 띠가 사라집니다.' }
+        { k: 'gain', t: 'range', label: '민감도', def: 5, min: 1, max: 10, step: 1 },
+        { k: 'cut', t: 'range', label: '약한 구간 숨기기', def: 25, min: 0, max: 80, step: 5, unit: '%' },
+        { k: 'ext', t: 'sel', label: '오른쪽 이어 그리기', def: 'short', opts: [['short', '짧게'], ['clear', '벽 앞까지'], ['full', '끝까지'], ['off', '끔']] }
     ]
 });
 CF.defineSettings('bidask', {
@@ -165,15 +160,14 @@ CF.defineSettings('bidask', {
         { t: 'sec', label: '선' },
         { k: 'lines', t: 'bool', label: '최우선 호가 선 표시', def: true },
         { t: 'sec', label: '수치' },
-        { k: 'spread', t: 'bool', label: '스프레드 · 호가 불균형 수치 (상단 수치 펼침 시)', def: true },
+        { k: 'spread', t: 'bool', label: '스프레드 · 호가 불균형 수치', def: true },
         { t: 'sec', label: '모양', adv: true },
         { k: 'qty', t: 'bool', label: '수량도 표시', def: false, showIf: function (c) { return c.label === 'left' || c.label === 'right'; } },
         { k: 'font', t: 'range', label: '글자 크기', def: 10, min: 8, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.label === 'left' || c.label === 'right'; } },
         { k: 'textA', t: 'range', label: '글자 진하기', def: 80, min: 20, max: 100, step: 1, unit: '%', showIf: function (c) { return c.label === 'left' || c.label === 'right'; } },
         { k: 'style', t: 'sel', label: '선 모양', def: 'dotted', opts: [['solid', '실선'], ['dashed', '점선'], ['dotted', '점']], showIf: function (c) { return c.lines; } },
         { k: 'width', t: 'range', label: '선 두께', def: 1, min: 1, max: 3, step: 1, unit: 'px', showIf: function (c) { return c.lines; } },
-        { k: 'lineA', t: 'range', label: '선 진하기', def: 45, min: 10, max: 100, step: 1, unit: '%', showIf: function (c) { return c.lines; } },
-        { t: 'note', label: 'Binance 선물의 최우선 매수(Bid)·매도(Ask) 호가를 실시간으로 보여줍니다. "가격 축"은 캔들을 가리지 않고 축에 가격만 표시하며, 수량은 상단 수치를 펼치면 보입니다.' }
+        { k: 'lineA', t: 'range', label: '선 진하기', def: 45, min: 10, max: 100, step: 1, unit: '%', showIf: function (c) { return c.lines; } }
     ]
 });
 CF.defineSettings('liqmap', {
@@ -188,8 +182,7 @@ CF.defineSettings('liqmap', {
         { k: 'labels', t: 'bool', label: '금액 표시', def: true },
         { t: 'sec', label: '큰 구간', adv: true },
         { k: 'count', t: 'range', label: '큰 구간 개수', def: 6, min: 1, max: 12, step: 1 },
-        { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] },
-        { t: 'note', label: 'OI 변화와 레버리지 구간으로 계산한 추정 모델입니다. 거래소가 공개한 실제 청산 주문 데이터가 아닙니다. 1시간봉 OI로 5분마다 다시 계산하고, 그 사이 가격이 지나간 구간의 막대는 바로 지웁니다. 코인 레버리지 분포를 가정한 모델이라 OI가 큰 BTC · ETH에서 가장 의미 있고, 거래가 적은 종목은 참고만 하세요.' }
+        { k: 'lines', t: 'sel', label: '큰 구간 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] }
     ]
 });
 
@@ -2186,8 +2179,7 @@ CF.defineSettings('fund', {
     title: '펀딩비 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('fund'); },
     fields: [
         { k: 'pred', t: 'bool', label: '예상 펀딩비 선', def: true },
-        { k: 'annual', t: 'bool', label: '수치에 연환산 함께 표시', def: true },
-        { t: 'note', label: '양수면 롱이 숏에게, 음수면 숏이 롱에게 지급합니다. 크게 양수일수록 롱 쏠림(과열)입니다. 일봉 이상에서는 그 봉 안의 펀딩을 더해 보여줍니다.' }
+        { k: 'annual', t: 'bool', label: '수치에 연환산 함께 표시', def: true }
     ]
 });
 var fund = { list: [], pred: null, next: 0, hours: 8, timer: 0, seq: 0, cacheKey: '', pts: [], byTime: {} };
@@ -2268,8 +2260,7 @@ CF.defineSettings('lsr', {
     fields: [
         { k: 'acc', t: 'bool', label: '전체 계정 롱숏 비율', def: true },
         { k: 'top', t: 'bool', label: '상위 트레이더 포지션 롱숏 비율', def: true },
-        { k: 'taker', t: 'bool', label: '시장가 매수 / 매도 체결 비율', def: false },
-        { t: 'note', label: '1보다 크면 롱이 많습니다. 전체 계정은 개인 쏠림, 상위 트레이더는 큰 계정의 포지션 방향을 봅니다. 바이낸스가 최근 30일만 제공하며 5분 단위가 가장 짧습니다.' }
+        { k: 'taker', t: 'bool', label: '시장가 매수 / 매도 체결 비율', def: false }
     ]
 });
 var lsr = { acc: [], top: [], taker: [], period: '1h', timer: 0, seq: 0 };

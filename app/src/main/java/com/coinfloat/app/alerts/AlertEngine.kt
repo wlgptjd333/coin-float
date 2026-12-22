@@ -159,7 +159,7 @@ object AlertEngine {
                 if (hit != null) return Signal(
                     bars[n - 1].openTime, "div-bull-${bars[q].openTime}-${bars[p].openTime}",
                     "$name $hit 상승 다이버전스",
-                    if (source == Source.VOLUME) "가격은 저점을 낮췄는데 거래량은 줄었습니다 (매도 소진)"
+                    if (source == Source.VOLUME) "가격은 저점을 낮췄는데 거래량은 줄었어요 (매도 소진)"
                     else "가격 저점 ${if (priceLL) "↓" else "↑"} · $name 저점 ${if (oscHL) "↑" else "↓"} (${p - q}봉 간격)",
                     "$name↑", dir = 1, refTime = bars[p].openTime
                 )
@@ -179,7 +179,7 @@ object AlertEngine {
                 if (hit != null) return Signal(
                     bars[n - 1].openTime, "div-bear-${bars[q].openTime}-${bars[p].openTime}",
                     "$name $hit 하락 다이버전스",
-                    if (source == Source.VOLUME) "가격은 고점을 높였는데 거래량은 줄었습니다 (매수 약화)"
+                    if (source == Source.VOLUME) "가격은 고점을 높였는데 거래량은 줄었어요 (매수 약화)"
                     else "가격 고점 ${if (priceHH) "↑" else "↓"} · $name 고점 ${if (oscLH) "↓" else "↑"} (${p - q}봉 간격)",
                     "$name↓", dir = -1, refTime = bars[p].openTime
                 )
