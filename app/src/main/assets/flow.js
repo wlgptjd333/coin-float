@@ -25,6 +25,8 @@ function keepBox(max) {
         del: function (k) { var i = order.indexOf(k); if (i >= 0) { order.splice(i, 1); delete m[k]; } }
     };
 }
+// a history that failed to download is asked again from its pane's poll, waiting 1, 2, 4 ... 30 minutes after each failure
+function failedOnce(o) { o.fails = (o.fails || 0) + 1; o.retryAt = Date.now() + Math.min(30 * 60000, 60000 * Math.pow(2, o.fails - 1)); }
 function fmtUsd(v) {
     var a = Math.abs(v);
     if (a >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
@@ -348,7 +350,7 @@ CF.registerFeature('oi', {
                 oi.pts = (Array.isArray(rows) ? rows : []).map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }).sort(function (a, b) { return a.time - b.time; });
                 oi.newest = oi.pts.length ? oi.pts[oi.pts.length - 1].time : 0;
                 CF.refreshSub('oi');
-                if (!oi.pts.length) { oiFailed(); return; }                       // none yet (a new listing): asked again later
+                if (!oi.pts.length) { failedOnce(oi); return; }                       // none yet (a new listing): asked again later
                 oi.fails = 0;
                 var cs = CF.candles(), first = oi.pts[0];
                 if (first && cs.length && cs[0].time < first.time - step && CF.venue() === 'bn') {
@@ -361,11 +363,10 @@ CF.registerFeature('oi', {
                 } else oi.whole = true;
             }).catch(function () {
                 if (seq !== oi.seq) return;
-                oi.histBusy = false; oiFailed();
+                oi.histBusy = false; failedOnce(oi);
                 if (oi.fails === 1) CF.toast('미결제약정 데이터를 불러오지 못했어요');
             });
         }
-        function oiFailed() { oi.fails = (oi.fails || 0) + 1; oi.retryAt = Date.now() + Math.min(30 * 60000, 60000 * Math.pow(2, oi.fails - 1)); }
         var oiMs = CF.secs() >= 3600 ? 60000 : CF.secs() >= 900 ? 30000 : 20000;
         oi.timer = setInterval(function () {
             if (document.hidden || !CF.active()) return;
@@ -2420,8 +2421,14 @@ function fundLoad() {
             if (seq !== fund.seq || !Array.isArray(rows)) return;
             fund.list = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
             var n = fund.list.length; if (n > 1) fund.hours = Math.max(1, Math.round((fund.list[n - 1].t - fund.list[n - 2].t) / 3600));
+            fund.fails = 0;
             CF.refreshSub('fund');
-        }).catch(function () { if (seq === fund.seq) CF.toast('펀딩비 기록을 불러오지 못했어요'); });
+        }).catch(function () {
+            // the pane stayed empty until the next funding was settled (up to 8 hours): asked again from the minute poll
+            if (seq !== fund.seq) return;
+            failedOnce(fund);
+            if (fund.fails === 1) CF.toast('펀딩비 기록을 불러오지 못했어요');
+        });
     }
     fundPred();
 }
@@ -2462,7 +2469,13 @@ CF.registerSub('fund', {
     }
 });
 CF.registerFeature('fund', {
-    start: function () { fundLoad(); fund.timer = setInterval(function () { if (!document.hidden && CF.active()) fundPred(); }, 60000); },
+    start: function () {
+        fund.fails = 0; fundLoad();
+        fund.timer = setInterval(function () {
+            if (document.hidden || !CF.active()) return;
+            if (fund.fails && !fund.list.length && Date.now() >= fund.retryAt) fundLoad(); else fundPred();
+        }, 60000);
+    },
     stop: function () {
         if (fund.list.length && fund.next) FUND_KEEP.set(fund.sym, { list: fund.list, hours: fund.hours, next: fund.next, pred: fund.pred });
         fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0;

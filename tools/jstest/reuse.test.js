@@ -345,3 +345,24 @@ test('open interest: a failed history is asked again from the poll, which asks f
     polls[0](); await tick();
     assert.equal(live(), 1, 'and the live figure follows it again');
 });
+
+test('funding: a failed history is asked again from the minute poll, not only after the next funding', async function () {
+    var f = fundCtx(), feat = f.ctx.feat, down = true, real = f.ctx.getJson, toasts = 0, polls = [];
+    f.ctx.setInterval = function (fn) { polls.push(fn); return 1; };
+    f.ctx.CF.toast = function () { toasts++; };
+    f.ctx.getJson = function (u) { if (down && /fundingRate/.test(u)) { f.gets.push(u); return Promise.reject(new Error('HTTP 503')); } return real(u); };
+    feat.start(); await tick(); await tick();
+    assert.equal(hist(f.gets), 1); assert.equal(toasts, 1);
+    f.now.t += 30000; polls[0](); await tick();
+    assert.equal(hist(f.gets), 1, 'not within the first minute');
+    f.now.t += 31000; polls[0](); await tick(); await tick();
+    assert.equal(hist(f.gets), 2, 'asked again');
+    f.now.t += 60000; polls[0](); await tick();
+    assert.equal(hist(f.gets), 2, 'the next wait is longer');
+    down = false; f.now.t += 61000; polls[0](); await tick(); await tick();
+    assert.equal(hist(f.gets), 3);
+    assert.equal(f.ctx.fund.list.length, 1000, 'the history is there');
+    assert.equal(toasts, 1, 'the failure is told once');
+    polls[0](); await tick();
+    assert.equal(hist(f.gets), 3, 'then only the predicted rate is read');
+});
