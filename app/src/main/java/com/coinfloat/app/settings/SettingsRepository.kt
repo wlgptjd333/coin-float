@@ -95,7 +95,7 @@ class SettingsRepository(
         return OverlaySettings(
             selectedSymbols = symbols,
             symbolDisplayMode = mode,
-            fontSizeSp = preferences[KEY_FONT_SIZE_SP] ?: 9f,
+            fontSizeSp = (preferences[KEY_FONT_SIZE_SP] ?: 9f).coerceIn(3f, 24f), // the slider's range (an older sync allowed 40)
             textColorHex = preferences[KEY_TEXT_COLOR] ?: "#65D69A",
             textOpacity = preferences[KEY_TEXT_OPACITY] ?: 1.0f,
             backgroundColorHex = preferences[KEY_BACKGROUND_COLOR] ?: "#1E2024",
@@ -279,6 +279,7 @@ class SettingsRepository(
         return symbolsStr.split(",")
             .map { it.trim().uppercase() }
             .filter { it.isNotEmpty() && !it.startsWith("VAR-") }   // Variational was removed in 1.99.49
+            .distinct()                                               // one row per coin, even from an old list
             .ifEmpty { listOf("BTCUSDT", "ETHUSDT") }
     }
 

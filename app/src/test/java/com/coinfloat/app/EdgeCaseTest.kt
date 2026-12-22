@@ -85,4 +85,11 @@ class EdgeCaseTest {
         assertNull(p.up)
         assertEquals(40, p.name.length)
     }
+
+    @Test
+    fun `a synced font size beyond the slider is ignored`() {
+        val base = OverlaySettings(fontSizeSp = 12f)
+        assertEquals(12f, SettingsSync.merge(base, JSONObject("""{"font":30}""")).fontSizeSp, 0f)
+        assertEquals(24f, SettingsSync.merge(base, JSONObject("""{"font":24}""")).fontSizeSp, 0f)
+    }
 }
