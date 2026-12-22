@@ -40,6 +40,17 @@ class RestCallLimitTest {
     }
 
     @Test
+    fun aShorterLimitKeepsTheBaseClientsOwnSteps() {
+        // the coin logos (CoinIcons): 8 s per step as before, and now 20 s for the whole download
+        val base = HttpClients.shared.newBuilder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
+        val icons = HttpClients.restClient(base, 20_000L)
+        assertEquals(20_000, icons.callTimeoutMillis)
+        assertEquals(8_000, icons.connectTimeoutMillis)
+        assertEquals(8_000, icons.readTimeoutMillis)
+    }
+
+    @Test
     fun aTricklingAnswerIsGivenUpOnAwaited() {
         ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
             // headers at once, then a byte now and then: each read is well inside the read limit
