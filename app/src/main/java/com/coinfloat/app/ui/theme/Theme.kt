@@ -26,6 +26,8 @@ object Cf {
     val Bg: Color get() = p.bg
     val Surface: Color get() = p.panel
     val SurfaceHigh: Color get() = lerp(p.panel, p.text, if (p.light) 0.06f else 0.08f)
+    /** The picked segment or tab: on light themes [SurfaceHigh] was nearly the track's colour, so it is a step darker there. */
+    val Selected: Color get() = if (p.light) lerp(p.panel, p.text, 0.13f) else SurfaceHigh
     val Line: Color get() = p.line
     val Text: Color get() = lerp(p.text, p.strong, 0.55f)
     val TextMuted: Color get() = p.muted
