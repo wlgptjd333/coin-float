@@ -12,7 +12,7 @@ var FAPI = 'https://fapi.binance.com';
 function UP() { return CF.C.up; }
 function DOWN() { return CF.C.down; }
 
-function getJson(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+function getJson(url) { return CF.json(url); }                        // with a time limit (chart.js netJson)
 function fmtUsd(v) {
     var a = Math.abs(v);
     if (a >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
@@ -1063,8 +1063,7 @@ CF.registerFeature('trades', {
         });
         // Seed with the last 1,000 trades: the automatic threshold is known at once and the last minutes' big orders
         // show right away, instead of an empty chart until 200 orders have streamed in.
-        fetch('https://fapi.binance.com/fapi/v1/aggTrades?symbol=' + encodeURIComponent(sym) + '&limit=1000')
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + encodeURIComponent(sym) + '&limit=1000')
             .then(function (rows) {
                 if (gen !== big.gen || !Array.isArray(rows)) return;
                 var orders = [], cur = null;

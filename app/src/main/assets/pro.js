@@ -123,7 +123,7 @@ function sizeFlow(sec) {
 // =====================================================================================================
 // 2. Market briefing
 // =====================================================================================================
-function getJson(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+function getJson(url) { return CF.json(url); }
 function soft(p) { return p.catch(function () { return null; }); }
 function spotSymbol(sym) { var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(sym); return m ? m[2] + 'USDT' : null; }
 function rsi(close, len) {

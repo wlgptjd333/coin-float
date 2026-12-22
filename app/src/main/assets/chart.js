@@ -1555,7 +1555,7 @@ function spotFill() {
     if (spot.from && spot.from <= first) return;
     var end = spot.from ? spot.from * 1000 - 1 : Date.now(), seq = spot.seq, fetched = false;
     spot.busy = true;
-    fetch('https://api.binance.com/api/v3/klines?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1000').then(function (r) {
+    netFetch('https://api.binance.com/api/v3/klines?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1000', null, function (r) {
         if (r.status === 400) { spot.none = true; markNoSpot(sym); spotLive(false); return null; }   // no spot market for this coin (stocks, commodities ...)
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
@@ -3179,7 +3179,7 @@ function cmpFill(sym) {
     if (d.busy || d.bad || !candles.length || (d.from && d.from <= candles[0].time)) return;
     var end = d.from ? d.from * 1000 - 1 : Date.now(), seq = d.seq, fetched = false;
     d.busy = true;
-    fetch(REST + '?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1500').then(function (r) {
+    netFetch(REST + '?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1500', null, function (r) {
         if (r.status === 400) { d.bad = true; toast(sym + ' 차트를 찾지 못했어요'); return null; }
         if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
     }).then(function (rows) {
@@ -4681,13 +4681,32 @@ function setPrecision(dec) {
     Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); });
     foldLabels();                   // a style turns its lines back on: a folded strip's lines ran through its name (coin load)
 }
+// ---- REST requests -------------------------------------------------------------------------------------------------
+// Every market-data request has a time limit. On a phone a request can hang for minutes on a connection that died
+// without saying so (a switch between Wi-Fi and mobile data), and whatever waited for it waited with it: the first
+// load's spinner, older history (never asked again while one page was "in flight"), the order book (never rebuilt),
+// the big-trade bubbles (never left their seeding step). read(r), when given, reads the body under the same limit.
+var NET = { MS: 20000 };
+function netErr(status) { var e = new Error('HTTP ' + status); e.status = status; return e; }
+function netFetch(url, opt, read, ms) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, o = Object.assign({}, opt || {});
+    if (ctl) o.signal = ctl.signal;
+    return new Promise(function (res, rej) {
+        var timer = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, ms || NET.MS);
+        var done = function (fn) { return function (v) { clearTimeout(timer); fn(v); }; };
+        fetch(url, o).then(function (r) { return read ? read(r) : r; }).then(done(res), done(rej));
+    });
+}
+// the usual case: a JSON answer, any status but 2xx is an error ('HTTP 451': the message is what callers test)
+function netJson(url, opt, ms) {
+    return netFetch(url, opt, function (r) { if (!r.ok) throw netErr(r.status); return r.json(); }, ms);
+}
 // ---- Hyperliquid: exact coin names ("kPEPE", "xyz:TSLA") behind the upper-case keys, candles, one socket ----------
 var hlCoins = {};
 function hlKey(coin) { return 'HL-' + String(coin).split(':').map(function (p) { return p.toUpperCase().replace(/[^A-Z0-9]/g, ''); }).join('-'); }
 function hlGuess(key) { var p = key.slice(3).split('-'); return p.length > 1 ? p[0].toLowerCase() + ':' + p.slice(1).join('-') : p[0]; }
 function hlPost(body) {
-    return fetch(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    return netJson(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 function hlCoin(key) {
     if (hlCoins[key]) return Promise.resolve(hlCoins[key]);
@@ -4706,8 +4725,7 @@ function symLabel(sym) {
 function getKlines(sym, iv, q) {
     var v = venueOf(sym);
     if (v === 'bn') {
-        return fetch(REST + '?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&limit=' + q.limit + (q.endTime ? '&endTime=' + q.endTime : '') + (q.startTime ? '&startTime=' + q.startTime : ''))
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+        return netJson(REST + '?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&limit=' + q.limit + (q.endTime ? '&endTime=' + q.endTime : '') + (q.startTime ? '&startTime=' + q.startTime : ''));
     }
     if (v === 'var') return Promise.reject(new Error('novenue'));
     if (!HL_IV[iv]) return Promise.reject(new Error('nointerval'));
@@ -5329,7 +5347,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams,
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,

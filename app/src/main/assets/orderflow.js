@@ -132,7 +132,7 @@ function queueIds(a, b) {
     pump();
 }
 function getJson(url) {
-    return fetch(url).then(function (r) {
+    return CF.fetch(url, null, function (r) {
         var w = +r.headers.get('x-mbx-used-weight-1m');
         if (w > 1800) E.bf.pauseUntil = Date.now() + 15000;               // leave room for the chart's own requests
         if (r.status === 429 || r.status === 418) { E.bf.pauseUntil = Date.now() + 60000; throw new Error('rate ' + r.status); }

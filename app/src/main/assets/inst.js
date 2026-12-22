@@ -22,7 +22,7 @@ var CB_PAGES = 6, CB_ROWS = 298;                            // at most 6 request
 var DV_RES = [[86400, '1D'], [43200, '43200'], [3600, '3600'], [60, '60']];
 var POLL = 60000;
 
-function getJson(url) { return fetch(url).then(function (r) { if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; } return r.json(); }); }
+function getJson(url) { return CF.json(url); }                        // errors carry .status
 function muted(t) { return '<span style="color:' + CF.C.muted + '">' + t + '</span>'; }
 // "1000PEPEUSDT" -> "PEPE": both sides of the premium are spot prices of the plain coin, so the contract's multiplier drops out
 function baseOf(sym) { var m = /^(?:1000000|10000|1000|100|1M)?([A-Z0-9]+?)(?:USDT|USDC)$/.exec(sym || ''); return m ? m[1] : null; }
