@@ -1334,7 +1334,9 @@ function paneAct(k, act) {
     var g = pl.main ? null : paneLay.groups[pl.gi], vi = -1;
     if (!g && act !== 'split' && act !== 'even' && act !== 'joinDown') return;   // on the main chart: own pane, or into the first pane
     visGroups.forEach(function (v, i) { if (v.g === g) vi = i; });
-    function take() { var a = pl.main ? paneLay.main : g; a.splice(a.indexOf(k), 1); }
+    // out of its pane (onto the candles or into a pane of its own) it leaves the fold behind: the flag stayed, so it came
+    // back folded later, or opened a new pane as a strip
+    function take() { var a = pl.main ? paneLay.main : g; a.splice(a.indexOf(k), 1); if (act === 'split' || act === 'main' || act === 'joinUp') delete paneLay.col[k]; }
     if (act === 'up' || act === 'down') {               // the whole pane trades places with its neighbour
         var ni = vi + (act === 'up' ? -1 : 1); if (vi < 0 || ni < 0 || ni >= visGroups.length) return;
         var b = paneLay.groups.indexOf(visGroups[ni].g);
@@ -1372,6 +1374,7 @@ function paneMoveTo(k, t) {
     var ref = t.gap != null && t.gap < visGroups.length ? visGroups[t.gap].g : null, host = t.join != null && visGroups[t.join] ? visGroups[t.join].g : null;
     if (t.join != null && !host) return;
     src.splice(src.indexOf(k), 1);
+    if (!host) delete paneLay.col[k];                   // onto the candles or into a new pane: not folded (see paneAct)
     if (t.main) paneLay.main.push(k);
     else if (host) { host.push(k); unfold(host); }
     else { var at = ref ? paneLay.groups.indexOf(ref) : paneLay.groups.length; paneLay.groups.splice(at < 0 ? paneLay.groups.length : at, 0, [k]); }

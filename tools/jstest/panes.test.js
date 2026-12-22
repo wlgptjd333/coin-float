@@ -158,3 +158,16 @@ test('an indicator switched on while the panes are merged opens the folded pane 
     assert.equal(s.ctx.isCol(s.x.vis[0].g), false, 'MACD went into the folded strip, its lines hidden');
     assert.match(lines(s, 1), /V/);
 });
+
+test('an indicator taken out of a folded pane does not take the fold along', function () {
+    var s = panes({ rsi: true, cvd: true, liq: true });
+    assert.equal(s.ctx.isCol(s.x.vis[1].g), true, 'CVD and liquidations start folded');
+    s.ctx.paneMoveTo('cvd', { gap: 2 });                  // dragged out below: a pane of its own
+    assert.equal(s.x.vis.map(function (v) { return v.keys.join(); }).join(' | '), 'rsi | liq | cvd');
+    assert.equal(s.ctx.isCol(s.x.vis[2].g), false, 'the new CVD pane was a folded strip');
+    assert.equal(s.ctx.isCol(s.x.vis[1].g), true, 'the pane it left stays folded');
+    s.ctx.paneAct('liq', 'main');                         // onto the candles, then back into a pane of its own
+    assert.equal(s.x.lay.col.liq, undefined);
+    s.ctx.paneAct('liq', 'split');
+    assert.equal(s.ctx.isCol(s.x.vis[s.x.vis.length - 1].g), false, 'liquidations came back folded');
+});
