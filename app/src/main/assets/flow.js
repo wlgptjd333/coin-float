@@ -138,7 +138,7 @@ CF.defineSettings('depth', {
         { t: 'sec', label: '깊이 막대' },
         { k: 'bars', t: 'bool', label: '깊이 막대 표시', def: true },
         { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['right', '오른쪽'], ['left', '왼쪽']], showIf: function (c) { return c.bars || c.walls > 0; } },
-        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 15, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
+        { k: 'barW', t: 'range', label: '막대 최대 길이', def: 15, min: 10, max: 50, step: 1, unit: '%', showIf: function (c) { return c.bars || c.walls > 0; } },   // the wall bars' length too
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 26, min: 10, max: 80, step: 1, unit: '%', showIf: function (c) { return c.bars; } },
         { t: 'sec', label: '매수 · 매도 벽' },
         { k: 'walls', t: 'range', label: '표시할 벽 개수', def: 6, min: 0, max: 12, step: 1 },
@@ -2494,6 +2494,8 @@ function fundPred() {
     }).catch(function () { /* next poll */ });
 }
 function fmtRate(v) { return (v >= 0 ? '+' : '') + v.toFixed(4) + '%'; }
+// legend text at a readable contrast, like every other legend colour (raw yellow was faint on the light theme)
+function legC(c) { return CF.legCol ? CF.legCol(c) : c; }
 CF.registerSub('fund', {
     name: 'Funding', color: function () { return '#F0B90B'; },
     create: function (pane, sid) {
@@ -2510,7 +2512,7 @@ CF.registerSub('fund', {
         var c = CF.candles()[i]; if (!c) return '';
         fundPoints();
         var pv = fund.byTime[c.time], ann = CF.S('fund').annual, per = 24 / fund.hours * 365;
-        var h = '<span style="color:#F0B90B">펀딩</span> ' + (pv != null ? '<span class="' + (pv >= 0 ? 'up' : 'down') + '">' + fmtRate(pv) + '</span>' : '<span style="color:' + CF.C.muted + '">정산 없음</span>');
+        var h = '<span style="color:' + legC('#F0B90B') + '">펀딩</span> ' + (pv != null ? '<span class="' + (pv >= 0 ? 'up' : 'down') + '">' + fmtRate(pv) + '</span>' : '<span style="color:' + CF.C.muted + '">정산 없음</span>');
         if (fund.pred != null && i === CF.candles().length - 1) {
             var left = Math.max(0, fund.next - Date.now()), hh = Math.floor(left / 3600000), mm = Math.floor(left % 3600000 / 60000);
             h += ' <span style="color:' + CF.C.inkDim + '">예상 ' + fmtRate(fund.pred * 100) + (ann ? ' (연 ' + (fund.pred * 100 * per).toFixed(1) + '%)' : '') + ' · ' + hh + '시간 ' + mm + '분 후</span>';
@@ -2593,9 +2595,9 @@ CF.registerSub('lsr', {
     legend: function (i) {
         var c = CF.candles()[i], cfg = CF.S('lsr'); if (!c) return '';
         var a = lsrAt(lsr.acc, c.time), t = lsrAt(lsr.top, c.time), k = lsrAt(lsr.taker, c.time), out = [];
-        if (cfg.acc && a) out.push('<span style="color:#F0B90B">롱숏 ' + a.v.toFixed(2) + (a.long ? ' (롱 ' + (a.long * 100).toFixed(1) + '%)' : '') + '</span>');
-        if (cfg.top && t) out.push('<span style="color:#E040FB">상위 ' + t.v.toFixed(2) + '</span>');
-        if (cfg.taker && k) out.push('<span style="color:#00BCD4">테이커 ' + k.v.toFixed(2) + '</span>');
+        if (cfg.acc && a) out.push('<span style="color:' + legC('#F0B90B') + '">롱숏 ' + a.v.toFixed(2) + (a.long ? ' (롱 ' + (a.long * 100).toFixed(1) + '%)' : '') + '</span>');
+        if (cfg.top && t) out.push('<span style="color:' + legC('#E040FB') + '">상위 ' + t.v.toFixed(2) + '</span>');
+        if (cfg.taker && k) out.push('<span style="color:' + legC('#00BCD4') + '">테이커 ' + k.v.toFixed(2) + '</span>');
         return out.join(' ') || '<span style="color:' + CF.C.muted + '">롱숏 비율 (최근 30일만)</span>';
     }
 });
