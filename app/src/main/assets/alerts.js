@@ -415,6 +415,12 @@ function openSettings() {
         lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openSettings(); };
         rows.push(lr);
     }
+    if (hasBridge) {
+        var cm = data.checkMuted === true;
+        var mr = el('div', 'row-opt', '<span style="flex:1;min-width:0">알림이 꺼져도 확인</span><span class="switch' + (cm ? ' on' : '') + '"></span>');
+        mr.onclick = function () { data.checkMuted = !cm; action('checkMuted:' + (cm ? '0' : '1')); openSettings(); };
+        rows.push(mr);
+    }
     if (nPerm === 'granted') {
         var gr = el('div', 'row-opt', '<span style="flex:1;min-width:0">웹 알람 테스트<small>탭을 닫으면 웹 알람도 멈춰요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">테스트</button>');
         gr.querySelector('button').onclick = function () { webTestNotify(); };
