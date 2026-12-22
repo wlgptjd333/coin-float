@@ -909,3 +909,23 @@ test('chart settings open straight on the settings (no 설명 tab); the chart en
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('wiki and help pages: a title, a lead, rows in one card and coloured strength tags (no raw "•" lines)', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.CF.openGuide(null, 'levels')); await page.waitForTimeout(300);
+    const lv = await page.evaluate(() => {
+      const h = document.querySelector('#sheet .help');
+      return { title: h.querySelector('.h-title').textContent, lead: !!h.querySelector('.h-lead'), rows: h.querySelectorAll('.h-card .h-row').length,
+        tags: Array.from(h.querySelectorAll('.h-tag')).map(e => e.className.replace('h-tag ', '') + ':' + e.textContent), bullets: /•/.test(h.textContent) };
+    });
+    assert.strictEqual(lv.title, '잘 맞는 선, 안 맞는 선');
+    assert.ok(lv.lead && lv.rows === 4 && !lv.bullets, JSON.stringify(lv));
+    assert.deepStrictEqual(lv.tags, ['good:잘 맞음', 'weak:조금 맞음', 'none:효과 없음', 'bad:반대로 감']);
+    await page.evaluate(() => window.CF.openGuide(null, 'levels', 'h:vwap')); await page.waitForTimeout(300);
+    const vw = await page.evaluate(() => { const h = document.querySelector('#sheet .help'); return [h.querySelector('.h-title').textContent, h.querySelector('.h-sub').textContent]; });
+    assert.deepStrictEqual(vw, ['VWAP', '거래량 가중 평균가'], 'a "(…)" after the title becomes its subtitle');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
