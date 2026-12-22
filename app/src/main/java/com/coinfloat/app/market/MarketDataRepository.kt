@@ -94,6 +94,17 @@ class MarketDataRepository(
          */
         fun dayStatsWanted(statsOpen: Boolean, live: MarketPrice?): Boolean = statsOpen || live?.dayChangePercent() == null
 
+        /** How long the radar's last funding rates stand in for a funding download that failed. */
+        const val RADAR_FUNDING_KEEP_MS = 30 * 60_000L
+
+        /**
+         * The funding rates a radar refresh uses: the ones it just got, else the last ones that came within
+         * [RADAR_FUNDING_KEEP_MS] ([kept]). A failed funding download (one 429 or timeout) used to work the radar out with
+         * none, so its funding rows vanished until the next refresh, 3 to 5 minutes later.
+         */
+        fun radarFunding(fetched: Map<String, Double>?, kept: Map<String, Double>?): Map<String, Double> =
+            fetched ?: kept.orEmpty()
+
         /** After a failed symbol-list download, the next try waits this long. */
         const val VENUE_RETRY_MS = 300_000L
 
@@ -561,6 +572,8 @@ class MarketDataRepository(
     private var radarLoadedAt = 0L
     @Volatile
     private var radarFailedAt = 0L
+    // the last funding rates that came, for a refresh whose funding download failed (they change slowly)
+    private val keptFunding = Expiring<Map<String, Double>>(RADAR_FUNDING_KEEP_MS)
 
     suspend fun loadMarketRadar(maxAgeMs: Long = 180_000L) = radarMutex.withLock {
         val now = System.currentTimeMillis()
@@ -586,6 +599,7 @@ class MarketDataRepository(
             radarFailedAt = System.currentTimeMillis()
             return@withLock
         }
+        if (fetchedFunding != null) keptFunding.put(fetchedFunding)
         val bnTickers = if (fetchedRows != null) {
             val known = _symbolInfoCache.value
             val hasBn = known.values.any { it.exchange == Exchange.BINANCE }
@@ -595,7 +609,7 @@ class MarketDataRepository(
         } else {
             _marketTickers.value
         }
-        val items = computeRadarItems(bnTickers, fetchedFunding.orEmpty())
+        val items = computeRadarItems(bnTickers, radarFunding(fetchedFunding, keptFunding.get()))
         _radarItems.value = items
         radarLoadedAt = System.currentTimeMillis()
     }
