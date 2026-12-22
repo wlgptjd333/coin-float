@@ -676,14 +676,30 @@ function liqPriceOk(src, p) {
     return false;
 }
 function xSock(url, onOpen, onMsg, ping, pingMs, onState) {
-    var s = { ws: null, closed: false, delay: 1000, timer: 0, pinger: 0, bad: 0 };
+    var s = { ws: null, closed: false, delay: 1000, timer: 0, pinger: 0, bad: 0, last: 0 };
     function open() {
         if (s.closed) return;
-        try { s.ws = new WebSocket(url); } catch (e) { retry(); return; }
-        s.ws.onopen = function () { if (s.closed) return; s.upAt = Date.now(); onState('wait'); onOpen(s.ws); if (ping) s.pinger = setInterval(function () { try { s.ws.send(ping); } catch (e) { /* closing */ } }, pingMs); };
-        s.ws.onmessage = function (e) { if (s.closed) return; if (e.data === 'pong') return; var m; try { m = JSON.parse(e.data); } catch (err) { return; } try { onMsg(m); } catch (err2) { console.error(err2); } };
-        s.ws.onclose = function () { clearInterval(s.pinger); s.ws = null; if (!s.closed) { onState('retry'); retry(); } };
-        s.ws.onerror = function () { /* onclose follows */ };
+        var ws;
+        try { ws = s.ws = new WebSocket(url); } catch (e) { s.ws = null; retry(); return; }
+        // events of a socket already given up on (see drop) are ignored: its late close must not drop the new one
+        ws.onopen = function () {
+            if (s.closed || s.ws !== ws) return;
+            s.upAt = s.last = Date.now(); onState('wait'); onOpen(ws);
+            if (ping) s.pinger = setInterval(function () {
+                // every exchange here answers a ping: nothing at all for 2.5 pings is a connection that died without
+                // closing (Wi-Fi <-> mobile data), which otherwise sat "live" with no data until the system gave up on it
+                if (Date.now() - s.last > pingMs * 2.5) { drop(); return; }
+                try { ws.send(ping); } catch (e) { /* closing */ }
+            }, pingMs);
+        };
+        ws.onmessage = function (e) { if (s.closed || s.ws !== ws) return; s.last = Date.now(); if (e.data === 'pong') return; var m; try { m = JSON.parse(e.data); } catch (err) { return; } try { onMsg(m); } catch (err2) { console.error(err2); } };
+        ws.onclose = function () { if (s.ws !== ws) return; clearInterval(s.pinger); s.ws = null; if (!s.closed) { onState('retry'); retry(); } };
+        ws.onerror = function () { /* onclose follows */ };
+    }
+    function drop() {
+        var ws = s.ws; clearInterval(s.pinger); s.ws = null;
+        if (ws) { try { ws.close(); } catch (e) { /* ignore */ } }
+        if (!s.closed) { onState('retry'); retry(); }
     }
     function retry() { clearTimeout(s.timer); s.timer = setTimeout(open, CF.nextDelay(s, 30000)); }   // starts over once a connection held
     s.close = function () { s.closed = true; clearTimeout(s.timer); clearInterval(s.pinger); if (s.ws) { try { s.ws.close(); } catch (e) { /* ignore */ } } };
