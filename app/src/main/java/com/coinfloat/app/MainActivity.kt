@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 SettingsScreen(
                     viewModel = viewModel,
                     onRequestNotificationPermission = {
-                        requestNotificationPermissionIfNeeded()
+                        requestNotificationPermissionIfNeeded(fromButton = true)
                     }
                 )
             }
@@ -101,13 +101,21 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermissionIfNeeded()
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
+    private fun requestNotificationPermissionIfNeeded(fromButton: Boolean = false) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(
                     this,
                     Manifest.permission.POST_NOTIFICATIONS
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
+                // After the ask was declined for good, Android drops further asks without showing anything, so the
+                // "알림 허용" button did nothing. Open the app's notification settings instead.
+                val prompted = getSharedPreferences("cf_ui", MODE_PRIVATE).getBoolean("notif_prompted", false)
+                if (fromButton && prompted && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    val settings = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                    if (runCatching { startActivity(settings) }.isSuccess) return
+                }
                 requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
