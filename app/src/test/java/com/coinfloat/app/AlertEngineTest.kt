@@ -100,6 +100,25 @@ class AlertEngineTest {
     }
 
     @Test
+    fun lineCrossStaysOnThePartThatIsDrawn() {
+        // a level at 103 crossed between the candles at 2 and 3 min
+        val b = bars(listOf(100.0, 101.0, 102.0, 104.0))
+        fun cross(from: Long, to: Long) = AlertEngine.lineCross(b, 0L, 103.0, 0L, 103.0, 60_000L, up = true, down = true, label = "선", from = from, to = to)
+        assertNotNull(cross(0L, 0L))                           // no ends: as before
+        assertNotNull(cross(120_000L, 0L))                     // starts at the candle before the cross
+        assertNull(cross(180_000L, 0L))                        // starts at the crossing candle: the one before is outside
+        assertNull(cross(600_000L, 0L))                        // starts after the newest candle
+        assertNotNull(cross(0L, 180_000L))                     // a leftward ray ending at the crossing candle
+        assertNull(cross(0L, 120_000L))                        // past the start of a leftward ray
+        // the rule keeps the window, and only for a line
+        val r = AlertRule.fromJson(JSONObject("""{"id":"a","symbol":"BTCUSDT","interval":"15m","kind":"line","p1":1,"p2":2,"t1":5,"t2":9,"from":5,"to":-3}"""))!!
+        assertEquals(5L, r.from); assertEquals(0L, r.to)
+        assertEquals(5L, AlertRule.fromJson(r.toJson())!!.from)
+        assertEquals(0L, AlertRule.fromJson(JSONObject("""{"id":"a","symbol":"BTCUSDT","interval":"15m","kind":"line","p1":1}"""))!!.from)
+        assertEquals(0L, AlertRule.fromJson(JSONObject("""{"id":"a","symbol":"BTCUSDT","interval":"15m","kind":"vol","from":5}"""))!!.from)
+    }
+
+    @Test
     fun lineCrossFollowsASlopedLine() {
         // line from (0, 100) to (10 min, 110): 1 per minute
         val b = bars(listOf(100.0, 101.0, 101.5, 104.5))
@@ -346,6 +365,19 @@ class AlertEngineTest {
         }
         assertNull(AlertEngine.climax(hlFlat + thrust.copy(takerBuy = 12.5), mult = 2.0, low = true, high = true, rsiFilter = false))
         assertNull(AlertEngine.climax(hlFlat + thrust, mult = 2.0, low = true, high = true, rsiFilter = false))
+    }
+
+    @Test
+    fun exhaustionWithBothSidesKeepsTheHighWhenTheLowFailsRsi() {
+        // 40 rising 1h candles (close +1 each), then one that makes a new high and a new low on 10x volume:
+        // RSI is high, so the low side fails the filter, and the high side must still be looked at
+        val h = 3_600_000L
+        val rise = (0 until 40).map { i -> Bar(i * h, 99.0 + i, 100.0 + i + 0.1, 99.0 + i - 0.1, 100.0 + i, 10.0, 5.0) }
+        val spike = Bar(40 * h, 140.0, 150.0, 110.0, 135.0, 100.0, 50.0)
+        val s = AlertEngine.exhaustion(rise + spike, 3.0, 0.8, 0.3, low = true, high = true, rsiFilter = true)
+        assertNotNull(s)
+        assertEquals("exh-high-${40 * h}", s!!.key)
+        assertEquals(-1, s.dir)
     }
 
     @Test

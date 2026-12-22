@@ -80,6 +80,7 @@ function sanitizeRule(r) {
         r[k] = n;
     });
     ['t1', 't2'].forEach(function (k) { var n = ruleNum(r[k]); r[k] = isFinite(n) ? (n < 0 ? Math.ceil(n) : Math.floor(n)) : 0; });
+    ['from', 'to'].forEach(function (k) { var n = ruleNum(r[k]); r[k] = r.kind === 'line' && isFinite(n) && n > 0 ? Math.floor(n) : 0; });
     var p1 = ruleNum(r.p1), p2 = ruleNum(r.p2);
     r.p1 = isFinite(p1) ? p1 : 0;
     r.p2 = isFinite(p2) ? p2 : r.p1;
@@ -685,8 +686,9 @@ function renderForm() {
 function lineOf(d) {
     var a = d.a, b = d.b || d.a;
     var horiz = d.type === 'hline' || d.type === 'hray';
+    var span = lineSpan(d);
     return { t1: horiz ? 0 : Math.round(a.time * 1000), p1: a.price, t2: horiz ? 0 : Math.round(b.time * 1000), p2: horiz ? a.price : b.price,
-        log: !horiz && !!(CF.S && CF.S('chart') && CF.S('chart').scale === 'log'),
+        log: !horiz && !!(CF.S && CF.S('chart') && CF.S('chart').scale === 'log'), from: span.from, to: span.to,
         label: horiz ? (d.type === 'hray' ? '수평 레이 ' : '수평선 ') + CF.fmtPrice(a.price) : (d.type === 'ray' ? '연장선' : '추세선') };
 }
 CF.onDrawingAlert(function (d) {
@@ -704,8 +706,7 @@ CF.onDrawingsSaved(function (sym, list) {
         var d = list.filter(function (x) { return String(x.id) === r.drawing; })[0];
         if (!d) { changed = true; return false; }
         var l = lineOf(d);
-        if (l.t1 !== r.t1 || l.p1 !== r.p1 || l.t2 !== r.t2 || l.p2 !== r.p2) {
-            r.t1 = l.t1; r.p1 = l.p1; r.t2 = l.t2; r.p2 = l.p2;
+        if (lineMove(r, l)) {
             if (!hasBridge && r.kind === 'line') data.fired = webUnfire(data.fired, r.id);      // the moved line rings again
             if (!r.label || /^(수평선 |수평 레이 |추세선$|연장선$)/.test(r.label)) r.label = l.label;
             changed = true;
@@ -895,8 +896,8 @@ function webEvalRule(r, bars) {
         r14 = closes ? wRsi(closes, 14)[n - 1] : NaN;
         ratio = last.v / avg;
         var back = r.down ? (last.c - last.l) / rng : 0;
-        if (r.down && last.l < lo && back >= (r.wick || 0.4)) {
-            if (r.rsiFilter && (isNaN(r14) || r14 >= 35)) return null;
+        // with both sides on, a low that fails the RSI check still leaves the high side to look at
+        if (r.down && last.l < lo && back >= (r.wick || 0.4) && (!r.rsiFilter || (!isNaN(r14) && r14 < 35))) {
             return { t: last.t, key: 'exh-low-' + last.t, title: '저점 소진',
                 brief: '신저가 ' + wFmtP(last.l) + ' 찍고 ' + Math.round(back * 100) + '% 되돌아옴', dir: 1 };
         }
@@ -941,6 +942,8 @@ function webEvalRule(r, bars) {
         return null;
     }
     if (r.kind === 'line' && r.p1 > 0) {
+        if (r.from > 0 && prev.t < r.from) return null;           // only the part that is drawn: both candles inside
+        if (r.to > 0 && last.t > r.to) return null;
         var p2 = r.p2 > 0 ? r.p2 : r.p1;
         var lineAt = function (t) {
             if (r.t1 === r.t2 || r.p1 === p2) return r.p1;
@@ -1054,6 +1057,23 @@ function webRuleMoved(a, b) {
     if (!a || !b) return false;
     if (a.symbol !== b.symbol || a.interval !== b.interval || a.kind !== b.kind) return true;
     return b.kind === 'line' && (a.t1 !== b.t1 || a.p1 !== b.p1 || a.t2 !== b.t2 || a.p2 !== b.p2);
+}
+// the part of a drawing a line alert watches, ms (0 = no end), as chart.js draws it (rayEnd): a ray starts at a and runs
+// through b on to the edge, a horizontal ray runs right from its point. Lines and trend lines: no ends.
+function lineSpan(d) {
+    var ta = d.a ? Math.round(d.a.time * 1000) : 0, tb = d.b ? Math.round(d.b.time * 1000) : ta;
+    if (d.type === 'hray') return { from: ta, to: 0 };
+    if (d.type === 'ray' && tb > ta) return { from: ta, to: 0 };
+    if (d.type === 'ray' && tb < ta) return { from: 0, to: ta };
+    return { from: 0, to: 0 };
+}
+// a drawn line's alert follows the line (l: lineOf the drawing): its points, whether it was drawn on a log scale and the
+// part that is drawn. Whether anything changed (the moved line then rings again).
+function lineMove(r, l) {
+    if (l.t1 === r.t1 && l.p1 === r.p1 && l.t2 === r.t2 && l.p2 === r.p2 && !!l.log === !!r.log &&
+        (l.from || 0) === (r.from || 0) && (l.to || 0) === (r.to || 0)) return false;
+    r.t1 = l.t1; r.p1 = l.p1; r.t2 = l.t2; r.p2 = l.p2; r.log = !!l.log; r.from = l.from || 0; r.to = l.to || 0;
+    return true;
 }
 // the signals sent (id|key) without those of one rule
 function webUnfire(fired, id) {
