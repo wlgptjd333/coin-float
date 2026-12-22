@@ -37,7 +37,8 @@ test('the MACD row in the 지표 list shows the slow period the chart computes w
 function fakeEl(tag) {
     var parts = {};
     return {
-        tagName: tag, className: '', style: {}, innerHTML: '', textContent: '', children: [],
+        tagName: tag, className: '', style: {}, innerHTML: '', textContent: '', children: [], scrollTop: 0,
+        classList: { add: function () {}, remove: function () {}, contains: function () { return false; } },
         appendChild: function (c) { this.children.push(c); return c; },
         querySelector: function (q) { return parts[q] || (parts[q] = fakeEl('part')); },
         querySelectorAll: function () { return []; }
@@ -51,7 +52,7 @@ function drSheet(list, iv) {
         fmtPrice: String, logicalOfTime: Number, precision: function () { return 2; }, symbol: function () { return 'BTCUSDT'; },
         openSheet: function (t, rows) { opened.push(rows); }, closeSheet: function () { calls.closed++; },
         sectionTitle: fakeEl, noteRow: fakeEl, colorStrip: fakeEl, toast: function () {}, backState: function () {},
-        _sheets: { fldRow: fakeEl, swRow: fakeEl, syncSheetOpen: function () {}, setOnClose: function () {} },
+        _sheets: { fldRow: fakeEl, swRow: fakeEl, syncSheetOpen: function () {}, setOnClose: function (fn) { calls.onClose = fn; } },
         _: {
             $: fakeEl, DR: DR, DR_TPL: {}, STYLE_KEYS: [], FIB_PRESETS: [], isFib: function () { return false; },
             drawingColor: function () { return '#fff'; }, escHtml: String, crosshairTimeFmt: String, TOOL_NAME: {},
@@ -60,7 +61,7 @@ function drSheet(list, iv) {
         }
     };
     run(load.read('chart_drsheet.js'), { window: { CF: CF }, document: { createElement: fakeEl }, JSON: JSON, Math: Math, String: String, Object: Object, isFinite: isFinite, setTimeout: setTimeout, requestAnimationFrame: function () {} });
-    return { DR: DR, calls: calls, open: function () { CF._drsheet.list(); return opened[opened.length - 1]; } };
+    return { DR: DR, calls: calls, open: function () { CF._drsheet.list(); return opened[opened.length - 1]; }, settings: function (d, tab) { CF._drsheet.open(d, tab); } };
 }
 function hl(id, extra) { return Object.assign({ id: id, type: 'hline', a: { time: 1700000000, price: 100 } }, extra || {}); }
 
@@ -78,4 +79,37 @@ test('a drawing switched off for this interval cannot be selected from the drawi
     var u = drSheet([hl(1, { hide: true })], '1h');
     u.open()[0].onclick();
     assert.equal(u.DR.sel, null, 'a hidden one still cannot be selected');
+});
+
+test('hiding the selected drawing from the list, or switching it off for this interval, drops its selection bar', function () {
+    var d = hl(1), s = drSheet([d], '15m');
+    s.DR.sel = 1;
+    var rail = s.calls.rail;
+    s.open()[0].querySelector('.ey').onclick({ stopPropagation: function () {} });
+    assert.equal(d.hide, true);
+    assert.equal(s.DR.sel, null, 'the bar\'s 삭제 · colours would act on a drawing no one sees');
+    assert.ok(s.calls.rail > rail, 'the rail and the bar are drawn again');
+    s.open()[0].querySelector('.ey').onclick({ stopPropagation: function () {} });
+    assert.equal(d.hide, undefined);
+    // a hidden drawing that is not the selected one leaves the selection alone
+    var e = hl(2), f = hl(3), t = drSheet([e, f], '15m');
+    t.DR.sel = 3;
+    t.open()[1].querySelector('.ey').onclick({ stopPropagation: function () {} });
+    assert.equal(t.DR.sel, 3);
+    // 보임 tab: off for 1분 ~ 30분 while on 15m, then the sheet closes
+    var g = hl(4), u = drSheet([g], '15m');
+    u.DR.sel = 4; u.settings(g, 'vis'); g.vis = { m: false }; u.calls.onClose();
+    assert.equal(u.DR.sel, null);
+    var v = drSheet([hl(5)], '15m'), h5 = v.DR.list[0];
+    v.DR.sel = 5; v.settings(h5, 'vis'); h5.vis = { h: false }; v.calls.onClose();
+    assert.equal(v.DR.sel, 5, 'off only for hours: still on screen on 15m, still selected');
+});
+
+test('locking from the drawing list redraws the selection bar, so its lock shows the new state', function () {
+    var d = hl(1), s = drSheet([d], '15m');
+    s.DR.sel = 1;
+    var rail = s.calls.rail;
+    s.open()[0].querySelector('.lk').onclick({ stopPropagation: function () {} });
+    assert.equal(d.lock, true);
+    assert.ok(s.calls.rail > rail);
 });
