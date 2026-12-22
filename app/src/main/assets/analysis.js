@@ -225,18 +225,27 @@ function nowFib(cs, last, A) {
 // ---- 큰 흐름: support / resistance from one timeframe up ------------------------------------------------------------------
 var UP_TF = { '1m': '1h', '3m': '1h', '5m': '1h', '15m': '4h', '30m': '4h', '1h': '1d', '2h': '1d', '4h': '1w', '6h': '1w', '8h': '1w', '12h': '1w', '1d': '1w', '3d': '1M', '1w': '1M' };
 var TF_NAME = { '1h': '1시간', '4h': '4시간', '1d': '일봉', '1w': '주봉', '1M': '월봉' };
-var big = { key: '', at: 0, r: null, iv: '', busy: false, seq: 0 };
+var big = { key: '', at: 0, until: 0, r: null, iv: '', busy: false, seq: 0 };
+// when the forming candle of an interval (opened at t, the one before at prev) closes, in seconds
+function closeOf(t, prev, iv) {
+    if (iv !== '1M') return t + (t - prev);
+    var d = new Date(t * 1000);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000;
+}
 function bigFetch() {
     var iv = UP_TF[CF.interval()], key = CF.symbol() + '|' + iv;
-    if (!iv || !CF.klines || !CF.S('auto').htf) { big.r = null; big.iv = ''; big.key = ''; big.at = 0; return; }
-    if ((big.busy && key === big.key) || (key === big.key && Date.now() - big.at < 5 * 60000)) return;
-    if (key !== big.key) { big.r = null; big.iv = ''; }
+    if (!iv || !CF.klines || !CF.S('auto').htf) { big.r = null; big.iv = ''; big.key = ''; big.at = 0; big.until = 0; return; }
+    // the levels come from finished big candles: nothing changes until the forming one closes (every 5 minutes at each
+    // candle open was 12 downloads an hour for levels that move once an hour, a day or a week)
+    if ((big.busy && key === big.key) || (key === big.key && (Date.now() - big.at < 5 * 60000 || Date.now() < big.until))) return;
+    if (key !== big.key) { big.r = null; big.iv = ''; big.until = 0; }
     var seq = ++big.seq;
     big.busy = true; big.key = key;
     CF.klines(iv, 500).then(function (cs) {
         if (seq !== big.seq) return;
         big.busy = false; big.at = Date.now();
         if (big.key !== CF.symbol() + '|' + UP_TF[CF.interval()]) return;   // switched while loading
+        big.until = cs.length > 1 ? closeOf(cs[cs.length - 1].time, cs[cs.length - 2].time, iv) * 1000 + 60000 : 0;
         if (cs.length > 1) cs = cs.slice(0, -1);                        // the big candle still forming moves its swings
         if (cs.length > 60) {
             var last = cs.length - 1, from = Math.max(0, last - 499), a = atr(cs.slice(Math.max(0, last - 100), last + 1), 14);
@@ -244,7 +253,7 @@ function bigFetch() {
         } else big.r = null;
         big.iv = iv;
         st.show = pick(); CF.redrawNow();
-    }, function () { if (seq === big.seq) { big.busy = false; big.at = Date.now() - 4.5 * 60000; } });
+    }, function () { if (seq === big.seq) { big.busy = false; big.at = Date.now() - 4.5 * 60000; big.until = 0; } });
 }
 // One fixed basis, whatever the price axis shows (L on or off), so switching the axis never changes which lines are found:
 // sloped lines (trend lines, channels) are straight in log price (a steady % rise), the way long crypto trends are drawn;
@@ -572,5 +581,5 @@ CF.legendItems(function () {
     if (CF.ind.auto && !st.off) sync(true);
     return [CF.builtinItem('auto', '<b>Auto S/R</b>' + (CF.ind.auto ? ' ' + legend() : ''))];
 });
-window.__auto = { bigChannel: bigChannel, bigCh: function () { return bch; }, analyze: analyze, bigFib: bigFib, nowFib: nowFib, tlAt: tlAt, st: st, big: big };
+window.__auto = { bigFetch: bigFetch, closeOf: closeOf, bigChannel: bigChannel, bigCh: function () { return bch; }, analyze: analyze, bigFib: bigFib, nowFib: nowFib, tlAt: tlAt, st: st, big: big };
 })();
