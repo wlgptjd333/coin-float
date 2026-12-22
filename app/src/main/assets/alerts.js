@@ -710,11 +710,12 @@ function showEventTicker(e) {
 // ---- website background alert watcher + desktop notifications (active while browser tab stays open) ----------------------
 var IV_MS = { '1m': 60000, '3m': 180000, '5m': 300000, '15m': 900000, '30m': 1800000, '1h': 3600000, '2h': 7200000, '4h': 14400000, '6h': 21600000, '8h': 28800000, '12h': 43200000, '1d': 86400000, '1w': 604800000 };
 var MON_MS = 4 * 86400000;
-function webCurOpen(iv, now) {
+// Binance's weekly candles open on Mondays, Hyperliquid's on Thursdays (weeks counted from 1970-01-01)
+function webCurOpen(iv, now, sym) {
     var len = IV_MS[iv] || 60000;
-    return iv === '1w' ? Math.floor((now - MON_MS) / len) * len + MON_MS : Math.floor(now / len) * len;
+    return iv === '1w' && !/^HL-/.test(sym || '') ? Math.floor((now - MON_MS) / len) * len + MON_MS : Math.floor(now / len) * len;
 }
-function webLastClosed(iv, now) { return webCurOpen(iv, now) - (IV_MS[iv] || 60000); }
+function webLastClosed(iv, now, sym) { return webCurOpen(iv, now, sym) - (IV_MS[iv] || 60000); }
 function wSma(src, len) {
     var out = [], sum = 0, i;
     for (i = 0; i < src.length; i++) {
@@ -1024,7 +1025,7 @@ function webFetchBars(sym, iv, now) {
             return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: now - span, endTime: now } });
         }).then(function (rows) {
             if (!Array.isArray(rows)) return null;
-            var cur = webCurOpen(iv, now);
+            var cur = webCurOpen(iv, now, sym);
             return rows.filter(function (k) { return +k.t < cur; }).map(function (k) {
                 var v = +k.v || 0;
                 return { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: v, tb: v / 2 };
@@ -1036,7 +1037,7 @@ function webFetchBars(sym, iv, now) {
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (rows) {
             if (!Array.isArray(rows)) return null;
-            var cur = webCurOpen(iv, now);
+            var cur = webCurOpen(iv, now, sym);
             // Binance's last row is the candle still forming by the exchange's clock: dropped, so a computer clock that
             // runs fast never has a candle checked (and marked seen) before it has closed
             return rows.slice(0, -1).filter(function (k) { return +k[0] < cur; }).map(function (k) {
@@ -1049,7 +1050,7 @@ function webFetchBars(sym, iv, now) {
 function webRebase(id) { if (data.seen) delete data.seen[id]; }
 function webSyncBaseline(now) {
     var next = {};
-    data.rules.forEach(function (r) { if (r.on) next[r.id] = data.seen[r.id] || webLastClosed(r.interval, now); });
+    data.rules.forEach(function (r) { if (r.on) next[r.id] = data.seen[r.id] || webLastClosed(r.interval, now, r.symbol); });
     data.seen = next;
 }
 // books a signal once (history, one-shot rules); null when this or another tab already did
@@ -1084,7 +1085,7 @@ function webCheckAlerts() {
     if (webBusy) return;
     var now = Date.now(), groups = {};
     data.rules.forEach(function (r) {
-        var last = webLastClosed(r.interval, now - WEB_SETTLE), k = r.symbol + '|' + r.interval;
+        var last = webLastClosed(r.interval, now - WEB_SETTLE, r.symbol), k = r.symbol + '|' + r.interval;
         if (!r.on || last <= (data.seen[r.id] || 0)) return;
         // a market without trades has no newer candle to give: ask three times per close, not every 20 seconds
         if (webMiss[k] && webMiss[k].t === last && webMiss[k].n >= 3) return;

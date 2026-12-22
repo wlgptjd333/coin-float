@@ -93,6 +93,18 @@ class AlertBatchTest {
         assertTrue(AlertBatch.boundaryPassed(day0 + 75 * min, day0 + 15 * min + 2_500, q))
     }
 
+    @Test fun hyperliquidWeeksOpenOnThursdays() {
+        fun utc(y: Int, m: Int, d: Int) = java.time.LocalDate.of(y, m, d).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val tue = utc(2026, 12, 22) + 3_600_000L
+        // measured 2026-12-22: Hyperliquid's BTC weekly candles open on Thursdays 00:00 UTC
+        assertEquals(utc(2026, 12, 17), AlertTime.currentOpen(AlertTime.key("HL-BTC", "1w"), tue))
+        assertEquals(utc(2026, 12, 10), AlertTime.lastClosedOpen(AlertTime.key("HL-BTC", "1w"), tue))
+        // Binance's on Mondays, as before; other intervals are the same on both
+        assertEquals(utc(2026, 12, 21), AlertTime.currentOpen(AlertTime.key("BTCUSDT", "1w"), tue))
+        assertEquals("1d", AlertTime.key("HL-BTC", "1d"))
+        assertEquals(AlertTime.length("1w"), AlertTime.length(AlertTime.key("HL-BTC", "1w")))
+    }
+
     @Test fun boundaryPassedOncePerPeriod() {
         val last = day0 + 14 * min
         assertFalse(AlertBatch.boundaryPassed(last, day0 + 14 * min + 50_000, q))

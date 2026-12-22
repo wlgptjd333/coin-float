@@ -48,7 +48,7 @@ class AlertStore(context: Context) {
             val st = state()
             defaults.forEach { r ->
                 if (!st.has(r.id)) {
-                    st.put(r.id, JSONObject().put("last", AlertTime.lastClosedOpen(r.interval, now)))
+                    st.put(r.id, JSONObject().put("last", AlertTime.lastClosedOpen(AlertTime.key(r.symbol, r.interval), now)))
                 }
             }
             saveState(st)
@@ -111,7 +111,7 @@ class AlertStore(context: Context) {
     private fun skipPastCandles() {
         val now = System.currentTimeMillis()
         val st = state()
-        rules().forEach { r -> st.put(r.id, (st.optJSONObject(r.id) ?: JSONObject()).put("last", AlertTime.lastClosedOpen(r.interval, now))) }
+        rules().forEach { r -> st.put(r.id, (st.optJSONObject(r.id) ?: JSONObject()).put("last", AlertTime.lastClosedOpen(AlertTime.key(r.symbol, r.interval), now))) }
         saveState(st)
     }
 
@@ -191,7 +191,7 @@ object AlertScheduler {
         val soft = pending(context, 7302)
         if (rules.isEmpty()) { am.cancel(pi); am.cancel(soft); return }
         val now = System.currentTimeMillis()
-        val intervals = rules.map { it.interval }.toSet()
+        val intervals = rules.map { AlertTime.key(it.symbol, it.interval) }.toSet()
         val batchMs = AlertBatch.activeMs(context)
         val everyClose = AlertBatch.wakeAt(intervals, now, 0L, SETTLE_MS) ?: return
         val planned = AlertBatch.wakeAt(intervals, now, batchMs, SETTLE_MS) ?: return
@@ -260,7 +260,7 @@ object AlertRunner {
      */
     suspend fun fetchBars(symbol: String, interval: String, now: Long): List<Bar> {
         val cached = BarCache.get(symbol, interval)
-        val tail = BarCache.tailLimit(cached, interval, now, BARS)
+        val tail = BarCache.tailLimit(cached, AlertTime.key(symbol, interval), now, BARS)
         if (cached != null && tail != null) {
             val merged = BarCache.merge(cached, download(symbol, interval, now, tail), BARS)
             if (merged != null) { BarCache.put(symbol, interval, merged); return merged }
@@ -279,7 +279,7 @@ object AlertRunner {
         com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).get().build())).use { r ->
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
             val a = JSONArray(r.body?.string() ?: "[]")
-            val cur = AlertTime.closedCut(interval, now, r.headers.getDate("Date")?.time)
+            val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, r.headers.getDate("Date")?.time)
             return (0 until a.length()).map { a.getJSONArray(it) }.filter { it.getLong(0) < cur }.map {
                 Bar(it.getLong(0), it.getString(1).toDouble(), it.getString(2).toDouble(), it.getString(3).toDouble(),
                     it.getString(4).toDouble(), it.getString(5).toDouble(), it.getString(9).toDouble())
@@ -309,7 +309,7 @@ object AlertRunner {
             (r.body?.string() ?: "[]") to r.headers.getDate("Date")?.time
         }
         val rows = hl.parseCandles(body)
-        val cur = AlertTime.closedCut(interval, now, serverNow)
+        val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, serverNow)
         return rows.filter { it[0].toLong() < cur }.map { Bar(it[0].toLong(), it[1], it[2], it[3], it[4], it[5], it[5] / 2) }
     }
 
@@ -341,7 +341,10 @@ object AlertRunner {
         val now = System.currentTimeMillis()
         val snapshot = store.state()
         // rules whose interval closed a candle they have not seen yet, grouped so each chart is fetched once
-        val unseen = rules.filter { r -> AlertCursor.seen(snapshot.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L, r.interval, now) < AlertTime.lastClosedOpen(r.interval, now) }
+        val unseen = rules.filter { r ->
+            val k = AlertTime.key(r.symbol, r.interval)
+            AlertCursor.seen(snapshot.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L, k, now) < AlertTime.lastClosedOpen(k, now)
+        }
         // screen off: rules on short candles only once a batch boundary has passed (see AlertBatch)
         val batchMs = AlertBatch.activeMs(context)
         val lastShort = AlertBatch.lastShortCheck(context)
@@ -365,7 +368,7 @@ object AlertRunner {
             }.awaitAll()
         }.toMap()
         AlertRetry.update(context, now, due.mapNotNull { r ->
-            val last = AlertTime.lastClosedOpen(r.interval, now)
+            val last = AlertTime.lastClosedOpen(AlertTime.key(r.symbol, r.interval), now)
             val bars = fetched[r.symbol to r.interval]
             if (bars != null && bars.isNotEmpty() && bars.last().openTime >= last) null
             else AlertRetry.Miss(last, AlertTime.length(r.interval), answered = bars != null)
@@ -397,7 +400,7 @@ object AlertRunner {
             if (r.symbol != orig.symbol || r.interval != orig.interval) continue
             val bars = fetched[r.symbol to r.interval] ?: continue
             if (bars.isEmpty()) continue
-            val seen = AlertCursor.seen(initState.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L, r.interval, now)
+            val seen = AlertCursor.seen(initState.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L, AlertTime.key(r.symbol, r.interval), now)
             val fresh = if (seen <= 0L) listOf(bars.lastIndex)
             else bars.indices.filter { bars[it].openTime > seen }.takeLast(AlertBatch.catchUp(r.interval, coverMs, MAX_CATCHUP))
             val hits = ArrayList<Signal>()
@@ -428,7 +431,7 @@ object AlertRunner {
                     events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, sig.detail, sig.marker, sig.dir, brief = sig.notifyText)
                     if (res.disableOnce) { disable += r.id; break }
                 }
-                st.put("last", maxOf(AlertCursor.seen(st.optLong("last", 0L), r.interval, now), res.lastOpen))
+                st.put("last", maxOf(AlertCursor.seen(st.optLong("last", 0L), AlertTime.key(r.symbol, r.interval), now), res.lastOpen))
                 st.put("keys", sent)
                 state.put(r.id, st)
             }
