@@ -3655,7 +3655,7 @@ function distTo(d, p) {
         var av = avwapOf(d), li = Math.round(xToLogical(p.x)); if (!av || li < av.i0 || li >= candles.length) return Infinity;
         var vy = yOf(av.vw[li]); return vy == null ? Infinity : Math.abs(vy - p.y);
     }
-    if (d.type === 'text') { var bb = textBox(null, d, a); return p.x >= bb.x - 6 && p.x <= bb.x + bb.w + 6 && p.y >= bb.y - 5 && p.y <= bb.y + bb.h + 5 ? 0 : Infinity; }
+    if (d.type === 'text') { var bb = textBox(null, d, a); return p.x >= bb.x - 6 && p.x <= bb.x + bb.w + 6 && p.y >= bb.y - 5 && p.y <= bb.y + bb.h + 5 ? AREA_HIT : Infinity; }
     if (!b) return Infinity;
     if (d.type === 'arrow') return segDist(p, a, b);
     if (d.type === 'channel') {
@@ -3665,7 +3665,7 @@ function distTo(d, p) {
     if ((d.type === 'long' || d.type === 'short') && d.c) {
         var xe = xOf(d.b.time), yt = yOf(d.b.price), ys = yOf(d.c.price); if (xe == null || yt == null || ys == null) return Infinity;
         var lx = Math.min(a.x, xe), rx = Math.max(a.x, xe), ty = Math.min(yt, ys), by = Math.max(yt, ys);
-        return p.x >= lx && p.x <= rx && p.y >= ty && p.y <= by ? 0 : Infinity;
+        return p.x >= lx && p.x <= rx && p.y >= ty && p.y <= by ? AREA_HIT : Infinity;
     }
     if (d.type === 'trend') { var ps1 = chart.paneSize(0), te = trendEnds(d, a, b, ps1.width, ps1.height); return segDist(p, te[0], te[1]); }
     if (d.type === 'ray') { var ps0 = chart.paneSize(0); return segDist(p, a, rayEnd(a, b, ps0.width, ps0.height)); }
@@ -3675,7 +3675,7 @@ function distTo(d, p) {
                         segDist(p, { x: x2, y: y2 }, { x: x1, y: y2 }), segDist(p, { x: x1, y: y2 }, { x: x1, y: y1 }));
     }
     if (d.type === 'frvp') { var fx1 = Math.min(a.x, b.x), fx2 = Math.max(a.x, b.x), fv = frvpOf(d); if (!fv) return Infinity;
-        var ft = yOf(fv.lo + fv.rows * fv.step), fb = yOf(fv.lo); return p.x >= fx1 && p.x <= fx2 && ft != null && fb != null && p.y >= ft && p.y <= fb ? 0 : Infinity; }
+        var ft = yOf(fv.lo + fv.rows * fv.step), fb = yOf(fv.lo); return p.x >= fx1 && p.x <= fx2 && ft != null && fb != null && p.y >= ft && p.y <= fb ? AREA_HIT : Infinity; }
     if (isFib(d)) {
         var fr = fibRows(d, a, b, chart.paneSize(0).width), best = segDist(p, a, b);
         if (d.type === 'fibext' && d.c) { var cp = px(d.c); if (cp) best = Math.min(best, segDist(p, b, cp)); }
@@ -3699,6 +3699,10 @@ function handlesOf(d) {
     return [a && { k: 'a', x: a.x, y: a.y }, b && { k: 'b', x: b.x, y: b.y }].filter(Boolean);
 }
 var HIT_PX = 18;
+// a tap inside a text, position box or range profile counts as this far from it, so a line drawn over one is still
+// picked where the finger is near the line (an area that read as 0 px away always won, and a line inside a position
+// box could not be selected at all); between equals the one drawn last, which is on top, wins
+var AREA_HIT = HIT_PX / 2;
 function hitHandle(d, p) {
     if (!d) return null;
     var hs = handlesOf(d);
@@ -3707,7 +3711,7 @@ function hitHandle(d, p) {
 }
 function hitDrawing(p) {
     var best = null, bd = HIT_PX;
-    DR.list.forEach(function (d) { if (!drawingVisible(d)) return; var dd = distTo(d, p); if (dd < bd) { bd = dd; best = d; } });
+    DR.list.forEach(function (d) { if (!drawingVisible(d)) return; var dd = distTo(d, p); if (dd < bd || (best && dd === bd)) { bd = dd; best = d; } });
     return best;
 }
 

@@ -256,3 +256,19 @@ test('a second finger (a pinch) before the end point of a tap-tap line keeps its
     assert.equal(s.DR.draft, null);
     assert.deepEqual(tools, ['trend'], 'the tool is set again, which puts its first hint back');
 });
+
+test('a line drawn over a position box is picked near the line; the box anywhere else inside it', function () {
+    var s = geo([['function px(a)', 'function label('], ['function segDist(', '// ---- pointer -> anchor'], ['function rayEnd(', 'function drawingColor('], ['function trendEnds(', '// "+1,234.5']], '1h', rows(3600, 10));
+    s.drawingVisible = function () { return true; };
+    var box = { id: 1, type: 'long', a: { time: T0, price: 300 }, b: { time: T0 + 8 * 3600, price: 380 }, c: { time: T0, price: 260 } };
+    var line = { id: 2, type: 'trend', a: { time: T0 + 2 * 3600, price: 310 }, b: { time: T0 + 6 * 3600, price: 350 } };
+    s.DR.list = [box, line];
+    // the box: x 100 .. 180, y 120 (target) .. 240 (stop); the line from (120, 190) to (160, 150)
+    assert.equal(s.hitDrawing({ x: 140, y: 171 }), line, 'the line sat inside the box and could never be selected');
+    assert.equal(s.hitDrawing({ x: 110, y: 230 }), box, 'away from the line the box is picked');
+    var box2 = JSON.parse(JSON.stringify(box)); box2.id = 3;
+    s.DR.list = [box, box2];
+    assert.equal(s.hitDrawing({ x: 110, y: 230 }), box2, 'of two boxes on top of each other, the one on top');
+    s.DR.list = [box, line];
+    assert.equal(s.hitDrawing({ x: 400, y: 50 }), null, 'nothing there');
+});
