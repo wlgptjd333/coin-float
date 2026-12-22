@@ -226,7 +226,7 @@ function openSearch() {
     var searchWrap = document.createElement('div');
     searchWrap.className = 'isearch';
     var inp = document.createElement('input');
-    inp.type = 'search'; inp.placeholder = '종목 검색 (예: BTC, TSLA, GOLD)'; inp.autocomplete = 'off'; inp.spellcheck = false;
+    inp.type = 'search'; inp.placeholder = 'BTC, TSLA, GOLD 등'; inp.autocomplete = 'off'; inp.spellcheck = false;
     searchWrap.appendChild(inp);
     var tabsWrap = document.createElement('div');
     tabsWrap.style.cssText = 'padding:0 16px 8px';

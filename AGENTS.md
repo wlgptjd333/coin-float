@@ -9,7 +9,7 @@
 - 다른 앱 위에 코인 시세를 띄우는 Android 오버레이 + 앱 안의 고급 차트. 같은 차트를 웹에서도 씀: https://coinfloat.byhyesung.com/ . AGPL-3.0, 공개 레포.
 - Android: Kotlin + Jetpack Compose (`app/src/main/java/com/coinfloat/app/`).
 - 차트: 빌드 단계 없는 ES5 JavaScript (`app/src/main/assets/`). **앱과 웹이 같은 파일**을 씀. 웹 껍데기는 `web/`.
-- 자체 서버 없음. 거래소 공개 API(Binance 선물 중심, Bybit · OKX · Hyperliquid · Bitfinex 등)와 Firebase(로그인 · 설정 동기화, REST).
+- 자체 서버 없음. 거래소 공개 API(Binance 선물 중심, Bybit · OKX · Hyperliquid 등)와 Firebase(로그인 · 설정 동기화, REST).
 - 현재 버전: `app/build.gradle.kts`의 `versionName` / `versionCode`.
 
 ## 사용자와 일하는 방식 (모든 에이전트 공통)

@@ -1089,7 +1089,7 @@ CF.registerFeature('dom', {
 // Bybit & OKX share the multiplexed WebSocket hub in flow.js (FL.xHub) instead of opening duplicate sockets.
 // =====================================================================================================
 CF.defineSettings('xex', {
-    title: '거래소 합산', onChange: function () { if (X.want) { xStop(); xStart(); } CF.redraw(); xcChanged(); },
+    title: '거래소 합산', onChange: function () { xApply(); CF.redraw(); xcChanged(); },
     fields: [
         { k: 'by', t: 'bool', label: 'Bybit', def: true },
         { k: 'ok', t: 'bool', label: 'OKX', def: true },
@@ -1179,13 +1179,25 @@ function xStart() {
         X.status[id] = { state: 'wait', bad: 0, n: 0, sym: sym };
         var c = XS[id](sym);
         if (!c) { X.status[id].state = 'none'; return; }
-        if (id !== 'ok') X.conns[id] = c; else if (!X.conns.ok) X.conns.ok = c;
+        X.conns[id] = c;
     });
 }
 function xStop() {
     Object.keys(X.conns).forEach(function (id) { try { X.conns[id].close(); } catch (e) { /* ignore */ } });
     X.conns = {}; X.status = {};
     xcSave();
+}
+// an exchange switched on or off in the settings: open or close that one only (the others keep their sockets)
+function xApply() {
+    if (!X.want) return;
+    var cfg = CF.S('xex');
+    Object.keys(X.status).forEach(function (id) {
+        if (cfg[id]) return;
+        var c = X.conns[id];
+        if (c) { try { c.close(); } catch (e) { /* ignore */ } }
+        delete X.conns[id]; delete X.status[id];
+    });
+    xStart();
 }
 
 // ---- the other exchanges' CVD: taker buys and sells per minute and exchange (coins and dollars), kept 48 hours -----------

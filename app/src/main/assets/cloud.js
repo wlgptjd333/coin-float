@@ -72,7 +72,7 @@ function signInWithGoogleToken(googleIdToken) {
         if (hasNativeAuth) {
             var saved = '';
             try { saved = B.authSessionSave(JSON.stringify({ uid: j.localId, email: j.email || '', refresh: j.refreshToken })) || ''; } catch (e) { saved = ''; }
-            if (saved !== '1') throw new Error('보안 저장소에 로그인 정보를 저장하지 못했어요');
+            if (saved !== '1') throw new Error('로그인 정보를 저장하지 못했어요');
             session = { uid: j.localId, email: j.email || '' };
             lsSet(SESSION_KEY, null);
         } else {
@@ -169,7 +169,7 @@ function api(url, opt, again) {
 function readDoc(name, metaOnly) {
     return api(docUrl(name) + (metaOnly ? '?mask.fieldPaths=at&mask.fieldPaths=hash' : '')).then(function (r) {
         if (r.status === 404) return null;
-        if (!r.ok) throw new Error('동기화 오류 (' + r.status + ')');
+        if (!r.ok) throw new Error('동기화하지 못했어요');
         return r.json().then(function (d) {
             var f = d.fields || {};
             return { at: +(f.at && f.at.integerValue) || 0, hash: f.hash && f.hash.stringValue || '', json: f.json && f.json.stringValue || null, ut: d.updateTime || '' };
@@ -206,7 +206,7 @@ function writeDoc(name, text, hash, keepalive, cond, tried) {
         if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) {
             var why = (j && j.error && j.error.status) || '';
             if (pre && (r.status === 409 || r.status === 404 || why === 'FAILED_PRECONDITION' || why === 'ALREADY_EXISTS')) {
-                var e = new Error('동기화 오류 (' + r.status + ')'); e.conflict = true; throw e;
+                var e = new Error('동기화하지 못했어요'); e.conflict = true; throw e;
             }
             // A condition the server would not take at all: write as before rather than never again. Any other refusal of
             // the write (a plain 400 for something else, a document the server found too big, one passing hiccup) used to
@@ -218,7 +218,7 @@ function writeDoc(name, text, hash, keepalive, cond, tried) {
                 if (!tried) return plainRefusal(name, text, hash, keepalive, cond, r.status);
                 return writeDoc(name, text, hash, keepalive).then(function (w) { condOff = true; return w; });
             }
-            throw new Error('동기화 오류 (' + r.status + ')');
+            throw new Error('동기화하지 못했어요');
         });
         var got = Date.now();
         return r.json().then(function (d) { noteSkew(sent, got, d && d.updateTime); return { at: at, ut: (d && d.updateTime) || '' }; },
@@ -228,7 +228,7 @@ function writeDoc(name, text, hash, keepalive, cond, tried) {
 
 function plainRefusal(name, text, hash, keepalive, cond, status) {
     return readDoc(name, true).then(function (m) {
-        if (cond.ut ? !m || m.ut !== cond.ut : !!m) { var e = new Error('동기화 오류 (' + status + ')'); e.conflict = true; throw e; }
+        if (cond.ut ? !m || m.ut !== cond.ut : !!m) { var e = new Error('동기화하지 못했어요'); e.conflict = true; throw e; }
         return writeDoc(name, text, hash, keepalive, cond, true);
     });
 }
@@ -682,7 +682,7 @@ function chooseCopy(metas) {
     var uid = session.uid, mine = function () { return !busy && !!session && session.uid === uid; };
     var newest = metas.reduce(function (a, x) { return Math.max(a, x.meta ? x.meta.at : 0); }, 0);
     var when = newest ? new Date(newest - skew).toLocaleString() : '';    // on this device's clock
-    var note = CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.');
+    var note = CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 고르지 않은 쪽은 덮어써져요.');
     choiceRow = note;
     CF.openSheet('이 계정에 저장된 설정이 있어요', [
         note,
@@ -826,15 +826,17 @@ function signedIn() {
         if (!then.uid || (session && session.uid === then.uid)) { then.fn(); return; }
         deleting = false;
     }
-    CF.toast((session.email ? esc(session.email) + ' · ' : '') + '로그인했어요');
+    CF.toast((session.email ? session.email + ' · ' : '') + '로그인했어요');
     // the sheet shows the signed-in rows whether or not the first sync worked (they show its error); only the choice of copy stays up
     syncAll().then(function () { if (!choosing) reopen(); });
 }
 function signInFailed(e) {
     afterSignIn = null; deleting = false;
     if (offline(e)) { CF.toast('인터넷에 연결되지 않아 로그인하지 못했어요'); return; }
+    // the app's and our own reasons are Korean; the server's codes (INVALID_IDP_RESPONSE, HTTP 500) mean nothing to a reader
     var m = e && e.message || '';
-    CF.toast(/^[A-Z_ :]+/.test(m) ? 'Google 로그인에 실패했어요 (' + esc(m) + ')' : (m || 'Google 로그인에 실패했어요'));
+    if (!/[가-힣]/.test(m)) { console.warn('sign-in', m); m = 'Google 로그인에 실패했어요'; }
+    CF.toast(m);
 }
 function appSignIn() { appGoogleToken().then(signInWithGoogleToken).then(signedIn, signInFailed); }
 function webButton() {
@@ -853,7 +855,7 @@ function webButton() {
         }).catch(function (e) {
             // not a failed sign-in: what is waiting for one (finishing an account deletion) still waits for the next try
             if (!box.isConnected) return;                                // the sheet was closed meanwhile
-            CF.toast(navigator.onLine === false ? '인터넷에 연결되지 않아 Google 로그인을 불러오지 못했어요' : 'Google 로그인을 불러오지 못했어요');
+            CF.toast(navigator.onLine === false ? '인터넷에 연결되지 않아 로그인하지 못했어요' : 'Google 로그인을 불러오지 못했어요');
             box.innerHTML = '';
             var again = el('button', 'reset', '다시 시도');
             again.type = 'button';
@@ -866,7 +868,7 @@ function webButton() {
 function signOut() {
     forget();
     if (isApp && typeof B.googleSignOut === 'function') { try { B.googleSignOut(''); } catch (e) { /* signed out here anyway */ } }
-    CF.toast('로그아웃했어요 · 이 기기의 설정은 그대로예요');
+    CF.toast('로그아웃했어요. 이 기기의 설정은 그대로 남아요');
     reopen();
 }
 
@@ -882,7 +884,7 @@ function deleteAccount() {
         deleting = false;
         forget();
         if (isApp && typeof B.googleSignOut === 'function') { try { B.googleSignOut(''); } catch (e) { /* gone anyway */ } }
-        CF.toast('계정과 클라우드 설정을 삭제했어요 · 이 기기의 설정은 그대로예요');
+        CF.toast('계정을 삭제했어요. 이 기기의 설정은 그대로 남아요');
         reopen();
     }, function (e) {
         // Google wants a recent sign-in for this. The cloud settings are already gone; sign in once more to finish.
@@ -897,8 +899,8 @@ function deleteAccount() {
 }
 function confirmDelete() {
     CF.openSheet('계정을 삭제할까요?', [
-        CF.noteRow(esc(session.email) + ' 로그인 정보와 클라우드에 저장된 설정이 영구히 삭제돼요. 되돌릴 수 없어요. 이 기기의 설정은 그대로 남고, 언제든 다시 가입할 수 있어요.'),
-        row('계정 삭제', '로그인 정보와 클라우드 설정 삭제', deleteAccount),
+        CF.noteRow(esc(session.email) + ' 계정과 클라우드에 저장된 설정이 영구히 삭제돼요. 이 기기의 설정은 그대로 남아요.'),
+        row('계정 삭제', '', deleteAccount),
         row('취소', '', reopen)
     ], null, reopen);
 }
