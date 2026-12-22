@@ -54,6 +54,8 @@ class MiniChartView(
     private var changePercent: Float? = null
     private var backdrop: Backdrop? = null
     private var lastBgColor: Int? = null
+    // no border at 0 % background, like the price box (it kept a 70 % grey frame around a see-through chart)
+    private var border = true
 
     // Moving window callbacks
     var onMoveStart: (() -> Unit)? = null
@@ -438,7 +440,8 @@ class MiniChartView(
     fun takeMissedCandles(): Boolean = chartView.takeMissedCandles()
 
     private fun normalBorderColor(): Int =
-        if (backdrop == Backdrop.LIGHT) Color.parseColor("#B8C0CC") else Color.argb(180, 0x43, 0x4A, 0x54)
+        if (!border) Color.TRANSPARENT
+        else if (backdrop == Backdrop.LIGHT) Color.parseColor("#B8C0CC") else Color.argb(180, 0x43, 0x4A, 0x54)
 
     fun applyBackgroundStyle(colorHex: String?, opacity: Float) {
         val baseColor = try {
@@ -454,10 +457,12 @@ class MiniChartView(
         val next = Backdrop.of(lum, clampedOpacity)
         val light = next == Backdrop.LIGHT
         val changed = backdrop != next
-        if (bgWithAlpha == lastBgColor && !changed) return
+        val nextBorder = Backdrop.hasBorder(clampedOpacity)
+        if (bgWithAlpha == lastBgColor && !changed && nextBorder == border) return
         lastBgColor = bgWithAlpha
         bgDrawable.setColor(bgWithAlpha)
         backdrop = next
+        border = nextBorder
         bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())
         if (changed) {
             tvSymbol.setTextColor(titleColor())
