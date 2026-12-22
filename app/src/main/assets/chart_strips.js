@@ -5,7 +5,7 @@
 var CF = window.CF;
 if (!CF || !CF._) return;
 var _ = CF._, $ = _.$;
-var C = CF.C, LS = CF.LS, S = CF.S, setCfg = CF.setCfg, defineSettings = CF.defineSettings, streams = CF.streams;
+var LS = CF.LS, S = CF.S, setCfg = CF.setCfg, defineSettings = CF.defineSettings, streams = CF.streams;
 var hlCoin = CF.hlCoin, hlPost = CF.hlPost, fmtPrice = CF.fmtPrice, fmtVol = CF.fmtVol, pad2 = CF.pad2;
 var noteRow = CF.noteRow, toast = CF.toast, bridge = CF.bridge, openSettings = CF.openSettings;
 var venueOf = _.venueOf, hlCoins = _.hlCoins, hlGuess = _.hlGuess;
@@ -157,7 +157,8 @@ function stripFund(rate, next) {
     ms.fr = rate; ms.next = next > 0 ? next : 0;
     var p = rate * 100, el = $('ms_fr');
     msSet('ms_fr', (p > 0 ? '+' : '') + p.toFixed(4) + '%');
-    if (el) el.style.color = p > 0 ? C.up : p < 0 ? C.down : '';
+    // classes, not the colour itself: an inline colour stayed the old palette's after a theme switch until the next poll
+    if (el) { el.classList.toggle('up', p > 0); el.classList.toggle('down', p < 0); }
     msSet('ms_who', p > 0 ? '롱 지급' : p < 0 ? '숏 지급' : '');
     msShow('ms_fund', true);
     stripClock();

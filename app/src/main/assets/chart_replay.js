@@ -180,8 +180,9 @@ function replayInfo() {
     var el = $('rp_info'); if (!el || !RP) return;
     var cs = CF.candles(), c = cs[cs.length - 1], done = RP.trades.reduce(function (s, x) { return s + x.pnl; }, 0);
     var txt = _.crosshairTimeFmt(c.time) + ' · ' + (RP.full.length - RP.k) + '봉 남음';
-    if (RP.pos) { var u = rpPnl(RP.pos, c.close); txt += ' · <b style="color:' + (u >= 0 ? C.up : C.down) + '">' + (RP.pos.side === 'long' ? '롱 ' : '숏 ') + (u >= 0 ? '+' : '') + u.toFixed(2) + '%</b>'; }
-    if (RP.trades.length) txt += ' · 누적 <b style="color:' + (done >= 0 ? C.up : C.down) + '">' + (done >= 0 ? '+' : '') + done.toFixed(2) + '%</b>';
+    // up / down classes (var(--up) / var(--down)): an inline colour stayed the old palette's while paused after a theme switch
+    if (RP.pos) { var u = rpPnl(RP.pos, c.close); txt += ' · <b class="' + (u >= 0 ? 'up' : 'down') + '">' + (RP.pos.side === 'long' ? '롱 ' : '숏 ') + (u >= 0 ? '+' : '') + u.toFixed(2) + '%</b>'; }
+    if (RP.trades.length) txt += ' · 누적 <b class="' + (done >= 0 ? 'up' : 'down') + '">' + (done >= 0 ? '+' : '') + done.toFixed(2) + '%</b>';
     el.innerHTML = txt;
 }
 function replayBar() {
@@ -213,7 +214,11 @@ function replayEnd(silent, skipReload) {
     var cs = CF.candles();
     if (r.pos && cs.length) { var p = cs[cs.length - 1].close; r.trades.push({ side: r.pos.side, entry: r.pos.entry, exit: p, t0: r.pos.t, t1: cs[cs.length - 1].time, pnl: rpPnl(r.pos, p) }); }
     if (!skipReload) {
+        // the history from before the replay goes back on screen with its indicators at once: the series and the
+        // indicator arrays were left on the cut-off candles while the candle list was the full one, which stayed so
+        // when the request below failed (offline), and later live candles were laid after the replay's last one
         _.setCandles(r.full);
+        _.rebuildAfterReplay();
         _.reload(false);
     }
     if (silent || !r.trades.length) return;
@@ -240,14 +245,13 @@ function shareChart() {
     g.drawImage(shot, 0, head);
     var cs = CF.candles();
     if (!cs.length) { toast('공유할 차트 데이터가 없어요'); return; }
-    var c = cs[cs.length - 1], d = _.tz(c.time), now = new Date();
+    var c = cs[cs.length - 1], now = new Date();
     var symbol = CF.symbol(), interval = CF.interval();
     g.font = '700 ' + Math.round(14 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = C.ink;
     var title = symbol + ' · ' + interval + ' · ' + fmtPrice(c.close);
     g.fillText(title, 10 * dpr, head / 2);
     g.font = '500 ' + Math.round(11 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.fillStyle = C.muted; g.textAlign = 'right';
     g.fillText(now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' · CoinFloat', cv.width - 10 * dpr, head / 2);
-    void d;
     var data = cv.toDataURL('image/png');
     if (window.AndroidBridge && typeof window.AndroidBridge.shareImage === 'function') bridge('shareImage', data.slice(data.indexOf(',') + 1));
     else {
