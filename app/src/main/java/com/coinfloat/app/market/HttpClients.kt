@@ -65,8 +65,8 @@ object HttpClients {
  * Whether the system reports no default network at all (airplane mode, no signal). Set only by the floating window's
  * service, which listens for network changes and wakes the sockets when one comes up
  * ([MarketDataRepository.resumeAfterNetwork]); false whenever nobody listens, so a socket then keeps its own retries.
- * While it is set a socket waits instead of retrying: every try (DNS lookup, then a 1-30 s backoff step) could only fail,
- * so the radio was woken about twice a minute for as long as the screen stayed on without a network.
+ * While it is set a socket waits instead of retrying: every try (a name lookup that could only fail, then the next 1-30 s
+ * backoff step) woke the app about twice a minute for as long as the screen stayed on without a network.
  */
 object NetworkGate {
     private val none = java.util.concurrent.atomic.AtomicBoolean(false)
