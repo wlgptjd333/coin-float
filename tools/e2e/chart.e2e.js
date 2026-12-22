@@ -866,7 +866,7 @@ test('the wiki opens from the chart settings (⚙) and its back button returns t
     assert.ok(row, 'a 위키 row in the chart settings');
     await row.click(); await page.waitForTimeout(400);
     const txt = await page.$eval('#sheet', e => e.textContent);
-    assert.ok(/잘 맞음 \(강\)/.test(txt), 'the guide shows strength labels');
+    assert.strictEqual(await page.$eval('#sheet .h-tag.good', e => e.textContent), '잘 맞음', 'the guide shows strength labels');
     assert.ok(!/%p/.test(txt), 'no percentage-point figures in the guide');
     await page.click('#sheet h3 .back'); await page.waitForTimeout(300);
     assert.ok(/차트 설정|차트/.test(await page.$eval('#sheet h3', e => e.textContent)), 'back to the chart settings');
