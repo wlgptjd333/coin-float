@@ -197,4 +197,16 @@ class AlertBatchTest {
         val next = AlertBatch.wakeAt(setOf("5m"), day0 + 7 * min, 0L, AlertBatch.settleMs(2_500L, 6_000L))
         assertEquals(day0 + 10 * min + 8_500L, next)
     }
+
+    @Test
+    fun theClockLeadIsMeasuredWhenTheHeadersArrive() {
+        val sent = 1_000_000L
+        // in sync, 400 ms round trip: the header (whole seconds) reads up to a second behind; no lead
+        assertEquals(0L, AlertBatch.clockLead(sent, sent + 400, sent - 600))
+        // a slow body is not counted: only the headers' arrival is (a 5 s download used to read as a 5 s lead)
+        assertEquals(0L, AlertBatch.clockLead(sent, sent + 200, sent))
+        // 6 s ahead
+        assertEquals(5_100L, AlertBatch.clockLead(sent, sent + 200, sent - 6_000))
+        assertEquals(null, AlertBatch.clockLead(sent, sent + 200, null))
+    }
 }

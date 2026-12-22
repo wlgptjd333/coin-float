@@ -142,4 +142,15 @@ object AlertBatch {
      * usual).
      */
     fun settleMs(base: Long, aheadMs: Long): Long = base + aheadMs.coerceIn(0L, CLOCK_MAX_MS)
+
+    /**
+     * The phone's lead over the exchange from one answer: its Date header against the moment halfway between sending
+     * and the headers arriving. The header has whole seconds, so up to a second of lead is no lead (as the market code's
+     * 2 s dead band); null without a header.
+     */
+    fun clockLead(sentAt: Long, receivedAt: Long, serverDate: Long?): Long? {
+        if (serverDate == null || receivedAt < sentAt) return null
+        val lead = (sentAt + receivedAt) / 2 - serverDate - 1_000L
+        return if (lead < 1_000L) 0L else lead
+    }
 }
