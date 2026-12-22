@@ -269,6 +269,23 @@ test('browser: a socket that the server keeps closing is reconnected less and le
   } finally { await browser.close(); }
 });
 
+test('browser: after a sleep the candle seen before it is not kept as closed; the history is asked for', async () => {
+  const iv = 3e5;
+  if (iv - Date.now() % iv < 25000) await new Promise(r => setTimeout(r, iv - Date.now() % iv + 1000));
+  const cur = Math.floor(Date.now() / iv) * iv; let sock = null, loads = 0;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true })], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage, klines: spiky([]), ws: ws => { if (/ethusdt@kline_5m/.test(ws.url())) sock = ws; } });
+  page.on('request', r => { if (/klines/.test(r.url()) && /ETHUSDT/.test(r.url()) && /interval=5m/.test(r.url())) loads++; });
+  try {
+    const frame = t => sock.send(JSON.stringify({ stream: 'ethusdt@kline_5m', data: { e: 'kline', s: 'ETHUSDT', k: { t, i: '5m', o: '3100', h: '3101', l: '3099', c: '3100', v: '1', V: '1', x: false } } }));
+    frame(cur); await page.waitForTimeout(11000);                   // then nothing for 11 s: the computer slept
+    const before = loads;
+    frame(cur + iv); await page.waitForTimeout(1500);               // the next candle, its close frame never seen
+    assert.ok(loads > before, 'the history is asked for again');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('알람 추가: 종류를 고르면 문장과 함께 열리고, 고른 대로 문장이 바뀌고, 저장됨', async () => {
   const { browser, page, errors } = await open({ viewport: { width: 360, height: 780 }, storage: Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS) });
   try {
