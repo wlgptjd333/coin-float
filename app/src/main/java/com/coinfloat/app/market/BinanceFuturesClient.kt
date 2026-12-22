@@ -121,6 +121,17 @@ class BinanceFuturesClient(
         fun onPhoneClock(serverTime: Long, serverNow: Long?, phoneNow: Long): Long =
             if (serverTime <= 0L) serverTime else serverTime - HyperliquidClient.clockOffset(serverNow, phoneNow, 0L)
 
+        /**
+         * Binance's answer for a contract it does not have (delisted, or settled): HTTP 400 with error code -1121
+         * ("Invalid symbol."). A coin delisted while on the watchlist was asked for its candles and 24 h stats again on
+         * every visit to the home screen, every edit of the list and every 5 minutes, refused each time; it is now left
+         * alone for [REFUSED_RETRY_MS]. Only this answer counts: a network failure, 5xx, 429/418 or 451 says nothing about
+         * the coin.
+         */
+        fun isUnknownSymbol(code: Int, body: String?): Boolean = code == 400 && body != null && body.contains("-1121")
+
+        const val REFUSED_RETRY_MS = 10 * 60_000L
+
         /** Binance answers 451 from the countries it does not serve (the United States, for one). */
         fun isRegionBlock(code: Int?) = code == 451
 
@@ -166,6 +177,15 @@ class BinanceFuturesClient(
 
     private fun noteHttp(code: Int) {
         if (isRegionBlock(code)) _regionBlocked.value = true else if (code in 200..299) _regionBlocked.value = false
+    }
+
+    // contracts Binance just said it does not have (see [isUnknownSymbol])
+    internal val unknownSymbols = RecentFailures(REFUSED_RETRY_MS)
+
+    /** Notes a failed answer about [symbol]: remembered when it says the contract does not exist. */
+    private fun noteRefusal(symbol: String, response: Response) {
+        val body = runCatching { response.peekBody(512).string() }.getOrNull()
+        if (isUnknownSymbol(response.code, body)) unknownSymbols.failed(symbol.uppercase())
     }
 
     /** One REST GET to fapi. Fails at once while Binance asked to wait (429/418); every answer is noted. */
@@ -674,8 +694,10 @@ class BinanceFuturesClient(
         interval: String = "15m",
         limit: Int = 30
     ): List<KlineItem> = withContext(Dispatchers.IO) {
+        if (unknownSymbols.blocked(symbol.uppercase())) throw UnknownSymbolException(symbol)
         get("https://fapi.binance.com/fapi/v1/klines?symbol=${symbol.uppercase()}&interval=$interval&limit=$limit").use { response ->
             if (!response.isSuccessful) {
+                noteRefusal(symbol, response)
                 throw Exception("Failed to fetch klines: HTTP ${response.code}")
             }
             val body = response.body?.string() ?: throw Exception("Empty klines response")
@@ -708,9 +730,13 @@ class BinanceFuturesClient(
 
     suspend fun fetch24hTicker(symbol: String): Ticker24h? = withContext(Dispatchers.IO) {
         dayStats.get()?.get(symbol.uppercase())?.let { return@withContext it }
+        if (unknownSymbols.blocked(symbol.uppercase())) return@withContext null
         try {
             get("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol.uppercase()}").use { response ->
-                if (!response.isSuccessful) return@withContext null
+                if (!response.isSuccessful) {
+                    noteRefusal(symbol, response)
+                    return@withContext null
+                }
                 val body = response.body?.string() ?: return@withContext null
                 parse24hTicker(body)
             }
@@ -804,9 +830,13 @@ class BinanceFuturesClient(
     }
 
     suspend fun fetchFundingInfo(symbol: String): FundingInfo? = withContext(Dispatchers.IO) {
+        if (unknownSymbols.blocked(symbol.uppercase())) return@withContext null
         try {
             get("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol.uppercase()}").use { response ->
-                if (!response.isSuccessful) return@withContext null
+                if (!response.isSuccessful) {
+                    noteRefusal(symbol, response)
+                    return@withContext null
+                }
                 val body = response.body?.string() ?: return@withContext null
                 parseFundingInfo(body, System.currentTimeMillis(), response.headers.getDate("Date")?.time)
             }
@@ -845,3 +875,6 @@ class BinanceFuturesClient(
         }
     }
 }
+
+/** Binance said lately that it has no such contract (see [BinanceFuturesClient.isUnknownSymbol]); nothing was sent. */
+class UnknownSymbolException(symbol: String) : Exception("Unknown symbol $symbol")
