@@ -301,7 +301,7 @@ function openList() {
     if (!allOn()) { rows.push(CF.noteRow('모든 알람이 꺼져 있어요')); CF.openSheet('알람', rows); return; }
     // only what is wrong shows above the list
     if (!data.notif) rows.push(warnRow('알림 꺼짐', '켜기', 'notif'));
-    var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    var nPerm = hasBridge ? 'app' : webNotifyPerm();
     if (nPerm === 'default') {
         var wr = el('div', 'row-opt', '<span style="flex:1;min-width:0">브라우저 알림</span><button class="tag" style="color:var(--accent);white-space:nowrap">허용</button>');
         wr.querySelector('button').onclick = function () {
@@ -359,7 +359,7 @@ function openList() {
 function openSettings() {
     load();
     var rows = [], so = data.liveScreenOff === true, anyLive = data.rules.some(function (r) { return r.on && isLive(r); });
-    var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    var nPerm = hasBridge ? 'app' : webNotifyPerm();
     // without the battery exemption Android picks the moment of a check (minutes late) and Doze cuts the network
     if (hasBridge && data.battOk === false) {
         var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">배터리 제한 풀기<small>폰을 가만히 두어도 바로 울려요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
@@ -1000,8 +1000,12 @@ function webChime() {
         setTimeout(function () { try { ctx.close(); } catch (e) {} }, 350);
     } catch (e) { /* autoplay policy */ }
 }
+// Chrome on Android has Notification but its constructor throws (a service worker is needed there): remembered, and then
+// treated like a browser without notifications. Kept outside the synced "cf." keys: it is about this browser only.
+function webNotifyNo(set) { try { if (set) localStorage.setItem('webNotifyNo', '1'); return localStorage.getItem('webNotifyNo') === '1'; } catch (e) { return false; } }
+function webNotifyPerm() { return typeof Notification !== 'undefined' && !webNotifyNo() ? Notification.permission : 'unsupported'; }
 function webDesktopNotify(e) {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (webNotifyPerm() !== 'granted') return false;
     try {
         var n = new Notification(eventTitle(e), {
             body: eventText(e), icon: 'icon.svg', tag: e.ruleId + '-' + e.t
@@ -1011,16 +1015,18 @@ function webDesktopNotify(e) {
             showEvent(e);
             n.close();
         };
-    } catch (err) { /* ignore */ }
+        return true;
+    } catch (err) { if (err instanceof TypeError) webNotifyNo(true); return false; }
 }
 function webTestNotify() {
     var sym = CF.symbol() || 'BTCUSDT';
     var sample = { ruleId: 'test', symbol: sym, interval: CF.interval() || '12h', t: Date.now(), at: Date.now(),
         title: '테스트 알림', brief: '알림이 잘 작동하고 있어요', dir: 0, live: false };
     showEventTicker(sample);
-    webDesktopNotify(sample);
+    var ok = webDesktopNotify(sample);
     webChime();
-    CF.toast('테스트 알림을 보냈어요');
+    CF.toast(ok ? '테스트 알림을 보냈어요' : '이 브라우저는 알림을 지원하지 않아요');
+    if (!ok) openSettings();
 }
 // A request that never answers (a network change, a laptop waking up) gives up after WEB_FETCH_MS: until it settled, the
 // check stayed busy and no alert of the tab was checked again.

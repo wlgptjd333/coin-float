@@ -390,3 +390,30 @@ test('browser: with the storage full an alert that rang does not ring again afte
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('browser: where a notification cannot be made (Chrome on Android) the test says so and the web rows go away', async () => {
+  const init = `(() => { window.Notification = function () { throw new TypeError("Failed to construct 'Notification': Illegal constructor."); }; window.Notification.permission = 'granted'; window.Notification.requestPermission = () => Promise.resolve('granted'); })()`;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [RULE], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ init, storage });
+  try {
+    const clickText = t => page.evaluate(t => { const e = Array.from(document.querySelectorAll('#sheet > .row-opt, #sheet > button')).filter(x => x.innerText.indexOf(t) === 0)[0]; if (e) e.click(); return !!e; }, t);
+    const texts = () => page.evaluate(() => Array.from(document.querySelectorAll('#sheet > *')).map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+    await page.evaluate(() => window.__alerts.openList());
+    assert.ok(await clickText('알람 설정'));
+    await page.waitForTimeout(200);
+    assert.ok((await texts()).some(t => /웹 알람 테스트/.test(t)), 'offered while it looks granted');
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet .row-opt')).filter(r => /웹 알람 테스트/.test(r.innerText))[0].querySelector('button').click());
+    await page.waitForTimeout(200);
+    assert.strictEqual(await page.$eval('#toast_msg', e => e.textContent), '이 브라우저는 알림을 지원하지 않아요');
+    assert.strictEqual(await page.evaluate(() => localStorage.getItem('webNotifyNo')), '1');
+    assert.ok(!(await texts()).some(t => /웹 알람 테스트/.test(t)), 'the test row is gone');
+    // after a reload too, and the list asks for nothing
+    await page.reload(); await page.waitForTimeout(1500);
+    await page.evaluate(() => window.__alerts.openList());
+    assert.ok(!(await texts()).some(t => /브라우저 알림/.test(t)));
+    assert.ok(await clickText('알람 설정'));
+    await page.waitForTimeout(200);
+    assert.ok(!(await texts()).some(t => /웹 알람 테스트/.test(t)));
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
