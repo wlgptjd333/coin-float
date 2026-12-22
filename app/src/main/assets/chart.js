@@ -1313,9 +1313,15 @@ function relayout(keepHeights) {
 }
 function applySubs() {
     if (activeKeys().sort().join() !== mounted.slice().sort().join()) { relayout(); return true; }
+    restyleSubs();
+    return false;
+}
+// Styles set their own margins (the spot CVD's own scale: 0.1 at the top) and fitPaneTags, which brings the top to the
+// name row's 0.06, ran again only after a rebuild: a ⚙ change or a coin load moved the spot line until then.
+function restyleSubs() {
     Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); });
     foldLabels();                                       // styles turn lines back on; folded panes keep them off
-    return false;
+    paneTagRoom = {}; fitPaneTags();
 }
 function mergeAllPanes(on) {
     readPaneHeights();
@@ -4857,8 +4863,7 @@ function setPrecision(dec) {
     precision = dec;
     var pf = { type: 'custom', minMove: Math.pow(10, -dec), formatter: fmtPrice };       // thousands separators, fixed decimals
     [candleSeries, lineSeries, areaSeries, barSeries, baseSeries].forEach(function (s) { s.applyOptions({ priceFormat: pf }); });
-    Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); });
-    foldLabels();                   // a style turns its lines back on: a folded strip's lines ran through its name (coin load)
+    restyleSubs();                  // a style turns its lines back on: a folded strip's lines ran through its name (coin load)
 }
 // ---- REST requests -------------------------------------------------------------------------------------------------
 // Every market-data request has a time limit. On a phone a request can hang for minutes on a connection that died
