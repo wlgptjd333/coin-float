@@ -146,7 +146,14 @@ function load() {
         LS.set('alertMinimalV196', true);
         var hadEth = wasV191 && data.rules.some(function (r) { return !r.drawing && r.symbol === 'ETHUSDT'; });
         var hasBtc = wasV191 && data.rules.some(function (r) { return !r.drawing && r.symbol === 'BTCUSDT'; });
-        if (hadEth && hasBtc) {
+        // only the doubles go: an ETH rule whose twin watches BTC. ETH rules of one's own stay.
+        var SAME = ['interval', 'kind', 'cond', 'src', 'mult', 'vlen', 'minBody', 'len', 'len2', 'ma', 'lvl', 'bbm', 'right', 'volMult', 'range', 'wick',
+            'up', 'down', 'reg', 'hid', 'emaFilter', 'rsiFilter', 'deltaFilter'];
+        var twins = data.rules.filter(function (r) { return !r.drawing && r.symbol === 'BTCUSDT'; });
+        var left = !(hadEth && hasBtc) ? data.rules : data.rules.filter(function (r) {
+            return !!r.drawing || r.symbol !== 'ETHUSDT' || !twins.some(function (b) { return SAME.every(function (k) { return (r[k] || 0) === (b[k] || 0); }); });
+        });
+        if (left.length < data.rules.length) {
             // its own name: a device that went through 1.65.1 already holds '이전 알람 (백업)', and reusing that name
             // skipped this backup, so the ETH rules were dropped with nothing to restore them from
             if (!ALERT_PROFILES.some(function (p) { return p.n === '이전 알람 (v1.96 백업)'; })) {
@@ -158,12 +165,12 @@ function load() {
                 });
                 LS.set('alertProfiles', ALERT_PROFILES);
             }
-            data.rules = data.rules.filter(function (r) { return !!r.drawing || r.symbol !== 'ETHUSDT'; });
-            curAlertProfile = BUILTIN_ALERT_PROFILES[0].n;
+            data.rules = left;
+            curAlertProfile = left.some(function (r) { return !r.drawing && r.symbol === 'ETHUSDT'; }) ? '내 알람' : BUILTIN_ALERT_PROFILES[0].n;
             LS.set('curAlertProfile', curAlertProfile);
             store();
             if (CF.markSyncDirty) CF.markSyncDirty();
-            setTimeout(function () { CF.toast('겹치는 ETH 알람을 정리했어요'); }, 2400);
+            setTimeout(function () { CF.toast('BTC와 겹치는 ETH 알람을 정리했어요'); }, 2400);
         }
     }
     if (!BUILTIN_ALERT_PROFILES.concat(ALERT_PROFILES).some(function (p) { return p.n === curAlertProfile; }) && curAlertProfile !== '내 알람') {

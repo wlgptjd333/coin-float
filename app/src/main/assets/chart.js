@@ -1562,15 +1562,18 @@ var CVDSPOT = {
 // ---- features: self-contained data feeds/overlays (order book, liquidations ...) -----------------------------------
 var features = { cvdspot: CVDSPOT }; CVDSPOT.running = false;
 var FEATURE_IND = { cvdspot: function () { return ind.cvd && spotOn(); } };
-// Sub-pane-only features pause completely while their pane is folded (col) or hidden behind a maximized pane (max).
+// Sub-pane-only features pause while their pane is hidden behind a maximized pane (max) or folded (col, see FOLD_KEEPS).
 var PANE_FEATURE = { cvdspot: 'cvd', oi: 'oi', fund: 'fund', lsr: 'lsr', cbp: 'cbp', dvol: 'dvol', whale: 'whale' };
+// A folded pane still shows each indicator's number on its one line: the ones that only ask now and then (REST) keep
+// going for it, the ones that hold a socket open stop.
+var FOLD_KEEPS = { oi: 1, fund: 1, lsr: 1, cbp: 1, dvol: 1 };
 function paneVisible(k) {
     if (paneLay.main.indexOf(k) >= 0) return !paneLay.max;
     for (var gi = 0; gi < paneLay.groups.length; gi++) {
         var g = paneLay.groups[gi];
         if (g.indexOf(k) >= 0) {
             if (paneLay.max && !isMax(g)) return false;
-            return !isCol(g);
+            return !!FOLD_KEEPS[k] || !isCol(g);
         }
     }
     return !paneLay.max;
@@ -5407,7 +5410,6 @@ function boot() {
         SH.applyIndSet(BUILTIN_SETS[0], true);
         CF.markSyncDirty();
     } else {
-        var upgradedBefore = LS.get('tidyV167', false) && LS.get('liqPaneV174', false);
         if (!LS.get('bubbleTidyV165', false)) {
             // 1.65.4: keep every active indicator intact, only turn off large-trade bubbles & keep major ($300K+) hover-only liquidation diamonds
             LS.set('bubbleTidyV165', true);
@@ -5460,31 +5462,21 @@ function boot() {
             CF.markSyncDirty();
         }
         LS.set('lvRankV169', true);
-        if (!LS.get('indMinimalV196', false)) {
-            LS.set('indMinimalV196', true);
-            var hasClutter = !!(ind.heat || ind.fp || ind.xex || ind.auto);
-            if (upgradedBefore && hasClutter) {
-                var oldSnap = SH.snapshotSet('이전 설정 (백업)');
-                delete oldSnap.was;
-                if (!IND_SETS.some(function (x) { return x.n === oldSnap.n; })) {
-                    IND_SETS.unshift(oldSnap);
-                    if (IND_SETS.length > 20) IND_SETS.pop();
-                    LS.set('indSets', IND_SETS);
-                }
-                var prev196 = SH.snapshotSet(SH.PREV_NAME); prev196.was = SH.getCurProfile(); LS.set('indPrev', prev196);
-                SH.applyIndSet(BUILTIN_SETS[0], true);
-                CF.markSyncDirty();
-                setTimeout(function () { toast('차트를 기본 프로필로 정리했어요'); }, 2000);
-            }
-        }
-        // One-time upgrade for built-in profiles ('메인 · 스윙'/'타점 · 단타' or earlier '기본'/'고급') to v1.97.3+ clean pro styling
+        // 1.96.0 put the 기본 profile over the whole chart when a heavy indicator (heatmap, footprint, 거래소 합산, 자동 분석)
+        // was on. What someone switched on stays on, so only the flag is left (it travels with synced settings).
+        LS.set('indMinimalV196', true);
+        // The built-in profiles of 1.96.0 were renamed in 1.96.1, and restyled until 1.98.2: whoever is on one gets today's
+        // version, with the chart as it was one tap away among the profiles (it may hold changes of their own)
         if (!LS.get('proStyleV1982', false)) {
             LS.set('proStyleV1982', true);
-            var curP = SH.getCurProfile();
-            if (curP === '메인 · 스윙') { SH.applyIndSet(BUILTIN_SETS[0], true); CF.markSyncDirty(); }
-            else if (curP === '타점 · 단타') { SH.applyIndSet(BUILTIN_SETS[1], true); CF.markSyncDirty(); }
-            else if (upgradedBefore && (curP === '기본' || curP === '고급')) {
-                SH.applyIndSet(curP === '고급' ? BUILTIN_SETS[1] : BUILTIN_SETS[0], true);
+            var curP = SH.getCurProfile(), next = curP === '메인 · 스윙' || curP === '기본' ? 0 : curP === '타점 · 단타' || curP === '고급' ? 1 : -1;
+            if (next >= 0) {
+                var before = SH.snapshotSet('이전 설정 (백업)');
+                if (!IND_SETS.some(function (x) { return x.n === before.n; })) {
+                    IND_SETS.unshift(before); if (IND_SETS.length > 20) IND_SETS.pop();
+                    LS.set('indSets', IND_SETS);
+                }
+                SH.applyIndSet(BUILTIN_SETS[next], true);
                 CF.markSyncDirty();
             }
         }
