@@ -49,4 +49,17 @@ class PriceLabelFormatterTest {
             assertEquals("3,240", PriceFormatter.formatPrice(BigDecimal("3239.6"), "1"))
         }
     }
+
+    @Test
+    fun `uses the market's own decimals when the tick size is known`() {
+        assertEquals("2.3512", PriceFormatter.formatLabelPrice(2.3512f, "0.0001"))
+        assertEquals("118250.5", PriceFormatter.formatLabelPrice(118250.5f, "0.10"))
+        assertEquals("2.35", PriceFormatter.formatLabelPrice(2.3512f, null))
+    }
+
+    @Test
+    fun `a change that rounds to zero is not shown as a fall`() {
+        assertEquals("+0.00", String.format(java.util.Locale.US, "%+.2f", com.coinfloat.app.market.shownPercent(-0.003f)))
+        assertEquals("-0.01", String.format(java.util.Locale.US, "%+.2f", com.coinfloat.app.market.shownPercent(-0.006f)))
+    }
 }
