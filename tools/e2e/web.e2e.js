@@ -86,3 +86,16 @@ test('web: a link to a coin that does not load is not remembered for the next vi
     assert.match(r.url, /s=ETHUSDT/);
   } finally { await o.browser.close(); }
 });
+
+test('web: coin search shows Binance\'s coins when Hyperliquid does not answer', async () => {
+  // Hyperliquid answers only after 25 s (a stalled connection); Binance at once
+  const o = await open({ wait: 50, latency: url => /hyperliquid/.test(url) ? 25000 : 0 });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=BTCUSDT&i=1h'); await o.page.waitForTimeout(1500);
+    await o.page.click('#sym_btn');
+    await o.page.waitForFunction(() => document.querySelectorAll('#sheet .row-opt').length >= 3, null, { timeout: 14000 });
+    const names = await o.page.$$eval('#sheet .row-opt b', bs => bs.map(b => b.textContent));
+    assert.deepStrictEqual(names.slice(0, 3), ['BTC', 'ETH', 'SOL']);
+  } finally { await o.browser.close(); }
+});

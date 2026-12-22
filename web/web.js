@@ -115,7 +115,16 @@ document.addEventListener('visibilitychange', function () {
 var HL_INFO = 'https://api.hyperliquid.xyz/info', HL_WS = 'wss://api.hyperliquid.xyz/ws', hlNames = {};
 function hlKey(coin) { return 'HL-' + String(coin).split(':').map(function (p) { return p.toUpperCase().replace(/[^A-Z0-9]/g, ''); }).join('-'); }
 function hlGuess(key) { var p = key.slice(3).split('-'); return p.length > 1 ? p[0].toLowerCase() + ':' + p.slice(1).join('-') : p[0]; }
-function hlPost(body) { return fetch(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
+// The list waits for both exchanges, and fetch() itself gives up only after minutes: one exchange that did not answer kept the
+// whole list at "불러오는 중…". With no answer after LIST_WAIT it counts as failed and the list shows the other's coins (a
+// slow download that has started is left to finish).
+var LIST_WAIT = 10000;
+function timedFetch(url, opt) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, t = 0;
+    if (ctl) { opt = Object.assign({}, opt || {}, { signal: ctl.signal }); t = setTimeout(function () { ctl.abort(); }, LIST_WAIT); }
+    return fetch(url, opt).then(function (r) { clearTimeout(t); return r.json(); }, function (e) { clearTimeout(t); throw e; });
+}
+function hlPost(body) { return timedFetch(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 // one market group (the main market, or a HIP-3 deployer such as XYZ with stocks and commodities) as search rows
 function hlRows(dex, label) {
     return hlPost(dex ? { type: 'metaAndAssetCtxs', dex: dex } : { type: 'metaAndAssetCtxs' }).then(function (a) {
@@ -138,11 +147,13 @@ function loadHl() {
 var tickers = null, tickersAt = 0;
 function loadTickers() {
     if (tickers && Date.now() - tickersAt < 60000) return Promise.resolve(tickers);
-    var bn = fetch(TICKERS).then(function (r) { return r.json(); }).then(function (a) {
+    var bn = timedFetch(TICKERS).then(function (a) {
         return (Array.isArray(a) ? a : []).filter(function (t) { return /USDT$/.test(t.symbol) && +t.quoteVolume > 0; })
             .map(function (t) { return { symbol: t.symbol, name: t.symbol.replace(/USDT$/, ''), venue: 'Binance', lastPrice: +t.lastPrice, quoteVolume: +t.quoteVolume, priceChangePercent: +t.priceChangePercent }; });
     }, function () { return []; });
-    return Promise.all([bn, loadHl()]).then(function (r) {
+    // Hyperliquid's list takes two rounds (the market groups, then each group): the deadline is for the whole of it
+    var hl = new Promise(function (res) { loadHl().then(res, function () { res([]); }); setTimeout(function () { res([]); }, LIST_WAIT); });
+    return Promise.all([bn, hl]).then(function (r) {
         var byVol = function (x, y) { return y.quoteVolume - x.quoteVolume; };
         var combined = r[0].sort(byVol).concat(r[1].sort(byVol));
         if (!combined.length) throw new Error('empty');
