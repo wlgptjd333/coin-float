@@ -2,6 +2,7 @@
     <string name="app_name">CoinFloat</string>
     <string name="channel_name">CoinFloat 시세 감시</string>
     <string name="channel_description">실시간 암호화폐 시세 오버레이 서비스 상태 및 제어</string>
+    <string name="overlay_permission_lost">시세창 권한이 꺼졌어요. 눌러서 켜 주세요</string>
     <string name="action_hide">숨기기</string>
     <string name="action_show">표시</string>
     <string name="action_stop">종료</string>
