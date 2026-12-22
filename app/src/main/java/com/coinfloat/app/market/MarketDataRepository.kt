@@ -60,6 +60,23 @@ class MarketDataRepository(
             else -> running && !live
         }
 
+        /**
+         * The watchlist rows that need a 24 h snapshot now. Variational has none; a row fetched within [maxAgeMs] waits;
+         * and a row whose live price already carries the 24 h open ([MarketPrice.dayChangePercent]) shows the live change,
+         * not the snapshot, so its request would only be thrown away.
+         */
+        fun watchlistTickersDue(
+            symbols: Collection<String>,
+            fetchedAt: Map<String, Long>,
+            live: Map<String, MarketPrice>,
+            now: Long,
+            maxAgeMs: Long
+        ): List<String> = symbols.map { it.uppercase() }.distinct().filter { s ->
+            Exchange.of(s) != Exchange.VARIATIONAL &&
+                now - (fetchedAt[s] ?: 0L) >= maxAgeMs &&
+                live[s]?.dayChangePercent() == null
+        }
+
         /** After a failed symbol-list download, the next try waits this long. */
         const val VENUE_RETRY_MS = 300_000L
 

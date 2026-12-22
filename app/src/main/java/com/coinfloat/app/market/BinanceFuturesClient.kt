@@ -37,6 +37,8 @@ class BinanceFuturesClient(
 
         private const val WATCHDOG_CHECK_MS = 5_000L
         private const val SILENCE_LIMIT_MS = 15_000L
+        // the home screen asks for its rows right after the radar's every-contract download; the chart's stats every 30 s
+        const val DAY_STATS_MAX_AGE_MS = 15_000L
 
         /** Binance answers 451 from the countries it does not serve (the United States, for one). */
         fun isRegionBlock(code: Int?) = code == 451
@@ -616,7 +618,12 @@ class BinanceFuturesClient(
         return list
     }
 
+    // The last every-contract answer (market list, home radar) as 24 h stats, so rows asked for right after it (the home
+    // watchlist, the chart's stats) need no request of their own.
+    internal val dayStats = Expiring<Map<String, Ticker24h>>(DAY_STATS_MAX_AGE_MS)
+
     suspend fun fetch24hTicker(symbol: String): Ticker24h? = withContext(Dispatchers.IO) {
+        dayStats.get()?.get(symbol.uppercase())?.let { return@withContext it }
         try {
             get("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol.uppercase()}").use { response ->
                 if (!response.isSuccessful) return@withContext null
@@ -635,12 +642,15 @@ class BinanceFuturesClient(
     suspend fun fetchAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
         get("https://fapi.binance.com/fapi/v1/ticker/24hr").use { response ->
             if (!response.isSuccessful) throw Exception("Failed to fetch tickers: HTTP ${response.code}")
-            parseAllTickers(response.body?.string() ?: throw Exception("Empty body"))
+            val arr = JSONArray(response.body?.string() ?: throw Exception("Empty body"))
+            parseAllDayStats(arr).takeIf { it.isNotEmpty() }?.let { dayStats.put(it) }
+            parseAllTickers(arr)
         }
     }
 
-    fun parseAllTickers(jsonStr: String): List<MarketTicker> {
-        val arr = JSONArray(jsonStr)
+    fun parseAllTickers(jsonStr: String): List<MarketTicker> = parseAllTickers(JSONArray(jsonStr))
+
+    fun parseAllTickers(arr: JSONArray): List<MarketTicker> {
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val price = o.optString("lastPrice").toDoubleOrNull() ?: return@mapNotNull null
@@ -651,6 +661,16 @@ class BinanceFuturesClient(
                 quoteVolume = o.optString("quoteVolume").toDoubleOrNull() ?: 0.0
             )
         }
+    }
+
+    /** The every-contract answer as the same 24 h stats a one-contract request gives, by symbol. */
+    fun parseAllDayStats(arr: JSONArray): Map<String, Ticker24h> {
+        val out = HashMap<String, Ticker24h>(arr.length() * 2)
+        for (i in 0 until arr.length()) {
+            val t = parse24hTicker(arr.optJSONObject(i) ?: continue) ?: continue
+            out[t.symbol.uppercase()] = t
+        }
+        return out
     }
 
     /** Every contract's current funding rate (in %, e.g. 0.01 = 0.01%) in one request, for the home market radar. */
@@ -673,9 +693,11 @@ class BinanceFuturesClient(
         return out
     }
 
-    fun parse24hTicker(jsonStr: String): Ticker24h? {
+    fun parse24hTicker(jsonStr: String): Ticker24h? =
+        runCatching { JSONObject(jsonStr) }.getOrNull()?.let { parse24hTicker(it) }
+
+    fun parse24hTicker(obj: JSONObject): Ticker24h? {
         return try {
-            val obj = JSONObject(jsonStr)
             val symbol = obj.getString("symbol")
             val priceChange = obj.optString("priceChange", "0").toFloatOrNull() ?: 0f
             val priceChangePercent = obj.optString("priceChangePercent", "0").toFloatOrNull() ?: 0f
