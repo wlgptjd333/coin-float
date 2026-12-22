@@ -675,12 +675,25 @@ function paintLiq(ctx, w, h) {
         if (cfg.flash !== false) flashRing(ctx, liq, function (f) { return f.side === e.side && (cfg.group === 'off' ? f.t === e.t : candleStartOf(f.t) === e.t); }, x, y, r, col, cfg.shape !== 'circle');
     });
 }
+// The times of the bubbles that the last paint could label: the crosshair moving onto or off a candle repaints the pane
+// only when one of them is on that candle (any other move left every label as it was, yet repainted the whole chart).
+var hoverTs = { liq: [], big: [] };
+function bubbleHover(t) {
+    if (t == null) return false;
+    var a = hoverTs.liq, b = hoverTs.big, i;
+    for (i = 0; i < a.length; i++) if (candleStartOf(a[i]) === t) return true;
+    for (i = 0; i < b.length; i++) if (candleStartOf(b[i]) === t) return true;
+    return false;
+}
+CF.bubbleHover = bubbleHover;
 function paintLiqLabels(ctx, w, h) {
-    var c = CF.S('liq'), ct = CF.crossTime ? CF.crossTime() : null;
+    var c = CF.S('liq'), ct = CF.crossTime ? CF.crossTime() : null, ts = hoverTs.liq;
+    ts.length = 0;
     if (!c.bubbles || !(liq.list.length || liq.hasMin) || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
     var fs = c.font || 9, hovShown = 0;
     ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     liqItems(w, h, function (e, x, y, r, fade, cfg, rank, bar) {
+        ts.push(e.t);
         var hov = ct != null && candleStartOf(e.t) === ct;
         if (hov) hovShown++;
         if ((cfg.lpos !== 'hover' && rank < cfg.labelN) || (hov && hovShown <= 2)) {
@@ -982,7 +995,7 @@ CF.registerFeature('liq', {
     start: function () {
         liqCollect('liq', true);
         var offLb = CF.layer('bottom', paintLiq), offLl = CF.layer('top', paintLiqLabels);
-        liq.off = function () { offLb(); offLl(); };
+        liq.off = function () { offLb(); offLl(); hoverTs.liq.length = 0; };
         liqSyncFade();
         // a liquidation can arrive a moment before its candle exists on the chart: redo the bars when a candle opens
         liq.onNew = function (kind) { if (kind === 'new' && CF.ind.liq) { liq.cache = null; liqRefreshSoon(); } };
@@ -1046,11 +1059,13 @@ function paintBig(ctx, w, h) {
     });
 }
 function paintBigLabels(ctx, w, h) {
-    var c = CF.S('trades'), ct = CF.crossTime ? CF.crossTime() : null;
+    var c = CF.S('trades'), ct = CF.crossTime ? CF.crossTime() : null, ts = hoverTs.big;
+    ts.length = 0;
     if (!big.list.length || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
     var fs = c.font || 9, hovShown = 0;
     ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     bigItems(w, h, function (e, x, y, r, fade, cfg, rank, bar) {
+        ts.push(e.t);
         var hov = ct != null && candleStartOf(e.t) === ct;
         if (hov) hovShown++;
         if ((cfg.lpos !== 'hover' && rank < cfg.labelN) || (hov && hovShown <= 2)) {
@@ -1066,7 +1081,7 @@ CF.registerFeature('trades', {
         big.name = sym.toLowerCase() + '@aggTrade';
         big.list = []; big.ver = 0; big.filled = 0; big.pos = 0; big.n = 0; big.thr = big.thr5 = 15000; big.thrReady = false;
         var offB = CF.layer('bottom', paintBig), offL = CF.layer('top', paintBigLabels);
-        big.off = function () { offB(); offL(); };
+        big.off = function () { offB(); offL(); hoverTs.big.length = 0; };
         big.fade = setInterval(function () {
             if (document.hidden || !CF.active()) return;
             var c = CF.S('trades'), ttl = bubbleTtl(c.ttl);
@@ -1502,21 +1517,33 @@ function updateWalls(cfg) {
         else st.v = v;
     });
 }
+// 0: left out, 1: competes for a slot, 2: too new to trust yet
+function wallState(st, q, last, now, pBot, pTop) {
+    if (st.v <= 0) return 0;
+    if (now - st.born < 1200) return 2;                                                   // flashing orders are ignored
+    if (st.p < pBot || st.p > pTop) return 0;                                             // only walls inside the view compete for the slots
+    // a wall always belongs to its own side of the market: buy walls under the price, sell walls above it
+    if (st.bid && (st.p > q.bid || (last && st.p > last * 1.0002))) return 0;
+    if (!st.bid && (st.p < q.ask || (last && st.p < last * 0.9998))) return 0;
+    return 1;
+}
 function visibleWalls(cfg, pBot, pTop) {
     var q = Book.quotes(), last = lastPrice(), now = Date.now();
     if (!q || !cfg.walls) return [];
-    var ck = walls.ver + '|' + pBot + '|' + pTop + '|' + cfg.walls + '|' + (cfg.font || 11) + '|' + last;
-    if (walls.visCache && walls.visCache.k === ck && (!walls.visCache.young || now < walls.visCache.exp)) return walls.visCache.top;
+    // A price tick changes the pick only when it moves a wall to the wrong side of the price: the walls that compete are
+    // checked again (cheap), and only a different set ranks and places them again (it did so on every tick).
+    var ck = walls.ver + '|' + pBot + '|' + pTop + '|' + cfg.walls + '|' + (cfg.font || 11), vc = walls.visCache;
+    if (vc && vc.k === ck && (!vc.young || now < vc.exp)) {
+        var j = 0, same = true;
+        walls.map.forEach(function (st) { if (same && wallState(st, q, last, now, pBot, pTop) === 1 && vc.cand[j++] !== st) same = false; });
+        if (same && j === vc.cand.length) return vc.top;
+    }
     var out = [], young = false;
     walls.map.forEach(function (st) {
-        if (st.v <= 0) return;
-        if (now - st.born < 1200) { young = true; return; }                              // flashing orders are ignored
-        if (st.p < pBot || st.p > pTop) return;                                          // only walls inside the view compete for the slots
-        // a wall always belongs to its own side of the market: buy walls under the price, sell walls above it
-        if (st.bid && (st.p > q.bid || (last && st.p > last * 1.0002))) return;
-        if (!st.bid && (st.p < q.ask || (last && st.p < last * 0.9998))) return;
-        out.push(st);
+        var r = wallState(st, q, last, now, pBot, pTop);
+        if (r === 2) young = true; else if (r === 1) out.push(st);
     });
+    var cand = out.slice();
     var score = function (a, b) { return b.v * (b.shown ? 1.3 : 1) - a.v * (a.shown ? 1.3 : 1); };
     var maxV = 0;
     out.forEach(function (s) { if (s.v > maxV) maxV = s.v; });
@@ -1541,7 +1568,7 @@ function visibleWalls(cfg, pBot, pTop) {
         st.rank = r >= 0.60 ? 1 : r >= 0.28 ? 2 : 3;
         st.top = st.rank === 1;
     });
-    walls.visCache = { k: ck, top: top, young: young, exp: now + 400 };
+    walls.visCache = { k: ck, cand: cand, top: top, young: young, exp: now + 400 };
     return top;
 }
 function paintDepth(ctx, w, h) {

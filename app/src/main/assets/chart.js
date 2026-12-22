@@ -970,12 +970,24 @@ function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLas
 // line has drifted a pixel from what is drawn. Lines whose value shows on the price axis are always sent.
 var gate = { on: true, gen: 0, held: 0 };
 function ungate() { gate.gen++; gate.held = 0; }
+// whether a line shows its value on the price axis, read once: options() deep-copies every option of the series (about
+// 2 us each, plus garbage) and was asked on every held tick of every line. Any applyOptions on the series reads it again.
+function lastShown(s) {
+    if (s.__lv == null) {
+        if (!s.__lvW && s.applyOptions) {
+            var ap = s.applyOptions; s.__lvW = true;
+            s.applyOptions = function () { s.__lv = null; return ap.apply(s, arguments); };
+        }
+        s.__lv = !!s.options().lastValueVisible;
+    }
+    return s.__lv;
+}
 function liveUpd(s, p) {
     if (!p) return;
     var g = s.__g;
     if (gate.on && g && g.gen === gate.gen && g.t === p.time && g.c === p.color) {
         var a = s.priceToCoordinate(g.v), b = s.priceToCoordinate(p.value);
-        if (a != null && b != null && Math.abs(a - b) < 1 / (window.devicePixelRatio || 1) && !s.options().lastValueVisible) { gate.held++; return; }
+        if (a != null && b != null && Math.abs(a - b) < 1 / (window.devicePixelRatio || 1) && !lastShown(s)) { gate.held++; return; }
     }
     s.update(p); s.__g = { gen: gate.gen, t: p.time, v: p.value, c: p.color };
 }
@@ -1804,7 +1816,14 @@ function fillPaneValues(i) {
         // a thin pane (landscape, many panes) shows a dot like the '점만' option: its names lay on the lines
         var row = b.closest && b.closest('.ptag-row'), thin = row && thinPane[row.getAttribute('data-pane')];
         if ((dotMode || thin) && openTag !== k) h = '●';
-        if (b.__h !== h) { b.__h = h; b.innerHTML = h; fitSoon(); }
+        if (b.__h !== h) {
+            b.__h = h; b.innerHTML = h;
+            // A ticking value keeps its length and so its width (give or take a few px of digit shapes): the row is
+            // measured again (a layout read) only when the text got longer or shorter, or the row was close to full.
+            var len = h.replace(/<[^>]*>/g, '').length;
+            if (b.__len !== len || !(row && Math.abs(row.__room) > 12)) fitSoon();
+            b.__len = len;
+        }
     }
 }
 var fitT = 0;
@@ -1812,7 +1831,7 @@ function fitSoon() { if (fitT) return; fitT = setTimeout(function () { fitT = 0;
 function fitPaneOverflow() {
     for (var i = 0; i < paneRowEls.length; i++) {
         var row = paneRowEls[i];
-        var more = row.scrollWidth > row.clientWidth + 2;
+        var room = row.__room = row.clientWidth + 2 - row.scrollWidth, more = room < 0;
         if (row.classList.contains('more') !== more) row.classList.toggle('more', more);
     }
 }
@@ -2764,7 +2783,16 @@ function paint(ctx, d, selected, w, h) {
 function moveLines(mv, up) { return CF._rp ? CF._rp.moveLines(mv, up) : null; }
 function moveRead(d) { if (CF._rp) CF._rp.moveRead(d); }
 // ---- volume profile -----------------------------------------------------------------------------------------
-var vpCache = { key: '', base: '', at: 0, res: null }, vpTradeHook = null;
+var vpCache = { key: '', base: '', at: 0, res: null }, vpTradeHook = null, vpHL = { k: '', lo: 0, hi: 0 };
+// low and high of the profile's candles before the forming one z (they stay the same while it forms)
+function vpRangeHL(a, z) {
+    var k = symbol + '|' + interval + '|' + a + '|' + z + '|' + candles[a].time + '|' + candles[z].time;
+    if (vpHL.k === k) return vpHL;
+    var lo = Infinity, hi = -Infinity;
+    for (var i = a; i < z; i++) { if (candles[i].low < lo) lo = candles[i].low; if (candles[i].high > hi) hi = candles[i].high; }
+    vpHL = { k: k, lo: lo, hi: hi };
+    return vpHL;
+}
 function vpTradeVer() { var t = vpTradeHook(candles.length - 1); return t ? t.ver : 0; }
 function vpCompute() {
     var c = S('vp'), n = candles.length; if (!n) return null;
@@ -2775,8 +2803,12 @@ function vpCompute() {
         if (z - a < 2) return null;
     }
     var touchesLive = z === n - 1, last = candles[n - 1], tver = touchesLive && vpTradeHook && c.trades ? vpTradeVer() : 0;
-    var base = symbol + '|' + interval + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows + (touchesLive ? ('|' + last.high + '|' + last.low) : '');
-    var key = touchesLive ? (base + '|' + last.volume + '|' + tver) : base;
+    // The forming candle rebuilds the profile at once only when it widens the profile's price range (its rows move);
+    // a new high or low inside the range only shares its volume differently, so it waits like a volume change.
+    var hl = touchesLive ? vpRangeHL(a, z) : null;
+    var base = symbol + '|' + interval + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows +
+        (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : '');
+    var key = touchesLive ? (base + '|' + last.high + '|' + last.low + '|' + last.volume + '|' + tver) : base;
     if (vpCache.key === key) return vpCache.res;
     if (touchesLive && vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) return vpCache.res;
     var lo = Infinity, hi = -Infinity, i, j;
@@ -4592,8 +4624,9 @@ chart.subscribeCrosshairMove(function (param) {
         if (prevNear || nextNear) needRedraw = true;
     }
     if (crossTime !== prevCrossTime) {
-        prevCrossTime = crossTime;
-        if (ind.liq || ind.trades) needRedraw = true;
+        var was = prevCrossTime; prevCrossTime = crossTime;
+        // a bubble's amount shows while the crosshair is on its candle: repaint only when that candle has one
+        if ((ind.liq || ind.trades) && (!window.CF.bubbleHover || CF.bubbleHover(was) || CF.bubbleHover(crossTime))) needRedraw = true;
     }
     if (needRedraw) redrawLayers();
     scheduleLegend(); futureLabel(param);
@@ -4699,7 +4732,9 @@ function saveZoom() {
         var ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), w = ts.width();
         // hidden: the engine draws (and applies view changes) only on frames, so the range could be stale
         if (document.hidden || !r || !w || !candles.length || r.to <= r.from || $('loading').className !== 'hide') return;
-        LS.set('barSpacing', Math.round(w / (r.to - r.from) * 1000) / 1000);
+        // the range moves by a candle each time one opens with the same spacing: a storage write only when it changed
+        var v = Math.round(w / (r.to - r.from) * 1000) / 1000;
+        if (LS.get('barSpacing', null) !== v) LS.set('barSpacing', v);
     }, 500);
 }
 $('to_latest').onclick = function () { chart.timeScale().scrollToRealTime(); };

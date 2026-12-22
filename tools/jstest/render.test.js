@@ -168,3 +168,204 @@ test('a Supertrend flip rebuilds its own line only: the other lines stay held', 
     s.D.stDn[49] = 119.8; s.pushInd(49);
     assert.equal(s.sent[s.sent.length - 1], 119.8, 'Supertrend itself draws its next point after the rebuild');
 });
+
+// ---- the crosshair over the liquidation / large-trade bubbles ------------------------------------------------------------
+function crossSandbox(hoverAt) {
+    var src = load.read('chart.js'), handler = null, calls = { redraw: 0 };
+    var ctx = {
+        calls: calls, crossTime: null, prevCrossTime: null, crossY: null, ind: { liq: true, trades: false },
+        chart: { subscribeCrosshairMove: function (fn) { handler = fn; } },
+        nearAxisBadge: function () { return false; }, redrawLayers: function () { calls.redraw++; },
+        scheduleLegend: function () {}, futureLabel: function () {}
+    };
+    ctx.window = { CF: { bubbleHover: function (t) { return t != null && t === hoverAt; } } };
+    ctx.CF = ctx.window.CF;
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'chart.subscribeCrosshairMove(function (param) {', '// Past the newest candle'), ctx);
+    return { ctx: ctx, calls: calls, move: function (t) { handler({ time: t, point: { x: 1, y: 1 }, paneIndex: 1 }); } };
+}
+
+test('moving the crosshair repaints the chart only onto or off a candle with a bubble', function () {
+    var s = crossSandbox(300);
+    s.move(100); s.move(160); s.move(220);
+    assert.equal(s.calls.redraw, 0, 'liquidations on but no bubble under the crosshair: no repaint (it was one per candle crossed)');
+    s.move(300);
+    assert.equal(s.calls.redraw, 1, 'onto the bubble\'s candle: its amount shows');
+    s.move(360);
+    assert.equal(s.calls.redraw, 2, 'off it again: the amount goes');
+    s.move(420);
+    assert.equal(s.calls.redraw, 2);
+    s.ctx.ind.liq = false; s.move(300);
+    assert.equal(s.calls.redraw, 2, 'neither feature on: nothing to repaint');
+});
+
+test('the bubbles that can be labelled are known from the last paint', function () {
+    var src = load.read('flow.js');
+    var cfg = { liq: { bubbles: true, lpos: 'hover', labelN: 0, font: 9 }, trades: { lpos: 'hover', labelN: 0, font: 9 } };
+    var drawn = { liq: [{ t: 120 }, { t: 610 }], big: [{ t: 905 }] };
+    var ctx = {
+        CF: { S: function (k) { return cfg[k]; }, crossTime: function () { return null; }, legCol: String },
+        liq: { list: [1], hasMin: false }, big: { list: [1] },
+        liqItems: function (w, h, fn) { drawn.liq.forEach(function (e) { fn(e, 0, 0, 4, 1, cfg.liq, 0, 0); }); },
+        bigItems: function (w, h, fn) { drawn.big.forEach(function (e) { fn(e, 0, 0, 4, 1, cfg.trades, 0, 0); }); },
+        candleStartOf: function (t) { return Math.floor(t / 60) * 60; },              // 1m candles
+        bubbleLabel: function () {}, fmtAmt: String, DOWN: String, UP: String
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, '// The times of the bubbles that the last paint', '// ---- other exchanges') + '\n' +
+        cut(src, 'function paintBigLabels(', "CF.registerFeature('trades'"), ctx);
+    var fake = {};
+    ctx.paintLiqLabels(fake, 400, 300); ctx.paintBigLabels(fake, 400, 300);
+    assert.equal(ctx.CF.bubbleHover(120), true, 'the candle 120..179 has a liquidation bubble');
+    assert.equal(ctx.CF.bubbleHover(600), true);
+    assert.equal(ctx.CF.bubbleHover(900), true, 'and a large trade');
+    assert.equal(ctx.CF.bubbleHover(180), false);
+    assert.equal(ctx.CF.bubbleHover(null), false);
+    cfg.liq.bubbles = false; ctx.paintLiqLabels(fake, 400, 300);
+    assert.equal(ctx.CF.bubbleHover(120), false, 'bubbles turned off: the crosshair repaints nothing for them');
+    assert.equal(ctx.CF.bubbleHover(900), true);
+});
+
+// ---- held-back ticks do not copy the series options ----------------------------------------------------------------------
+test('a held-back tick reads whether the line shows its value without copying its options', function () {
+    var s = indSandbox(), sent = [], reads = 0, opts = { lastValueVisible: false };
+    var line = {
+        update: function (p) { sent.push(p.value); }, priceToCoordinate: function (v) { return 500 - v; },
+        options: function () { reads++; return JSON.parse(JSON.stringify(opts)); },       // the engine hands out a deep copy
+        applyOptions: function (o) { Object.assign(opts, o); }
+    };
+    var t = s.candles[49].time;
+    s.liveUpd(line, { time: t, value: 100 });
+    for (var k = 1; k <= 50; k++) s.liveUpd(line, { time: t, value: 100 + k / 1000 });
+    assert.deepEqual(sent, [100], 'moves under a pixel are held');
+    assert.equal(reads, 1, 'options read once for 50 held ticks (it was 50 deep copies)');
+    line.applyOptions({ lastValueVisible: true });                       // the value label turned on
+    s.liveUpd(line, { time: t, value: 100.06 });
+    assert.deepEqual(sent, [100, 100.06], 'a line whose value shows on the axis follows every tick again');
+    assert.equal(reads, 2);
+    line.applyOptions({ color: '#fff', lastValueVisible: false });
+    s.liveUpd(line, { time: t, value: 100.07 }); s.liveUpd(line, { time: t, value: 100.08 });
+    assert.deepEqual(sent, [100, 100.06], 'turned off again: held');
+    assert.equal(opts.color, '#fff', 'the options still reach the engine');
+});
+
+// ---- the saved candle width ------------------------------------------------------------------------------------------
+test('the candle width is written to storage only when it changed', function () {
+    var src = load.read('chart.js'), writes = 0, store = {}, timers = [], range = { from: 100, to: 200 };
+    var ctx = {
+        LS: { get: function (k, d) { return k in store ? JSON.parse(store[k]) : d; }, set: function (k, v) { writes++; store[k] = JSON.stringify(v); } },
+        chart: { timeScale: function () { return { getVisibleLogicalRange: function () { return range; }, width: function () { return 600; } }; } },
+        document: { hidden: false }, candles: [1], $: function () { return { className: 'hide' }; },
+        setTimeout: function (fn) { timers.push(fn); return timers.length; }, clearTimeout: function () {},
+        clampN: function (v) { return v; }, MIN_BAR_SPACING: 0.5, MAX_BAR_SPACING: 50, Math: Math, isFinite: isFinite
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var zoomSaveT = 0;', "$('to_latest').onclick"), ctx);
+    function save() { ctx.saveZoom(); timers.pop()(); }
+    save();
+    assert.equal(writes, 1); assert.equal(ctx.savedBarSpacing(), 6);
+    for (var k = 0; k < 30; k++) { range = { from: 101 + k, to: 201 + k }; save(); }   // 30 candles open, same zoom
+    assert.equal(writes, 1, 'the chart moving by a candle writes nothing (it wrote once per candle)');
+    range = { from: 150, to: 200 }; save();
+    assert.equal(writes, 2, 'a zoom is saved');
+    assert.equal(ctx.savedBarSpacing(), 12);
+    delete store.barSpacing; save();
+    assert.equal(writes, 3, 'storage cleared elsewhere: written again');
+});
+
+// ---- the volume profile over the forming candle --------------------------------------------------------------------------
+function vpSandbox(rows) {
+    var src = load.read('chart.js'), clock = { now: 1e12 };
+    var ctx = {
+        candles: rows, symbol: 'BTCUSDT', interval: '1m', clock: clock,
+        S: function () { return { range: 'all', rows: 48, trades: false }; },
+        chart: { timeScale: function () { return {}; } }, clampN: function (v, a, b) { return Math.max(a, Math.min(b, v)); },
+        Date: { now: function () { return clock.now; } }, Math: Math, Float64Array: Float64Array, Infinity: Infinity
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var vpCache = {', "addLayer('bottom', function (ctx, w, h) {\n    CF.pocY"), ctx);
+    return ctx;
+}
+
+test('a new high of the forming candle inside the profile\'s range waits like a volume change; one past it rebuilds at once', function () {
+    var rows = bars(1500, 60), s = vpSandbox(rows), last = rows[1499];
+    last.high = 102; last.low = 99; last.volume = 1;                    // the loaded range is 94 .. 107
+    var first = s.vpCompute();
+    last.high = 103; last.volume = 1.2; s.clock.now += 200;
+    assert.equal(s.vpCompute(), first, 'a new high inside the range keeps the drawn profile for now');
+    last.high = 104; last.volume = 1.3; s.clock.now += 200;
+    assert.equal(s.vpCompute(), first);
+    s.clock.now += 1200;
+    var later = s.vpCompute();
+    assert.notEqual(later, first, 'after 1.5 s it is worked out again');
+    var fresh = vpSandbox(rows).vpCompute();
+    assert.deepEqual(Array.from(later.buy), Array.from(fresh.buy), 'and comes out exactly as a fresh profile');
+    assert.equal(later.lo, fresh.lo); assert.equal(later.step, fresh.step);
+    last.high = 120; last.volume = 1.4; s.clock.now += 100;
+    var wide = s.vpCompute();
+    assert.notEqual(wide, later, 'a high past the range moves every row: rebuilt at once, as before');
+    assert.equal(wide.lo + wide.rows * wide.step, 120);
+    last.low = 50; s.clock.now += 100;
+    assert.equal(s.vpCompute().lo, 50, 'a low past it too');
+});
+
+// ---- order book walls on a price tick ------------------------------------------------------------------------------------
+function wallSandbox() {
+    var src = load.read('flow.js'), clock = { now: 1e12 }, calls = { y: 0 }, price = { last: 100 };
+    var ctx = {
+        clock: clock, calls: calls, price: price,
+        walls: { map: new Map(), ver: 1 }, Book: { quotes: function () { return { bid: 99.99, ask: 100.01 }; } },
+        lastPrice: function () { return price.last; },
+        CF: { yOf: function (p) { calls.y++; return (110 - p) * 20; } },
+        Date: { now: function () { return clock.now; } }, Math: Math
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, '// 0: left out, 1: competes', 'function paintDepth('), ctx);
+    var born = clock.now - 60000;
+    [[95, 40, true], [97, 20, true], [98.5, 15, true], [99.5, 30, true], [100.5, 25, false], [101, 10, false], [103, 50, false], [105, 12, false]]
+        .forEach(function (w, k) { ctx.walls.map.set('w' + k, { p: w[0], v: w[1], v0: w[1], bid: w[2], seen: clock.now, born: born, shown: false }); });
+    return ctx;
+}
+function picked(top) { return top.map(function (st) { return st.p + ':' + st.rank; }).sort().join(' '); }
+
+test('a price tick that leaves every wall on its side keeps the picked walls', function () {
+    var s = wallSandbox(), cfg = { walls: 4, font: 11 };
+    var first = s.visibleWalls(cfg, 90, 110), was = picked(first);
+    assert.equal(first.length, 4);
+    var y0 = s.calls.y;
+    for (var k = 0; k < 20; k++) { s.price.last = 100 + (k % 5) / 100; s.clock.now += 50; assert.equal(s.visibleWalls(cfg, 90, 110), first); }
+    assert.equal(s.calls.y, y0, '20 ticks place no wall again (each ranked and placed them all)');
+    s.price.last = 101.2; s.clock.now += 50;                              // the sell wall at 100.5 and 101 are now under the price
+    var moved = s.visibleWalls(cfg, 90, 110);
+    assert.ok(moved.every(function (st) { return st.bid || st.p > 101.2; }), 'a sell wall under the price is dropped at once');
+    assert.notEqual(picked(moved), was);
+    var fresh = wallSandbox(); fresh.price.last = 101.2;
+    fresh.visibleWalls(cfg, 90, 110);                                    // the same inputs from scratch (twice: the shown bonus settles)
+    assert.equal(picked(moved), picked(fresh.visibleWalls(cfg, 90, 110)), 'the same walls as worked out from scratch');
+    s.walls.ver++;
+    assert.notEqual(s.visibleWalls(cfg, 90, 110), moved, 'a new book still picks again');
+});
+
+// ---- the pane name rows on a price tick ----------------------------------------------------------------------------------
+test('a pane value ticking at the same length does not measure its row again', function () {
+    var src = load.read('chart.js'), fits = 0, value = '55.10';
+    var row = { clientWidth: 300, scrollWidth: 120, classList: { contains: function () { return false; }, toggle: function () {} }, getAttribute: function () { return '1'; } };
+    var tag = { getAttribute: function () { return 'rsi'; }, closest: function () { return row; } };
+    var ctx = {
+        paneTagEls: [tag], paneRowEls: [row], candles: [1, 2, 3], openTag: null, thinPane: {}, lastLegendI: -1,
+        memberOf: function () { return { legend: function () { return '<span style="color:#7E57C2">RSI ' + value + '</span>'; }, name: function () { return 'RSI'; } }; },
+        S: function () { return { paneNames: 'full' }; }, escHtml: String,
+        setTimeout: function (fn) { fits++; fn(); return 0; }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var lastLegendI = -1;', '// The tag row sits at the top of its pane'), ctx);
+    ctx.fillPaneValues(2);
+    assert.equal(fits, 1, 'the first value is measured');
+    ['55.12', '55.18', '54.97', '55.03'].forEach(function (v) { value = v; ctx.fillPaneValues(2); });
+    assert.equal(fits, 1, 'four ticks of the same length: no layout read (it was one per 400 ms)');
+    value = '100.00'; ctx.fillPaneValues(2);
+    assert.equal(fits, 2, 'longer text: measured again');
+    row.scrollWidth = 295; ctx.fitPaneOverflow();                        // the row is now nearly full
+    value = '100.01'; ctx.fillPaneValues(2);
+    assert.equal(fits, 3, 'a nearly full row is measured on every change, as before');
+});
