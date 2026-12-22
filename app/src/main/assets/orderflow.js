@@ -444,12 +444,14 @@ function hasTrades(t0, t1, srcList) {
     }
     return false;
 }
-// candles with trades lose their fill and wick (the cells show the range); the rest stay ordinary candles
+// candles with trades lose their fill and wick (the cells show the range); the rest stay ordinary candles. Every candle
+// the engine holds trades for, on screen or not: a set that followed the view changed on each candle a pan moved, and
+// each change sent every candle to the chart again
 function fpTints() {
-    var vis = visibleIdx(), cs = CF.candles(), map = {}, srcList = srcKey().split(',');
-    if (!vis || !fp.active) return map;
-    var a = Math.max(0, vis.a - 8), z = Math.min(cs.length - 1, vis.z + 8);
-    for (var i = a; i <= z; i++) {
+    var cs = CF.candles(), map = {}, srcList = srcKey().split(','), t0 = Infinity;
+    if (!fp.active || !cs.length) return map;
+    E.min.forEach(function (m, mt) { if (mt < t0) t0 = mt; });
+    for (var i = cs.length - 1; i >= 0 && candleEnd(i) > t0; i--) {
         var c = cs[i]; if (!hasTrades(c.time, candleEnd(i), srcList)) continue;
         map[c.time] = { color: CLEAR, wickColor: CLEAR, borderColor: c.close >= c.open ? UP() : DOWN() };
     }
@@ -465,7 +467,7 @@ function fpSync(force) {
     }
     if (!force && !act && !changed && !fp.tintKey) return;
     if (act && !force) {
-        var cs = CF.candles(), vis = visibleIdx(), vk = vis ? vis.a + ':' + vis.z + ':' + cs.length + ':' + (cs.length ? cs[cs.length - 1].time : 0) + ':' + CF.symbol() + ':' + CF.interval() : '';
+        var cs = CF.candles(), vk = cs.length + ':' + (cs.length ? cs[cs.length - 1].time : 0) + ':' + CF.symbol() + ':' + CF.interval();
         if (E.ver === fp.lastVer && vk === fp.lastVis) { lastLabel(); return; }
         fp.lastVer = E.ver; fp.lastVis = vk;
     }
