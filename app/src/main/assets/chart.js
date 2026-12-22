@@ -1283,7 +1283,8 @@ function relayout(keepHeights) {
     fresh.forEach(function (k) {                        // new members: their own pane, or the last pane when merging
         var host = null;
         if (S('chart').merge) paneLay.groups.forEach(function (g) { if (g.some(function (x) { return live[x]; })) host = g; });
-        if (host) host.push(k); else paneLay.groups.push([k]);
+        // into a folded pane (the 기본 profile's one pane is folded) it opens, or the indicator just switched on is unseen
+        if (host) { host.push(k); unfold(host); } else paneLay.groups.push([k]);
     });
     function mountKey(k, pane, sid) { try { memberOf(k).mount(pane, sid); mounted.push(k); } catch (e) { console.error(e); } }
     paneLay.main.forEach(function (k) { if (live[k]) mountKey(k, 0, 'm_' + k); });

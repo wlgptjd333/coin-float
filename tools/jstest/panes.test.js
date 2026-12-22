@@ -146,3 +146,15 @@ test('merging every pane into one keeps it open when one of them was open', func
     f.ctx.mergeAllPanes(true);
     assert.equal(f.ctx.isCol(f.x.vis[0].g), true);
 });
+
+test('an indicator switched on while the panes are merged opens the folded pane it goes into', function () {
+    // the 기본 profile: one merged pane, folded
+    var lay = { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 };
+    var s = panes({ cvd: true, rsi: true }, { paneLay: JSON.stringify(lay) });
+    s.ctx.cfg.chart.merge = true;
+    assert.equal(s.ctx.isCol(s.x.vis[0].g), true);
+    s.ctx.ind.macd = true; s.ctx.applySubs();
+    assert.deepEqual(s.x.lay.groups[0], ['cvd', 'oi', 'rsi', 'macd']);
+    assert.equal(s.ctx.isCol(s.x.vis[0].g), false, 'MACD went into the folded strip, its lines hidden');
+    assert.match(lines(s, 1), /V/);
+});
