@@ -434,3 +434,15 @@ test('browser: a coin the exchange refuses (HTTP 400) is not asked again at ever
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('browser: a page that is refused a Web Lock (file://) still watches', async () => {
+  let socks = 0;
+  const init = `Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: function () { return Promise.reject(new DOMException('opaque origin', 'SecurityError')); } } })`;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true })], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ init, storage, klines: spiky([]), ws: ws => { if (/ethusdt@kline_5m/.test(ws.url())) socks++; } });
+  try {
+    assert.strictEqual(await page.evaluate(() => window.__alerts.leader()), true);
+    assert.strictEqual(socks, 1, 'its real-time socket is open');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});

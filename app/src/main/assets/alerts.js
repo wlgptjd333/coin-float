@@ -1289,10 +1289,16 @@ CF.alertsStartOver = function () {
 load();
 if (!hasBridge) {
     store();
-    if (!webLeader) navigator.locks.request('cf-alert-watcher', function () {
-        webLeader = true; webLiveSync(); webCheckAlerts();
-        return new Promise(function () { /* held until the tab closes */ });
-    });
+    var webLead = function () { if (webLeader) return; webLeader = true; webLiveSync(); webCheckAlerts(); };
+    // a page the browser gives no lock to (file://, an opaque origin) watches on its own, like one without Web Locks
+    if (!webLeader) {
+        try {
+            navigator.locks.request('cf-alert-watcher', function () {
+                webLead();
+                return new Promise(function () { /* held until the tab closes */ });
+            }).then(null, webLead);
+        } catch (e) { webLead(); }
+    }
     webCheckAlerts();
     setInterval(webCheckAlerts, 20000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) webCheckAlerts(); });
