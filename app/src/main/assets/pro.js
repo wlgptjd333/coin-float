@@ -426,7 +426,7 @@ function gradeTheses(onUpdate) {
     var list = loadTheses(), now = Date.now(), targets = [];
     for (var i = 0; i < list.length && targets.length < 8; i++) {
         var t = list[i];
-        if (!t.done && now - t.at >= 3600000 && /USDT$/.test(t.sym) && !/^(HL|VAR)-/.test(t.sym)) targets.push(t);
+        if (!t.done && now - t.at >= 3600000 && /USDT$/.test(t.sym) && !/^HL-/.test(t.sym)) targets.push(t);
     }
     if (!targets.length) return;
     thesisGradeBusy = true;
@@ -489,7 +489,7 @@ function briefOpen() {
 var briefBack = null;                       // where ‹ leads: 지표, the app's 홈, or nowhere (opened from the chart)
 function openBrief(forceRefresh, back) {
     var sym = CF.symbol();
-    if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { CF.toast('시장 브리핑은 바이낸스 선물 종목에서 볼 수 있어요'); return; }
+    if (!/USDT$/.test(sym) || /^HL-/.test(sym)) { CF.toast('시장 브리핑은 바이낸스 선물 종목에서 볼 수 있어요'); return; }
     if (forceRefresh !== true) briefBack = back || null;
     var base = sym.replace(/USDT$/, ''), seq = ++briefSeq;
     var cached = forceRefresh !== true && briefCache[sym];
@@ -831,7 +831,7 @@ function applyGuardTicker(sym, g, lastClose) {
 function scanGuardTicker() {
     if (document.hidden || (CF.active && !CF.active())) return;
     var sym = CF.symbol();
-    if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { if (CF.clearTicker) CF.clearTicker('guard'); return; }
+    if (!/USDT$/.test(sym) || /^HL-/.test(sym)) { if (CF.clearTicker) CF.clearTicker('guard'); return; }
     var cs = CF.candles ? CF.candles() : [], px = cs.length ? cs[cs.length - 1].close : 0;
     var cached = guardCache[sym];
     if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now()) { applyGuardTicker(sym, cached.g, px); return; }

@@ -61,7 +61,7 @@ function applyAlertProfile(prof, syms, silent) {
 }
 var VALID_KINDS = { vol: 1, sc: 1, exh: 1, div: 1, ind: 1, brk: 1, line: 1 };
 function sanitizeRule(r) {
-    if (!r || typeof r !== 'object' || !r.symbol || !VALID_KINDS[r.kind]) return null;
+    if (!r || typeof r !== 'object' || !r.symbol || /^VAR-/.test(r.symbol) || !VALID_KINDS[r.kind]) return null;   // VAR-: Variational, removed in 1.99.49
     if (IVS.indexOf(r.interval) < 0) r.interval = '15m';
     if (!r.id || typeof r.id !== 'string') r.id = uid();
     ['mult', 'vlen', 'minBody', 'len', 'right', 'volMult', 'range', 'wick', 'lvl', 'len2', 'bbm', 't1', 'p1', 't2', 'p2'].forEach(function (k) {
@@ -210,15 +210,13 @@ function setAllOn(on) {
     refreshBadge();
 }
 function uid() { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-function base(sym) { return String(sym).replace(/USDT$/, '').replace(/^(HL|VAR)-(.*-)?/, ''); }
+function base(sym) { return String(sym).replace(/USDT$/, '').replace(/^HL-(.*-)?/, ''); }
 function curIv() { var i = CF.interval(); return IVS.indexOf(i) >= 0 ? i : '15m'; }
 
 // ---- describing a rule ---------------------------------------------------------------------------------------------------
 function dirText(r, a, b) { return r.up && r.down ? a + '·' + b : r.up ? a : b; }
-// Variational publishes no candles, so nothing can be checked there
-function noCandles(sym) { return /^VAR-/.test(sym || ''); }
 // real-time: checked on the forming candle and notified the moment the condition is met (divergences wait for pivots)
-function canLive(r) { return !noCandles(r.symbol) && r.kind !== 'div' && r.kind !== 'exh' && r.kind !== 'sc'; }
+function canLive(r) { return r.kind !== 'div' && r.kind !== 'exh' && r.kind !== 'sc'; }
 function isLive(r) { return !!r.live && canLive(r); }
 
 // ---- toolbar badge and chart markers -------------------------------------------------------------------------------------
@@ -404,11 +402,8 @@ function openList() {
     rows.push(CF.sectionTitle(base(sym) + ' 알람'));
     var mine = data.rules.filter(function (r) { return r.symbol === sym; });
     mine.forEach(function (r) { rows.push(ruleRow(r)); });
-    if (noCandles(sym)) rows.push(CF.noteRow('이 종목은 알람을 쓸 수 없어요'));
-    else {
-        if (!mine.length) rows.push(CF.noteRow('알람이 없어요'));
-        var add = el('button', 'reset', '＋ 알람 추가'); add.onclick = openKinds; rows.push(add);
-    }
+    if (!mine.length) rows.push(CF.noteRow('알람이 없어요'));
+    var add = el('button', 'reset', '＋ 알람 추가'); add.onclick = openKinds; rows.push(add);
 
     // other coins: one line each, their alerts open under it
     var coins = [];
@@ -578,7 +573,6 @@ function openKinds() {
 }
 // back: the sheet it was opened from (none: opened from the chart, by a drawn line or a price)
 function openForm(rule, preset, kind, back) {
-    if (!rule && noCandles(CF.symbol())) { CF.toast('이 종목은 알람을 쓸 수 없어요'); return; }
     formAdv = false; ivMore = false;
     if (rule) {
         draft = { orig: rule, r: JSON.parse(JSON.stringify(rule)) };
@@ -1119,7 +1113,6 @@ function webTimeout(p) {
     });
 }
 function webFetchBars(sym, iv, now) {
-    if (/^VAR-/.test(sym)) return Promise.resolve(null);
     if (/^HL-/.test(sym) && CF.hlCoin && CF.hlPost) {
         var span = (IV_MS[iv] || 60000) * 502;
         return webTimeout(CF.hlCoin(sym).then(function (coin) {
@@ -1187,7 +1180,7 @@ function webCheckAlerts() {
     var now = Date.now(), groups = {};
     data.rules.forEach(function (r) {
         var last = webLastClosed(r.interval, now - WEB_SETTLE), k = r.symbol + '|' + r.interval;
-        if (!r.on || noCandles(r.symbol) || last <= (data.seen[r.id] || 0)) return;
+        if (!r.on || last <= (data.seen[r.id] || 0)) return;
         // a market without trades has no newer candle to give: ask three times per close, not every 20 seconds
         if (webMiss[k] && webMiss[k].t === last && webMiss[k].n >= 3) return;
         groups[k] = last;
