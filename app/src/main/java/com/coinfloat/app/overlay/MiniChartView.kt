@@ -330,8 +330,8 @@ class MiniChartView(
     }
 
     private fun titleColor(): Int = when (backdrop) {
-        Backdrop.LIGHT -> Color.parseColor("#181A20")
-        Backdrop.SEE_THROUGH -> Color.parseColor("#7A8494")
+        Backdrop.LIGHT -> TITLE_LIGHT
+        Backdrop.SEE_THROUGH -> TITLE_SEE_THROUGH
         else -> Color.WHITE
     }
 
@@ -469,5 +469,8 @@ class MiniChartView(
     private companion object {
         val UP = Color.parseColor("#0ECB81")
         val DOWN = Color.parseColor("#F6465D")
+        // parsed once: the header asks for the title color with every price tick while no candle is shown
+        val TITLE_LIGHT = Color.parseColor("#181A20")
+        val TITLE_SEE_THROUGH = Color.parseColor("#7A8494")
     }
 }

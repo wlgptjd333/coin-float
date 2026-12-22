@@ -170,7 +170,7 @@ class CandleStickChartView @JvmOverloads constructor(
     fun setTickSize(tick: String?) {
         if (tick == tickSize) return
         tickSize = tick
-        cachedMaxPrice = Float.NaN; cachedMinPrice = Float.NaN; cachedLivePrice = Float.NaN
+        labels.forEach { it.clear() }
         invalidate()
     }
 
@@ -201,14 +201,17 @@ class CandleStickChartView @JvmOverloads constructor(
         if (series.onPrice(price, System.currentTimeMillis())) requestLiveFrame()
     }
 
-    private var cachedMaxPrice = Float.NaN
-    private var cachedMinPrice = Float.NaN
-    private var cachedMaxLabel = ""
-    private var cachedMinLabel = ""
-    // the live price's badge text, kept like the axis labels: a frame for a candle message that only moved the volume,
-    // or a redraw for colors or the end of a touch, ran String.format (a new Formatter and string) for the same text
-    private var cachedLivePrice = Float.NaN
-    private var cachedLiveLabel = ""
+    // Labels are formatted (String.format: a new Formatter and string) only when their price changes. The width
+    // measuring pass has its own pair: it looks at a few more candles than are drawn, so its high / low often differs
+    // from the axis labels', and sharing one cache formatted all four labels again on every frame.
+    private val measureMax = LabelCache(::formatLabelPrice)
+    private val measureMin = LabelCache(::formatLabelPrice)
+    private val axisMax = LabelCache(::formatLabelPrice)
+    private val axisMin = LabelCache(::formatLabelPrice)
+    // the live price's badge text: a frame for a candle message that only moved the volume, or a redraw for colors or
+    // the end of a touch, keeps the same text
+    private val liveLabel = LabelCache(::formatLabelPrice)
+    private val labels = listOf(measureMax, measureMin, axisMax, axisMin, liveLabel)
 
     /** Exact candle from the kline stream: replaces the matching candle (or opens the next one), volume included. */
     fun applyKline(item: KlineItem) {
@@ -284,9 +287,7 @@ class CandleStickChartView @JvmOverloads constructor(
             if (k.high > maxPrice) maxPrice = k.high
         }
         if (minPrice >= maxPrice) { val pad = flatPad(minPrice); minPrice -= pad; maxPrice += pad }
-        if (maxPrice != cachedMaxPrice) { cachedMaxPrice = maxPrice; cachedMaxLabel = formatLabelPrice(maxPrice) }
-        if (minPrice != cachedMinPrice) { cachedMinPrice = minPrice; cachedMinLabel = formatLabelPrice(minPrice) }
-        val maxLblW = max(textPaint.measureText(cachedMaxLabel), textPaint.measureText(cachedMinLabel))
+        val maxLblW = max(textPaint.measureText(measureMax.of(maxPrice)), textPaint.measureText(measureMin.of(minPrice)))
         dynamicPadRight = max(46f * density, maxLblW + 10f * density).coerceAtMost(w * 0.34f)
 
         val cw = chartWidth()
@@ -318,10 +319,8 @@ class CandleStickChartView @JvmOverloads constructor(
         val lowY = y(minPrice)
         canvas.drawLine(padLeft, highY, padLeft + cw, highY, gridPaint)
         canvas.drawLine(padLeft, lowY, padLeft + cw, lowY, gridPaint)
-        if (maxPrice != cachedMaxPrice) { cachedMaxPrice = maxPrice; cachedMaxLabel = formatLabelPrice(maxPrice) }
-        if (minPrice != cachedMinPrice) { cachedMinPrice = minPrice; cachedMinLabel = formatLabelPrice(minPrice) }
-        canvas.drawText(cachedMaxLabel, padLeft + cw + 4f * density, highY + 3f * density, textPaint)
-        canvas.drawText(cachedMinLabel, padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
+        canvas.drawText(axisMax.of(maxPrice), padLeft + cw + 4f * density, highY + 3f * density, textPaint)
+        canvas.drawText(axisMin.of(minPrice), padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
 
         val slot = cw / count
         val bodyW = (slot * 0.7f).coerceAtLeast(1.5f)
@@ -356,8 +355,7 @@ class CandleStickChartView @JvmOverloads constructor(
             currentPriceLinePaint.color = lineColor; priceBadgePaint.color = lineColor
             val ly = y(live).coerceIn(padTop, padTop + candleH)
             canvas.drawLine(padLeft, ly, padLeft + cw, ly, currentPriceLinePaint)
-            if (live != cachedLivePrice) { cachedLivePrice = live; cachedLiveLabel = formatLabelPrice(live) }
-            drawBadge(canvas, cachedLiveLabel, ly, cw, priceBadgePaint)
+            drawBadge(canvas, liveLabel.of(live), ly, cw, priceBadgePaint)
         }
     }
 
@@ -370,7 +368,7 @@ class CandleStickChartView @JvmOverloads constructor(
         if (txtPaint === badgeTextPaint) {
             val c = paint.color
             val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
-            txtPaint.color = if (lum > 0.56) Color.parseColor("#15181E") else Color.WHITE
+            txtPaint.color = if (lum > 0.56) BADGE_DARK_TEXT else Color.WHITE
         }
         canvas.save()
         canvas.clipRect(badgeRect)
@@ -407,6 +405,8 @@ class CandleStickChartView @JvmOverloads constructor(
     companion object {
         private val UP = Color.parseColor("#0ECB81")
         private val DOWN = Color.parseColor("#F6465D")
+        // parsed once: drawBadge runs with every frame, and parseColor makes a new string each time
+        private val BADGE_DARK_TEXT = Color.parseColor("#15181E")
         private const val MIN_SLOT_DP = 5f
         private const val MAX_CANDLES = 120
 
