@@ -189,7 +189,6 @@ function fitSegs() {
         var sg = segs[i]; if (sg.classList.contains('acts')) continue;
         sg.classList.remove('stack', 'grid'); sg.style.removeProperty('--cols');
         var bs = sg.querySelectorAll(':scope > button');
-        if (bs.length) bs[0].style.removeProperty('grid-column');
         sg.classList.add('probe');
         var ok = fits(bs);
         if (ok) { sg.classList.remove('probe'); continue; }
@@ -199,7 +198,6 @@ function fitSegs() {
             sg.style.setProperty('--cols', cols); if (fits(bs)) break;
         }
         if (cols < 2) { sg.classList.remove('grid'); sg.style.removeProperty('--cols'); sg.classList.add('stack'); }
-        else if (bs.length % cols) bs[0].style.gridColumn = 'span ' + (cols - bs.length % cols + 1);
         sg.classList.remove('probe');
     }
 }

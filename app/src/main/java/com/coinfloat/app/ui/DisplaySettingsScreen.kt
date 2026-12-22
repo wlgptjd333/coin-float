@@ -297,11 +297,7 @@ private fun UpDownSwatch() {
  */
 @Composable
 private fun RefreshIntervalBlock(ms: Long, onChange: (Long) -> Unit) {
-    val tag = when {
-        ms < 200L -> "실시간"
-        ms in 500L..1_000L -> "추천"
-        else -> null
-    }
+    val tag = if (ms < 200L) "실시간" else null
     IntervalBlock(
         title = "시세 갱신 간격",
         ms = ms,

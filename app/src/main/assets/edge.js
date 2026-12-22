@@ -100,7 +100,7 @@ var XC = {
     d1Dn: { n: '일봉 EMA200 아래', f: function (X, tc) { var b = X.last('1d', tc); return !!b && b.ema != null && b.c < b.ema; } },
     h12Up: { n: '12시간봉 EMA200 위', f: function (X, tc) { var b = X.last('12h', tc); return !!b && b.ema != null && b.c > b.ema; } },
     h4bt: { n: '안쪽 4시간봉 매수 폭발', f: function (X, tc, to) { return X.any('4h', to, tc, ['newHigh', 'dpHi', 'vol2']); } },
-    d1exh: { n: '같은 날 일봉 EXH', f: function (X, tc) { var b = X.last('1d', tc); return !!b && b.t + 24 * H === tc && X.is('1d', b, ['newLow', 'vol3', 'rng', 'wick']); } }
+    d1exh: { n: '같은 날 일봉 저점 소진', f: function (X, tc) { var b = X.last('1d', tc); return !!b && b.t + 24 * H === tc && X.is('1d', b, ['newLow', 'vol3', 'rng', 'wick']); } }
 };
 
 // dir: 1 long, -1 short. c: bar conditions, x: other-timeframe conditions. tf: where it is evaluated.
@@ -109,11 +109,11 @@ var DEFS = [
     { k: 'bt70', dir: 1, name: '매수 폭발 돌파 + RSI>70', c: ['newHigh', 'dpHi', 'vol2', 'rsi70'] },
     { k: 'bt75', dir: 1, name: '매수 폭발 돌파 + RSI>75', c: ['newHigh', 'dpHi', 'vol2', 'rsi75'] },
     { k: 'btUp', dir: 1, name: '매수 폭발 돌파 + EMA200 위', c: ['newHigh', 'dpHi', 'vol2', 'up'] },
-    { k: 'exh', dir: 1, name: 'EXH 저점 소진', c: ['newLow', 'vol3', 'rng', 'wick'] },
-    { k: 'exh35', dir: 1, name: 'EXH 저점 소진 + RSI<35', c: ['newLow', 'vol3', 'rng', 'wick', 'rsi35'] },
-    { k: 'exhUp', dir: 1, name: 'EXH 저점 소진 + EMA200 위', c: ['newLow', 'vol3', 'rng', 'wick', 'up'] },
-    { k: 'exhDn', dir: 1, name: 'EXH 저점 소진 + EMA200 아래', c: ['newLow', 'vol3', 'rng', 'wick', 'dn'] },
-    { k: 'sc30', dir: 1, name: 'SC 투매 반등 + RSI<30', c: ['newLow', 'dpLo', 'vol2', 'rsi30'] },
+    { k: 'exh', dir: 1, name: '저점 소진', c: ['newLow', 'vol3', 'rng', 'wick'] },
+    { k: 'exh35', dir: 1, name: '저점 소진 + RSI<35', c: ['newLow', 'vol3', 'rng', 'wick', 'rsi35'] },
+    { k: 'exhUp', dir: 1, name: '저점 소진 + EMA200 위', c: ['newLow', 'vol3', 'rng', 'wick', 'up'] },
+    { k: 'exhDn', dir: 1, name: '저점 소진 + EMA200 아래', c: ['newLow', 'vol3', 'rng', 'wick', 'dn'] },
+    { k: 'sc30', dir: 1, name: '투매 반등 + RSI<30', c: ['newLow', 'dpLo', 'vol2', 'rsi30'] },
     { k: 'brk20', dir: 1, name: '20봉 고점 돌파 + 거래량 2배 + EMA200 위', c: ['brk20', 'up', 'vol2'] },
     { k: 'brk50', dir: 1, name: '50봉 고점 돌파 + 거래량 1.5배 + EMA200 위', c: ['brk50', 'up', 'vol15'] },
     { k: 'bd20', dir: -1, name: '20봉 저점 이탈 + 매도 델타 + EMA200 아래', c: ['bd20', 'dn', 'dpLo'] },
@@ -121,9 +121,9 @@ var DEFS = [
     { k: 'bt70_d1Up', dir: 1, name: '매수 폭발 + RSI>70 + 일봉 EMA200 위', c: ['newHigh', 'dpHi', 'vol2', 'rsi70'], x: ['d1Up'], tfs: ['4h', '12h'] },
     { k: 'bt70_h12Up', dir: 1, name: '매수 폭발 + RSI>70 + 12시간봉 EMA200 위', c: ['newHigh', 'dpHi', 'vol2', 'rsi70'], x: ['h12Up'], tfs: ['4h'] },
     { k: 'bt_h4bt', dir: 1, name: '매수 폭발 + 안쪽 4시간봉도 매수 폭발', c: ['newHigh', 'dpHi', 'vol2'], x: ['h4bt'], tfs: ['12h', '1d'] },
-    { k: 'exh35_d1Dn', dir: 1, name: 'EXH + RSI<35 + 일봉 EMA200 아래', c: ['newLow', 'vol3', 'rng', 'wick', 'rsi35'], x: ['d1Dn'], tfs: ['4h', '12h'] },
-    { k: 'exh35_d1Up', dir: 1, name: 'EXH + RSI<35 + 일봉 EMA200 위', c: ['newLow', 'vol3', 'rng', 'wick', 'rsi35'], x: ['d1Up'], tfs: ['4h', '12h'] },
-    { k: 'exh_d1exh', dir: 1, name: '12시간봉 EXH + 같은 날 일봉 EXH', c: ['newLow', 'vol3', 'rng', 'wick'], x: ['d1exh'], tfs: ['12h'] },
+    { k: 'exh35_d1Dn', dir: 1, name: '저점 소진 + RSI<35 + 일봉 EMA200 아래', c: ['newLow', 'vol3', 'rng', 'wick', 'rsi35'], x: ['d1Dn'], tfs: ['4h', '12h'] },
+    { k: 'exh35_d1Up', dir: 1, name: '저점 소진 + RSI<35 + 일봉 EMA200 위', c: ['newLow', 'vol3', 'rng', 'wick', 'rsi35'], x: ['d1Up'], tfs: ['4h', '12h'] },
+    { k: 'exh_d1exh', dir: 1, name: '저점 소진 + 같은 날 일봉도 저점 소진', c: ['newLow', 'vol3', 'rng', 'wick'], x: ['d1exh'], tfs: ['12h'] },
     { k: 'brk20_d1Up', dir: 1, name: '20봉 돌파 + 거래량 2배 + 일봉 EMA200 위', c: ['brk20', 'up', 'vol2'], x: ['d1Up'], tfs: ['4h', '12h'] }
 ];
 function defsFor(tf) { return DEFS.filter(function (d) { return !d.tfs || d.tfs.indexOf(tf) >= 0; }); }

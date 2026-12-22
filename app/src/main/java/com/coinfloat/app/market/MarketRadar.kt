@@ -43,7 +43,7 @@ internal fun computeRadarItems(
         out.add(
             RadarItem(
                 symbol = sym,
-                tag = if (overheated) "펀딩비 과열 · 롱 과밀" else "음수 펀딩비 · 숏 과밀",
+                tag = if (overheated) "펀딩비 높음 · 롱 쏠림" else "펀딩비 낮음 · 숏 쏠림",
                 value = String.format(Locale.US, "%+.3f%%", rate),
                 positive = !overheated
             )
@@ -93,7 +93,7 @@ internal fun computeRadarItems(
             out.add(
                 RadarItem(
                     symbol = sym,
-                    tag = if (overheated) "펀딩비 과열 · 롱 과밀" else "음수 펀딩비 · 숏 과밀",
+                    tag = if (overheated) "펀딩비 높음 · 롱 쏠림" else "펀딩비 낮음 · 숏 쏠림",
                     value = String.format(Locale.US, "%+.3f%%", rate),
                     positive = !overheated
                 )
