@@ -481,6 +481,7 @@ function syncDoc(doc, quiet, again) {
         // from 1.99.82 or older), or whose last write came back without it, had none, and only a sync that found something
         // to send learnt it: until then that upload went up without a condition and overwrote other devices' edits.
         if (meta && !cloudMoved && meta.ut && st.ut !== meta.ut) { st.ut = meta.ut; saveState(); }
+        if (meta && noRoom[doc.name] === meta.at + '|' + hash) { lastError = errText({ name: 'QuotaExceededError' }); return null; }
         // the cloud already holds exactly this (another tab of this browser uploaded the same settings, or an upload whose
         // answer was lost went through): nothing to send. Both moving used to upload the same text once more.
         if (cloudMoved && meta.hash === hash) {
@@ -519,7 +520,7 @@ function join(doc, st, text, hash, full, holds) {
         // edited here while the joined copy was going up: applying it now would wipe that edit. The sync joins again from
         // the last agreed copy instead (the cloud has moved on to the joined one, this device has moved on too).
         if (hashOf(doc.get()) !== hash || holds()) { state.docs[doc.name] = st; saveState(); return null; }
-        return applied(doc, w.at, w.ut, merged);
+        return applied(doc, w.at, w.ut, merged, st);
     });
 }
 // `was`: the hash of what this device held when the sync began. Changed since (an edit made while the cloud copy was
@@ -532,14 +533,18 @@ function applyCloud(doc, full, was) {
 // The state is written before the copy is handed over, because applying the chart settings reloads the page. A copy that
 // could not be taken (storage full: sync.js puts the settings back as they were) used to stay counted as taken: what this
 // device held was then "in sync", and its next edit sent that older copy over the other device's changes. The state goes
-// back to what it was, so the next sync takes the copy again.
-function applied(doc, at, ut, text) {
-    var had = state && state.docs ? state.docs[doc.name] : undefined;
+// back to what it was, so the next sync takes the copy again: once this device's settings or the cloud's have changed
+// (noRoom), not at every poll, which would download the whole copy every 30 s while the storage stays full.
+// `before`: the state to go back to when it is not the current one (a joined copy: its upload has written the state already).
+var noRoom = {};
+function applied(doc, at, ut, text, before) {
+    var had = before !== undefined ? before : state && state.docs ? state.docs[doc.name] : undefined;
     if (state && state.docs) { state.docs[doc.name] = { rev: at, ut: ut, settle: true, settleAt: Date.now(), base: baseOf(doc.name, text) }; saveState(); }
     try {
         doc.set(text);                 // the chart settings reload the page here
     } catch (e) {
         if (state && state.docs) { if (had) state.docs[doc.name] = had; else delete state.docs[doc.name]; saveState(); }
+        if (quotaFull(e)) { try { noRoom[doc.name] = at + '|' + hashOf(doc.get()); } catch (e2) { /* tried again next time */ } }
         throw e;
     }
     lastDone = Date.now(); lastError = '';

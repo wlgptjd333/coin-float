@@ -43,6 +43,7 @@ async function device(extra) {
       return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: f.at }, updateTime: cloud[name].ut }) });
     }
     net.gets++;
+    if (!q.has('mask.fieldPaths')) net.fullGets = (net.fullGets || 0) + 1;
     if (!d) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: { integerValue: String(d.at) }, hash: { stringValue: d.hash }, json: { stringValue: d.json } }, updateTime: d.ut }) });
   };
@@ -276,6 +277,12 @@ test('a cloud copy this device could not take (storage full) is taken at the nex
     assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zzOther')), null, 'not taken: the storage is full');
     const st = await d.page.evaluate(() => window.CF_CLOUD.rows(() => {})[1].querySelector('small').textContent);
     assert.match(st, /저장 공간/, 'the status says why, in Korean');
+    // still full, and edited here: one more try, not a whole download at every poll
+    const f0 = d.net.fullGets || 0;
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    await d.run(130000);
+    assert.ok((d.net.fullGets || 0) - f0 <= 1, 'downloads while the storage stays full: ' + ((d.net.fullGets || 0) - f0));
+    assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zzOther')), null);
     await d.page.evaluate(() => { window.__full = false; });  // room again (the user deleted some drawings)
     await flipBoll(d.page);
     const mine = await d.page.evaluate(() => window.CF.ind.boll);
