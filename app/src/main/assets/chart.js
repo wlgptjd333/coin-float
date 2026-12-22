@@ -1313,9 +1313,15 @@ function relayout(keepHeights) {
 }
 function applySubs() {
     if (activeKeys().sort().join() !== mounted.slice().sort().join()) { relayout(); return true; }
+    restyleSubs();
+    return false;
+}
+// Styles set their own margins (the spot CVD's own scale: 0.1 at the top) and fitPaneTags, which brings the top to the
+// name row's 0.06, ran again only after a rebuild: a ⚙ change or a coin load moved the spot line until then.
+function restyleSubs() {
     Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); });
     foldLabels();                                       // styles turn lines back on; folded panes keep them off
-    return false;
+    paneTagRoom = {}; fitPaneTags();
 }
 function mergeAllPanes(on) {
     readPaneHeights();
@@ -1334,7 +1340,9 @@ function paneAct(k, act) {
     var g = pl.main ? null : paneLay.groups[pl.gi], vi = -1;
     if (!g && act !== 'split' && act !== 'even' && act !== 'joinDown') return;   // on the main chart: own pane, or into the first pane
     visGroups.forEach(function (v, i) { if (v.g === g) vi = i; });
-    function take() { var a = pl.main ? paneLay.main : g; a.splice(a.indexOf(k), 1); }
+    // out of its pane (onto the candles or into a pane of its own) it leaves the fold behind: the flag stayed, so it came
+    // back folded later, or opened a new pane as a strip
+    function take() { var a = pl.main ? paneLay.main : g; a.splice(a.indexOf(k), 1); if (act === 'split' || act === 'main' || act === 'joinUp') delete paneLay.col[k]; }
     if (act === 'up' || act === 'down') {               // the whole pane trades places with its neighbour
         var ni = vi + (act === 'up' ? -1 : 1); if (vi < 0 || ni < 0 || ni >= visGroups.length) return;
         var b = paneLay.groups.indexOf(visGroups[ni].g);
@@ -1372,6 +1380,7 @@ function paneMoveTo(k, t) {
     var ref = t.gap != null && t.gap < visGroups.length ? visGroups[t.gap].g : null, host = t.join != null && visGroups[t.join] ? visGroups[t.join].g : null;
     if (t.join != null && !host) return;
     src.splice(src.indexOf(k), 1);
+    if (!host) delete paneLay.col[k];                   // onto the candles or into a new pane: not folded (see paneAct)
     if (t.main) paneLay.main.push(k);
     else if (host) { host.push(k); unfold(host); }
     else { var at = ref ? paneLay.groups.indexOf(ref) : paneLay.groups.length; paneLay.groups.splice(at < 0 ? paneLay.groups.length : at, 0, [k]); }
@@ -2961,6 +2970,9 @@ function isFib(d) { return d.type === 'fib' || d.type === 'fibext'; }
 var avwapCache = new WeakMap();
 function avwapOf(d) {
     var n = candles.length; if (!n) return null;
+    // anchored before the first loaded candle (made on 15m days ago, seen on 1m): summed from candle 0 it showed a wrong
+    // line and label. It is drawn once older history holds its candle.
+    if (d.a.time < candles[0].time) return null;
     var i0 = candleIndexAt(d.a.time);
     if (i0 < 0) return null;
     var last = candles[n - 1], t0 = candles[0].time, hit = avwapCache.get(d);
@@ -3113,7 +3125,9 @@ function positionOutcome(d) {
     var key = symbol + '|' + interval + '|' + d.type + '|' + d.a.time + '|' + d.a.price + '|' + d.b.time + '|' + d.b.price + '|' + d.c.price + '|' + n + '|' + last.high + '|' + last.low + '|' + last.close + '|' + candles[0].time;
     var hit = posCache.get(d);
     if (hit && hit.key === key) return hit.res;
-    var long = d.type === 'long', i0 = candleIndexAt(d.a.time), res = null;
+    // entered before the first loaded candle (drawn on 15m days ago, seen on 1m): a stop or target hit in the candles not
+    // loaded yet was missed, so it read 진행 or 목표 도달 when it had been stopped out. No outcome until they are loaded.
+    var long = d.type === 'long', i0 = d.a.time < candles[0].time ? -1 : candleIndexAt(d.a.time), res = null;
     if (i0 >= 0) {
         for (var i = i0 + 1; i < n && candles[i].time <= d.b.time; i++) {
             var c = candles[i], hitS = long ? c.low <= d.c.price : c.high >= d.c.price, hitT = long ? c.high >= d.b.price : c.low <= d.b.price;
@@ -3564,7 +3578,7 @@ function openCompare(back) {
     var rows = [noteRow('다른 코인을 3개까지 겹쳐서 볼 수 있어요.')];
     cmp.list.forEach(function (sym) {
         var r = document.createElement('div'); r.className = 'row-opt';
-        r.innerHTML = '<span style="flex:1"><span style="color:' + cmpText(sym) + '">●</span> ' + sym + '</span><button class="tag" aria-label="빼기" style="color:' + C.down + '">✕</button>';
+        r.innerHTML = '<span style="flex:1"><span style="color:' + cmpText(sym) + '">●</span> ' + sym + '</span><button class="tag down" aria-label="빼기">✕</button>';
         r.querySelector('button').onclick = function () { cmpRemove(sym); cmpSync(); openCompare(back); };
         rows.push(r);
     });
@@ -3764,6 +3778,10 @@ function anchorAt(p, snap) {
 var wrap = $('chart_wrap'), chartEl = $('chart');
 var gesture = null;               // { mode, d, startP, orig, moved, pointerId }
 var swallowUntil = 0;
+// A locked drawing does not hold the finger: a drag that starts on it pans the chart as if it were not there (it was
+// swallowed, so a locked box was a patch of chart that could not be moved). A tap still selects it, once the chart's own
+// click has run (that click clears the selection), and a second tap opens its settings.
+var lockTap = null, lockTapped = null, lockTapAt = 0;
 
 function local(e) { var r = chartEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 function inMain(p) { var ps = chart.paneSize(0); return p.x >= 0 && p.y >= 0 && p.x <= ps.width && p.y <= ps.height; }
@@ -3784,6 +3802,7 @@ function setTool(t) {
 function showHint(msg) { var h = $('hint'); if (msg) h.textContent = msg; h.className = msg ? 'show' : ''; }
 
 function onDown(e) {
+    lockTap = null;
     if (rpPicking()) return;
     if (e.target.closest && e.target.closest('button, .pane-grip, #replay_bar, #dr_bar, #legend, #pane_tags, #load_err, #toast')) return;
     if (gesture) { cancelGesture(); return; }                       // second finger: let the chart pinch
@@ -3803,8 +3822,9 @@ function onDown(e) {
         else {
             var d = hitDrawing(p);
             if (!d) { return; }
+            if (d.lock) { lockTap = { d: d, startP: p, id: e.pointerId, moved: false }; return; }
             DR.sel = d.id; refreshRail();
-            gesture = { mode: d.lock ? 'select' : 'move', d: d, startP: p, moved: false, snap: d.lock ? null : JSON.stringify(d), orig: { a: px(d.a), b: d.b ? px(d.b) : null, c: d.c ? px(d.c) : null } };
+            gesture = { mode: 'move', d: d, startP: p, moved: false, snap: JSON.stringify(d), orig: { a: px(d.a), b: d.b ? px(d.b) : null, c: d.c ? px(d.c) : null } };
         }
     }
     gesture.id = e.pointerId;
@@ -3815,6 +3835,7 @@ function onDown(e) {
 function onMove(e) {
     var p = local(e);
     if (!gesture) {
+        if (lockTap && e.pointerId === lockTap.id && Math.hypot(p.x - lockTap.startP.x, p.y - lockTap.startP.y) > 8) lockTap.moved = true;
         if (DR.tool && DR.draft && DR.draft.awaiting && inMain(p)) { var h = anchorAt(p, true); if (h) { DR.draft.b = h; DR.redraw(); } }   // mouse hover preview
         return;
     }
@@ -3865,6 +3886,7 @@ function onMove(e) {
 }
 var lastTap = { id: null, t: 0 };
 function onUp(e) {
+    if (lockTap && e.pointerId === lockTap.id) { if (!lockTap.moved) lockTapped = { d: lockTap.d, t: Date.now() }; lockTap = null; }
     if (!gesture || e.pointerId !== gesture.id) return;
     e.stopPropagation(); e.preventDefault();
     var g = gesture; gesture = null; swallowUntil = Date.now() + 350;
@@ -3921,7 +3943,7 @@ wrap.addEventListener('pointerdown', function () { snapAuto(); snapPaneScales();
 wrap.addEventListener('pointerdown', onDown, true);
 wrap.addEventListener('pointermove', onMove, true);
 wrap.addEventListener('pointerup', onUp, true);
-wrap.addEventListener('pointercancel', function () { undoStretch(); if (gesture) cancelGesture(); }, true);
+wrap.addEventListener('pointercancel', function () { undoStretch(); lockTap = null; if (gesture) cancelGesture(); }, true);
 ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'contextmenu'].forEach(function (t) {
     wrap.addEventListener(t, swallow, { capture: true, passive: false });
 });
@@ -3959,7 +3981,18 @@ chartEl.addEventListener('touchmove', function (e) {
 }, { passive: true });
 chartEl.addEventListener('touchend', function (e) { if (e.touches.length !== 2) pinch = null; }, { passive: true });
 chartEl.addEventListener('touchcancel', function () { pinch = null; }, { passive: true });
+// the chart's click after a tap on a locked drawing (see lockTap): select it, or open its settings on the second tap
+function takeLockedTap() {
+    var lt = lockTapped; lockTapped = null;
+    if (!lt || Date.now() - lt.t > 600 || DR.list.indexOf(lt.d) < 0) return false;
+    var now = Date.now(); lockTapAt = now;
+    if (lastTap.id === lt.d.id && now - lastTap.t < 420) { lastTap.id = null; openDrawingSettings(lt.d); }
+    else { lastTap.id = lt.d.id; lastTap.t = now; }
+    DR.sel = lt.d.id; refreshRail(); DR.redraw();
+    return true;
+}
 chart.subscribeClick(function (param) {                            // tap on empty chart: clear selection / measurement
+    if (takeLockedTap()) return;
     var changed = false;
     if (DR.sel != null) { DR.sel = null; changed = true; }
     if (DR.measure) { DR.measure = null; changed = true; }
@@ -3984,7 +4017,7 @@ chart.subscribeClick(function (param) {                            // tap on emp
     if (changed) { refreshRail(); DR.redraw(); }
 });
 chart.subscribeDblClick(function (param) {                         // a double tap on a line: its settings, like TradingView
-    if (DR.tool || rpPicking()) return;
+    if (DR.tool || rpPicking() || Date.now() - lockTapAt < 500) return;   // a double tap on a locked drawing opened its own
     var hit = lineAt(param); if (!hit) return;
     if (param.paneIndex) return;                                    // lower panes: the second tap already opened it
     var it = legendItems(candles.length - 1).filter(function (x) { return x.k === hit; })[0];
@@ -4163,7 +4196,7 @@ function refreshDrBar() {
     if (drAlertHook && (d.type === 'hline' || d.type === 'hray' || d.type === 'trend' || d.type === 'ray')) html += '<button class="tag" data-a="alert" aria-label="알람">🔔 알람</button><span class="vsep"></span>';
     html += '<button class="tag" data-a="lock" aria-label="잠금">' + (d.lock ? '🔒' : '🔓') + '</button><button class="tag" data-a="dup" aria-label="복제">복제</button><span class="vsep"></span>';
     html += '<button class="tag" data-a="cfg" aria-label="설정">⚙ 설정</button>' +
-        '<span class="vsep"></span><button class="tag" data-a="x" style="color:' + C.down + '">삭제</button>';
+        '<span class="vsep"></span><button class="tag down" data-a="x">삭제</button>';
     bar.innerHTML = html; bar.className = 'show';
 }
 $('dr_bar').addEventListener('click', function (e) {
@@ -4854,8 +4887,7 @@ function setPrecision(dec) {
     precision = dec;
     var pf = { type: 'custom', minMove: Math.pow(10, -dec), formatter: fmtPrice };       // thousands separators, fixed decimals
     [candleSeries, lineSeries, areaSeries, barSeries, baseSeries].forEach(function (s) { s.applyOptions({ priceFormat: pf }); });
-    Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); });
-    foldLabels();                   // a style turns its lines back on: a folded strip's lines ran through its name (coin load)
+    restyleSubs();                  // a style turns its lines back on: a folded strip's lines ran through its name (coin load)
 }
 // ---- REST requests -------------------------------------------------------------------------------------------------
 // Every market-data request has a time limit. On a phone a request can hang for minutes on a connection that died

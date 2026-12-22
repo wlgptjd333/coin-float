@@ -28,3 +28,14 @@ test('the header price takes up / down classes, not an inline palette colour', f
     assert.ok(m.el.classList.contains('down'));
     assert.equal(m.el.textContent, '99.5');
 });
+
+test('delete buttons take the down class, not an inline palette colour', function () {
+    ['chart.js', 'chart_drsheet.js'].forEach(function (f) {
+        var src = load.read(f);
+        assert.doesNotMatch(src, /class="tag[^"]*"[^>]*style="color:' \+ C\.down/, f + ': a ✕ / 삭제 button keeps the old palette after a switch');
+        assert.doesNotMatch(src, /style\.color = C\.down/, f);
+    });
+    var css = load.read('chart.html');
+    assert.match(css, /\.tag\.down[^{]*\{ color: var\(--down\)/, '.tag sets its own colour, so .down alone loses to it');
+    assert.match(css, /\.reset\.down \{ color: var\(--down\)/);
+});

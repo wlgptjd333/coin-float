@@ -63,6 +63,25 @@ function whRows() {
     return rows;
 }
 function whScaleId(sid, k, own) { return own && k !== MAIN ? (sid || 'wh') + '_' + k : (sid || 'right'); }
+// With an axis per line each line filled the pane however little it moved: a class with hardly any orders (1M+ is flat
+// most of the time) was blown up to full height like the busiest one. On its own axis a line is at least a quarter as
+// tall as the class that moved most on screen (a median step is no floor here: most candles have no big order at all).
+var WH_FLOOR = 0.25, whBig = { key: '', v: 0 };
+function whBiggest() {
+    var rows = whRows(), r = chart.timeScale().getVisibleLogicalRange(); if (!rows.length || !r) return 0;
+    var off = CF.candles().length - rows.length, a = Math.max(0, Math.floor(r.from) - off), b = Math.min(rows.length - 1, Math.ceil(r.to) - off);
+    var cfg = CF.S('whale'), key = wh.key + '|' + a + '|' + b + '|' + CLS.map(function (c) { return cfg[c.k] ? 1 : 0; }).join('');
+    if (whBig.key === key) return whBig.v;
+    var big = 0;
+    CLS.forEach(function (c, k) {
+        if (!cfg[c.k]) return;
+        var lo = Infinity, hi = -Infinity;
+        for (var j = a; j <= b; j++) { var v = rows[j].cum[k]; if (v < lo) lo = v; if (v > hi) hi = v; }
+        if (hi - lo > big) big = hi - lo;
+    });
+    whBig.key = key; whBig.v = big;
+    return big;
+}
 CF.registerSub('whale', {
     name: 'Whale CVD',
     color: function () { return CLS[MAIN].color; },
@@ -70,7 +89,8 @@ CF.registerSub('whale', {
         var o = { sid: sid || '' }, own = CF.S('whale').axis === 'own';
         CLS.forEach(function (c, k) {
             o['l' + k] = chart.addSeries(LW.LineSeries, { color: c.color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
-                priceFormat: CF.compactFormat, priceScaleId: whScaleId(sid, k, own) }, pane);
+                priceFormat: CF.compactFormat, priceScaleId: whScaleId(sid, k, own),
+                autoscaleInfoProvider: CF.atLeast(function () { return CF.S('whale').axis === 'own' ? WH_FLOOR * whBiggest() : 0; }) }, pane);
         });
         return o;
     },
