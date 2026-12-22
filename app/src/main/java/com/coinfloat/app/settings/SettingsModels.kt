@@ -82,9 +82,10 @@ object RefreshInterval {
 
     /** "0.5초", "1초", "1.5초", "15초" */
     fun label(ms: Long): String {
-        val s = ms / 1000.0
+        // exact decimal milliseconds: BigDecimal(ms / 1000.0) carried the double's error, so 2675 showed "2.67초"
+        // and 1005 showed "1초", the 1-second preset's name
         val text = if (ms % 1000L == 0L) (ms / 1000L).toString()
-        else java.math.BigDecimal(s).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        else java.math.BigDecimal.valueOf(ms, 3).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
         return text + "초"
     }
 
