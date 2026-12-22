@@ -140,8 +140,6 @@ data class OverlaySettings(
     val overlaySymbols: List<String>
         get() = selectedSymbols.filter { it !in hiddenOverlaySymbols }.ifEmpty { selectedSymbols.take(1) }
 
-    fun isOnOverlay(symbol: String): Boolean = symbol in overlaySymbols
-
     fun getChartDimensionsDp(): Pair<Int, Int> = when (chartSizeProfile) {
         ChartSizeProfile.SMALL -> Pair(ChartSizeProfile.SMALL.widthDp, ChartSizeProfile.SMALL.heightDp)
         ChartSizeProfile.MEDIUM -> Pair(ChartSizeProfile.MEDIUM.widthDp, ChartSizeProfile.MEDIUM.heightDp)

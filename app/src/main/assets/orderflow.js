@@ -586,7 +586,7 @@ function fpInspect(param) {
         '<span>가치 영역 <b>' + CF.fmtPrice(asc[a] * step) + ' – ' + CF.fmtPrice((asc[z] + 1) * step) + '</b></span>' + (cl.cover < 0.98 ? '<span style="color:' + gold + '">일부 구간만 있음</span>' : '') + '</div>' +
         '<div class="fpi"><div class="fpi-h"><span>가격</span><span>매도</span><span>매수</span><span>델타</span></div>';
     keys.forEach(function (j) {
-        var v = bins.get(j), t = v[0] + v[1], dd = v[0] - v[1], inVa = j >= asc[a] && j <= asc[z];
+        var v = bins.get(j), dd = v[0] - v[1], inVa = j >= asc[a] && j <= asc[z];
         html += '<div class="fpi-r' + (j === poc ? ' poc' : '') + (inVa ? ' va' : '') + '"><span>' + CF.fmtPrice(j * step) + '</span>' +
             '<span style="color:' + dn + '"><i style="width:' + (v[1] / max * 100).toFixed(0) + '%;background:' + CF.hexA(dn, 0.25) + '"></i><em>' + fmtQ(v[1]) + '</em></span>' +
             '<span style="color:' + up + '"><i style="width:' + (v[0] / max * 100).toFixed(0) + '%;background:' + CF.hexA(up, 0.25) + '"></i><em>' + fmtQ(v[0]) + '</em></span>' +
@@ -1220,5 +1220,5 @@ CF.registerFeature('xex', {
 
 window.__of = { E: E, X: X, XC: XC, cells: cells, fp: fp, dom: dom, fpInspect: fpInspect, save: save, coverOf: coverOf,
     // for pro.js (order-size CVD, briefing)
-    use: engineUse, release: engineRelease, sizes: sizes, sizeEdges: SIZE_EDGES, histHours: histHours };
+    use: engineUse, release: engineRelease, sizes: sizes, histHours: histHours };
 })();

@@ -195,7 +195,7 @@ function scLegend(i) {
     return span(purpleCol(), 'SC Sell Climax · Δ ' + (m.dp * 100).toFixed(0) + '% · Vol ' + m.vr.toFixed(1) + '× · $' + CF.fmtVol(m.usd)) + ' ' + muted('(1시간봉 기준)');
 }
 function exhLegend(i) {
-    var cs = CF.candles(), c = cs[i], m = c && exh.byTime[c.time], hz = horizons(), scH = scLegend(i);
+    var cs = CF.candles(), c = cs[i], m = c && exh.byTime[c.time], scH = scLegend(i);
     if (scH && !m) return scH;
     if (m) {
         var h = (scH ? scH + ' ' : '') + span(goldCol(), (m.dir > 0 ? 'EXH 저점 소진' : '고점 소진 (EXH)') + ' · 거래량 ' + m.ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(m.back * 100) + '%');

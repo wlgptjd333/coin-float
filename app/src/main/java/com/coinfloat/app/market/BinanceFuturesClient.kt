@@ -365,8 +365,6 @@ class BinanceFuturesClient(
         reconnectNow()                 // resubscribe with the other stream; harmless when not connected
     }
 
-    fun setFastTrades(fast: Boolean) = setPriceFeed(if (fast) RefreshInterval.Feed.TRADES else RefreshInterval.Feed.CANDLE)
-
     fun buildSubscriptionPayload(method: String, symbols: List<String>, id: Int): String {
         val json = JSONObject()
         json.put("method", method)

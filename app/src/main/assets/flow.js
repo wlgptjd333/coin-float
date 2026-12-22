@@ -372,9 +372,13 @@ function liqPrune() {
     Object.keys(liq.min).forEach(function (k) { if (+k < cut) delete liq.min[k]; else any = true; });
     liq.hasMin = any;
 }
+function liqStore() { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
+// Three days of minutes are about 300 KB, so at most one write per LIQ_SAVE_MS however often liquidations come (a timer
+// restarted by each one never saved during a cascade). Hiding the page or changing coin saves at once (liqClose).
+var LIQ_SAVE_MS = 30000;
 function liqSave() {
-    clearTimeout(liq.saveT);
-    liq.saveT = setTimeout(function () { liqPrune(); LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }, 3000);
+    if (liq.saveT) return;
+    liq.saveT = setTimeout(function () { liq.saveT = null; liqStore(); }, LIQ_SAVE_MS);
 }
 // one liquidation from any source. side: 'L' = a long position was liquidated (forced sell), 'S' = a short (forced buy)
 function liqAdd(src, tMs, side, price, usd) {
@@ -536,32 +540,27 @@ function liqItems(w, h, fn) {
     bubbleFrame('liq', liq.list, cfg, cfg.minUsd, function (e) { return (3 + Math.sqrt(e.usd) / 30) * cfg.size; }, w, h).forEach(function (b) { fn(b.e, b.x, b.y, b.r, b.fade, cfg, b.rank, b.bar); });
 }
 // A new liquidation / large trade makes its bubble ring once (an expanding outline for 1.2 s), so a cascade catches the
-// eye the moment it happens, while the bars below only grow. One short animation loop, only while a ring is showing.
+// eye the moment it happens, while the bars below only grow. The ring is an element over the pane that the browser
+// animates by itself: drawn on the canvas it needed the whole chart repainted every frame for as long as a cascade lasted.
 var FLASH_MS = 1200;
-// The event is only recorded here; the loop starts when a paint finds a drawn bubble for it (an event under the limit
-// or off screen costs nothing), and stops when no ring is left.
+// The event is only recorded here; the ring starts when a paint finds a drawn bubble for it (an event under the limit
+// or off screen costs nothing).
 function flashStart(o, f) { f.ms = Date.now(); o.flash = f; }
-function flashKick() {
-    if (flashLoop.on || document.hidden || !CF.active() || CF.reducedMotion()) return;
-    flashLoop.on = true; requestAnimationFrame(flashLoop);
-}
-function flashLoop() {
-    if (document.hidden || !CF.active()) { flashLoop.on = false; return; }
-    var now = Date.now(), any = [liq, big].some(function (o) { return o.flash && o.flash.seen && now - o.flash.ms < FLASH_MS + 50; });
-    CF.redrawNow();
-    if (any) requestAnimationFrame(flashLoop); else flashLoop.on = false;
-}
-// the ring around bubble (x, y, r) when it is the one the newest event went into
+function flashEnd(o) { o.flash = null; if (o.ring) { o.ring.remove(); o.ring = null; } }
+// the ring around bubble (x, y, r) when it is the one the newest event went into; later paints only move it
 function flashRing(ctx, o, match, x, y, r, col, diamond) {
-    var f = o.flash; if (!f || !match(f)) return;
-    var k = (Date.now() - f.ms) / FLASH_MS;
-    if (k < 0 || k >= 1) return;
-    f.seen = true; flashKick();
-    var rr = r + 3 + k * 14;
-    ctx.beginPath();
-    if (diamond) { var d = rr * 1.18; ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.closePath(); }
-    else ctx.arc(x, y, rr, 0, Math.PI * 2);
-    ctx.lineWidth = 2; ctx.strokeStyle = CF.hexA(col, (0.85 * (1 - k)).toFixed(2)); ctx.stroke();
+    var f = o.flash, box = ctx.canvas.parentNode; if (!f || !box || !match(f) || CF.reducedMotion()) return;
+    if (Date.now() - f.ms >= FLASH_MS) return;
+    if (!f.seen) {
+        f.seen = true;
+        if (o.ring) o.ring.remove();
+        var el = o.ring = document.createElement('div'), side = (r + 17) * (diamond ? 1.18 * Math.SQRT2 : 2), turn = diamond ? 'rotate(45deg) ' : '';
+        el.style.cssText = 'position:absolute;z-index:3;will-change:transform,opacity;pointer-events:none;box-sizing:border-box;border:2px solid ' + col + ';width:' + side + 'px;height:' + side + 'px;margin:' + -side / 2 + 'px;' + (diamond ? '' : 'border-radius:50%;');
+        box.appendChild(el);
+        el.animate([{ transform: turn + 'scale(' + (r + 3) / (r + 17) + ')', opacity: 0.85 }, { transform: turn + 'scale(1)', opacity: 0 }], { duration: FLASH_MS, easing: 'steps(15)' })
+            .onfinish = function () { el.remove(); if (o.ring === el) o.ring = null; };
+    }
+    if (o.ring) { o.ring.style.left = x + 'px'; o.ring.style.top = y + 'px'; }
 }
 // Both bubble kinds (large trades, liquidations) follow what order-flow tools do (Bookmap, Tensorcharts, LuxAlgo volume
 // bubbles): area grows with size, the radius is capped (also by the chart's height, so a phone chart is not covered),
@@ -905,8 +904,8 @@ function liqClose() {
     streams.market.unsub(liq.name, liq.handler);
     liqXStop();
     clearTimeout(liq.refT); liq.refT = null;
-    clearTimeout(liq.saveT);
-    if (liq.key) { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
+    clearTimeout(liq.saveT); liq.saveT = null;
+    if (liq.key) liqStore();
     liq.list = []; liq.min = {}; liq.hasMin = false; liq.ver++; liq.cache = null; liq.sym = null; liq.key = null;
 }
 function liqSyncFade() {
@@ -940,7 +939,7 @@ CF.registerFeature('liq', {
     stop: function () {
         if (liq.off) { liq.off(); liq.off = null; }
         clearInterval(liq.fade); liq.fade = null;
-        liq.flash = null;
+        flashEnd(liq);
         liq.onNew = null;
         liqCollect('liq', false);
     }
@@ -1092,7 +1091,7 @@ CF.registerFeature('trades', {
         streams.market.unsub(big.name, big.handler);
         big.gen = (big.gen || 0) + 1;                                                    // a pending history page is dropped
         if (big.cancel) { big.cancel(); big.cancel = null; }
-        big.flush = null; big.flash = null;
+        big.flush = null; flashEnd(big);
         if (big.off) { big.off(); big.off = null; }
         clearInterval(big.fade); big.fade = null; big.gKey = null;
         big.list = []; big.filled = 0; big.pos = 0;

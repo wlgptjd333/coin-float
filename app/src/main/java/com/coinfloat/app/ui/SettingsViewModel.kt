@@ -296,11 +296,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             action = FloatingOverlayService.ACTION_START
         }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            context.startForegroundService(intent)
             viewModelScope.launch {
                 settingsRepository.updateServiceEnabled(true)
                 settingsRepository.updateOverlayVisible(true)

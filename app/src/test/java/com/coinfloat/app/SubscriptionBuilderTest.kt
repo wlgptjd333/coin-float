@@ -54,7 +54,7 @@ class SubscriptionBuilderTest {
     @Test
     fun fastestRefreshUsesEveryTrade() {
         val client = BinanceFuturesClient(CoroutineScope(Dispatchers.Unconfined))
-        client.setFastTrades(true)
+        client.setPriceFeed(com.coinfloat.app.settings.RefreshInterval.Feed.TRADES)
         val params = JSONObject(client.buildSubscriptionPayload("SUBSCRIBE", listOf("BTCUSDT"), 1)).getJSONArray("params")
         assertEquals("btcusdt@aggTrade", params.getString(0))
         assertEquals("btcusdt@miniTicker", params.getString(1))
