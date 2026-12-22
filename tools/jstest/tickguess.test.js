@@ -4,13 +4,14 @@
 var test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 var load = require('./load');
 
-function ctx() {
+function ctx(bridge) {
     var src = load.read('orderflow.js');
     var a = src.indexOf('// A failed exchangeInfo used'), b = src.indexOf('var visHook = null;', a);
     var nice = /^var NICE = .*$/m.exec(src)[0];
     var now = 1767000000000, store = {}, asks = [], fail = true;
     var c = {
         Math: Math, Promise: Promise, Error: Error,
+        window: bridge ? { AndroidBridge: bridge } : {},
         Date: { now: function () { return now; } },
         FAPI: 'https://fapi.binance.com',
         LS: { get: function (k, d) { return k in store ? JSON.parse(store[k]) : d; }, set: function (k, v) { store[k] = JSON.stringify(v); } },
@@ -92,4 +93,31 @@ test('a failed list is not kept and a later call asks again', async function () 
     m.ok(); m.tick(11 * 60000);
     assert.equal(await m.c.tickFor('BTCUSDT'), 2);
     assert.equal(m.asks.length, 2);
+});
+
+test('in the app the tick comes from the app: no exchangeInfo download, the same step', async function () {
+    var asked = [];
+    var m = ctx({ binanceTick: function (s) { asked.push(s); return { BTCUSDT: '0.10', ETHUSDT: '0.01' }[s] || ''; } });
+    m.ok();
+    assert.equal(await m.c.tickFor('BTCUSDT'), 2, 'the same step as from the downloaded list');
+    delete m.store.ofBin;
+    assert.equal(await m.c.tickFor('BTCUSDT'), 2);
+    assert.deepEqual(asked, ['BTCUSDT', 'BTCUSDT']);
+    assert.equal(m.asks.length, 0, 'no exchangeInfo request');
+    assert.equal(m.store.ofTicks, undefined, 'nothing kept on the page');
+    var web = ctx(); web.ok();
+    assert.equal(await web.c.tickFor('ETHUSDT'), await m.c.tickFor('ETHUSDT'), 'app and web give the same step');
+    assert.equal(m.asks.length, 0);
+});
+
+test('a contract the app does not list (or an old app without the call): as on the web', async function () {
+    var m = ctx({ binanceTick: function () { return ''; } }); m.ok();
+    assert.equal(await m.c.tickFor('BTCUSDT'), 2);
+    assert.equal(m.asks.length, 1, 'asked the exchange');
+    var old = ctx({ sysDark: function () { return '1'; } }); old.ok();
+    assert.equal(await old.c.tickFor('BTCUSDT'), 2);
+    assert.equal(old.asks.length, 1);
+    var broken = ctx({ binanceTick: function () { throw new Error('bridge gone'); } }); broken.ok();
+    assert.equal(await broken.c.tickFor('BTCUSDT'), 2);
+    assert.equal(broken.asks.length, 1);
 });

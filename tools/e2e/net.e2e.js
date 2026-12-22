@@ -314,3 +314,20 @@ test('a slow coin switch: scrolling back meanwhile asks for no older candles of 
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('in the app the footprint takes its tick from the app: no exchangeInfo download', async () => {
+  const asked = [];
+  const o = await open({ viewport: PHONE, app: true, wait: 300,
+    appBridge: () => { window.AndroidBridge.binanceTick = s => { (window.__ticks = window.__ticks || []).push(s); return s === 'BTCUSDT' ? '0.10' : ''; }; } });
+  try {
+    const { page } = o;
+    page.on('request', r => { if (/exchangeInfo/.test(r.url())) asked.push(r.url()); });
+    await page.evaluate(() => { localStorage.removeItem('cf.ofBin'); localStorage.removeItem('cf.ofTicks'); window.CF.setInd('fp', true); });
+    await page.waitForFunction(() => window.__of.E.tick > 0, null, { timeout: 8000 });
+    const got = await page.evaluate(() => ({ tick: window.__of.E.tick, asked: window.__ticks }));
+    assert.ok(got.asked && got.asked.indexOf('BTCUSDT') >= 0, 'asked the app: ' + JSON.stringify(got));
+    assert.ok(got.tick > 0 && Math.abs(got.tick / 0.1 - Math.round(got.tick / 0.1)) < 1e-6, 'a multiple of the 0.10 tick: ' + got.tick);
+    assert.deepStrictEqual(asked, [], 'no exchangeInfo request');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

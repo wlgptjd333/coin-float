@@ -147,6 +147,17 @@ class HyperliquidClient(
         fun universeOf(main: List<SymbolInfo>, groups: List<Pair<String, List<SymbolInfo>?>>, previous: Collection<SymbolInfo>): List<SymbolInfo> =
             main + groups.flatMap { (name, coins) -> coins ?: previous.filter { it.exchange == Exchange.HYPERLIQUID && dexOf(it.pair) == name } }
 
+        /**
+         * The HIP-3 groups (name, full name) of the list in use, for a refresh whose perpDexs request failed: that one
+         * failure used to fail the whole listing, the main market included.
+         */
+        fun groupsIn(previous: Collection<SymbolInfo>): List<Pair<String, String>> =
+            previous.asSequence()
+                .filter { it.exchange == Exchange.HYPERLIQUID }
+                .mapNotNull { s -> dexOf(s.pair).takeIf { it.isNotEmpty() }?.let { it to s.group.ifEmpty { it } } }
+                .distinctBy { it.first }
+                .toList()
+
         /** perpDexs as (name, full name) of each HIP-3 market group; the main market (a null entry) is left out. */
         fun parseDexes(json: String): List<Pair<String, String>> {
             val arr = JSONArray(json)
@@ -618,10 +629,11 @@ class HyperliquidClient(
 
     /**
      * Every listed perpetual: the main market and each HIP-3 market. A market group that fails keeps its coins from
-     * [previous] (the list in use), and is left out when there is none.
+     * [previous] (the list in use), and is left out when there is none. When the list of groups itself fails, the
+     * groups of [previous] are asked for.
      */
     suspend fun fetchUniverse(previous: Collection<SymbolInfo> = emptyList()): List<SymbolInfo> = withContext(Dispatchers.IO) {
-        val named = dexes()
+        val named = runCatching { dexes() }.onFailure { if (it is CancellationException) throw it }.getOrElse { groupsIn(previous) }
         val main = parseMeta(post("{\"type\":\"meta\"}", httpClient), "")
         val others = coroutineScope {
             named.map { (name, fullName) ->

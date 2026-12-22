@@ -881,9 +881,9 @@ private fun SymbolSearchSheet(
                 ) {
                     Text(
                         text = when {
-                            searching && symbolInfoCount == 0 -> "종목 목록을 불러오는 중..."
+                            searching && symbolInfoCount == 0 -> "종목 목록을 불러오는 중…"
                             searching -> "검색 결과가 없어요"
-                            tickers.isEmpty() -> "시세를 불러오는 중..."
+                            tickers.isEmpty() -> "시세를 불러오는 중…"
                             else -> "종목이 없어요"
                         },
                         color = MutedText,
@@ -1378,6 +1378,11 @@ private class ChartBridge(
         val night = webView.context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
         return if (night == android.content.res.Configuration.UI_MODE_NIGHT_NO) "0" else "1"
     }
+
+    /** The footprint's price tick for a Binance contract, from the app's symbol list; "" when the list lacks it. */
+    @JavascriptInterface
+    fun binanceTick(arg: String?): String = com.coinfloat.app.market.SymbolInfoCache.binanceTick(
+        com.coinfloat.app.market.MarketDataRepository.getInstance().symbolInfoCache.value, arg)
 
     @JavascriptInterface
     fun backState(arg: String?) {

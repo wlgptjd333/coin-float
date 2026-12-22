@@ -21,4 +21,14 @@ class HyperliquidUniverseTest {
         val got = HyperliquidClient.universeOf(listOf(coin("BTC")), listOf("xyz" to null), emptyList())
         assertEquals(listOf("HL-BTC"), got.map { it.symbol })
     }
+
+    // perpDexs failing used to fail the whole listing (main market too); the groups of the list in use are asked instead
+    @Test
+    fun aFailedGroupListFallsBackToTheGroupsInUse() {
+        val previous = listOf(coin("BTC"), coin("xyz:TSLA", "XYZ Markets"), coin("xyz:GOLD", "XYZ Markets"), coin("flx:OIL"),
+            SymbolInfo("ETHUSDT", "ETHUSDT", "ETH", "USDT", "0.01", 2))
+        assertEquals(listOf("xyz" to "XYZ Markets", "flx" to "flx"), HyperliquidClient.groupsIn(previous))
+        assertEquals(emptyList<Pair<String, String>>(), HyperliquidClient.groupsIn(emptyList()))
+        assertEquals(emptyList<Pair<String, String>>(), HyperliquidClient.groupsIn(listOf(coin("BTC"))))
+    }
 }
