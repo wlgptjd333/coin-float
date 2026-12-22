@@ -78,6 +78,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        // Opened again from Recents: Android hands back the intent the task started with, extras and all (an alert's
+        // tap days ago), so the app jumped to that old coin instead of where the user left it.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val targetTab = intent.getIntExtra(EXTRA_TARGET_TAB, -1)
         if (targetTab >= 0) {
             viewModel.selectTab(targetTab)

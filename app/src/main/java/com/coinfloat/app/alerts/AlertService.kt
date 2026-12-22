@@ -152,7 +152,8 @@ class AlertStore(context: Context) {
         (0 until a.length()).map { AlertEvent.fromJson(a.getJSONObject(it)) }
     }.getOrDefault(emptyList())
     fun addHistory(events: List<AlertEvent>, sync: Boolean = false) {
-        val all = (events + history()).take(MAX_HISTORY)
+        // newest first, as on the web: a catch-up check books several candles of one rule at the same moment
+        val all = (newestFirst(events) + history()).take(MAX_HISTORY)
         val a = JSONArray(); all.forEach { a.put(it.toJson()) }
         write(hist.edit().putString("history", a.toString()), sync)
     }
@@ -177,6 +178,8 @@ class AlertStore(context: Context) {
     companion object {
         const val MAX_HISTORY = 100
         const val HISTORY_PREFS = "cf_alerts_history"
+        fun newestFirst(events: List<AlertEvent>): List<AlertEvent> =
+            events.sortedWith(compareByDescending<AlertEvent> { it.at }.thenByDescending { it.candleTime })
         private const val OPT_IN_SINCE = 1_797_785_504_000L      // when 1.95.0 was released (2026-12-20 UTC)
         /** The close check and the live monitor both read-modify-write the state and history. */
         val LOCK = Any()
