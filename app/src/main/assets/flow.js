@@ -2257,7 +2257,7 @@ function loadLiqMap() {
     Promise.all([
         sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=1h&limit=500'),      // the OI pane on 1h asks the same
         own ? Promise.resolve(own) : getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=500'),
-        getJson(FAPI + '/futures/data/globalLongShortAccountRatio?symbol=' + sym + '&period=1h&limit=500').catch(function () { return []; })
+        sharedJson(FAPI + '/futures/data/globalLongShortAccountRatio?symbol=' + sym + '&period=1h&limit=500').catch(function () { return []; })   // and the long / short pane
     ]).then(function (res) {
         if (seq !== lmap.seq) return;
         var klMap = {}; res[1].forEach(function (k) { klMap[Math.floor(k[0] / 1000)] = { t: Math.floor(k[0] / 1000), o: +k[1], h: +k[2], l: +k[3], c: +k[4] }; });
@@ -2522,7 +2522,9 @@ function lsrLoad() {
     function get(path, key, field) {
         var kept = lsr[key], last = kept.length ? kept[kept.length - 1].t : 0, missed = last ? Math.ceil((Date.now() / 1000 - last) / step) : Infinity;
         var tail = missed >= 0 && missed < LSR_ROWS - 10;
-        return getJson(FAPI + '/futures/data/' + path + '?symbol=' + sym + '&period=' + per + (tail ? '&startTime=' + last * 1000 + '&limit=' + (missed + 2) : '&limit=' + LSR_ROWS)).then(function (rows) {
+        // the whole history: on a 1h chart the predicted liquidation map asks for the same 500 hours of the first ratio
+        var url = FAPI + '/futures/data/' + path + '?symbol=' + sym + '&period=' + per;
+        return (tail ? getJson(url + '&startTime=' + last * 1000 + '&limit=' + (missed + 2)) : sharedJson(url + '&limit=' + LSR_ROWS)).then(function (rows) {
             if (seq !== lsr.seq || !Array.isArray(rows)) return;
             rows = rows.map(function (r) { return { t: Math.floor(r.timestamp / 1000), v: +r[field], long: +r.longAccount || +r.longPosition || 0 }; }).sort(function (a, b) { return a.t - b.t; });
             lsr[key] = tail ? lsrMerge(kept, rows, Date.now() / 1000) : rows;

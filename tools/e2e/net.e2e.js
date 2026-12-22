@@ -250,3 +250,16 @@ test('a slow switch away from a cached copy: leaving the app meanwhile does not 
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('long / short pane and predicted liquidation map on a 1h chart: the 500 hours of the account ratio are asked once', async () => {
+  const o = await open({ viewport: PHONE, app: true, clock: NOW, iv: '1h', storage: paneStorage({ vol: true, lsr: true, liqmap: true }, [['lsr']]) });
+  try {
+    const { page } = o, asks = [];
+    page.on('request', r => { if (/globalLongShortAccountRatio/.test(r.url())) asks.push(r.url()); });
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await cycle(page, 3000);
+    const st = await page.evaluate(() => ({ lsr: window.__cf.features.lsr.running, lm: window.__cf.features.liqmap.running, n: window.__flow.lsr.acc.length, lv: window.__flow.lmap.ready }));
+    assert.ok(st.lsr && st.lm && st.n > 0 && st.lv, JSON.stringify(st));
+    assert.strictEqual(asks.filter(u => /ETHUSDT/.test(u) && /period=1h&limit=500/.test(u)).length, 1, asks.join(' | '));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

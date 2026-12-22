@@ -27,6 +27,7 @@ function ctx() {
         FAPI: 'https://fapi.binance.com', OI_PERIOD: { '5m': '5m' }, PERIOD_SEC: { '5m': 300 },
         candleStartOf: function (t) { return t; }, chart: {}, LW: {}, document: { hidden: false },
         getJson: function (url) { urls.push(url); return Promise.resolve(answer(url)); },
+        sharedJson: function (url) { return c.getJson(url); },
         CF: { symbol: function () { return 'BTCUSDT'; }, interval: function () { return '5m'; }, refreshSub: function () { refreshed++; }, defineSettings: function () {},
               registerSub: function () {}, registerFeature: function () {}, styleSubs: function () {}, active: function () { return true; }, C: {}, S: function () { return {}; } }
     };
@@ -75,4 +76,12 @@ test('a 30-day-old row leaves as it would from a full answer', async function ()
     m.c.lsrLoad(); await flush();
     assert.ok(m.c.lsr.acc.every(function (p) { return p.t > end - 30 * 86400; }));
     assert.equal(m.c.lsr.acc[m.c.lsr.acc.length - 1].t, end);
+});
+
+test('the first download is the shared one: the liquidation map asking for the same hours at the same moment reuses it', function () {
+    var src = load.read('flow.js'), a = src.indexOf('function lsrLoad()'), b = src.indexOf('function lsrAt(', a);
+    var lm = src.slice(src.indexOf('function loadLiqMap()'), src.indexOf('var LMAP_MS'));
+    assert.match(src.slice(a, b), /sharedJson\(url \+ '&limit=' \+ LSR_ROWS\)/);
+    // the same URL as the liquidation map's own (period 1h, 500 rows)
+    assert.match(lm, /sharedJson\(FAPI \+ '\/futures\/data\/globalLongShortAccountRatio\?symbol=' \+ sym \+ '&period=1h&limit=500'\)/);
 });
