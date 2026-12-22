@@ -28,6 +28,14 @@ class LiveBarsTest {
         assertEquals(Gate.LOAD, LiveBars.gate(null, 120 * m, m, weekly = false, loading = false, lastGapOpen = -1L))
     }
 
+    @Test fun aSocketThatStaysSilentIsReconnectedLessAndLessOften() {
+        val base = 120_000L
+        assertEquals(base, LiveBars.silenceLimit(0, base))
+        assertEquals(2 * base, LiveBars.silenceLimit(1, base))
+        assertEquals(8 * base, LiveBars.silenceLimit(3, base))
+        assertEquals(30 * m, LiveBars.silenceLimit(10, base))          // never more than half an hour
+    }
+
     @Test fun aCandleThatClosedDuringTheDownloadIsKept() {
         val fetched = (0L..58L).map { bar(it * m) }                    // up to 11:58, the forming 11:59 was dropped
         val current = (0L..59L).map { bar(it * m) }                    // 11:59 closed while the download ran
