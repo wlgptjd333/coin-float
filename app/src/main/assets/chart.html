@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>CoinFloat Chart</title>
+<!-- the first candles come from here once every script has run: the connection (DNS, TCP, TLS: a few round trips on a phone)
+     is opened meanwhile instead of after. crossorigin: fetch() without cookies uses that pool of connections. -->
+<link rel="preconnect" href="https://fapi.binance.com" crossorigin>
 <style>
 /* Pretendard (SIL OFL 1.1, pretendard-license.txt): one Korean and Latin face for every sheet, the same on every phone and PC */
 @font-face { font-family: 'Pretendard'; src: url(pretendard-regular.woff2) format('woff2'); font-weight: 400 500; font-display: swap; }

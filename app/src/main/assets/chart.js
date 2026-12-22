@@ -906,6 +906,10 @@ function setAllData(skipSubs) {
 var dataHooks = [], lastPushTime = 0;
 function emitData(kind) {
     if (kind === 'all') lastPushTime = candles.length ? candles[candles.length - 1].time : 0;
+    // Before the first loadSymbol no coin is chosen yet: `symbol` is still the built-in BTCUSDT, so a module following the
+    // data (signals.js: 1,500 hourly candles and the day / week levels) fetched BTC for nothing at every start on another
+    // coin. Every module hears 'all' again when the chosen coin's candles arrive.
+    if (!started) return;
     dataHooks.forEach(function (h) { try { h(kind); } catch (e) { console.error(e); } });
 }
 // The engine joins a line across whitespace, and a segment takes the color of the point it starts at; so a break
@@ -5734,8 +5738,10 @@ function boot() {
     }
     syncScaleBtns();
     startTimers();
-    // The native layer calls loadSymbol() as soon as the page has loaded; standalone, start anyway.
-    setTimeout(function () { if (!started) window.loadSymbol(symbol); }, 700);
+    // The native layer (or web.js) calls loadSymbol() as soon as the page has loaded; standalone, start anyway. With a bridge
+    // the wait is long: on a busy phone the app's call can come later than 700 ms, and BTCUSDT was then loaded (1,500
+    // candles, drawn for a moment) only to be replaced by the coin the app asked for.
+    setTimeout(function () { if (!started) window.loadSymbol(symbol); }, window.AndroidBridge ? 5000 : 700);
 }
 window.addEventListener('DOMContentLoaded', boot);
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;

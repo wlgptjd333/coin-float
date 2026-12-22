@@ -694,16 +694,20 @@ class FloatingOverlayService : Service() {
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
     @Volatile
     private var currentNetwork: android.net.Network? = null
+    // the default network that went away with nothing to replace it (cleared when a network comes up)
+    @Volatile
+    private var lostNetwork: android.net.Network? = null
 
     private fun registerNetworkCallback() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
         val cb = object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: android.net.Network) {
                 val previous = currentNetwork
+                val lost = lostNetwork
                 currentNetwork = network
-                val recoveredFromOffline = previous == null && isServiceRunning &&
-                    marketDataRepository.connectionState.value != ConnectionState.CONNECTED
-                if ((previous != null && previous != network) || recoveredFromOffline) {
+                lostNetwork = null
+                val live = marketDataRepository.connectionState.value == ConnectionState.CONNECTED
+                if (MarketDataRepository.networkNeedsReconnect(previous, lost, network, isServiceRunning, live)) {
                     Log.d(TAG, "Default network available/changed: reconnecting the market feed")
                     marketDataRepository.reconnectNow()
                     com.coinfloat.app.alerts.LiveAlertMonitor.reconnectNow()
@@ -711,7 +715,10 @@ class FloatingOverlayService : Service() {
             }
 
             override fun onLost(network: android.net.Network) {
-                if (currentNetwork == network) currentNetwork = null
+                if (currentNetwork == network) {
+                    currentNetwork = null
+                    lostNetwork = network
+                }
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { networkCallback = cb }

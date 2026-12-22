@@ -26,13 +26,15 @@ android {
         targetSdk = 36
         // A merge to main that changes versionName releases it (release.yml). A commit message holding "[skip ci]" (a squash
         // that swallowed such a commit, as 1.70.0 did) skips that: merge with a clean message.
-        versionCode = 297
-        versionName = "1.99.45"
+        versionCode = 300
+        versionName = "1.99.48"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
+        // the app is Korean only: the libraries' strings in 80 other languages stay out of the APK
+        resourceConfigurations += listOf("ko")
     }
 
     signingConfigs {
@@ -77,12 +79,17 @@ android {
     }
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // licence texts, Kotlin metadata for reflection (unused) and the coroutines debugger's probes
+            excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "/META-INF/*.kotlin_module", "/kotlin/**", "DebugProbesKt.bin", "/kotlin-tooling-metadata.json")
         }
     }
     // Compose screenshots in unit tests (Robolectric, native graphics): app/build/screens/, kept by CI
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+    // the dependency list Google Play reads stays in the Play bundle; the GitHub APK does not need it
+    dependenciesInfo {
+        includeInApk = false
     }
 }
 
