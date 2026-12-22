@@ -240,6 +240,7 @@ class FloatingOverlayService : Service() {
         super.onCreate()
         Log.d(TAG, "FloatingOverlayService onCreate")
 
+        com.coinfloat.app.ui.ChartTheme.syncSystemDark(this)
         settingsRepository = SettingsRepository.getInstance(this)
         marketDataRepository = MarketDataRepository.getInstance()
         overlayController = OverlayController(this).apply {
@@ -645,6 +646,8 @@ class FloatingOverlayService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // an "Auto" theme has other rise / fall colors by day and by night: follow the switch without the app being opened
+        com.coinfloat.app.ui.ChartTheme.syncSystemDark(this)
         overlayController.onConfigurationChanged()
     }
 
