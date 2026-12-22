@@ -605,7 +605,7 @@ function syncRightInset() {
             lastInsetAw = aw;
             var box = $('pane_tags'); if (box) box.style.right = (aw + 2) + 'px';
             var pr = $('pane_resizers'); if (pr) pr.style.setProperty('--ax-r', (aw + 6) + 'px');
-            var lg = $('legend'); if (lg) lg.style.right = (aw + 4) + 'px';
+            var lg = $('legend'); if (lg) { lg.style.right = (aw + 4) + 'px'; lgDirty = true; }   // narrower: its lines wrap differently
             var tl = $('to_latest'); if (tl) tl.style.right = (aw + 8) + 'px';
         }
     } catch (e) { /* older engine */ }
@@ -2055,6 +2055,7 @@ $('pane_tags').addEventListener('click', function (e) {
 // a turn of the phone changes the height: auto heights and folded strips are worked out again for it
 var resizeHT = 0;
 if (window.ResizeObserver) new ResizeObserver(function () {
+    lgDirty = true;                                                  // the legend's lines wrap again at the new width
     requestAnimationFrame(placeAxisGrip);
     scheduleTags();
     clearTimeout(resizeHT); resizeHT = setTimeout(function () { if (visGroups.length) { readPaneHeights(); applyPaneHeights(); scheduleTags(); } setTimeout(scheduleLegend, 60); }, 250);   // the legend's height cap follows the new price pane
