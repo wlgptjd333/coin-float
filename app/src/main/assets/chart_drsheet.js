@@ -11,12 +11,14 @@ var toast = CF.toast, backState = CF.backState;
 var fldRow = SH.fldRow, swRow = SH.swRow, syncSheetOpen = SH.syncSheetOpen;
 var DR = _.DR, DR_TPL = _.DR_TPL, STYLE_KEYS = _.STYLE_KEYS, FIB_PRESETS = _.FIB_PRESETS;
 var isFib = _.isFib, fibOf = _.fibOf, fibPreset = _.fibPreset, fixFib = _.fixFib;
-var drawingColor = _.drawingColor, fmtLevel = _.fmtLevel, clampN = _.clampN, escHtml = _.escHtml;
+var drawingColor = _.drawingColor, drawingVisible = _.drawingVisible, fmtLevel = _.fmtLevel, clampN = _.clampN, escHtml = _.escHtml;
 var crosshairTimeFmt = _.crosshairTimeFmt, timeOfLogical = _.timeOfLogical, TOOL_NAME = _.TOOL_NAME;
 var refreshDrBar = _.refreshDrBar, refreshRail = _.refreshRail;
 
 var DR_NAMES = { fibext: '피보나치 확장', avwap: '앵커드 VWAP', frvp: '고정 범위 매물대', trend: '추세선', ray: '연장선', hline: '수평선', vline: '수직선', fib: '피보나치 되돌림', rect: '사각형', hray: '수평 레이', arrow: '화살표', channel: '평행 채널', text: '텍스트', long: '롱 포지션', short: '숏 포지션' };
 var drEdit = null;               // { d, snap, tab, colorFor, tpl }
+// a selected drawing taken off the screen (숨김, or off for this interval) is no longer selected: its bar would act on a drawing no one sees
+function dropIfHidden(d) { if (DR.sel === d.id && !drawingVisible(d)) DR.sel = null; }
 
 function openDrawingList() {
     var rows = [];
@@ -26,10 +28,16 @@ function openDrawingList() {
         var info = d.type === 'hline' || d.type === 'hray' ? fmtPrice(d.a.price) : d.type === 'text' ? String(d.text || '').split('\n')[0].slice(0, 18) : crosshairTimeFmt(d.a.time);
         r.innerHTML = '<span style="flex:1;min-width:0"><span style="color:' + escHtml(drawingColor(d)) + '">●</span> ' + escHtml(DR_NAMES[d.type] || TOOL_NAME[d.type] || d.type) + '<small>' + escHtml(info) + '</small></span>' +
             '<button class="tag lk" aria-label="잠금">' + (d.lock ? '🔒' : '🔓') + '</button><button class="tag ey" aria-label="보이기">' + (d.hide ? '숨김' : '보임') + '</button><button class="tag rm" aria-label="삭제" style="color:' + C.down + '">✕</button>';
-        r.querySelector('.lk').onclick = function (e) { e.stopPropagation(); d.lock = !d.lock || undefined; DR.save(); openDrawingList(); };
-        r.querySelector('.ey').onclick = function (e) { e.stopPropagation(); d.hide = !d.hide || undefined; DR.save(); DR.redraw(); openDrawingList(); };
+        r.querySelector('.lk').onclick = function (e) { e.stopPropagation(); d.lock = !d.lock || undefined; DR.save(); refreshRail(); openDrawingList(); };
+        r.querySelector('.ey').onclick = function (e) { e.stopPropagation(); d.hide = !d.hide || undefined; dropIfHidden(d); DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
         r.querySelector('.rm').onclick = function (e) { e.stopPropagation(); DR.list = DR.list.filter(function (x) { return x !== d; }); if (DR.sel === d.id) DR.sel = null; DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
-        r.onclick = function () { if (d.hide) return; DR.sel = d.id; closeSheet(); refreshRail(); DR.redraw(); };
+        // one hidden, or switched off for this interval (보임 tab), is not on screen: nothing to select. With every drawing
+        // hidden (rail 숨기기) the row picks it and shows them again, as picking a drawing tool does
+        r.onclick = function () {
+            if (!drawingVisible(d)) return;
+            if (DR.hidden) { DR.hidden = false; LS.set('drHidden', false); }
+            DR.sel = d.id; closeSheet(); refreshRail(); DR.redraw();
+        };
         rows.push(r);
     });
     if (DR.list.length) {
@@ -85,7 +93,7 @@ function openDrawingSettings(d, tab) {
     var body = drEdit.tab === 'coords' ? drCoords(d) : drEdit.tab === 'vis' ? drVis(d) : isFib(d) ? fibStyle(d) : drStyle(d);
     body.forEach(function (el) { if (el) sheet.appendChild(el); });
     sheet.appendChild(drFooter(d));
-    SH.setOnClose(function () { DR.save(); drEdit = null; refreshDrBar(); DR.redraw(); });
+    SH.setOnClose(function () { DR.save(); drEdit = null; dropIfHidden(d); refreshRail(); DR.redraw(); });
     $('sheet_bg').classList.remove('cfg'); $('sheet_bg').classList.add('show', 'live');
     syncSheetOpen();
     sheet.scrollTop = keep;

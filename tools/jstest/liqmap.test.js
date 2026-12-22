@@ -20,3 +20,23 @@ test('no more than asked, never closer than the gap, and one empty side leaves i
     var ys = Array.from(lmPick([], dn, 8, 30, yOf)).map(function (c) { return yOf(c.price); });
     ys.forEach(function (y, i) { ys.forEach(function (z, j) { if (i !== j) assert.ok(Math.abs(y - z) >= 30); }); });
 });
+
+test('a price tick that crosses no level keeps the ranking: the map does not sort every level again on each tick', function () {
+    var vm = require('vm');
+    var c0 = src.indexOf('function paintLiqLevels('), c1 = src.indexOf('function loadLiqMap(');
+    var last = 106, cfgs = { liqmap: { barW: 20, side: 'left', mode: 'top', count: 12, labels: false, labelN: 4, opacity: 30, palette: 'cyan', lines: 'off' }, chart: { scale: 'lin' }, depth: {} };
+    var g = { CF: { S: function (k) { return cfgs[k]; }, priceAt: function (y) { return 200 - y / 2; }, yOf: function (p) { return (200 - p) * 2; },
+            hexA: function (c) { return c; }, ind: {}, legCol: null, legendHit: null },
+        lmap: { seq: 1 }, lastPrice: function () { return last; }, tag: function () {}, fmtAmt: String, LIQ_COL: '#38BDF8', Math: Math, Map: Map, Set: Set, isFinite: isFinite };
+    vm.createContext(g);
+    vm.runInContext(src.slice(a, b + 2) + '\n' + src.slice(src.indexOf('function lmBarCol('), src.indexOf('// The model is rebuilt')) + src.slice(c0, c1), g);
+    var levels = []; for (var i = 0; i < 40; i++) levels.push({ price: 10 + i * 5, L: i < 19 ? 10 + i : 0, S: i >= 19 ? 50 - i : 0 });
+    var ctx = { fillRect: function () {}, createLinearGradient: function () { return { addColorStop: function () {} }; }, measureText: function () { return { width: 10 }; },
+        beginPath: function () {}, moveTo: function () {}, lineTo: function () {}, stroke: function () {}, setLineDash: function () {} };
+    g.paintLiqLevels(ctx, 400, 400, levels);
+    var first = g.lmap.hotCache;
+    last = 108.5; g.paintLiqLevels(ctx, 400, 400, levels);            // still between the levels at 105 and 110
+    assert.strictEqual(g.lmap.hotCache, first, 'same ranking, nothing recomputed');
+    last = 111; g.paintLiqLevels(ctx, 400, 400, levels);              // crossed the level at 110: it is under the price now
+    assert.notStrictEqual(g.lmap.hotCache, first);
+});

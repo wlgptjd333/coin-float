@@ -1,0 +1,142 @@
+// Chart settings sheets (chart_sheets.js, chart_drsheet.js): pieces run in a Node sandbox with a fake page.
+'use strict';
+var test = require('node:test'), assert = require('node:assert/strict');
+var vm = require('vm');
+var load = require('./load');
+
+// the source between two markers of a chart script (start included, end excluded)
+function cut(src, start, end) {
+    var a = src.indexOf(start), b = src.indexOf(end, a + 1);
+    if (a < 0 || b < 0) throw new Error('marker not found: ' + (a < 0 ? start : end));
+    return src.slice(a, b);
+}
+function run(code, ctx) { vm.createContext(ctx); vm.runInContext(code, ctx); return ctx; }
+
+test('a slider\'s value label changing is no layout work for the sheet; rows added or removed are', function () {
+    var s = run(cut(load.read('chart_sheets.js'), 'function layoutMutation(', 'if (window.MutationObserver) new MutationObserver(function (recs)'), {});
+    var text = { nodeType: 3 }, el = { nodeType: 1 };
+    assert.equal(s.layoutMutation([{ addedNodes: [text], removedNodes: [text] }]), false, 'vl.textContent = "12px" on every drag frame');
+    assert.equal(s.layoutMutation([{ addedNodes: [text], removedNodes: [] }, { addedNodes: [], removedNodes: [text] }]), false);
+    assert.equal(s.layoutMutation([{ addedNodes: [text], removedNodes: [text] }, { addedNodes: [el], removedNodes: [] }]), true, 'a rebuilt row still lays the sheet out');
+    assert.equal(s.layoutMutation([{ addedNodes: [], removedNodes: [el] }]), true);
+});
+
+test('the MACD row in the 지표 list shows the slow period the chart computes with, not a smaller stored one', function () {
+    var cfg = { macd: { fast: 30, slow: 26, signal: 9 }, boll: { period: 20, mult: 2 }, rsi: { period: 14 }, vwap: { anchor: 'day' },
+        st: { period: 10, factor: 3 }, ma: { lines: [] }, ema: { lines: [] } };
+    var s = run(cut(load.read('chart_sheets.js'), 'function indSpecs(', 'var indQ = '), { S: function (k) { return cfg[k]; }, Math: Math, String: String });
+    var row = s.indSpecs().basic.filter(function (x) { return x[2] === 'macd'; })[0];
+    // chart.js: P.slow = Math.max(m.slow, m.fast + 1)
+    assert.match(load.read('chart.js'), /P\.slow = Math\.max\(m\.slow, m\.fast \+ 1\)/);
+    assert.equal(row[1], '30 · 31 · 9');
+    cfg.macd = { fast: 12, slow: 26, signal: 9 };
+    assert.equal(s.indSpecs().basic.filter(function (x) { return x[2] === 'macd'; })[0][1], '12 · 26 · 9');
+});
+
+// chart_drsheet.js on a fake page: elements keep their children's handlers by selector, openSheet keeps the rows it got
+function fakeEl(tag) {
+    var parts = {};
+    return {
+        tagName: tag, className: '', style: {}, innerHTML: '', textContent: '', children: [], scrollTop: 0,
+        classList: { add: function () {}, remove: function () {}, contains: function () { return false; } },
+        appendChild: function (c) { this.children.push(c); return c; },
+        querySelector: function (q) { return parts[q] || (parts[q] = fakeEl('part')); },
+        querySelectorAll: function () { return []; }
+    };
+}
+function drSheet(list, iv) {
+    var DR = { list: list, sel: null, save: function () {}, redraw: function () {} }, calls = { rail: 0, bar: 0, closed: 0 }, opened = [];
+    var ivGroup = function () { var u = iv.slice(-1); return u === 'm' ? 'm' : u === 'h' ? 'h' : u === 'd' ? 'd' : 'w'; };
+    var CF = {
+        C: { down: '#f00' }, LS: { get: function (k, d) { return d; }, set: function () {} },
+        fmtPrice: String, logicalOfTime: Number, precision: function () { return 2; }, symbol: function () { return 'BTCUSDT'; },
+        openSheet: function (t, rows) { opened.push(rows); }, closeSheet: function () { calls.closed++; },
+        sectionTitle: fakeEl, noteRow: fakeEl, colorStrip: fakeEl, toast: function () {}, backState: function () {},
+        _sheets: { fldRow: fakeEl, swRow: fakeEl, syncSheetOpen: function () {}, setOnClose: function (fn) { calls.onClose = fn; } },
+        _: {
+            $: fakeEl, DR: DR, DR_TPL: {}, STYLE_KEYS: [], FIB_PRESETS: [], isFib: function () { return false; },
+            drawingColor: function () { return '#fff'; }, escHtml: String, crosshairTimeFmt: String, TOOL_NAME: {},
+            drawingVisible: function (d) { return !d.hide && (!d.vis || d.vis[ivGroup()] !== false); },
+            refreshDrBar: function () { calls.bar++; }, refreshRail: function () { calls.rail++; }
+        }
+    };
+    run(load.read('chart_drsheet.js'), { window: { CF: CF }, document: { createElement: fakeEl }, JSON: JSON, Math: Math, String: String, Object: Object, isFinite: isFinite, setTimeout: setTimeout, requestAnimationFrame: function () {} });
+    return { DR: DR, calls: calls, open: function () { CF._drsheet.list(); return opened[opened.length - 1]; }, settings: function (d, tab) { CF._drsheet.open(d, tab); } };
+}
+function hl(id, extra) { return Object.assign({ id: id, type: 'hline', a: { time: 1700000000, price: 100 } }, extra || {}); }
+
+test('a drawing switched off for this interval cannot be selected from the drawing list', function () {
+    // the list shows the newest first
+    var s = drSheet([hl(1, { vis: { m: false } }), hl(2)], '15m'), rows = s.open();
+    rows[1].onclick();
+    assert.equal(s.DR.sel, null, 'off on 1분 ~ 30분: tapping its row selects nothing (its handles would be invisible)');
+    assert.equal(s.calls.closed, 0);
+    rows[0].onclick();
+    assert.equal(s.DR.sel, 2);
+    var t = drSheet([hl(1, { vis: { m: false } })], '1h');
+    t.open()[0].onclick();
+    assert.equal(t.DR.sel, 1, 'on 1h the same drawing is on screen and is selected');
+    var u = drSheet([hl(1, { hide: true })], '1h');
+    u.open()[0].onclick();
+    assert.equal(u.DR.sel, null, 'a hidden one still cannot be selected');
+});
+
+test('hiding the selected drawing from the list, or switching it off for this interval, drops its selection bar', function () {
+    var d = hl(1), s = drSheet([d], '15m');
+    s.DR.sel = 1;
+    var rail = s.calls.rail;
+    s.open()[0].querySelector('.ey').onclick({ stopPropagation: function () {} });
+    assert.equal(d.hide, true);
+    assert.equal(s.DR.sel, null, 'the bar\'s 삭제 · colours would act on a drawing no one sees');
+    assert.ok(s.calls.rail > rail, 'the rail and the bar are drawn again');
+    s.open()[0].querySelector('.ey').onclick({ stopPropagation: function () {} });
+    assert.equal(d.hide, undefined);
+    // a hidden drawing that is not the selected one leaves the selection alone
+    var e = hl(2), f = hl(3), t = drSheet([e, f], '15m');
+    t.DR.sel = 3;
+    t.open()[1].querySelector('.ey').onclick({ stopPropagation: function () {} });
+    assert.equal(t.DR.sel, 3);
+    // 보임 tab: off for 1분 ~ 30분 while on 15m, then the sheet closes
+    var g = hl(4), u = drSheet([g], '15m');
+    u.DR.sel = 4; u.settings(g, 'vis'); g.vis = { m: false }; u.calls.onClose();
+    assert.equal(u.DR.sel, null);
+    var v = drSheet([hl(5)], '15m'), h5 = v.DR.list[0];
+    v.DR.sel = 5; v.settings(h5, 'vis'); h5.vis = { h: false }; v.calls.onClose();
+    assert.equal(v.DR.sel, 5, 'off only for hours: still on screen on 15m, still selected');
+});
+
+test('locking from the drawing list redraws the selection bar, so its lock shows the new state', function () {
+    var d = hl(1), s = drSheet([d], '15m');
+    s.DR.sel = 1;
+    var rail = s.calls.rail;
+    s.open()[0].querySelector('.lk').onclick({ stopPropagation: function () {} });
+    assert.equal(d.lock, true);
+    assert.ok(s.calls.rail > rail);
+});
+
+test('picking a drawing from the list while every drawing is hidden (숨기기) shows them again, so the selection is on screen', function () {
+    var s = drSheet([hl(1)], '15m');
+    s.DR.hidden = true;
+    s.open()[0].onclick();
+    assert.equal(s.DR.sel, 1);
+    assert.equal(s.DR.hidden, false, 'a selection bar for a drawing no one sees is gone: the drawings are shown again');
+});
+
+test('the wiki search left empty gives the sheet its own height and grip back (it stayed full screen)', function () {
+    var cls = {}, opened = [];
+    var bg = { classList: { add: function (c) { cls[c] = true; }, remove: function (c) { delete cls[c]; }, contains: function (c) { return !!cls[c]; } } };
+    var CF = { HELP: {}, openSheet: function (t, rows) { opened.push(rows); }, navRow: fakeEl, noteRow: fakeEl, sectionTitle: fakeEl,
+        helpBox: fakeEl, helpTextOf: function (k) { return CF.HELP[k]; } };
+    var doc = { createElement: fakeEl, activeElement: null, getElementById: function (id) { return id === 'sheet_bg' ? bg : fakeEl('div'); } };
+    run(load.read('help.js'), { window: { CF: CF }, document: doc, String: String, setTimeout: function (fn) { fn(); } });
+    CF.openGuide();
+    var inp = opened[0][0].querySelector('input');
+    inp.value = ''; inp.onfocus();
+    assert.equal(bg.classList.contains('find'), true);
+    inp.onblur();
+    assert.equal(bg.classList.contains('find'), false);
+    inp.onfocus(); inp.value = 'rsi'; inp.onblur();
+    assert.equal(bg.classList.contains('find'), true, 'with words in it the results keep the full height');
+    inp.value = ''; doc.activeElement = inp; inp.onblur();
+    assert.equal(bg.classList.contains('find'), true, 'focus came straight back (the box tapped again): stays');
+});
