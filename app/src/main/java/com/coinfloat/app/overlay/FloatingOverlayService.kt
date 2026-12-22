@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class FloatingOverlayService : Service() {
@@ -362,7 +363,7 @@ class FloatingOverlayService : Service() {
         // A stale "hide" (e.g. from an old notification) must not leave a foreground service running
         // with nothing to show.
         if (action == ACTION_HIDE && !isServiceRunning && startJob?.isActive != true) {
-            stopSelf(lastStartId)
+            stopWhenSaved()
             return START_NOT_STICKY
         }
 
@@ -489,7 +490,8 @@ class FloatingOverlayService : Service() {
                 try {
                     settingsRepository.updateOverlayVisible(false)
                 } finally {
-                    if (!_isServiceActive.value && !isServiceRunning) stopSelf(lastStartId)
+                    // cancelled by a newer hide / stop: that one ends the service once its own save is written
+                    if (isActive && !_isServiceActive.value && !isServiceRunning) stopSelf(lastStartId)
                 }
             }
             return
@@ -520,7 +522,16 @@ class FloatingOverlayService : Service() {
     /** Stops like [handleStop] but leaves "service enabled" as it is (used when the permission is missing). */
     private fun stopWithoutForgetting() {
         tearDown()
-        stopSelf(lastStartId)
+        stopWhenSaved()
+    }
+
+    /**
+     * Ends the service, unless a hide or stop is still saving its state: that one ends the service once it is written.
+     * Ending it now destroyed the service and cancelled the save (a second tap on the notification's hide), so the window
+     * came back by itself on the next boot or app start although it had been hidden or turned off.
+     */
+    private fun stopWhenSaved() {
+        if (stopJob?.isActive != true) stopSelf(lastStartId)
     }
 
     private fun tearDown() {
@@ -544,7 +555,7 @@ class FloatingOverlayService : Service() {
             try {
                 settingsRepository.updateServiceEnabled(false)
             } finally {
-                if (!_isServiceActive.value && !isServiceRunning) stopSelf(lastStartId)
+                if (isActive && !_isServiceActive.value && !isServiceRunning) stopSelf(lastStartId)
             }
         }
     }
