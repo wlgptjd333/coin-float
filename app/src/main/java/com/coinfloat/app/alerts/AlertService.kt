@@ -31,7 +31,8 @@ import java.util.concurrent.TimeUnit
 
 /** Rules, per-rule progress and the fired history, in one small SharedPreferences file. */
 class AlertStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE)
 
     fun rules(): List<AlertRule> {
         if (prefs.contains("rules")) return AlertRule.listFromJson(prefs.getString("rules", "[]"))
@@ -77,19 +78,38 @@ class AlertStore(context: Context) {
     }
     /** The one switch for every alert: defaults to off on fresh installs (opt-in) so Doze is never woken unasked. */
     var enabled: Boolean
-        get() = prefs.getBoolean("enabled", false)
+        get() {
+            if (!prefs.contains("enabled")) settleEnabled()
+            return prefs.getBoolean("enabled", false)
+        }
         set(on) {
             synchronized(LOCK) {
-                if (on && !enabled) {
-                    // back on: only candles that close from now on count (no burst of alerts for what happened meanwhile)
-                    val now = System.currentTimeMillis()
-                    val st = state()
-                    rules().forEach { r -> st.put(r.id, (st.optJSONObject(r.id) ?: JSONObject()).put("last", AlertTime.lastClosedOpen(r.interval, now))) }
-                    saveState(st)
-                }
+                if (on && !enabled) skipPastCandles()
                 prefs.edit().putBoolean("enabled", on).apply()
             }
         }
+
+    /** Back on: only candles that close from now on count (no burst of alerts for what happened meanwhile). */
+    private fun skipPastCandles() {
+        val now = System.currentTimeMillis()
+        val st = state()
+        rules().forEach { r -> st.put(r.id, (st.optJSONObject(r.id) ?: JSONObject()).put("last", AlertTime.lastClosedOpen(r.interval, now))) }
+        saveState(st)
+    }
+
+    /**
+     * Until 1.94 alerts were on without the switch ever being stored; 1.95.0 changed the default to off, which silenced
+     * phones that had been using them. A phone that had the app before 1.95.0 and never touched the switch is on again.
+     */
+    private fun settleEnabled() {
+        synchronized(LOCK) {
+            if (prefs.contains("enabled")) return
+            val installed = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).firstInstallTime }.getOrDefault(Long.MAX_VALUE)
+            val on = prefs.contains("rules") && installed < OPT_IN_SINCE
+            if (on) skipPastCandles()
+            prefs.edit().putBoolean("enabled", on).apply()
+        }
+    }
 
     /** The rules that are switched on, none while [enabled] is off. */
     fun activeRules(): List<AlertRule> = if (enabled) rules().filter { it.on } else emptyList()
@@ -123,6 +143,7 @@ class AlertStore(context: Context) {
 
     companion object {
         const val MAX_HISTORY = 100
+        private const val OPT_IN_SINCE = 1_797_785_504_000L      // when 1.95.0 was released (2026-12-20 UTC)
         /** The close check and the live monitor both read-modify-write the state and history. */
         val LOCK = Any()
     }
@@ -148,13 +169,28 @@ object AlertScheduler {
         val batchMs = AlertBatch.activeMs(context)
         val at = (AlertBatch.nextWake(intervals, now, batchMs) ?: return) + SETTLE_MS
         val everyClose = (AlertBatch.nextWake(intervals, now, 0L) ?: return) + SETTLE_MS
-        // Play Store compliant inexact scheduling: never requires SCHEDULE_EXACT_ALARM
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        wakeAt(context, am, at, pi)
         // Batching with the screen off: also a plain alarm at the next close that does not wake the phone. It goes off
         // as soon as the phone is awake anyway (the screen is turned on), so the short rules are back on their own
         // closes right away instead of at the next batch boundary.
         if (everyClose < at) am.set(AlarmManager.RTC, everyClose, soft) else am.cancel(soft)
         Log.d(TAG, "next check in ${(at - now) / 1000}s for ${rules.size} rules" + if (batchMs > 0) " (screen off, batch ${batchMs / 60_000}m)" else "")
+    }
+
+    /**
+     * On time when battery use is "unrestricted": Android lets apps on that list set exact alarms without
+     * SCHEDULE_EXACT_ALARM (a permission Play restricts, so it is not declared). Otherwise Android picks the moment and a
+     * 5 minute candle can be reported minutes late.
+     */
+    @SuppressLint("MissingPermission", "ScheduleExactAlarm")
+    private fun wakeAt(context: Context, am: AlarmManager, at: Long, pi: PendingIntent) {
+        val free = runCatching {
+            (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(context.packageName)
+        }.getOrDefault(false)
+        if (free || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); return } catch (_: SecurityException) { /* not allowed after all */ }
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
     fun canExact(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = true
