@@ -142,6 +142,15 @@ fun HomeContent(
         // the permission ask shows once the floating window's switch was tapped without it, not to everyone who opens
         // the app for the chart only
         var wantsOverlay by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        // back from the system screen with the permission: finish what the tap asked for, instead of leaving the switch
+        // off and making the user tap it a second time
+        val showOverlayNow by rememberUpdatedState(onShowOverlay)
+        LaunchedEffect(hasOverlayPermission) {
+            if (hasOverlayPermission && wantsOverlay) {
+                wantsOverlay = false
+                showOverlayNow()
+            }
+        }
         if (!hasOverlayPermission && wantsOverlay) {
             Spacer(Modifier.height(8.dp))
             Notice(
