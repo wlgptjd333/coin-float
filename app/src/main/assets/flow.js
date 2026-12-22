@@ -675,12 +675,25 @@ function paintLiq(ctx, w, h) {
         if (cfg.flash !== false) flashRing(ctx, liq, function (f) { return f.side === e.side && (cfg.group === 'off' ? f.t === e.t : candleStartOf(f.t) === e.t); }, x, y, r, col, cfg.shape !== 'circle');
     });
 }
+// The times of the bubbles that the last paint could label: the crosshair moving onto or off a candle repaints the pane
+// only when one of them is on that candle (any other move left every label as it was, yet repainted the whole chart).
+var hoverTs = { liq: [], big: [] };
+function bubbleHover(t) {
+    if (t == null) return false;
+    var a = hoverTs.liq, b = hoverTs.big, i;
+    for (i = 0; i < a.length; i++) if (candleStartOf(a[i]) === t) return true;
+    for (i = 0; i < b.length; i++) if (candleStartOf(b[i]) === t) return true;
+    return false;
+}
+CF.bubbleHover = bubbleHover;
 function paintLiqLabels(ctx, w, h) {
-    var c = CF.S('liq'), ct = CF.crossTime ? CF.crossTime() : null;
+    var c = CF.S('liq'), ct = CF.crossTime ? CF.crossTime() : null, ts = hoverTs.liq;
+    ts.length = 0;
     if (!c.bubbles || !(liq.list.length || liq.hasMin) || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
     var fs = c.font || 9, hovShown = 0;
     ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     liqItems(w, h, function (e, x, y, r, fade, cfg, rank, bar) {
+        ts.push(e.t);
         var hov = ct != null && candleStartOf(e.t) === ct;
         if (hov) hovShown++;
         if ((cfg.lpos !== 'hover' && rank < cfg.labelN) || (hov && hovShown <= 2)) {
@@ -982,7 +995,7 @@ CF.registerFeature('liq', {
     start: function () {
         liqCollect('liq', true);
         var offLb = CF.layer('bottom', paintLiq), offLl = CF.layer('top', paintLiqLabels);
-        liq.off = function () { offLb(); offLl(); };
+        liq.off = function () { offLb(); offLl(); hoverTs.liq.length = 0; };
         liqSyncFade();
         // a liquidation can arrive a moment before its candle exists on the chart: redo the bars when a candle opens
         liq.onNew = function (kind) { if (kind === 'new' && CF.ind.liq) { liq.cache = null; liqRefreshSoon(); } };
@@ -1046,11 +1059,13 @@ function paintBig(ctx, w, h) {
     });
 }
 function paintBigLabels(ctx, w, h) {
-    var c = CF.S('trades'), ct = CF.crossTime ? CF.crossTime() : null;
+    var c = CF.S('trades'), ct = CF.crossTime ? CF.crossTime() : null, ts = hoverTs.big;
+    ts.length = 0;
     if (!big.list.length || (c.lpos !== 'hover' && !(c.labelN > 0))) return;
     var fs = c.font || 9, hovShown = 0;
     ctx.font = '500 ' + fs + 'px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     bigItems(w, h, function (e, x, y, r, fade, cfg, rank, bar) {
+        ts.push(e.t);
         var hov = ct != null && candleStartOf(e.t) === ct;
         if (hov) hovShown++;
         if ((cfg.lpos !== 'hover' && rank < cfg.labelN) || (hov && hovShown <= 2)) {
@@ -1066,7 +1081,7 @@ CF.registerFeature('trades', {
         big.name = sym.toLowerCase() + '@aggTrade';
         big.list = []; big.ver = 0; big.filled = 0; big.pos = 0; big.n = 0; big.thr = big.thr5 = 15000; big.thrReady = false;
         var offB = CF.layer('bottom', paintBig), offL = CF.layer('top', paintBigLabels);
-        big.off = function () { offB(); offL(); };
+        big.off = function () { offB(); offL(); hoverTs.big.length = 0; };
         big.fade = setInterval(function () {
             if (document.hidden || !CF.active()) return;
             var c = CF.S('trades'), ttl = bubbleTtl(c.ttl);

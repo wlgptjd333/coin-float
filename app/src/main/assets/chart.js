@@ -4592,8 +4592,9 @@ chart.subscribeCrosshairMove(function (param) {
         if (prevNear || nextNear) needRedraw = true;
     }
     if (crossTime !== prevCrossTime) {
-        prevCrossTime = crossTime;
-        if (ind.liq || ind.trades) needRedraw = true;
+        var was = prevCrossTime; prevCrossTime = crossTime;
+        // a bubble's amount shows while the crosshair is on its candle: repaint only when that candle has one
+        if ((ind.liq || ind.trades) && (!window.CF.bubbleHover || CF.bubbleHover(was) || CF.bubbleHover(crossTime))) needRedraw = true;
     }
     if (needRedraw) redrawLayers();
     scheduleLegend(); futureLabel(param);
