@@ -102,3 +102,56 @@ test('투매 is offered only on Binance coins, where its data exists', function 
     var src = require('./load').read('signals.js');
     assert.match(src, /k: 'sc', t: 'bool'[^\n]*showIf: function \(\) \{ return CF\.venue\(\) === 'bn'; \}/);
 });
+
+// chart.js sideBars with the indicators and settings given
+function sideBars(ind, cfg, w) {
+    var ctx = { ind: ind, S: function (k) { return cfg[k]; } };
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read('chart.js'), '// The strips the side bars take', 'function legendHit(') + '\nthis.sb = sideBars;', ctx);
+    return JSON.parse(JSON.stringify(ctx.sb(w)));
+}
+
+test('side bars: the strips the depth, liquidation-map and volume-profile bars take, on the edge each is set to', function () {
+    var cfg = { depth: { bars: true, side: 'left', barW: 15 }, liqmap: { side: 'right', barW: 14 }, vp: { side: 'left', width: 20 } };
+    assert.deepEqual(sideBars({ depth: true, liqmap: true, vp: true }, cfg, 400), { l: 88, r: 64 });
+    assert.deepEqual(sideBars({ depth: true }, { depth: { bars: false, side: 'left', barW: 15 } }, 400), { l: 0, r: 0 }, 'walls only: no bars');
+    assert.deepEqual(sideBars({ vp: true }, { vp: { side: 'left', width: 14 } }, 400), { l: 64, r: 0 }, '매물대 on its default left');
+    assert.deepEqual(sideBars({}, cfg, 400), { l: 0, r: 0 });
+});
+
+// 주요 레벨 (signals.js lvPaint) names in the chart: the x of each name drawn, with the side bars given
+function levelXs(pos, sb) {
+    var xs = [], cfg = { day: true, week: false, dopen: false, wopen: false, labels: true, lpos: pos, style: 'dashed', cDay: '#8FA3BF', cWeek: '#D4A853' };
+    var ctx = {
+        lv: { d: { prev: { h: 110, l: 90, t: 0 }, cur: { o: 100, t: 0 } } },
+        CF: {
+            S: function () { return cfg; }, yOf: function (p) { return 300 - p * 2; }, xOf: function () { return 0; }, hexA: function () { return 'x'; },
+            C: { halo: 'h', light: false }, sideBars: function () { return sb; }
+        }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read('signals.js'), 'function lvList(', 'function lvLegend(') + '\nthis.paint = lvPaint;', ctx);
+    var nop = function () {};
+    ctx.paint({ createLinearGradient: function () { return { addColorStop: nop }; }, setLineDash: nop, beginPath: nop, moveTo: nop, lineTo: nop, stroke: nop,
+        strokeText: nop, measureText: function (t) { return { width: t.length * 6 }; }, fillText: function (t, x) { xs.push(x); } }, 400, 300);
+    return xs;
+}
+
+test('주요 레벨: names in the chart keep clear of the side bars on whichever edge they are', function () {
+    assert.deepEqual(levelXs('left', { l: 0, r: 0 }), [6, 6], 'no bars: at the left edge');
+    assert.deepEqual(levelXs('left', { l: 64, r: 0 }), [68, 68], '매물대 on the left: past its bars, not on them');
+    assert.deepEqual(levelXs('right', { l: 0, r: 64 }), [318, 318], 'right bars: inside them (400 - 64 - 18)');
+    assert.deepEqual(levelXs('right', { l: 64, r: 0 }), [376, 376], 'left bars do not push the right names in (400 - 6 - 18)');
+});
+
+test('자동 분석: labels slide only within the part the side bars leave free, on either edge', function () {
+    var ctx = { CF: { onCandle: function () { return false; } } };
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read('analysis.js'), '// Reuse chart.js frame-cached candle', 'function word(') + '\nthis.spot = spot; this.setFree = function (f) { free = f; };', ctx);
+    assert.equal(ctx.spot(20, 100, 0, 400, 'left', 400), 4, 'no bars');
+    ctx.setFree({ l: 64, r: 400 });
+    assert.equal(ctx.spot(20, 100, 0, 400, 'left', 400), 66, 'past the left bars');
+    ctx.setFree({ l: 0, r: 336 });
+    assert.equal(ctx.spot(20, 100, 0, 400, 'right', 400), 314, 'inside the right bars');
+    assert.equal(ctx.spot(20, 100, 330, 400, 'right', 400), null, 'no room left beside the bars: left out');
+});

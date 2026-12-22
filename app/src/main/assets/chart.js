@@ -4399,6 +4399,15 @@ function claimBox(x0, y0, x1, y1, owner, prio) {
     }
     me.boxes.push([x0, y0, x1, y1]); return true;
 }
+// The strips the side bars take at each edge (호가 벽, 예상 청산맵, 매물대), in pane pixels with a little air: labels drawn in
+// the chart keep out of them on whichever side the bars are (매물대 sits on the left by default, the others can move there)
+function sideBars(w) {
+    var l = 0, r = 0, put = function (left, pct) { var px = w * pct / 100 + 8; if (left) l = Math.max(l, px); else r = Math.max(r, px); };
+    if (ind.depth && S('depth').bars) put(S('depth').side === 'left', S('depth').barW);
+    if (ind.liqmap) put(S('liqmap').side !== 'right', S('liqmap').barW);
+    if (ind.vp) put(S('vp').side !== 'right', S('vp').width);
+    return { l: l, r: r };
+}
 function legendHit(x0, y0, x1, y1) {
     var now = Date.now();
     if (lgDirty && now - lgHitAt > 120) {
@@ -5759,7 +5768,7 @@ window.CF = {
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    legendHit: legendHit, claimBox: claimBox, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },

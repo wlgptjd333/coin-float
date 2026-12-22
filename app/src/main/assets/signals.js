@@ -383,12 +383,10 @@ function lvPaint(ctx, w, h) {
     var used = CF.pocY != null ? [CF.pocY] : [];                       // centres of the tags already on screen
     var clear = function (ty) { return used.every(function (u) { return Math.abs(u - ty) >= 12; }); };
     var pos = c.lpos || 'axis', light = !!(CF.C && CF.C.light);
-    // Leave clean clearance for right-edge liquidity bars (Depth / Liq Map / VP) so in-chart tags never collide
-    var rightPad = 6;
-    if (CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') rightPad = Math.max(rightPad, w * CF.S('depth').barW / 100 + 8);
-    if (CF.ind.liqmap && CF.S('liqmap').side === 'right') rightPad = Math.max(rightPad, w * CF.S('liqmap').barW / 100 + 8);
-    if (CF.ind.vp && CF.S('vp').side === 'right') rightPad = Math.max(rightPad, w * CF.S('vp').width / 100 + 8);
-    var xMax = Math.max(40, w - rightPad);
+    // in-chart names keep clear of the side bars (Depth / Liq Map / VP) on whichever edge they are: only the right was kept
+    // clear, so with 매물대 on the left (its default) the names sat on its bars
+    var sb = CF.sideBars ? CF.sideBars(w) : { l: 0, r: 0 };
+    var xMax = Math.max(40, w - Math.max(6, sb.r));
     list.forEach(function (l) {
         var y = CF.yOf(l.p); if (y == null || y < -2 || y > h + 2) return;
         var rawX = l.t && CF.xOf ? CF.xOf(l.t) : 0;
@@ -417,8 +415,8 @@ function lvPaint(ctx, w, h) {
         }
         if (!c.labels) return;
         ctx.font = '600 9.5px ui-monospace, -apple-system, "Segoe UI", Roboto, sans-serif';
-        var nw = ctx.measureText(l.n).width, ty = y - 6.5, tx = lvSpot(nw, ty, pos, x0, xMax, clear);
-        if (tx == null) { ty = y + 7.5; tx = lvSpot(nw, ty, pos, x0, xMax, clear); }
+        var nw = ctx.measureText(l.n).width, ty = y - 6.5, tx = lvSpot(nw, ty, pos, Math.max(x0, sb.l), xMax, clear);
+        if (tx == null) { ty = y + 7.5; tx = lvSpot(nw, ty, pos, Math.max(x0, sb.l), xMax, clear); }
         if (tx == null) return;
         used.push(ty); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         var lAlpha = l.tier === 'w' ? 0.78 : l.tier === 'd' ? 0.66 : 0.56;

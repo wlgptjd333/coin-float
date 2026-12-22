@@ -329,8 +329,11 @@ function dots(ctx, pts, col, r) {
 function onCandle(x0, x1, y0, y1) { return CF.onCandle ? CF.onCandle(x0, x1, y0, y1) : false; }
 // Labels never sit on a candle: from where they want to be (pos: left / center / right of [a, b], TradingView-style) they
 // slide sideways to the nearest free spot along their line, and are left out when there is none.
+// the part of the pane left free by the side bars (호가 벽, 예상 청산맵, 매물대), set at each paint: labels stay out of the bars
+// on either edge (매물대 is on the left by default, where the names used to sit on its bars)
+var free = { l: 0, r: Infinity };
 function spot(tw, y, a, b, pos, w) {
-    a = Math.max(2, a); b = Math.min(w - 2, b);
+    a = Math.max(2, a, free.l); b = Math.min(w - 2, b, free.r);
     if (b - a < tw) return null;
     var want = pos === 'left' ? a + 2 : pos === 'right' ? b - tw - 2 : (a + b - tw) / 2, step = Math.max(6, tw / 3), k, x;
     for (k = 0; k * step <= b - a; k++) {
@@ -412,7 +415,8 @@ function paintBigCh(ctx, w, h, ext) {
 }
 function paintTop(ctx, w, h) {
     var s = st.show; if (!s) return;
-    var n = CF.candles().length, used = [];
+    var n = CF.candles().length, used = [], sb = CF.sideBars ? CF.sideBars(w) : { l: 0, r: 0 };
+    free = { l: sb.l, r: w - sb.r };
     ctx.save(); clip(ctx, w, h);
     var c = CF.S('auto'), pos = c.pos || 'center', srW = +c.srW || 1, srA = (c.srA != null ? c.srA : 50) / 100;
     var srDash = c.srStyle === 'solid' ? [] : c.srStyle === 'dotted' ? [2, 3] : [6, 4];
@@ -462,7 +466,7 @@ function paintTop(ctx, w, h) {
             ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, T.ctx); ctx.beginPath(); if (projEnd > n - 1 && trace(ctx, f, n - 1, projEnd)) ctx.stroke(); ctx.setLineDash([]);
             // the name sits just right of the last candle, above the top side, where there are no candles to cover
             var xn = xi(n - 1 + 2), pn = P.at(ln, n - 1 + 2), yn = pn > 0 ? CF.yOf(pn) : null;
-            if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.min(xn, w - 52), yn - 10, CF.hexA(ac, T.label), 'left');
+            if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.max(free.l, Math.min(xn, free.r - 52)), yn - 10, CF.hexA(ac, T.label), 'left');
         });
         dots(ctx, L.pts, CF.hexA(ac, T.key));
     }
