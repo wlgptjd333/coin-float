@@ -85,3 +85,15 @@ test('rules the app keeps are kept, with its symbol and id', function () {
     assert.strictEqual(s(w({ id: undefined })).id, 'anew');
     ['vol', 'sc', 'exh', 'div', 'ind', 'brk'].forEach(function (k) { assert.ok(s(w({ kind: k })), k); });
 });
+
+test('a line alert\'s drawn part (from / to) as the app reads it', function () {
+    var s = sanitizer(), line = { kind: 'line', p1: 1, p2: 2, t1: 5, t2: 9 };
+    var r = s(w(Object.assign({ from: 5, to: -3 }, line)));
+    assert.deepStrictEqual([r.from, r.to], [5, 0]);
+    r = s(w(Object.assign({ from: '7.9', to: 'abc' }, line)));
+    assert.deepStrictEqual([r.from, r.to], [7, 0]);
+    r = s(w(line));
+    assert.deepStrictEqual([r.from, r.to], [0, 0]);                              // older rules: no ends, as before
+    r = s(w({ from: 5, to: 9 }));
+    assert.deepStrictEqual([r.from, r.to], [0, 0]);                              // only a line has them
+});
