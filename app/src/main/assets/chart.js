@@ -2315,6 +2315,14 @@ function applyTemplate(d) {
 // which group of intervals the chart is on, for the per-drawing "show on" switches (minutes / hours / days / weeks+months)
 function ivGroup() { var u = interval.slice(-1); return u === 'm' ? 'm' : u === 'h' ? 'h' : u === 'd' ? 'd' : 'w'; }
 function drawingVisible(d) { return !d.hide && (!d.vis || d.vis[ivGroup()] !== false); }
+// after an interval change: a selected drawing switched off for this interval (보임 tab) is not on screen, so it is no
+// longer selected (its bar stayed, and its invisible handles could still be dragged)
+function dropHiddenSel() {
+    if (DR.sel == null) return;
+    var d = DR.list.filter(function (x) { return x.id === DR.sel; })[0];
+    if (d && drawingVisible(d)) return;
+    DR.sel = null; refreshRail(); DR.redraw();
+}
 function undoDrawing(redo) {
     var h = DR.hist, from = redo ? h.future : h.past, to = redo ? h.past : h.future;
     if (!from.length) { toast(redo ? '다시 할 것이 없어요' : '되돌릴 것이 없어요'); return; }
@@ -2374,7 +2382,12 @@ var DR = {
         });
         this.hist = { past: [], future: [], snap: JSON.stringify(this.list) };
         this.nextId = this.list.reduce(function (m, d) { return Math.max(m, d.id || 0); }, 0) + 1;
-        this.sel = null; this.draft = null; this.measure = null; this.redraw();
+        this.sel = null; this.draft = null; this.measure = null;
+        // the last coin's selection bar, armed delete-all and half-done gesture belong to drawings that are gone now
+        gesture = null;
+        if (trashArmed) { clearTimeout(trashArmed); trashArmed = null; }
+        if (this.tool) setTool(this.tool); else refreshRail();
+        this.redraw();
     },
     save: function (noHist) {
         // every change becomes a step that ↶ can take back (50 per coin)
@@ -3429,7 +3442,15 @@ function openCompare(back) {
 function rpAny() { return !!(CF._rp && CF._rp.any()); }
 function rpActive() { return !!(CF._rp && CF._rp.active()); }
 function rpPicking() { return !!(CF._rp && CF._rp.picking()); }
-function replayEnd(silent) { if (CF._rp) CF._rp.end(silent); }
+function replayEnd(silent, skipReload) { if (CF._rp) CF._rp.end(silent, skipReload); }
+// Another coin or interval is about to load: end a replay without first reloading the one we leave (that was a full
+// history request whose answer was thrown away), and without keeping the replay's cut-off candles as its cached copy.
+function leaveReplay() {
+    if (!rpAny()) return;
+    var cut = rpActive();
+    replayEnd(true, true);
+    if (cut) loadedKey = '';
+}
 
 // ---- day / week separators and the visible high and low --------------------------------------------------------
 function periodKey(t) { var d = tz(t); return curSec() >= 86400 ? Math.floor((Date.UTC(d.Y, d.M, d.D) / 86400000 + 3) / 7) : d.Y * 400 + d.M * 32 + d.D; }
@@ -3612,13 +3633,13 @@ function onDown(e) {
     } else {
         if (DR.hidden) return;
         var sel = DR.list.filter(function (d) { return d.id === DR.sel; })[0];
-        var hk = sel && !sel.lock ? hitHandle(sel, p) : null;
-        if (hk) gesture = { mode: 'handle', d: sel, which: hk, startP: p, moved: false };
+        var hk = sel && !sel.lock && drawingVisible(sel) ? hitHandle(sel, p) : null;
+        if (hk) gesture = { mode: 'handle', d: sel, which: hk, startP: p, moved: false, snap: JSON.stringify(sel) };
         else {
             var d = hitDrawing(p);
             if (!d) { return; }
             DR.sel = d.id; refreshRail();
-            gesture = { mode: d.lock ? 'select' : 'move', d: d, startP: p, moved: false, orig: { a: px(d.a), b: d.b ? px(d.b) : null, c: d.c ? px(d.c) : null } };
+            gesture = { mode: d.lock ? 'select' : 'move', d: d, startP: p, moved: false, snap: d.lock ? null : JSON.stringify(d), orig: { a: px(d.a), b: d.b ? px(d.b) : null, c: d.c ? px(d.c) : null } };
         }
     }
     gesture.id = e.pointerId;
@@ -3697,7 +3718,17 @@ function onUp(e) {
     }
     DR.redraw();
 }
-function cancelGesture() { gesture = null; DR.draft = null; showHint(''); DR.redraw(); }
+// A drag that does not finish (a second finger for a pinch, the system taking the touch) puts the drawing back where
+// it was: it was moved on screen only, never saved, so it jumped back on the next start and its line alert stayed behind.
+function cancelGesture() {
+    var g = gesture; gesture = null; DR.draft = null;
+    if (g && g.d && g.moved && g.snap) {
+        var d = g.d, o = JSON.parse(g.snap);
+        Object.keys(d).forEach(function (k) { if (!(k in o)) delete d[k]; });
+        Object.keys(o).forEach(function (k) { d[k] = o[k]; });
+    }
+    showHint(''); DR.redraw();
+}
 function swallow(e) {
     if (gesture || Date.now() < swallowUntil) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }
 }
@@ -3990,18 +4021,39 @@ function setDrawingsHidden(on) {
     refreshRail(); DR.redraw();
     toast(DR.hidden ? '그린 선을 숨겼어요' : '그린 선을 다시 표시했어요');
 }
+// The undo on a delete toast puts the drawings back on the coin they were deleted from. The toast stays 8 s, long
+// enough to switch coins: putting them into DR.list then gave them to the coin on screen (and "undo delete all"
+// replaced that coin's drawings, and so its line alerts, with the old coin's).
+function undoDelete(sym, gone, select) {
+    var cur = sym === symbol, list = cur ? DR.list : (LS.get('dr.' + sym, []) || []), ids = {}, top = 0;
+    if (!gone.length) return;
+    list.forEach(function (d) { ids[d.id] = 1; top = Math.max(top, d.id || 0); });
+    if (cur) top = Math.max(top, DR.nextId - 1);
+    // a drawing made since (after a switch away and back) may have taken a deleted one's number
+    var back = gone.map(function (d) { if (ids[d.id]) d.id = ++top; ids[d.id] = 1; return d; });
+    if (cur) DR.nextId = Math.max(DR.nextId, top + 1);
+    if (!cur) {
+        list = list.concat(back); LS.set('dr.' + sym, list.slice(-100));
+        drSaveHooks.forEach(function (fn) { try { fn(sym, list); } catch (e) { console.error(e); } });
+        toast(symLabel(sym) + ' 그림을 되돌렸어요');
+        return;
+    }
+    DR.list = list.concat(back); if (select) DR.sel = back[0].id;
+    DR.save(); DR.redraw(); refreshRail();
+}
 function onTrash() {
+    var sym = symbol;
     if (DR.sel != null) {
         var gone = DR.list.filter(function (d) { return d.id === DR.sel; });
         DR.list = DR.list.filter(function (d) { return d.id !== DR.sel; }); DR.sel = null; DR.save(); DR.redraw(); refreshRail();
-        if (gone.length) toast('그림을 지웠어요', '되돌리기', function () { DR.list = DR.list.concat(gone); DR.sel = gone[0].id; DR.save(); DR.redraw(); refreshRail(); });
+        if (gone.length) toast('그림을 지웠어요', '되돌리기', function () { undoDelete(sym, gone, true); });
         return;
     }
     if (!DR.list.length && !DR.measure) { toast('지울 그림이 없어요'); return; }
     if (trashArmed) {
         clearTimeout(trashArmed); trashArmed = null;
         var all = DR.list.slice(); DR.list = []; DR.measure = null; DR.save(); DR.redraw(); refreshRail();
-        if (all.length) toast('그림 ' + all.length + '개를 지웠어요', '되돌리기', function () { DR.list = all; DR.save(); DR.redraw(); refreshRail(); });
+        if (all.length) toast('그림 ' + all.length + '개를 지웠어요', '되돌리기', function () { undoDelete(sym, all, false); });
         return;
     }
     trashArmed = setTimeout(function () { trashArmed = null; refreshRail(); }, 2500);
@@ -4036,8 +4088,8 @@ function markInterval() {
 }
 function changeInterval(i) {
     if (i === interval) return;
-    if (rpAny()) replayEnd(true, true);
-    interval = i; LS.set('interval', i); markInterval(); reload(false);
+    leaveReplay();
+    interval = i; LS.set('interval', i); markInterval(); dropHiddenSel(); reload(false);
 }
 
 // ---- sheets, settings, indicator catalog & profiles -> moved to chart_sheets.js -------------------------------------
@@ -5190,14 +5242,14 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     var next = String(sym || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
     if (!next) return;
     if (force && SEC[force] && force !== interval) {                    // opened from an alert: show its interval
-        if (rpAny()) replayEnd(true, true);
-        interval = force; LS.set('interval', force); markInterval();
+        leaveReplay();
+        interval = force; LS.set('interval', force); markInterval(); dropHiddenSel();
         if (started && next === symbol && candles.length) { reload(false); return; }
     }
     if (defaultInterval && !started && !LS.get('interval', null)) { interval = normInterval(defaultInterval); markInterval(); }
     if (started && next === symbol && candles.length) return;
     started = true;
-    if (rpAny()) replayEnd(true, true);
+    leaveReplay();
     symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); if (CF._strips) CF._strips.onSymbol();
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
     DR.load(); reload(true);

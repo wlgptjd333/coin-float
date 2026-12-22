@@ -1109,11 +1109,20 @@ function webTestNotify() {
     webChime();
     CF.toast('테스트 알림을 보냈어요');
 }
+// A request that never answers (a network change, a laptop waking up) gives up after WEB_FETCH_MS: until it settled, the
+// check stayed busy and no alert of the tab was checked again.
+var WEB_FETCH_MS = 8000;
+function webTimeout(p) {
+    return new Promise(function (res) {
+        var t = setTimeout(function () { res(null); }, WEB_FETCH_MS);
+        p.then(function (v) { clearTimeout(t); res(v); }, function () { clearTimeout(t); res(null); });
+    });
+}
 function webFetchBars(sym, iv, now) {
     if (/^VAR-/.test(sym)) return Promise.resolve(null);
     if (/^HL-/.test(sym) && CF.hlCoin && CF.hlPost) {
         var span = (IV_MS[iv] || 60000) * 502;
-        return CF.hlCoin(sym).then(function (coin) {
+        return webTimeout(CF.hlCoin(sym).then(function (coin) {
             return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: now - span, endTime: now } });
         }).then(function (rows) {
             if (!Array.isArray(rows)) return null;
@@ -1122,18 +1131,20 @@ function webFetchBars(sym, iv, now) {
                 var v = +k.v || 0;
                 return { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: v, tb: v / 2 };
             });
-        }, function () { return null; });
+        }, function () { return null; }));
     }
     if (!/USDT$/.test(sym)) return Promise.resolve(null);
-    return fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=501')
+    return webTimeout(fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=501')
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (rows) {
             if (!Array.isArray(rows)) return null;
             var cur = webCurOpen(iv, now);
-            return rows.filter(function (k) { return +k[0] < cur; }).map(function (k) {
+            // Binance's last row is the candle still forming by the exchange's clock: dropped, so a computer clock that
+            // runs fast never has a candle checked (and marked seen) before it has closed
+            return rows.slice(0, -1).filter(function (k) { return +k[0] < cur; }).map(function (k) {
                 return { t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], tb: +k[9] };
             });
-        }, function () { return null; });
+        }, function () { return null; }));
 }
 // The newest candle each rule has seen (data.seen) is kept: a rule that is new, edited or switched on again starts at the
 // newest closed candle, a reopened tab goes on where it stopped.
@@ -1164,10 +1175,15 @@ function webNotify(events) {
     webChime();
 }
 var webBusy = false, webMiss = {};
+// With several tabs open only one watches (the holder of a Web Lock; the next tab takes over when it closes): each tab
+// used to open its own sockets and check on its own, and the same signal reached two tabs within milliseconds, before
+// either saw the other's booking, so it rang twice. Browsers without Web Locks keep every tab watching.
+var webLeader = !(window.navigator && navigator.locks && navigator.locks.request);
 var WEB_SETTLE = 2500, WEB_CATCHUP = 48;               // the exchange needs a moment after the close to serve the final candle
 function webCheckAlerts() {
-    if (hasBridge || webBusy || !allOn()) return;
-    webLiveWatch();
+    if (hasBridge || !allOn() || !webLeader) return;
+    webLiveWatch();                                     // revives silent sockets even while a download is still out
+    if (webBusy) return;
     var now = Date.now(), groups = {};
     data.rules.forEach(function (r) {
         var last = webLastClosed(r.interval, now - WEB_SETTLE), k = r.symbol + '|' + r.interval;
@@ -1228,7 +1244,7 @@ function webLiveClose() {
 }
 function webLiveSync() {
     var want = {};
-    if (allOn()) data.rules.forEach(function (r) { if (r.on && isLive(r)) want[r.symbol + '|' + r.interval] = 1; });
+    if (allOn() && webLeader) data.rules.forEach(function (r) { if (r.on && isLive(r)) want[r.symbol + '|' + r.interval] = 1; });
     var keys = Object.keys(want).sort(), key = keys.join();
     if (key === wl.key) return;
     wl.key = key; wl.wait = 3000; wl.feeds = {};
@@ -1324,11 +1340,21 @@ CF.alertsStartOver = function () {
 load();
 if (!hasBridge) {
     store();
+    if (!webLeader) navigator.locks.request('cf-alert-watcher', function () {
+        webLeader = true; webLiveSync(); webCheckAlerts();
+        return new Promise(function () { /* held until the tab closes */ });
+    });
     webCheckAlerts();
     setInterval(webCheckAlerts, 20000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) webCheckAlerts(); });
-    // another tab changed the rules or fired one
-    window.addEventListener('storage', function (e) { if (e.key === 'cf.alertsDev') { readStore(); webLiveSync(); refreshBadge(); refreshMarkers(); } });
+    // another tab changed the rules or fired one: a fresh alert shows in this tab's ticker too
+    var tickedAt = Date.now();
+    window.addEventListener('storage', function (e) {
+        if (e.key !== 'cf.alertsDev') return;
+        readStore(); webLiveSync(); refreshBadge(); refreshMarkers();
+        var h = data.history && data.history[0];
+        if (!webLeader && h && h.at > tickedAt && Date.now() - h.at < 180000) { tickedAt = h.at; showEventTicker(h); }
+    });
 } else {
     // in the Android app: surface a very recent (< 3 min) fired alert on the current symbol in the top ticker bar
     var checkAppRecent = function () {
@@ -1340,5 +1366,5 @@ if (!hasBridge) {
     setInterval(function () { if (CF.active() && !document.hidden) { load(); checkAppRecent(); } }, 60000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); checkAppRecent(); } });
 }
-window.__alerts = { data: function () { return data; }, openList: openList, openForm: openForm, load: load, webEvalRule: webEvalRule, check: webCheckAlerts };
+window.__alerts = { data: function () { return data; }, openList: openList, openForm: openForm, load: load, webEvalRule: webEvalRule, check: webCheckAlerts, leader: function () { return webLeader; } };
 })();
