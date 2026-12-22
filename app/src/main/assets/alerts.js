@@ -363,7 +363,7 @@ function ruleRow(r) {
         if (cur) { cur.on = want; if (want) webRebase(cur.id); store(); }
         openList();
     };
-    row.onclick = function () { openForm(r); };
+    row.onclick = function () { openForm(r, null, null, openList); };
     return row;
 }
 // a row that folds a group open and shut
@@ -466,13 +466,7 @@ function openSettings() {
     }
     rows.push(alertProfilesBox());
     rows.push(CF.noteRow('투자 조언이 아니에요.'));
-    CF.openSheet('알람 설정', rows);
-    var h = document.querySelector('#sheet h3');
-    if (h && !h.querySelector('.back')) {
-        var bk = el('button', 'back', '‹'); bk.setAttribute('aria-label', '뒤로');
-        bk.onclick = function () { openList(); };
-        h.insertBefore(bk, h.firstChild);
-    }
+    CF.openSheet('알람 설정', rows, null, openList);
 }
 // Screen off: alerts on candles shorter than this many minutes are checked together once per period (0 = every close).
 // The app keeps the value; the presets and the custom field match the floating window's refresh interval setting.
@@ -573,29 +567,25 @@ function newRule(k) {
     return kindDefaults({ id: uid(), symbol: CF.symbol(), interval: curIv(), on: true, once: false, live: true, mult: 4, vlen: 20, minBody: 0.2, src: 'rsi', reg: false, hid: true,
         up: true, down: true, len: 20, right: 3, volMult: 1.5, emaFilter: false, rsiFilter: false, deltaFilter: false, cond: 'bbsq', bbm: 2, t1: 0, p1: 0, t2: 0, p2: 0, label: '', drawing: '' }, k);
 }
-function backButton(fn) {
-    var h = document.querySelector('#sheet h3'); if (!h || h.querySelector('.back')) return;
-    var bk = el('button', 'back', '‹'); bk.setAttribute('aria-label', '뒤로'); bk.onclick = fn;
-    h.insertBefore(bk, h.firstChild);
-}
 function openKinds() {
     var hl = /^HL-/.test(CF.symbol());                                 // no buy / sell split there: that kind could never fire
     CF.openSheet('알람 추가', KINDS.filter(function (k) { return !hl || k[0] !== 'sc'; }).map(function (k) {
         var row = el('div', 'row-opt nav', '<span class="rt">' + esc(k[1]) + '<small>' + esc(k[2]) + '</small></span><span class="chev" aria-hidden="true"></span>');
         row.setAttribute('role', 'button');
-        row.onclick = function () { openForm(null, null, k[0]); };
+        row.onclick = function () { openForm(null, null, k[0], openKinds); };
         return row;
-    }));
-    backButton(openList);
+    }), null, openList);
 }
-function openForm(rule, preset, kind) {
+// back: the sheet it was opened from (none: opened from the chart, by a drawn line or a price)
+function openForm(rule, preset, kind, back) {
     if (!rule && noCandles(CF.symbol())) { CF.toast('이 종목은 알람을 쓸 수 없어요'); return; }
     formAdv = false; ivMore = false;
     if (rule) {
         draft = { orig: rule, r: JSON.parse(JSON.stringify(rule)) };
         if (draft.r.vlen == null) draft.r.vlen = 20;
         if (draft.r.minBody == null) draft.r.minBody = 0;
-    } else draft = { orig: null, picked: !!kind, r: Object.assign(newRule(kind || (preset && preset.kind) || 'vol'), preset || {}) };
+    } else draft = { orig: null, r: Object.assign(newRule(kind || (preset && preset.kind) || 'vol'), preset || {}) };
+    draft.back = back ? function () { draft = null; back(); } : null;
     renderForm();
 }
 // ---- the alert in one sentence, on top of its form ------------------------------------------------------------------------
@@ -707,7 +697,7 @@ function renderForm() {
         if (formAdv) rows = rows.concat(adv);
     }
     var foot = el('div', 'dfoot', '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">' + (draft.orig ? '저장' : '알람 켜기') + '</button></div>');
-    foot.querySelector('.cancel').onclick = function () { draft = null; openList(); };
+    foot.querySelector('.cancel').onclick = function () { if (draft.back) openList(); else CF.closeSheet(); draft = null; };
     foot.querySelector('.ok').onclick = function () {
         var rule = draft.r; rule.on = true;
         if (rule.kind === 'line' && (rule.t1 === rule.t2 || rule.p1 === rule.p2)) rule.emaFilter = false;
@@ -729,8 +719,7 @@ function renderForm() {
         };
         rows.push(del);
     }
-    CF.openSheet(kindName(r.kind) + ' 알람', rows, foot);
-    if (!fromLine) backButton(draft.picked ? function () { draft = null; openKinds(); } : function () { draft = null; openList(); });
+    CF.openSheet(kindName(r.kind) + ' 알람', rows, foot, draft.back);
 }
 
 // ---- lines drawn on the chart --------------------------------------------------------------------------------------------

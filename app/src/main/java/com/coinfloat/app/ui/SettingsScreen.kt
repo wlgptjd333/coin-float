@@ -148,11 +148,12 @@ fun SettingsScreen(
     val cutoutHoriz = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
     // Registered before TradingViewChartScreen so chart sheets / immersive mode consume Back first,
     // then Back returns to Settings (if opened via 테마/계정) or Home instead of exiting the app immediately.
-    BackHandler(enabled = selectedTab != SettingsViewModel.TAB_HOME) {
+    fun goBack() {
         val target = if (selectedTab == SettingsViewModel.TAB_CHART) returnTab else SettingsViewModel.TAB_HOME
         returnTab = SettingsViewModel.TAB_HOME
         viewModel.selectTab(target)
     }
+    BackHandler(enabled = selectedTab != SettingsViewModel.TAB_HOME) { goBack() }
     androidx.compose.runtime.CompositionLocalProvider(com.coinfloat.app.ui.theme.LocalUpDown provides upDown) {
     Scaffold(
         containerColor = windowBg,
@@ -240,6 +241,7 @@ fun SettingsScreen(
                     webHolder = chartWeb,
                     pendingInterval = pendingChartInterval,
                     onIntervalShown = viewModel::chartIntervalShown,
+                    onLeaveChart = ::goBack,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {

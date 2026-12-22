@@ -438,7 +438,7 @@ function deleteAccount() {
         if (!/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(e.message || '')) { deleting = false; CF.toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요'); return; }
         afterSignIn = { uid: targetUid, fn: deleteAccount };
         if (isApp) { CF.toast('본인 확인을 위해 다시 로그인해 주세요'); appSignIn(); return; }
-        CF.openSheet('본인 확인이 필요해요', [CF.noteRow('클라우드 설정은 삭제했어요. 계정까지 지우려면 Google로 한 번 더 로그인해 주세요.'), webButton()]);
+        CF.openSheet('본인 확인이 필요해요', [CF.noteRow('클라우드 설정은 삭제했어요. 계정까지 지우려면 Google로 한 번 더 로그인해 주세요.'), webButton()], null, function () { afterSignIn = null; deleting = false; reopen(); });
         if (CF._sheets && CF._sheets.setOnClose) CF._sheets.setOnClose(function () {
             if (afterSignIn && afterSignIn.fn === deleteAccount) { afterSignIn = null; deleting = false; }
         });
@@ -449,7 +449,7 @@ function confirmDelete() {
         CF.noteRow(esc(session.email) + ' 로그인 정보와 클라우드에 저장된 설정이 영구히 삭제돼요. 되돌릴 수 없어요. 이 기기의 설정은 그대로 남고, 언제든 다시 가입할 수 있어요.'),
         row('계정 삭제', '로그인 정보와 클라우드 설정 삭제', deleteAccount),
         row('취소', '', reopen)
-    ]);
+    ], null, reopen);
 }
 
 // ---- the settings sheet -------------------------------------------------------------------------------------------
@@ -492,7 +492,7 @@ if (/[?&]account=1\b/.test(location.search)) setTimeout(function () {
     try {
         var u = new URLSearchParams(location.search); u.delete('account');
         var qs = u.toString();
-        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+        history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
     } catch (e) { /* ignore */ }
     if (CF.openSync) CF.openSync();
 }, 1500);

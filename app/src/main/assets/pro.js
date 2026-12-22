@@ -486,9 +486,11 @@ function briefOpen() {
     var bg = document.getElementById('sheet_bg'), h = document.querySelector('#sheet h3 span');
     return !!(bg && bg.classList.contains('show') && h && h.textContent.indexOf('시장 브리핑') === 0);
 }
-function openBrief(forceRefresh) {
+var briefBack = null;                       // where ‹ leads: 지표, the app's 홈, or nowhere (opened from the chart)
+function openBrief(forceRefresh, back) {
     var sym = CF.symbol();
     if (!/USDT$/.test(sym) || /^(HL|VAR)-/.test(sym)) { CF.toast('시장 브리핑은 바이낸스 선물 종목에서 볼 수 있어요'); return; }
+    if (forceRefresh !== true) briefBack = back || null;
     var base = sym.replace(/USDT$/, ''), seq = ++briefSeq;
     var cached = forceRefresh !== true && briefCache[sym];
     if (cached && Date.now() - cached.at < 30000) {
@@ -497,7 +499,7 @@ function openBrief(forceRefresh) {
     } else {
         var ph = el('div', 'note', '불러오는 중…');
         ph.style.minHeight = '48vh';
-        CF.openSheet('시장 브리핑 · ' + esc(base), [ph]);
+        CF.openSheet('시장 브리핑 · ' + esc(base), [ph], null, briefBack);
     }
     briefData(sym, forceRefresh === true).then(function (d) {
         briefCache[sym] = { d: d, at: Date.now() };
@@ -506,7 +508,7 @@ function openBrief(forceRefresh) {
     }).catch(function () {
         if (seq !== briefSeq || cached || !briefOpen()) return;
         var b = el('button', 'reset', '다시 시도'); b.onclick = function () { openBrief(true); };
-        CF.openSheet('시장 브리핑 · ' + esc(base), [el('div', 'note', '불러오지 못했어요. 인터넷 연결을 확인해 주세요.'), b]);
+        CF.openSheet('시장 브리핑 · ' + esc(base), [el('div', 'note', '불러오지 못했어요. 인터넷 연결을 확인해 주세요.'), b], null, briefBack);
     });
 }
 // ---- 7-year measured edge meter card (Summary tab, top) ----
@@ -666,7 +668,7 @@ function renderBrief(d, base) {
             });
         }
         rows.push(CF.noteRow('투자 조언이 아니에요.'));
-        CF.openSheet('시장 브리핑 · ' + esc(base), rows);
+        CF.openSheet('시장 브리핑 · ' + esc(base), rows, null, briefBack);
         return;
     }
 
@@ -712,7 +714,7 @@ function renderBrief(d, base) {
                 rows.push(card);
             });
         }
-        CF.openSheet('시장 브리핑 · ' + esc(base), rows);
+        CF.openSheet('시장 브리핑 · ' + esc(base), rows, null, briefBack);
         gradeTheses(function () {
             if (briefTab === 'th' && briefOpen()) renderBrief(d, base);
         });
@@ -779,7 +781,7 @@ function renderBrief(d, base) {
     var again = el('button', 'reset', '새로 고침'); again.onclick = function () { openBrief(true); }; rows.push(again);
     var t = new Date(d.at);
     rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · 투자 조언이 아니에요'));
-    CF.openSheet('시장 브리핑 · ' + esc(base), rows);
+    CF.openSheet('시장 브리핑 · ' + esc(base), rows, null, briefBack);
 }
 var btn = document.getElementById('brief_btn');
 if (btn) btn.onclick = openBrief;

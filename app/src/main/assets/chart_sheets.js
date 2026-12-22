@@ -58,19 +58,33 @@ function syncSheetOpen() {
     var pr = $('pane_resizers'); if (pr) pr.style.pointerEvents = open ? 'none' : '';
     if (open && _.activePane()) _.setActivePane(0);
 }
-function openSheet(title, rows, footer) {
-    settingsKey = null; sheetOnClose = null;
+// Every sheet opened from another one has a ‹ (also Android's Back, the browser's Back and Esc: cfBack presses it). It returns to
+// the sheet it came from, scrolled where it was left.
+var sheetY = {}, goingBack = false;
+function sheetTitle() { var t = $('sheet').querySelector(':scope > h3 span'); return t ? t.textContent : ''; }
+function keepY() { if ($('sheet_bg').classList.contains('show')) sheetY[sheetTitle()] = $('sheet').scrollTop; }
+function addBack(fn) {
+    var h = $('sheet').querySelector(':scope > h3'); if (typeof fn !== 'function' || !h) return;
+    var b = document.createElement('button'); b.className = 'back'; b.textContent = '‹'; b.setAttribute('aria-label', '뒤로');
+    b.onclick = function () { goingBack = true; try { fn(); } finally { goingBack = false; } };
+    h.insertBefore(b, h.firstChild);
+}
+// back: where ‹ leads (none: the sheet was opened from the chart itself, and only closes)
+function openSheet(title, rows, footer, back) {
+    keepY(); settingsKey = null; sheetOnClose = null;
     var bg = $('sheet_bg'), s = $('sheet');
     var wasOpen = bg.classList.contains('show');
-    var prevTitle = (s.querySelector(':scope > h3 span') || {}).textContent || '';
+    var prevTitle = sheetTitle();
     s.innerHTML = '<h3><span>' + title + '</span><button class="x" aria-label="닫기">✕</button></h3>';
     s.querySelector('.x').onclick = closeSheet;
+    addBack(back);
     rows.forEach(function (r) { s.appendChild(r); });
     if (footer) s.appendChild(footer);
     bg.classList.remove('live', 'find', 'cfg');
     if (!wasOpen) bg.classList.add('show');
-    if (!wasOpen || prevTitle !== title) s.scrollTop = 0;
     applySheetH();
+    if (goingBack) s.scrollTop = sheetY[sheetTitle()] || 0;
+    else if (!wasOpen || prevTitle !== sheetTitle()) s.scrollTop = 0;
     syncSheetOpen();
     backState();
 }
@@ -111,7 +125,7 @@ function closeSheet() {
     var ae = document.activeElement;
     if (ae && $('sheet').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && typeof ae.blur === 'function') ae.blur();
     $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
-    tplOpenKey = null; setsOpen = false; advOpen = {}; helpTab = {}; thMore = false; tapAnchor = null;
+    tplOpenKey = null; setsOpen = false; advOpen = {}; helpTab = {}; thMore = false; tapAnchor = null; sheetY = {};
     var pad = $('sheet').querySelector(':scope > .anchor-pad'); if (pad) pad.remove();
     syncSheetOpen();
     var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
@@ -222,10 +236,6 @@ var IND_KW = {
     auto: 'auto analysis support resistance trendline trend line fractal swing 자동 분석 지지 저항 추세선 프랙탈 피보나치 fib 변곡',
     levels: 'key levels pdh pdl pwh pwl previous day week high low open 전일 전주 고가 저가 시가 레벨'
 };
-function backToIndicators() {
-    var y = $('sheet').scrollTop;
-    return function () { openIndicators(); $('sheet').scrollTop = y; };
-}
 var IND_FAV = LS.get('indFav', null); if (IND_FAV && !Array.isArray(IND_FAV)) IND_FAV = null;
 var indTab = LS.get('indTab', 'all');
 if (['all', 'fav', 'basic', 'flow', 'tools'].indexOf(indTab) < 0) indTab = 'all';
@@ -253,7 +263,7 @@ function switchRow(text, sub, key, gear, showStar) {
             if (indTab === 'fav') { var sy = $('sheet').scrollTop; openIndicators(); $('sheet').scrollTop = sy; }
             return;
         }
-        if (hasGear && e.target.closest('.gear')) { openSettings(key, backToIndicators()); return; }
+        if (hasGear && e.target.closest('.gear')) { openSettings(key, openIndicators); return; }
         ind[key] = !ind[key]; LS.set('ind', ind);
         _.clearHiddenKey(key);
         b.querySelector('.switch').classList.toggle('on', ind[key]);
@@ -479,15 +489,16 @@ function helpBox(text) {
 function helpTextOf(key) { return HELP[key] || ''; }
 function openSettings(key, back) {
     var def = SCHEMA[key]; if (!def) return;
-    sheetOnClose = null;
+    sheetOnClose = null; keepY();
     if (settingsKey !== key) tplOpenKey = null;
     var sheet = $('sheet'), keep = settingsKey === key ? sheet.scrollTop : 0;
     settingsKey = key; sheet.innerHTML = '';
     var h = document.createElement('h3');
-    h.innerHTML = (back ? '<button class="back" aria-label="뒤로">‹</button>' : '') + '<span>' + def.title + '</span><button class="x" aria-label="닫기">✕</button>';
+    h.innerHTML = '<span>' + def.title + '</span><button class="x" aria-label="닫기">✕</button>';
     h.querySelector('.x').onclick = closeSheet;
-    if (back) h.querySelector('.back').onclick = back;
     sheet.appendChild(h);
+    addBack(back);
+    if (goingBack) keep = sheetY[sheetTitle()] || 0;
     var rerender = function () { openSettings(key, back); };
     var help = helpTextOf(key);
     if (help) {
@@ -535,9 +546,11 @@ function openSettings(key, back) {
     backState();
 }
 $('cfg_btn').onclick = function () { openSettings('chart'); };
-window.openChartSettingsAt = function (what) {
+// The app opened this sheet from another screen (홈, 설정): ‹ goes back to that screen, not to the chart.
+CF.leaveChart = function () { closeSheet(); CF.bridge('leaveChart'); };
+window.openChartSettingsAt = function (what, back) {
     helpTab.chart = false;
-    openSettings('chart');
+    openSettings('chart', back);
     setTimeout(function () {
         if (settingsKey !== 'chart' || !$('sheet_bg').classList.contains('show')) return;
         var sh = $('sheet'), t = null;
@@ -739,14 +752,15 @@ function indSpecs() {
         ]
     };
 }
+var indQ = '';                                                       // what the 지표 search holds, kept for the way back
 function openIndicators() {
-    settingsKey = null;
+    var q0 = goingBack ? indQ : ''; indQ = '';
     var sp = indSpecs(), flowAll = sp.flowCore.concat(sp.flowPro), allSpecs = sp.basic.concat(flowAll, sp.tools);
     var cmpNames = _.cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ');
     var toolNavRows = function () {
         return [
-            navRow('시장 브리핑', '', function () { if (CF.openBrief) CF.openBrief(); }),
-            navRow('코인 비교', cmpNames, _.openCompare),
+            navRow('시장 브리핑', '', function () { if (CF.openBrief) CF.openBrief(false, openIndicators); }),
+            navRow('코인 비교', cmpNames, function () { _.openCompare(openIndicators); }),
             navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); })
         ];
     };
@@ -767,24 +781,22 @@ function openIndicators() {
         };
         tabBar.appendChild(b);
     });
-    var rows = [
-        indSearchBox('지표 검색', false, function (q) {
-            if (indTab === 'all') return [];
-            var out = [];
-            allSpecs.forEach(function (x) {
-                var hay = (x[0] + ' ' + x[1] + ' ' + x[2] + ' ' + (IND_KW[x[2]] || '')).toLowerCase();
-                if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(switchRow(x[0], x[1], x[2], true, true));
-            });
-            toolNavRows().forEach(function (r) {
-                if (!r.classList || !r.classList.contains('row-opt')) return;
-                var hay = ((r.textContent || '') + ' ' + (r.getAttribute('data-kw') || '')).toLowerCase();
-                if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(r);
-            });
-            return out;
-        }),
-        tabBar,
-        setsBox()
-    ];
+    var searchRow = indSearchBox('지표 검색', false, function (q) {
+        if (indTab === 'all') return [];
+        var out = [];
+        allSpecs.forEach(function (x) {
+            var hay = (x[0] + ' ' + x[1] + ' ' + x[2] + ' ' + (IND_KW[x[2]] || '')).toLowerCase();
+            if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(switchRow(x[0], x[1], x[2], true, true));
+        });
+        toolNavRows().forEach(function (r) {
+            if (!r.classList || !r.classList.contains('row-opt')) return;
+            var hay = ((r.textContent || '') + ' ' + (r.getAttribute('data-kw') || '')).toLowerCase();
+            if (q.split(' ').every(function (tok) { return hay.indexOf(tok) >= 0; })) out.push(r);
+        });
+        return out;
+    });
+    searchRow.querySelector('input').addEventListener('input', function () { indQ = this.value; });
+    var rows = [searchRow, tabBar, setsBox()];
     if (indTab === 'fav') {
         var favs = allSpecs.filter(function (x) { return isIndFav(x[2]); });
         if (favs.length) {
@@ -824,6 +836,9 @@ function openIndicators() {
         sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     }
     openSheet('지표', rows);
+    if (!q0) return;
+    var inp = searchRow.querySelector('input'); inp.value = indQ = q0; inp.oninput();
+    $('sheet_bg').classList.add('find'); applySheetH(); $('sheet').scrollTop = sheetY['지표'] || 0;
 }
 function indSearchBox(placeholder, noHooks, crossTab) {
     var w = document.createElement('div'); w.className = 'isearch';

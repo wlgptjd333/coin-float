@@ -40,23 +40,24 @@ function openDrawingList() {
     openSheet('그린 것 · ' + CF.symbol(), rows);
 }
 
-function openTextSheet(d, isNew) {
+function openTextSheet(d, isNew, back) {
     var box = document.createElement('div'); box.className = 'fld';
     box.innerHTML = '<textarea class="code memo" rows="4" maxlength="500" placeholder="메모를 입력하세요"></textarea>';
     var ta = box.querySelector('textarea'); ta.value = d.text || '';
     var foot = document.createElement('div'); foot.className = 'dfoot';
     foot.innerHTML = '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">확인</button></div>';
     var done = false;
-    function finish(save) {
+    function finish(save, ret) {
         if (done) return; done = true;
         var t = ta.value.replace(/\s+$/, '');
         if (save && t) { d.text = t; if (isNew) { DR.list.push(d); DR.sel = d.id; } DR.save(); }
         else if (isNew) { /* nothing written: no drawing */ }
         SH.setOnClose(null); closeSheet(); DR.redraw(); refreshRail();
+        if (ret && back) back();
     }
-    foot.querySelector('.cancel').onclick = function () { finish(false); };
-    foot.querySelector('.ok').onclick = function () { finish(true); };
-    openSheet(isNew ? '텍스트' : '텍스트 수정', [box], foot);
+    foot.querySelector('.cancel').onclick = function () { finish(false, true); };
+    foot.querySelector('.ok').onclick = function () { finish(true, true); };
+    openSheet(isNew ? '텍스트' : '텍스트 수정', [box], foot, back && function () { finish(false, true); });
     SH.setOnClose(function () { finish(false); });
     setTimeout(function () { try { ta.focus(); } catch (e) { /* ignore */ } }, 50);
 }
@@ -138,7 +139,7 @@ function drStyle(d) {
         out.push(segRow('글자 크기', [[11, '작게'], [14, '보통'], [18, '크게'], [24, '아주 크게']], d.fs || 14, function (v) { d.fs = v; }));
         out.push(swRow('배경', !!d.tbg, function (v) { d.tbg = v; }));
         var ed = document.createElement('button'); ed.className = 'reset'; ed.textContent = '내용 고치기';
-        ed.onclick = function () { closeSheet(); openTextSheet(d, false); };
+        ed.onclick = function () { closeSheet(); openTextSheet(d, false, function () { openDrawingSettings(d); }); };
         out.push(ed);
         return out;
     }
