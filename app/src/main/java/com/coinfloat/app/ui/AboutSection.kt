@@ -129,7 +129,7 @@ fun InfoDialog(sheet: InfoSheet, onDismiss: () -> Unit) {
                     CircularProgressIndicator(Modifier.size(24.dp), color = Cf.Accent, strokeWidth = 2.dp)
                 }
             } else {
-                Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
                     DocText(body.removePrefix(title).removePrefix("CoinFloat $title").trim())
                 }
             }

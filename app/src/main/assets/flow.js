@@ -57,26 +57,26 @@ function lastPrice() { var c = CF.candles(); return c.length ? c[c.length - 1].c
 // =====================================================================================================
 function redraw() { CF.redraw(); }
 CF.defineSettings('oi', {
-    title: '미결제약정 (OI) 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('oi'); },
+    title: '미결제약정', onChange: function () { CF.styleSubs(); CF.refreshSub('oi'); },
     fields: [
         { k: 'mode', t: 'sel', label: '표시', def: 'line', opts: [['line', 'OI 선'], ['delta', '봉마다 OI 증감 막대'], ['both', '선 + 증감 막대']] },
         { k: 'color', t: 'color', label: '선 색', def: '#F59E0B' },
         { k: 'width', t: 'range', label: '선 두께', def: 2, min: 1, max: 4, step: 1, unit: 'px' },
-        { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액 ($)'], ['coin', '수량 (코인)']] }
+        { k: 'unit', t: 'sel', label: '단위', def: 'usd', opts: [['usd', '금액'], ['coin', '수량']] }
     ]
 });
 CF.defineSettings('liq', {
-    title: '실시간 청산 설정', onChange: function (c, k) { CF.styleSubs(); redraw(); if (liq.off) liqSyncFade(); if ((k == null || k === 'xex') && liq.key) { liqXStart(); CF.scheduleLegend(); } },
+    title: '실시간 청산', onChange: function (c, k) { CF.styleSubs(); redraw(); if (liq.off) liqSyncFade(); if ((k == null || k === 'xex') && liq.key) { liqXStart(); CF.scheduleLegend(); } },
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'xex', t: 'bool', label: 'Bybit · OKX · Bitget 청산 합산', def: false },
         { k: 'bars', t: 'bool', label: '하단 막대 그래프 표시', def: false },
         { t: 'sec', label: '버블' },
         { k: 'bubbles', t: 'bool', label: '차트에 청산 버블 표시', def: true },
-        { k: 'group', t: 'sel', label: '묶기', def: 'candle', opts: [['candle', '봉마다 합산 (롱 · 숏 각 1개)'], ['off', '청산 한 건씩']], showIf: function (c) { return c.bubbles; } },
-        { k: 'mode', t: 'sel', label: '기준', def: 'auto', opts: [['auto', '자동 (이 코인의 큰 청산만)'], ['fixed', '직접 지정']], showIf: function (c) { return c.bubbles && c.group !== 'off'; } },
-        { k: 'minUsd', t: 'num', label: '최소 금액 ($)', def: 100000, min: 0, max: 5000000, step: 1000, showIf: function (c) { return c.bubbles && (c.group === 'off' || c.mode === 'fixed'); } },
-        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.bubbles && c.group === 'off'; } },
+        { k: 'group', t: 'sel', label: '묶기', def: 'candle', opts: [['candle', '봉마다 합산'], ['off', '청산 한 건씩']], showIf: function (c) { return c.bubbles; } },
+        { k: 'mode', t: 'sel', label: '기준', def: 'auto', opts: [['auto', '자동'], ['fixed', '직접 지정']], showIf: function (c) { return c.bubbles && c.group !== 'off'; } },
+        { k: 'minUsd', t: 'num', label: '최소 금액 (달러)', def: 100000, min: 0, max: 5000000, step: 1000, showIf: function (c) { return c.bubbles && (c.group === 'off' || c.mode === 'fixed'); } },
+        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']], showIf: function (c) { return c.bubbles && c.group === 'off'; } },
         { k: 'flash', t: 'bool', label: '새 청산 반짝임', def: true, showIf: function (c) { return c.bubbles; } },
         { k: 'labelN', t: 'range', label: '금액 표시 개수', def: 3, min: 0, max: 20, step: 1, showIf: function (c) { return c.bubbles; } },
         { k: 'lpos', t: 'sel', label: '금액 위치', def: 'out', opts: [['out', '봉 바깥'], ['hover', '십자선만'], ['center', '버블 안']], showIf: function (c) { return c.bubbles && c.labelN > 0; } },
@@ -92,15 +92,15 @@ CF.defineSettings('liq', {
     ]
 });
 CF.defineSettings('trades', {
-    title: '대형 체결 설정', onChange: redraw,
+    title: '대형 체결', onChange: redraw,
     fields: [
         { t: 'sec', label: '어떤 체결을 보일까' },
-        { k: 'mode', t: 'sel', label: '기준', def: 'auto', opts: [['auto', '자동 · 큰 것만 (상위 0.1%)'], ['auto5', '자동 · 많이 (상위 0.5%)'], ['fixed', '직접 지정']] },
-        { k: 'floor', t: 'num', label: '자동일 때 최소 금액 ($)', def: 30000, min: 1000, max: 5000000, step: 1000, showIf: function (c) { return c.mode !== 'fixed'; } },
-        { k: 'fixed', t: 'num', label: '표시 기준 금액 ($)', def: 100000, min: 1000, max: 20000000, step: 10000, showIf: function (c) { return c.mode === 'fixed'; } },
+        { k: 'mode', t: 'sel', label: '기준', def: 'auto', opts: [['auto', '자동 · 큰 것만'], ['auto5', '자동 · 많이'], ['fixed', '직접 지정']] },
+        { k: 'floor', t: 'num', label: '자동일 때 최소 금액 (달러)', def: 30000, min: 1000, max: 5000000, step: 1000, showIf: function (c) { return c.mode !== 'fixed'; } },
+        { k: 'fixed', t: 'num', label: '표시 기준 금액 (달러)', def: 100000, min: 1000, max: 20000000, step: 10000, showIf: function (c) { return c.mode === 'fixed'; } },
         { t: 'sec', label: '어떻게 보일까' },
-        { k: 'group', t: 'sel', label: '묶기', def: 'candle', opts: [['off', '개별 체결'], ['candle', '봉마다 합산 (매수·매도 각 1개)']] },
-        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동 (봉 30개)'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']] },
+        { k: 'group', t: 'sel', label: '묶기', def: 'candle', opts: [['off', '개별 체결'], ['candle', '봉마다 합산']] },
+        { k: 'ttl', t: 'sel', label: '사라지는 시간', def: 'auto', opts: [['auto', '자동'], ['60', '1분'], ['300', '5분'], ['900', '15분'], ['3600', '1시간'], ['14400', '4시간'], ['0', '계속 표시']] },
         { k: 'flash', t: 'bool', label: '새 체결 반짝임', def: true },
         { k: 'labelN', t: 'range', label: '금액 표시 개수', def: 3, min: 0, max: 20, step: 1 },
         { k: 'lpos', t: 'sel', label: '금액 위치', def: 'out', opts: [['out', '봉 바깥'], ['hover', '십자선만'], ['center', '버블 안']], showIf: function (c) { return c.labelN > 0; } },
@@ -108,7 +108,7 @@ CF.defineSettings('trades', {
         { k: 'maxN', t: 'range', label: '최대 개수', def: 30, min: 5, max: 100, step: 5 },
         { k: 'size', t: 'range', label: '크기', def: 0.8, min: 0.2, max: 2.5, step: 0.1, unit: '×' },
         { k: 'maxR', t: 'range', label: '최대 크기', def: 14, min: 6, max: 40, step: 1, unit: 'px' },
-        { k: 'ring', t: 'bool', label: '테두리만 (속 비우기)', def: false },
+        { k: 'ring', t: 'bool', label: '테두리만', def: false },
         { k: 'opacity', t: 'range', label: '채우기 진하기', def: 16, min: 0, max: 90, step: 1, unit: '%', showIf: function (c) { return !c.ring; } },
         { k: 'lineA', t: 'range', label: '테두리 진하기', def: 60, min: 0, max: 100, step: 1, unit: '%' },
         { k: 'font', t: 'range', label: '금액 글자 크기', def: 9, min: 7, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.labelN > 0; } },
@@ -116,7 +116,7 @@ CF.defineSettings('trades', {
     ]
 });
 CF.defineSettings('depth', {
-    title: '호가 벽 설정', onChange: function (c, k) { if (k == null || k === 'xex') XB.sync(); if (k == null || k === 'group' || k === 'xex') walls.map.clear(); depthView.bins = null; redraw(); CF.scheduleLegend(); },
+    title: '호가 벽', onChange: function (c, k) { if (k == null || k === 'xex') XB.sync(); if (k == null || k === 'group' || k === 'xex') walls.map.clear(); depthView.bins = null; redraw(); CF.scheduleLegend(); },
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 호가 합산', def: false },
@@ -132,15 +132,15 @@ CF.defineSettings('depth', {
         { k: 'lpos', t: 'sel', label: '금액 위치', def: 'edge', opts: [['edge', '진한 막대 끝'], ['beside', '연한 막대 바깥']], showIf: function (c) { return c.labels; } },
         { t: 'sec', label: '벽 · 막대 세부', adv: true },
         { k: 'rowPx', t: 'range', label: '막대 두께', def: 6, min: 3, max: 14, step: 1, unit: 'px', showIf: function (c) { return c.bars; } },
-        { k: 'group', t: 'sel', label: '벽을 묶는 가격 폭', def: 'auto', opts: [['fine', '좁게 (가격의 0.02%)'], ['auto', '보통 (0.05%, BTC 약 $50)'], ['wide', '넓게 (0.1%)'], ['tick', '묶지 않음 (호가 한 칸)']] },
-        { k: 'minWall', t: 'num', label: '벽으로 볼 최소 금액 ($)', def: 60000, min: 5000, max: 50000000, step: 10000 },
-        { k: 'lstyle', t: 'sel', label: '표시 내용', def: 'amt', opts: [['amt', '금액만 (14.9M)'], ['dist', '금액 + 거리 (14.9M -1.6%)'], ['full', '자세히 (매수벽 · 가격 · 거리)']], showIf: function (c) { return c.labels; } },
+        { k: 'group', t: 'sel', label: '벽을 묶는 가격 폭', def: 'auto', opts: [['fine', '좁게'], ['auto', '보통'], ['wide', '넓게'], ['tick', '묶지 않음']] },
+        { k: 'minWall', t: 'num', label: '벽으로 볼 최소 금액 (달러)', def: 60000, min: 5000, max: 50000000, step: 10000 },
+        { k: 'lstyle', t: 'sel', label: '표시 내용', def: 'amt', opts: [['amt', '금액'], ['dist', '금액 + 거리'], ['full', '가격까지 모두']], showIf: function (c) { return c.labels; } },
         { k: 'font', t: 'range', label: '글자 크기', def: 10, min: 8, max: 15, step: 1, unit: 'px', showIf: function (c) { return c.labels; } },
         { k: 'lines', t: 'sel', label: '벽 점선', def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] }
     ]
 });
 CF.defineSettings('heat', {
-    title: '호가 히트맵 설정', onChange: function (c, k) { if ((k == null || k === 'range') && Heat.timer) heatRegrid(); if (k == null || k === 'deep' || k === 'range') XB.sync(); heatRecolor(); redraw(); },
+    title: '호가 히트맵', onChange: function (c, k) { if ((k == null || k === 'range') && Heat.timer) heatRegrid(); if (k == null || k === 'deep' || k === 'range') XB.sync(); heatRecolor(); redraw(); },
     fields: [
         { k: 'range', t: 'sel', label: '가격 범위', def: '3', opts: [['3', '현재가 ±3%'], ['5', '±5%'], ['10', '±10%']] },
         { k: 'deep', t: 'bool', label: '먼 호가까지 채우기', def: true, showIf: function (c) { return c.range !== '3'; } },
@@ -153,7 +153,7 @@ CF.defineSettings('heat', {
     ]
 });
 CF.defineSettings('bidask', {
-    title: '최우선 호가선 설정', onChange: function () { redraw(); CF.scheduleLegend(); },
+    title: '최우선 호가선', onChange: function () { redraw(); CF.scheduleLegend(); },
     fields: [
         { t: 'sec', label: '가격 라벨' },
         { k: 'label', t: 'sel', label: '위치', def: 'axis', opts: [['axis', '가격 축'], ['left', '차트 왼쪽'], ['right', '차트 오른쪽'], ['off', '숨김']] },
@@ -171,12 +171,12 @@ CF.defineSettings('bidask', {
     ]
 });
 CF.defineSettings('liqmap', {
-    title: '예상 청산맵 설정', onChange: redraw,
+    title: '예상 청산맵', onChange: redraw,
     fields: [
         { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'mode', t: 'sel', label: '보이기', def: 'top', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
         { k: 'count', t: 'range', label: '막대 개수', def: 12, min: 3, max: 30, step: 1, unit: '개', showIf: function (c) { return c.mode === 'top'; } },
-        { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'dual', opts: [['cyan', 'Ice Cyan'], ['dual', 'Cyan · Amber (방향 2색)'], ['amber', 'Amber'], ['custom', '직접 지정']] },
+        { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'dual', opts: [['cyan', 'Ice Cyan'], ['dual', 'Cyan · Amber'], ['amber', 'Amber'], ['custom', '직접 지정']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#38BDF8', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%' },
         { k: 'opacity', t: 'range', label: '막대 진하기', def: 32, min: 15, max: 90, step: 1, unit: '%' },
@@ -2205,7 +2205,7 @@ CF.registerFeature('bidask', {
 // Funding rate: past fundings per candle and the predicted next one (Binance USD-M)
 // =====================================================================================================
 CF.defineSettings('fund', {
-    title: '펀딩비 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('fund'); },
+    title: '펀딩비', onChange: function () { CF.styleSubs(); CF.refreshSub('fund'); },
     fields: [
         { k: 'pred', t: 'bool', label: '예상 펀딩비 선', def: true },
         { k: 'annual', t: 'bool', label: '수치에 연환산 함께 표시', def: true }
@@ -2285,7 +2285,7 @@ CF.registerFeature('fund', {
 // Long / short ratios: all accounts, top traders' positions, takers' buy / sell volume (Binance, last 30 days)
 // =====================================================================================================
 CF.defineSettings('lsr', {
-    title: '롱숏 비율 설정', onChange: function () { CF.styleSubs(); CF.refreshSub('lsr'); },
+    title: '롱숏 비율', onChange: function () { CF.styleSubs(); CF.refreshSub('lsr'); },
     fields: [
         { k: 'acc', t: 'bool', label: '전체 계정 롱숏 비율', def: true },
         { k: 'top', t: 'bool', label: '상위 트레이더 포지션 롱숏 비율', def: true },

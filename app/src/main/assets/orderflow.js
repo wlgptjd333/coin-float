@@ -387,7 +387,7 @@ function candleEnd(i) { var cs = CF.candles(); return i + 1 < cs.length ? cs[i +
 // Footprint
 // =====================================================================================================
 CF.defineSettings('fp', {
-    title: '풋프린트 설정', onChange: function (c, k) { if ((k == null || k === 'hist') && E.users && E.liveFirst) startHistory(E.liveFirst); fpSync(true); CF.redraw(); },
+    title: '풋프린트', onChange: function (c, k) { if ((k == null || k === 'hist') && E.users && E.liveFirst) startHistory(E.liveFirst); fpSync(true); CF.redraw(); },
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'hist', t: 'sel', label: '켤 때 불러올 과거 체결', def: '4', opts: [['1', '1시간'], ['2', '2시간'], ['4', '4시간'], ['8', '8시간'], ['12', '12시간']] },
@@ -641,7 +641,7 @@ CF.vpTrades(function (i) {
 // DOM ladder and time & sales: a panel on the right of the chart (the chart gets narrower, nothing is covered)
 // =====================================================================================================
 CF.defineSettings('dom', {
-    title: '호가 · 체결 패널 설정', onChange: function (c, k) { if ((k == null || k === 'fast') && dom.on) domFast(); if ((k == null || k === 'traded') && dom.on) domSyncStream(); domLayout(); domDraw(true); },
+    title: '호가 · 체결 패널', onChange: function (c, k) { if ((k == null || k === 'fast') && dom.on) domFast(); if ((k == null || k === 'traded') && dom.on) domSyncStream(); domLayout(); domDraw(true); },
     fields: [
         { k: 'width', t: 'range', label: '패널 너비', sub: '패널 왼쪽 가장자리를 끌어도 돼요', def: 38, min: 5, max: 60, step: 1, unit: '%' },
         { t: 'sec', label: '호가' },
@@ -649,7 +649,7 @@ CF.defineSettings('dom', {
         { k: 'cum', t: 'bool', label: '누적 잔량으로 막대 표시', def: false },
         { k: 'traded', t: 'bool', label: '가격별 최근 5분 체결량', def: true },
         { k: 'chg', t: 'bool', label: '잔량 변화 표시', def: true },
-        { k: 'fast', t: 'bool', label: '빠른 갱신 (0.1초)', def: false },
+        { k: 'fast', t: 'bool', label: '빠른 갱신', def: false },
         { t: 'sec', label: '체결' },
         { k: 'min', t: 'sel', label: '표시할 최소 금액', def: '1000', opts: [['0', '전체'], ['1000', '$1K'], ['10000', '$10K'], ['50000', '$50K'], ['100000', '$100K']] },
         { k: 'big', t: 'sel', label: '강조할 금액', def: '100000', opts: [['50000', '$50K'], ['100000', '$100K'], ['250000', '$250K'], ['1000000', '$1M']] }
@@ -990,7 +990,7 @@ CF.registerFeature('dom', {
 // Bybit & OKX share the multiplexed WebSocket hub in flow.js (FL.xHub) instead of opening duplicate sockets.
 // =====================================================================================================
 CF.defineSettings('xex', {
-    title: '거래소 합산 설정', onChange: function () { if (X.want) { xStop(); xStart(); } CF.redraw(); xcChanged(); },
+    title: '거래소 합산', onChange: function () { if (X.want) { xStop(); xStart(); } CF.redraw(); xcChanged(); },
     fields: [
         { k: 'by', t: 'bool', label: 'Bybit', def: true },
         { k: 'ok', t: 'bool', label: 'OKX', def: true },

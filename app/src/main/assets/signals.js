@@ -30,16 +30,16 @@ var EXH_AUTO = {
 };
 var EXH_15 = { mult: 3, range: 0.8, wick: 0.4 };
 CF.defineSettings('exh', {
-    title: '소진 마커 설정', onChange: function () { exh.key = ''; sc.key = ''; exhSync(); },
+    title: '소진 마커', onChange: function () { exh.key = ''; sc.key = ''; exhSync(); },
     fields: [
         { t: 'sec', label: '보일 마커' },
-        { k: 'sc', t: 'bool', label: '투매 (SC) · 보라색 점', def: true },
-        { k: 'low', t: 'bool', label: '저점 소진 (EXH) · 노란색 ▲', def: true },
-        { k: 'high', t: 'bool', label: '고점 소진 (EXH)', def: false },
+        { k: 'sc', t: 'bool', label: '투매 (보라색 점)', def: true },
+        { k: 'low', t: 'bool', label: '저점 소진 (노란색 세모)', def: true },
+        { k: 'high', t: 'bool', label: '고점 소진', def: false },
         { k: 'tags', t: 'bool', label: '이름 표시', def: false },
         { t: 'sec', label: '조건' },
         { k: 'auto', t: 'bool', label: '추천 값 쓰기', def: true },
-        { k: 'mult', t: 'num', label: '거래량 (직전 평균의 몇 배)', def: 3, min: 1.2, max: 20, step: 0.1, showIf: function (c) { return !c.auto; } },
+        { k: 'mult', t: 'num', label: '거래량 (평균의 몇 배)', def: 3, min: 1.2, max: 20, step: 0.1, showIf: function (c) { return !c.auto; } },
         { k: 'range', t: 'num', label: '봉 길이 최소 (%)', def: 0.8, min: 0.1, max: 20, step: 0.1, showIf: function (c) { return !c.auto; } },
         { k: 'wick', t: 'range', label: '꼬리로 되돌린 비율 최소', def: 40, min: 10, max: 90, step: 5, unit: '%', showIf: function (c) { return !c.auto; } },
         { k: 'len', t: 'num', label: '비교할 직전 봉 수', def: 20, min: 5, max: 100, step: 1 }
@@ -198,7 +198,7 @@ function exhLegend(i) {
     var cs = CF.candles(), c = cs[i], m = c && exh.byTime[c.time], scH = scLegend(i);
     if (scH && !m) return scH;
     if (m) {
-        var h = (scH ? scH + ' ' : '') + span(goldCol(), (m.dir > 0 ? 'EXH 저점 소진' : '고점 소진 (EXH)') + ' · 거래량 ' + m.ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(m.back * 100) + '%');
+        var h = (scH ? scH + ' ' : '') + span(goldCol(), (m.dir > 0 ? 'EXH 저점 소진' : '고점 소진') + ' · 거래량 ' + m.ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(m.back * 100) + '%');
         [0, 1].forEach(function (k) { if (m.ret[k] != null) h += ' ' + muted(hName(k) + ' 뒤') + ' ' + span(col(m.ret[k]), pctS(m.ret[k])); });
         if (m.broken != null) h += ' ' + muted(m.broken ? '꼬리 끝 다시 깨짐' : '꼬리 끝 지킴');
         else if (m.ret[1] == null) h += ' ' + muted(hName(1) + ' 지나는 중');
@@ -227,7 +227,7 @@ function exhSync() {
 // Sweeps of these levels and the turn back from them are what a counter-trend trade often waits for. Days and weeks are
 // the exchange's own (00:00 UTC, weeks from Monday), read from its daily and weekly candles every 10 minutes.
 CF.defineSettings('levels', {
-    title: '주요 레벨 설정', onChange: function () { CF.redrawNow(); CF.scheduleLegend(); },
+    title: '주요 레벨', onChange: function () { CF.redrawNow(); CF.scheduleLegend(); },
     fields: [
         { k: 'day', t: 'bool', label: '어제 고가 · 저가 (PDH · PDL)', def: true },
         { k: 'week', t: 'bool', label: '지난주 고가 · 저가 (PWH · PWL)', def: true },
@@ -235,7 +235,7 @@ CF.defineSettings('levels', {
         { k: 'wopen', t: 'bool', label: '이번 주 시작 가격 (WO)', def: false },
         { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']] },
         { k: 'labels', t: 'bool', label: '이름 표시', def: true },
-        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'axis', opts: [['axis', '가격 축 (깔끔)'], ['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
+        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'axis', opts: [['axis', '가격 축'], ['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
         { k: 'cDay', t: 'color', label: '하루 선 색', def: '#8FA3BF' },
         { k: 'cWeek', t: 'color', label: '한 주 선 색', def: '#D4A853' }
     ]
