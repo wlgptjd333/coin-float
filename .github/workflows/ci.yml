@@ -32,10 +32,6 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest
 
-      - name: Print app screenshots (temporary, for review)
-        if: always()
-        run: for f in app/build/screens/screen-*.png; do echo "SHOT $f"; base64 -w0 "$f"; echo; done
-
       - name: Keep the app screenshots
         if: always()
         uses: actions/upload-artifact@v4
