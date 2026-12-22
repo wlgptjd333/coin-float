@@ -211,5 +211,22 @@ CF.openSync = function (backFn) {
 };
 // a localStorage key whose value is part of collectSync() (the web's alert store is read into it as "alerts")
 function inSync(k) { if (typeof k !== 'string' || k.indexOf(PREFIX) !== 0) return false; var n = k.slice(PREFIX.length); return !isCacheKey(n) && !isDeviceKey(n); }
+// Two tabs of the chart in one browser: each holds the settings in memory and writes whole objects back (all indicator
+// settings at once, a coin's drawings at once). A tab left in the background kept what it read when it opened, and its
+// next edit wrote that old copy over what was changed meanwhile in the other tab (and the sync sent the loss on to the
+// other devices). Changed by another tab while this one was away, the settings are read again when it comes back: the page
+// reloads, as it does for a change from another device. The web's alert store is left to the alert screen, which reads it
+// again by itself.
+var otherTab = false;
+if (typeof window.addEventListener === 'function') window.addEventListener('storage', function (e) {
+    if (!document.hidden || otherTab || e.storageArea !== localStorage) return;
+    if (e.key == null || (inSync(e.key) && e.key !== PREFIX + 'alertsDev')) otherTab = true;
+});
+if (typeof document === 'object' && document) document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !otherTab) return;
+    otherTab = false;
+    if (CF._ && CF._.clearCfgSaveT) CF._.clearCfgSaveT();
+    location.reload();
+});
 CF.syncData = { inSync: inSync, collect: collect, importText: importText, collectSync: collectSync, applySync: function (o) { apply(validate(o), true); }, startedOverSince: startedOverSince, startOver: startOver };
 })();

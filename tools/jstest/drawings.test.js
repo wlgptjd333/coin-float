@@ -20,7 +20,8 @@ function sandbox(pieces) {
         store: store,
         LS: {
             get: function (k, d) { return Object.prototype.hasOwnProperty.call(store, k) ? JSON.parse(store[k]) : d; },
-            set: function (k, v) { store[k] = JSON.stringify(v); }
+            set: function (k, v) { store[k] = JSON.stringify(v); },
+            list: function (k) { var v = ctx.LS.get(k, null); return Array.isArray(v) ? v : []; }
         },
         symbol: 'BTCUSDT', interval: '15m', HEX: /^#[0-9a-f]{6}$/i,
         drSaveHooks: [], saved: [], toasts: [], calls: { rail: 0, tool: [], hint: [] },

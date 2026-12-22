@@ -13,7 +13,7 @@ var AUTH = 'https://identitytoolkit.googleapis.com/v1/accounts:', TOKEN = 'https
 var STORE = 'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/users/';
 // kept outside the "cf." prefix: those keys are what the settings file and the sync carry, and this must never travel
 var SESSION_KEY = 'cfauth', STATE_KEY = 'cfsync';
-var MAX_BYTES = 1000000, POLL_MS = 30000, RECHECK_HIDDEN_MS = 30000;
+var MAX_BYTES = 1000000, POLL_MS = 30000, RECHECK_HIDDEN_MS = 30000, NET_MS = 20000;
 var isApp = !!(B && typeof B.googleSignIn === 'function');
 var hasNativeAuth = !!(isApp && typeof B.authSessionGet === 'function' && typeof B.authSessionSave === 'function' && typeof B.authRefresh === 'function');
 
@@ -53,8 +53,11 @@ function saveSession() {
     if (hasNativeAuth) { lsSet(SESSION_KEY, null); return; }
     lsSet(SESSION_KEY, session);
 }
+// Every request has a time limit (the chart's CF.fetch, 20 s). One that hung on a connection that died without saying so
+// (a switch between Wi-Fi and mobile data) kept the sync "busy" for as long as it hung, minutes, and no edit went up meanwhile.
+function net(url, opt) { return CF.fetch ? CF.fetch(url, opt, null, NET_MS) : fetch(url, opt); }
 function json(url, body) {
-    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
+    return net(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
             if (!r.ok) { var e = new Error((j.error && j.error.message) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
             return j;
@@ -113,7 +116,7 @@ function token() {
 }
 function refreshToken() {
     if (hasNativeAuth) return nativeRefresh();
-    return fetch(TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(session.refresh) }).then(function (r) {
+    return net(TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(session.refresh) }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
             if (!r.ok) {
                 // only the server saying the sign-in is gone ends it; a network failure must not sign anyone out
@@ -128,6 +131,8 @@ function refreshToken() {
     });
 }
 function forget() {
+    // what is still on its way for the account signed out of is left to finish unheard (see epoch below)
+    epoch++; busy = false; choosing = false; lastError = ''; lastDone = 0;
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     clearInterval(pollTimer); pollTimer = 0;
     lsSet(SESSION_KEY, null); lsSet(STATE_KEY, null);
@@ -142,7 +147,7 @@ function api(url, opt, again) {
     return token().then(function (t) {
         var o = Object.assign({}, opt || {});
         o.headers = Object.assign({ Authorization: 'Bearer ' + t }, (opt && opt.headers) || {});
-        return fetch(url, o).then(function (r) {
+        return net(url, o).then(function (r) {
             if (r.status !== 401 || again || !session) return r;
             if (idToken === t) { idToken = null; idExpires = 0; }
             return api(url, opt, true);
@@ -159,12 +164,30 @@ function readDoc(name, metaOnly) {
         });
     });
 }
+// "at" is when a document was saved, and the newer of two edits wins by it, so all devices must mean the same clock by it.
+// It was each device's own clock: one set a few minutes fast won every conflict in that time, and one set slow lost
+// edits made after another device's. Firestore says when it saved each write (updateTime): the gap between that and
+// this device's clock (skew, kept between visits) is added to the times this device writes and compares.
+// The answer to a write used to be the whole document again (up to 1 MB, the text just sent); it is now asked for
+// with "at" only (mask), which still carries updateTime.
+var SKEW_KEY = 'cfsync.skew', skew = +lsGet(SKEW_KEY) || 0;
+function noteSkew(sent, got, updated) {
+    var srv = Date.parse(updated || '');
+    if (!isFinite(srv) || got - sent > 10000) return;              // a slow answer says too little about when it was saved
+    var s = Math.round(srv - (sent + got) / 2);
+    if (Math.abs(s - skew) > 1000) { skew = s; lsSet(SKEW_KEY, s); }
+}
+function now() { return Date.now() + skew; }
 function writeDoc(name, text, hash, keepalive) {
-    var at = Date.now(), from = isApp ? 'app' : 'web';
-    return api(docUrl(name), {
+    var at = now(), from = isApp ? 'app' : 'web', sent = Date.now();
+    return api(docUrl(name) + '?mask.fieldPaths=at', {
         method: 'PATCH', keepalive: !!keepalive, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fields: { json: { stringValue: text }, hash: { stringValue: hash }, at: { integerValue: String(at) }, from: { stringValue: from } } })
-    }).then(function (r) { if (!r.ok) throw new Error('동기화 오류 (' + r.status + ')'); return at; });
+    }).then(function (r) {
+        if (!r.ok) throw new Error('동기화 오류 (' + r.status + ')');
+        var got = Date.now();
+        return r.json().then(function (d) { noteSkew(sent, got, d && d.updateTime); }, function () { /* saved all the same */ }).then(function () { return at; });
+    });
 }
 
 // ---- what is synced ----------------------------------------------------------------------------------------------
@@ -258,17 +281,30 @@ function bytes(s) { return window.TextEncoder ? new TextEncoder().encode(s).leng
 // ---- the sync ----------------------------------------------------------------------------------------------------
 // state: { uid, docs: { name: { rev (the "at" last seen in the cloud), hash (this device's settings then), settle } } }
 var state = lsGet(STATE_KEY), busy = false, lastError = '', lastDone = 0, hiddenAt = 0;
+// Sign-out (or a sign-in lost) while a sync was on its way: its answers used to land as if nothing had happened. The cloud
+// copy it was fetching was applied to the page after the sign-out ("이 기기의 설정은 그대로예요"), and "busy" stayed on until
+// it ended, so a sign-in with another account made no first sync until the poll came round. Each sign-in session has its
+// own epoch; work begun under an older one changes nothing when it comes back.
+var epoch = 0;
+function begin() { busy = true; return epoch; }
+function end(my) { if (my === epoch) busy = false; }
 function freshState() { state = { uid: session.uid, docs: {} }; lsSet(STATE_KEY, state); }
 function saveState() { lsSet(STATE_KEY, state); }
 // fetch() rejects with a TypeError ("Failed to fetch", "Load failed", "NetworkError ...") when there is no connection:
 // the browser's English words were shown as the sync status and in the toast
-function offline(e) { return e instanceof TypeError && /fetch|network|load failed/i.test(e.message || ''); }
+// A request that ran out of time (CF.fetch's "timeout") is the same thing to the user.
+function offline(e) { return (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '')) || !!(e && e.message === 'timeout'); }
 function errText(e) { return offline(e) ? '인터넷에 연결되지 않아 동기화하지 못했어요' : (e && e.message) || '동기화하지 못했어요'; }
 function fail(e) { lastError = errText(e); console.warn('sync', lastError); refreshRow(); }
 
+// Settings over the document limit cannot go up until they change: the poll used to find them "changed" every 30 s and ask
+// the cloud for its copy (a request, and the whole text measured again) only for the upload to refuse them once more.
+var BIG_MSG = '설정이 너무 커서 자동 동기화하지 못해요 (파일로 옮겨 주세요)', tooBig = {};
 function upload(doc, text, hash, keepalive) {
-    if (bytes(text) >= MAX_BYTES) return Promise.reject(new Error('설정이 너무 커서 자동 동기화하지 못해요 (파일로 옮겨 주세요)'));
+    if (bytes(text) >= MAX_BYTES) { tooBig[doc.name] = hash; return Promise.reject(new Error(BIG_MSG)); }
+    var my = epoch;
     return writeDoc(doc.name, text, hash, keepalive).then(function (at) {
+        if (my !== epoch) return;
         if (state && state.docs) { state.docs[doc.name] = { rev: at, hash: hash }; saveState(); }
         lastDone = Date.now(); lastError = '';
     });
@@ -290,8 +326,9 @@ function syncDoc(doc) {
         }
     }
     if (st && st.force) return upload(doc, text, hash);        // "새로 시작" here: whatever the cloud holds is from before
+    var my = epoch;
     return readDoc(doc.name, true).then(function (meta) {
-        if (!state || !state.docs) return null;
+        if (my !== epoch || !state || !state.docs) return null;
         if (!st) {                     // a kind of settings this device has not synced yet (added by an update)
             if (!meta) return upload(doc, text, hash);
             state.docs[doc.name] = { rev: meta.at, hash: hash }; saveState();
@@ -303,10 +340,11 @@ function syncDoc(doc) {
         if (cloudMoved && meta.hash === hash) { state.docs[doc.name] = { rev: meta.at, hash: hash }; saveState(); lastDone = Date.now(); lastError = ''; return null; }
         // a change not seen by the poll yet was made just now
         if (!meta || (localMoved && !cloudMoved)) return upload(doc, text, hash);
-        if (localMoved && cloudMoved && (st.changed || Date.now()) >= meta.at) {
+        if (localMoved && cloudMoved && (st.changed || Date.now()) + skew >= meta.at) {
             if (doc.name !== 'chart') return upload(doc, text, hash);
             // a page left open from before another device's "새로 시작" must not bring the old settings back
             return readDoc(doc.name).then(function (full) {
+                if (my !== epoch) return null;
                 var ls = null; try { ls = JSON.parse(full.json).ls; } catch (e) { /* unreadable: ours goes up */ }
                 if (!SD.startedOverSince(ls)) return upload(doc, text, hash);
                 return sheetOpen() ? null : applyCloud(doc, full);
@@ -315,7 +353,7 @@ function syncDoc(doc) {
         // applying the chart settings reloads the page: never while a settings sheet is open (it closed under the finger,
         // one tap at a time). The next sync after the sheet closes picks it up.
         if (cloudMoved && doc.name === 'chart' && sheetOpen()) return null;
-        if (cloudMoved) return readDoc(doc.name).then(function (full) { return applyCloud(doc, full); });
+        if (cloudMoved) return readDoc(doc.name).then(function (full) { return my === epoch ? applyCloud(doc, full) : null; });
         lastDone = Date.now(); lastError = '';
         return null;
     });
@@ -331,19 +369,20 @@ var deleting = false;
 function syncAll() {
     if (!session || busy || deleting) return Promise.resolve();
     if (!state || state.uid !== session.uid) return firstSync();
-    busy = true;
+    var my = begin();
     var p = Promise.resolve();
     DOCS.forEach(function (d) { p = p.then(function () { return syncDoc(d); }); });
-    return p.catch(fail).then(function () { busy = false; refreshRow(); });
+    return p.catch(function (e) { if (my === epoch) fail(e); }).then(function () { end(my); refreshRow(); });
 }
 // The first time this account meets this device: nothing in the cloud means upload; otherwise the user chooses, because either
 // copy could be the one they care about (a fresh install must not overwrite years of settings, nor the reverse).
 function firstSync() {
-    busy = true;
+    var my = begin();
     var metas = [];
     var p = Promise.resolve();
     DOCS.forEach(function (d) { p = p.then(function () { return readDoc(d.name, true).then(function (m) { metas.push({ doc: d, meta: m }); }); }); });
     return p.then(function () {
+        if (my !== epoch) return;
         freshState();
         var differs = metas.filter(function (x) { return x.meta && x.meta.hash !== hashOf(x.doc.get()); });
         if (!differs.length) {
@@ -352,35 +391,35 @@ function firstSync() {
                 var text = x.doc.get(), hash = hashOf(text);
                 if (x.meta) state.docs[x.doc.name] = { rev: x.meta.at, hash: hash }; else up = up.then(function () { return upload(x.doc, text, hash); });
             });
-            return up.then(function () { saveState(); lastDone = Date.now(); busy = false; refreshRow(); });
+            return up.then(function () { if (my !== epoch) return; saveState(); lastDone = Date.now(); lastError = ''; end(my); refreshRow(); });
         }
-        busy = false;
+        end(my);
         lsSet(STATE_KEY, null); state = null;
         chooseCopy(metas);
-    }).catch(function (e) { busy = false; fail(e); });
+    }).catch(function (e) { if (my !== epoch) return; end(my); fail(e); });
 }
 var choosing = false;
 function chooseCopy(metas) {
     choosing = true;
     var newest = metas.reduce(function (a, x) { return Math.max(a, x.meta ? x.meta.at : 0); }, 0);
-    var when = newest ? new Date(newest).toLocaleString() : '';
+    var when = newest ? new Date(newest - skew).toLocaleString() : '';    // on this device's clock
     CF.openSheet('이 계정에 저장된 설정이 있어요', [
         CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.'),
         row('클라우드 설정 쓰기', '이 기기의 설정을 클라우드 내용으로 바꿔요', function () {
-            if (busy) return;
-            choosing = false; busy = true;
+            if (busy || !session) return;
+            choosing = false; var my = begin();
             freshState();
             var p = Promise.resolve();
-            metas.forEach(function (x) { p = p.then(function () { return x.meta ? readDoc(x.doc.name).then(function (f) { return applyCloud(x.doc, f); }) : upload(x.doc, x.doc.get(), hashOf(x.doc.get())); }); });
-            p.then(function () { busy = false; CF.closeSheet(); CF.toast('클라우드 설정으로 바꿨어요'); }, function (e) { busy = false; fail(e); });
+            metas.forEach(function (x) { p = p.then(function () { return x.meta ? readDoc(x.doc.name).then(function (f) { return my === epoch ? applyCloud(x.doc, f) : null; }) : upload(x.doc, x.doc.get(), hashOf(x.doc.get())); }); });
+            p.then(function () { if (my !== epoch) return; end(my); CF.closeSheet(); CF.toast('클라우드 설정으로 바꿨어요'); }, function (e) { if (my !== epoch) return; end(my); fail(e); });
         }),
         row('이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 덮어써요', function () {
-            if (busy) return;
-            choosing = false; busy = true;
+            if (busy || !session) return;
+            choosing = false; var my = begin();
             freshState();
             var p = Promise.resolve();
             metas.forEach(function (x) { p = p.then(function () { var text = x.doc.get(); return upload(x.doc, text, hashOf(text)); }); });
-            p.then(function () { busy = false; CF.closeSheet(); CF.toast('이 기기 설정을 클라우드에 저장했어요'); refreshRow(); }, function (e) { busy = false; fail(e); });
+            p.then(function () { if (my !== epoch) return; end(my); CF.closeSheet(); CF.toast('이 기기 설정을 클라우드에 저장했어요'); refreshRow(); }, function (e) { if (my !== epoch) return; end(my); fail(e); });
         })
     ]);
 }
@@ -396,32 +435,36 @@ function poll(flush) {
         return;
     }
     if (away && !flush) return;
+    // a first sync whose upload failed (the connection went between its two steps) left that document out of the state, and
+    // the poll skipped documents it had no state for: nothing from this device reached the cloud until the page was reloaded
+    if (!flush && DOCS.some(function (d) { return !state.docs[d.name] && tooBig[d.name] !== hashOf(d.get()); })) { syncAll(); return; }
     var changed = [];
     DOCS.forEach(function (d) {
         var st = state.docs[d.name]; if (!st || st.settle) return;
         var text = d.get(), hash = hashOf(text);
         if (hash === st.hash) return;
+        if (tooBig[d.name] === hash) { if (!flush && lastError !== BIG_MSG) { lastError = BIG_MSG; refreshRow(); } return; }
         // the time of the edit, not of this poll: while uploads fail (offline) the poll runs every 30 s, and stamping each
         // run made an edit from hours ago look newer than another device's later change
         if (st.pend !== hash) { st.pend = hash; st.changed = Date.now(); saveState(); }
         changed.push({ d: d, st: st, text: text, hash: hash });
     });
     if (!changed.length) return;
+    var my = begin();
+    var failed = function (c) { return function (e) { if (my !== epoch) return; if (state && state.docs && state.docs[c.d.name] === c.st) { c.st.failed = true; saveState(); } fail(e); }; };
     if (flush) {
-        busy = true;
         Promise.all(changed.map(function (c) {
             var job = c.st.failed ? syncDoc(c.d) : upload(c.d, c.text, c.hash, bytes(c.text) < 40000);
-            return job.then(refreshRow, function (e) { if (state && state.docs && state.docs[c.d.name] === c.st) { c.st.failed = true; saveState(); } fail(e); });
-        })).then(function () { busy = false; refreshRow(); }, function () { busy = false; });
+            return job.then(refreshRow, failed(c));
+        })).then(function () { end(my); refreshRow(); }, function () { end(my); });
         return;
     }
     // Compare cloud metadata before uploading so edits on another device are never blindly overwritten
-    busy = true;
     var p = Promise.resolve();
     changed.forEach(function (c) {
-        p = p.then(function () { return syncDoc(c.d).catch(function (e) { if (state && state.docs[c.d.name] === c.st) { c.st.failed = true; saveState(); } fail(e); }); });
+        p = p.then(function () { return syncDoc(c.d).catch(failed(c)); });
     });
-    p.then(function () { busy = false; refreshRow(); }, function () { busy = false; });
+    p.then(function () { end(my); refreshRow(); }, function () { end(my); });
 }
 // the poll runs only while signed in: signed out, it woke the page every 30 s to do nothing
 function pollOn() { if (session && !pollTimer) pollTimer = setInterval(poll, POLL_MS); }
