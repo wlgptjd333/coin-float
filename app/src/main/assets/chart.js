@@ -1547,7 +1547,7 @@ SUBS.cvd = {
     }
 };
 // ---- spot CVD: Binance spot candles of the same coin (taker buy quote volume), live while the CVD pane is on ------------
-var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, last: 0, none: false, busy: false, ws: null, wsT: 0, bo: { delay: 1000, upAt: 0 }, updT: 0, updLast: 0, vals: null, seq: 0 };
+var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, last: 0, none: false, busy: false, ws: null, wsT: 0, bo: { delay: 1000, upAt: 0 }, updT: 0, updLast: 0, vals: null, seq: 0, lastMsg: 0, probeAt: 0, reopen: false };
 function spotOn() { var c = S('cvd'); return c.unit === 'usd' && c.spot; }
 function spotSymbol() { var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(symbol); return m ? m[2] + 'USDT' : null; }
 // the kept spot candles belong to the chart's coin and interval: they outlive a switch, and the last coin's spot CVD was
@@ -1605,13 +1605,21 @@ function spotLive(on) {
     if (spot.ws && (!on || spot.wsKey !== sym + interval)) { try { spot.ws.close(); } catch (e) { /* ignore */ } spot.ws = null; }
     clearTimeout(spot.wsT); spot.wsT = 0;
     clearTimeout(spot.updT); spot.updT = 0;
-    if (!on) spot.bo = { delay: 1000, upAt: 0 };
+    if (!on) { spot.bo = { delay: 1000, upAt: 0 }; spot.reopen = false; }
     if (!on || !sym || spot.none || spot.ws) return;
     var key = sym + interval, ws;
     try { ws = new WebSocket('wss://stream.binance.com:9443/ws/' + sym.toLowerCase() + '@kline_' + interval); } catch (e) { return; }
     spot.ws = ws; spot.wsKey = key;
-    ws.onopen = function () { if (spot.ws === ws) spot.bo.upAt = Date.now(); };
+    ws.onopen = function () {
+        if (spot.ws !== ws) return;
+        spot.bo.upAt = spot.lastMsg = Date.now(); spot.probeAt = 0;
+        // opened again (a dropped connection, Binance's 24-hour cut-off): the spot candles that closed meanwhile were never
+        // sent, and the spot CVD skipped them for good (its line drifted from then on). They are asked for, as on a return.
+        if (spot.reopen && !spot.busy && spotMine() && spot.last) spotTail(spotFill);
+        spot.reopen = true;
+    };
     ws.onmessage = function (e) {
+        if (spot.ws === ws) spot.lastMsg = Date.now();
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         var k = m && m.k; if (!k || spot.wsKey !== key) return;
         var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q }); if (t > (spot.last || 0)) spot.last = t;
@@ -1639,13 +1647,20 @@ function spotLive(on) {
             }, Math.max(0, gap - (now - spot.updLast)));
         }
     };
-    ws.onclose = function () {
-        if (spot.ws === ws) {
-            spot.ws = null;
-            var d = nextDelay(spot.bo, 15000);
-            spot.wsT = setTimeout(function () { if (CVDSPOT.running) spotLive(ind.cvd && active && spotOn()); }, d);
-        }
-    };
+    ws.onclose = function () { if (spot.ws === ws) { spot.ws = null; spotRetry(); } };
+}
+function spotRetry() {
+    clearTimeout(spot.wsT);
+    spot.wsT = setTimeout(function () { spot.wsT = 0; if (CVDSPOT.running) spotLive(ind.cvd && active && spotOn()); }, nextDelay(spot.bo, 15000));
+}
+// The spot socket had no watch of its own: one that died without a close (Wi-Fi to mobile data) left the spot CVD
+// frozen while the futures side reconnected within 40 s. Silent for QUIET_MS, it is asked a question; no word within
+// ANSWER_MS more and it is replaced (the reopen fills in the candles missed). From the 1-second clock: no extra wakeup.
+function spotWatch(now) {
+    var ws = spot.ws; if (!ws || ws.readyState !== 1) return;
+    if (now - spot.lastMsg < QUIET_MS) { spot.probeAt = 0; return; }
+    if (!spot.probeAt) { spot.probeAt = now; try { ws.send('{"method":"LIST_SUBSCRIPTIONS","id":3}'); } catch (e) { /* closing */ } }
+    else if (now - spot.probeAt >= ANSWER_MS) { spot.probeAt = 0; spot.ws = null; try { ws.close(); } catch (e) { /* gone */ } spotRetry(); }
 }
 // Back on the chart (the app or the tab was away, the pane shown again) with the same coin and interval: the spot candles
 // kept stay, and only the ones missed meanwhile are asked for. The kept ones used to be thrown away on every stop, so
@@ -4940,7 +4955,7 @@ function hlRetry() {
 function hlWatch(now) {
     if (hl.open && hl.ws && now - hl.lastMsg >= 70000) { hlShutdown(false); hlRetry(); }
 }
-function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); }
+function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); spotWatch(now); }
 function hlShutdown(reset) {
     hl.gen++; clearTimeout(hl.timer); clearInterval(hl.ping); hl.open = false; if (reset) hl.opened = false;
     if (hl.ws) { try { hl.ws.close(); } catch (e) { /* ignore */ } hl.ws = null; }
@@ -5421,6 +5436,7 @@ window.addEventListener('online', function () {
         if (!st.ws && st.names().length) { clearTimeout(st.timer); st.delay = 1000; st.connect(); }
     });
     if (!hl.ws && Object.keys(hl.subs).length) { clearTimeout(hl.timer); hl.delay = 1000; hlConnect(); }
+    if (!spot.ws && spot.wsT && CVDSPOT.running) { clearTimeout(spot.wsT); spot.wsT = 0; spot.bo.delay = 1000; spotLive(ind.cvd && active && spotOn()); }
     if (candles.length) resync();
     else if (loadRetryable) { showLoadError(''); reload(false); }       // the first load failed offline: try again by itself
 });
