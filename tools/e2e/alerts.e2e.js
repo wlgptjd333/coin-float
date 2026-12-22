@@ -170,3 +170,15 @@ test('a fresh start gets the one built-in profile: 7 BTC rules, 5m at the close,
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('1.96 tidy: only ETH alerts that double a BTC one go (with a backup); an ETH alert of one\'s own stays', async () => {
+  const storage = { 'cf.alertsDev': JSON.stringify({ rules: oldRules(), history: [] }), 'cf.alertProfileInitV129': 'true',
+    'cf.alertFast139': 'true', 'cf.alertDefaultsV165': 'true', 'cf.alertLeanV191': 'true' };
+  const { browser, page, errors } = await open({ storage });
+  try {
+    const r = await page.evaluate(() => ({ eth: window.__alerts.data().rules.filter(x => x.symbol === 'ETHUSDT').map(x => x.id), n: window.__alerts.data().rules.length,
+      back: JSON.parse(localStorage['cf.alertProfiles'])[0].rules.length }));
+    assert.deepStrictEqual(r, { eth: ['mine'], n: 7, back: 11 }, JSON.stringify(r));
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
