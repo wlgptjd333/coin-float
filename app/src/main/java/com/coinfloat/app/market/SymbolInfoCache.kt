@@ -25,6 +25,17 @@ object SymbolInfoCache {
         }
     }
 
+    /**
+     * A Binance contract's price tick as the exchange writes it ("0.10"), for the chart page's footprint, which otherwise
+     * downloads the whole exchangeInfo for it. "" when [symbols] lacks the contract (or it is not Binance's): the page
+     * then asks the exchange itself.
+     */
+    fun binanceTick(symbols: Map<String, SymbolInfo>, symbol: String?): String {
+        val info = symbols[symbol.orEmpty()] ?: return ""
+        if (info.exchange != Exchange.BINANCE) return ""
+        return if ((info.tickSize.toBigDecimalOrNull()?.signum() ?: 0) > 0) info.tickSize else ""
+    }
+
     /** null when the text is not a cache this version wrote (or is damaged): the caller just downloads again. */
     fun decode(text: String): Snapshot? {
         val lines = text.split('\n').filter { it.isNotEmpty() }
