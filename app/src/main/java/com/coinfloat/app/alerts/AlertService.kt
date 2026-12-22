@@ -35,6 +35,9 @@ import java.util.concurrent.TimeUnit
 class AlertStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE)
+    // The history in its own file: in cf_alerts every check's state write rewrote and synced it too (100 alerts, about
+    // 50 KB, at each of the ~100 checks a day with the screen off); now that write is a few KB.
+    private val hist = app.getSharedPreferences(HISTORY_PREFS, Context.MODE_PRIVATE)
 
     fun rules(): List<AlertRule> {
         if (prefs.contains("rules")) return AlertRule.listFromJson(prefs.getString("rules", "[]"))
@@ -144,15 +147,27 @@ class AlertStore(context: Context) {
     fun saveState(o: JSONObject, sync: Boolean = false) { write(prefs.edit().putString("state", o.toString()), sync) }
 
     fun history(): List<AlertEvent> = runCatching {
-        val a = JSONArray(prefs.getString("history", "[]"))
+        moveHistory()
+        val a = JSONArray(hist.getString("history", "[]"))
         (0 until a.length()).map { AlertEvent.fromJson(a.getJSONObject(it)) }
     }.getOrDefault(emptyList())
     fun addHistory(events: List<AlertEvent>, sync: Boolean = false) {
         val all = (events + history()).take(MAX_HISTORY)
         val a = JSONArray(); all.forEach { a.put(it.toJson()) }
-        write(prefs.edit().putString("history", a.toString()), sync)
+        write(hist.edit().putString("history", a.toString()), sync)
     }
-    fun clearHistory() { synchronized(LOCK) { prefs.edit().putString("history", "[]").apply() } }
+    fun clearHistory() { synchronized(LOCK) { moveHistory(); hist.edit().putString("history", "[]").apply() } }
+
+    /** Up to 1.99.80 the history was kept in cf_alerts: moved once, and taken out of there. */
+    @SuppressLint("ApplySharedPref")
+    private fun moveHistory() {
+        if (!prefs.contains("history")) return
+        synchronized(LOCK) {
+            val old = prefs.getString("history", null) ?: return
+            if (!hist.contains("history")) hist.edit().putString("history", old).commit()
+            prefs.edit().remove("history").commit()
+        }
+    }
 
     @SuppressLint("ApplySharedPref")
     private fun write(ed: android.content.SharedPreferences.Editor, sync: Boolean) {
@@ -161,6 +176,7 @@ class AlertStore(context: Context) {
 
     companion object {
         const val MAX_HISTORY = 100
+        const val HISTORY_PREFS = "cf_alerts_history"
         private const val OPT_IN_SINCE = 1_797_785_504_000L      // when 1.95.0 was released (2026-12-20 UTC)
         /** The close check and the live monitor both read-modify-write the state and history. */
         val LOCK = Any()
@@ -188,7 +204,7 @@ object AlertScheduler {
         val rules = AlertStore(context).activeRules()
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pending(context, 7301)
-        val soft = pending(context, 7302)
+        val soft = pending(context, 7302, soft = true)
         if (rules.isEmpty()) { am.cancel(pi); am.cancel(soft); return }
         val now = System.currentTimeMillis()
         val intervals = rules.map { AlertTime.key(it.symbol, it.interval) }.toSet()
@@ -221,10 +237,19 @@ object AlertScheduler {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, AlertBatch.inexactHop(System.currentTimeMillis(), at), pi)
     }
 
-    private fun pending(context: Context, code: Int): PendingIntent = PendingIntent.getBroadcast(
-        context, code, Intent(context, AlertReceiver::class.java).setAction(ACTION_CHECK),
+    private fun pending(context: Context, code: Int, soft: Boolean = false): PendingIntent = PendingIntent.getBroadcast(
+        context, code, Intent(context, AlertReceiver::class.java).setAction(ACTION_CHECK).putExtra(EXTRA_SOFT, soft),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
+
+    const val EXTRA_SOFT = "soft"
+
+    /**
+     * The plain alarm at the next close is there for a screen that is on again; delivered with the screen still off (on
+     * any other wake-up of the phone, often starting the app's process for it) it only plans again, because the batch
+     * rules found nothing due there anyway.
+     */
+    fun softOnly(soft: Boolean, screenOn: Boolean): Boolean = soft && !screenOn
 }
 
 class AlertReceiver : BroadcastReceiver() {
@@ -232,6 +257,9 @@ class AlertReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         when (intent.action) {
             in AlertScheduler.RESCHEDULE_ACTIONS -> { AlertScheduler.schedule(app); return }
+        }
+        if (AlertScheduler.softOnly(intent.getBooleanExtra(AlertScheduler.EXTRA_SOFT, false), AlertBatch.screenOn(app))) {
+            AlertScheduler.schedule(app); return
         }
         val done = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

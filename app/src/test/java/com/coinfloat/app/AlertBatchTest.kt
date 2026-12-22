@@ -177,4 +177,11 @@ class AlertBatchTest {
         // a long outage stops at the cap, as the web does
         assertEquals(48, AlertBatch.catchUpSince("1m", 0L, 6, now - 600 * min, now, 48))
     }
+
+    @Test
+    fun theSoftAlarmOnlyPlansWithTheScreenOff() {
+        assertTrue(com.coinfloat.app.alerts.AlertScheduler.softOnly(soft = true, screenOn = false))
+        assertFalse(com.coinfloat.app.alerts.AlertScheduler.softOnly(soft = true, screenOn = true))
+        assertFalse(com.coinfloat.app.alerts.AlertScheduler.softOnly(soft = false, screenOn = false))
+    }
 }
