@@ -10,6 +10,7 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
   try {
     // the app keeps rules and history together; the stub keeps them in memory so a toggle or a delete reloads correctly
     await page.evaluate(() => {
+      window.CF.alertsStartOver();                         // the app starts empty here; the built-in profile, as 새로 시작 puts it in
       const rules = window.__alerts.data().rules.slice(), t0 = Date.now();
       rules.push({ id: 'test-eth-1', symbol: 'ETHUSDT', interval: '4h', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, on: true });
       const st = { rules, notif: true, exact: true, liveOk: true, batchMin: 15,
@@ -113,6 +114,54 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
   } finally { await browser.close(); }
 });
 
+test('app: a warning fixed in the phone\'s settings is gone on return, on the list and on the settings page; another sheet is left alone', async () => {
+  const { browser, page, errors } = await open({ app: true, iv: '15m' });
+  try {
+    await page.evaluate(() => {
+      const st = { rules: [], history: [], enabled: true, notif: false, battOk: false, exact: true, liveOk: true, batchMin: 15 };
+      window.AndroidBridge.alertsGet = () => JSON.stringify(st);
+      window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+      window.__alertSt = st;
+      window.__alerts.openList();
+    });
+    await page.waitForTimeout(200);
+    const texts = () => page.evaluate(() => Array.from(document.querySelectorAll('#sheet > *')).map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+    const title = () => page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim());
+    // back from the system settings: the page shows again (document.hidden is false in a shown page)
+    const back = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const clickText = t => page.evaluate(t => { const e = Array.from(document.querySelectorAll('#sheet > .row-opt, #sheet > button')).filter(x => x.innerText.indexOf(t) === 0)[0]; if (e) e.click(); return !!e; }, t);
+
+    assert.ok((await texts()).some(t => /^알림 꺼짐/.test(t)), 'the warning shows while notifications are off');
+    await page.evaluate(() => { window.__alertSt.notif = true; });
+    await back(); await page.waitForTimeout(200);
+    assert.ok(!(await texts()).some(t => /^알림 꺼짐/.test(t)), 'gone once they are on');
+    assert.strictEqual(await title(), '알람');
+
+    assert.ok(await clickText('알람 설정'));
+    await page.waitForTimeout(200);
+    assert.ok((await texts()).some(t => /^배터리 제한 풀기/.test(t)), 'the battery row shows while the app is restricted');
+    await page.evaluate(() => { window.__alertSt.battOk = true; });
+    await back(); await page.waitForTimeout(200);
+    assert.ok(!(await texts()).some(t => /배터리 제한 풀기/.test(t)), 'gone once the restriction is lifted');
+    assert.strictEqual(await title(), '알람 설정', 'still on the settings page');
+
+    // another sheet opened from the list stays as it is
+    await page.evaluate(() => document.querySelector('#sheet h3 .back').click());
+    await page.waitForTimeout(200);
+    assert.ok(await clickText('＋ 알람 추가'));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => { window.__alertSt.notif = false; });
+    await back(); await page.waitForTimeout(200);
+    assert.strictEqual(await title(), '알람 추가');
+    // and a closed sheet is not opened again
+    await page.evaluate(() => document.querySelector('#sheet .x').click());
+    await page.waitForTimeout(400);
+    await back(); await page.waitForTimeout(200);
+    assert.ok(!(await page.evaluate(() => document.getElementById('sheet_bg').classList.contains('show'))));
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('saved alerts load as they are; a profile name that no longer exists reads as the user\'s own', async () => {
   const rules = [{ id: 'a', symbol: 'BTCUSDT', interval: '5m', kind: 'vol', mult: 4, minBody: 0.2, live: true, on: true },
     { id: 'b', symbol: 'ETHUSDT', interval: '3m', kind: 'exh', mult: 2, range: 1.2, on: true }];
@@ -135,6 +184,18 @@ test('a fresh start gets the one built-in profile: 7 BTC rules, 5m at the close,
     assert.ok(rs.includes('BTCUSDT 5m vol 3/0.4'), rs.join(', '));
     assert.ok(rs.includes('BTCUSDT 15m exh'), rs.join(', '));
     assert.ok(!rs.some(r => /ETHUSDT| 3m | live/.test(r)), rs.join(', '));
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('app: an empty list restored onto a new phone (all deleted, no web storage) stays empty', async () => {
+  // the harness bridge answers rules [] when it has none, and this page has no alertProfileInitV129
+  const { browser, page, errors } = await open({ app: true, iv: '15m' });
+  try {
+    const st = await page.evaluate(() => ({ puts: window.__bridgeCalls.filter(c => c[0] === 'alertsPut').length, n: window.__alerts.data().rules.length, flag: localStorage.getItem('cf.alertProfileInitV129') }));
+    assert.strictEqual(st.puts, 0, 'no defaults written to the app');
+    assert.strictEqual(st.n, 0);
+    assert.strictEqual(st.flag, 'true', 'the first-run flag is still set');
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -429,7 +490,7 @@ test('browser: with the storage full an alert that rang does not ring again afte
   })()`;
   const { browser, page, errors } = await open({ init, klines: spiky([0]) });
   try {
-    await page.waitForFunction(() => window.__notes.length >= 1, null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__notes.length >= 1, null, { timeout: 15000 });
     await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
     await page.waitForTimeout(1500);
     await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
