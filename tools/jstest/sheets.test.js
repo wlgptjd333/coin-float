@@ -162,3 +162,20 @@ test('the 좌표 tab\'s ◀ ▶ step a point to the previous / next candle, also
     steps[0].onclick();
     assert.equal(d.a.time, T + 2 * 3600);
 });
+
+test('the trend-based extension\'s settings have no 뒤집기 switch, which did nothing to it', function () {
+    var src = load.read('chart.js');
+    assert.match(src, /if \(d\.type === 'fibext' && d\.c\) \{[^}]*\n[^}]*return d\.c\.price \+ \(d\.b\.price - d\.a\.price\) \* lv;/, 'fibPrice: the extension never reads f.rev');
+    function names(type) {
+        var els = {}, page = function (id) { return els[id] || (els[id] = fakeEl(id)); };
+        var d = { id: 1, type: type, a: { time: 1, price: 1 }, b: { time: 2, price: 2 }, c: { time: 3, price: 1.5 },
+            fib: { levels: [], one: false, w: 1, ds: 0, ext: 'none', trend: false, bg: false, lvl: 'val', price: true, lpos: 'left', rev: false, log: false } };
+        var s = drSheet([d], '1h', { _: { $: page, isFib: function () { return true; }, fibOf: function (x) { return x.fib; } } });
+        s.settings(d, 'style');
+        return page('sheet').children.map(function (c) { return c.tagName; });
+    }
+    assert.ok(names('fib').indexOf('뒤집기 (0과 1 바꾸기)') >= 0, 'the retracement keeps it');
+    assert.equal(names('fibext').indexOf('뒤집기 (0과 1 바꾸기)'), -1);
+    assert.equal(names('fibext').indexOf('1은 첫 번째 점, 0은 두 번째 점이에요.'), -1, 'its 0 is the third point, not the second');
+    assert.ok(names('fibext').indexOf('로그 스케일 기준') >= 0, 'log still works on it');
+});

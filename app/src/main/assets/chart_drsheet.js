@@ -233,9 +233,10 @@ function fibStyle(d) {
     out.push(swRow('가격 표시', f.price, function (v) { f.price = v; }));
     out.push(segRow('라벨 위치', [['left', '왼쪽'], ['right', '오른쪽']], f.lpos, function (v) { f.lpos = v; }));
     out.push(sectionTitle('계산'));
-    out.push(swRow('뒤집기 (0과 1 바꾸기)', f.rev, function (v) { f.rev = v; }));
+    // the trend-based extension measures from its third point and has no 0 / 1 to swap: reversing did nothing there
+    if (d.type !== 'fibext') out.push(swRow('뒤집기 (0과 1 바꾸기)', f.rev, function (v) { f.rev = v; }));
     out.push(swRow('로그 스케일 기준', f.log, function (v) { f.log = v; }));
-    out.push(noteRow('1은 첫 번째 점, 0은 두 번째 점이에요.'));
+    if (d.type !== 'fibext') out.push(noteRow('1은 첫 번째 점, 0은 두 번째 점이에요.'));
     return out;
 }
 function anchorRows(d, key, label, withPrice, withTime) {
