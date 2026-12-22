@@ -91,6 +91,22 @@ class AlertStore(context: Context) {
             }
         }
 
+    /**
+     * The alert settings travel with Android's backup, and with them the run state: the newest candle each rule saw, the
+     * last screen-off check, a planned repeat. On a new phone (or a reinstall) that state is days old, and the first check
+     * sent up to six old candles per rule as new alerts. A file in the never-backed-up folder tells a restore apart: when
+     * it is missing but rules are there, only candles that close from now on count.
+     */
+    fun settleRestore() {
+        val marker = java.io.File(app.noBackupFilesDir, "alerts_here")
+        val here = marker.exists()
+        if (AlertCursor.restored(here, prefs.contains("rules"))) synchronized(LOCK) {
+            skipPastCandles()
+            prefs.edit().remove("lastShortCheck").remove("retryAt").remove("retryCount").remove("retryCandle").commit()
+        }
+        if (!here) runCatching { marker.createNewFile() }
+    }
+
     /** Back on: only candles that close from now on count (no burst of alerts for what happened meanwhile). */
     private fun skipPastCandles() {
         val now = System.currentTimeMillis()
@@ -161,6 +177,7 @@ object AlertScheduler {
     const val ACTION_CHECK = "com.coinfloat.app.action.ALERT_CHECK"
 
     fun schedule(context: Context) {
+        AlertStore(context).settleRestore()
         val rules = AlertStore(context).activeRules()
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pending(context, 7301)
@@ -311,6 +328,7 @@ object AlertRunner {
     suspend fun run(context: Context) {
         BarCache.init(context)
         val store = AlertStore(context)
+        store.settleRestore()
         val rules = store.activeRules()
         if (rules.isEmpty()) return
         val now = System.currentTimeMillis()
