@@ -326,8 +326,13 @@ function lvLoad() {
         lv.w = r[1].length === 2 ? { prev: r[1][0], cur: r[1][1] } : null;
         if (lvWhole(lv.d, lv.w, Date.now())) lvKeep(sym, { d: lv.d, w: lv.w });
         CF.redrawNow(); CF.scheduleLegend();
-    }, function () { if (seq === lv.seq) lv.at = 0; });
+    }, function () {
+        // a failed download is asked again in LV_RETRY_MS: clearing the time asked again at every candle open (every minute
+        // on 1m, and on every repaint), two requests each time for as long as the network or the exchange was down
+        if (seq === lv.seq) lv.at = Date.now() - 600000 + LV_RETRY_MS;
+    });
 }
+var LV_RETRY_MS = 90000;
 function lvList() {
     var c = CF.S('levels'), out = [];
     if (lv.w && c.week) {

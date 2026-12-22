@@ -296,3 +296,31 @@ test('key levels: an answer from before the new day began is asked again 10 minu
     clock += 6 * 60000; S.lvLoad(); await tick();
     assert.equal(calls, 4);
 });
+
+test('key levels: a failed download is asked again after a short wait, not at every candle open', async function () {
+    var calls = 0, fail = true, clock = Date.UTC(2026, 0, 7, 3, 0), D = 86400000, noop = function () {};
+    var CF = {
+        C: {}, ind: { levels: true }, defineSettings: noop, onData: noop, legendItems: noop, scheduleLegend: noop, redrawNow: noop,
+        S: function () { return { sc: false }; }, candles: function () { return []; }, secs: function () { return 60; }, interval: function () { return '1m'; },
+        symbol: function () { return 'BTCUSDT'; }, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + 60; },
+        json: function (u) {
+            calls++;
+            if (fail) return Promise.reject(new Error('HTTP 503'));
+            var day = Math.floor(clock / D) * D, wk = (Math.floor((clock / D + 3) / 7) * 7 - 3) * D, cur = /1w/.test(u) ? wk : day, st = /1w/.test(u) ? 7 * D : D;
+            return Promise.resolve([[cur - st, '1', '3', '0.5', '2'], [cur, '2', '2.5', '1.5', '2']]);
+        }
+    };
+    var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: Object.assign(function (t) { return new Date(t); }, { now: function () { return clock; }, UTC: Date.UTC }), document: { hidden: false } };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
+    var S = ctx.window.__sig;
+    S.lvLoad(); await tick();
+    assert.equal(calls, 2, 'day and week asked');
+    clock += 60000; S.lvLoad(); await tick();                              // the next 1m candle opens
+    assert.equal(calls, 2, 'not asked again a minute later');
+    clock += 31000; fail = false; S.lvLoad(); await tick();
+    assert.equal(calls, 4, 'asked again after the wait');
+    assert.ok(S.lv.d && S.lv.w, 'and drawn');
+    clock += 60000; S.lvLoad(); await tick();
+    assert.equal(calls, 4);
+});
