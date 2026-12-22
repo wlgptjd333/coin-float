@@ -307,39 +307,6 @@ function regime(w) {
         : o > 0 ? ['숏 유입 하락', '새 포지션이 들어오면서 내렸어요.', -1]
         : ['롱 정리 하락', '포지션이 줄면서 내렸어요.', -1];
 }
-// the sentences under the table
-function readings(d) {
-    var out = [], w = d.win[0], s = Math.sqrt(w.h), big = Math.abs(w.price) >= 0.15 * s;
-    if (big && w.cvd !== 0) {
-        if (w.price > 0 === w.cvd > 0) out.push('시장가 ' + (w.cvd > 0 ? '매수' : '매도') + '가 가격을 끌고 갔어요 (1시간 선물 CVD ' + fmtUsdS(w.cvd) + ').');
-        else if (w.price > 0) out.push('가격은 올랐는데 시장가는 매도가 더 많았어요. 지정가 매수가 받아내며 오른 모양(흡수)이에요.');
-        else out.push('가격은 내렸는데 시장가는 매수가 더 많았어요. 위에서 지정가 매도가 눌러 내린 모양이에요.');
-    } else if (!big && w.vol > 0 && Math.abs(w.cvd) / w.vol >= 0.05) {
-        // a one-sided hour that went nowhere: the other side was resting in the book
-        out.push(w.cvd < 0 ? '시장가 매도가 우세했는데(1시간 선물 CVD ' + fmtUsdS(w.cvd) + ') 가격은 버텼어요. 아래에서 지정가 매수가 받아낸 모양(흡수)이에요.'
-            : '시장가 매수가 우세했는데(1시간 선물 CVD ' + fmtUsdS(w.cvd) + ') 가격은 못 올랐어요. 위에서 지정가 매도가 받아낸 모양(흡수)이에요.');
-    }
-    if (w.spot != null && (Math.abs(w.cvd) > 0 || Math.abs(w.spot) > 0)) {
-        if (w.cvd > 0 && w.spot > 0) out.push('선물과 현물이 함께 사고 있어요 (실수요 동반).');
-        else if (w.cvd < 0 && w.spot < 0) out.push('선물과 현물이 함께 팔고 있어요.');
-        else if (w.cvd > 0) out.push('선물만 사고 현물은 따라오지 않아요 (레버리지 주도라 되돌리기 쉬운 모양).');
-        else out.push('선물은 파는데 현물은 사고 있어요 (현물 매수가 받치는 모양).');
-    }
-    if (d.sizes) {
-        var b = d.sizes.big, sm = d.sizes.small;
-        if (b > 0 && sm < 0) out.push('큰 주문($10만 이상)은 사고 작은 주문($1만 미만)은 팔았어요: 큰손 ' + fmtUsdS(b) + ', 소액 ' + fmtUsdS(sm) + '.');
-        else if (b < 0 && sm > 0) out.push('큰 주문($10만 이상)은 팔고 작은 주문($1만 미만)은 샀어요: 큰손 ' + fmtUsdS(b) + ', 소액 ' + fmtUsdS(sm) + '.');
-        else out.push('큰 주문과 작은 주문이 같은 방향이에요: 큰손 ' + fmtUsdS(b) + ', 소액 ' + fmtUsdS(sm) + ' (1시간).');
-    }
-    if (d.fund != null) {
-        if (d.fund >= 0.05) out.push('펀딩비 ' + d.fund.toFixed(4) + '%: 롱이 많이 몰려 비용을 크게 내고 있어요 (롱 과밀).');
-        else if (d.fund <= -0.03) out.push('펀딩비 ' + d.fund.toFixed(4) + '%: 숏이 많이 몰려 비용을 내고 있어요 (숏 과밀, 숏 스퀴즈 재료).');
-        else if (d.fund < -0.005) out.push('펀딩비 ' + d.fund.toFixed(4) + '%: 숏 쪽이 조금 우세해요.');
-    }
-    if (d.rsi15 != null && (d.rsi15 <= 30 || d.rsi15 >= 70)) out.push('15분봉 RSI ' + d.rsi15.toFixed(0) + ': ' + (d.rsi15 <= 30 ? '과매도' : '과매수') + ' 구간이에요.');
-    if (d.vol15x != null && d.vol15x >= 2.5) out.push('지금 15분봉 거래량이 평균의 ' + d.vol15x.toFixed(1) + '배예요. 소진 알람(3배 · 캔들 0.8% · 꼬리 40%)은 봉이 마감돼야 확인돼요.');
-    return out;
-}
 function kv(label, value, sub) {
     return el('div', 'bf-kv', '<span class="k">' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="v">' + value + '</span>');
 }
@@ -357,95 +324,73 @@ function curAtr(price) {
     return sum / 14 || price * 0.015;
 }
 
-// Devil's advocate: objective counter-evidence against going `dir` ('long' | 'short'), from already-loaded briefing data.
+// What speaks against going `dir` ('long' | 'short'), from already-loaded briefing data: facts and numbers only, no advice.
 // Each item is [title, detail, isBlock?]; isBlock=true is reserved strictly for 7-year verified signals (consistent with edge.js).
 function counterArgs(d, dir) {
     var out = [], isL = dir === 'long', w1 = d.win[0], w4 = d.win[1], r1 = regime(w1);
     var liveEdge = d.edge && Array.isArray(d.edge.hits) ? d.edge.hits.filter(function (h) { return !h.done; }) : [];
-    // 0. 7-year verified Do-Not-Trade guardrails (aligned 1:1 with edge.js so the card and banners never contradict each other)
+    function pc(v) { return Math.round(v * 100) + '%'; }
+    // 0. 7-year verified signals the other way (aligned 1:1 with edge.js so the card and banners never contradict each other)
     if (!isL) {
         var longHit = liveEdge.filter(function (h) { return h.dir > 0; })[0];
         if (longHit && window.CF_EDGE) {
-            var lCfg = window.CF_EDGE.TF[longHit.tf];
-            out.push([lCfg.name + ' ' + longHit.name + ' (7년 검증 · 숏 주의)', '과거 7년 실측 +1 ATR 선도달 ' + Math.round(longHit.s.a) + '%(' + longHit.s.n + '건/' + longHit.s.d + '일) 롱 우위 구간이에요. 반대 방향 숏 진입은 과거 통계상 불리했어요.', true]);
+            out.push([window.CF_EDGE.TF[longHit.tf].name + ' ' + longHit.name, '과거 7년 상승 목표 먼저 도달 ' + Math.round(longHit.s.a) + '% · ' + longHit.s.n + '건', true]);
         } else if (d.buyThrust4h && !(d.edge && d.edge.ema && d.edge.ema['4h'] != null)) {
-            out.push(['4시간봉 매수 폭발 돌파 (7년 검증 · 숏 주의)', '최근 4시간봉에서 20봉 신고가 + 델타 상위 10%(+' + Math.round(d.buyThrust4h.dp * 100) + '%) + 거래량 ' + d.buyThrust4h.vRatio.toFixed(1) + '배가 나왔어요. 과거 7년 백테스트에서 이 구간 숏은 손실 비율이 높았어요.', true]);
+            out.push(['4시간봉 매수 폭발 돌파', '델타 +' + pc(d.buyThrust4h.dp) + ' · 거래량 ' + d.buyThrust4h.vRatio.toFixed(1) + '배', true]);
         }
-        if (d.bigVol4h && d.bigVol4h.dir > 0 && d.ema200_4h != null && d.price > d.ema200_4h) {
-            out.push(['4시간봉 대량 양봉(' + d.bigVol4h.vRatio.toFixed(1) + '배) + EMA200 상단 (숏 주의)', '7년 실측 4시간봉 거래량 4배↑ 양봉의 추세 지속 비율이 61.4%였어요. EMA200 위 대량 양봉 역매매 숏은 불리했어요.', true]);
-        }
-        if (d.exhLow4h) {
-            out.push(['4시간봉 저점 꼬리 흡수 (추격 숏 주의)', '거래량 ' + d.exhLow4h.vRatio.toFixed(1) + '배 신저가 + 꼬리 ' + Math.round(d.exhLow4h.wick * 100) + '% 회복 + RSI ' + Math.round(d.exhLow4h.rsi) + '. 4h 단독은 12h·일봉보다 약하지만 단기 반등에 물릴 수 있어요.']);
-        }
-        if (d.sellClimax4h) {
-            out.push(['4시간봉 과매도 투매 직후 (추격 숏 주의)', '델타 하위 10%(' + Math.round(d.sellClimax4h.dp * 100) + '%) + 거래량 ' + d.sellClimax4h.vRatio.toFixed(1) + '배 + RSI ' + Math.round(d.sellClimax4h.rsi) + '. 급락 직후 추격 숏은 반등 변동성이 커요.']);
-        }
-        if (d.ema200_4h != null && d.price > d.ema200_4h && d.rsi4h != null && d.rsi4h >= 58) {
-            out.push(['4h EMA200 상단 상승장 (숏 불리 구간)', '4시간봉 EMA200(' + CF.fmtPrice(d.ema200_4h) + ') 위에서는 7년 백테스트 상 일반 숏 신호 대부분이 손실이었어요.']);
-        }
+        if (d.bigVol4h && d.bigVol4h.dir > 0 && d.ema200_4h != null && d.price > d.ema200_4h) out.push(['4시간봉 대량 양봉', '거래량 ' + d.bigVol4h.vRatio.toFixed(1) + '배 · EMA200 위', true]);
+        if (d.exhLow4h) out.push(['4시간봉 저점 소진', '거래량 ' + d.exhLow4h.vRatio.toFixed(1) + '배 · 꼬리 ' + pc(d.exhLow4h.wick) + ' · RSI ' + Math.round(d.exhLow4h.rsi)]);
+        if (d.sellClimax4h) out.push(['4시간봉 투매', '델타 ' + pc(d.sellClimax4h.dp) + ' · 거래량 ' + d.sellClimax4h.vRatio.toFixed(1) + '배 · RSI ' + Math.round(d.sellClimax4h.rsi)]);
+        if (d.ema200_4h != null && d.price > d.ema200_4h && d.rsi4h != null && d.rsi4h >= 58) out.push(['4시간봉 상승 추세', 'EMA200 ' + CF.fmtPrice(d.ema200_4h) + ' 위 · RSI ' + Math.round(d.rsi4h)]);
     } else {
-        if (d.deltaBreakDown1d) {
-            out.push(['일봉 델타 저점 이탈 + EMA200 하단 (역추세 롱 주의)', '최근 일봉에서 20봉 저점 이탈 + 델타 하위 10%(' + Math.round(d.deltaBreakDown1d.dp * 100) + '%) + EMA200 아래가 겹쳤어요. 하락 추세 구간이라 성급한 바닥 추격은 주의하세요.']);
-        }
-        if (d.bigVol4h && d.bigVol4h.dir < 0 && d.ema200_4h != null && d.price < d.ema200_4h) {
-            out.push(['4시간봉 대량 음봉(' + d.bigVol4h.vRatio.toFixed(1) + '배) + EMA200 하단 (바닥 롱 주의)', '직전 4시간봉 거래량 4배↑ 음봉이 EMA200 아래로 밀렸어요. 12h·일봉 꼬리 회복(EXH) 확인 전 바닥 잡기는 위험해요.', true]);
-        }
-        if (d.deltaBreakDown4h && !d.deltaBreakDown1d) {
-            out.push(['4시간봉 델타 저점 이탈 + EMA200 하단 (롱 주의)', '최근 4시간봉 20봉 저점 이탈 + 델타 하위 10%(' + Math.round(d.deltaBreakDown4h.dp * 100) + '%)가 나왔어요. 떨어지는 칼날 추격 롱을 주의하세요.']);
-        }
-        if (w1.price <= -1.2 && d.rvol != null && d.rvol >= 2.0 && (d.rsi4h == null || d.rsi4h > 35)) {
-            out.push(['단기 투매 추격 롱 함정 주의', '1시간봉 단독 투매는 7년 실측 마이너스(-0.09%)였어요. 12h·일봉 RSI 과매도(<35) + 아랫꼬리 회복(EXH)을 먼저 확인하세요.']);
-        }
-        if (d.ema200_4h != null && d.price < d.ema200_4h && d.rsi4h != null && d.rsi4h <= 42 && !d.exhLow4h && !d.sellClimax4h) {
-            out.push(['4h EMA200 하단 하락 추세', '현재가가 4h EMA200(' + CF.fmtPrice(d.ema200_4h) + ') 아래예요. 명확한 소진 꼬리(EXH) 없이 역추세 롱을 잡으면 추가 하락에 노출돼요.']);
-        }
+        if (d.deltaBreakDown1d) out.push(['일봉 저점 이탈', '델타 ' + pc(d.deltaBreakDown1d.dp) + ' · EMA200 아래']);
+        if (d.bigVol4h && d.bigVol4h.dir < 0 && d.ema200_4h != null && d.price < d.ema200_4h) out.push(['4시간봉 대량 음봉', '거래량 ' + d.bigVol4h.vRatio.toFixed(1) + '배 · EMA200 아래', true]);
+        if (d.deltaBreakDown4h && !d.deltaBreakDown1d) out.push(['4시간봉 저점 이탈', '델타 ' + pc(d.deltaBreakDown4h.dp) + ' · EMA200 아래']);
+        if (w1.price <= -1.2 && d.rvol != null && d.rvol >= 2.0 && (d.rsi4h == null || d.rsi4h > 35)) out.push(['1시간 급락', '가격 ' + pctS(w1.price) + ' · 거래대금 ' + d.rvol.toFixed(1) + '배']);
+        if (d.ema200_4h != null && d.price < d.ema200_4h && d.rsi4h != null && d.rsi4h <= 42 && !d.exhLow4h && !d.sellClimax4h) out.push(['4시간봉 하락 추세', 'EMA200 ' + CF.fmtPrice(d.ema200_4h) + ' 아래 · RSI ' + Math.round(d.rsi4h)]);
     }
     // 1. Funding extreme (backed by turn.js: 4h funding extremes had +5~7%p contrarian edge)
     if (d.fund != null) {
-        if (isL && d.fund >= 0.03) out.push(['펀딩비 과열 (' + d.fund.toFixed(4) + '%)', '롱이 비용을 크게 내는 과밀 구간이에요. 백테스트에서 극단 펀딩비는 역추세 쪽이 유리했어요.']);
-        if (!isL && d.fund <= -0.02) out.push(['음수 펀딩비 과밀 (' + d.fund.toFixed(4) + '%)', '숏이 몰려 있어 숏 스퀴즈에 취약한 구간이에요.']);
+        if (isL && d.fund >= 0.03) out.push(['롱 쏠림', '펀딩비 ' + d.fund.toFixed(4) + '%']);
+        if (!isL && d.fund <= -0.02) out.push(['숏 쏠림', '펀딩비 ' + d.fund.toFixed(4) + '%']);
     }
     // 2. Extreme volume + OI drop trap (backed by turn.js: fading/chasing on OI flush was -2~-12%p)
-    if (d.vol15x != null && d.vol15x >= 2.2 && w1.oi != null && w1.oi <= -0.4) {
-        out.push(['거래량 급증(' + d.vol15x.toFixed(1) + '배) + OI 감소(' + pctS(w1.oi, 1) + ')', '청산·손절이 쏟아진 직후는 변동성이 커서 종가 추격·성급한 역매매가 백테스트에서 불리했어요.']);
-    }
+    if (d.vol15x != null && d.vol15x >= 2.2 && w1.oi != null && w1.oi <= -0.4) out.push(['거래량 급증 · 포지션 감소', '거래량 ' + d.vol15x.toFixed(1) + '배 · 미결제약정 ' + pctS(w1.oi, 1)]);
     // 3. Regime / OI contradiction
-    if (isL && r1[0] === '숏 정리 상승') out.push(['숏 정리로 오른 상승 (1시간)', '새 매수 유입이 아니라 숏 커버링이라 정리가 끝나면 힘이 빠지기 쉬워요.']);
-    if (!isL && r1[0] === '롱 정리 하락') out.push(['롱 정리로 내린 하락 (1시간)', '패닉 청산 매도 뒤라 단기 반등이 나올 수 있는 구간이에요.']);
+    if (isL && r1[0] === '숏 정리 상승') out.push(['숏 정리로 오른 가격', '1시간 가격 ' + pctS(w1.price) + ' · 미결제약정 ' + pctS(w1.oi)]);
+    if (!isL && r1[0] === '롱 정리 하락') out.push(['롱 정리로 내린 가격', '1시간 가격 ' + pctS(w1.price) + ' · 미결제약정 ' + pctS(w1.oi)]);
     // 4. Futures vs Spot divergence & 1h CVD
     if (w1.spot != null) {
-        if (isL && w1.cvd > 0 && w1.spot < 0) out.push(['선물만 매수 · 현물은 매도', '1시간 선물 CVD ' + fmtUsdS(w1.cvd) + '인데 현물은 ' + fmtUsdS(w1.spot) + '로 실수요가 받치지 않아요.']);
-        if (!isL && w1.cvd < 0 && w1.spot > 0) out.push(['선물은 매도 · 현물은 매수', '1시간 현물 CVD ' + fmtUsdS(w1.spot) + '로 아래에서 현물이 받아내고 있어요.']);
+        if (isL && w1.cvd > 0 && w1.spot < 0) out.push(['선물 매수 · 현물 매도', '1시간 선물 ' + fmtUsdS(w1.cvd) + ' · 현물 ' + fmtUsdS(w1.spot)]);
+        if (!isL && w1.cvd < 0 && w1.spot > 0) out.push(['선물 매도 · 현물 매수', '1시간 선물 ' + fmtUsdS(w1.cvd) + ' · 현물 ' + fmtUsdS(w1.spot)]);
     }
-    if (isL && w1.cvd < 0 && w1.price < 0) out.push(['시장가 매도 우세 (1시간)', '1시간 선물 CVD ' + fmtUsdS(w1.cvd) + ' · 가격 ' + pctS(w1.price) + '로 하락 압력이 진행 중이에요.']);
-    if (!isL && w1.cvd > 0 && w1.price > 0) out.push(['시장가 매수 우세 (1시간)', '1시간 선물 CVD ' + fmtUsdS(w1.cvd) + ' · 가격 ' + pctS(w1.price) + '로 상승 탄력이 살아 있어요.']);
+    if (isL && w1.cvd < 0 && w1.price < 0) out.push(['시장가 매도 우세', '1시간 선물 CVD ' + fmtUsdS(w1.cvd) + ' · 가격 ' + pctS(w1.price)]);
+    if (!isL && w1.cvd > 0 && w1.price > 0) out.push(['시장가 매수 우세', '1시간 선물 CVD ' + fmtUsdS(w1.cvd) + ' · 가격 ' + pctS(w1.price)]);
     // 5. 15m RSI short-term stretch
     if (d.rsi15 != null) {
-        if (isL && d.rsi15 >= 68) out.push(['15분봉 RSI 과매수 (' + d.rsi15.toFixed(0) + ')', '단기 급등 구간이라 눌림 없이 추격하면 손익비가 나빠요.']);
-        if (!isL && d.rsi15 <= 32) out.push(['15분봉 RSI 과매도 (' + d.rsi15.toFixed(0) + ')', '단기 과매도 구간이라 기술적 반등에 물리기 쉬워요.']);
+        if (isL && d.rsi15 >= 68) out.push(['15분봉 과매수', 'RSI ' + d.rsi15.toFixed(0)]);
+        if (!isL && d.rsi15 <= 32) out.push(['15분봉 과매도', 'RSI ' + d.rsi15.toFixed(0)]);
     }
     // 6. Orderbook wall & liquidation magnet
     if (d.bands && d.bands[1]) {
-        var b1 = d.bands[1], r = b1.a > 0 ? b1.b / b1.a : 0;
-        if (isL && r > 0 && r < 0.77) out.push(['위쪽 매도 호가 벽 (' + (1 / r).toFixed(1) + '배)', '±1% 구간 매도 대기($' + CF.fmtVol(b1.a) + ')가 매수($' + CF.fmtVol(b1.b) + ')보다 두꺼워요.']);
-        if (!isL && r > 1.3) out.push(['아래쪽 매수 호가 벽 (' + r.toFixed(1) + '배)', '±1% 구간 매수 대기($' + CF.fmtVol(b1.b) + ')가 매도($' + CF.fmtVol(b1.a) + ')보다 두꺼워요.']);
+        var b1 = d.bands[1], r = b1.a > 0 ? b1.b / b1.a : 0, bk = '±1% 매수 $' + CF.fmtVol(b1.b) + ' · 매도 $' + CF.fmtVol(b1.a);
+        if (isL && r > 0 && r < 0.77) out.push(['위쪽 매도 호가 ' + (1 / r).toFixed(1) + '배', bk]);
+        if (!isL && r > 1.3) out.push(['아래쪽 매수 호가 ' + r.toFixed(1) + '배', bk]);
     }
     if (d.lmap) {
-        if (isL && d.lmap.below && d.lmap.below.dist > -2.5) out.push(['가까운 아래 롱 청산 추정 (' + pctS(d.lmap.below.dist, 1) + ')', CF.fmtPrice(d.lmap.below.p) + ' 부근 추정 $' + CF.fmtVol(d.lmap.below.v) + ' — 스윕 위험을 열어두세요.']);
-        if (!isL && d.lmap.above && d.lmap.above.dist < 2.5) out.push(['가까운 위 숏 청산 추정 (' + pctS(d.lmap.above.dist, 1) + ')', CF.fmtPrice(d.lmap.above.p) + ' 부근 추정 $' + CF.fmtVol(d.lmap.above.v) + ' — 숏 스퀴즈 위험을 열어두세요.']);
+        if (isL && d.lmap.below && d.lmap.below.dist > -2.5) out.push(['가까운 롱 청산 추정', CF.fmtPrice(d.lmap.below.p) + ' (' + pctS(d.lmap.below.dist, 1) + ') · $' + CF.fmtVol(d.lmap.below.v)]);
+        if (!isL && d.lmap.above && d.lmap.above.dist < 2.5) out.push(['가까운 숏 청산 추정', CF.fmtPrice(d.lmap.above.p) + ' (' + pctS(d.lmap.above.dist, 1) + ') · $' + CF.fmtVol(d.lmap.above.v)]);
     }
     // 7. Whale orderflow & crowd positioning
     if (d.sizes) {
-        if (isL && d.sizes.big < 0) out.push(['큰손($10만+) 순매도 (' + fmtUsdS(d.sizes.big) + ')', '최근 1시간 대형 주문은 파는 쪽이에요.']);
-        if (!isL && d.sizes.big > 0) out.push(['큰손($10만+) 순매수 (' + fmtUsdS(d.sizes.big) + ')', '최근 1시간 대형 주문은 사는 쪽이에요.']);
+        if (isL && d.sizes.big < 0) out.push(['큰손 순매도', '1시간 ' + fmtUsdS(d.sizes.big)]);
+        if (!isL && d.sizes.big > 0) out.push(['큰손 순매수', '1시간 ' + fmtUsdS(d.sizes.big)]);
     }
     if (d.longAcc != null) {
-        if (isL && d.longAcc >= 65) out.push(['개인 롱 쏠림 (' + d.longAcc.toFixed(0) + '%)', '전체 계정 중 롱 비중이 높아요.']);
-        if (!isL && d.longAcc <= 38) out.push(['개인 숏 쏠림 (' + (100 - d.longAcc).toFixed(0) + '%)', '전체 계정 중 숏 비중이 높아요.']);
+        if (isL && d.longAcc >= 65) out.push(['롱 계정이 많음', '전체 계정의 ' + d.longAcc.toFixed(0) + '%']);
+        if (!isL && d.longAcc <= 38) out.push(['숏 계정이 많음', '전체 계정의 ' + (100 - d.longAcc).toFixed(0) + '%']);
     }
-    if (w4 && ((isL && w4.price <= -2.5) || (!isL && w4.price >= 2.5))) {
-        out.push(['4시간 큰 흐름 역행 (' + pctS(w4.price) + ')', '최근 4시간 방향과 반대로 들어가는 자리예요. 분할·손절 기준을 꼭 정하세요.']);
-    }
+    if (w4 && ((isL && w4.price <= -2.5) || (!isL && w4.price >= 2.5))) out.push(['4시간 흐름과 반대', '4시간 가격 ' + pctS(w4.price)]);
     return out;
 }
 
@@ -470,7 +415,7 @@ function addThesis(d, dir) {
         r1h: null, r4h: null, r24h: null, hit: 0, done: false
     });
     saveTheses(list);
-    CF.toast((dir === 'long' ? '롱' : '숏') + ' 가설을 기록했어요 · 1시간 뒤부터 자동 채점돼요');
+    CF.toast((dir === 'long' ? '롱' : '숏') + ' 예측을 기록했어요');
 }
 function gradeTheses(onUpdate) {
     if (thesisGradeBusy) return;
@@ -576,34 +521,29 @@ function edgeCards(d, base, onAdv) {
     var ended = fams(ed.hits.filter(function (x) { return !!x.done; }));
     if (hits.length) {
         var h = hits[0], s = h.s, up = h.dir > 0, cfg = E.TF[h.tf], against = counterArgs(d, up ? 'long' : 'short');
-        var blk = against.filter(function (a) { return !!a[2]; }).length;
         var when = h.barsAgo === 0 ? '방금 마감' : h.barsAgo + '봉 전';
-        var html = '<div class="ct"><span><span class="' + (up ? 'up' : 'down') + '">' + dirWord(h.dir) + ' 우위</span> · ' + esc(cfg.name + ' ' + h.name) + '</span><span class="bf-badge ' + (up ? 'up' : 'down') + '">7년 실측</span></div>' +
-            '<div class="edge-big">과거 7년 +1 ATR 선도달 <b class="' + (up ? 'up' : 'down') + '">' + Math.round(s.a) + '%</b></div>' +
+        var html = '<div class="ct"><span><span class="' + (up ? 'up' : 'down') + '">' + dirWord(h.dir) + '</span> · ' + esc(cfg.name + ' ' + h.name) + '</span><small>' + esc(when) + '</small></div>' +
+            '<div class="edge-big"><b class="' + (up ? 'up' : 'down') + '">' + Math.round(s.a) + '%</b> 과거 7년, 목표에 먼저 닿은 비율</div>' +
             '<div class="edge-g ' + (up ? 'up' : 'down') + '"><i style="width:' + Math.max(0, Math.min(100, s.a)) + '%"></i><b></b></div>' +
-            '<div class="cs">' + esc(when) + ' · 기준 ' + CF.fmtPrice(h.close) + ' · +1 ATR <span class="up">' + CF.fmtPrice(h.tp) + '</span> · −1 ATR <span class="down">' + CF.fmtPrice(h.sl) + '</span></div>';
-        if (against.length) html += '<div class="cs edge-warn">' + (blk ? '강한 반대 ' + blk + '건 · ' : '') + '리스크 ' + against.length + '건 ›</div>';
-        html += '<details class="bf-more"><summary>자세히</summary><div class="cs">' + esc(edgeStatLine(s, h.tf)) + (s.d < 40 ? ' · 독립일 적음' : '') + '</div>';
-        var wz = wickZone(h);
-        if (wz) html += '<div class="cs">꼬리 50~75% 되돌림 참고 구간 ' + CF.fmtPrice(wz.b) + ' ~ ' + CF.fmtPrice(wz.a) + '</div>';
-        if (h.barsAgo > 0) html += '<div class="cs">통계는 그 봉 종가 기준 · 지금 ' + pctS((d.price / h.close - 1) * 100) + '</div>';
-        html += '<div class="cs edge-ck">' + h.conds.map(function (c) { return esc(c.n) + (c.v ? ' ' + esc(c.v) : '') + ' ✓'; }).join(' · ') + '</div>';
-        if (hits.length > 1) html += '<div class="cs">같이 뜬 신호: ' + hits.slice(1, 4).map(function (x) { return esc(E.TF[x.tf].name + ' ' + x.name) + ' (' + Math.round(x.s.a) + '%)'; }).join(' · ') + '</div>';
-        html += '<div class="cs" style="opacity:.75">수수료 0.1% 기준(슬리피지·펀딩비 별도) · 7년 통과 신호는 롱 위주(하락장 주의)</div></details>';
+            '<div class="cs">목표 <span class="up">' + CF.fmtPrice(h.tp) + '</span> · 손절 <span class="down">' + CF.fmtPrice(h.sl) + '</span></div>' +
+            '<details class="bf-more"><summary>자세히</summary>' +
+            '<div class="cs">' + esc(edgeStatLine(s, h.tf)) + '</div>' +
+            '<div class="cs">기준 ' + CF.fmtPrice(h.close) + ' · 지금 ' + pctS((d.price / h.close - 1) * 100) + '</div>' +
+            '<div class="cs">' + h.conds.map(function (c) { return esc(c.n) + (c.v ? ' ' + esc(c.v) : ''); }).join(' · ') + '</div></details>';
+        if (against.length) html += '<div class="cs edge-warn">' + dirWord(h.dir) + ' 리스크 ' + against.length + '건 ›</div>';
         var card = el('div', 'bf-card edge ' + (up ? 'up' : 'down') + (against.length ? ' tap' : ''), html);
         if (against.length) card.onclick = function (e) { if (!e.target.closest('.bf-more')) onAdv(up ? 'long' : 'short'); };
         out.push(card);
     } else {
-        out.push(el('div', 'bf-card edge', '<div class="ct"><span>관망 (~50%)</span><span class="bf-badge">7년 실측</span></div>' +
-            '<div class="cs">' + (ended.length ? '최근 신호는 이미 끝났어요 · ' + ended.slice(0, 2).map(endedWord).join(' · ') : '지금은 신호가 없어요') + '</div>'));
+        out.push(el('div', 'bf-card edge', '<div class="ct"><span>지금은 신호가 없어요</span></div>' +
+            (ended.length ? '<div class="cs">최근: ' + ended.slice(0, 2).map(endedWord).join(' · ') + '</div>' : '')));
     }
     // forming candles: only when every condition (or all but one) is already met, with how often such a candle really closed with it
     forming.slice(0, 2).forEach(function (f) {
         var cfg = E.TF[f.tf], pct = Math.round(f.frac * 100);
-        var conf = f.conf ? '이 상태에서 실제 확정 ' + Math.round(f.conf.p) + '%(' + f.conf.n + '건)' : '확정률은 봉 절반 지난 뒤부터';
         out.push(el('div', 'bf-card edge-f', '<div class="ct"><span>형성 중 · ' + esc(cfg.name + ' ' + f.name) + '</span><span class="bf-badge">' + f.met + '/' + f.total + '</span></div>' +
             '<div class="cs edge-ck">' + f.conds.map(function (c) { return esc(c.n) + (c.v ? ' ' + esc(c.v) : '') + (c.ok ? ' ✓' : ' ✗'); }).join(' · ') + '</div>' +
-            '<div class="cs">봉 ' + pct + '% 지남 · ' + esc(conf) + ' · 확정 시 ±1 ATR ' + Math.round(f.s.a) + '%</div>'));
+            '<div class="cs">봉 ' + pct + '% 지남' + (f.conf ? ' · 확정될 비율 ' + Math.round(f.conf.p) + '%' : '') + '</div>'));
     });
     return out;
 }
@@ -647,9 +587,7 @@ function aiText(d, base) {
             var cfg = E.TF[h.tf];
             L.push('- [확정] ' + dirWord(h.dir) + ' · ' + cfg.name + ' ' + h.name + (h.barsAgo ? ' (' + h.barsAgo + '봉 전)' : ' (방금 마감)') + ': +1 ATR 선도달 확률 ' + Math.round(h.s.a) + '%, ' + edgeStatLine(h.s, h.tf) +
                 ' · 기준 종가 ' + f(h.close) + ' / 목표(+1 ATR) ' + f(h.tp) + ' / 손절(−1 ATR) ' + f(h.sl));
-            if (against.length) html += '<div class="cs edge-warn">' + (blk ? '강한 반대 ' + blk + '건 · ' : '') + '리스크 ' + against.length + '건 ›</div>';
-        html += '<details class="bf-more"><summary>자세히</summary><div class="cs">' + esc(edgeStatLine(s, h.tf)) + (s.d < 40 ? ' · 독립일 적음' : '') + '</div>';
-        var wz = wickZone(h);
+            var wz = wickZone(h);
             if (wz) L.push('  꼬리 50~75% 되돌림 지정가 구간 ' + f(wz.b) + ' ~ ' + f(wz.a));
         });
     } else L.push('- 확정 신호 없음 → 관망 · 엣지 없음 (방향 확률 ~50%)');
@@ -679,7 +617,7 @@ function aiText(d, base) {
     return L.join('\n');
 }
 function copyAi(text) {
-    var B = window.AndroidBridge, ok = function () { CF.toast('브리핑을 복사했어요. AI 채팅에 붙여 넣어 물어보세요'); };
+    var B = window.AndroidBridge, ok = function () { CF.toast('복사했어요. AI 채팅에 붙여 넣으세요'); };
     if (B && typeof B.copyText === 'function') { try { B.copyText(text); ok(); } catch (e) { CF.toast('복사하지 못했어요'); } return; }
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(ok, function () { CF.toast('복사하지 못했어요'); }); return; }
     CF.toast('이 브라우저는 복사를 지원하지 않아요');
@@ -687,9 +625,9 @@ function copyAi(text) {
 
 function renderBrief(d, base) {
     var rows = [];
-    // Top tabs: 요약 | 반박기 | 내 가설
+    // Top tabs: 요약 | 리스크 | 내 예측
     var tabs = el('div', 'dtabs');
-    [['sum', '요약'], ['adv', '리스크 체크'], ['th', '내 가설']].forEach(function (t) {
+    [['sum', '요약'], ['adv', '리스크'], ['th', '내 예측']].forEach(function (t) {
         var b = el('button', briefTab === t[0] ? 'on' : '', t[1]);
         b.onclick = function () { briefTab = t[0]; var sh = document.getElementById('sheet'); if (sh) sh.scrollTop = 0; renderBrief(d, base); };
         tabs.appendChild(b);
@@ -707,16 +645,13 @@ function renderBrief(d, base) {
         rows.push(pills);
         var args = advDir === 'long' ? argsL : argsS;
         if (!args.length) {
-            rows.push(el('div', 'bf-card', '<div class="ct">뚜렷한 위험 요소가 없어요</div>'));
+            rows.push(el('div', 'bf-card', '<div class="ct">지금은 없어요</div>'));
         } else {
             args.forEach(function (a) {
                 var isBlk = !!a[2];
                 rows.push(el('div', 'bf-card' + (isBlk ? ' danger' : ''), '<div class="ct"><span>' + esc(a[0]) + '</span></div><div class="cs">' + esc(a[1]) + '</div>'));
             });
         }
-        var recBtn = el('button', 'reset', (advDir === 'long' ? '이 자리 롱 가설로 기록' : '이 자리 숏 가설로 기록'));
-        recBtn.onclick = function () { addThesis(d, advDir); briefTab = 'th'; renderBrief(d, base); };
-        rows.push(recBtn);
         rows.push(CF.noteRow('투자 조언이 아니에요.'));
         CF.openSheet('시장 브리핑 · ' + esc(base), rows);
         return;
@@ -724,8 +659,8 @@ function renderBrief(d, base) {
 
     if (briefTab === 'th') {
         var act = el('div', 'bf-pills');
-        var addL = el('button', 'on-up', '+ ' + esc(base) + ' 롱 가설');
-        var addS = el('button', 'on-down', '+ ' + esc(base) + ' 숏 가설');
+        var addL = el('button', 'on-up', '+ ' + esc(base) + ' 롱');
+        var addS = el('button', 'on-down', '+ ' + esc(base) + ' 숏');
         addL.onclick = function () { addThesis(d, 'long'); renderBrief(d, base); };
         addS.onclick = function () { addThesis(d, 'short'); renderBrief(d, base); };
         act.appendChild(addL); act.appendChild(addS);
@@ -739,21 +674,19 @@ function renderBrief(d, base) {
             }
         });
         rows.push(el('div', 'bf-head',
-            '<div class="t"><span>' + (graded ? Math.round(wins / graded * 100) + '% 적중' : '기록 ' + list.length + '건') + '</span><small>±1 ATR 레이스</small></div>' +
-            '<div class="s">' + (graded ? '채점 완료 ' + graded + '건 중 ' + wins + '건 적중' + (lt ? ' · 롱 ' + lw + '/' + lt : '') + (st ? ' · 숏 ' + sw + '/' + st : '') : '지금 가격을 기록하면 24시간 동안 자동으로 채점해요.') + '</div>'));
-        if (!list.length) {
-            rows.push(CF.noteRow('기록이 없어요'));
-        } else {
+            '<div class="t"><span>' + (graded ? Math.round(wins / graded * 100) + '% 적중' : '기록 ' + list.length + '건') + '</span></div>' +
+            '<div class="s">' + (graded ? graded + '건 중 ' + wins + '건' + (lt ? ' · 롱 ' + lw + '/' + lt : '') + (st ? ' · 숏 ' + sw + '/' + st : '') : '오를지 내릴지 고르면 24시간 동안 채점해요.') + '</div>'));
+        if (list.length) {
             list.forEach(function (t) {
                 var dt = new Date(t.at), ts = (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + CF.pad2(dt.getHours()) + ':' + CF.pad2(dt.getMinutes());
-                var badge = t.hit === 1 ? '<span class="bf-badge up">✓ +1 ATR</span>'
-                    : t.hit === -1 ? '<span class="bf-badge down">✕ -1 ATR</span>'
-                    : t.done ? '<span class="bf-badge">24h 무승부</span>'
+                var badge = t.hit === 1 ? '<span class="bf-badge up">적중</span>'
+                    : t.hit === -1 ? '<span class="bf-badge down">빗나감</span>'
+                    : t.done ? '<span class="bf-badge">무승부</span>'
                     : '<span class="bf-badge">진행 중</span>';
                 var rets = [];
-                if (t.r1h != null) rets.push('1h <b class="' + cls(t.r1h) + '">' + pctS(t.r1h, 1) + '</b>');
-                if (t.r4h != null) rets.push('4h <b class="' + cls(t.r4h) + '">' + pctS(t.r4h, 1) + '</b>');
-                if (t.r24h != null) rets.push('24h <b class="' + cls(t.r24h) + '">' + pctS(t.r24h, 1) + '</b>');
+                if (t.r1h != null) rets.push('1시간 <b class="' + cls(t.r1h) + '">' + pctS(t.r1h, 1) + '</b>');
+                if (t.r4h != null) rets.push('4시간 <b class="' + cls(t.r4h) + '">' + pctS(t.r4h, 1) + '</b>');
+                if (t.r24h != null) rets.push('24시간 <b class="' + cls(t.r24h) + '">' + pctS(t.r24h, 1) + '</b>');
                 var card = el('div', 'bf-card',
                     '<div class="ct"><span><span class="' + (t.dir === 'long' ? 'up' : 'down') + '">' + (t.dir === 'long' ? '롱' : '숏') + '</span> ' + esc(t.sym.replace(/USDT$/, '')) + ' · ' + CF.fmtPrice(t.px) + '</span><span>' + badge + ' <button class="bf-del" aria-label="삭제">✕</button></span></div>' +
                     '<div class="cs">' + ts + (t.iv ? ' · ' + esc(t.iv) : '') + (t.rsi != null ? ' · RSI ' + esc(t.rsi) : '') + (t.fund != null && isFinite(+t.fund) ? ' · 펀딩 ' + (+t.fund).toFixed(3) + '%' : '') + '</div>' +
@@ -779,12 +712,12 @@ function renderBrief(d, base) {
     var sumBlkL = counterArgs(d, 'long').filter(function (a) { return !!a[2]; });
     edgeCards(d, base, function (dir) { advDir = dir; briefTab = 'adv'; renderBrief(d, base); }).forEach(function (c) { rows.push(c); });
     if (sumBlkS.length) {
-        var warnS = el('div', 'bf-card danger tap', '<div class="ct"><span>숏 주의 · ' + esc(sumBlkS[0][0]) + '</span><span>›</span></div><div class="cs">' + esc(sumBlkS[0][1]) + '</div>');
+        var warnS = el('div', 'bf-card danger tap', '<div class="ct"><span>숏 리스크 · ' + esc(sumBlkS[0][0]) + '</span><span>›</span></div>');
         warnS.onclick = function () { advDir = 'short'; briefTab = 'adv'; renderBrief(d, base); };
         rows.push(warnS);
     }
     if (sumBlkL.length) {
-        var warnL = el('div', 'bf-card danger tap', '<div class="ct"><span>롱 주의 · ' + esc(sumBlkL[0][0]) + '</span><span>›</span></div><div class="cs">' + esc(sumBlkL[0][1]) + '</div>');
+        var warnL = el('div', 'bf-card danger tap', '<div class="ct"><span>롱 리스크 · ' + esc(sumBlkL[0][0]) + '</span><span>›</span></div>');
         warnL.onclick = function () { advDir = 'long'; briefTab = 'adv'; renderBrief(d, base); };
         rows.push(warnL);
     }
@@ -797,42 +730,43 @@ function renderBrief(d, base) {
     line('미결제약정', function (w) { return w.oi == null ? null : [w.oi, pctS(w.oi)]; });
     line('선물 CVD', function (w) { return [w.cvd, fmtUsdS(w.cvd)]; });
     line('현물 CVD', function (w) { return w.spot == null ? null : [w.spot, fmtUsdS(w.spot)]; });
-    rows.push(el('div', '', g + '</div>'));
-    var rd = readings(d);
-    if (rd.length) { var more = el('details', 'bf-more wide', '<summary>자세히</summary><div class="bf-read">' + rd.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '</div>'); more.open = briefMore; more.ontoggle = function () { briefMore = more.open; }; rows.push(more); }
-    rows.push(CF.sectionTitle('포지션'));
-    if (d.oiUsd != null) rows.push(kv('미결제약정', '$' + CF.fmtVol(d.oiUsd)));
-    if (d.fund != null) {
-        var left = Math.max(0, d.fundNext - Date.now()), hh = Math.floor(left / 3600000), mm = Math.floor(left % 3600000 / 60000);
-        rows.push(kv('펀딩비 (예상)', '<span class="' + cls(d.fund) + '">' + d.fund.toFixed(4) + '%</span>', '다음 정산까지 ' + hh + '시간 ' + mm + '분'));
+    rows.push(el('div', 'bf-box', g + '</div>'));
+    // one card per group; what a switched-off indicator would fill is left out
+    function group(title, list) {
+        list = list.filter(Boolean); if (!list.length) return;
+        var box = el('div', 'bf-box'); list.forEach(function (r) { box.appendChild(r); });
+        rows.push(CF.sectionTitle(title)); rows.push(box);
     }
-    if (d.basis != null) rows.push(kv('선물 − 현물지수', '<span class="' + cls(d.basis) + '">' + pctS(d.basis, 3) + '</span>'));
-    if (d.longAcc != null) rows.push(kv('롱 계정 비율', d.longAcc.toFixed(1) + '%', '' + (d.longTop != null ? '상위 트레이더 ' + d.longTop.toFixed(1) + '%' : '')));
-    rows.push(CF.sectionTitle('유동성 · 청산'));
-    if (d.bands) {
-        var b1 = d.bands[1], ratio = b1.a > 0 ? b1.b / b1.a : 0;
-        rows.push(kv('호가 ±1%', '<span class="up">$' + CF.fmtVol(b1.b) + '</span> / <span class="down">$' + CF.fmtVol(b1.a) + '</span>',
-            // within 5 % of each other is "about the same", not "1.0 times thicker"
-            '매수 대기 / 매도 대기' + (!ratio ? '' : ratio >= 0.95 && ratio <= 1.05 ? ' · 거의 같음' : ' · ' + (ratio > 1 ? '매수가 ' + ratio.toFixed(1) + '배' : '매도가 ' + (1 / ratio).toFixed(1) + '배') + ' 두꺼움')));
-    } else rows.push(kv('호가 ±1%', '<span style="color:var(--muted)">꺼짐</span>', '호가 벽 지표를 켜면 보여요'));
-    if (d.liq) rows.push(kv('청산 (1시간)', d.liq.L || d.liq.S ? '<span class="down">롱 $' + (d.liq.L ? CF.fmtVol(d.liq.L) : '0') + '</span> · <span class="up">숏 $' + (d.liq.S ? CF.fmtVol(d.liq.S) : '0') + '</span>' : '<span style="color:var(--muted)">없음</span>'));
-    else rows.push(kv('청산 (1시간)', '<span style="color:var(--muted)">꺼짐</span>', '실시간 청산 지표를 켜면 보여요'));
-    if (d.lmap) {
-        if (d.lmap.below) rows.push(kv('아래 롱 청산 추정', CF.fmtPrice(d.lmap.below.p) + ' <small>(' + pctS(d.lmap.below.dist, 1) + ')</small>', '추정 $' + CF.fmtVol(d.lmap.below.v)));
-        if (d.lmap.above) rows.push(kv('위 숏 청산 추정', CF.fmtPrice(d.lmap.above.p) + ' <small>(' + pctS(d.lmap.above.dist, 1) + ')</small>', '추정 $' + CF.fmtVol(d.lmap.above.v)));
-    }
-    rows.push(CF.sectionTitle('지금'));
-    if (d.rsi15 != null) rows.push(kv('RSI (15분봉)', d.rsi15.toFixed(1), d.rsi15 <= 30 ? '과매도' : d.rsi15 >= 70 ? '과매수' : '중립'));
-    if (d.vol15x != null) rows.push(kv('현재 15분봉 거래량', '평균의 ' + d.vol15x.toFixed(1) + '배'));
-    if (d.rvol != null) rows.push(kv('최근 1시간 거래대금', '평소의 ' + d.rvol.toFixed(1) + '배'));
-    if (!d.sizes) rows.push(kv('큰손 vs 소액', '<span style="color:var(--muted)">꺼짐</span>', '고래 CVD 지표를 켜면 보여요'));
-    var ai = el('button', 'reset', 'AI 질문용 복사'); ai.id = 'brief_ai'; ai.onclick = function () { copyAi(aiText(d, base)); }; rows.push(ai);
+    var left = Math.max(0, d.fundNext - Date.now()), hh = Math.floor(left / 3600000), mm = Math.floor(left % 3600000 / 60000);
+    group('포지션', [
+        d.oiUsd != null && kv('미결제약정', '$' + CF.fmtVol(d.oiUsd)),
+        d.fund != null && kv('펀딩비', '<span class="' + cls(d.fund) + '">' + d.fund.toFixed(4) + '%</span>', (hh ? hh + '시간 ' : '') + mm + '분 뒤 정산'),
+        d.basis != null && kv('선물 − 현물', '<span class="' + cls(d.basis) + '">' + pctS(d.basis, 3) + '</span>'),
+        d.longAcc != null && kv('롱 계정', d.longAcc.toFixed(1) + '%', d.longTop != null ? '상위 트레이더 ' + d.longTop.toFixed(1) + '%' : '')
+    ]);
+    group('거래', [
+        d.rsi15 != null && kv('RSI', d.rsi15.toFixed(1), '15분봉' + (d.rsi15 <= 30 ? ' · 과매도' : d.rsi15 >= 70 ? ' · 과매수' : '')),
+        d.vol15x != null && kv('거래량', '평균의 ' + d.vol15x.toFixed(1) + '배', '지금 15분봉'),
+        d.rvol != null && kv('거래대금', '평소의 ' + d.rvol.toFixed(1) + '배', '최근 1시간'),
+        d.sizes && kv('큰손', '<span class="' + cls(d.sizes.big) + '">' + fmtUsdS(d.sizes.big) + '</span>', '$10만 이상 · 최근 1시간'),
+        d.sizes && kv('소액', '<span class="' + cls(d.sizes.small) + '">' + fmtUsdS(d.sizes.small) + '</span>', '$1만 미만 · 최근 1시간')
+    ]);
+    var b1 = d.bands && d.bands[1], lb = d.lmap && d.lmap.below, la = d.lmap && d.lmap.above;
+    function near(l) { return CF.fmtPrice(l.p) + ' <small>' + pctS(l.dist, 1) + '</small>'; }
+    group('호가 · 청산', [
+        b1 && kv('매수 대기', '<span class="up">$' + CF.fmtVol(b1.b) + '</span>', '±1% 안'),
+        b1 && kv('매도 대기', '<span class="down">$' + CF.fmtVol(b1.a) + '</span>', '±1% 안'),
+        d.liq && kv('롱 청산', '<span class="down">$' + (d.liq.L ? CF.fmtVol(d.liq.L) : '0') + '</span>', '최근 1시간'),
+        d.liq && kv('숏 청산', '<span class="up">$' + (d.liq.S ? CF.fmtVol(d.liq.S) : '0') + '</span>', '최근 1시간'),
+        la && kv('위 숏 청산 추정', near(la), '$' + CF.fmtVol(la.v)),
+        lb && kv('아래 롱 청산 추정', near(lb), '$' + CF.fmtVol(lb.v))
+    ]);
+    var ai = el('button', 'reset', 'AI에게 물어볼 내용 복사'); ai.id = 'brief_ai'; ai.onclick = function () { copyAi(aiText(d, base)); }; rows.push(ai);
     var again = el('button', 'reset', '새로 고침'); again.onclick = function () { openBrief(true); }; rows.push(again);
     var t = new Date(d.at);
     rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · 투자 조언이 아니에요'));
     CF.openSheet('시장 브리핑 · ' + esc(base), rows);
 }
-var briefMore = false;                                               // 자세히 stays as the user left it while the numbers refresh
 var btn = document.getElementById('brief_btn');
 if (btn) btn.onclick = openBrief;
 CF.openBrief = openBrief;
@@ -846,18 +780,18 @@ function applyGuardTicker(sym, g, lastClose) {
     var item = null;
     // Only 7-year verified 4h signals trigger the top red guardrail bar (consistent with edge.js)
     if (g.buyThrust4h) {
-        item = { id: 'guard-s-bt-' + sym + '-' + g.buyThrust4h.t, tone: 'danger', tag: '숏 주의',
+        item = { id: 'guard-s-bt-' + sym + '-' + g.buyThrust4h.t, tone: 'danger', tag: '숏 리스크',
             text: base + ' 4h 매수 폭발 돌파 (델타 +' + Math.round(g.buyThrust4h.dp * 100) + '% · 거래량 ' + g.buyThrust4h.vRatio.toFixed(1) + '×)',
-            cta: '리스크 ›', onClick: function () { CF.openAdv('short'); } };
+            cta: '보기 ›', onClick: function () { CF.openAdv('short'); } };
     } else if (g.bigVol4h && g.ema200_4h != null && lastClose > 0) {
         if (g.bigVol4h.dir > 0 && lastClose > g.ema200_4h) {
-            item = { id: 'guard-s-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '숏 주의',
+            item = { id: 'guard-s-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '숏 리스크',
                 text: base + ' 4h 대량 양봉(' + g.bigVol4h.vRatio.toFixed(1) + '×) + EMA200 상단',
-                cta: '리스크 ›', onClick: function () { CF.openAdv('short'); } };
+                cta: '보기 ›', onClick: function () { CF.openAdv('short'); } };
         } else if (g.bigVol4h.dir < 0 && lastClose < g.ema200_4h) {
-            item = { id: 'guard-l-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '롱 주의',
+            item = { id: 'guard-l-bv-' + sym + '-' + g.bigVol4h.t, tone: 'danger', tag: '롱 리스크',
                 text: base + ' 4h 대량 음봉(' + g.bigVol4h.vRatio.toFixed(1) + '×) + EMA200 하단',
-                cta: '리스크 ›', onClick: function () { CF.openAdv('long'); } };
+                cta: '보기 ›', onClick: function () { CF.openAdv('long'); } };
         }
     }
     if (item) CF.showTicker(item, 'guard');
@@ -887,5 +821,5 @@ CF.onData(function (kind) {
 });
 setInterval(function () { if (!document.hidden && (!CF.active || CF.active())) scanGuardTicker(); }, 5 * 60000);
 
-window.__pro = { whRows: whRows, briefData: briefData, regime: regime, readings: readings, sizeFlow: sizeFlow, counterArgs: counterArgs, analyze4hGuard: analyze4hGuard };
+window.__pro = { whRows: whRows, briefData: briefData, regime: regime, sizeFlow: sizeFlow, counterArgs: counterArgs, analyze4hGuard: analyze4hGuard };
 })();
