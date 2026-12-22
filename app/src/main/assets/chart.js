@@ -5681,6 +5681,9 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
     DR.load(); reload(true);
 };
+// modules that hold something past their features' stop (a book kept a moment for the next user) or wait for the
+// chart to be on screen hear each change here, after the features have followed it
+var activeHooks = [];
 window.setActive = function (on) {
     if (on === active) return;
     active = !!on;
@@ -5705,6 +5708,7 @@ window.setActive = function (on) {
         stopTimers(); streams.market.shutdown(false); streams.pub.shutdown(false); hlShutdown(false); syncFeatures();
     }
     syncDayTicker(); syncStrip(); watchSync();
+    activeHooks.forEach(function (h) { try { h(active); } catch (e) { console.error(e); } });
 };
 // 24h change next to the price in the full-screen / landscape bar (otherwise the app's header shows it). The 24h
 // ticker stream (one message a second) is only subscribed while that bar is on screen.
@@ -5757,7 +5761,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 window.CF = {
     LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay, orderTimer: orderTimer,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
-    secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
+    secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
     legendHit: legendHit, claimBox: claimBox, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast,

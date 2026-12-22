@@ -1337,6 +1337,11 @@ var Book = {
         XB.prune(lo, hi);
     }
 };
+// A book kept for a moment when the chart left the screen: Book.stop only lets it go at once when the chart is already
+// off screen, so a switch of interval just before leaving the app kept it, and with it the Bybit and OKX book sockets
+// (XB) that only its next user or the end of the moment close. In the app the WebView's timers stop in the background,
+// so that moment did not end until the app came back: the OKX book (which needs no ping) streamed all that time.
+if (CF.onActive) CF.onActive(function (on) { if (!on && !Book.users && Book.lingerT) Book.teardown(); });
 streams.pub.hooks.push(function () {                                          // socket re-opened → rebuild quietly
     if (!Book.users) return;
     if (Book.retryT) { clearTimeout(Book.retryT); Book.retryT = 0; Book.fails = 0; Book.snapshot(); }   // was waiting out failures
