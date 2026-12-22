@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.ui.ChartTheme
+import androidx.compose.foundation.layout.Box
+import com.coinfloat.app.ui.SymbolsContent
+import com.coinfloat.app.ui.SettingsContent
 import com.coinfloat.app.ui.OverlayPreview
 import com.coinfloat.app.ui.components.ControlBlock
 import com.coinfloat.app.ui.components.Group
@@ -47,6 +50,22 @@ class SettingsShotTest {
     private fun shoot(name: String, palette: String) {
         ChartTheme.update(ApplicationProvider.getApplicationContext(), palette)
         rule.setContent { CoinFloatTheme { Screen() } }
+        save(name)
+    }
+
+    // whole screens, taller canvas (a third class with native graphics in the same JVM aborted on CI)
+    @Config(qualifiers = "w360dp-h2000dp-xhdpi") @Test fun settingsScreenDark() = shootWith("screen-settings-dark", Palettes.DARK) { SettingsScreenShot() }
+    @Config(qualifiers = "w360dp-h2000dp-xhdpi") @Test fun settingsScreenLight() = shootWith("screen-settings-light", Palettes.PAPER) { SettingsScreenShot() }
+    @Test fun symbolsScreenDark() = shootWith("screen-symbols-dark", Palettes.DARK) { SymbolsScreenShot() }
+    @Test fun symbolsScreenLight() = shootWith("screen-symbols-light", Palettes.PAPER) { SymbolsScreenShot() }
+
+    private fun shootWith(name: String, palette: String, content: @Composable () -> Unit) {
+        ChartTheme.update(ApplicationProvider.getApplicationContext(), palette)
+        rule.setContent { CoinFloatTheme { Box(Modifier.width(360.dp).background(Cf.Bg)) { content() } } }
+        save(name)
+    }
+
+    private fun save(name: String) {
         rule.waitForIdle()
         val view = rule.activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
         val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
@@ -54,6 +73,26 @@ class SettingsShotTest {
         val dir = File("build/screens").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    private val sample = OverlaySettings(selectedSymbols = listOf("BTCUSDT", "ETHUSDT", "HL-HYPE"))
+
+    @Composable
+    private fun SettingsScreenShot() = SettingsContent(
+        settings = sample, appVersion = "1.99.99",
+        onSymbolDisplayModeChange = {}, onShow24hChangeChange = {}, onPriceColorByChangeChange = {}, onTextOutlineChange = {},
+        onFontSizeChange = {}, onTextColorChange = {}, onTextOpacityChange = {}, onBackgroundColorChange = {},
+        onBackgroundOpacityChange = {}, onPaddingChange = {}, onChartEnabledChange = {}, onChartIntervalChange = {},
+        onChartSizeProfileChange = {}, onCustomChartSizeChange = { _, _ -> }, onRefreshMsChange = {}, onChartRefreshMsChange = {},
+        onShowStabilityHelp = {}, onOpenAccount = {}, onShowLicenses = {}, onShowPrivacy = {},
+        themeName = "Soft Dark", upDownName = "테마 색"
+    )
+
+    @Composable
+    private fun SymbolsScreenShot() = SymbolsContent(
+        onBack = {}, overlaySymbols = listOf("BTCUSDT", "ETHUSDT"), onToggleOverlay = { _, _ -> },
+        selectedSymbols = sample.selectedSymbols, searchQuery = "", searchResults = emptyList(), isLoadingSymbols = false,
+        symbolInfo = emptyMap(), onSearchQueryChange = {}, onAddSymbol = {}, onRemoveSymbol = {}, onMoveTo = { _, _ -> }
+    )
 
     @Composable
     private fun Screen() {
