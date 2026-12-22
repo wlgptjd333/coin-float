@@ -143,4 +143,38 @@ class AlertBatchTest {
         // screen off: the batch period in force
         assertEquals(AlertBatch.coverMs(lastShort, now, q), AlertBatch.coverFor(lastShort, now, q, q))
     }
+
+    @Test
+    fun inexactAlarmsLandBeforeTheirClose() {
+        val now = day0 + 7 * min
+        // a close 15 minutes away or nearer keeps its own time
+        assertEquals(now + q, AlertBatch.inexactHop(now, now + q))
+        // a 4h close: each hop, even delivered as late as Android allows (3/4 of its distance), is not after the close,
+        // and the hops reach the 15-minute range in a few wake-ups
+        val at = now + 4 * 60 * min
+        var t = now
+        var hops = 0
+        while (true) {
+            val hop = AlertBatch.inexactHop(t, at)
+            if (hop == at) break
+            assertTrue(hop + (hop - t) * 3 / 4 <= at)
+            t = hop
+            hops++
+            assertTrue(hops < 10)
+        }
+        assertTrue(hops in 1..6)
+    }
+
+    @Test
+    fun everyClosePhoneCatchesUpOnDozeGaps() {
+        val now = day0 + 13 * min + 5_000L
+        val seen = day0                                    // the 00:00 1m candle; 12 closed since (00:01 .. 00:12)
+        // with every close checked (no batching) a Doze-held wake-up used to look at the newest 6 only
+        assertTrue(AlertBatch.catchUpSince("1m", 0L, 6, seen, now, 48) >= 12)
+        // no cursor yet, or nothing missed: the plain catch-up
+        assertEquals(6, AlertBatch.catchUpSince("1m", 0L, 6, 0L, now, 48))
+        assertEquals(6, AlertBatch.catchUpSince("4h", 0L, 6, now - 4 * 60 * min, now, 48))
+        // a long outage stops at the cap, as the web does
+        assertEquals(48, AlertBatch.catchUpSince("1m", 0L, 6, now - 600 * min, now, 48))
+    }
 }
