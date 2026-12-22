@@ -136,6 +136,9 @@ class FloatingOverlayService : Service() {
             while (true) {
                 if (!(feedScreenOn && feedOverlayVisible)) {
                     feedPulseOpen = false
+                    // no window to draw (the permission was taken away, or it is hidden): no pulses run, so the last one
+                    // says nothing about now. The notification said live over frozen prices instead of "일시정지".
+                    if (!feedOverlayVisible) pulseHealthy.value = false
                     syncFeed()
                     pulseKick.receive()                 // nothing to show: wait until the screen / window comes back
                     continue
@@ -227,6 +230,7 @@ class FloatingOverlayService : Service() {
         // permission came back, which may be never.
         feedOverlayVisible = visible && allowed
         syncFeed()
+        if (!allowed) pulseKick.trySend(Unit)          // pulse mode: the loop goes idle now, not after its rest
         if (allowed) {
             notificationManager.cancel(CoinFloatNotification.PERMISSION_NOTIFICATION_ID)
             if (visible) showOverlay(settings)
