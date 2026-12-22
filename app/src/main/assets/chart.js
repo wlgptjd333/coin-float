@@ -923,8 +923,11 @@ function vwapPts(arr, color) {
     }
     return out;
 }
+// A rebuild of one indicator's lines (a new VWAP period, a Supertrend flip) forgets only those lines' held-back points:
+// ungate() made every other line on the chart send its next point too, a full rebuild of each in the engine.
+function regate(list) { list.forEach(function (s) { s.__g = null; }); }
 function setVwapData() {
-    ungate();
+    regate([vwS, vwU1, vwL1, vwU2, vwL2]);
     var vw = S('vwap'), on = ind.vwap, b1 = hexA(vw.bandColor, 0.85), b2 = hexA(vw.bandColor, 0.6);
     vwS.setData(on ? vwapPts(D.vw, ink(vw.color)) : []);
     vwU1.setData(on && vw.b1 ? vwapPts(D.vwU1, b1) : []); vwL1.setData(on && vw.b1 ? vwapPts(D.vwL1, b1) : []);
@@ -936,7 +939,7 @@ function stPoint(i, last) {
     return { time: candles[i].time, value: dir === 1 ? D.stUp[i] : D.stDn[i], color: flip ? CLEAR : dir === 1 ? c.up : c.down };
 }
 function setStData() {
-    ungate();
+    regate([stS]);
     var out = [], n = candles.length;
     if (ind.st) for (var i = 0; i < n; i++) if (D.stDir[i] != null) out.push(stPoint(i, i === n - 1));
     stS.setData(out);

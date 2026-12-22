@@ -113,8 +113,8 @@ function indSandbox() {
     };
     for (var i = 0; i < 50; i++) { ctx.D.stDir[i] = 1; ctx.D.stUp[i] = 90; }
     vm.createContext(ctx);
-    vm.runInContext(cut(src, 'var gate = { on', '// ---- bottom panes') + '\n' + cut(src, 'function stPoint(', 'function histPts(') +
-        '\nthis.pushInd = pushInd; this.setStData = setStData;', ctx);
+    vm.runInContext(cut(src, 'var gate = { on', '// ---- bottom panes') + '\n' + cut(src, 'function regate(', 'function histPts(') +
+        '\nthis.pushInd = pushInd; this.setStData = setStData; this.liveUpd = liveUpd;', ctx);
     return ctx;
 }
 
@@ -152,4 +152,19 @@ test('a pane rebuilt by its feed keeps the other lines\' held-back points held',
     ctx.liveUpd(ma, { time: t, value: 100.4 }); ctx.liveUpd(liqL, { time: t, value: 5.3 });
     assert.deepEqual(sent, ['ma:100', 'liq:5', 'liq:all', 'liq:5.3'],
         'only the rebuilt pane draws its next point; the average stays held (it was handed to the engine again, a full rebuild of that line)');
+});
+
+test('a Supertrend flip rebuilds its own line only: the other lines stay held', function () {
+    var s = indSandbox(), maSent = [];
+    var ma = { update: function (p) { maSent.push(p.value); }, priceToCoordinate: function (v) { return 500 - v; }, options: function () { return { lastValueVisible: false }; } };
+    var t = s.candles[49].time;
+    s.setStData();
+    s.liveUpd(ma, { time: t, value: 100 }); s.liveUpd(ma, { time: t, value: 100.2 });
+    assert.deepEqual(maSent, [100]);
+    s.D.stDir[49] = -1; s.D.stDn[49] = 120; s.pushInd(49);             // the forming candle flips Supertrend
+    assert.equal(s.sent[s.sent.length - 1], 'all:50');
+    s.liveUpd(ma, { time: t, value: 100.3 });
+    assert.deepEqual(maSent, [100], 'the average is not handed to the engine again because Supertrend was rebuilt');
+    s.D.stDn[49] = 119.8; s.pushInd(49);
+    assert.equal(s.sent[s.sent.length - 1], 119.8, 'Supertrend itself draws its next point after the rebuild');
 });
