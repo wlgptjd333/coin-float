@@ -364,3 +364,29 @@ test('browser: an exchange that keeps closing its socket is retried on its own; 
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// a browser notification that only counts (Chrome on a computer: granted)
+const NOTES = `(() => { window.__notes = []; window.Notification = function (t) { window.__notes.push(t); }; window.Notification.permission = 'granted'; window.Notification.requestPermission = () => Promise.resolve('granted'); })()`;
+
+test('browser: with the storage full an alert that rang does not ring again after the stored copy is read', async () => {
+  const iv = 3e5, cur = Math.floor(Date.now() / iv) * iv;
+  if (cur + iv - Date.now() < 15000) await new Promise(r => setTimeout(r, cur + iv - Date.now() + 1000));     // not across a close
+  const now = Math.floor(Date.now() / iv) * iv;
+  const seed = JSON.stringify({ rules: [RULE], history: [], enabled: true, seen: { v: now - 2 * iv }, fired: [] });
+  // every write of the alerts fails like a full storage; the first copy is put there before the page runs
+  const init = NOTES + `;(() => { const S = Storage.prototype, set = S.setItem;
+    if (!sessionStorage.__seed) { sessionStorage.__seed = 1; set.call(localStorage, 'cf.alertsDev', ${JSON.stringify(seed)}); set.call(localStorage, 'cf.alertProfileInitV129', 'true'); }
+    S.setItem = function (k) { if (this === localStorage && k === 'cf.alertsDev') throw new DOMException('full', 'QuotaExceededError'); return set.apply(this, arguments); };
+  })()`;
+  const { browser, page, errors } = await open({ init, klines: spiky([0]) });
+  try {
+    await page.waitForFunction(() => window.__notes.length >= 1, null, { timeout: 5000 });
+    await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
+    await page.waitForTimeout(1500);
+    assert.strictEqual(await page.evaluate(() => window.__notes.length), 1, 'rang once');
+    assert.strictEqual(await page.evaluate(() => window.__alerts.data().seen.v), now - iv);
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});

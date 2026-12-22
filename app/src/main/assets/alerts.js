@@ -71,7 +71,9 @@ function sanitizeRule(r) {
 }
 // the stored rules and history as they are now: the app may have switched a one-shot alert off, or another browser tab
 // changed something, since this page last looked. Read before every change, so that an old copy never overwrites it.
+var storeFailed = false;           // the last write did not fit (storage full): what is in memory is newer than the copy
 function readStore() {
+    var mem = data;
     try { data = hasBridge ? JSON.parse(B.alertsGet('')) || data : Object.assign({ notif: true }, LS.get('alertsDev', null) || { rules: [], history: [] }); }
     catch (e) { /* keep what we had */ }
     data.rules = Array.isArray(data.rules) ? data.rules.map(sanitizeRule).filter(Boolean) : [];
@@ -79,6 +81,12 @@ function readStore() {
     if (!hasBridge) {
         if (!data.seen || typeof data.seen !== 'object') data.seen = {};
         if (!Array.isArray(data.fired)) data.fired = [];
+        // the stored copy is older than this page: the newest candle seen and the signals sent stay, or the same alert
+        // rang again at every check
+        if (storeFailed && mem !== data) {
+            Object.keys(mem.seen || {}).forEach(function (id) { if (!(data.seen[id] >= mem.seen[id])) data.seen[id] = mem.seen[id]; });
+            (mem.fired || []).forEach(function (k) { if (data.fired.indexOf(k) < 0) data.fired.push(k); });
+        }
     }
 }
 function ruleById(id) { return data.rules.filter(function (r) { return r.id === id; })[0]; }
@@ -99,10 +107,15 @@ function store() {
     else {
         webSyncBaseline(Date.now());
         // seen: the newest candle checked per rule; fired: signals already sent. Kept, so a reopened tab goes on from there
-        LS.set('alertsDev', { rules: data.rules, history: data.history, enabled: data.enabled !== false, seen: data.seen, fired: data.fired });
+        // a full storage: tried once more with a shorter history, and remembered when even that does not fit
+        storeFailed = !webWrite() && !(data.history.length > 30 && (data.history.length = 30) && webWrite());
         webLiveSync();
     }
     refreshBadge();
+}
+function webWrite() {
+    try { localStorage.setItem('cf.alertsDev', JSON.stringify({ rules: data.rules, history: data.history, enabled: data.enabled !== false, seen: data.seen, fired: data.fired })); return true; }
+    catch (e) { return false; }
 }
 function action(a) { if (hasBridge && typeof B.alertsAction === 'function') { try { B.alertsAction(a); } catch (e) { /* ignore */ } } }
 // the one switch for every alert (1.92.0): off, the app schedules nothing and opens no socket; each alert keeps its own switch
