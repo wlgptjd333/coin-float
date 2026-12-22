@@ -85,6 +85,20 @@ class BinanceFuturesClient(
         fun subscriptionDelta(sent: Set<String>, wanted: Set<String>): Pair<List<String>, List<String>> =
             sent.filter { it !in wanted } to wanted.filter { it !in sent }
 
+        /**
+         * The messages that make a socket carrying [sent] carry [wanted], asking for every wanted stream again (the
+         * silence probe, see [silenceStep]; on a new socket [sent] is empty). A probe that came while a change waited for
+         * its turn ([SEND_GAP_MS]) used to mark everything as sent without the change's UNSUBSCRIBE, so a coin left behind
+         * (its trades, up to hundreds of messages a second) kept streaming until the next reconnect.
+         */
+        fun resubscribePayloads(sent: Set<String>, wanted: Set<String>, nextId: () -> Int): List<String> {
+            val out = ArrayList<String>(2)
+            val drop = sent.filter { it !in wanted }
+            if (drop.isNotEmpty()) out.add(streamsPayload("UNSUBSCRIBE", drop, nextId()))
+            if (wanted.isNotEmpty()) out.add(streamsPayload("SUBSCRIBE", wanted, nextId()))
+            return out
+        }
+
         fun streamsPayload(method: String, streams: Collection<String>, id: Int): String =
             JSONObject().put("method", method).put("params", JSONArray(streams)).put("id", id).toString()
 
@@ -471,7 +485,7 @@ class BinanceFuturesClient(
     /** Subscribes everything the socket should carry, in one message: every coin's streams and the mini chart's. */
     private fun subscribeAllLocked(ws: WebSocket) {
         val wanted = wantedStreamsLocked()
-        if (wanted.isNotEmpty()) ws.send(streamsPayload("SUBSCRIBE", wanted, requestId.getAndIncrement()))
+        resubscribePayloads(sentStreams, wanted) { requestId.getAndIncrement() }.forEach { ws.send(it) }
         sentStreams.clear()
         sentStreams.addAll(wanted)
         lastSendAt = System.currentTimeMillis()
