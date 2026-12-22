@@ -84,8 +84,11 @@ function apply(o, keepDeviceKeys) {
         var rules = o.alerts;
         if (isApp) { try { B.alertsPut(JSON.stringify(rules)); } catch (e) { /* kept the chart settings at least */ } }
         else {
-            var cur = CF.LS.get('alertsDev', { rules: [], history: [] }) || {};
-            CF.LS.set('alertsDev', { rules: rules, history: Array.isArray(cur.history) ? cur.history : [] });
+            // only the rules are replaced: the history, the all-alerts switch and what was already checked belong to this browser
+            var cur = CF.LS.get('alertsDev', null) || {};
+            cur.rules = rules;
+            if (!Array.isArray(cur.history)) cur.history = [];
+            CF.LS.set('alertsDev', cur);
         }
     }
     // the alert profiles' one-time migration must not run again on top of manually imported rules;

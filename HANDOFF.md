@@ -45,7 +45,7 @@
 폴더, 파일별 역할, 앱 · 차트의 흐름은 [docs/MAP.md](docs/MAP.md)에 있습니다. 여기에는 지도에 없는 세부만 적습니다.
 
 - `ui/ChartTheme.kt`: 차트 테마 색을 앱 상단 바 · 상태바 · 하단 탭 · 코인 선택 시트에 적용하고 기억(1.51.0). 차트가 뜨기 전에도 그 색으로 열림.
-- `alerts/`: 앱이 꺼져 있어도 울리는 네이티브 알람. CVD는 바이낸스 기준. ⚡ 실시간 규칙은 `LiveAlertMonitor`가 시세창 서비스 안에서 진행 중인 봉으로 판정(1.37.0). 소진(EXH) 알람은 되돌림 구간까지 알림에 적음(1.39.0).
+- `alerts/`: 앱이 꺼져 있어도 울리는 네이티브 알람. CVD는 바이낸스 기준. ⚡ 실시간 규칙은 `LiveAlertMonitor`가 시세창 서비스 안에서 진행 중인 봉으로 판정(1.37.0). 봉 마감 확인이 실패하면 `AlertRetry`가 30초 · 3분 · 10분 뒤 다시 확인(1.99.18). 웹은 같은 조건을 `alerts.js`의 `webEvalRule`로 판정하며, 두 쪽이 같은 봉에서 같은 문구로 울리는지 `tools/jstest/alertparity.test.js`와 `AlertParityTest.kt`가 같은 목록으로 검사.
 - 종목 키: Binance `BTCUSDT`, `HL-XYZ-TSLA`(실제 코인명은 `SymbolInfo.pair`, 예 `xyz:TSLA`, `kPEPE`), `VAR-SOXL`.
 - `flow.js` 호가 벽은 Binance + Bybit + OKX 합산(1.37.0), OI는 30일 넘는 구간을 Bybit 기록으로 환산(1.49.0).
 - `cloud.js` 접근 규칙은 루트의 `firestore.rules` (Firebase 콘솔에 수동 게시).
@@ -217,7 +217,7 @@ CHANGELOG에 폰 확인 기록이 없는 것만 적었습니다. 확인됐다면
 
 6. 합산 CVD는 진행 중인 봉만 다시 계산합니다. 봉이 닫힌 직후 도착한 체결은 다음 전체 재계산 때 반영되어 값이 조금 달라질 수 있습니다.
 7. 네이티브 알람의 CVD는 바이낸스만 계산합니다. 합산을 쓰는 알람은 없습니다.
-8. 웹에서는 탭을 열어 둔 동안만 알람이 울립니다. 플로팅 시세창 설정과 관심 종목은 백업 파일에 포함되지 않습니다.
+8. 웹에서는 탭을 열어 둔 동안만 알람이 울립니다(닫혀 있던 동안의 것은 다시 열 때 기록에만 남음, 1.99.18). 플로팅 시세창 설정과 관심 종목은 백업 파일에 포함되지 않습니다.
 10. **합산 CVD의 과거 구간 (API로 확인함, 2026-10-30):** OKX `rubik/stat/taker-volume-contract`는 봉별 매수 · 매도량을 20일 전까지 돌려줬고, Bitfinex `trades/.../hist`는 방향이 있는 과거 체결을 줍니다. Bybit `recent-trade`와 Hyperliquid `recentTrades`는 최근 체결만, 두 거래소의 캔들 API에는 매수 · 매도 구분이 없습니다. 즉 OKX와 Bitfinex만 메울 수 있고, 거래소마다 합산 시작 지점이 달라지는 문제를 먼저 정해야 합니다.
 
 ### 기능 계획: tadpolescanner.com 벤치마킹 (미착수)
