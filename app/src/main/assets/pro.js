@@ -421,14 +421,18 @@ function addThesis(d, dir) {
     saveTheses(list);
     CF.toast((dir === 'long' ? '롱' : '숏') + ' 예측을 기록했어요');
 }
+// When each open thesis was last asked about (id -> ms). The tab redraws after every grading, and that redraw graded
+// again: every open thesis was fetched over and over (two requests each) for as long as 내 예측 stayed open.
+var gradeAt = {}, GRADE_GAP = 120000;
 function gradeTheses(onUpdate) {
     if (thesisGradeBusy) return;
     var list = loadTheses(), now = Date.now(), targets = [];
     for (var i = 0; i < list.length && targets.length < 8; i++) {
         var t = list[i];
-        if (!t.done && now - t.at >= 3600000 && /USDT$/.test(t.sym) && !/^HL-/.test(t.sym)) targets.push(t);
+        if (!t.done && now - t.at >= 3600000 && /USDT$/.test(t.sym) && !/^HL-/.test(t.sym) && !(now - (gradeAt[t.id] || 0) < GRADE_GAP)) targets.push(t);
     }
     if (!targets.length) return;
+    targets.forEach(function (t) { gradeAt[t.id] = now; });
     thesisGradeBusy = true;
     var updates = {};
     Promise.all(targets.map(function (t) {
@@ -464,7 +468,7 @@ function gradeTheses(onUpdate) {
             }
             if (now >= t24h) done = true;
             updates[t.id] = { r1h: r1h, r4h: r4h, r24h: r24h, hit: hit, done: done };
-            return true;
+            return r1h !== t.r1h || r4h !== t.r4h || r24h !== t.r24h || hit !== t.hit || done !== t.done;
         });
     })).then(function (changed) {
         thesisGradeBusy = false;
@@ -828,13 +832,19 @@ function applyGuardTicker(sym, g, lastClose) {
     if (item) CF.showTicker(item, 'guard');
     else if (CF.clearTicker) CF.clearTicker('guard');
 }
+// the live price of the coin on screen, or 0: a replay's candles are days old, and right after a coin switch the
+// candles are still the last coin's (the guard's EMA200 side was read against those prices)
+function chartPx() {
+    var cs = CF.shown && CF.shown() && CF.candles ? CF.candles() : [];
+    return cs.length ? cs[cs.length - 1].close : 0;
+}
 function scanGuardTicker() {
     if (document.hidden || (CF.active && !CF.active())) return;
     var sym = CF.symbol();
     if (!/USDT$/.test(sym) || /^HL-/.test(sym)) { if (CF.clearTicker) CF.clearTicker('guard'); return; }
-    var cs = CF.candles ? CF.candles() : [], px = cs.length ? cs[cs.length - 1].close : 0;
+    var px = chartPx();
     var cached = guardCache[sym];
-    if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now()) { applyGuardTicker(sym, cached.g, px); return; }
+    if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now()) { if (px > 0) applyGuardTicker(sym, cached.g, px); return; }
     var seq = ++guardSeq;
     soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499')).then(function (k4all) {
         if (!Array.isArray(k4all) || !k4all.length) return;
@@ -843,7 +853,7 @@ function scanGuardTicker() {
         var g = analyze4hGuard(k4all);
         guardKeep(sym, { k4: k4all, g: g, at: Date.now() });
         if (seq !== guardSeq || sym !== CF.symbol()) return;
-        var curCs = CF.candles ? CF.candles() : [], curPx = curCs.length ? curCs[curCs.length - 1].close : (+k4all[k4all.length - 1][4] || 0);
+        var curPx = chartPx() || +k4all[k4all.length - 1][4] || 0;
         applyGuardTicker(sym, g, curPx);
     });
 }
