@@ -188,3 +188,65 @@ test('spot CVD: a spot socket that went silent is asked once, then replaced', as
     assert.deepStrictEqual(x.o.errors, []);
   } finally { await x.o.browser.close(); }
 });
+
+// ---- a slow switch: the last coin's candles are still on screen while the new coin's are on their way -------------------
+test('a slow coin switch: the app coming back or the network returning meanwhile puts none of the new coin on the old candles', async () => {
+  const slow = url => /fapi\/v1\/klines/.test(url) && /symbol=ETHUSDT/.test(url) && /limit=1500/.test(url) ? 2500 : 0;
+  const o = await open({ viewport: PHONE, app: true, clock: NOW, latency: slow, storage: paneStorage({ vol: true, oi: true }, [['oi']]) });
+  try {
+    const { page } = o, eth = [];
+    await page.evaluate(() => { window.__cf.pf.MAX = 0; });
+    page.on('request', r => { const u = r.url(); if (/ETHUSDT/.test(u)) eth.push(u); });
+    await cycle(page, 2000);
+    const btc = await page.evaluate(() => window.__cf.candles.length);
+    assert.ok(btc > 1000, 'BTC loaded');
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '', ''));
+    await page.clock.runFor(200); await page.waitForTimeout(100);
+    await page.evaluate(() => { window.setActive(false); window.setActive(true); window.dispatchEvent(new Event('online')); });
+    await page.clock.runFor(500); await page.waitForTimeout(600);
+    const mid = await page.evaluate(() => ({
+      cs: window.__cf.candles.filter(c => c.close < 10000).length,
+      kline: Object.keys(window.CF.streams.market.subs).filter(k => /ethusdt@kline/.test(k)),
+      feats: Object.keys(window.__cf.features).filter(k => window.__cf.features[k].running)
+    }));
+    assert.strictEqual(mid.cs, 0, 'no ETH candle on the BTC candles');
+    assert.deepStrictEqual(mid.kline, [], 'no ETH live candles before its candles');
+    assert.deepStrictEqual(mid.feats, [], 'no feature started on the BTC candles');
+    assert.deepStrictEqual(eth.filter(u => /klines/.test(u) && !/limit=1500/.test(u)), [], 'no resync of ETH onto BTC: ' + eth.join(' | '));
+    await page.waitForTimeout(2600); await cycle(page, 2000);
+    const end = await page.evaluate(() => { const a = window.__cf.candles; return { n: a.length, btc: a.filter(c => c.close > 10000).length, gaps: a.filter((c, i) => i && c.time - a[i - 1].time !== 900).length, fresh: window.__cf.fresh,
+      kline: Object.keys(window.CF.streams.market.subs).some(k => /ethusdt@kline_15m/.test(k)), oi: window.__cf.features.oi.running }; });
+    assert.ok(end.n > 1000 && end.btc === 0 && end.gaps === 0 && end.fresh && end.kline && end.oi, JSON.stringify(end));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('a slow switch away from a cached copy: leaving the app meanwhile does not store the old copy as fresh', async () => {
+  let slowBtc = false;
+  const slow = url => (/symbol=SOLUSDT/.test(url) && /limit=1500/.test(url)) || (slowBtc && /symbol=BTCUSDT/.test(url) && /fapi\/v1\/klines/.test(url)) ? 2500 : 0;
+  const o = await open({ viewport: PHONE, app: true, clock: NOW, latency: slow });
+  try {
+    const { page } = o;
+    await page.evaluate(() => { window.__cf.pf.MAX = 0; });
+    await cycle(page, 3000);                                          // BTC 15m loaded and stored
+    await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await cycle(page, 3000);
+    const stamp = () => page.evaluate(() => new Promise(res => { const r = indexedDB.open('cf_bars', 1); r.onsuccess = () => { const q = r.result.transaction('b').objectStore('b').get('BTCUSDT|15m'); q.onsuccess = () => res(q.result ? q.result.t : 0); }; }));
+    const before = await stamp();
+    assert.ok(before > 0, 'BTC stored');
+    await page.clock.fastForward(40 * 60000);
+    slowBtc = true;
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '', '')); await page.waitForTimeout(250);   // the copy goes on screen
+    await page.clock.runFor(100); await page.waitForTimeout(100);
+    assert.strictEqual(await page.evaluate(() => window.__cf.fresh), false, 'BTC drawn from its copy');
+    await page.evaluate(() => window.loadSymbol('SOLUSDT', '', ''));  // on to SOL before BTC's candles came
+    await page.clock.runFor(100); await page.waitForTimeout(100);
+    await page.evaluate(() => window.setActive(false));               // and to another app
+    await page.clock.runFor(500); await page.waitForTimeout(300);
+    assert.strictEqual(await stamp(), before, 'the BTC copy keeps its own age');
+    await page.evaluate(() => window.setActive(true));
+    await page.waitForTimeout(2700); await cycle(page, 2000);
+    const end = await page.evaluate(() => { const a = window.__cf.candles; return { n: a.length, sol: a.every(c => c.close < 1000), fresh: window.__cf.fresh }; });
+    assert.ok(end.n > 1000 && end.sol && end.fresh, JSON.stringify(end));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

@@ -1768,7 +1768,7 @@ function syncFeatures() {
         var f = features[key], on = !!(FEATURE_IND[key] ? FEATURE_IND[key]() : ind[key]);
         if (on && !binance && active && candles.length && featureNote !== symbol) { featureNote = symbol; toast('이 지표는 바이낸스 종목에서만 나와요'); }
         var shown = !PANE_FEATURE[key] || paneVisible(PANE_FEATURE[key]);
-        var want = on && shown && binance && active && candles.length > 0 && !provisional && !rpActive();
+        var want = on && shown && binance && active && candles.length > 0 && !provisional && !rpActive() && loadedKey === symbol + '|' + interval;
         if (want && !f.running) { f.running = true; try { f.start(); } catch (e) { console.error(e); } }
         else if (!want && f.running) { f.running = false; try { f.stop(); } catch (e) { console.error(e); } }
     });
@@ -5301,7 +5301,8 @@ function reload(symbolChanged) {
     // where it is, with no loading screen over it, until the exchange answers
     var again = provisional && loadedKey === key;
     if (loadedKey && loadedKey !== key && !provisional) bcSave();   // the coin we leave, as it is now (live candles included)
-    setProvisional(again);
+    // Another coin's (or interval's) cached copy on screen stays marked as a copy until this one's candles replace it: it
+    // was marked live here, and leaving the app in that moment stored the old copy as fresh exchange candles.
     unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false;
     if (symbolChanged !== false) { lastPriceTxt = ''; lastPriceDir = ''; var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.classList.remove('up', 'down'); } }
     if (!again) showLoading(true);
@@ -5598,6 +5599,9 @@ var resyncAt = 0;
 function resync(fromHook) {
     if (rpActive()) return;                                          // replay: no live candles
     if (!candles.length || provisional) return;                      // cached candles: the full answer is on its way
+    // the last coin's (or interval's) candles, still on screen while this one's are on their way: the missed candles of
+    // this coin were spliced onto them (back online, or the app back, during a slow switch)
+    if (loadedKey !== symbol + '|' + interval) return;
     var now = Date.now();
     if (fromHook && now - resyncAt < 2500) return;
     resyncAt = now;
@@ -5692,8 +5696,11 @@ window.setActive = function (on) {
         startTimers();
         if (provisional) reload(false);                              // cached candles whose update never came: ask again
         else if (candles.length) {
-            resync();
-            if (!klineName && !klineHl && !rpActive()) subscribeKline();
+            // the last coin's candles while this one's are on their way: no live candles of this one go on them
+            if (loadedKey === symbol + '|' + interval) {
+                resync();
+                if (!klineName && !klineHl && !rpActive()) subscribeKline();
+            }
             streams.market.connect(); streams.pub.connect(); hlConnect(); syncFeatures();
         }
     } else {
