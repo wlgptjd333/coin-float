@@ -437,6 +437,37 @@ test('"지금 동기화" while another sync is on its way waits for its own sync
 });
 
 // ---- round 6: interaction bugs ------------------------------------------------------------------------------------
+test('a write refused once with a plain 400 goes up all the same, and later writes still name the version they were based on', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    d.net.plain400 = 1;                                         // one passing refusal of a conditional write
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    await d.run(35000);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 9, 'the edit went up');
+    d.net.patchUrls = [];
+    await d.other(o => { rule(o, 'r1').mult = 7; });          // another device saves
+    await editRuleHere(d.page, 'r2', { mult: 10 });             // this device edits and leaves at once
+    await vis(d.page, true);
+    await d.run(5000);
+    assert.ok(d.net.patchUrls.length >= 1 && d.net.patchUrls.every(u => /currentDocument/.test(u)), 'every write still carries its condition');
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r1').mult, 7, 'so the other device\'s edit was not overwritten');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('a server that refuses every write condition with a plain 400: edits still go up', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    d.net.plain400 = true;
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    await d.run(35000);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r2').mult, 9);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
 test('app: a document that keeps failing does not stop the chart settings from being synced', async () => {
   const d = await device({ app: true, appBridge, storage: { __rules: J(RULES), __app: J({ symbols: ['BTCUSDT'], font: 12 }) } });
   try {

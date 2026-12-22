@@ -196,7 +196,7 @@ function now() { return Date.now() + skew; }
 // document's updateTime; cond.none: there was none) and Firestore refuses it when the document has moved on: the sync
 // then reads the newer copy and joins the two (merge below).
 var NEW_DOC = { none: true }, condOff = false;
-function writeDoc(name, text, hash, keepalive, cond) {
+function writeDoc(name, text, hash, keepalive, cond, tried) {
     var at = now(), from = isApp ? 'app' : 'web', sent = Date.now();
     var pre = condOff || !cond ? '' : cond.ut ? '&currentDocument.updateTime=' + encodeURIComponent(cond.ut) : cond.none ? '&currentDocument.exists=false' : '';
     return api(docUrl(name) + '?mask.fieldPaths=at' + pre, {
@@ -208,13 +208,28 @@ function writeDoc(name, text, hash, keepalive, cond) {
             if (pre && (r.status === 409 || r.status === 404 || why === 'FAILED_PRECONDITION' || why === 'ALREADY_EXISTS')) {
                 var e = new Error('동기화 오류 (' + r.status + ')'); e.conflict = true; throw e;
             }
-            // a condition the server would not take at all: write as before rather than never again
-            if (pre && r.status === 400) { condOff = true; return writeDoc(name, text, hash, keepalive); }
+            // A condition the server would not take at all: write as before rather than never again. Any other refusal of
+            // the write (a plain 400 for something else, a document the server found too big, one passing hiccup) used to
+            // count as that, and every write for the rest of the session went up without a condition, over other devices'
+            // edits. The version is read again and the write tried once more with it (a version this device kept wrongly is
+            // a moved cloud copy, joined as usual); conditions are given up only when that is refused the same way and the
+            // write without one then goes through.
+            if (pre && r.status === 400) {
+                if (!tried) return plainRefusal(name, text, hash, keepalive, cond, r.status);
+                return writeDoc(name, text, hash, keepalive).then(function (w) { condOff = true; return w; });
+            }
             throw new Error('동기화 오류 (' + r.status + ')');
         });
         var got = Date.now();
         return r.json().then(function (d) { noteSkew(sent, got, d && d.updateTime); return { at: at, ut: (d && d.updateTime) || '' }; },
             function () { return { at: at, ut: '' }; });     // saved all the same
+    });
+}
+
+function plainRefusal(name, text, hash, keepalive, cond, status) {
+    return readDoc(name, true).then(function (m) {
+        if (cond.ut ? !m || m.ut !== cond.ut : !!m) { var e = new Error('동기화 오류 (' + status + ')'); e.conflict = true; throw e; }
+        return writeDoc(name, text, hash, keepalive, cond, true);
     });
 }
 
