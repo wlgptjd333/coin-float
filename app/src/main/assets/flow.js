@@ -387,7 +387,7 @@ CF.registerFeature('oi', {
             }).catch(function () {
                 if (seq !== oi.seq) return;
                 oi.histBusy = false; failedOnce(oi);
-                if (oi.fails === 1) CF.toast('미결제약정 데이터를 불러오지 못했어요');
+                if (oi.fails === 1) CF.toast('미결제약정을 불러오지 못했어요');
             });
         }
         var oiMs = CF.secs() >= 3600 ? 60000 : CF.secs() >= 900 ? 30000 : 20000;
@@ -2305,7 +2305,7 @@ function loadLiqMap() {
         lmap.end = kl.length ? Math.max(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;
         LM_KEEP.set(sym, { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end });
         CF.redraw();
-    }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
+    }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵을 불러오지 못했어요'); });
 }
 // The 10-minute refresh downloaded all three 500-hour histories again (1,500 rows, ~150 KB) where one new hour had come.
 // The rows of the last few coins are kept, and a refresh asks only for those from the newest kept one on (inclusive: an

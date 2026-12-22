@@ -23,6 +23,7 @@ async function device(net, extra) {
     }
     const auth = (r.request().headers().authorization || '').replace('Bearer ', '');
     net.calls.push(r.request().method() + ' ' + auth);
+    if (net.status) return r.fulfill({ status: net.status, contentType: 'application/json', body: '{}' });
     if ((net.refused || []).indexOf(auth) >= 0) return r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":401}}' });
     const name = url.match(/sync\/(\w+)/)[1];
     if (r.request().method() === 'PATCH') {
@@ -83,6 +84,30 @@ test('no connection: the sync status says so in Korean, not the browser\'s "Fail
     assert.ok(d.cloud.chart, 'synced once the connection is back');
     assert.match(await status(d.page), /마지막 동기화/);
   } finally { await d.o.browser.close(); }
+});
+
+test('a server error: the sync status is one plain sentence, with no status code in brackets', async () => {
+  const net = { tokens: ['t'], status: 503 };
+  const d = await device(net);
+  try {
+    await d.run(15000);
+    assert.strictEqual(await status(d.page), '동기화하지 못했어요');
+  } finally { await d.o.browser.close(); }
+});
+
+test('web sign-in refused by the server: a Korean sentence, not its English code', async () => {
+  const o = await open({ wait: 1500 });
+  const { page } = o;
+  try {
+    await page.route(/accounts\.google\.com\/gsi/, r => r.fulfill({ status: 200, contentType: 'text/javascript',
+      body: 'window.google = { accounts: { id: { initialize: function (c) { window.__gcb = c.callback; }, renderButton: function () {} } } };' }));
+    await page.route(/identitytoolkit/, r => r.fulfill({ status: 400, contentType: 'application/json', body: '{"error":{"message":"INVALID_IDP_RESPONSE : The supplied auth credential is malformed"}}' }));
+    await page.evaluate(() => window.CF.openSync());
+    await page.waitForFunction(() => !!window.__gcb);
+    await page.evaluate(() => window.__gcb({ credential: 'x' }));
+    await page.waitForTimeout(300);
+    assert.strictEqual(await page.$eval('#toast_msg', e => e.textContent), 'Google 로그인에 실패했어요');
+  } finally { await o.browser.close(); }
 });
 
 test('a first sync that failed (no connection at sign-in) is tried again by the poll', async () => {

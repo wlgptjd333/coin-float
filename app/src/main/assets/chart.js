@@ -4872,7 +4872,7 @@ function checkConn() {
     if (!down) { connLostAt = 0; pill.className = ''; return; }
     if (!connLostAt) connLostAt = Date.now();
     if (Date.now() - connLostAt < 3500) return;                      // short blips are not worth a banner
-    pill.textContent = navigator.onLine === false ? '오프라인 · 네트워크를 확인해 주세요' : '실시간 연결 끊김 · 재연결 중…';
+    pill.textContent = navigator.onLine === false ? '인터넷에 연결되어 있지 않아요' : '다시 연결하는 중…';
     pill.className = 'show';
 }
 function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }
@@ -5421,11 +5421,11 @@ function reload(symbolChanged) {
                     return;
                 }
                 // the old candles are still on screen (a failed retry of the same coin): a toast is enough
-                if (candles.length) { showLoadError(''); toast('차트 데이터를 불러오지 못했어요', '다시 시도', function () { reload(false); }); return; }
+                if (candles.length) { showLoadError(''); toast('차트를 불러오지 못했어요', '다시 시도', function () { reload(false); }); return; }
                 if (why === 'empty') { showLoadError('이 종목은 아직 ' + intervalLabel(interval) + ' 차트 데이터가 없어요.', true); return; }
                 // a blocked browser may not even see the status (no CORS headers on the refusal), so the plain failure mentions it too
-                showLoadError(/451/.test(why) ? '이 지역에서는 Binance 시세를 받을 수 없어요.'
-                    : '차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' + (venueOf(symbol) === 'hl' ? '' : ' 미국 등 Binance 접속 제한 지역에서는 볼 수 없어요.'), true);
+                showLoadError(/451/.test(why) ? '이 지역에서는 Binance 차트를 볼 수 없어요.'
+                    : '차트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' + (venueOf(symbol) === 'hl' ? '' : ' 미국 등 일부 지역에서는 Binance 차트를 볼 수 없어요.'), true);
             });
     }
 }

@@ -189,6 +189,9 @@ object AlertTime {
 
 /** How a rule's saved state ("last" candle checked, "keys" of the signals already sent) follows edits and checks. */
 object AlertCursor {
+    /** Checking paused for muted notifications: 1 = start the pause, -1 = end it (skip its candles), 0 = nothing. */
+    fun mutedStep(muted: Boolean, paused: Boolean): Int = when { muted && !paused -> 1; !muted && paused -> -1; else -> 0 }
+
     /** [key] is among the signal keys already sent for a rule. */
     fun sent(keys: org.json.JSONArray?, key: String): Boolean =
         keys != null && (0 until keys.length()).any { keys.optString(it) == key }
