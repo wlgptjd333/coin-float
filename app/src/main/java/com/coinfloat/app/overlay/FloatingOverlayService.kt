@@ -262,8 +262,10 @@ class FloatingOverlayService : Service() {
         marketDataRepository = MarketDataRepository.getInstance()
         overlayController = OverlayController(this).apply {
             coroutineScope = serviceScope
+            // a chart reloaded (every 5 minutes, each unlock, after a gap in live data) downloads only its newest
+            // candles and keeps the rest: the same 80 candles, a few hundred bytes instead of about 10 KB each time
             klineFetcher = { symbol, interval ->
-                marketDataRepository.fetchKlines(symbol, interval, limit = 80)
+                marketDataRepository.recentKlines(symbol, interval, 80)
             }
             onChartStreamChanged = { symbol, interval ->
                 marketDataRepository.setMiniChartStream(symbol, interval)

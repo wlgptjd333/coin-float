@@ -498,6 +498,9 @@ class MarketDataRepository(
         Exchange.HYPERLIQUID -> hyperliquidClient.fetchKlines(symbol, interval, limit)
     }
 
+    // where [recentKlines] downloads candles (tests swap in a fake)
+    internal var klinesSource: suspend (String, String, Int) -> List<KlineItem> = { s, iv, n -> fetchKlines(s, iv, n) }
+
     // The newest candles last handed out by [recentKlines], with when they were asked for (unused ones are dropped).
     private val recentCandles = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<KlineItem>>>()
 
@@ -506,14 +509,16 @@ class MarketDataRepository(
      * candles are downloaded and appended (see [CandleTail]), and everything only when that does not line up.
      */
     suspend fun recentKlines(symbol: String, interval: String, count: Int): List<KlineItem> {
-        val key = symbol.uppercase() + "|" + interval
+        // one list per length: the home screen's 289 five-minute candles and a 5m mini chart's 80 of the same coin
+        // would otherwise replace each other, and each would download everything after the other had asked
+        val key = symbol.uppercase() + "|" + interval + "|" + count
         val now = System.currentTimeMillis()
         recentCandles.entries.removeIf { now - it.value.first > RECENT_CANDLES_KEEP_MS }
         val cached = recentCandles[key]?.second
         val ivMs = HyperliquidClient.intervalMs(interval)
         val tail = CandleTail.limit(cached, ivMs, exchangeNow(Exchange.of(symbol), now), count)
-        val merged = if (cached != null && tail != null) CandleTail.merge(cached, fetchKlines(symbol, interval, tail), ivMs, count) else null
-        val out = merged ?: fetchKlines(symbol, interval, count)
+        val merged = if (cached != null && tail != null) CandleTail.merge(cached, klinesSource(symbol, interval, tail), ivMs, count) else null
+        val out = merged ?: klinesSource(symbol, interval, count)
         if (out.size >= count) recentCandles[key] = System.currentTimeMillis() to out else recentCandles.remove(key)
         return out
     }
