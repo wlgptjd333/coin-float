@@ -1134,65 +1134,72 @@ function webCheckAlerts() {
 
 // ---- real-time rules in the browser: the forming candle over a socket, like the app's LiveAlertMonitor -------------------
 // One Binance and one Hyperliquid socket for every (symbol, interval) a real-time rule uses; none without such a rule.
-var wl = { key: '', feeds: {}, gen: 0, socks: [], timer: 0, wait: 3000, ping: 0 };
-function webLiveClose() {
-    wl.gen++;
-    clearTimeout(wl.timer); clearInterval(wl.ping);
-    wl.socks.forEach(function (s) { try { s.close(); } catch (e) { /* closing */ } });
-    wl.socks = [];
+// Each exchange keeps its own socket, generation, timer and wait: one that cannot be reached is retried on its own and
+// never tears down the other's socket (or its forming candles).
+var wl = { key: '', feeds: {}, v: { bn: { gen: 0, sock: null, timer: 0, wait: 3000, ping: 0 }, hl: { gen: 0, sock: null, timer: 0, wait: 3000, ping: 0 } } };
+function webVenue(sym) { return /^HL-/.test(sym) ? 'hl' : 'bn'; }
+function webLiveClose(name) {
+    var v = wl.v[name];
+    v.gen++;
+    clearTimeout(v.timer); clearInterval(v.ping);
+    if (v.sock) { try { v.sock.close(); } catch (e) { /* closing */ } }
+    v.sock = null;
 }
 function webLiveSync() {
     var want = {};
     if (allOn() && webLeader) data.rules.forEach(function (r) { if (r.on && isLive(r)) want[r.symbol + '|' + r.interval] = 1; });
     var keys = Object.keys(want).sort(), key = keys.join();
     if (key === wl.key) return;
-    wl.key = key; wl.wait = 3000; wl.feeds = {};
+    wl.key = key; wl.v.bn.wait = wl.v.hl.wait = 3000; wl.feeds = {};
     keys.forEach(function (k) { var p = k.split('|'); wl.feeds[k] = { sym: p[0], iv: p[1], bars: null, forming: null, evalAt: 0 }; });
-    webLiveOpen();
+    webLiveOpen('bn'); webLiveOpen('hl');
 }
-function webLiveOpen() {
-    webLiveClose();
-    var gen = wl.gen, all = Object.keys(wl.feeds).map(function (k) { return wl.feeds[k]; });
+function webLiveOpen(name) {
+    webLiveClose(name);
+    var v = wl.v[name], gen = v.gen, all = Object.keys(wl.feeds).map(function (k) { return wl.feeds[k]; }).filter(function (f) { return webVenue(f.sym) === name; });
     // a reconnect keeps the candles it has; a gap since then is loaded once the next candle shows it (webLiveCandle)
     all.forEach(function (f) { f.forming = null; if (!f.bars) webLiveHistory(f); });
-    var bn = all.filter(function (f) { return !/^HL-/.test(f.sym); }), hl = all.filter(function (f) { return /^HL-/.test(f.sym); });
-    if (bn.length) webLiveSocket(gen, 'wss://fstream.binance.com/market/stream?streams=' + bn.map(function (f) { return f.sym.toLowerCase() + '@kline_' + f.iv; }).join('/'), null, function (m) {
+    if (!all.length) return;
+    if (name === 'bn') webLiveSocket(name, gen, 'wss://fstream.binance.com/market/stream?streams=' + all.map(function (f) { return f.sym.toLowerCase() + '@kline_' + f.iv; }).join('/'), null, function (m) {
         var k = m && m.data && m.data.k, f = k && wl.feeds[m.data.s + '|' + k.i];
         if (f) webLiveCandle(f, { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v, tb: +k.V }, !!k.x);
     });
-    if (hl.length) Promise.all(hl.map(function (f) { return CF.hlCoin(f.sym).then(function (c) { f.coin = c; }); })).then(function () {
-        if (gen !== wl.gen) return;
-        webLiveSocket(gen, 'wss://api.hyperliquid.xyz/ws', function (ws) {
-            hl.forEach(function (f) { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: f.coin, interval: f.iv } })); });
-            wl.ping = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);
+    else Promise.all(all.map(function (f) { return CF.hlCoin(f.sym).then(function (c) { f.coin = c; }); })).then(function () {
+        if (gen !== v.gen) return;
+        webLiveSocket(name, gen, 'wss://api.hyperliquid.xyz/ws', function (ws) {
+            all.forEach(function (f) { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: f.coin, interval: f.iv } })); });
+            v.ping = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);
         }, function (m) {
             var d = m && m.channel === 'candle' && m.data; if (!d) return;
-            hl.forEach(function (f) { if (f.coin === d.s && f.iv === d.i) webLiveCandle(f, { t: +d.t, o: +d.o, h: +d.h, l: +d.l, c: +d.c, v: +d.v || 0, tb: (+d.v || 0) / 2 }, false); });
+            all.forEach(function (f) { if (f.coin === d.s && f.iv === d.i) webLiveCandle(f, { t: +d.t, o: +d.o, h: +d.h, l: +d.l, c: +d.c, v: +d.v || 0, tb: (+d.v || 0) / 2 }, false); });
         });
-    }, function () { if (gen === wl.gen) webLiveRetry(); });
+    }, function () { if (gen === v.gen) webLiveRetry(name); });
 }
-function webLiveSocket(gen, url, onOpen, onMsg) {
-    var ws; try { ws = new WebSocket(url); } catch (e) { webLiveRetry(); return; }
-    ws.cfAt = Date.now(); wl.socks.push(ws);
-    ws.onopen = function () { ws.cfOpen = Date.now(); if (gen === wl.gen && onOpen) onOpen(ws); };
+function webLiveSocket(name, gen, url, onOpen, onMsg) {
+    var v = wl.v[name], ws; try { ws = new WebSocket(url); } catch (e) { webLiveRetry(name); return; }
+    ws.cfAt = Date.now(); v.sock = ws;
+    ws.onopen = function () { ws.cfOpen = Date.now(); if (gen === v.gen && onOpen) onOpen(ws); };
     ws.onmessage = function (e) {
-        if (gen !== wl.gen) return;
+        if (gen !== v.gen) return;
         ws.cfAt = Date.now();
-        wl.quiet = wl.lastMsg ? ws.cfAt - wl.lastMsg : 0; wl.lastMsg = ws.cfAt;      // a long quiet: the computer slept
+        v.quiet = v.lastMsg ? ws.cfAt - v.lastMsg : 0; v.lastMsg = ws.cfAt;      // a long quiet: the computer slept
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         onMsg(m);
     };
     // the wait between reconnects starts over only after a socket that lasted (a server that takes a frame and closes
     // the socket again used to be reconnected every 3 s, each time with a history download per coin)
-    ws.onclose = function () { if (gen !== wl.gen) return; if (ws.cfOpen && Date.now() - ws.cfOpen > 60000) wl.wait = 3000; webLiveRetry(); };
+    ws.onclose = function () { if (gen !== v.gen) return; if (ws.cfOpen && Date.now() - ws.cfOpen > 60000) v.wait = 3000; webLiveRetry(name); };
 }
-function webLiveRetry() {
-    clearTimeout(wl.timer);
-    wl.timer = setTimeout(webLiveOpen, wl.wait);
-    wl.wait = Math.min(wl.wait * 2, 60000);
+function webLiveRetry(name) {
+    var v = wl.v[name];
+    clearTimeout(v.timer);
+    v.timer = setTimeout(function () { webLiveOpen(name); }, v.wait);
+    v.wait = Math.min(v.wait * 2, 60000);
 }
 // a socket can stay open but silent after the computer slept
-function webLiveWatch() { if (wl.socks.some(function (s) { return Date.now() - s.cfAt > 120000; })) webLiveOpen(); }
+function webLiveWatch() {
+    ['bn', 'hl'].forEach(function (name) { var s = wl.v[name].sock; if (s && Date.now() - s.cfAt > 120000) webLiveOpen(name); });
+}
 function webLiveHistory(f) {
     if (f.loading) return;
     f.loading = true; f.loadAt = Date.now();
@@ -1214,7 +1221,7 @@ function webLiveCandle(f, bar, closed) {
     if (f.forming && bar.t > f.forming.t) {
         // after a sleep the last update of the old candle may be minutes before its close: not a closed candle to keep
         // (the close frame was missed). The history is asked for instead; until it comes, nothing is checked.
-        if (wl.quiet > 10000) { f.forming = null; webLiveHistory(f); }
+        if (wl.v[webVenue(f.sym)].quiet > 10000) { f.forming = null; webLiveHistory(f); }
         else webLiveClosed(f, f.forming);
     }
     if (closed) { webLiveClosed(f, bar); f.forming = null; return; }      // the check at the close covers it

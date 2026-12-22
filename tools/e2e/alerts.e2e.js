@@ -348,3 +348,19 @@ test('browser: a change made in another tab is not overwritten', async () => {
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('browser: an exchange that keeps closing its socket is retried on its own; the other socket stays open', async () => {
+  let bn = 0, hl = 0;
+  const rules = [Object.assign({}, RULE, { live: true }), Object.assign({}, RULE, { id: 'h', symbol: 'HL-BTC', live: true })];
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules, history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage, klines: spiky([]), ws: ws => {
+    if (/ethusdt@kline_5m/.test(ws.url())) bn++;
+    else if (/hyperliquid/.test(ws.url())) { hl++; setTimeout(() => { try { ws.close(); } catch (e) { /* gone */ } }, 100); }
+  } });
+  try {
+    await page.waitForTimeout(12000);
+    assert.ok(hl >= 2, 'the closed Hyperliquid socket is reconnected: ' + hl);
+    assert.strictEqual(bn, 1, 'the Binance socket is never opened again');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
