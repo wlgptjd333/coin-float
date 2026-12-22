@@ -5759,9 +5759,6 @@ function boot() {
     }
     syncScaleBtns();
     startTimers();
-    // a page opened in a background tab is as good as hidden: visibilitychange only fires on a change, so the live
-    // sockets and feeds ran in the background until the tab had been looked at once and left again
-    if (document.hidden) window.setActive(false);
     // The native layer (or web.js) calls loadSymbol() as soon as the page has loaded; standalone, start anyway. With a bridge
     // the wait is long: on a busy phone the app's call can come later than 700 ms, and BTCUSDT was then loaded (1,500
     // candles, drawn for a moment) only to be replaced by the coin the app asked for.
