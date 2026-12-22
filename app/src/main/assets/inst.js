@@ -150,14 +150,19 @@ function cbpStart() {
         CF.refreshSub('cbp');
     }, function () { if (seq === cbp.seq) cbpLoad(); });
 }
-// once a minute: the last few buckets on both sides (the live one moves until it closes)
+// once a minute: the last few buckets on both sides (the live one moves until it closes), or every bucket since the last
+// one kept when polls were missed (failed ones, a computer asleep with the page open): only the last few were asked for,
+// and the buckets between stayed a hole in the pane
 function cbpPoll() {
     if (document.hidden || !CF.active()) return;
     if (retryDue(cbp)) { cbpLoad(); return; }
     if (cbp.state !== 'ok') return;
-    var seq = cbp.seq, base = cbp.base, g = cbp.g, now = Math.floor(Date.now() / 1000);
-    var cbP = cbFetch('/products/' + base + '-USD/candles?granularity=' + g + '&start=' + iso(now - 3 * g) + '&end=' + iso(now)).then(cbRows);
-    var bnP = getJson(SPOT + '?symbol=' + base + 'USDT&interval=' + CF.interval() + '&limit=2').then(bnRows);
+    var seq = cbp.seq, base = cbp.base, g = cbp.g, now = Math.floor(Date.now() / 1000), iv = CF.secs();
+    var nc = cbp.cb.length, nb = cbp.bn.length, fromCb = nc ? Math.min(now - 3 * g, cbp.cb[nc - 1][0]) : now - 3 * g;
+    var missed = nb ? Math.ceil((now - cbp.bn[nb - 1][0]) / iv) : 0;
+    if (now - fromCb > (CB_ROWS - 2) * g || missed > 990) { cbpLoad(); return; }
+    var cbP = cbFetch('/products/' + base + '-USD/candles?granularity=' + g + '&start=' + iso(fromCb) + '&end=' + iso(now)).then(cbRows);
+    var bnP = getJson(SPOT + '?symbol=' + base + 'USDT&interval=' + CF.interval() + '&limit=' + Math.max(2, missed + 1)).then(bnRows);
     Promise.all([cbP, bnP]).then(function (r) {
         if (seq !== cbp.seq) return;
         var age = Math.max(cbp.g, CF.secs());
@@ -281,9 +286,11 @@ function dvPoll() {
     if (document.hidden || !CF.active()) return;
     if (retryDue(dv)) { dvLoad(); return; }
     if (dv.state !== 'ok') return;
-    var seq = dv.seq, now = Date.now();
-    dvPage(dv.cur, dv.res, now - 3 * dv.step * 1000, now).then(function (p) {
+    // from the last row kept when polls were missed (see cbpPoll); more than a page of them: in full
+    var seq = dv.seq, now = Date.now(), n = dv.rows.length, from = n ? Math.min(now - 3 * dv.step * 1000, dv.rows[n - 1][0] * 1000) : now - 3 * dv.step * 1000;
+    dvPage(dv.cur, dv.res, from, now).then(function (p) {
         if (seq !== dv.seq) return;
+        if (p.cont && p.cont > from) { dvLoad(); return; }
         dv.rows = trimRows(mergeRows(dv.rows, p.rows), Math.max(dv.step, CF.secs())); dv.key = '';
         CF.refreshSub('dvol');
     }, function () { /* next minute */ });

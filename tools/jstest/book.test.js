@@ -17,7 +17,7 @@ function bookCtx(answer, opt) {
         FAPI: 'https://fapi.binance.com', bandCache: {}, XB: { sync: function () {}, stop: function () {}, prune: function () {} },
         getJson: function (url) { asks.push(url); return answer(); },
         streams: { pub: { sub: function () {}, unsub: function () {}, hooks: hooks } },
-        CF: { symbol: function () { return (opt && opt.sym) || 'BTCUSDT'; }, ind: {}, redraw: function () {}, active: opt && opt.active }
+        CF: { symbol: function () { return (opt && opt.sym) || 'BTCUSDT'; }, ind: {}, redraw: function () {}, active: opt && opt.active, onActive: opt && opt.onActive }
     };
     vm.createContext(ctx);
     vm.runInContext(src.slice(a, b) + '\nthis.Book = Book;', ctx);
@@ -109,4 +109,45 @@ test('an interval switch (the heatmap stops and starts) keeps the live book: no 
     // off screen it goes at once
     on = false; m.Book.stop();
     assert.equal(m.Book.has, false);
+});
+
+test('leaving the screen while the book is kept for a moment lets it go then, not when the app comes back', async function () {
+    var on = true, xb = [], hooks = [], unsubs = [];
+    var opt = { active: function () { return on; }, onActive: function (fn) { hooks.push(fn); } };
+    var m = bookCtx(function () { return Promise.resolve({ lastUpdateId: 5, bids: [['100', '1']], asks: [['101', '1']] }); }, opt);
+    m.ctx.XB.stop = function () { xb.push('stop'); };
+    m.ctx.streams.pub.unsub = function (n) { unsubs.push(n); };
+    assert.equal(hooks.length, 1, 'the book listens to the chart leaving the screen');
+    m.Book.start(); await m.run(10);
+    m.Book.stop();                                                    // an interval switch: kept for the next user
+    await m.run(500);
+    assert.equal(m.Book.has, true);
+    on = false; hooks.forEach(function (h) { h(false); });            // the app goes to the background right after
+    assert.equal(m.Book.has, false, 'gone at once');
+    assert.deepEqual(xb, ['stop'], 'the other exchanges\' books closed with it');
+    assert.equal(unsubs.length, 1, 'the depth stream given back');
+    await m.run(60000);
+    assert.deepEqual(xb, ['stop'], 'nothing left to end later');
+    // a book in use is not touched by the hook (its feature's stop does that)
+    on = true; m.Book.start(); await m.run(10);
+    hooks.forEach(function (h) { h(true); });
+    assert.equal(m.Book.has, true);
+});
+
+test('a kept book handed back follows the stream speed asked for while it waited', async function () {
+    var subs = [], opt = { active: function () { return true; } };
+    var m = bookCtx(function () { return Promise.resolve({ lastUpdateId: 5, bids: [['100', '1']], asks: [['101', '1']] }); }, opt);
+    m.ctx.streams.pub.sub = function (n) { subs.push('+' + n); };
+    m.ctx.streams.pub.unsub = function (n) { subs.push('-' + n); };
+    // the order-book panel (100 ms) is closed and the walls (500 ms) turned on in the same moment (a profile switch)
+    m.Book.setFast(true); m.Book.start(); await m.run(10);
+    assert.deepEqual(subs, ['+btcusdt@depth@100ms']);
+    m.Book.stop(); m.Book.setFast(false);                             // the panel's stop: the book first, then its speed
+    m.Book.start(); await m.run(2000);
+    assert.deepEqual(subs, ['+btcusdt@depth@100ms', '-btcusdt@depth@100ms', '+btcusdt@depth@500ms'], 'back to 500 ms');
+    assert.equal(m.asks.length, 2, 'the new stream\'s chain starts from a new snapshot');
+    // and the other way: the panel opens (100 ms) right after the walls left
+    m.Book.stop(); m.Book.setFast(true); m.Book.start(); await m.run(2000);
+    assert.equal(subs[subs.length - 1], '+btcusdt@depth@100ms');
+    assert.equal(m.Book.name, 'btcusdt@depth@100ms');
 });

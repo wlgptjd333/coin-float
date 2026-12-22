@@ -1768,7 +1768,7 @@ function syncFeatures() {
         var f = features[key], on = !!(FEATURE_IND[key] ? FEATURE_IND[key]() : ind[key]);
         if (on && !binance && active && candles.length && featureNote !== symbol) { featureNote = symbol; toast('이 지표는 바이낸스 종목에서만 나와요'); }
         var shown = !PANE_FEATURE[key] || paneVisible(PANE_FEATURE[key]);
-        var want = on && shown && binance && active && candles.length > 0 && !provisional && !rpActive();
+        var want = on && shown && binance && active && candles.length > 0 && !provisional && !rpActive() && loadedKey === symbol + '|' + interval;
         if (want && !f.running) { f.running = true; try { f.start(); } catch (e) { console.error(e); } }
         else if (!want && f.running) { f.running = false; try { f.stop(); } catch (e) { console.error(e); } }
     });
@@ -5301,7 +5301,8 @@ function reload(symbolChanged) {
     // where it is, with no loading screen over it, until the exchange answers
     var again = provisional && loadedKey === key;
     if (loadedKey && loadedKey !== key && !provisional) bcSave();   // the coin we leave, as it is now (live candles included)
-    setProvisional(again);
+    // Another coin's (or interval's) cached copy on screen stays marked as a copy until this one's candles replace it: it
+    // was marked live here, and leaving the app in that moment stored the old copy as fresh exchange candles.
     unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false;
     if (symbolChanged !== false) { lastPriceTxt = ''; lastPriceDir = ''; var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.classList.remove('up', 'down'); } }
     if (!again) showLoading(true);
@@ -5389,10 +5390,13 @@ function reload(symbolChanged) {
 function loadOlder() {
     if (rpActive()) return;                                          // replay: the history is fixed
     if (provisional || loadingOlder || noMoreOlder || !candles.length || candles.length >= MAX_BARS) return;
+    // the last coin's candles while this one's are on their way: this coin's older pages went before the last coin's
+    // first candle (and a coin listed later set noMoreOlder, which then held for this coin's own candles)
+    if (loadedKey !== symbol + '|' + interval) return;
     var r = chart.timeScale().getVisibleLogicalRange(); if (!r) return;
     var want = Math.max(1, Math.max(25, (r.to - r.from) * 0.25) - r.from + PAGE / 2);
     var pages = interval === '1M' ? 1 : Math.max(1, Math.min(4, Math.ceil(want / PAGE), Math.ceil((MAX_BARS - candles.length) / PAGE)));
-    var seq = loadSeq, end = candles[0].time * 1000 - 1, span = PAGE * curSec() * 1000, reqs = [];
+    var seq = loadSeq, first0 = candles[0].time, end = first0 * 1000 - 1, span = PAGE * curSec() * 1000, reqs = [];
     for (var i = 0; i < pages; i++) {
         reqs.push(getKlines(symbol, interval, { limit: PAGE, endTime: end - i * span, startTime: pages > 1 ? end - (i + 1) * span + 1 : 0 }).catch(function () { return null; }));
     }
@@ -5400,7 +5404,8 @@ function loadOlder() {
     var more = false;
     Promise.all(reqs)
         .then(function (pagesRaw) {
-            if (seq !== loadSeq || !candles.length || rpActive()) return;
+            // the candles were replaced or trimmed meanwhile: these pages no longer end where they begin
+            if (seq !== loadSeq || !candles.length || rpActive() || candles[0].time !== first0) return;
             var rows = [], first = candles[0].time, anyErr = false;
             for (var p = pagesRaw.length - 1; p >= 0; p--) {                           // oldest window first
                 var raw = pagesRaw[p];
@@ -5598,6 +5603,9 @@ var resyncAt = 0;
 function resync(fromHook) {
     if (rpActive()) return;                                          // replay: no live candles
     if (!candles.length || provisional) return;                      // cached candles: the full answer is on its way
+    // the last coin's (or interval's) candles, still on screen while this one's are on their way: the missed candles of
+    // this coin were spliced onto them (back online, or the app back, during a slow switch)
+    if (loadedKey !== symbol + '|' + interval) return;
     var now = Date.now();
     if (fromHook && now - resyncAt < 2500) return;
     resyncAt = now;
@@ -5681,6 +5689,9 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
     DR.load(); reload(true);
 };
+// modules that hold something past their features' stop (a book kept a moment for the next user) or wait for the
+// chart to be on screen hear each change here, after the features have followed it
+var activeHooks = [];
 window.setActive = function (on) {
     if (on === active) return;
     active = !!on;
@@ -5689,8 +5700,11 @@ window.setActive = function (on) {
         startTimers();
         if (provisional) reload(false);                              // cached candles whose update never came: ask again
         else if (candles.length) {
-            resync();
-            if (!klineName && !klineHl && !rpActive()) subscribeKline();
+            // the last coin's candles while this one's are on their way: no live candles of this one go on them
+            if (loadedKey === symbol + '|' + interval) {
+                resync();
+                if (!klineName && !klineHl && !rpActive()) subscribeKline();
+            }
             streams.market.connect(); streams.pub.connect(); hlConnect(); syncFeatures();
         }
     } else {
@@ -5705,6 +5719,7 @@ window.setActive = function (on) {
         stopTimers(); streams.market.shutdown(false); streams.pub.shutdown(false); hlShutdown(false); syncFeatures();
     }
     syncDayTicker(); syncStrip(); watchSync();
+    activeHooks.forEach(function (h) { try { h(active); } catch (e) { console.error(e); } });
 };
 // 24h change next to the price in the full-screen / landscape bar (otherwise the app's header shows it). The 24h
 // ticker stream (one message a second) is only subscribed while that bar is on screen.
@@ -5757,7 +5772,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 window.CF = {
     LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay, orderTimer: orderTimer,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
-    secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
+    secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
     legendHit: legendHit, claimBox: claimBox, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast,
