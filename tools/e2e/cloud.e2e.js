@@ -154,3 +154,46 @@ test('settings the cloud already holds (another tab uploaded them) are not uploa
     assert.deepStrictEqual(d.o.errors.filter(e => !/Failed to load resource/.test(e)), []);
   } finally { await d.o.browser.close(); }
 });
+
+test('web sign-in: Google\'s library blocked or empty, then loading: one copy, a Korean message, a try again in the button\'s place', async () => {
+  const o = await open({ wait: 1500 });
+  const { page } = o;
+  try {
+    let mode = 'empty', loads = 0;
+    await page.route(/accounts\.google\.com\/gsi/, r => {
+      loads++;
+      if (mode === 'blocked') return r.abort('blockedbyclient');
+      // a content blocker's stand-in (an empty script), then the real library (a fake that records its calls)
+      const body = mode === 'empty' ? '' : 'window.__gis = { init: 0, render: 0 }; window.google = { accounts: { id: { initialize: function () { __gis.init++; }, renderButton: function (el) { __gis.render++; var d = document.createElement("div"); d.className = "gisbtn"; d.textContent = "G"; el.appendChild(d); } } } };';
+      return r.fulfill({ status: 200, contentType: 'text/javascript', body });
+    });
+    const state = () => page.evaluate(() => ({
+      scripts: document.querySelectorAll('script[src*="accounts.google.com/gsi"]').length,
+      retry: !!document.querySelector('#sheet .gbtn button.reset'), btn: document.querySelectorAll('#sheet .gbtn .gisbtn').length,
+      toast: document.getElementById('toast_msg').textContent, gis: window.__gis || null }));
+    await page.evaluate(() => window.CF.openSync());
+    await page.waitForTimeout(500);
+    let s = await state();
+    assert.strictEqual(s.retry, true, 'a try again where the button goes');
+    assert.strictEqual(s.scripts, 0, 'the empty copy is taken out');
+    assert.strictEqual(s.toast, 'Google 로그인을 불러오지 못했어요');
+    // opening the sheet twice while the library is blocked: still no copies left over, and no English error
+    mode = 'blocked';
+    await page.evaluate(() => { window.CF.openSync(); window.CF.openSync(); });
+    await page.waitForTimeout(500);
+    s = await state();
+    assert.strictEqual(s.scripts, 0); assert.strictEqual(s.retry, true);
+    assert.strictEqual(loads, 2, 'two openings at once ask for it once');
+    mode = 'ok';
+    await page.click('#sheet .gbtn button.reset');
+    await page.waitForTimeout(500);
+    s = await state();
+    assert.deepStrictEqual([s.scripts, s.retry, s.btn], [1, false, 1], 'the button');
+    await page.evaluate(() => window.CF.openSync());
+    await page.waitForTimeout(300);
+    s = await state();
+    assert.deepStrictEqual(s.gis, { init: 1, render: 2 }, 'set up once, a button for each opening');
+    assert.strictEqual(s.scripts, 1);
+    assert.deepStrictEqual(o.errors.filter(e => !/ERR_BLOCKED_BY_CLIENT|Failed to load resource/.test(e)), []);
+  } finally { await o.browser.close(); }
+});
