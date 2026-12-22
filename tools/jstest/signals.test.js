@@ -14,6 +14,9 @@ function load(secs, cs, env) {
     };
     var ctx = { window: { CF: CF }, setInterval: noop, fetch: env.fetch || function () { return new Promise(function () {}); }, Math: Math, JSON: JSON,
                 Date: env.Date || Date, document: { hidden: false } };
+    // the chart's request helpers (CF.fetch / CF.json, chart.js) go through the context's fetch here
+    CF.fetch = function (u, o, read) { return ctx.fetch(u, o).then(function (r) { return read ? read(r) : r; }); };
+    CF.json = function (u, o) { return CF.fetch(u, o, function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'signals.js'), 'utf8'), ctx);
     return ctx.window.__sig;
