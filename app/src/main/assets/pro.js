@@ -822,7 +822,9 @@ function scanGuardTicker() {
     if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now()) { applyGuardTicker(sym, cached.g, px); return; }
     var seq = ++guardSeq;
     soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499')).then(function (k4all) {
-        if (!Array.isArray(k4all) || k4all.length < 60) return;
+        if (!Array.isArray(k4all) || !k4all.length) return;
+        // a coin with fewer than 60 4h candles (a new listing) has no signals: kept until its candle closes like any other,
+        // instead of downloading the 499 candles again at every candle open
         var g = analyze4hGuard(k4all);
         guardCache[sym] = { k4: k4all, g: g, at: Date.now() };
         if (seq !== guardSeq || sym !== CF.symbol()) return;
@@ -837,5 +839,5 @@ CF.onData(function (kind) {
 });
 setInterval(function () { if (!document.hidden && (!CF.active || CF.active())) scanGuardTicker(); }, 5 * 60000);
 
-window.__pro = { whRows: whRows, briefData: briefData, regime: regime, sizeFlow: sizeFlow, counterArgs: counterArgs, analyze4hGuard: analyze4hGuard };
+window.__pro = { scanGuardTicker: scanGuardTicker, whRows: whRows, briefData: briefData, regime: regime, sizeFlow: sizeFlow, counterArgs: counterArgs, analyze4hGuard: analyze4hGuard };
 })();
