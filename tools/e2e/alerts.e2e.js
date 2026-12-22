@@ -471,3 +471,18 @@ test('browser: a real-time alert whose first history does not load asks again le
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('browser: a Hyperliquid alert asks for 501 candles, as the app does', async () => {
+  const iv = 36e5, now = Math.floor(Date.now() / iv) * iv;
+  const hl = Object.assign({}, RULE, { id: 'h', symbol: 'HL-BTC', interval: '1h' });
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [hl], history: [], enabled: true, seen: { h: now - 3 * iv }, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage });
+  try {
+    const req = page.waitForRequest(r => /hyperliquid/.test(r.url()) && /candleSnapshot/.test(r.postData() || ''), { timeout: 5000 });
+    await page.evaluate(() => window.__alerts.check());
+    const q = JSON.parse((await req).postData()).req;
+    assert.strictEqual(q.coin, 'BTC');
+    assert.strictEqual((q.endTime - q.startTime) / iv, 501);
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});

@@ -1044,7 +1044,7 @@ function webRefused(sym, iv, status) {
 }
 function webFetchBars(sym, iv, now) {
     if (/^HL-/.test(sym) && CF.hlCoin && CF.hlPost) {
-        var span = (IV_MS[iv] || 60000) * 502;
+        var span = (IV_MS[iv] || 60000) * 501;      // as the app (AlertService): 500 closed candles and the forming one
         return webTimeout(CF.hlCoin(sym).then(function (coin) {
             return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: now - span, endTime: now } });
         }).then(function (rows) {
