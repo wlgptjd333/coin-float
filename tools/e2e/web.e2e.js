@@ -105,3 +105,16 @@ test('the connection for the first candles is opened while the scripts load (pre
   const link = html.search(/<link rel="preconnect" href="https:\/\/fapi\.binance\.com" crossorigin>/), script = html.indexOf('<script');
   assert.ok(link > 0 && link < script, 'preconnect to fapi.binance.com (anonymous, like fetch) ahead of the first script');
 });
+
+test('app: a late loadSymbol from the app (busy phone) does not first load BTCUSDT', async () => {
+  const o = await open({ app: true, sym: 'SOLUSDT', wait: 1500 });
+  try {
+    const reqs = recorder(o.ctx);
+    await o.page.reload();
+    await o.page.waitForTimeout(1500);                      // the app's call comes 1.5 s after the page loaded
+    await o.page.evaluate(() => window.loadSymbol('SOLUSDT', '15m', ''));
+    await o.page.waitForFunction(() => window.__cf.candles.length > 3 && window.CF.symbol() === 'SOLUSDT', null, { timeout: 10000 });
+    await o.page.waitForTimeout(1000);
+    assert.deepStrictEqual(reqs.filter(r => r.sym === 'BTCUSDT').map(r => r.url), [], 'BTCUSDT requests');
+  } finally { await o.browser.close(); }
+});

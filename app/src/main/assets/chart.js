@@ -5738,8 +5738,10 @@ function boot() {
     }
     syncScaleBtns();
     startTimers();
-    // The native layer calls loadSymbol() as soon as the page has loaded; standalone, start anyway.
-    setTimeout(function () { if (!started) window.loadSymbol(symbol); }, 700);
+    // The native layer (or web.js) calls loadSymbol() as soon as the page has loaded; standalone, start anyway. With a bridge
+    // the wait is long: on a busy phone the app's call can come later than 700 ms, and BTCUSDT was then loaded (1,500
+    // candles, drawn for a moment) only to be replaced by the coin the app asked for.
+    setTimeout(function () { if (!started) window.loadSymbol(symbol); }, window.AndroidBridge ? 5000 : 700);
 }
 window.addEventListener('DOMContentLoaded', boot);
 window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
