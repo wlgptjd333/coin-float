@@ -98,6 +98,30 @@ class Expiring<T : Any>(private val maxAgeMs: Long, private val clock: () -> Lon
     }
 }
 
+/**
+ * Keys whose last try failed, so that a caller asked again and again (rows of a list scrolling past) leaves the network
+ * alone for [retryMs] before the next try.
+ */
+class RecentFailures(private val retryMs: Long, private val clock: () -> Long = { System.currentTimeMillis() }) {
+    private val failedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Whether [key] failed less than [retryMs] ago (a clock set back does not count). */
+    fun blocked(key: String): Boolean {
+        val at = failedAt[key] ?: return false
+        if (clock() - at in 0 until retryMs) return true
+        failedAt.remove(key, at)
+        return false
+    }
+
+    fun failed(key: String) {
+        failedAt[key] = clock()
+    }
+
+    fun succeeded(key: String) {
+        failedAt.remove(key)
+    }
+}
+
 /** Suspends on an OkHttp [Call] and cancels the underlying socket immediately if the coroutine is cancelled. */
 suspend fun awaitCall(call: Call): Response = call.await()
 

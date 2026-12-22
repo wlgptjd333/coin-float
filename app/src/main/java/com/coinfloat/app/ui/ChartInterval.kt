@@ -39,6 +39,20 @@ object ChartInterval {
         }
     }
 
+    /** The page call that shows [symbol] ([force]: an interval to switch to, as an alert opens it). */
+    fun loadScript(symbol: String, interval: String, force: String? = null): String {
+        val safeForce = force?.let { normalize(it) }.orEmpty()
+        return "window.loadSymbol && window.loadSymbol('${sanitizeSymbol(symbol)}','${normalize(interval)}','$safeForce');"
+    }
+
+    /**
+     * What the app runs once the page has loaded: the full-screen layout first, then the symbol, as one script. The other
+     * way round, the first candles were laid out under the top bar of the normal layout and the chart jumped up a moment
+     * later when the full-screen call came (opening the chart sideways or in full screen).
+     */
+    fun startScript(symbol: String, interval: String, force: String?, immersive: Boolean): String =
+        "window.setImmersive && window.setImmersive($immersive);" + loadScript(symbol, interval, force)
+
     /** Keeps only characters that are safe to embed in a JavaScript string literal for a symbol (dash: "HL-BTC"). */
     fun sanitizeSymbol(symbol: String): String =
         symbol.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it == '-' }

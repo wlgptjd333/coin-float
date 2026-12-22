@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.coinfloat.app.market.ConnectionState
+import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.MarketDataRepository
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.overlay.FloatingOverlayService
@@ -202,7 +203,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         async {
                             try {
                                 val closes = sparklineGate.withPermit {
-                                    marketDataRepository.fetchKlines(s, "5m", 289)
+                                    marketDataRepository.recentKlines(s, "5m", 289)
                                 }.map { it.close }
                                 if (closes.size >= 2) s to closes else null
                             } catch (e: CancellationException) {
@@ -236,18 +237,24 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     /** 24h change for every watchlist symbol (home screen). */
     fun refreshWatchlistTickers(maxAgeMs: Long = 60_000L) {
-        val now = System.currentTimeMillis()
-        settings.value.selectedSymbols.forEach { raw ->
-            val s = raw.uppercase()
-            if (now - (tickerFetchedAt[s] ?: 0L) >= maxAgeMs && tickersInFlight.add(s)) {
-                viewModelScope.launch {
-                    try {
-                        val res = marketDataRepository.load24hTicker(s)
-                        if (res != null) tickerFetchedAt[s] = System.currentTimeMillis()
-                    } finally {
-                        tickersInFlight.remove(s)
+        val due = MarketDataRepository.watchlistTickersDue(
+            settings.value.selectedSymbols, tickerFetchedAt, marketDataRepository.marketPrices.value, System.currentTimeMillis(), maxAgeMs
+        ).filter { tickersInFlight.add(it) }
+        if (due.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                // Binance rows are read from the radar's every-contract download when it has just run: one request
+                // instead of one per row
+                if (due.any { Exchange.of(it) == Exchange.BINANCE }) marketDataRepository.loadMarketRadar()
+                coroutineScope {
+                    due.forEach { s ->
+                        launch {
+                            if (marketDataRepository.load24hTicker(s) != null) tickerFetchedAt[s] = System.currentTimeMillis()
+                        }
                     }
                 }
+            } finally {
+                due.forEach { tickersInFlight.remove(it) }
             }
         }
     }

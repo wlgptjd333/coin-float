@@ -138,6 +138,8 @@ private val AccentColor: Color get() = ChartTheme.palette.accent
 
 private const val CHART_PAGE_URL = "file:///android_asset/chart.html"
 private const val TICKER_REFRESH_MS = 30_000L
+// with the stats row folded, the 24 h snapshot waits this long for the live stream to bring the 24 h change first
+private const val TICKER_SETTLE_MS = 2_000L
 
 /**
  * In-app chart. The chart itself (candles, indicators, drawing tools, order-flow layers) is chart.html, built on the
@@ -186,10 +188,15 @@ fun TradingViewChartScreen(
     val refreshFunding by rememberUpdatedState(onRefreshFunding)
     LaunchedEffect(currentSymbol, statsExpanded, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // The header's 24h change is live from the stream; the REST stats only matter while the row is open, and
+            // otherwise only while the stream has not brought the 24 h open. Asked at once on every symbol switch,
+            // they were a request per coin passed while flicking through the picker, none of them shown.
+            if (!statsExpanded) delay(TICKER_SETTLE_MS)
             while (true) {
-                refreshTicker(currentSymbol)
+                if (com.coinfloat.app.market.MarketDataRepository.dayStatsWanted(statsExpanded, marketPrices.value[currentSymbol])) {
+                    refreshTicker(currentSymbol)
+                }
                 if (statsExpanded) refreshFunding(currentSymbol)
-                // the header's 24h change is live from the stream; the REST stats only matter while the row is open
                 delay(if (statsExpanded) TICKER_REFRESH_MS else 300_000L)
             }
         }
@@ -1292,10 +1299,7 @@ internal fun parseCandleClose(arg: String): CandleClose? {
 }
 
 private fun WebView.loadChart(symbol: String, interval: String, force: String? = null) {
-    val safeSymbol = ChartInterval.sanitizeSymbol(symbol)
-    val safeInterval = ChartInterval.normalize(interval)
-    val safeForce = force?.let { ChartInterval.normalize(it) }.orEmpty()
-    evaluateJavascript("window.loadSymbol && window.loadSymbol('$safeSymbol','$safeInterval','$safeForce');", null)
+    evaluateJavascript(ChartInterval.loadScript(symbol, interval, force), null)
 }
 
 /**
@@ -1744,8 +1748,7 @@ private fun createChartWebView(
                 super.onPageFinished(view, url)
                 val sym = symbol()
                 view?.tag = sym
-                view?.loadChart(sym, defaultInterval(), forceInterval())
-                view?.evaluateJavascript("window.setImmersive && window.setImmersive(${immersive()});", null)
+                view?.evaluateJavascript(ChartInterval.startScript(sym, defaultInterval(), forceInterval(), immersive()), null)
                 if (view != null) onLoaded(view)
             }
 
