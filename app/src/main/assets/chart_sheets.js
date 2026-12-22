@@ -7,7 +7,7 @@ if (!CF || !CF._) return;
 var _ = CF._, $ = _.$;
 var LS = CF.LS, S = CF.S, setCfg = CF.setCfg, ind = CF.ind, toast = CF.toast, backState = CF.backState;
 var INTERVALS = _.INTERVALS, SCHEMA = _.SCHEMA, HELP = _.HELP, PALETTE = _.PALETTE, HEX = _.HEX, MAX_LINES = _.MAX_LINES;
-var THEMES = _.THEMES, customTheme = _.customTheme, themeOf = _.themeOf, clampN = _.clampN, escHtml = _.escHtml;
+var THEMES = _.THEMES, customTheme = _.customTheme, themeOf = _.themeOf, numValue = _.numValue, escHtml = _.escHtml;
 
 // ---- shared row builders (also used by chart_drsheet.js) ------------------------------------------------------------
 function fldRow(label, right) {
@@ -428,7 +428,7 @@ function buildField(key, f, rerender) {
     } else if (f.t === 'num') {
         el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + '</span><input type="number" inputmode="decimal" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + v + '"></div>';
         var inp = el.querySelector('input');
-        inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = f.def; n = clampN(n, f.min, f.max); inp.value = n; setCfg(key, f.k, n); };
+        inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = f.def; n = numValue(f, n); inp.value = n; setCfg(key, f.k, n); };
     } else if (f.t === 'range') {
         var fmt = function (n) { return (f.step < 1 ? n.toFixed(1) : String(Math.round(n))) + (f.unit || ''); };
         el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + sub + '</span><span class="val">' + fmt(v) + '</span></div>' +

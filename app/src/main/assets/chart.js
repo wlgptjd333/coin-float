@@ -72,6 +72,12 @@ var SCHEMA = {}, cfgCache = {}, cfgSaveT = null, HEX = /^#[0-9a-fA-F]{6}$/;
 function defineSettings(key, def) { SCHEMA[key] = def; delete cfgCache[key]; }
 var HELP = {};                          // key -> explanation shown on the last tab ("설명") of the settings sheet (help.js)
 function clampN(v, a, b) { return v < a ? a : v > b ? b : v; }
+// a number field's value as it is used: inside its range, and whole where its step is whole (a typed 20.5 as a period
+// indexed candles[0.5] and stopped every indicator)
+function numValue(f, v) {
+    var n = clampN(v, f.min, f.max), st = f.step || 1;
+    return st % 1 === 0 ? clampN(Math.round(n), f.min, f.max) : n;
+}
 var MAX_LINES = 10;
 function fixLines(f, v) {
     var src = Array.isArray(v) && v.length ? v.slice(0, MAX_LINES) : f.def;
@@ -91,7 +97,7 @@ function fieldValue(f, v) {
     switch (f.t) {
         case 'color': return typeof v === 'string' && HEX.test(v) ? v : f.def;
         case 'bool': return typeof v === 'boolean' ? v : f.def;
-        case 'num': case 'range': return typeof v === 'number' && isFinite(v) ? clampN(v, f.min, f.max) : f.def;
+        case 'num': case 'range': return typeof v === 'number' && isFinite(v) ? numValue(f, v) : f.def;
         case 'sel': case 'themes': return f.opts.some(function (o) { return o[0] === v; }) ? v : f.def;
         case 'lines': return fixLines(f, v);
     }
@@ -117,7 +123,10 @@ function resetCfg(key) {
 }
 
 function lineDef(arr, type, width) { return arr.map(function (d) { return { p: d[0], c: d[1], w: d[3] || width || 1, t: type, on: d[2] !== false }; }); }
-var calcChanged = function () { scheduleRefresh(true); };
+// the fields newD() reads: only these change the computed values. A colour, width or opacity (a slider dragged) only
+// restyles, instead of computing every indicator again over every loaded candle on each frame of the drag
+var CALC_FIELDS = { lines: 1, period: 1, mult: 1, fast: 1, slow: 1, signal: 1, oscType: 1, sigType: 1, reset: 1, unit: 1, xex: 1, maOn: 1, maLen: 1, maType: 1, anchor: 1, m1: 1, m2: 1, factor: 1 };
+var calcChanged = function (c, k) { scheduleRefresh(k == null || CALC_FIELDS[k] === 1); };
 
 defineSettings('chart', {
     title: '차트 설정', onChange: function (c, k) { scheduleChartCfg(); if (k == null || k === 'tz') chart.applyOptions({ timeScale: { tickMarkFormatter: tickFmt } }); if (k === 'stats' || k == null) syncStrip(); },
@@ -5367,7 +5376,7 @@ window.CF = {
     // Internal core hooks for extracted chart_*.js modules (loaded synchronously before flow.js..cloud.js)
     _: {
         $: $, INTERVALS: INTERVALS, SCHEMA: SCHEMA, HELP: HELP, PALETTE: PALETTE, HEX: HEX, MAX_LINES: MAX_LINES,
-        THEMES: THEMES, customTheme: customTheme, themeOf: themeOf, clampN: clampN, escHtml: escHtml,
+        THEMES: THEMES, customTheme: customTheme, themeOf: themeOf, clampN: clampN, numValue: numValue, escHtml: escHtml,
         getCFGS: function () { return CFGS; },
         setCFGS: function (next) { CFGS = next; cfgCache = {}; },
         clearCfgCache: function (k) { if (k != null) delete cfgCache[k]; else cfgCache = {}; },
