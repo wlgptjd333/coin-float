@@ -200,6 +200,16 @@ test('an anchored VWAP on the forming 1m candle still shows on the hourly chart'
     assert.equal(s.avwapOf({ id: 2, type: 'avwap', a: { time: T0 + 10 * 3600, price: 1 } }), null, 'one in the future has no candle');
 });
 
+test('an anchored VWAP from before the first loaded candle is not summed from candle 0', function () {
+    var s = geo([AVWAP], '1m', rows(60, 30));
+    var d = { id: 1, type: 'avwap', a: { time: T0 - 2 * 86400, price: 100 } };   // a 15m candle two days back
+    assert.equal(s.avwapOf(d), null, 'drawn from the first 1m candle with a wrong value and label');
+    s.candles = rows(60, 30).map(function (c) { c.time -= 3 * 86400; return c; }).concat(rows(60, 30));   // older history came in
+    assert.ok(s.avwapOf(d), 'drawn again once its candle is loaded');
+    s.candles = rows(900, 10); d = { id: 2, type: 'avwap', a: { time: T0 + 7 * 60, price: 100 } };   // inside the first 15m candle
+    assert.equal(s.avwapOf(d).i0, 0);
+});
+
 test('a position drawn on 15m counts the first hourly candle after its entry', function () {
     // entry at 02:15 inside the 02:00 hourly candle; the 03:00 candle reaches the target
     var s = geo([['var posCache', 'function paintPosition(']], '1h', rows(3600, 6, function (i) { return i === 3 ? 120 : 100; }));

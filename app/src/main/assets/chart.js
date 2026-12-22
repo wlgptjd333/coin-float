@@ -2970,6 +2970,9 @@ function isFib(d) { return d.type === 'fib' || d.type === 'fibext'; }
 var avwapCache = new WeakMap();
 function avwapOf(d) {
     var n = candles.length; if (!n) return null;
+    // anchored before the first loaded candle (made on 15m days ago, seen on 1m): summed from candle 0 it showed a wrong
+    // line and label. It is drawn once older history holds its candle.
+    if (d.a.time < candles[0].time) return null;
     var i0 = candleIndexAt(d.a.time);
     if (i0 < 0) return null;
     var last = candles[n - 1], t0 = candles[0].time, hit = avwapCache.get(d);
