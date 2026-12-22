@@ -467,10 +467,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun updateUpDownScheme(scheme: com.coinfloat.app.settings.UpDownScheme) {
-        viewModelScope.launch { settingsRepository.updateUpDownScheme(scheme) }
-    }
-
     fun updateTextOutline(on: Boolean) {
         viewModelScope.launch { settingsRepository.updateTextOutline(on) }
     }

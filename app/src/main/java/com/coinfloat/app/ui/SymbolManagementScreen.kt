@@ -3,6 +3,8 @@ package com.coinfloat.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,7 +119,7 @@ fun SymbolsContent(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (on) Cf.AccentSoft else Cf.Surface)
                             .border(1.dp, if (on) Cf.Accent else Cf.Line, RoundedCornerShape(10.dp))
-                            .clickable { venue = value }
+                            .selectable(selected = on, role = Role.RadioButton, onClick = { venue = value })
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -134,13 +136,16 @@ fun SymbolsContent(
             val shown = if (venue.isEmpty()) searchResults else searchResults.filter { it.exchange.name == venue }
             SectionLabel(if (shown.isEmpty()) "검색 결과" else "검색 결과 ${shown.size}")
             when {
-                isLoadingSymbols -> Group {
+                // the spinner only while nothing is found yet: a background refresh used to hide results already shown
+                isLoadingSymbols && searchResults.isEmpty() -> Group {
                     Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), color = Cf.Accent, strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
                         Text("거래소 종목 정보를 불러오는 중…", style = MaterialTheme.typography.bodyMedium, color = Cf.TextMuted)
                     }
                 }
+                // found elsewhere, just not on the picked venue: say so, instead of "no match" for a coin that exists
+                shown.isEmpty() && searchResults.isNotEmpty() -> Caption("'$searchQuery' 종목이 이 거래소에는 없어요.")
                 shown.isEmpty() -> Caption("'$searchQuery'와 일치하는 종목이 없어요.")
                 else -> {
                     Group {
@@ -297,7 +302,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .fillMaxWidth()
-            .height(46.dp)
+            .heightIn(min = 46.dp) // grows with a large font instead of clipping the text and cursor
             .clip(RoundedCornerShape(12.dp))
             .background(Cf.Surface)
             .padding(horizontal = 12.dp),
@@ -307,7 +312,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) {
-                Text("종목 검색 (예: SOL, TSLA, GOLD)", style = MaterialTheme.typography.bodyLarge, color = Cf.TextMuted)
+                Text("종목 검색: SOL, TSLA, GOLD", style = MaterialTheme.typography.bodyLarge, color = Cf.TextMuted)
             }
             BasicTextField(
                 value = query,
@@ -315,7 +320,8 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Cf.Text),
                 cursorBrush = SolidColor(Cf.Accent),
-                modifier = Modifier.fillMaxWidth()
+                // the placeholder is a separate Text, so the field had no name for TalkBack
+                modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp).semantics { contentDescription = "종목 검색" }
             )
         }
         if (query.isNotEmpty()) {
