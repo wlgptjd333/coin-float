@@ -228,7 +228,7 @@ class OverlayController(private val context: Context) {
                     applyPricesToViews(latestPriceMap, latestSymbolInfoMap)
                 }
                 if (isMiniChartShowing && isScreenOn) {
-                    loadChartData()
+                    resumeChartData()
                     startChartRefreshLoop()
                 }
             }
@@ -703,6 +703,7 @@ class OverlayController(private val context: Context) {
             } else {
                 isMiniChartShowing = false
             }
+            chartCandlesFor = null
         }
     }
 
@@ -715,6 +716,7 @@ class OverlayController(private val context: Context) {
         chartFeedPrice = latestPriceMap[symbol]?.price
         if (attempt == 0) {
             chartRetry.reset()
+            chartCandlesFor = null
             chart.setChartLoading()
             chart.setActiveInterval(interval)
             updateMiniChartHeader()
@@ -733,12 +735,12 @@ class OverlayController(private val context: Context) {
         chartLoadJob = coroutineScope?.launch(Dispatchers.IO) {
             try {
                 val klines = klineFetcher?.invoke(symbol, interval) ?: emptyList()
-                onResult { chartRetry.reset(); it.setChartData(klines) }
+                onResult { chartRetry.reset(); it.setChartData(klines); chartCandlesFor = chartKey(symbol, interval, klines) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load klines: ${e.message}")
-                onResult { chartRetry.failed(attempt); it.setChartError("차트 로드 실패") }
+                onResult { chartRetry.failed(attempt); chartCandlesFor = null; it.setChartError("차트 로드 실패") }
                 // try again by itself: 3 s, 6 s, 12 s ... at most a minute apart (stops when the chart closes or hides),
                 // or at once when live data shows the network works again (retryOnLiveData)
                 delay(ChartLoadRetry.delayMs(attempt))
@@ -748,6 +750,28 @@ class OverlayController(private val context: Context) {
     }
 
     private val chartRetry = ChartLoadRetry()
+
+    /** The coin and interval of the candles on screen, or null while it shows none (loading, an error, closed). */
+    private var chartCandlesFor: String? = null
+
+    private fun chartKey(symbol: String, interval: String, klines: List<KlineItem>): String? =
+        if (klines.isEmpty()) null else "$symbol $interval"
+
+    /**
+     * The chart shows again after the screen was off or the app was in front: its candles are only stale, so they stay
+     * on screen and load again in the background (replaced when that works, kept when it fails), like after a gap in
+     * the live data. Before, every unlock blanked the chart to "차트 불러오는 중…" until the load came back. A chart
+     * with no candles of its coin and interval loads as usual.
+     */
+    private fun resumeChartData() {
+        if (miniChartView == null) return
+        if (chartCandlesFor == null || chartCandlesFor != "$currentChartSymbol $currentChartInterval") {
+            loadChartData()
+            return
+        }
+        onChartStreamChanged?.invoke(currentChartSymbol, currentChartInterval)
+        reloadAfterGap(force = true)
+    }
 
     /** Live data for the chart's coin while it shows "차트 로드 실패": try the load now, not at the end of the wait. */
     private fun retryOnLiveData() {
@@ -765,11 +789,13 @@ class OverlayController(private val context: Context) {
      * candles again in the background, the chart staying as it is meanwhile (and when the load fails). At most once a
      * minute, so a coin that really has no trades for a while does not reload with every new candle.
      */
-    private fun reloadAfterGap() {
+    private fun reloadAfterGap(force: Boolean = false) {
         if (gapLoadJob?.isActive == true || suppressed || !isScreenOn) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if (gapLoadAt != 0L && now - gapLoadAt < 60_000L) return
-        gapLoadAt = now
+        if (!force && gapLoadAt != 0L && now - gapLoadAt < 60_000L) return
+        // a forced load (the chart back on screen) does not hold off the next gap: when it fails because the network is
+        // not up yet, the first live candle after the gap loads again at once
+        gapLoadAt = if (force) 0L else now
         val symbol = currentChartSymbol
         val interval = currentChartInterval
         val gen = chartLoadGen.get()            // a newer load, a coin / interval switch, a close or the screen going off wins
@@ -787,6 +813,7 @@ class OverlayController(private val context: Context) {
                     symbol == currentChartSymbol && interval == currentChartInterval
                 ) {
                     miniChartView?.setChartData(klines)
+                    chartCandlesFor = chartKey(symbol, interval, klines)
                 }
             }
         }
@@ -806,7 +833,7 @@ class OverlayController(private val context: Context) {
                 if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
                 if (isMiniChartShowing && !suppressed) {
-                    loadChartData()
+                    resumeChartData()
                     startChartRefreshLoop()
                 }
             }
@@ -830,6 +857,7 @@ class OverlayController(private val context: Context) {
                                 symbol == currentChartSymbol && interval == currentChartInterval
                             ) {
                                 miniChartView?.setChartData(klines)
+                                chartCandlesFor = chartKey(symbol, interval, klines)
                             }
                         }
                     }
