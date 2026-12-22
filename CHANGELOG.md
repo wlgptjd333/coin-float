@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.99.11] - 2026-12-22
+## [1.99.12] - 2026-12-22
 
 ### 위키 · 문구
 - 위키 글을 90%쯤 지웠어요. 지표마다 한 줄 뜻과 색 · 위치가 뜻하는 것만 남겼어요. 추천, 판단, 백테스트 이야기는 앱에서 빼고 docs/indicators.md로 옮겼어요.
@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 안내 띠, 설정 이름의 괄호와 군더더기를 줄이고 말투를 "~해요"로 맞췄어요.
 - 앱 정보의 라이선스, 개인정보, 권한 안내에 제목과 문단 간격을 넣었어요. 쓰지 않던 옛 설명서(guide.txt)는 지웠어요.
 - 밝은 테마에서 파란 버튼 글자가 검게 보이던 것을 흰색으로 고쳤어요.
+
+---
+
+## [1.99.11] - 2026-12-22
+
+### 실시간 청산
+- 다른 거래소 청산 합산에 Bitget을 추가: Bybit · OKX · Bitget을 같이 더해요(설정 이름 'Bybit · OKX · Bitget 청산 합산'). aggr.trade가 쓰는 것과 같은 Bitget 공개 청산 스트림이고, 이 코인 것만 받아요. Bitget도 Binance처럼 1초에 롱 · 숏 가장 큰 1건씩만 보내요.
 
 ---
 
