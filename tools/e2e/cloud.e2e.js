@@ -315,3 +315,36 @@ test('the question which copy to keep, still on screen when another tab signs in
     assert.deepStrictEqual(o.errors.filter(e => !/Failed to load resource|sync/.test(e)), []);
   } finally { await o.browser.close(); }
 });
+
+test('another tab signed in with another account and made the first sync: this tab takes its sync state, and does not ask again', async () => {
+  const o = await open({ viewport: { width: 384, height: 800 }, clock: T0, storage: SIGNED_IN });
+  const { page } = o;
+  const u2 = { at: T0 - 864e5, hash: 'other2', json: JSON.stringify({ kind: 'coinfloat-settings', v: 1, ls: { zz: 2 }, alerts: [] }) };
+  const writes = [];
+  await page.route(/securetoken|firestore/, r => {
+    const url = r.request().url();
+    if (/securetoken/.test(url)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id_token: 't', expires_in: '3600' }) });
+    const uid = decodeURIComponent(url.match(/users\/([^/]+)\//)[1]);
+    if (r.request().method() === 'PATCH') { writes.push(uid); return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
+    if (uid !== 'u2' || !/sync\/chart/.test(url)) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ fields: { at: { integerValue: String(u2.at) }, hash: { stringValue: u2.hash }, json: { stringValue: u2.json } }, updateTime: '2026-12-04T09:00:00.000001Z' }) });
+  });
+  const run = async ms => { for (let t = 0; t < ms; t += 5000) { await page.clock.runFor(5000); await page.waitForTimeout(60); } };
+  try {
+    await run(10000);
+    assert.deepStrictEqual(writes, ['u1'], 'the first sync with u1');
+    // the other tab signs in as u2 (this tab hears of it), is asked which copy to keep, and writes its sync state
+    await page.evaluate(([v, at]) => {
+      localStorage.setItem('cfauth', v);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'cfauth', newValue: v, storageArea: localStorage }));
+      const hash = window.__cloud.hashOf(JSON.stringify(window.CF.syncData.collectSync()));
+      localStorage.setItem('cfsync', JSON.stringify({ uid: 'u2', docs: { chart: { rev: at, hash: hash, ut: '2026-12-04T09:00:00.000001Z' } } }));
+    }, [JSON.stringify({ uid: 'u2', email: 'x@y.z', refresh: 'r2' }), u2.at]);
+    await run(35000);
+    const shown = await page.evaluate(() => document.getElementById('sheet_bg').classList.contains('show') ? document.getElementById('sheet').innerText : '');
+    assert.doesNotMatch(shown, /이 기기 설정 쓰기/, 'no second question for a choice made in the other tab');
+    assert.strictEqual(await page.evaluate(() => window.__cloud.state && window.__cloud.state.uid), 'u2');
+    assert.deepStrictEqual(writes, ['u1'], 'nothing written to u2');
+    assert.deepStrictEqual(o.errors.filter(e => !/Failed to load resource|sync/.test(e)), []);
+  } finally { await o.browser.close(); }
+});

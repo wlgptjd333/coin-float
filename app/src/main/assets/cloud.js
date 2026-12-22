@@ -546,10 +546,20 @@ function applied(doc, at, ut, text) {
     if (!doc.reloads) settleSoon(doc);
     return null;
 }
+// The sync state another tab of this browser keeps for this account. A tab that took over a sign-in from another tab (see
+// the storage listener) read the state before the other tab had made its first sync with that account, so it made a first
+// sync of its own and asked again which copy to keep, after the question had been answered in the other tab. It now takes
+// the other tab's, as it would on a reload.
+function adopt() {
+    if (!session || (state && state.uid === session.uid)) return;
+    var s = lsGet(STATE_KEY);
+    if (s && s.uid === session.uid && s.docs && typeof s.docs === 'object') state = s;
+}
 var deleting = false;
 function syncAll() {
     if (busy && session && !deleting) return later();
     if (!session || busy || deleting) return Promise.resolve();
+    adopt();
     if (!state || state.uid !== session.uid) return firstSync();
     var my = begin();
     var p = Promise.resolve();
@@ -621,6 +631,7 @@ function noteEdits() {
 function poll(flush) {
     if (!session || busy || deleting) return;
     var away = document.hidden || (window.CF && !window.CF.active());
+    adopt();
     if (!state || state.uid !== session.uid) {
         // the first sync with this account did not go through (no connection at sign-in or at start): nothing tried it again
         // until the page was reloaded, so no edit was synced. Not while the choice between the two copies is on screen, nor
