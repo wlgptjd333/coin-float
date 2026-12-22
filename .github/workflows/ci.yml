@@ -38,6 +38,12 @@ jobs:
       - name: Release build (R8)
         run: ./gradlew assembleRelease
 
+      - name: APK size
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "APK $(stat -c %s "$apk") bytes"
+          unzip -lv "$apk" | awk 'NR>3 && $1 ~ /^[0-9]+$/ { split($8, p, "/"); g = p[1] ~ /\.dex$/ ? "dex" : p[1]; s[g] += $3 } END { for (g in s) printf "%-12s %8d\n", g, s[g] }' | sort -k2 -nr
+
   chart-e2e:
     # the chart page in headless Chromium with fake market data (tools/e2e): layout fits a phone, toggles undo cleanly
     runs-on: ubuntu-latest
