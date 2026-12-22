@@ -3425,7 +3425,15 @@ function openCompare(back) {
 function rpAny() { return !!(CF._rp && CF._rp.any()); }
 function rpActive() { return !!(CF._rp && CF._rp.active()); }
 function rpPicking() { return !!(CF._rp && CF._rp.picking()); }
-function replayEnd(silent) { if (CF._rp) CF._rp.end(silent); }
+function replayEnd(silent, skipReload) { if (CF._rp) CF._rp.end(silent, skipReload); }
+// Another coin or interval is about to load: end a replay without first reloading the one we leave (that was a full
+// history request whose answer was thrown away), and without keeping the replay's cut-off candles as its cached copy.
+function leaveReplay() {
+    if (!rpAny()) return;
+    var cut = rpActive();
+    replayEnd(true, true);
+    if (cut) loadedKey = '';
+}
 
 // ---- day / week separators and the visible high and low --------------------------------------------------------
 function periodKey(t) { var d = tz(t); return curSec() >= 86400 ? Math.floor((Date.UTC(d.Y, d.M, d.D) / 86400000 + 3) / 7) : d.Y * 400 + d.M * 32 + d.D; }
@@ -4063,7 +4071,7 @@ function markInterval() {
 }
 function changeInterval(i) {
     if (i === interval) return;
-    if (rpAny()) replayEnd(true, true);
+    leaveReplay();
     interval = i; LS.set('interval', i); markInterval(); reload(false);
 }
 
@@ -5217,14 +5225,14 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     var next = String(sym || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
     if (!next) return;
     if (force && SEC[force] && force !== interval) {                    // opened from an alert: show its interval
-        if (rpAny()) replayEnd(true, true);
+        leaveReplay();
         interval = force; LS.set('interval', force); markInterval();
         if (started && next === symbol && candles.length) { reload(false); return; }
     }
     if (defaultInterval && !started && !LS.get('interval', null)) { interval = normInterval(defaultInterval); markInterval(); }
     if (started && next === symbol && candles.length) return;
     started = true;
-    if (rpAny()) replayEnd(true, true);
+    leaveReplay();
     symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); if (CF._strips) CF._strips.onSymbol();
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
     DR.load(); reload(true);
