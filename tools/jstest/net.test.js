@@ -79,7 +79,7 @@ function streamCtx() {
     FakeWS.all = [];
     var ctx = { WebSocket: FakeWS, active: true, setTimeout: setTimeout, clearTimeout: clearTimeout, JSON: JSON, Date: Date, Math: Math, Object: Object, console: console };
     vm.createContext(ctx);
-    vm.runInContext(slice('var FLUSH_MS', 'var streams = {') + '\nFLUSH_MS = 5; this.Stream = Stream;', ctx);
+    vm.runInContext(slice('var FLUSH_MS', 'var streams = {') + '\nFLUSH_MS = 5; LINGER_MS = 30; this.Stream = Stream;', ctx);
     return ctx;
 }
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -124,7 +124,37 @@ test('a stream dropped and taken again in the same moment sends nothing; the las
     await wait(20);
     assert.deepEqual(ws.sent, []);
     st.unsub('btcusdt@depth@500ms', h2);
+    await wait(50);
     assert.equal(ws.closed, true); assert.equal(st.ws, null);
+});
+
+test('a coin switch keeps the socket: the old streams go and the new ones come on the same connection', async function () {
+    var st = new (streamCtx().Stream)('market/stream'), h = function () {};
+    st.sub('btcusdt@kline_1m', h); var ws = FakeWS.all[0]; ws.onopen(); await wait(10); ws.sent = [];
+    st.unsub('btcusdt@kline_1m');                                       // the candles of the next coin are on their way
+    await wait(10);
+    assert.deepEqual(ws.sent, [{ method: 'UNSUBSCRIBE', params: ['btcusdt@kline_1m'], id: 2 }], 'the old stream stops at once');
+    assert.notEqual(ws.closed, true, 'the socket waits a moment');
+    st.sub('ethusdt@kline_1m', h);
+    await wait(60);
+    assert.equal(FakeWS.all.length, 1, 'no second connection');
+    assert.notEqual(ws.closed, true);
+    assert.deepEqual(ws.sent[1], { method: 'SUBSCRIBE', params: ['ethusdt@kline_1m'], id: 2 });
+    st.unsub('ethusdt@kline_1m'); await wait(60);
+    assert.equal(ws.closed, true, 'nothing came within the moment: closed');
+    st.sub('solusdt@kline_1m', h);
+    assert.equal(FakeWS.all.length, 2, 'a later stream opens a new one');
+});
+
+test('the last stream dropped while still connecting closes nothing early; shut down while lingering, it stays shut', async function () {
+    var st = new (streamCtx().Stream)('market/stream'), h = function () {};
+    st.sub('a', h); var ws = FakeWS.all[0];
+    st.unsub('a', h); st.sub('b', h);                                    // switched before the socket opened
+    ws.onopen(); await wait(10);
+    assert.deepEqual(ws.sent, [{ method: 'SUBSCRIBE', params: ['b'], id: 1 }]);
+    st.unsub('b', h); st.shutdown(false);                               // the app went to the background meanwhile
+    await wait(60);
+    assert.equal(FakeWS.all.length, 1); assert.equal(st.ws, null);
 });
 
 test('subscriptions made while connecting go out once, with the opening SUBSCRIBE', async function () {
@@ -215,6 +245,29 @@ test('the Hyperliquid socket is reconnected once two pings went unanswered', fun
     FakeWS.all[1].onopen();
     assert.equal(ctx.resynced, 1, 'reopened: the candles missed are fetched');
     assert.ok(t0 > 0);
+});
+
+test('a Hyperliquid coin switch keeps the socket: unsubscribe, then subscribe on the same connection', function () {
+    FakeWS.all = [];
+    var timers = [], ctx = { WebSocket: FakeWS, active: true, HL_WS: 'wss://hl', LINGER_MS: 5000, JSON: JSON, Date: Date, Math: Math, Object: Object, console: console,
+        setTimeout: function (fn, ms) { var t = { fn: fn, ms: ms, id: timers.length + 1 }; timers.push(t); return t.id; },
+        clearTimeout: function (id) { timers = timers.filter(function (t) { return t.id !== id; }); },
+        setInterval: function () { return 0; }, clearInterval: function () {}, resync: function () {} };
+    vm.createContext(ctx);
+    vm.runInContext(slice('var STABLE_MS', 'function Stream(') + slice('var hl = {', 'function showLoading') + '\nthis.hl = hl; this.hlSub = hlSub; this.hlUnsub = hlUnsub;', ctx);
+    var a = { type: 'candle', coin: 'BTC', interval: '1m' }, b = { type: 'candle', coin: 'ETH', interval: '1m' };
+    ctx.hlSub(a, function () {}); var ws = FakeWS.all[0]; ws.onopen(); ws.sent = [];
+    ctx.hlUnsub(a);
+    assert.deepEqual(ws.sent, [{ method: 'unsubscribe', subscription: a }]);
+    assert.notEqual(ws.closed, true, 'kept for a moment');
+    ctx.hlSub(b, function () {});
+    assert.deepEqual(ws.sent[1], { method: 'subscribe', subscription: b });
+    assert.equal(timers.filter(function (t) { return t.ms === 5000; }).length, 0, 'the closing timer is cancelled');
+    assert.equal(FakeWS.all.length, 1);
+    ctx.hlUnsub(b);
+    var close = timers.filter(function (t) { return t.ms === 5000; }); assert.equal(close.length, 1);
+    close[0].fn();
+    assert.equal(ws.closed, true, 'nothing came: closed');
 });
 
 // ---- Hyperliquid coin names ---------------------------------------------------------------------------------------
