@@ -155,3 +155,9 @@ test('자동 분석: labels slide only within the part the side bars leave free,
     assert.equal(ctx.spot(20, 100, 0, 400, 'right', 400), 314, 'inside the right bars');
     assert.equal(ctx.spot(20, 100, 330, 400, 'right', 400), null, 'no room left beside the bars: left out');
 });
+
+test('고정 범위 매물대: the range box is the theme\'s accent, not a fixed blue (other themes have their own accent)', function () {
+    var src = cut(load.read('chart.js'), 'function paintFrvp(', '// ---- tools added in 1.22');
+    assert.ok(!/rgba\(41,\s*98,\s*255/.test(src), 'no fixed blue');
+    assert.ok(/fillStyle = hexA\(C\.accent, 0\.05\)/.test(src) && /strokeStyle = hexA\(C\.accent, 0\.35\)/.test(src), 'box fill and outline from C.accent');
+});

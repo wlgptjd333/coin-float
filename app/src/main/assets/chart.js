@@ -3084,7 +3084,7 @@ function paintFrvp(ctx, d, selected) {
     var a = px(d.a), b = px(d.b), vp = frvpOf(d); if (!a || !b || !vp) return;
     var x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), maxW = (x2 - x1) * (d.pw || 40) / 100, up = C.up, dn = C.down;
     var yTop = yOf(vp.lo + vp.rows * vp.step), yBot = yOf(vp.lo);
-    if (yTop != null && yBot != null) { ctx.fillStyle = 'rgba(41,98,255,.05)'; ctx.fillRect(x1, yTop, x2 - x1, yBot - yTop); ctx.strokeStyle = 'rgba(41,98,255,.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.strokeRect(x1, yTop, x2 - x1, yBot - yTop); ctx.setLineDash([]); }
+    if (yTop != null && yBot != null) { ctx.fillStyle = hexA(C.accent, 0.05); ctx.fillRect(x1, yTop, x2 - x1, yBot - yTop); ctx.strokeStyle = hexA(C.accent, 0.35); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.strokeRect(x1, yTop, x2 - x1, yBot - yTop); ctx.setLineDash([]); }
     for (var j = 0; j < vp.rows; j++) {
         var v = vp.buy[j] + vp.sell[j]; if (!v) continue;
         var y1 = yOf(vp.lo + (j + 1) * vp.step), y2 = yOf(vp.lo + j * vp.step); if (y1 == null || y2 == null) continue;
