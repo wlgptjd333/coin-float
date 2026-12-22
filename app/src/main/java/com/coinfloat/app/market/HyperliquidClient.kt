@@ -480,12 +480,19 @@ class HyperliquidClient(
         runCatching { oldWs?.close(1000, "Normal closure") }
     }
 
-    private fun handleDisconnect(minDelayMs: Long = 0L) {
+    /** [silent]: the watchdog gave up on a socket that is open but says nothing; it is dropped here. */
+    private fun handleDisconnect(minDelayMs: Long = 0L, silent: Boolean = false) {
+        var stale: WebSocket? = null
         synchronized(lock) {
-            reconnectAttempt = Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
+            // a silent socket counts as up only until it last spoke: it went quiet 75 s ago, so its open time alone
+            // always looked stable and reset the backoff
+            reconnectAttempt = if (silent) Reconnect.attemptAfterSilence(reconnectAttempt, openedAt, lastMessageAt)
+            else Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
             openedAt = 0L
+            if (silent) stale = detachWebSocketLocked()
             if (isPaused || activeSymbols.isEmpty()) {
                 _connectionState.value = ConnectionState.DISCONNECTED
+                stale?.let { runCatching { it.close(1000, "Normal closure") } }
                 return
             }
             _connectionState.value = ConnectionState.RECONNECTING
@@ -496,6 +503,7 @@ class HyperliquidClient(
                 if (isActive) initiateConnection(force = true)
             }
         }
+        stale?.let { runCatching { it.close(1000, "Normal closure") } }
     }
 
     private fun startPingLocked(generation: Int) {
@@ -505,8 +513,10 @@ class HyperliquidClient(
                 delay(PING_MS)
                 if (generation != socketGeneration.get()) break
                 if (System.currentTimeMillis() - lastMessageAt > SILENCE_LIMIT_MS) {
-                    Log.w(TAG, "No answer from Hyperliquid: reconnecting")
-                    reconnectNow()
+                    // not reconnectNow(): that starts the backoff over, so a server that accepts the socket and then
+                    // says nothing had a new socket (a TLS handshake) every 75-105 s for as long as the screen was on
+                    Log.w(TAG, "No answer from Hyperliquid: reconnecting with backoff")
+                    handleDisconnect(silent = true)
                     break
                 }
                 webSocket?.send("{\"method\":\"ping\"}")

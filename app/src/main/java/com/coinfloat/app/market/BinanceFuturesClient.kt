@@ -392,7 +392,8 @@ class BinanceFuturesClient(
     private fun handleDisconnect(silent: Boolean = false, minDelayMs: Long = 0L) {
         var stale: WebSocket? = null
         synchronized(lock) {
-            reconnectAttempt = Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
+            reconnectAttempt = if (silent) Reconnect.attemptAfterSilence(reconnectAttempt, openedAt, lastMessageAt)
+            else Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
             openedAt = 0L
             if (silent) stale = detachWebSocketLocked()
             if (!isPaused) {

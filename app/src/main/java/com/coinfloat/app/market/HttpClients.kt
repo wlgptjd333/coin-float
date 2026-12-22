@@ -44,6 +44,14 @@ object Reconnect {
     /** The attempt count after a socket opened at [openedAt] (0 when it never opened) dropped at [now]. */
     fun attemptAfterDrop(attempt: Int, openedAt: Long, now: Long): Int =
         if (openedAt > 0L && now - openedAt >= STABLE_MS) 0 else attempt
+
+    /**
+     * The attempt count after a socket opened at [openedAt] was given up for saying nothing since [lastMessageAt]: it was
+     * of use only until then. Counting to the moment it was given up made every silent socket look stable (the silence
+     * limit itself can be longer than [STABLE_MS]) and started the backoff over each time.
+     */
+    fun attemptAfterSilence(attempt: Int, openedAt: Long, lastMessageAt: Long): Int =
+        attemptAfterDrop(attempt, openedAt, lastMessageAt)
 }
 
 /**

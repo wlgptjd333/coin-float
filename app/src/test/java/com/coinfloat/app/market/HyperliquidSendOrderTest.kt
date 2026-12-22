@@ -63,4 +63,15 @@ class HyperliquidSendOrderTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun aSocketThatGoesSilentKeepsBackingOff() {
+        // before: the watchdog called reconnectNow(), which set the count to 0, so a socket that opened and then said
+        // nothing was replaced every 75-105 s forever; and by its open time alone (75 s ago) it looked stable
+        val opened = 1_000_000L
+        assertEquals(3, Reconnect.attemptAfterSilence(3, openedAt = opened, lastMessageAt = opened))
+        assertEquals(3, Reconnect.attemptAfterSilence(3, openedAt = opened, lastMessageAt = opened + Reconnect.STABLE_MS - 1))
+        // one that streamed for a while before it went quiet starts over
+        assertEquals(0, Reconnect.attemptAfterSilence(3, openedAt = opened, lastMessageAt = opened + Reconnect.STABLE_MS))
+    }
 }
