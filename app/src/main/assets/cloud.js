@@ -573,14 +573,18 @@ function firstSync() {
     }).catch(function (e) { if (my !== epoch) return; end(my); fail(e); });
 }
 var choosing = false;
+// The choice belongs to the account it was asked for: signed out, or another account taken over from another tab, while it
+// was on screen, it stayed up, and a tap on "이 기기 설정 쓰기" then wrote this device's settings over the other account's
+// without asking that account's question (the sheet is closed when that happens; the taps check it too).
 function chooseCopy(metas) {
     choosing = true;
+    var uid = session.uid, mine = function () { return !busy && !!session && session.uid === uid; };
     var newest = metas.reduce(function (a, x) { return Math.max(a, x.meta ? x.meta.at : 0); }, 0);
     var when = newest ? new Date(newest - skew).toLocaleString() : '';    // on this device's clock
     CF.openSheet('이 계정에 저장된 설정이 있어요', [
         CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.'),
         row('클라우드 설정 쓰기', '이 기기의 설정을 클라우드 내용으로 바꿔요', function () {
-            if (busy || !session) return;
+            if (!mine()) return;
             choosing = false; var my = begin();
             freshState();
             var p = Promise.resolve();
@@ -588,7 +592,7 @@ function chooseCopy(metas) {
             p.then(function () { if (my !== epoch) return; end(my); CF.closeSheet(); CF.toast('클라우드 설정으로 바꿨어요'); }, function (e) { if (my !== epoch) return; end(my); fail(e); });
         }),
         row('이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 덮어써요', function () {
-            if (busy || !session) return;
+            if (!mine()) return;
             choosing = false; var my = begin();
             freshState();
             var p = Promise.resolve();
@@ -666,9 +670,10 @@ if (!hasNativeAuth && typeof window.addEventListener === 'function') window.addE
     if (next && session && next.uid === session.uid) { session.refresh = next.refresh; session.email = next.email || session.email; return; }
     if (!next && !session) return;
     var shown = !!(statusRow && statusRow.isConnected) || (!session && sheetOpen() && !!document.querySelector('#sheet .gbtn'));
+    var asked = choosing && sheetOpen();                                // the choice of copy, for the account that is going
     drop();                                                            // the other tab has written cfauth and cfsync already
     if (next) { session = next; state = lsGet(STATE_KEY); pollOn(); }
-    if (shown) reopen();
+    if (shown) reopen(); else if (asked) CF.closeSheet();
 });
 document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); poll(true); return; }

@@ -281,3 +281,37 @@ test('a token refresh still on its way when another tab signs in with another ac
     assert.deepStrictEqual(o.errors.filter(e => !/Failed to load resource|sync/.test(e)), []);
   } finally { await o.browser.close(); }
 });
+
+test('the question which copy to keep, still on screen when another tab signs in with another account: it goes, and writes nothing there', async () => {
+  const o = await open({ viewport: { width: 384, height: 800 }, clock: T0, storage: SIGNED_IN });
+  const { page } = o;
+  const docs = { u1: { at: T0 - 864e5, hash: 'other', json: JSON.stringify({ kind: 'coinfloat-settings', v: 1, ls: { zz: 1 }, alerts: [] }) },
+    u2: { at: T0 - 864e5, hash: 'other2', json: JSON.stringify({ kind: 'coinfloat-settings', v: 1, ls: { zz: 2 }, alerts: [] }) } };
+  const writes = [];
+  await page.route(/securetoken|firestore/, r => {
+    const url = r.request().url();
+    if (/securetoken/.test(url)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id_token: 't', expires_in: '3600' }) });
+    const uid = decodeURIComponent(url.match(/users\/([^/]+)\//)[1]), d = docs[uid];
+    if (r.request().method() === 'PATCH') { writes.push(uid); return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
+    if (!/sync\/chart/.test(url) || !d) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ fields: { at: { integerValue: String(d.at) }, hash: { stringValue: d.hash }, json: { stringValue: d.json } } }) });
+  });
+  const run = async ms => { for (let t = 0; t < ms; t += 5000) { await page.clock.runFor(5000); await page.waitForTimeout(60); } };
+  const sheet = () => page.evaluate(() => document.getElementById('sheet_bg').classList.contains('show') ? document.getElementById('sheet').innerText : '');
+  try {
+    await run(10000);
+    assert.match(await sheet(), /이 기기 설정 쓰기/, 'the first sync asks which copy to keep');
+    const keepMine = await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#sheet .row-opt')).filter(x => /이 기기 설정 쓰기/.test(x.innerText))[0]; window.__keepMine = b; return !!b; });
+    assert.ok(keepMine);
+    await page.evaluate(v => {                                         // another tab signs in as u2
+      localStorage.setItem('cfauth', v);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'cfauth', newValue: v, storageArea: localStorage }));
+    }, JSON.stringify({ uid: 'u2', email: 'x@y.z', refresh: 'r2' }));
+    await page.waitForTimeout(200);
+    assert.doesNotMatch(await sheet(), /이 기기 설정 쓰기/, 'the question for the first account is gone');
+    await page.evaluate(() => window.__keepMine.click());             // a tap that was on its way
+    await run(5000);
+    assert.deepStrictEqual(writes, [], 'nothing was written over either account without its own question');
+    assert.deepStrictEqual(o.errors.filter(e => !/Failed to load resource|sync/.test(e)), []);
+  } finally { await o.browser.close(); }
+});
