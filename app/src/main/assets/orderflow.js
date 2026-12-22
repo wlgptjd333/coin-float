@@ -785,18 +785,26 @@ function domDraw(force) {
     var cfg = CF.S('dom'), q = B.quotes(); if (!q) return;
     var step = domStep(), rowH = 17, midH = 30, GH = 18, n = Math.max(3, Math.floor((H - midH - GH) / 2 / rowH));
     var a0 = Math.ceil(q.ask / step - 1e-9), b0 = Math.floor(q.bid / step + 1e-9);
-    var asks = new Float64Array(n), bids = new Float64Array(n), i;
-    B.asks.forEach(function (qty, p) { var k = Math.ceil(p / step - 1e-9) - a0; if (k >= 0 && k < n) asks[k] += qty; });
-    B.bids.forEach(function (qty, p) { var k = b0 - Math.floor(p / step + 1e-9); if (k >= 0 && k < n) bids[k] += qty; });
-    var single = Array.prototype.slice.call(asks).concat(Array.prototype.slice.call(bids)).filter(function (v) { return v > 0; }).sort(function (x, y) { return x - y; });
-    var med = single.length ? single[Math.floor(single.length / 2)] : 0;
-    var sumA = 0, sumB = 0; for (i = 0; i < n; i++) { sumA += asks[i]; sumB += bids[i]; }
+    // the rows' resting size: the whole book is walked only when it changed. The ladder redraws 5 times a second for the
+    // trades (last price, traded column) while the 500 ms book changes twice, and the walk is over every level held
+    // (thousands on a busy coin, far more than the rows on screen).
+    var asks, bids, med, sumA, sumB, max, i, bk = B.ver + '|' + step + '|' + a0 + '|' + b0 + '|' + n + '|' + (cfg.cum ? 1 : 0), bc = dom.bkCache;
+    if (bc && bc.k === bk) { asks = bc.asks; bids = bc.bids; med = bc.med; sumA = bc.sumA; sumB = bc.sumB; max = bc.max; }
+    else {
+        asks = new Float64Array(n); bids = new Float64Array(n);
+        B.asks.forEach(function (qty, p) { var k = Math.ceil(p / step - 1e-9) - a0; if (k >= 0 && k < n) asks[k] += qty; });
+        B.bids.forEach(function (qty, p) { var k = b0 - Math.floor(p / step + 1e-9); if (k >= 0 && k < n) bids[k] += qty; });
+        var single = Array.prototype.slice.call(asks).concat(Array.prototype.slice.call(bids)).filter(function (v) { return v > 0; }).sort(function (x, y) { return x - y; });
+        med = single.length ? single[Math.floor(single.length / 2)] : 0;
+        sumA = 0; sumB = 0; for (i = 0; i < n; i++) { sumA += asks[i]; sumB += bids[i]; }
+        if (cfg.cum) { for (i = 1; i < n; i++) { asks[i] += asks[i - 1]; bids[i] += bids[i - 1]; } }
+        max = 0; for (i = 0; i < n; i++) max = Math.max(max, asks[i], bids[i]); if (!max) max = 1;
+        dom.bkCache = { k: bk, asks: asks, bids: bids, med: med, sumA: sumA, sumB: sumB, max: max };
+    }
     // liquidity a second or two ago, per row, to show what was added or pulled since
     var nowMs = Date.now(), ref = null, cur = new Map();
     dom.snaps = dom.snaps || [];
     for (i = 0; i < dom.snaps.length; i++) if (dom.snaps[i].step === step && nowMs - dom.snaps[i].t >= 1500) ref = dom.snaps[i];
-    if (cfg.cum) { for (i = 1; i < n; i++) { asks[i] += asks[i - 1]; bids[i] += bids[i - 1]; } }
-    var max = 0; for (i = 0; i < n; i++) max = Math.max(max, asks[i], bids[i]); if (!max) max = 1;
     // traded in the last 5 minutes, per row: cached per trade version & grid so 100ms book diffs don't rescan E.min
     var tBuy, tSell, tmax = 0;
     if (cfg.traded && E.tick > 0) {
@@ -969,13 +977,13 @@ function domSyncStream() {
 }
 CF.registerFeature('dom', {
     start: function () {
-        dom.on = true; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true; dom.trCache = null;
+        dom.on = true; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true; dom.trCache = null; dom.bkCache = null;
         domBuild(); dom.el.style.display = '';
         domFast(); domSyncStream(); domLayout();
         window.addEventListener('resize', domLayout);
     },
     stop: function () {
-        dom.on = false; dom.snaps = []; dom.geo = []; dom.trCache = null;
+        dom.on = false; dom.snaps = []; dom.geo = []; dom.trCache = null; dom.bkCache = null;
         clearInterval(dom.timer); dom.timer = 0; dom.timerMs = 0;
         domSyncStream();
         if (dom.fastOn) { dom.fastOn = false; FL.Book.setFast(false); }
