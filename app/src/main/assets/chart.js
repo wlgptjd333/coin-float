@@ -88,7 +88,30 @@ function S(key) {
     var c = cfgCache[key]; if (c) return c;
     var saved = CFGS[key] || {}, o = {};
     SCHEMA[key].fields.forEach(function (f) { if (f.k) o[f.k] = fieldValue(f, saved[f.k]); });
+    keepOrder(SCHEMA[key].fields, o);
     return (cfgCache[key] = o);
+}
+// Number fields that must stay above (gt) or below (lt) another field of the same sheet: MACD's slow period above the
+// fast one, RSI's oversold level below the overbought one, VWAP's band 2 outside band 1. A value on the wrong side is
+// moved just past the other one, so what the sheet shows is what is computed (the MACD engine silently used fast + 1).
+// A rule only holds while the other field is shown (band 2 alone may be any width). Band 1 is held below band 2 too, so
+// band 1 at its largest still leaves band 2 a value inside its range.
+function relBounds(fields, o, f) {
+    var lo = f.min, hi = f.max, st = f.step || 1;
+    [['gt', 1], ['lt', -1]].forEach(function (r) {
+        var other = f[r[0]] && fields.filter(function (g) { return g.k === f[r[0]]; })[0];
+        if (!other || (other.showIf && !other.showIf(o)) || typeof o[other.k] !== 'number') return;
+        var b = Math.round((o[other.k] + r[1] * st) * 1e6) / 1e6;
+        if (r[1] > 0) lo = Math.max(lo, b); else hi = Math.min(hi, b);
+    });
+    lo = Math.min(lo, f.max); hi = Math.max(hi, f.min);
+    return [lo, Math.max(lo, hi)];
+}
+function keepOrder(fields, o) {
+    fields.forEach(function (f) {
+        if (!f.gt && !f.lt) return;
+        var b = relBounds(fields, o, f); o[f.k] = clampN(o[f.k], b[0], b[1]);
+    });
 }
 function saveCfg() { clearTimeout(cfgSaveT); cfgSaveT = setTimeout(function () { cfgSaveT = null; LS.set('cfg', CFGS); }, 250); }
 function flushCfg() { if (cfgSaveT) { clearTimeout(cfgSaveT); cfgSaveT = null; LS.set('cfg', CFGS); } }
@@ -208,7 +231,7 @@ defineSettings('rsi', {
         { k: 'width', t: 'range', label: '선 두께', def: 1, min: 1, max: 4, step: 1, unit: 'px' },
         { k: 'levels', t: 'bool', label: '과매수 · 과매도 선', def: true },
         { k: 'ob', t: 'num', label: '과매수 기준', def: 70, min: 50, max: 99, step: 1, showIf: function (c) { return c.levels; } },
-        { k: 'os', t: 'num', label: '과매도 기준', def: 30, min: 1, max: 50, step: 1, showIf: function (c) { return c.levels; } },
+        { k: 'os', t: 'num', label: '과매도 기준', def: 30, min: 1, max: 50, step: 1, lt: 'ob', showIf: function (c) { return c.levels; } },
         { k: 'band', t: 'bool', label: '과매수 ~ 과매도 구간 배경', def: true, showIf: function (c) { return c.levels; } },
         { k: 'mid', t: 'bool', label: '50 중심선', def: false },
         { t: 'sec', label: 'RSI 이동평균' },
@@ -223,7 +246,7 @@ defineSettings('macd', {
     fields: [
         { t: 'sec', label: '계산' },
         { k: 'fast', t: 'num', label: '단기 EMA', def: 12, min: 2, max: 100, step: 1 },
-        { k: 'slow', t: 'num', label: '장기 EMA', def: 26, min: 3, max: 200, step: 1 },
+        { k: 'slow', t: 'num', label: '장기 EMA', def: 26, min: 3, max: 200, step: 1, gt: 'fast' },
         { k: 'signal', t: 'num', label: '시그널', def: 9, min: 2, max: 100, step: 1 },
         { k: 'oscType', t: 'sel', label: 'MACD 이평 종류', def: 'ema', opts: [['ema', 'EMA'], ['sma', 'SMA']] },
         { k: 'sigType', t: 'sel', label: '시그널 이평 종류', def: 'ema', opts: [['ema', 'EMA'], ['sma', 'SMA']] },
@@ -243,9 +266,9 @@ defineSettings('vwap', {
         { k: 'width', t: 'range', label: '선 두께', def: 1, min: 1, max: 4, step: 1, unit: 'px' },
         { t: 'sec', label: '표준편차 밴드' },
         { k: 'b1', t: 'bool', label: '밴드 1', def: false },
-        { k: 'm1', t: 'num', label: '밴드 1 배수', def: 1, min: 0.1, max: 5, step: 0.1, showIf: function (c) { return c.b1; } },
+        { k: 'm1', t: 'num', label: '밴드 1 배수', def: 1, min: 0.1, max: 5, step: 0.1, lt: 'm2', showIf: function (c) { return c.b1; } },
         { k: 'b2', t: 'bool', label: '밴드 2', def: false },
-        { k: 'm2', t: 'num', label: '밴드 2 배수', def: 2, min: 0.1, max: 5, step: 0.1, showIf: function (c) { return c.b2; } },
+        { k: 'm2', t: 'num', label: '밴드 2 배수', def: 2, min: 0.1, max: 5, step: 0.1, gt: 'm1', showIf: function (c) { return c.b2; } },
         { k: 'bandColor', t: 'color', label: '밴드 색', def: '#4CAF50', showIf: function (c) { return c.b1 || c.b2; } }
     ]
 });
@@ -680,7 +703,7 @@ function newD() {
     fitPool(maS, P.ma.length); fitPool(emaS, P.ema.length);
     var b = S('boll'); P.bp = b.period; P.bm = b.mult;
     P.rsi = S('rsi').period;
-    var m = S('macd'); P.fast = m.fast; P.slow = Math.max(m.slow, m.fast + 1); P.sig = m.signal;
+    var m = S('macd'); P.fast = m.fast; P.slow = m.slow; P.sig = m.signal;
     var cv = S('cvd'); P.cvdReset = cv.reset; P.cvdUsd = cv.unit === 'usd'; P.cvdX = cv.xex && ind.xex && !!cvdExtra;
     var r = S('rsi'); P.rsiMa = r.maOn ? r.maLen : 0; P.rsiMaE = r.maType === 'ema';
     P.oscS = m.oscType === 'sma'; P.sigS = m.sigType === 'sma';
@@ -5571,7 +5594,7 @@ window.CF = {
     // Internal core hooks for extracted chart_*.js modules (loaded synchronously before flow.js..cloud.js)
     _: {
         $: $, INTERVALS: INTERVALS, SCHEMA: SCHEMA, HELP: HELP, PALETTE: PALETTE, HEX: HEX, MAX_LINES: MAX_LINES,
-        THEMES: THEMES, customTheme: customTheme, themeOf: themeOf, clampN: clampN, numValue: numValue, escHtml: escHtml,
+        THEMES: THEMES, customTheme: customTheme, themeOf: themeOf, clampN: clampN, numValue: numValue, relBounds: relBounds, escHtml: escHtml,
         getCFGS: function () { return CFGS; },
         setCFGS: function (next) { CFGS = next; cfgCache = {}; },
         clearCfgCache: function (k) { if (k != null) delete cfgCache[k]; else cfgCache = {}; },
