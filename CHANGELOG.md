@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.0.0] - 2026-12-23
+
+- 홈·설정: 다른 앱을 보는 동안에도 시세를 받아 1초에 여러 번 앱을 깨우던 것을 멈춤. 앱으로 돌아오면 바로 최신 값으로 보여요.
+
 ## [1.99.99] - 2026-12-22
 
 ### 동기화

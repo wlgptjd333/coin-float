@@ -351,7 +351,7 @@ private fun HeroCard(
     line: List<Float>?,
     onOpenChart: (String) -> Unit
 ) {
-    val prices by pricesFlow.collectAsState()
+    val prices by pricesFlow.collectWhileStarted()
     val info = symbolInfo[symbol]
     val base = info?.baseAsset ?: Exchange.baseOf(symbol)
     val mp = prices[symbol]
@@ -532,7 +532,7 @@ private fun Watchlist(
     onOpenChart: (String) -> Unit
 ) {
     // Collected here so a price tick recomposes only the list.
-    val prices by pricesFlow.collectAsState()
+    val prices by pricesFlow.collectWhileStarted()
     val symbols = settings.selectedSymbols.drop(1)
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     Group {
@@ -613,6 +613,19 @@ private fun ChangeTag(change: Float?) {
  */
 private fun pct(pattern: String, value: Float): String = String.format(java.util.Locale.US, pattern, value)
 
+/**
+ * This flow's value while the app is on screen (STARTED). collectAsState kept collecting behind other apps, and that kept
+ * the view model's sampled price flow subscribed: its 250 ms ticker woke the app several times a second for a home screen
+ * nobody could see. Back on screen the latest value comes at once.
+ */
+@Composable
+internal fun <T> StateFlow<T>.collectWhileStarted(): androidx.compose.runtime.State<T> {
+    val owner = LocalLifecycleOwner.current
+    return androidx.compose.runtime.produceState(initialValue = value, this, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { collect { value = it } }
+    }
+}
+
 internal fun changeSpoken(change: Float?): String = when {
     change == null -> "등락 정보 없음"
     change >= 0f -> pct("상승 %.2f%%", change)
@@ -628,7 +641,7 @@ fun OverlayPreview(
     symbolInfo: Map<String, SymbolInfo> = emptyMap()
 ) {
     // the coins really on the window, with their last prices (a dash before any has arrived)
-    val live by (pricesFlow ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, MarketPrice>()) }).collectAsState()
+    val live by (pricesFlow ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, MarketPrice>()) }).collectWhileStarted()
     fun parse(hex: String, alpha: Float, fallback: Color): Color = runCatching {
         val c = android.graphics.Color.parseColor(hex)
         Color(android.graphics.Color.red(c) / 255f, android.graphics.Color.green(c) / 255f, android.graphics.Color.blue(c) / 255f, alpha)
