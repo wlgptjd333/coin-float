@@ -60,3 +60,9 @@ test('최우선 호가선: labels in the chart keep clear of the depth bars on t
     assert.deepEqual(bidAskXs('left', { bars: false, side: 'left', barW: 15 }), [6, 6], 'no bars: at the edge');
     assert.deepEqual(bidAskXs('right', null), [394, 394], 'depth off');
 });
+
+test('풋프린트: the per-candle POC outline is the theme\'s gold, like the volume profile\'s POC (raw yellow is faint on white)', function () {
+    var src = cut(load.read('orderflow.js'), 'function paintFpText(', 'var fpOff = null');
+    assert.ok(!/rgba\(240,\s*185,\s*11/.test(src), 'no fixed yellow in the footprint paint');
+    assert.ok(/if \(cfg\.poc[\s\S]*?strokeStyle = CF\.hexA\(CF\.C\.goldInk/.test(src), 'the POC outline takes C.goldInk');
+});
