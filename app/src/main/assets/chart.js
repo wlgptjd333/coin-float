@@ -3091,10 +3091,10 @@ function paintFrvp(ctx, d, selected) {
     }
     var py = yOf(vp.lo + (vp.poc + 0.5) * vp.step);
     if (py != null) {
-        ctx.strokeStyle = 'rgba(240,185,11,.9)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x1, py); ctx.lineTo(x2, py); ctx.stroke();
+        ctx.strokeStyle = hexA(C.goldInk, 0.9); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x1, py); ctx.lineTo(x2, py); ctx.stroke();
         var pt = 'POC ' + fmtPrice(vp.lo + (vp.poc + 0.5) * vp.step), pw = chart.paneSize(0).width; ctx.font = '600 10.5px -apple-system, Roboto, sans-serif';
         var tw = ctx.measureText(pt).width + 10;                     // right of the range, or inside it when the edge is near
-        label(ctx, pt, x2 + 4 + tw < pw ? x2 + 4 : Math.max(2, x2 - tw - 2), py - (x2 + 4 + tw < pw ? 0 : 12), 'rgba(240,185,11,.9)', '#0b0e11');
+        label(ctx, pt, x2 + 4 + tw < pw ? x2 + 4 : Math.max(2, x2 - tw - 2), py - (x2 + 4 + tw < pw ? 0 : 12), hexA(C.goldInk, 0.9), fgOn(C.goldInk));
     }
     if (selected) { handle(ctx, a); handle(ctx, b); }
 }

@@ -66,3 +66,10 @@ test('풋프린트: the per-candle POC outline is the theme\'s gold, like the vo
     assert.ok(!/rgba\(240,\s*185,\s*11/.test(src), 'no fixed yellow in the footprint paint');
     assert.ok(/if \(cfg\.poc[\s\S]*?strokeStyle = CF\.hexA\(CF\.C\.goldInk/.test(src), 'the POC outline takes C.goldInk');
 });
+
+test('고정 범위 매물대: its POC line and tag are the theme\'s gold, like the volume profile\'s POC', function () {
+    var src = cut(load.read('chart.js'), 'function paintFrvp(', '// ---- tools added in 1.22');
+    assert.ok(!/rgba\(240,\s*185,\s*11/.test(src), 'no fixed yellow');
+    assert.ok(!/'#0b0e11'/i.test(src), 'the tag text follows its background (fgOn)');
+    assert.equal((src.match(/C\.goldInk/g) || []).length, 3, 'line, tag background and tag text from C.goldInk');
+});
