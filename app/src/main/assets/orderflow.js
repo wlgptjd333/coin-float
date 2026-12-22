@@ -305,19 +305,42 @@ function load(sym, tick) {
 // A failed exchangeInfo used the chart's price precision as the tick and stored the step made from it for good: that coin
 // never asked again, and its footprint rows stayed on a guessed step. The guess is used for this session only (asked
 // again after TICK_RETRY_MS); a step made from the exchange tick is stored as before.
-var TICK_RETRY_MS = 10 * 60000, tickGuess = {};
+// Futures exchangeInfo takes no symbol (the ?symbol= was ignored): every new coin downloaded the whole ~1.1 MB list for
+// one number. The ticks of all contracts are now kept as a small {symbol: tick} map on this device ('ofTicks', ~20 KB)
+// and the list is asked for at most once a day, one request shared by every caller. A coin the map lacks (listed since)
+// asks again once the map is TICK_RETRY_MS old.
+var TICK_RETRY_MS = 10 * 60000, TICKS_MAX_AGE = 24 * 3600000, tickGuess = {}, ticksAsk = null;
+function exchangeTick(sym) {
+    var c = LS.get('ofTicks', null), m = c && c.m, age = c ? Date.now() - (+c.at || 0) : Infinity;
+    if (m && age >= 0 && age < TICKS_MAX_AGE && (m[sym] || age < TICK_RETRY_MS)) {
+        var t0 = +m[sym];
+        return t0 > 0 ? Promise.resolve(t0) : Promise.reject(new Error('no tick'));
+    }
+    if (!ticksAsk) {
+        ticksAsk = getJson(FAPI + '/fapi/v1/exchangeInfo').then(function (info) {
+            var map = {};
+            (info && info.symbols || []).forEach(function (x) {
+                var f = (x.filters || []).filter(function (y) { return y.filterType === 'PRICE_FILTER'; })[0];
+                if (x.symbol && f && +f.tickSize > 0) map[x.symbol] = f.tickSize;
+            });
+            if (!Object.keys(map).length) throw new Error('no ticks');
+            LS.set('ofTicks', { at: Date.now(), m: map });
+            ticksAsk = null;
+            return map;
+        }, function (e) { ticksAsk = null; throw e; });
+    }
+    return ticksAsk.then(function (map) {
+        var t = +map[sym];
+        if (!(t > 0)) throw new Error('no tick');
+        return t;
+    });
+}
 function tickFor(sym) {
     var cache = LS.get('ofBin', {}) || {}, g = tickGuess[sym];
     if (cache[sym]) return Promise.resolve(cache[sym]);
     if (g && Date.now() - g.at < TICK_RETRY_MS) return Promise.resolve(g.bin);
     var real = true;
-    return getJson(FAPI + '/fapi/v1/exchangeInfo?symbol=' + sym).then(function (info) {
-        var s = (info.symbols || []).filter(function (x) { return x.symbol === sym; })[0];
-        var f = s && (s.filters || []).filter(function (x) { return x.filterType === 'PRICE_FILTER'; })[0];
-        var t = f ? +f.tickSize : 0;
-        if (!(t > 0)) throw new Error('no tick');
-        return t;
-    }).catch(function () { real = false; return Math.pow(10, -CF.precision()); }).then(function (t) {
+    return exchangeTick(sym).catch(function () { real = false; return Math.pow(10, -CF.precision()); }).then(function (t) {
         var cs = CF.candles(), p = cs.length ? cs[cs.length - 1].close : 0, want = p * 0.00002, m = 1;
         for (var i = 0; i < NICE.length && t * NICE[i] < want; i++) m = NICE[Math.min(i + 1, NICE.length - 1)];
         var bin = +(t * m).toPrecision(6);
