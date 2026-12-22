@@ -877,6 +877,62 @@ test('back in the app, a lower pane stretched by hand earlier fits its new data 
   } finally { await o.browser.close(); }
 });
 
+// a set-up phone with these indicators on and this pane layout, past every one-time migration
+function paneStorage(ind, groups) {
+  const s = { 'cf.ind': JSON.stringify(ind), 'cf.paneLay': JSON.stringify({ groups, main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) };
+  ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
+    'indMinimalV196', 'proStyleV1982', 'defaultsV1691', 'xexOptV181', 'depthXexOptV181', 'liqCountV200'].forEach(k => { s['cf.' + k] = 'true'; });
+  return s;
+}
+
+test('a lower pane stretched on its price axis fits itself again once the chart is scrolled (CVD shot from top to bottom)', async () => {
+  // buyers win on every candle: CVD climbs far beyond one screen
+  const o = await open({ app: true, storage: paneStorage({ vol: true, cvd: true }, [['cvd']]), buy: u => /fapi/.test(u.hostname) ? 0.7 : 0.55 });
+  try {
+    const { page } = o;
+    const at = await page.evaluate(() => {
+      const c = window.__cf.chart, b = document.getElementById('chart').getBoundingClientRect(), h = c.panes().map(p => p.getHeight());
+      return { x: b.left + c.paneSize(0).width + 25, y: b.top + h[0] + h[1] / 2, top: b.top + 200 };
+    });
+    const auto = () => page.evaluate(() => window.__cf.chart.priceScale('right', 1).options().autoScale);
+    await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x, at.y - 30, { steps: 5 }); await page.mouse.up();
+    await page.waitForTimeout(200);
+    assert.strictEqual(await auto(), false, 'the drag stretches the pane and it stays while the chart is still');
+    await page.mouse.move(40, at.top); await page.mouse.down(); await page.mouse.move(300, at.top, { steps: 8 }); await page.mouse.up();
+    await page.waitForTimeout(400);
+    assert.strictEqual(await auto(), true, 'fits itself on the new candles');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('the last coin\'s spot CVD is not drawn under a coin without a spot market', async () => {
+  const o = await open({ app: true, storage: Object.assign(paneStorage({ vol: true, cvd: true }, [['cvd']]), { 'cf.noSpot': '{"SOLUSDT":1}' }) });
+  try {
+    const { page } = o;
+    const n = () => page.evaluate(() => window.CF.subSeries('cvd').spot.data().length);
+    assert.ok(await n() > 100, 'BTC has a spot CVD line');
+    await page.evaluate(() => window.loadSymbol('SOLUSDT', '15m', '')); await page.waitForTimeout(1500);
+    assert.strictEqual(await n(), 0);
+    await page.evaluate(() => window.loadSymbol('BTCUSDT', '15m', '')); await page.waitForTimeout(1500);
+    assert.ok(await n() > 100, 'and it is back on BTC');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('quiet indicators are not blown up to the whole pane', async () => {
+  const o = await open({ app: true, storage: paneStorage({ vol: true, cvd: true, oi: true, rsi: true }, [['cvd'], ['oi'], ['rsi']]) });
+  try {
+    const r = await o.page.evaluate(() => {
+      const c = window.__cf.chart, cs = window.CF.candles(), v = k => window.CF.subSeries(k), rg = s => s.priceScale().getVisibleRange();
+      c.timeScale().setVisibleLogicalRange({ from: cs.length - 6, to: cs.length });
+      return new Promise(res => setTimeout(() => { const oi = rg(v('oi').line), rsi = rg(v('rsi').line), d = rg(v('cvd').delta); res({ oi: (oi.to - oi.from) / oi.to, rsi: [rsi.from, rsi.to], zero: d.from + d.to }); }, 300));
+    });
+    assert.ok(r.oi >= 0.0095, 'OI pane covers at least about 1 %: ' + r.oi);
+    assert.ok(r.rsi[0] <= 30 && r.rsi[1] >= 70, 'RSI keeps 30-70 in view: ' + r.rsi);
+    assert.ok(Math.abs(r.zero) < 1e-6, 'delta bars: the zero line is in the middle');
+  } finally { await o.browser.close(); }
+});
+
 test('an install with settings from removed features (Pine, bar stats, options, FVG, harmonics) opens cleanly and tidies them', async () => {
   const done = {};
   ['indProfileInitV129', 'indDefaultsV165', 'bubbleTidyV165', 'styleTidyV165', 'bubbleV166', 'tidyV167', 'liqPaneV174', 'lvRankV169',
