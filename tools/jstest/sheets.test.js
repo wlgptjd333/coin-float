@@ -40,10 +40,13 @@ function fakeEl(tag) {
         classList: { add: function () {}, remove: function () {}, contains: function () { return false; } },
         appendChild: function (c) { this.children.push(c); return c; },
         querySelector: function (q) { return parts[q] || (parts[q] = fakeEl('part')); },
-        querySelectorAll: function () { return []; }
+        querySelectorAll: function (q) {               // the ◀ ▶ time steppers of a 좌표 row
+            if (q !== '[data-dt]' || this.innerHTML.indexOf('data-dt') < 0) return [];
+            return this._dt || (this._dt = [-1, 1].map(function (v) { var b = fakeEl('button'); b.getAttribute = function () { return String(v); }; return b; }));
+        }
     };
 }
-function drSheet(list, iv) {
+function drSheet(list, iv, extra) {
     var DR = { list: list, sel: null, save: function () {}, redraw: function () {} }, calls = { rail: 0, bar: 0, closed: 0 }, opened = [];
     var ivGroup = function () { var u = iv.slice(-1); return u === 'm' ? 'm' : u === 'h' ? 'h' : u === 'd' ? 'd' : 'w'; };
     var CF = {
@@ -59,6 +62,7 @@ function drSheet(list, iv) {
             refreshDrBar: function () { calls.bar++; }, refreshRail: function () { calls.rail++; }
         }
     };
+    Object.keys(extra || {}).forEach(function (k) { if (k === '_') Object.assign(CF._, extra._); else CF[k] = extra[k]; });
     run(load.read('chart_drsheet.js'), { window: { CF: CF }, document: { createElement: fakeEl }, JSON: JSON, Math: Math, String: String, Object: Object, isFinite: isFinite, setTimeout: setTimeout, requestAnimationFrame: function () {} });
     return { DR: DR, calls: calls, open: function () { CF._drsheet.list(); return opened[opened.length - 1]; }, settings: function (d, tab) { CF._drsheet.open(d, tab); } };
 }
@@ -138,4 +142,23 @@ test('the wiki search left empty gives the sheet its own height and grip back (i
     assert.equal(bg.classList.contains('find'), true, 'with words in it the results keep the full height');
     inp.value = ''; doc.activeElement = inp; inp.onblur();
     assert.equal(bg.classList.contains('find'), true, 'focus came straight back (the box tapped again): stays');
+});
+
+test('the 좌표 tab\'s ◀ ▶ step a point to the previous / next candle, also from inside a candle', function () {
+    var T = 1700006400, els = {};
+    function page(id) { return els[id] || (els[id] = fakeEl(id)); }
+    var d = { id: 1, type: 'vline', a: { time: T + 3 * 3600 + 45 * 60, price: 100 } };    // 03:45 (drawn on 15m) on hourly candles
+    var s = drSheet([d], '1h', { logicalOfTime: function (t) { return (t - T) / 3600; },
+        _: { $: page, timeOfLogical: function (l) { return Math.round(T + l * 3600); } } });
+    s.settings(d, 'coords');
+    var row = page('sheet').children.filter(function (c) { return c.innerHTML.indexOf('data-dt') >= 0; })[0];
+    var steps = row.querySelectorAll('[data-dt]');
+    steps[1].onclick();
+    assert.equal(d.a.time, T + 4 * 3600, '▶ from 03:45 is 04:00 (it went to 05:00)');
+    steps[1].onclick();
+    assert.equal(d.a.time, T + 5 * 3600);
+    d.a.time = T + 3 * 3600 + 45 * 60; steps[0].onclick();
+    assert.equal(d.a.time, T + 3 * 3600, '◀ from 03:45 is 03:00');
+    steps[0].onclick();
+    assert.equal(d.a.time, T + 2 * 3600);
 });

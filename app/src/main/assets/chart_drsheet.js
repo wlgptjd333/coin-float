@@ -248,8 +248,10 @@ function anchorRows(d, key, label, withPrice, withTime) {
     if (pin) pin.onchange = function () { var n = parseFloat(pin.value); if (isFinite(n) && n > 0) { pt.price = n; drChanged(); } pin.value = pt.price.toFixed(CF.precision()); };
     [].forEach.call(el.querySelectorAll('[data-dt]'), function (b) {
         b.onclick = function () {
-            var l = Math.round(logicalOfTime(pt.time)) + (+b.getAttribute('data-dt'));
-            pt.time = timeOfLogical(l);
+            // to the next / previous candle's open: a point inside a candle (a time between candles, or one drawn on a
+            // finer interval) went two candles on when it was past the candle's middle
+            var l = logicalOfTime(pt.time), dt = +b.getAttribute('data-dt');
+            pt.time = timeOfLogical(dt > 0 ? Math.floor(l + 1e-6) + 1 : Math.ceil(l - 1e-6) - 1);
             el.querySelector('.tval').textContent = crosshairTimeFmt(pt.time); drChanged();
         };
     });
