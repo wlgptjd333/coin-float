@@ -97,6 +97,14 @@ function exhCompute() {
 // bars at the candle that holds the hour. Binance coins only (the candles carry taker buy volume).
 var PURPLE = '#B388FF';
 var sc = { sym: '', at: 0, seq: 0, hours: [], key: '', list: [], byTime: {}, hitsOf: null, hits: [] };
+// the closed hours of the last 4 coins: switching back and forth downloaded each coin's 1,500 hours every time
+var SC_KEEP = { m: {}, order: [] };
+function scKept(sym) { var h = SC_KEEP.m[sym]; return h && h.length ? h : null; }
+function scKeep(sym, hours) {
+    var o = SC_KEEP.order, i = o.indexOf(sym); if (i >= 0) o.splice(i, 1);
+    o.push(sym); SC_KEEP.m[sym] = hours;
+    while (o.length > 4) delete SC_KEEP.m[o.shift()];
+}
 function scLoad() {
     var sym = CF.symbol();
     // off: the hours are dropped, so switching it back on must fetch at once (it waited up to 5 minutes with no marks)
@@ -106,21 +114,26 @@ function scLoad() {
     // each candle open, was 12 downloads an hour for one new hour)
     var hs = sc.hours;
     if (sc.sym === sym && hs.length && Date.now() < (hs[hs.length - 1].t + 2 * 3600) * 1000 + 20000) return;
-    if (sc.sym !== sym) { sc.hours = []; sc.key = ''; }                // the last coin's hours must not be marked on this one
+    if (sc.sym !== sym) {
+        sc.hours = []; sc.key = '';                                   // the last coin's hours must not be marked on this one
+        // back to one of the last few coins before another hour closed: its hours are still all there are
+        var kh = scKept(sym);
+        if (kh && Date.now() < (kh[kh.length - 1].t + 2 * 3600) * 1000 + 20000) { sc.seq++; sc.sym = sym; sc.at = Date.now(); sc.hours = kh; return; }
+    }
     var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
     // the chart itself on 1h already holds these 1,500 hours (its first page is exactly that request): they are taken
     // from it instead of being downloaded a second time
     var own = CF.liveBars && CF.liveBars(sym, '1h', 1500);
     if (own) {
         sc.hours = own.slice(0, -1).map(function (c) { return { t: c.time, h: c.high, l: c.low, v: c.volume, b: c.buy, q: c.qv }; });
-        sc.key = '';
+        sc.key = ''; scKeep(sym, sc.hours);
         return;                                                       // exhSync computes the marks right after this
     }
     CF.json('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=1500')
         .then(function (rows) {
             if (seq !== sc.seq || !Array.isArray(rows)) return;
             sc.hours = rows.slice(0, -1).map(function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], v: +k[5], b: +k[9], q: +k[7] }; });   // closed hours
-            sc.key = ''; exhSync();
+            sc.key = ''; scKeep(sym, sc.hours); exhSync();
         }, function () { if (seq === sc.seq) sc.at = 0; });
 }
 // the hours that qualify, from the hours alone: worked out once per fetch (every 5 minutes at most), not on every candle

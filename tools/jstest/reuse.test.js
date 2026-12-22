@@ -101,7 +101,7 @@ test('Sell Climax on a 1h chart reads the chart\'s own 1,500 hours and downloads
 function fundCtx() {
     var now = { t: Date.UTC(2026, 11, 22, 3) }, H = 3600000, next = Date.UTC(2026, 11, 22, 8), gets = [], intervals = [], sym = 'BTCUSDT';
     var ctx = {
-        Math: Math, Promise: Promise, Array: Array, Date: { now: function () { return now.t; } }, document: { hidden: false },
+        Math: Math, Promise: Promise, Array: Array, Object: Object, Date: { now: function () { return now.t; } }, document: { hidden: false },
         setInterval: function (fn) { intervals.push(fn); return intervals.length; }, clearInterval: function () {},
         FAPI: 'https://fapi.binance.com', UP: function () { return '#0f0'; }, DOWN: function () { return '#f00'; }, candleStartOf: function (t) { return t; },
         getJson: function (url) {
@@ -115,7 +115,7 @@ function fundCtx() {
               registerFeature: function (k, d) { if (k === 'fund') ctx.feat = d; }, candles: function () { return []; }, interval: function () { return '1h'; }, hexA: function (c) { return c; } }
     };
     vm.createContext(ctx);
-    vm.runInContext(slice('flow.js', '// Funding rate: past fundings', '// Long / short ratios'), ctx);
+    vm.runInContext(slice('flow.js', 'function keepBox(', '\nfunction fmtUsd') + '\n' + slice('flow.js', '// Funding rate: past fundings', '// Long / short ratios'), ctx);
     return { ctx: ctx, now: now, gets: gets, set: function (o) { if (o.next) next = o.next; if (o.sym) sym = o.sym; } };
 }
 function hist(gets) { return gets.filter(function (u) { return /fundingRate/.test(u); }).length; }
@@ -145,4 +145,99 @@ test('a funding settled while the chart is open is still taken into the history'
     feat.stop(); f.now.t += 60000; feat.start(); await tick();
     assert.equal(hist(f.gets), 2);
     assert.equal(f.ctx.fund.next, Date.UTC(2026, 11, 22, 16));
+});
+
+test('funding: back and forth between coins finds each one\'s history again', async function () {
+    var f = fundCtx(), feat = f.ctx.feat;
+    feat.start(); await tick();                                       // BTC
+    feat.stop(); f.set({ sym: 'ETHUSDT' }); feat.start(); await tick();
+    assert.equal(hist(f.gets), 2);
+    for (var i = 0; i < 3; i++) {
+        feat.stop(); f.set({ sym: 'BTCUSDT' }); feat.start(); await tick();
+        feat.stop(); f.set({ sym: 'ETHUSDT' }); feat.start(); await tick();
+    }
+    assert.equal(hist(f.gets), 2, 'six switches, no new download');
+});
+
+// ---- signals.js: Sell Climax hours of the last few coins --------------------------------------------------------------
+test('Sell Climax: back to a coin before another hour closed downloads nothing; after it, the coin is downloaded again', async function () {
+    var calls = [], clock = Date.UTC(2026, 0, 5, 10, 10), H = 3600000, sym = 'BTCUSDT', noop = function () {};
+    var CF = {
+        C: {}, ind: {}, defineSettings: noop, onData: noop, legendItems: noop, scheduleLegend: noop, redrawNow: noop,
+        S: function () { return { sc: true, len: 20, auto: true, low: true, high: false }; },
+        candles: function () { return []; }, secs: function () { return 900; }, interval: function () { return '15m'; },
+        symbol: function () { return sym; }, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + 900; },
+        json: function (u) {
+            calls.push(u);
+            var out = [], cur = Math.floor(clock / H) * H;
+            for (var i = 1499; i >= 0; i--) out.push([cur - i * H, '100', '101', '99', '100', '10', 0, '1000', 0, '5']);
+            return Promise.resolve(out);
+        }
+    };
+    var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: { now: function () { return clock; } }, document: { hidden: false } };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
+    var S = ctx.window.__sig;
+    S.scLoad(); await tick();
+    sym = 'ETHUSDT'; S.scLoad(); await tick();
+    assert.equal(calls.length, 2);
+    for (var i = 0; i < 4; i++) { clock += 60000; sym = i % 2 ? 'ETHUSDT' : 'BTCUSDT'; S.scLoad(); await tick(); }
+    assert.equal(calls.length, 2, 'four switches within the hour: nothing downloaded');
+    assert.equal(S.sc.sym, 'ETHUSDT');
+    assert.equal(S.sc.hours.length, 1499);
+    clock = Date.UTC(2026, 0, 5, 11, 1); sym = 'BTCUSDT'; S.scLoad(); await tick();
+    assert.equal(calls.length, 3, 'an hour closed meanwhile');
+    assert.ok(/BTCUSDT/.test(calls[2]));
+});
+
+// ---- flow.js: the open-interest history -----------------------------------------------------------------------------------
+function oiCtx() {
+    var now = { t: Date.UTC(2026, 11, 22, 9, 20) }, gets = [], sym = 'BTCUSDT', iv = '1h', cs = [], H = 3600;
+    for (var i = 0; i < 300; i++) cs.push({ time: Math.floor(now.t / 1000 / H) * H - (299 - i) * H, close: 100 });
+    var ctx = {
+        Math: Math, Promise: Promise, Array: Array, Object: Object, Date: { now: function () { return now.t; } }, document: { hidden: false },
+        setInterval: function () { return 1; }, clearInterval: function () {}, FAPI: 'https://fapi.binance.com',
+        UP: function () { return '#0f0'; }, DOWN: function () { return '#f00'; }, candleStartOf: function (t) { return t; }, lastPrice: function () { return 100; },
+        getJson: function (u) { gets.push(u); return Promise.resolve({ result: { list: [] } }); },
+        sharedJson: function (u) {
+            gets.push(u);
+            var per = /period=1h/.test(u) ? H : 900, newest = Math.floor(now.t / 1000 / per) * per, rows = [];
+            for (var i = 199; i >= 0; i--) rows.push({ timestamp: (newest - i * per) * 1000, sumOpenInterest: '10', sumOpenInterestValue: '1000' });
+            return Promise.resolve(rows);
+        },
+        CF: { symbol: function () { return sym; }, interval: function () { return iv; }, venue: function () { return 'bn'; }, candles: function () { return cs; },
+              secs: function () { return iv === '1h' ? 3600 : 900; }, active: function () { return true; }, toast: function () {}, refreshSub: function () {}, subSeries: function () { return null; },
+              S: function () { return { mode: 'line', unit: 'usd' }; }, hexA: function (c) { return c; }, scheduleLegend: function () {}, defineSettings: function () {}, registerSub: function () {},
+              registerFeature: function (k, d) { if (k === 'oi') ctx.feat = d; } }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(slice('flow.js', 'function keepBox(', '\nfunction fmtUsd') + '\n' + slice('flow.js', 'var OI_PERIOD =', '// Live liquidations: bubbles'), ctx);
+    return { ctx: ctx, now: now, gets: gets, set: function (o) { if (o.sym) sym = o.sym; if (o.iv) iv = o.iv; } };
+}
+function oiHist(gets) { return gets.filter(function (u) { return /openInterestHist/.test(u); }).length; }
+
+test('open interest: back within the same period, the kept history is used; once a new period starts it is downloaded', async function () {
+    var o = oiCtx(), feat = o.ctx.feat;
+    feat.start(); await tick(); await tick();
+    assert.equal(oiHist(o.gets), 1);
+    assert.equal(o.ctx.oi.pts.length, 200);
+    for (var i = 0; i < 3; i++) { feat.stop(); o.now.t += 10 * 60000; feat.start(); await tick(); }   // 9:30, 9:40, 9:50
+    assert.equal(oiHist(o.gets), 1, 'three returns within the hour, no download');
+    assert.equal(o.ctx.oi.pts.length, 200, 'the kept history is drawn');
+    feat.stop(); o.now.t = Date.UTC(2026, 11, 22, 10, 1); feat.start(); await tick();
+    assert.equal(oiHist(o.gets), 2, 'the 10:00 sample may be there now');
+    feat.stop(); o.set({ iv: '15m' }); feat.start(); await tick();
+    assert.equal(oiHist(o.gets), 3, 'another interval: its own history');
+    feat.stop(); o.set({ sym: 'ETHUSDT', iv: '1h' }); feat.start(); await tick();
+    assert.equal(oiHist(o.gets), 4, 'another coin');
+});
+
+test('open interest: a history whose older part never came is not kept', async function () {
+    var o = oiCtx(), feat = o.ctx.feat, pending = true;
+    o.ctx.CF.candles = function () { var cs = [], H = 3600, top = Math.floor(o.now.t / 1000 / H) * H; for (var i = 0; i < 1000; i++) cs.push({ time: top - (999 - i) * H, close: 100 }); return cs; };
+    o.ctx.getJson = function (u) { o.gets.push(u); return pending ? new Promise(function () {}) : Promise.resolve({ result: { list: [] } }); };
+    feat.start(); await tick(); await tick();
+    assert.ok(o.gets.some(function (u) { return /bybit/.test(u); }), 'Bybit asked for the older part');
+    feat.stop(); o.now.t += 60000; feat.start(); await tick();
+    assert.equal(oiHist(o.gets), 2, 'started over');
 });

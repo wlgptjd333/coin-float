@@ -10,7 +10,7 @@ function lmCtx() {
     if (a < 0 || b < 0) throw new Error('marker not found in flow.js');
     var now = Date.UTC(2026, 11, 22, 9), timers = [], gets = [], feat = null, sym = 'BTCUSDT', model = [], own = null;
     var ctx = {
-        Math: Math, Promise: Promise, Infinity: Infinity,
+        Math: Math, Promise: Promise, Infinity: Infinity, Object: Object,
         Date: { now: function () { return now; } },
         document: { hidden: false },
         setTimeout: function (fn, ms) { var t = { fn: fn, at: now + ms, id: timers.length + 1, on: true }; timers.push(t); return t.id; },
@@ -25,7 +25,8 @@ function lmCtx() {
               registerFeature: function (k, d) { if (k === 'liqmap') feat = d; } }
     };
     vm.createContext(ctx);
-    vm.runInContext(src.slice(a, b), ctx);
+    var kb = src.indexOf('function keepBox('), ke = src.indexOf('\nfunction fmtUsd', kb);
+    vm.runInContext(src.slice(kb, ke) + '\n' + src.slice(a, b), ctx);
     return {
         feat: feat, gets: gets, lmap: ctx.lmap, model: model, setSym: function (s) { sym = s; }, setOwn: function (o) { own = o; },
         get now() { return now; },
@@ -77,4 +78,17 @@ test('the chart on 1h: its own last 500 hours are used, only OI and the long / s
     m.setOwn(null); m.feat.stop(); await m.run(11 * 60000); m.feat.start(); await m.run(0);   // on another interval: asked as before
     assert.equal(m.gets.length, 5);
     assert.ok(m.gets.slice(2).some(function (u) { return /klines/.test(u); }));
+});
+
+test('back and forth between coins: each one\'s model younger than 10 minutes is drawn again with no download', async function () {
+    var m = lmCtx();
+    m.feat.start(); await m.run(0);                                   // BTC
+    m.feat.stop(); m.setSym('ETHUSDT'); m.feat.start(); await m.run(0);
+    assert.equal(m.gets.length, 6);
+    for (var i = 0; i < 3; i++) {
+        m.feat.stop(); m.setSym('BTCUSDT'); m.feat.start(); await m.run(30000);
+        m.feat.stop(); m.setSym('ETHUSDT'); m.feat.start(); await m.run(30000);
+    }
+    assert.equal(m.gets.length, 6, 'six switches, no download');
+    assert.equal(m.lmap.levels.length, 1);
 });
