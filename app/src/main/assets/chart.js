@@ -5320,6 +5320,18 @@ function nextDelay(o, cap) {
     o.upAt = 0;
     var d = o.delay || 1000; o.delay = Math.min(d * 2, cap); return d;
 }
+// "Close the order being put together ms after it began" (aggTrades of one market order share a time and a side): the
+// trade-size counter and the big-trade bubbles cleared and set a timer for every new order, so a busy market (50 trades
+// a second) cost a clearTimeout and a setTimeout per trade. One timer now stays armed; firing on an order that began
+// later, it waits out only what is left of that order's time. begin() when an order starts, cancel() to stop.
+function orderTimer(ms, flush) {
+    var t = 0, at = 0;
+    function fire() { t = 0; var left = at + ms - Date.now(); if (left > 0) t = setTimeout(fire, left); else flush(); }
+    return {
+        begin: function () { at = Date.now(); if (!t) t = setTimeout(fire, ms); },
+        cancel: function () { clearTimeout(t); t = 0; }
+    };
+}
 function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; this.live = {}; this.flushT = 0; this.flushAt = 0; }
 Stream.prototype.names = function () { return Object.keys(this.subs); };
 Stream.prototype.connect = function () {
@@ -5605,7 +5617,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay,
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay, orderTimer: orderTimer,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,

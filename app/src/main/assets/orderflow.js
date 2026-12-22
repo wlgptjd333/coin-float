@@ -35,10 +35,9 @@ function minuteOf(T) { return Math.floor(T / 60000) * 60; }
 // together and the order's dollar size picks its class. Per minute and class: taker buys and sells in dollars
 // (m.sz[2 * class] = buys, [2 * class + 1] = sells). Binance only: the other exchanges' trades carry other id schemes.
 var SIZE_EDGES = [1e3, 1e4, 1e5, 1e6];           // < $1K | $1K-10K | $10K-100K | $100K-1M | $1M+
-var sizeChan = {}, sizeT = 0;                    // 'l' live, 'h' history: the order being put together
+var sizeChan = {}, sizeT = null;                 // 'l' live, 'h' history: the order being put together
 function sizeClass(usd) { for (var i = 0; i < SIZE_EDGES.length; i++) if (usd < SIZE_EDGES[i]) return i; return SIZE_EDGES.length; }
 function sizeFlush(chan) {
-    if (chan === 'l') { clearTimeout(sizeT); sizeT = 0; }
     var p = sizeChan[chan]; if (!p) return;
     sizeChan[chan] = null;
     var mt = minuteOf(p.T), m = E.min.get(mt);
@@ -52,7 +51,7 @@ function sizeFeed(chan, T, price, qty, buy) {
     if (p && p.T === T && p.buy === buy) { p.usd += price * qty; return; }
     if (p) sizeFlush(chan);
     sizeChan[chan] = { T: T, buy: buy, usd: price * qty };
-    if (chan === 'l' && !sizeT) sizeT = setTimeout(function () { sizeT = 0; sizeFlush('l'); }, 500);
+    if (chan === 'l') (sizeT || (sizeT = CF.orderTimer(500, function () { sizeFlush('l'); }))).begin();   // the last order closes 0.5 s on
 }
 // dollars per class over [t0, t1) seconds: [buy0, sell0, buy1, sell1 ...], or null when no minute of it is held
 function sizes(t0, t1) {
@@ -345,7 +344,7 @@ function engineRelease(history) {
     xSync();                                                              // the CVD may still want the other exchanges
     clearInterval(E.pruneT); E.pruneT = 0;
     clearTimeout(E.bf.timer); E.bf.timer = 0; E.bf.q = []; E.bf.cur = null;
-    sizeFlush('l');
+    sizeFlush('l'); if (sizeT) sizeT.cancel();
     save();
     E.liveR = null;
     E.histInFlight = false;

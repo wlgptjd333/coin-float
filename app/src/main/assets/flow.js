@@ -1091,7 +1091,7 @@ CF.registerFeature('trades', {
         }, 4000);
         // One market order that sweeps several price levels arrives as several aggTrades with the same time and side;
         // they are merged back into the order (volume-weighted price), so a bubble is the size of what someone did.
-        var pend = null, pendT = 0, seeding = true, buffered = [], lastId = 0, gen = big.gen = (big.gen || 0) + 1;
+        var pend = null, pendT = CF.orderTimer(150, flushPend), seeding = true, buffered = [], lastId = 0, gen = big.gen = (big.gen || 0) + 1;
         function sample(usd) {
             big.recent[big.pos] = usd; big.pos = (big.pos + 1) % big.recent.length;
             if (big.filled < big.recent.length) big.filled++;
@@ -1113,15 +1113,16 @@ CF.registerFeature('trades', {
             if (++big.n % 150 === 0 || (!big.thrReady && big.filled >= 50)) updateThreshold();
             if (keep(o)) CF.redraw();
         }
-        big.flush = function () { clearTimeout(pendT); pendT = 0; if (pend) { var o = pend; pend = null; onOrder(o); } };
-        big.cancel = function () { clearTimeout(pendT); pendT = 0; pend = null; };
+        function flushPend() { if (pend) { var o = pend; pend = null; onOrder(o); } }
+        big.flush = flushPend;
+        big.cancel = function () { pendT.cancel(); pend = null; };
         function take(d) {
             if (d.a && d.a <= lastId) return;                                            // already in the history page
             var price = +d.p, usd = price * +d.q, buy = !d.m;                            // m = buyer is the maker → a sell
             if (pend && pend.T === d.T && pend.buy === buy) { pend.usd += usd; pend.pu += price * usd; return; }
             big.flush();
             pend = { T: d.T, buy: buy, usd: usd, pu: price * usd };
-            pendT = setTimeout(big.flush, 150);
+            pendT.begin();                                                               // the last order shows 150 ms on
         }
         streams.market.sub(big.name, big.handler = function (d) {
             if (!d || d.s !== sym) return;

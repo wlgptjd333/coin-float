@@ -32,6 +32,51 @@ function orderTimerIn(ctx) {
     return ctx.orderTimer;
 }
 
+test('order timer: closes ms after the latest order began, with one timer however many orders come', function () {
+    var c = clock(), ctx = vm.createContext({ Date: c.Date, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout });
+    var fired = [], t = orderTimerIn(ctx)(500, function () { fired.push(c.Date.now()); });
+    for (var i = 0; i < 50; i++) { t.begin(); c.advance(20); }          // 50 orders, 20 ms apart (a busy second)
+    assert.deepEqual(fired, [], 'nothing closes while orders keep coming');
+    assert.ok(c.made <= 3, 'a few timers, not one per order: ' + c.made);
+    assert.equal(c.cleared, 0);
+    var last = c.Date.now() - 20;
+    c.advance(1000);
+    assert.deepEqual(fired, [last + 500], 'the last order closes 500 ms after it began, as before');
+    t.begin(); t.cancel(); c.advance(1000);
+    assert.equal(fired.length, 1, 'cancel stops it');
+});
+
+test('trade sizes: a busy market no longer sets a timer per trade, and the last order is still counted', function () {
+    var c = clock(), E = { min: new Map(), dirty: new Set(), szVer: 0 };
+    var ctx = vm.createContext({ Date: c.Date, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout, Math: Math, E: E, CF: {} });
+    ctx.CF.orderTimer = orderTimerIn(ctx);
+    vm.runInContext(between('orderflow.js', 'function minuteOf(', '// dollars per class') + '\nthis.sizeFeed = sizeFeed; this.sizeFlush = sizeFlush;', ctx);
+    var T = 1700000000000;
+    for (var i = 0; i < 50; i++) { ctx.sizeFeed('l', T + i * 20, 100000, 0.5, i % 2 === 0); c.advance(20); }
+    assert.ok(c.made <= 3, 'timers set for 50 orders: ' + c.made);
+    c.advance(600);
+    var m = E.min.get(Math.floor(T / 60000) * 60), total = m.sz.reduce(function (a, b) { return a + b; }, 0);
+    assert.equal(total, 50 * 50000, 'every order counted, the last one by the timer');
+});
+
+// flow.js's order book (snapshot + diff chain) with a fake REST answer and socket
+function bookCtx(snapshotId) {
+    var c = clock(), asked = [], subs = {};
+    var ctx = vm.createContext({
+        Date: c.Date, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout, Math: Math, Map: Map, Promise: Promise, isFinite: isFinite, Infinity: Infinity,
+        FAPI: 'https://fapi.binance.com', bandCache: {},
+        XB: { sync: function () {}, stop: function () {}, prune: function () {} },
+        streams: { pub: { sub: function (n, h) { subs[n] = h; }, unsub: function (n) { delete subs[n]; } } },
+        CF: { symbol: function () { return 'BTCUSDT'; }, ind: {}, redraw: function () {} }
+    });
+    var answers = [];
+    ctx.getJson = function (url) { asked.push(url); return Promise.resolve(answers.shift() || { lastUpdateId: snapshotId, bids: [['99', '1']], asks: [['101', '1']] }); };
+    vm.runInContext(between('flow.js', 'function diffFollows(', 'streams.pub.hooks.push') + '\nthis.Book = Book;', ctx);
+    return { c: c, Book: ctx.Book, asked: asked, answers: answers, send: function (d) { Object.keys(subs).forEach(function (n) { subs[n](d); }); } };
+}
+function diff(U, u, pu, bid) { return { s: 'BTCUSDT', U: U, u: u, pu: pu, b: bid ? [[String(bid), '2']] : [], a: [] }; }
+var tick = function () { return new Promise(function (r) { setImmediate(r); }); };
+
 test('data repaint: dropped when another repaint drew both layers meanwhile, kept when only one was drawn', function () {
     var c = clock(), redraws = 0;
     var ctx = vm.createContext({ Date: c.Date, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout, Math: Math, active: true, layers: { bottom: [], top: [] } });

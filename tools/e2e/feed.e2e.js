@@ -13,7 +13,7 @@ const COUNT = () => {
   window.setTimeout = function (fn, ms) { c.timeouts++; const n = (fn && fn.name) || ''; if (n) c.byName[n] = (c.byName[n] || 0) + 1; return st.apply(this, arguments); };
 };
 
-test('live feed: the indicator points go with their candle, no repaint of the same picture', async () => {
+test('live feed: no timer per trade, the indicator points go with their candle, no repaint of the same picture', async () => {
   const f = feed();
   const o = await open({ app: true, iv: '1m', ws: f.ws, klines: klinesNow, init: COUNT });
   try {
@@ -33,6 +33,8 @@ test('live feed: the indicator points go with their candle, no repaint of the sa
     const sent = { trade: f.counts.trade - c0.trade, kline: f.counts.kline - c0.kline };
     console.log('FEED counts ' + JSON.stringify({ sent, timeouts: r.timeouts, paints: r.paints, flushInd: r.byName.flushInd || 0 }));
     assert.ok(sent.trade > 150, 'the feed ran: ' + sent.trade);
+    // before: one clearTimeout + setTimeout per trade (trade sizes), ~280 timers in 5 s
+    assert.ok(r.timeouts < sent.trade / 2, 'timers ' + r.timeouts + ' for ' + sent.trade + ' trades');
     // before: the candle's indicator points went out alone a few ms after every live candle (a second repaint)
     assert.ok((r.byName.flushInd || 0) <= 2, 'indicator points sent apart from their candle: ' + r.byName.flushInd);
     // the live candle repaints 2.5 times a second (0.4 s 캔들 갱신 간격) and the data layers ask for 4: before ~60 in 5 s
