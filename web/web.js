@@ -325,6 +325,27 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
     setTitle(shortName(firstSym) + ' · CoinFloat');
 })();
 
+// The first candles are asked for here, while the browser is still loading and running the chart's scripts (about 1.2 MB):
+// the request used to go out only after all of them had run and the page's 'load' had fired. chart.js takes this answer
+// (window.__cfEarly) for its first request when that is the same address, once; anything else is asked for as before.
+// The interval is worked out the way loadSymbol does it: the address's ?i=, else the interval this browser last used.
+(function () {
+    if (/^(HL|VAR)-/.test(firstSym) || typeof fetch !== 'function') return;  // Hyperliquid needs the coin's exact name first
+    var IVS = /^(1m|3m|5m|15m|30m|1h|2h|4h|6h|8h|12h|1d|3d|1w|1M)$/;
+    var norm = function (v) { v = String(v || '').trim(); return IVS.test(v) ? v : IVS.test(v.toLowerCase()) ? v.toLowerCase() : '15m'; };
+    var i = new URLSearchParams(location.search).get('i') || readLast().i || '', stored = null;
+    try { stored = JSON.parse(localStorage.getItem('cf.interval')); } catch (e) { /* none */ }
+    var iv = IVS.test(i) ? i : stored != null ? norm(stored) : norm(i || '15m');
+    var url = 'https://fapi.binance.com/fapi/v1/klines?symbol=' + encodeURIComponent(firstSym) + '&interval=' + iv + '&limit=1500';
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var p = new Promise(function (res, rej) {
+        var t = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, 20000);   // chart.js's own limit
+        fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) { clearTimeout(t); res(r); }, function (e) { clearTimeout(t); rej(e); });
+    });
+    p.catch(function () { /* chart.js asks again */ });
+    window.__cfEarly = { url: url, at: Date.now(), p: p };
+})();
+
 window.addEventListener('load', function () {
     queueHistory();                                                    // reloaded with a sheet open: drop its entry
     var p = new URLSearchParams(location.search), last = readLast();

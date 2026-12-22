@@ -4827,7 +4827,12 @@ function symLabel(sym) {
 function getKlines(sym, iv, q) {
     var v = venueOf(sym);
     if (v === 'bn') {
-        return netJson(REST + '?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&limit=' + q.limit + (q.endTime ? '&endTime=' + q.endTime : '') + (q.startTime ? '&startTime=' + q.startTime : ''));
+        var url = REST + '?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&limit=' + q.limit + (q.endTime ? '&endTime=' + q.endTime : '') + (q.startTime ? '&startTime=' + q.startTime : '');
+        // web.js asked for the first page while the scripts were loading: taken once, if it is this same request and recent;
+        // if it failed on the way, this asks again as usual
+        var early = window.__cfEarly; window.__cfEarly = null;
+        if (early && early.url === url && Date.now() - early.at < 10000) return early.p.then(function (r) { netNote(netHost(url), r); if (!r.ok) throw netErr(r.status); return r.json(); }, function () { return netJson(url); });
+        return netJson(url);
     }
     if (!HL_IV[iv]) return Promise.reject(new Error('nointerval'));
     var end = q.endTime || Date.now(), start = q.startTime || end - q.limit * SEC[iv] * 1000;
