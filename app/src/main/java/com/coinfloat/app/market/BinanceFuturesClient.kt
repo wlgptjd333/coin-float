@@ -208,8 +208,14 @@ class BinanceFuturesClient(
     private val _regionBlocked = MutableStateFlow(false)
     val regionBlocked: StateFlow<Boolean> = _regionBlocked.asStateFlow()
 
-    private fun noteHttp(code: Int) {
-        if (isRegionBlock(code)) _regionBlocked.value = true else if (code in 200..299) _regionBlocked.value = false
+    internal fun noteHttp(code: Int) {                  // internal for tests
+        if (isRegionBlock(code)) _regionBlocked.value = true
+        else if (code in 200..299) {
+            _regionBlocked.value = false
+            // Binance answers this network again (a VPN came up): the socket the refusal held closed opens now, instead of
+            // the prices staying empty without the notice until the app came back to the front
+            if (regionHold) retryAfterRegionBlock()
+        }
     }
 
     // contracts Binance just said it does not have (see [isUnknownSymbol])
@@ -318,6 +324,7 @@ class BinanceFuturesClient(
     // Binance refused the socket's handshake with 451 (see [isRegionBlock]); no new socket is opened until something that
     // can change the answer happens: another network ([reconnectNow]) or the app coming back to the front
     // ([retryAfterRegionBlock]). Guarded by [lock].
+    @Volatile
     private var regionHold = false
 
     /** Whether a refused handshake holds the socket closed (tests). */

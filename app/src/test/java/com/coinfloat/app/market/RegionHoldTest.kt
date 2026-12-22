@@ -110,4 +110,21 @@ class RegionHoldTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun aRestAnswerFromBinanceOpensTheHeldSocket() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val (bn, listeners) = setUp(scope)
+        try {
+            bn.noteHttp(451)                          // still refused: stays held
+            assertEquals(1, listeners.size)
+            bn.noteHttp(200)
+            assertFalse(bn.regionBlocked.value)
+            assertEquals(2, listeners.size)
+            assertFalse(bn.heldByRegion)
+        } finally {
+            bn.pause()
+            scope.cancel()
+        }
+    }
 }
