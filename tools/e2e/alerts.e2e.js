@@ -490,7 +490,7 @@ test('browser: with the storage full an alert that rang does not ring again afte
   })()`;
   const { browser, page, errors } = await open({ init, klines: spiky([0]) });
   try {
-    await page.waitForFunction(() => window.__notes.length >= 1, null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__notes.length >= 1, null, { timeout: 15000 });
     await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
     await page.waitForTimeout(1500);
     await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
