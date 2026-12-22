@@ -2483,6 +2483,7 @@ function makeLayerPrimitive(z) {
     var view = { zOrder: function () { return z; }, renderer: function () { return renderer; } };
     var renderer = {
         draw: function (target) {
+            layerPainted(z);
             target.useBitmapCoordinateSpace(function (scope) {
                 if (!candles.length || !layers[z].length) return;
                 var ctx = scope.context, w = scope.mediaSize.width, h = scope.mediaSize.height;
@@ -2638,11 +2639,22 @@ function attachLayers(series) {
 function redrawLayers() { layerPrims.forEach(function (p) { if (p._req) p._req(); }); }
 // Feeds (order book, heatmap, bubbles) only need a few frames per second; each repaint redraws the whole pane, so
 // their requests are merged into at most one repaint every DATA_REDRAW_MS, and none while the chart is hidden.
-var DATA_REDRAW_MS = 250, dataRedrawT = 0, lastDataRedraw = 0;
+var DATA_REDRAW_MS = 250, dataRedrawT = 0, lastDataRedraw = 0, dataPainted = 0;
 function requestDataRedraw() {
     if (dataRedrawT || !active) return;
+    dataPainted = 0;
     var wait = Math.max(0, DATA_REDRAW_MS - (Date.now() - lastDataRedraw));
     dataRedrawT = setTimeout(function () { dataRedrawT = 0; lastDataRedraw = Date.now(); redrawLayers(); }, wait);
+}
+// A repaint for any other reason (the live candle, several times a second; a pan; the clock) draws every layer from the
+// feeds' latest data, so the data repaint still waiting for its turn would draw the same picture once more: with the
+// order-flow features on, every second repaint of the pane was such a copy. It is dropped once both layers have been
+// drawn since it was asked for; anything that changes after that asks again, and the 250 ms spacing counts from the
+// repaint that did the work.
+function layerPainted(z) {
+    if (!dataRedrawT) return;
+    dataPainted |= z === 'top' ? 1 : 2;
+    if (dataPainted === 3) { clearTimeout(dataRedrawT); dataRedrawT = 0; lastDataRedraw = Date.now(); }
 }
 function addLayer(z, fn) { layers[z].push(fn); redrawLayers(); return function () { var i = layers[z].indexOf(fn); if (i >= 0) layers[z].splice(i, 1); redrawLayers(); }; }
 
