@@ -1314,6 +1314,9 @@ function applySubs() {
 function mergeAllPanes(on) {
     readPaneHeights();
     var keys = []; paneLay.groups.forEach(function (g) { keys = keys.concat(g); });
+    // one folded pane folds the merged one: RSI and the rest went into the CVD strip and out of sight. Like a merge from
+    // the menu, the merged pane is open unless every pane that was showing was folded.
+    if (on && visGroups.some(function (v) { return !isCol(v.g); })) unfold(keys);
     paneLay.groups = on ? (keys.length ? [keys] : []) : keys.map(function (k) { return [k]; });
     paneLay.max = null;
     relayout(true);

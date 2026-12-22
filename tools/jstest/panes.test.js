@@ -134,3 +134,15 @@ test('a setting that hides a line still hides it after the pane is opened', func
     s.ctx.unfold(s.x.vis[1].g); s.ctx.applySubs();
     assert.equal(lines(s, 2), 'h- V- VL VL', 'delta bars off by setting');
 });
+
+test('merging every pane into one keeps it open when one of them was open', function () {
+    var s = panes({ rsi: true, cvd: true, liq: true, macd: true });
+    s.ctx.mergeAllPanes(true);
+    assert.equal(s.x.vis.length, 1);
+    assert.equal(s.ctx.isCol(s.x.vis[0].g), false, 'RSI and MACD went into the folded CVD strip');
+    assert.ok(s.sf()[1] > 0.2, 'a pane of its own height, not a 24 px strip');
+    assert.match(lines(s, 1), /V/);
+    var f = panes({ cvd: true, liq: true });                 // only folded panes: the merged one stays folded
+    f.ctx.mergeAllPanes(true);
+    assert.equal(f.ctx.isCol(f.x.vis[0].g), true);
+});
