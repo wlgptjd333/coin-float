@@ -1253,18 +1253,21 @@ var Book = {
         this.afterApply(d);
     },
     afterApply: function (d) {
-        // Incremental best bid/ask update (O(1) on >95% of diffs; falls back to full scan only if current best was removed)
+        // Incremental best bid/ask update (O(1) on >95% of diffs). When a diff removed the best level of one side, only
+        // that side is scanned again: both maps (a thousand levels or more each) used to be walked whenever either moved.
         if (this.best) {
-            var bb = this.best.bid, ba = this.best.ask, needScan = false, i, p, q;
+            var bb = this.best.bid, ba = this.best.ask, scanB = false, scanA = false, i, p, q;
             for (i = 0; i < d.b.length; i++) {
                 p = +d.b[i][0]; q = +d.b[i][1];
-                if (q > 0) { if (p > bb) bb = p; } else if (p === bb) needScan = true;
+                if (q > 0) { if (p > bb) bb = p; } else if (p === bb) scanB = true;
             }
             for (i = 0; i < d.a.length; i++) {
                 p = +d.a[i][0]; q = +d.a[i][1];
-                if (q > 0) { if (p < ba) ba = p; } else if (p === ba) needScan = true;
+                if (q > 0) { if (p < ba) ba = p; } else if (p === ba) scanA = true;
             }
-            this.best = needScan ? null : { bid: bb, ask: ba };
+            if (scanB) { bb = -Infinity; this.bids.forEach(function (q2, p2) { if (p2 > bb) bb = p2; }); }
+            if (scanA) { ba = Infinity; this.asks.forEach(function (q2, p2) { if (p2 < ba) ba = p2; }); }
+            this.best = isFinite(bb) && isFinite(ba) ? { bid: bb, ask: ba } : null;
         }
         this.ver++;
         var q = this.quotes();
