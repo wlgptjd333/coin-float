@@ -283,7 +283,7 @@ fun SettingsScreen(
                                 symbolInfo = symbolInfoMap,
                                 onSearchQueryChange = viewModel::onSearchQueryChanged,
                                 onAddSymbol = viewModel::addSymbol,
-                                onRemoveSymbol = viewModel::removeSymbol,
+                                onRemoveSymbol = viewModel::removeWatchlistSymbol,
                                 onMoveTo = viewModel::moveSymbolTo
                             )
                         }
@@ -374,6 +374,14 @@ fun SettingsScreen(
                     }
                 } }
             }
+            // a deleted watchlist coin can come back: one small pill for a quick run of deletes, gone with the tab
+            val removed by viewModel.removedSymbols.collectAsState()
+            LaunchedEffect(selectedTab) { if (selectedTab != SettingsViewModel.TAB_SYMBOLS) viewModel.dismissUndo() }
+            UndoPill(
+                removed = if (selectedTab == SettingsViewModel.TAB_SYMBOLS) removed else emptyList(),
+                onUndo = viewModel::undoRemovals,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+            )
         }
     }
 

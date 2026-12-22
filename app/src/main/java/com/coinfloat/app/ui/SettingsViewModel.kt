@@ -43,6 +43,8 @@ import kotlinx.coroutines.withContext
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
+        /** How long the undo pill stays after the last ✕. */
+        const val UNDO_SHOWN_MS = 4_000L
         private const val UI_PRICE_SAMPLE_MS = 250L
         const val TAB_HOME = 0
         const val TAB_CHART = 1
@@ -378,6 +380,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onSearchQueryChanged(query: String) {
+        if (query.isNotEmpty()) dismissUndo() // out of the way once the user moves on to adding coins
         _searchQuery.value = query
         searchJob?.cancel()
         if (query.isBlank()) {
@@ -431,7 +434,37 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // The watchlist editor's ✕ can be undone: quick deletes in a row gather in one small pill ("3개 삭제됨"),
+    // which goes away a few seconds after the last one, or as soon as anything else happens on the screen.
+    private val _removedSymbols = MutableStateFlow<List<com.coinfloat.app.settings.RemovedSymbol>>(emptyList())
+    val removedSymbols: StateFlow<List<com.coinfloat.app.settings.RemovedSymbol>> = _removedSymbols.asStateFlow()
+    private var undoTimer: Job? = null
+
+    fun removeWatchlistSymbol(symbol: String) {
+        viewModelScope.launch {
+            val r = settingsRepository.removeSymbol(symbol) ?: return@launch
+            _removedSymbols.update { it + r }
+            undoTimer?.cancel()
+            undoTimer = viewModelScope.launch {
+                kotlinx.coroutines.delay(UNDO_SHOWN_MS)
+                _removedSymbols.value = emptyList()
+            }
+        }
+    }
+
+    fun undoRemovals() {
+        val batch = _removedSymbols.value
+        dismissUndo()
+        if (batch.isNotEmpty()) viewModelScope.launch { settingsRepository.restoreSymbols(batch) }
+    }
+
+    fun dismissUndo() {
+        undoTimer?.cancel()
+        _removedSymbols.value = emptyList()
+    }
+
     fun moveSymbolTo(symbol: String, target: Int) {
+        dismissUndo() // reordering would move the places the deleted coins come back to
         viewModelScope.launch {
             settingsRepository.moveSymbolTo(symbol, target)
         }
