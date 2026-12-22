@@ -30,7 +30,7 @@ import java.io.File
 /** Renders the watchlist undo pill in a dark and a light theme to app/build/screens/ (CI keeps them as an artifact). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w360dp-h640dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w360dp-h640dp-xxhdpi")
 class UndoPillShotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 

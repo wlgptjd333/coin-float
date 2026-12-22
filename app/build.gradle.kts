@@ -93,6 +93,8 @@ android {
     }
 }
 
+val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
@@ -126,7 +128,21 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    // the Android jar Robolectric would download itself during the tests, without retry (one CI run failed on it):
+    // Gradle fetches it with its own retries and cache instead, and the tests run offline
+    robolectricSdk("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Robolectric 4.14.1 runs the screenshot tests on android-all-instrumented 15-...-i7 (it asks for this one; PREINSTRUMENTED_VERSION = 7)
+val robolectricJars = tasks.register<Copy>("robolectricJars") {
+    from(robolectricSdk)
+    into(layout.buildDirectory.dir("robolectric-jars"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(robolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-jars").get().asFile.absolutePath)
 }
