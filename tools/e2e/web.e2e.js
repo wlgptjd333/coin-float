@@ -354,3 +354,16 @@ test('시세 줄 ranking: settings changes and a quick return reuse the last lis
     assert.strictEqual(await n(), 3, 'and every minute after');
   } finally { await o.browser.close(); }
 });
+
+test('web: the coin search opened again while its list is on the way waits for the same download', async () => {
+  const o = await open({ wait: 50, latency: u => (/ticker\/24hr|hyperliquid/.test(u) ? 1500 : 0) });
+  try {
+    await o.page.waitForTimeout(1500);
+    const reqs = recorder(o.ctx), n = () => reqs.filter(r => /fapi\/v1\/ticker\/24hr/.test(r.url)).length;
+    await o.page.click('#sym_btn'); await o.page.waitForTimeout(200);
+    await o.page.evaluate(() => window.CF.closeSheet()); await o.page.waitForTimeout(200);
+    await o.page.click('#sym_btn');
+    await o.page.waitForFunction(() => document.querySelectorAll('#sheet .row-opt[role="button"]').length > 0, null, { timeout: 10000 });
+    assert.strictEqual(n(), 1, 'one list download');
+  } finally { await o.browser.close(); }
+});
