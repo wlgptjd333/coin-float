@@ -88,3 +88,29 @@ test('no judgement words in settings or messages: 추천, 권장, 검증된', fu
         });
     });
 });
+
+// ---- reading scale: nothing in a sheet under 13px (chart.html "reading scale") -------------------------------------------
+// the last font size chart.html gives each selector (a later rule for the same selector wins, as in the browser)
+function lastSizes() {
+    var html = load.read('chart.html'), css = html.slice(html.indexOf('<style>'), html.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
+    var out = {}, re = /([^{}]+)\{([^{}]*)\}/g, m;
+    while ((m = re.exec(css))) {
+        var px = null, fs = /(?:^|;)\s*font-size:\s*([\d.]+)px/.exec(m[2]), sh = /(?:^|;)\s*font:\s*([\d.]+)px/.exec(m[2]);
+        if (fs) px = +fs[1]; else if (sh) px = +sh[1];
+        if (px == null) continue;
+        m[1].split(',').forEach(function (s) { s = s.trim().replace(/\s+/g, ' '); if (s && s[0] !== '@') out[s] = px; });
+    }
+    return out;
+}
+// what a sheet shows: its rows, notes, choices, menus, the brief, the wiki, the footprint table, the drawing point rows
+var SHEET = /(^|[ >])(#sheet|\.row-opt|\.fld|\.note|\.sec|\.seg|\.tag|\.hex|\.lbl2|\.tval|\.tstep|\.tplmenu|\.tplbox|\.tplrow|\.advb|\.thmore|\.thcard|\.bf-|\.edge-|\.help|\.fpi|\.dtabs|\.isearch|\.ind-tabs|\.reset|\.drow|\.ln|\.wl)/;
+// on the chart, not in a sheet: these keep the chart's own small type
+var CHART = /#(dr_bar|wside|wstrip|flowpanel|legend|replay_bar|rail|rail_fly|at_body|mstrip|topbar|scale_btns)\b/;
+
+test('nothing in a sheet is set under 13px; toasts and drawing hints are 13px too', function () {
+    var sz = lastSizes(), low = [];
+    Object.keys(sz).forEach(function (s) { if (SHEET.test(s) && !CHART.test(s) && sz[s] < 13) low.push(s + ' ' + sz[s] + 'px'); });
+    assert.deepEqual(low, []);
+    ['#toast', '#toast button', '#hint'].forEach(function (s) { assert.ok(sz[s] >= 13, s + ' ' + sz[s]); });
+    assert.ok(sz['#sheet h3'] === 20 && sz['.row-opt'] === 16, 'title 20, body 16');
+});
