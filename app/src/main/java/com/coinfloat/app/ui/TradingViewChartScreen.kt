@@ -81,6 +81,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -361,10 +362,16 @@ private fun LiveChartHeader(
     onRotate: () -> Unit,
     onFullscreen: () -> Unit
 ) {
+    // Collected only while the app is on screen (STARTED). collectAsState kept collecting behind other apps (the
+    // floating window's use case), and that kept the view model's sampled price flow subscribed: its 250 ms ticker
+    // woke the app several times a second for a header nobody could see. key(): a new coin starts from its own price.
+    val lifecycleOwner = LocalLifecycleOwner.current
     val marketPrice by key(symbol, marketPrices) {
-        remember(symbol, marketPrices) {
-            marketPrices.map { it[symbol] }.distinctUntilChanged()
-        }.collectAsState(initial = marketPrices.peekPrice(symbol))
+        produceState(initialValue = marketPrices.peekPrice(symbol), symbol, marketPrices, lifecycleOwner) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                marketPrices.map { it[symbol] }.distinctUntilChanged().collect { value = it }
+            }
+        }
     }
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     val currentPrice = marketPrice?.price
