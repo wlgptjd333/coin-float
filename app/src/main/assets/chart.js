@@ -2776,7 +2776,16 @@ function paint(ctx, d, selected, w, h) {
 function moveLines(mv, up) { return CF._rp ? CF._rp.moveLines(mv, up) : null; }
 function moveRead(d) { if (CF._rp) CF._rp.moveRead(d); }
 // ---- volume profile -----------------------------------------------------------------------------------------
-var vpCache = { key: '', base: '', at: 0, res: null }, vpTradeHook = null;
+var vpCache = { key: '', base: '', at: 0, res: null }, vpTradeHook = null, vpHL = { k: '', lo: 0, hi: 0 };
+// low and high of the profile's candles before the forming one z (they stay the same while it forms)
+function vpRangeHL(a, z) {
+    var k = symbol + '|' + interval + '|' + a + '|' + z + '|' + candles[a].time + '|' + candles[z].time;
+    if (vpHL.k === k) return vpHL;
+    var lo = Infinity, hi = -Infinity;
+    for (var i = a; i < z; i++) { if (candles[i].low < lo) lo = candles[i].low; if (candles[i].high > hi) hi = candles[i].high; }
+    vpHL = { k: k, lo: lo, hi: hi };
+    return vpHL;
+}
 function vpTradeVer() { var t = vpTradeHook(candles.length - 1); return t ? t.ver : 0; }
 function vpCompute() {
     var c = S('vp'), n = candles.length; if (!n) return null;
@@ -2787,8 +2796,12 @@ function vpCompute() {
         if (z - a < 2) return null;
     }
     var touchesLive = z === n - 1, last = candles[n - 1], tver = touchesLive && vpTradeHook && c.trades ? vpTradeVer() : 0;
-    var base = symbol + '|' + interval + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows + (touchesLive ? ('|' + last.high + '|' + last.low) : '');
-    var key = touchesLive ? (base + '|' + last.volume + '|' + tver) : base;
+    // The forming candle rebuilds the profile at once only when it widens the profile's price range (its rows move);
+    // a new high or low inside the range only shares its volume differently, so it waits like a volume change.
+    var hl = touchesLive ? vpRangeHL(a, z) : null;
+    var base = symbol + '|' + interval + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows +
+        (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : '');
+    var key = touchesLive ? (base + '|' + last.high + '|' + last.low + '|' + last.volume + '|' + tver) : base;
     if (vpCache.key === key) return vpCache.res;
     if (touchesLive && vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) return vpCache.res;
     var lo = Infinity, hi = -Infinity, i, j;

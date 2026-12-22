@@ -272,3 +272,39 @@ test('the candle width is written to storage only when it changed', function () 
     delete store.barSpacing; save();
     assert.equal(writes, 3, 'storage cleared elsewhere: written again');
 });
+
+// ---- the volume profile over the forming candle --------------------------------------------------------------------------
+function vpSandbox(rows) {
+    var src = load.read('chart.js'), clock = { now: 1e12 };
+    var ctx = {
+        candles: rows, symbol: 'BTCUSDT', interval: '1m', clock: clock,
+        S: function () { return { range: 'all', rows: 48, trades: false }; },
+        chart: { timeScale: function () { return {}; } }, clampN: function (v, a, b) { return Math.max(a, Math.min(b, v)); },
+        Date: { now: function () { return clock.now; } }, Math: Math, Float64Array: Float64Array, Infinity: Infinity
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var vpCache = {', "addLayer('bottom', function (ctx, w, h) {\n    CF.pocY"), ctx);
+    return ctx;
+}
+
+test('a new high of the forming candle inside the profile\'s range waits like a volume change; one past it rebuilds at once', function () {
+    var rows = bars(1500, 60), s = vpSandbox(rows), last = rows[1499];
+    last.high = 102; last.low = 99; last.volume = 1;                    // the loaded range is 94 .. 107
+    var first = s.vpCompute();
+    last.high = 103; last.volume = 1.2; s.clock.now += 200;
+    assert.equal(s.vpCompute(), first, 'a new high inside the range keeps the drawn profile for now');
+    last.high = 104; last.volume = 1.3; s.clock.now += 200;
+    assert.equal(s.vpCompute(), first);
+    s.clock.now += 1200;
+    var later = s.vpCompute();
+    assert.notEqual(later, first, 'after 1.5 s it is worked out again');
+    var fresh = vpSandbox(rows).vpCompute();
+    assert.deepEqual(Array.from(later.buy), Array.from(fresh.buy), 'and comes out exactly as a fresh profile');
+    assert.equal(later.lo, fresh.lo); assert.equal(later.step, fresh.step);
+    last.high = 120; last.volume = 1.4; s.clock.now += 100;
+    var wide = s.vpCompute();
+    assert.notEqual(wide, later, 'a high past the range moves every row: rebuilt at once, as before');
+    assert.equal(wide.lo + wide.rows * wide.step, 120);
+    last.low = 50; s.clock.now += 100;
+    assert.equal(s.vpCompute().lo, 50, 'a low past it too');
+});
