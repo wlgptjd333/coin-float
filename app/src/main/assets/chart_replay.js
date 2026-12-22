@@ -79,7 +79,7 @@ function moveRead(d) {
     if (ssym && _.noSpot()[ssym] !== 1 && i1 - i0 < 1000) {
         var spot = _.spot, own = spot.sym === ssym && spot.iv === iv;
         if (!(own && spotSum(function (t) { return spot.map.get(t); }))) {
-            fetch('https://api.binance.com/api/v3/klines?symbol=' + ssym + '&interval=' + iv + '&startTime=' + a * 1000 + '&endTime=' + (z * 1000 + 999) + '&limit=1000').then(function (r) {
+            CF.fetch('https://api.binance.com/api/v3/klines?symbol=' + ssym + '&interval=' + iv + '&startTime=' + a * 1000 + '&endTime=' + (z * 1000 + 999) + '&limit=1000', null, function (r) {
                 if (r.status === 400) { _.markNoSpot(ssym); return null; }
                 return r.ok ? r.json() : null;
             }).then(function (rows) {
@@ -94,7 +94,7 @@ function moveRead(d) {
     var per = null;
     for (i = 0; i < OI_PERIODS.length; i++) if (span / OI_PERIODS[i][1] <= 480) { per = OI_PERIODS[i]; break; }
     if (!per) return;
-    fetch('https://fapi.binance.com/futures/data/openInterestHist?symbol=' + sym + '&period=' + per[0] + '&startTime=' + (a - per[1]) * 1000 + '&endTime=' + end * 1000 + '&limit=500').then(function (r) { return r.ok ? r.json() : null; }).then(function (rows) {
+    CF.fetch('https://fapi.binance.com/futures/data/openInterestHist?symbol=' + sym + '&period=' + per[0] + '&startTime=' + (a - per[1]) * 1000 + '&endTime=' + end * 1000 + '&limit=500', null, function (r) { return r.ok ? r.json() : null; }).then(function (rows) {
         if (!Array.isArray(rows) || !rows.length) return;
         var at = function (t) { var v = null; for (var j = 0; j < rows.length; j++) { if (+rows[j].timestamp <= t * 1000) v = +rows[j].sumOpenInterest; else break; } return v; };
         var o0 = at(a), o1 = at(end);

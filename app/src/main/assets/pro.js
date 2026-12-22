@@ -123,7 +123,7 @@ function sizeFlow(sec) {
 // =====================================================================================================
 // 2. Market briefing
 // =====================================================================================================
-function getJson(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+function getJson(url) { return CF.json(url); }
 function soft(p) { return p.catch(function () { return null; }); }
 function spotSymbol(sym) { var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(sym); return m ? m[2] + 'USDT' : null; }
 function rsi(close, len) {
@@ -259,7 +259,7 @@ function briefData(sym, forceRefresh) {
         d.vol15x = cnt && sum > 0 ? v15[m - 1] / (sum / cnt) : null;
         // 4h higher-timeframe structure (closed candles only) for 7-year verified Do-Not-Trade guardrails
         var g4 = analyze4hGuard(k4);
-        if (!reuseK4 && Array.isArray(k4all) && k4all.length >= 60) guardCache[sym] = { k4: k4all, g: g4, at: Date.now() };
+        if (!reuseK4 && Array.isArray(k4all) && k4all.length >= 60) guardKeep(sym, { k4: k4all, g: g4, at: Date.now() });
         d.ema200_4h = g4.ema200_4h; d.rsi4h = g4.rsi4h; d.buyThrust4h = g4.buyThrust4h;
         d.sellClimax4h = g4.sellClimax4h; d.exhLow4h = g4.exhLow4h; d.deltaBreakDown4h = g4.deltaBreakDown4h;
         d.bigVol4h = g4.bigVol4h; d.barTime4h = g4.barTime4h;
@@ -790,6 +790,21 @@ CF.openAdv = function (dir) { briefTab = 'adv'; advDir = dir === 'short' ? 'shor
 
 // Lightweight 4h Do-Not-Trade guardrail scan for the top news-briefing ticker bar (cached until the 4h bar closes, zero redundant downloads)
 var guardCache = {}, guardSeq = 0, guardTimer = 0;
+// Each copy is 499 raw 4h candles (about 0.2 MB as arrays of strings) and one was kept for every coin opened in the
+// session, never dropped: an evening of switching coins held megabytes. A copy is only reused until its 4h candle
+// closes, so the ones past that are dropped whenever another is kept, and at most GUARD_MAX stay.
+var GUARD_MAX = 4;
+function guardKeep(sym, e) {
+    var now = Date.now();
+    delete guardCache[sym];
+    Object.keys(guardCache).forEach(function (k) {
+        var k4 = guardCache[k].k4, close = k4 && k4.length ? +k4[k4.length - 1][6] || 0 : 0;
+        if (close < now) delete guardCache[k];
+    });
+    var keys = Object.keys(guardCache).sort(function (a, b) { return guardCache[a].at - guardCache[b].at; });
+    while (keys.length >= GUARD_MAX) delete guardCache[keys.shift()];
+    guardCache[sym] = e;
+}
 function applyGuardTicker(sym, g, lastClose) {
     if (sym !== CF.symbol() || !CF.showTicker) return;
     var base = sym.replace(/USDT$/, '');
@@ -826,7 +841,7 @@ function scanGuardTicker() {
         // a coin with fewer than 60 4h candles (a new listing) has no signals: kept until its candle closes like any other,
         // instead of downloading the 499 candles again at every candle open
         var g = analyze4hGuard(k4all);
-        guardCache[sym] = { k4: k4all, g: g, at: Date.now() };
+        guardKeep(sym, { k4: k4all, g: g, at: Date.now() });
         if (seq !== guardSeq || sym !== CF.symbol()) return;
         var curCs = CF.candles ? CF.candles() : [], curPx = curCs.length ? curCs[curCs.length - 1].close : (+k4all[k4all.length - 1][4] || 0);
         applyGuardTicker(sym, g, curPx);
@@ -839,5 +854,5 @@ CF.onData(function (kind) {
 });
 setInterval(function () { if (!document.hidden && (!CF.active || CF.active())) scanGuardTicker(); }, 5 * 60000);
 
-window.__pro = { scanGuardTicker: scanGuardTicker, whRows: whRows, briefData: briefData, regime: regime, sizeFlow: sizeFlow, counterArgs: counterArgs, analyze4hGuard: analyze4hGuard };
+window.__pro = { scanGuardTicker: scanGuardTicker, guardKeep: guardKeep, guardCache: guardCache, whRows: whRows, briefData: briefData, regime: regime, sizeFlow: sizeFlow, counterArgs: counterArgs, analyze4hGuard: analyze4hGuard };
 })();

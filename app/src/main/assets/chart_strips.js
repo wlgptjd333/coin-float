@@ -9,6 +9,7 @@ var C = CF.C, LS = CF.LS, S = CF.S, setCfg = CF.setCfg, defineSettings = CF.defi
 var hlCoin = CF.hlCoin, hlPost = CF.hlPost, fmtPrice = CF.fmtPrice, fmtVol = CF.fmtVol, pad2 = CF.pad2;
 var noteRow = CF.noteRow, toast = CF.toast, bridge = CF.bridge, openSettings = CF.openSettings;
 var venueOf = _.venueOf, hlCoins = _.hlCoins, hlGuess = _.hlGuess;
+var netJson = CF.json, netFetch = CF.fetch;                       // requests with a time limit
 
 // ---- market summary strip under the full-screen / web bar -----------------------------------------------------------
 var ms = { sym: null, timer: 0, next: 0, fr: null, lo: 0, hi: 0, last: 0 };
@@ -57,7 +58,7 @@ function kpBase(sym) {
 }
 function kpFx() {
     if (kp.fx && Date.now() - kp.fxAt < 1800000) return Promise.resolve(kp.fx);
-    var j = function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
+    var j = function (u) { return netJson(u); };
     return j('https://api.frankfurter.dev/v1/latest?base=USD&symbols=KRW').then(function (d) { return +(d && d.rates && d.rates.KRW); })
         .catch(function () { return j('https://open.er-api.com/v6/latest/USD').then(function (d) { return +(d && d.rates && d.rates.KRW); }); })
         .then(function (v) { if (v > 0) { kp.fx = v; kp.fxAt = Date.now(); } return kp.fx; });
@@ -70,7 +71,7 @@ function kimchi(sym) {
 }
 function kpMarkets() {
     if (kp.mk && Date.now() - kp.mkAt < 3600000) return Promise.resolve(kp.mk);
-    return fetch('https://api.upbit.com/v1/market/all').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (a) {
+    return netJson('https://api.upbit.com/v1/market/all').then(function (a) {
         var s = {};
         (Array.isArray(a) ? a : []).forEach(function (m) { if (m && /^KRW-/.test(m.market)) s[m.market] = 1; });
         kp.mk = s; kp.mkAt = Date.now();
@@ -81,7 +82,7 @@ function kimchiWith(sym, b) {
     if (!b || b.coin === 'USDT' || b.coin === 'USDC') return;
     var up = kpMarkets().then(function (mk) {
         if (!mk['KRW-' + b.coin]) return null;
-        return fetch('https://api.upbit.com/v1/ticker?markets=KRW-' + b.coin + ',KRW-USDT').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+        return netJson('https://api.upbit.com/v1/ticker?markets=KRW-' + b.coin + ',KRW-USDT');
     });
     Promise.all([up, kpFx()]).then(function (r) {
         if (kp.sym !== sym) return;
@@ -122,7 +123,7 @@ function stripRangeHl(sym) {
 }
 function stripPoll(sym) {
     if (document.hidden || !CF.active()) return;
-    var get = function (u) { return fetch('https://fapi.binance.com' + u).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
+    var get = function (u) { return netJson('https://fapi.binance.com' + u); };
     Promise.all([get('/fapi/v1/premiumIndex?symbol=' + sym), get('/fapi/v1/openInterest?symbol=' + sym)]).then(function (r) {
         if (ms.sym !== sym) return;
         stripFund(+r[0].lastFundingRate, +r[0].nextFundingTime);
@@ -224,7 +225,7 @@ function watchListBox(key, rerender) {
             if (venueOf(v) === 'bn' && !/USDT$/.test(v)) v += 'USDT';
             if (list.indexOf(v) >= 0) { toast('이미 목록에 있어요'); return; }
             var ok = venueOf(v) !== 'bn' ? Promise.resolve(true)
-                : fetch('https://fapi.binance.com/fapi/v1/ticker/price?symbol=' + encodeURIComponent(v)).then(function (r) { return r.ok; }, function () { return true; });
+                : netFetch('https://fapi.binance.com/fapi/v1/ticker/price?symbol=' + encodeURIComponent(v)).then(function (r) { return r.ok; }, function () { return true; });
             ok.then(function (yes) {
                 if (!yes) { toast(v.replace(/USDT$/, '') + ': 바이낸스 선물에 없는 종목이에요'); return; }
                 var cur = watchList();
@@ -257,7 +258,7 @@ function watchSync() {
 function watchRank(mode, n) {
     if (document.hidden || !CF.active()) return;
     var my = wt.seq;
-    fetch('https://fapi.binance.com/fapi/v1/ticker/24hr').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (a) {
+    netJson('https://fapi.binance.com/fapi/v1/ticker/24hr').then(function (a) {
         var c = S('watch'); if (my !== wt.seq || c.mode !== mode || !CF.active()) return;
         var fresh = Date.now() - 3600000;
         var pool = (Array.isArray(a) ? a : []).filter(function (t) { return /USDT$/.test(t.symbol) && +t.quoteVolume >= 1e5 && +t.closeTime > fresh && +t.openPrice > 0; });

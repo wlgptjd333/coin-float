@@ -1520,7 +1520,7 @@ SUBS.cvd = {
     }
 };
 // ---- spot CVD: Binance spot candles of the same coin (taker buy quote volume), live while the CVD pane is on ------------
-var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, none: false, busy: false, ws: null, wsT: 0, wsDelay: 1000, updT: 0, updLast: 0, vals: null, seq: 0 };
+var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, last: 0, none: false, busy: false, ws: null, wsT: 0, bo: { delay: 1000, upAt: 0 }, updT: 0, updLast: 0, vals: null, seq: 0 };
 function spotOn() { var c = S('cvd'); return c.unit === 'usd' && c.spot; }
 function spotSymbol() { var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(symbol); return m ? m[2] + 'USDT' : null; }
 // the kept spot candles belong to the chart's coin and interval: they outlive a switch, and the last coin's spot CVD was
@@ -1548,14 +1548,14 @@ function spotRefresh() { clearTimeout(spot.updT); spot.updT = 0; var o = subLive
 function spotFill() {
     if (!ind.cvd || !spotOn() || !candles.length || !active) return;
     var sym = spotSymbol(); if (!sym) { spot.none = true; spotRefresh(); return; }
-    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.none = noSpot()[sym] === 1; spot.seq++; }
+    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.last = 0; spot.none = noSpot()[sym] === 1; spot.seq++; }
     if (spot.none) { spotRefresh(); return; }
     if (spot.busy) return;
     var first = candles[0].time;
     if (spot.from && spot.from <= first) return;
     var end = spot.from ? spot.from * 1000 - 1 : Date.now(), seq = spot.seq, fetched = false;
     spot.busy = true;
-    fetch('https://api.binance.com/api/v3/klines?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1000').then(function (r) {
+    netFetch('https://api.binance.com/api/v3/klines?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1000', null, function (r) {
         if (r.status === 400) { spot.none = true; markNoSpot(sym); spotLive(false); return null; }   // no spot market for this coin (stocks, commodities ...)
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
@@ -1563,6 +1563,7 @@ function spotFill() {
         if (seq !== spot.seq || !rows) return;
         fetched = true;
         rows.forEach(function (k) { spot.map.set(Math.floor(k[0] / 1000), { qv: +k[7], qb: +k[10] }); });
+        if (rows.length) spot.last = Math.max(spot.last || 0, Math.floor(rows[rows.length - 1][0] / 1000));
         spot.from = rows.length ? Math.floor(rows[0][0] / 1000) : first;
         if (rows.length < 1000) spot.from = Math.min(spot.from, first);       // listed later than our first candle
     }).catch(function () { /* the perp CVD still works */ }).then(function () {
@@ -1577,16 +1578,16 @@ function spotLive(on) {
     if (spot.ws && (!on || spot.wsKey !== sym + interval)) { try { spot.ws.close(); } catch (e) { /* ignore */ } spot.ws = null; }
     clearTimeout(spot.wsT); spot.wsT = 0;
     clearTimeout(spot.updT); spot.updT = 0;
-    if (!on) spot.wsDelay = 1000;
+    if (!on) spot.bo = { delay: 1000, upAt: 0 };
     if (!on || !sym || spot.none || spot.ws) return;
     var key = sym + interval, ws;
     try { ws = new WebSocket('wss://stream.binance.com:9443/ws/' + sym.toLowerCase() + '@kline_' + interval); } catch (e) { return; }
     spot.ws = ws; spot.wsKey = key;
-    ws.onopen = function () { if (spot.ws === ws) spot.wsDelay = 1000; };
+    ws.onopen = function () { if (spot.ws === ws) spot.bo.upAt = Date.now(); };
     ws.onmessage = function (e) {
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         var k = m && m.k; if (!k || spot.wsKey !== key) return;
-        var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q });
+        var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q }); if (t > (spot.last || 0)) spot.last = t;
         var n = candles.length; if (!n || candles[n - 1].time !== t || !subLive.cvd || !spot.vals) return;
         var prev = null, fresh = n > 1 && P.cvdReset !== 'none' && cvdPeriod(t) !== cvdPeriod(candles[n - 2].time);
         if (!fresh) {
@@ -1614,15 +1615,38 @@ function spotLive(on) {
     ws.onclose = function () {
         if (spot.ws === ws) {
             spot.ws = null;
-            var d = spot.wsDelay; spot.wsDelay = Math.min(spot.wsDelay * 2, 15000);
+            var d = nextDelay(spot.bo, 15000);
             spot.wsT = setTimeout(function () { if (CVDSPOT.running) spotLive(ind.cvd && active && spotOn()); }, d);
         }
     };
 }
+// Back on the chart (the app or the tab was away, the pane shown again) with the same coin and interval: the spot candles
+// kept stay, and only the ones missed meanwhile are asked for. The kept ones used to be thrown away on every stop, so
+// each return downloaded the first 1,000 spot candles again (and every older page the chart had scrolled back to), where
+// the futures candles were already only resynced. Away for longer than a page, or a failed request: starts over.
+function spotTail(done) {
+    var missed = Math.ceil((Date.now() / 1000 - spot.last) / curSec()), seq = spot.seq, ok = false;
+    if (!(missed >= 0) || missed > 990) { spot.sym = null; done(); return; }
+    spot.busy = true;
+    netJson('https://api.binance.com/api/v3/klines?symbol=' + spot.sym + '&interval=' + interval + '&startTime=' + spot.last * 1000 + '&limit=' + Math.min(1000, missed + 2)).then(function (rows) {
+        if (seq !== spot.seq || !Array.isArray(rows)) return;
+        rows.forEach(function (k) { var t = Math.floor(k[0] / 1000); spot.map.set(t, { qv: +k[7], qb: +k[10] }); if (t > spot.last) spot.last = t; });
+        ok = true;
+    }).catch(function () { /* start over below */ }).then(function () {
+        if (seq !== spot.seq) return;
+        spot.busy = false;
+        if (!ok) spot.sym = null;
+        spotRefresh(); done();
+    });
+}
 var CVDSPOT = {
     byInterval: true,
-    start: function () { spotFill(); spotLive(true); },
-    stop: function () { spotLive(false); spot.seq++; spot.busy = false; spot.sym = null; }
+    start: function () {
+        if (spotMine() && spot.sym === spotSymbol() && spot.last && spot.map.size && ind.cvd && spotOn() && active) spotTail(spotFill);
+        else spotFill();
+        spotLive(true);
+    },
+    stop: function () { spotLive(false); spot.seq++; spot.busy = false; }
 };
 
 // ---- features: self-contained data feeds/overlays (order book, liquidations ...) -----------------------------------
@@ -3179,7 +3203,7 @@ function cmpFill(sym) {
     if (d.busy || d.bad || !candles.length || (d.from && d.from <= candles[0].time)) return;
     var end = d.from ? d.from * 1000 - 1 : Date.now(), seq = d.seq, fetched = false;
     d.busy = true;
-    fetch(REST + '?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1500').then(function (r) {
+    netFetch(REST + '?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1500', null, function (r) {
         if (r.status === 400) { d.bad = true; toast(sym + ' 차트를 찾지 못했어요'); return null; }
         if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
     }).then(function (rows) {
@@ -4611,7 +4635,7 @@ function checkConn() {
     pill.textContent = navigator.onLine === false ? '오프라인 · 네트워크를 확인하세요' : '실시간 연결 끊김 · 재연결 중…';
     pill.className = 'show';
 }
-function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); }, 1000); }
+function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }
 function stopTimers() { if (cdTimer) { clearInterval(cdTimer); cdTimer = null; } }
 
 var lastPriceTxt = '', lastPriceCol = '';
@@ -4681,21 +4705,65 @@ function setPrecision(dec) {
     Object.keys(subLive).forEach(function (key) { if (SUBS[key].style) SUBS[key].style(subLive[key]); });
     foldLabels();                   // a style turns its lines back on: a folded strip's lines ran through its name (coin load)
 }
+// ---- REST requests -------------------------------------------------------------------------------------------------
+// Every market-data request has a time limit. On a phone a request can hang for minutes on a connection that died
+// without saying so (a switch between Wi-Fi and mobile data), and whatever waited for it waited with it: the first
+// load's spinner, older history (never asked again while one page was "in flight"), the order book (never rebuilt),
+// the big-trade bubbles (never left their seeding step). read(r), when given, reads the body under the same limit.
+// Binance answers 429 when an IP asks too much, and 418 when it went on asking after that: the ban then grows, from
+// 2 minutes up to 3 days. Every feature asked on its own schedule regardless, so one busy moment could turn into a
+// long ban for the whole app. Until the wait Binance gave (Retry-After) has passed, requests to that host now fail
+// here at once and never reach Binance.
+var NET = { MS: 20000, until: {} };
+function netErr(status) { var e = new Error('HTTP ' + status); e.status = status; return e; }
+function netHost(url) { var m = /^https?:\/\/([^\/?#:]+)/i.exec(String(url)); return m ? m[1].toLowerCase() : ''; }
+function netWait(url) { return Math.max(0, (NET.until[netHost(url)] || 0) - Date.now()); }
+function netNote(host, r) {
+    if ((r.status !== 429 && r.status !== 418) || !/(^|\.)binance\.com$/.test(host)) return;
+    var ra = r.headers && r.headers.get ? +r.headers.get('retry-after') : 0;      // seconds, when the browser may read it
+    var ms = ra > 0 ? ra * 1000 : r.status === 418 ? 120000 : 30000;
+    NET.until[host] = Math.max(NET.until[host] || 0, Date.now() + Math.min(ms, 3 * 86400000));
+}
+function netFetch(url, opt, read, ms) {
+    var host = netHost(url);
+    if (netWait(url) > 0) return Promise.reject(netErr(429));
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, o = Object.assign({}, opt || {});
+    if (ctl) o.signal = ctl.signal;
+    return new Promise(function (res, rej) {
+        var timer = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, ms || NET.MS);
+        var done = function (fn) { return function (v) { clearTimeout(timer); fn(v); }; };
+        fetch(url, o).then(function (r) { netNote(host, r); return read ? read(r) : r; }).then(done(res), done(rej));
+    });
+}
+// the usual case: a JSON answer, any status but 2xx is an error ('HTTP 451': the message is what callers test)
+function netJson(url, opt, ms) {
+    return netFetch(url, opt, function (r) { if (!r.ok) throw netErr(r.status); return r.json(); }, ms);
+}
 // ---- Hyperliquid: exact coin names ("kPEPE", "xyz:TSLA") behind the upper-case keys, candles, one socket ----------
 var hlCoins = {};
 function hlKey(coin) { return 'HL-' + String(coin).split(':').map(function (p) { return p.toUpperCase().replace(/[^A-Z0-9]/g, ''); }).join('-'); }
 function hlGuess(key) { var p = key.slice(3).split('-'); return p.length > 1 ? p[0].toLowerCase() + ':' + p.slice(1).join('-') : p[0]; }
 function hlPost(body) {
-    return fetch(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    return netJson(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
+// The market's list (meta, tens of KB) is asked once at a time per market: opening a coin needs its name in 3-4 places at
+// once (title, candles, 24h figures, summary strip) and each used to post its own request. A coin the list does not
+// have is not asked about again for 10 minutes (it was asked on every call).
+var hlMeta = {}, hlMiss = {};
 function hlCoin(key) {
     if (hlCoins[key]) return Promise.resolve(hlCoins[key]);
     var guess = hlGuess(key), dex = guess.indexOf(':') > 0 ? guess.split(':')[0] : '';
-    return hlPost(dex ? { type: 'meta', dex: dex } : { type: 'meta' }).then(function (m) {
+    if (Date.now() - (hlMiss[key] || 0) < 600000) return Promise.resolve(guess);
+    var p = hlMeta[dex] || (hlMeta[dex] = hlPost(dex ? { type: 'meta', dex: dex } : { type: 'meta' }).then(function (m) {
+        delete hlMeta[dex];
         ((m && m.universe) || []).forEach(function (a) { if (a && a.name) hlCoins[hlKey(a.name)] = a.name; });
-        return hlCoins[key] || guess;
-    }, function () { return guess; });
+        return true;
+    }, function () { delete hlMeta[dex]; return false; }));
+    return p.then(function (listed) {
+        if (hlCoins[key]) return hlCoins[key];
+        if (listed) hlMiss[key] = Date.now();
+        return guess;
+    });
 }
 function symLabel(sym) {
     var v = venueOf(sym);
@@ -4706,8 +4774,7 @@ function symLabel(sym) {
 function getKlines(sym, iv, q) {
     var v = venueOf(sym);
     if (v === 'bn') {
-        return fetch(REST + '?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&limit=' + q.limit + (q.endTime ? '&endTime=' + q.endTime : '') + (q.startTime ? '&startTime=' + q.startTime : ''))
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+        return netJson(REST + '?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&limit=' + q.limit + (q.endTime ? '&endTime=' + q.endTime : '') + (q.startTime ? '&startTime=' + q.startTime : ''));
     }
     if (v === 'var') return Promise.reject(new Error('novenue'));
     if (!HL_IV[iv]) return Promise.reject(new Error('nointerval'));
@@ -4718,7 +4785,7 @@ function getKlines(sym, iv, q) {
         return (Array.isArray(a) ? a : []).map(function (c) { var vol = +c.v, qv = vol * +c.c; return [c.t, c.o, c.h, c.l, c.c, c.v, c.T, qv, c.n, vol / 2, qv / 2]; }).slice(-q.limit);
     });
 }
-var hl = { ws: null, subs: {}, gen: 0, delay: 1000, timer: 0, ping: 0, open: false, opened: false };
+var hl = { ws: null, subs: {}, gen: 0, delay: 1000, upAt: 0, timer: 0, ping: 0, open: false, opened: false };
 function hlSend(method, s) { try { hl.ws.send(JSON.stringify({ method: method, subscription: s })); } catch (e) { /* socket gone */ } }
 function hlSub(s, handler) {
     var k = JSON.stringify(s); hl.subs[k] = { s: s, h: handler };
@@ -4737,7 +4804,7 @@ function hlConnect() {
     hl.ws = sock;
     sock.onopen = function () {
         if (gen !== hl.gen) return;
-        hl.open = true; hl.delay = 1000;
+        hl.open = true; hl.upAt = hl.lastMsg = Date.now();
         Object.keys(hl.subs).forEach(function (k) { hlSend('subscribe', hl.subs[k].s); });
         clearInterval(hl.ping);
         hl.ping = setInterval(function () { try { sock.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);   // idle sockets are dropped after a minute
@@ -4746,6 +4813,7 @@ function hlConnect() {
     };
     sock.onmessage = function (e) {
         if (gen !== hl.gen) return;
+        hl.lastMsg = Date.now();                                      // the pong to our 30 s ping counts
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         if (!m || !m.data) return;
         Object.keys(hl.subs).forEach(function (k) { var x = hl.subs[k]; if (x && x.s.type === m.channel) { try { x.h(m.data); } catch (err2) { console.error(err2); } } });
@@ -4756,9 +4824,13 @@ function hlConnect() {
 function hlRetry() {
     clearTimeout(hl.timer);
     if (!active || !Object.keys(hl.subs).length) return;
-    hl.timer = setTimeout(hlConnect, hl.delay);
-    hl.delay = Math.min(hl.delay * 2, 15000);
+    hl.timer = setTimeout(hlConnect, nextDelay(hl, 15000));
 }
+// the Hyperliquid socket answers our ping every 30 s: two missed answers and it is taken as dead (see Stream.watch)
+function hlWatch(now) {
+    if (hl.open && hl.ws && now - hl.lastMsg >= 70000) { hlShutdown(false); hlRetry(); }
+}
+function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); }
 function hlShutdown(reset) {
     hl.gen++; clearTimeout(hl.timer); clearInterval(hl.ping); hl.open = false; if (reset) hl.opened = false;
     if (hl.ws) { try { hl.ws.close(); } catch (e) { /* ignore */ } hl.ws = null; }
@@ -5075,7 +5147,23 @@ function loadOlder() {
 
 // One websocket per Binance endpoint (market data / public book data). Features subscribe to the streams they need;
 // a stream with no subscribers holds no connection, and everything pauses while the chart is not visible.
-function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; }
+// Binance closes a connection that sends more than 10 messages a second (and bans an IP that keeps doing it). Each
+// subscription used to go as its own message, so the 시세 줄 taking its 8-20 coins at once on an open socket (turned on,
+// a new ranking), or a profile turning on several features, went over and lost the socket.
+// Changes now wait for the end of the moment (FLUSH_MS apart at most) and go as one UNSUBSCRIBE and one SUBSCRIBE of
+// what changed; a stream dropped and taken again meanwhile is not sent at all.
+var FLUSH_MS = 250;
+// Reconnect back-off. The delay used to start over at 1 s the moment a socket opened, so a server that takes the
+// connection and drops it again at once (refusing what was sent, a node being restarted, a captive portal) was
+// reconnected to every second, for as long as the chart stayed open. It now starts over only once a connection has
+// stayed up for STABLE_MS (Binance's 24-hour cut-off still reconnects after 1 s).
+var STABLE_MS = 30000;
+function nextDelay(o, cap) {
+    if (o.upAt && Date.now() - o.upAt >= STABLE_MS) o.delay = 1000;
+    o.upAt = 0;
+    var d = o.delay || 1000; o.delay = Math.min(d * 2, cap); return d;
+}
+function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; this.live = {}; this.flushT = 0; this.flushAt = 0; }
 Stream.prototype.names = function () { return Object.keys(this.subs); };
 Stream.prototype.connect = function () {
     if (this.ws || !active || !this.names().length) return;
@@ -5084,13 +5172,17 @@ Stream.prototype.connect = function () {
     this.ws = sock;
     sock.onopen = function () {
         if (gen !== self.gen) return;
-        self.open = true; self.delay = 1000;
-        sock.send(JSON.stringify({ method: 'SUBSCRIBE', params: self.names(), id: 1 }));
+        self.open = true; self.upAt = self.lastMsg = Date.now(); self.probeAt = 0;
+        self.live = {}; clearTimeout(self.flushT); self.flushT = 0; self.flushAt = Date.now();
+        var names = self.names();
+        names.forEach(function (n) { self.live[n] = 1; });
+        if (names.length) sock.send(JSON.stringify({ method: 'SUBSCRIBE', params: names, id: 1 }));
         if (self.opened) self.hooks.forEach(function (h) { try { h(); } catch (e) { console.error(e); } });   // re-opened: callers re-sync their data
         self.opened = true;
     };
     sock.onmessage = function (e) {
         if (gen !== self.gen) return;
+        self.lastMsg = Date.now();
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         var hs = m && m.stream && self.subs[m.stream];
         if (hs) for (var i = 0; i < hs.length; i++) { try { hs[i](m.data); } catch (err2) { console.error(err2); } }
@@ -5101,27 +5193,55 @@ Stream.prototype.connect = function () {
 Stream.prototype.retry = function () {
     var self = this; clearTimeout(this.timer);
     if (!active || !this.names().length) return;
-    this.timer = setTimeout(function () { self.connect(); }, this.delay);
-    this.delay = Math.min(this.delay * 2, 15000);
+    this.timer = setTimeout(function () { self.connect(); }, nextDelay(this, 15000));
+};
+// A connection can die without a close event (the phone moving from Wi-Fi to mobile data, a router forgetting it): the
+// chart then sat on its last price, frozen and with no "연결 끊김" pill (the socket still read as open), until the system
+// gave up on it many minutes later. A socket silent for QUIET_MS is asked a question (LIST_SUBSCRIPTIONS, any answer
+// counts); no word within ANSWER_MS more and it is dropped and reconnected, the reconnect filling in what was missed.
+// On a quiet market that costs one small message every 30 s. Checked from the 1-second clock, so it adds no wakeup.
+var QUIET_MS = 30000, ANSWER_MS = 10000;
+Stream.prototype.watch = function (now) {
+    if (!this.open || !this.ws) return;
+    if (now - this.lastMsg < QUIET_MS) { this.probeAt = 0; return; }
+    if (!this.probeAt) {
+        this.probeAt = now;
+        try { this.ws.send(JSON.stringify({ method: 'LIST_SUBSCRIPTIONS', id: 3 })); } catch (e) { /* socket gone */ }
+    } else if (now - this.probeAt >= ANSWER_MS) {
+        this.probeAt = 0; this.shutdown(false); this.retry();
+    }
 };
 Stream.prototype.send = function (method, params) { try { this.ws.send(JSON.stringify({ method: method, params: params, id: 2 })); } catch (e) { /* socket gone */ } };
+// what the server has (live) brought in line with what the features want (subs): at most two messages
+Stream.prototype.flushSoon = function () {
+    if (this.flushT || !this.open) return;
+    var self = this;
+    this.flushT = setTimeout(function () { self.flushT = 0; self.flush(); }, Math.max(0, this.flushAt + FLUSH_MS - Date.now()));
+};
+Stream.prototype.flush = function () {
+    if (!this.open) return;
+    var self = this, add = this.names().filter(function (n) { return !self.live[n]; }), drop = Object.keys(this.live).filter(function (n) { return !self.subs[n]; });
+    this.flushAt = Date.now();
+    if (drop.length) { this.send('UNSUBSCRIBE', drop); drop.forEach(function (n) { delete self.live[n]; }); }
+    if (add.length) { this.send('SUBSCRIBE', add); add.forEach(function (n) { self.live[n] = 1; }); }
+};
 // several features can listen to one stream (big trades and the trade engine both read aggTrade): a handler is removed
 // with unsub(name, handler); unsub(name) drops every listener
 Stream.prototype.sub = function (name, handler) {
-    var list = this.subs[name], had = !!list;
+    var list = this.subs[name];
     if (!list) list = this.subs[name] = [];
     if (list.indexOf(handler) < 0) list.push(handler);
-    if (this.open) { if (!had) this.send('SUBSCRIBE', [name]); } else this.connect();
+    if (this.open) this.flushSoon(); else this.connect();
 };
 Stream.prototype.unsub = function (name, handler) {
     var list = this.subs[name]; if (!list) return;
     if (handler) { var i = list.indexOf(handler); if (i >= 0) list.splice(i, 1); if (list.length) return; }
     delete this.subs[name];
-    if (this.open) this.send('UNSUBSCRIBE', [name]);
     if (!this.names().length) this.shutdown(true);
+    else if (this.open) this.flushSoon();
 };
 Stream.prototype.shutdown = function (reset) {
-    this.gen++; clearTimeout(this.timer); this.open = false; if (reset) this.opened = false;
+    this.gen++; clearTimeout(this.timer); clearTimeout(this.flushT); this.flushT = 0; this.live = {}; this.open = false; if (reset) this.opened = false;
     if (this.ws) { try { this.ws.close(); } catch (e) { /* ignore */ } this.ws = null; }
 };
 var streams = { market: new Stream('market/stream'), pub: new Stream('public/stream') };
@@ -5329,7 +5449,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams,
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, netWait: netWait, nextDelay: nextDelay,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,

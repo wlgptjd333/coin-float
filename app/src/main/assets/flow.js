@@ -12,7 +12,7 @@ var FAPI = 'https://fapi.binance.com';
 function UP() { return CF.C.up; }
 function DOWN() { return CF.C.down; }
 
-function getJson(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+function getJson(url) { return CF.json(url); }                        // with a time limit (chart.js netJson)
 function fmtUsd(v) {
     var a = Math.abs(v);
     if (a >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
@@ -374,8 +374,10 @@ function liqPrune() {
 }
 function liqStore() { liqPrune(); if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
 // Three days of minutes are about 300 KB, so at most one write per LIQ_SAVE_MS however often liquidations come (a timer
-// restarted by each one never saved during a cascade). Hiding the page or changing coin saves at once (liqClose).
-var LIQ_SAVE_MS = 30000;
+// restarted by each one never saved during a cascade). Hiding the page or changing coin saves at once (liqClose), so the
+// timer only guards against the page being killed while on screen: every 30 s it rewrote ~0.3 MB of localStorage (and
+// stringified it on the main thread) all the time BTC is open, about 40 MB of writes an hour; 5 minutes is enough.
+var LIQ_SAVE_MS = 5 * 60000;
 function liqSave() {
     if (liq.saveT) return;
     liq.saveT = setTimeout(function () { liq.saveT = null; liqStore(); }, LIQ_SAVE_MS);
@@ -674,16 +676,32 @@ function liqPriceOk(src, p) {
     return false;
 }
 function xSock(url, onOpen, onMsg, ping, pingMs, onState) {
-    var s = { ws: null, closed: false, delay: 1000, timer: 0, pinger: 0, bad: 0 };
+    var s = { ws: null, closed: false, delay: 1000, timer: 0, pinger: 0, bad: 0, last: 0 };
     function open() {
         if (s.closed) return;
-        try { s.ws = new WebSocket(url); } catch (e) { retry(); return; }
-        s.ws.onopen = function () { if (s.closed) return; s.delay = 1000; onState('wait'); onOpen(s.ws); if (ping) s.pinger = setInterval(function () { try { s.ws.send(ping); } catch (e) { /* closing */ } }, pingMs); };
-        s.ws.onmessage = function (e) { if (s.closed) return; if (e.data === 'pong') return; var m; try { m = JSON.parse(e.data); } catch (err) { return; } try { onMsg(m); } catch (err2) { console.error(err2); } };
-        s.ws.onclose = function () { clearInterval(s.pinger); s.ws = null; if (!s.closed) { onState('retry'); retry(); } };
-        s.ws.onerror = function () { /* onclose follows */ };
+        var ws;
+        try { ws = s.ws = new WebSocket(url); } catch (e) { s.ws = null; retry(); return; }
+        // events of a socket already given up on (see drop) are ignored: its late close must not drop the new one
+        ws.onopen = function () {
+            if (s.closed || s.ws !== ws) return;
+            s.upAt = s.last = Date.now(); onState('wait'); onOpen(ws);
+            if (ping) s.pinger = setInterval(function () {
+                // every exchange here answers a ping: nothing at all for 2.5 pings is a connection that died without
+                // closing (Wi-Fi <-> mobile data), which otherwise sat "live" with no data until the system gave up on it
+                if (Date.now() - s.last > pingMs * 2.5) { drop(); return; }
+                try { ws.send(ping); } catch (e) { /* closing */ }
+            }, pingMs);
+        };
+        ws.onmessage = function (e) { if (s.closed || s.ws !== ws) return; s.last = Date.now(); if (e.data === 'pong') return; var m; try { m = JSON.parse(e.data); } catch (err) { return; } try { onMsg(m); } catch (err2) { console.error(err2); } };
+        ws.onclose = function () { if (s.ws !== ws) return; clearInterval(s.pinger); s.ws = null; if (!s.closed) { onState('retry'); retry(); } };
+        ws.onerror = function () { /* onclose follows */ };
     }
-    function retry() { clearTimeout(s.timer); s.timer = setTimeout(open, s.delay); s.delay = Math.min(s.delay * 2, 30000); }
+    function drop() {
+        var ws = s.ws; clearInterval(s.pinger); s.ws = null;
+        if (ws) { try { ws.close(); } catch (e) { /* ignore */ } }
+        if (!s.closed) { onState('retry'); retry(); }
+    }
+    function retry() { clearTimeout(s.timer); s.timer = setTimeout(open, CF.nextDelay(s, 30000)); }   // starts over once a connection held
     s.close = function () { s.closed = true; clearTimeout(s.timer); clearInterval(s.pinger); if (s.ws) { try { s.ws.close(); } catch (e) { /* ignore */ } } };
     open();
     return s;
@@ -1063,8 +1081,7 @@ CF.registerFeature('trades', {
         });
         // Seed with the last 1,000 trades: the automatic threshold is known at once and the last minutes' big orders
         // show right away, instead of an empty chart until 200 orders have streamed in.
-        fetch('https://fapi.binance.com/fapi/v1/aggTrades?symbol=' + encodeURIComponent(sym) + '&limit=1000')
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + encodeURIComponent(sym) + '&limit=1000')
             .then(function (rows) {
                 if (gen !== big.gen || !Array.isArray(rows)) return;
                 var orders = [], cur = null;
@@ -1111,7 +1128,7 @@ function applyDiff(bids, asks, d) {
 }
 var Book = {
     users: 0, bids: new Map(), asks: new Map(), has: false, syncing: false, buf: [], lastU: 0, first: false, ver: 0,
-    name: null, sym: null, seq: 0, pruneT: 0, snapAt: 0, best: null, fast: 0, handler: null, redrawT: 0,
+    name: null, sym: null, seq: 0, pruneT: 0, snapAt: 0, best: null, fast: 0, handler: null, redrawT: 0, retryT: 0, fails: 0,
     // 500 ms updates are plenty for walls and the heatmap; the DOM ladder asks for 100 ms while it is open
     streamName: function () { return this.sym.toLowerCase() + (this.fast ? '@depth@100ms' : '@depth@500ms'); },
     setFast: function (on) {
@@ -1134,7 +1151,7 @@ var Book = {
         streams.pub.unsub(this.name, this.handler); this.reset(); this.seq++;
         XB.stop();
     },
-    reset: function () { clearTimeout(this.redrawT); this.redrawT = 0; this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; bandCache.v = null; bandCache.sym = ''; },
+    reset: function () { clearTimeout(this.redrawT); this.redrawT = 0; clearTimeout(this.retryT); this.retryT = 0; this.fails = 0; this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; bandCache.v = null; bandCache.sym = ''; },
     snapshot: function () {
         var self = this, seq = ++this.seq, sym = this.sym;
         this.syncing = true; this.buf = []; this.snapAt = Date.now();
@@ -1151,10 +1168,17 @@ var Book = {
                 applyDiff(nb, na, d); last = d.u;
             });
             if (!ok) { setTimeout(function () { if (seq === self.seq && self.users) self.snapshot(); }, 1200); return; }
+            self.fails = 0;
             self.bids = nb; self.asks = na; self.lastU = last; self.first = !started;
             self.buf = []; self.syncing = false; self.has = true; self.best = null; self.ver++;
             if (CF.ind.depth) CF.redraw();
-        }).catch(function () { setTimeout(function () { if (seq === self.seq && self.users) self.snapshot(); }, 3000); });
+        }).catch(function () {
+            // offline, or refused for good (451 in a blocked region): every 3 s forever kept the radio awake for nothing.
+            // 3 s, 6 s, 12 s ... up to a minute; the socket coming back asks again at once (hook below).
+            var wait = Math.min(60000, 3000 * Math.pow(2, Math.min(5, self.fails++)));
+            clearTimeout(self.retryT);
+            self.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && self.users) self.snapshot(); }, wait);
+        });
     },
     resync: function () {
         if (this.syncing) return;
@@ -1219,7 +1243,11 @@ var Book = {
         XB.prune(lo, hi);
     }
 };
-streams.pub.hooks.push(function () { if (Book.users) Book.resync(); });          // socket re-opened → rebuild quietly
+streams.pub.hooks.push(function () {                                          // socket re-opened → rebuild quietly
+    if (!Book.users) return;
+    if (Book.retryT) { clearTimeout(Book.retryT); Book.retryT = 0; Book.fails = 0; Book.snapshot(); }   // was waiting out failures
+    else Book.resync();
+});
 
 // ---- other exchanges' books -------------------------------------------------------------------------------------------
 // Bybit (1000 levels) and OKX (400 levels) books of the same perpetual, in Binance price / coin units. Added to the depth
@@ -2115,12 +2143,33 @@ function loadLiqMap() {
         });
         lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true;
         lmap.end = kl.length ? Math.max(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;
+        lmap.kept = { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end };
         CF.redraw();
     }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵 데이터를 불러오지 못했어요'); });
 }
+// The model is built from hourly history (three requests of 500 rows) and refreshed every LMAP_MS. Coming back to the
+// app restarts every feature, and each return downloaded all of it again: a model younger than LMAP_MS is now drawn
+// again (with the prices seen since, which clear the levels they swept) and the refresh comes when it falls due.
+var LMAP_MS = 10 * 60 * 1000;
+function lmSchedule(ms) {
+    clearTimeout(lmap.timer);
+    lmap.timer = setTimeout(function () { if (!document.hidden && CF.active()) loadLiqMap(); lmSchedule(LMAP_MS); }, ms);
+}
 CF.registerFeature('liqmap', {
-    start: function () { lmap.off = CF.layer('top', paintLiqMap); loadLiqMap(); lmap.timer = setInterval(function () { if (!document.hidden && CF.active()) loadLiqMap(); }, 10 * 60 * 1000); },
-    stop: function () { lmap.seq++; clearInterval(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = []; }
+    start: function () {
+        lmap.off = CF.layer('top', paintLiqMap);
+        var k = lmap.kept, age = k && k.sym === CF.symbol() ? Date.now() - k.at : Infinity;
+        if (age >= 0 && age < LMAP_MS) {
+            lmap.levels = k.levels; lmap.end = k.end; lmap.sym = k.sym; lmap.ready = true;
+            lmap.lo = k.lo != null ? k.lo : Infinity; lmap.hi = k.hi != null ? k.hi : -Infinity;
+            CF.redraw();
+        } else { loadLiqMap(); age = 0; }
+        lmSchedule(LMAP_MS - age);
+    },
+    stop: function () {
+        if (lmap.kept && lmap.kept.sym === lmap.sym) { lmap.kept.lo = lmap.lo; lmap.kept.hi = lmap.hi; }   // the sweeps so far
+        lmap.seq++; clearTimeout(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = [];
+    }
 });
 
 // =====================================================================================================
