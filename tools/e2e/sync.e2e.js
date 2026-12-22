@@ -39,7 +39,7 @@ async function device(extra) {
 const flipBoll = page => page.evaluate(() => window.CF.setInd('boll', !window.CF.ind.boll));
 const cloudBoll = cloud => JSON.parse(cloud.chart.json).ls.ind.boll;
 
-test('an old offline edit does not overwrite a newer change from another device', async () => {
+test('an old offline edit does not overwrite a newer change from another device, and is not lost to it', async () => {
   const d = await device();
   try {
     d.net.online = false;
@@ -51,7 +51,9 @@ test('an old offline edit does not overwrite a newer change from another device'
     d.net.online = true; d.net.patches.length = 0;
     await d.run(90000);
     assert.strictEqual(JSON.parse(d.cloud.chart.json).ls.theme, 'nord', 'the newer cloud edit stays');
-    assert.notStrictEqual(cloudBoll(d.cloud), mine, 'the older offline edit lost');
+    // a different setting: nothing to decide between, so the offline edit is kept next to it (the whole newer copy used to
+    // replace it); the same setting edited on both is in syncmerge.e2e.js
+    assert.strictEqual(cloudBoll(d.cloud), mine, 'the older offline edit of another setting kept');
   } finally { await d.o.browser.close(); }
 });
 

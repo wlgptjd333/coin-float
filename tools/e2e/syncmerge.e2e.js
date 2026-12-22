@@ -1,0 +1,228 @@
+// Settings sync when two devices both changed the settings since they last synced: an alert edited on one device and an
+// unrelated setting changed on the other must both survive, whichever came later. The fake Firestore keeps each document's
+// updateTime and honours write preconditions (currentDocument.updateTime / exists) the way Firestore does.
+// Run: node --test --test-concurrency=1 tools/e2e/syncmerge.e2e.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { open } = require('./harness');
+
+const T0 = Date.UTC(2026, 11, 5, 9, 0, 0);
+const J = JSON.stringify;
+const RULES = [
+  { id: 'r1', symbol: 'BTCUSDT', interval: '15m', kind: 'vol', mult: 3, on: true },
+  { id: 'r2', symbol: 'ETHUSDT', interval: '1h', kind: 'vol', mult: 4, on: true }
+];
+const STORAGE = {
+  cfauth: J({ uid: 'u1', email: 'a@b.c', refresh: 'r' }),
+  'cf.alertProfileInitV129': 'true',
+  'cf.alertsDev': J({ rules: RULES, history: [] })
+};
+
+// Firestore's updateTime: the server's clock (here the page's), with a counter in the microseconds so each write differs
+let utSeq = 0;
+const stamp = ms => new Date(ms).toISOString().replace('Z', String(++utSeq % 1000).padStart(3, '0') + 'Z');
+
+async function device(extra) {
+  const cloud = {}, net = { patches: [], refusedWrites: 0 };
+  const o = await open(Object.assign({ viewport: { width: 384, height: 800 }, clock: T0 }, extra, { storage: Object.assign({}, STORAGE, extra && extra.storage) }));
+  const { page } = o;
+  const answer = async (r, url, method) => {
+    const name = url.match(/sync\/(\w+)/)[1], q = new URL(url).searchParams, d = cloud[name];
+    if (method === 'PATCH') {
+      const ut = q.get('currentDocument.updateTime'), ex = q.get('currentDocument.exists');
+      if ((ut && (!d || d.ut !== ut)) || (ex === 'false' && d)) {
+        net.refusedWrites++;
+        return r.fulfill({ status: d ? 400 : 404, contentType: 'application/json', body: J({ error: { code: 400, status: d ? 'FAILED_PRECONDITION' : 'NOT_FOUND' } }) });
+      }
+      const f = JSON.parse(r.request().postData()).fields;
+      cloud[name] = { at: +f.at.integerValue, hash: f.hash.stringValue, json: f.json.stringValue, ut: stamp(await page.evaluate(() => Date.now())) };
+      net.patches.push(name);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: f.at }, updateTime: cloud[name].ut }) });
+    }
+    if (!d) return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: J({ fields: { at: { integerValue: String(d.at) }, hash: { stringValue: d.hash }, json: { stringValue: d.json } }, updateTime: d.ut }) });
+  };
+  await page.route(/securetoken|firestore/, async r => {
+    const url = r.request().url(), method = r.request().method();
+    if (net.down) return r.fulfill({ status: 503, body: '' });
+    if (/securetoken/.test(url)) return r.fulfill({ status: 200, contentType: 'application/json', body: J({ id_token: 't', expires_in: '3600' }) });
+    if (net.hold && net.hold(method, url)) { (net.held = net.held || []).push(() => answer(r, url, method)); return; }
+    return answer(r, url, method);
+  });
+  const run = async ms => { for (let t = 0; t < ms; t += 5000) { await page.clock.runFor(5000); await page.waitForTimeout(60); } };
+  // another device saves the chart settings, changed by fn, now
+  const other = async (fn, name) => {
+    name = name || 'chart';
+    const o2 = JSON.parse(cloud[name].json); fn(o2);
+    const at = await page.evaluate(() => Date.now());
+    cloud[name] = { at, hash: 'other-' + (++utSeq), json: J(o2), ut: stamp(at) };
+  };
+  await run(15000);
+  assert.ok(cloud.chart, 'first sync uploaded');
+  return { o, page, cloud, net, run, other };
+}
+const flipBoll = page => page.evaluate(() => window.CF.setInd('boll', !window.CF.ind.boll));
+const chartDoc = cloud => JSON.parse(cloud.chart.json);
+const rule = (doc, id) => doc.alerts.filter(r => r.id === id)[0];
+const vis = (page, hidden) => page.evaluate(h => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
+// the web alert screen saves its rules (whole list) where it keeps them
+const editRuleHere = (page, id, patch) => page.evaluate(([id, patch]) => {
+  const a = JSON.parse(localStorage.getItem('cf.alertsDev'));
+  a.rules = a.rules.map(r => r.id === id ? Object.assign({}, r, patch) : r);
+  localStorage.setItem('cf.alertsDev', JSON.stringify(a));
+}, [id, patch]);
+const localRule = (page, id) => page.evaluate(id => JSON.parse(localStorage.getItem('cf.alertsDev')).rules.filter(r => r.id === id)[0], id);
+const noErrors = d => assert.deepStrictEqual(d.o.errors.filter(e => !/Failed to load resource|sync/.test(e)), []);
+
+test('an alert edited on another device survives an unrelated setting changed here a little later', async () => {
+  const d = await device();
+  try {
+    await d.other(o => { rule(o, 'r1').mult = 7; });   // the other device edits an alert
+    await d.run(5000);
+    await flipBoll(d.page);                             // this device changes an indicator a few seconds later
+    const mine = await d.page.evaluate(() => window.CF.ind.boll);
+    await d.run(60000);
+    const c = chartDoc(d.cloud);
+    assert.strictEqual(rule(c, 'r1').mult, 7, 'the other device\'s alert edit is still in the cloud');
+    assert.strictEqual(c.ls.ind.boll, mine, 'and this device\'s indicator change went up with it');
+    assert.strictEqual((await localRule(d.page, 'r1')).mult, 7, 'this device took the alert edit');
+    assert.strictEqual(await d.page.evaluate(() => window.CF.ind.boll), mine, 'and kept its own change');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('an alert edited here survives an unrelated setting changed on another device a little later', async () => {
+  const d = await device();
+  try {
+    await editRuleHere(d.page, 'r2', { mult: 9 });
+    await d.run(5000);
+    await d.other(o => { o.ls.zzOther = 1; });         // the other device saves something unrelated, later
+    await d.run(60000);
+    const c = chartDoc(d.cloud);
+    assert.strictEqual(rule(c, 'r2').mult, 9, 'this device\'s alert edit reached the cloud');
+    assert.strictEqual(c.ls.zzOther, 1, 'next to the other device\'s change');
+    assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zzOther')), '1', 'which this device took');
+    assert.strictEqual((await localRule(d.page, 'r2')).mult, 9);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('the upload when the page hides does not overwrite a cloud copy it has not seen', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);                                 // a poll in between: this device is in step
+    await d.other(o => { rule(o, 'r1').mult = 7; });   // the other device edits an alert
+    await flipBoll(d.page);                             // this device changes an indicator and leaves at once
+    const mine = await d.page.evaluate(() => window.CF.ind.boll);
+    await vis(d.page, true);
+    await d.run(5000);
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r1').mult, 7, 'the alert edit was not overwritten by the flush');
+    await d.run(35000);
+    const back = d.page.waitForEvent('load', { timeout: 10000 }).then(() => true, () => false);
+    await vis(d.page, false);                           // back after more than 30 s: the sync joins the two
+    await d.run(10000);
+    await back;
+    await d.run(15000);
+    const c = chartDoc(d.cloud);
+    assert.strictEqual(rule(c, 'r1').mult, 7);
+    assert.strictEqual(c.ls.ind.boll, mine, 'this device\'s change went up once it was back');
+    assert.strictEqual(await d.page.evaluate(() => window.CF.ind.boll), mine);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('the same setting changed on both: the newer edit wins; a value nobody saw being written here is the older one', async () => {
+  const d = await device();
+  try {
+    // edited here while offline (the poll saw it, the upload failed), then the other device changes the same alert later
+    d.net.down = true;
+    await editRuleHere(d.page, 'r1', { mult: 5 });
+    await d.run(35000);
+    await d.other(o => { rule(o, 'r1').mult = 8; rule(o, 'r2').mult = 6; });
+    d.net.down = false;
+    await d.run(60000);
+    let c = chartDoc(d.cloud);
+    assert.strictEqual(rule(c, 'r1').mult, 8, 'the later edit of the same alert wins');
+    assert.strictEqual(rule(c, 'r2').mult, 6);
+    assert.strictEqual((await localRule(d.page, 'r1')).mult, 8);
+    // a value written here at start-up, before the first check (no sync saw when), then the other device's edit of the
+    // same setting: the other device's edit is not overwritten by it
+    const reload = d.page.waitForEvent('load', { timeout: 10000 });
+    await d.page.reload();
+    await reload;
+    await d.page.evaluate(() => localStorage.setItem('cf.zzSame', JSON.stringify('mine')));
+    await d.other(o => { o.ls.zzSame = 'theirs'; });
+    await d.run(30000);
+    assert.strictEqual(chartDoc(d.cloud).ls.zzSame, 'theirs', 'the other device\'s edit stays');
+    assert.strictEqual(await d.page.evaluate(() => JSON.parse(localStorage.getItem('cf.zzSame'))), 'theirs');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('an edit made here while the cloud copy is on its way is not wiped by applying it', async () => {
+  const d = await device();
+  try {
+    await d.other(o => { o.ls.zzOther = 2; });
+    d.net.hold = (m, url) => m === 'GET' && !/mask/.test(url);   // the full copy is slow to come
+    await d.page.evaluate(() => { window.__cloud.syncAll(); });
+    await d.run(5000);
+    assert.strictEqual(d.net.held.length, 1, 'the cloud copy was asked for');
+    await flipBoll(d.page);                             // edited here meanwhile
+    const mine = await d.page.evaluate(() => window.CF.ind.boll);
+    d.net.hold = null;
+    await Promise.all(d.net.held.map(f => f().catch(() => {})));
+    await d.run(5000);
+    assert.strictEqual(await d.page.evaluate(() => window.CF.ind.boll), mine, 'the edit is still here');
+    await d.run(60000);
+    const c = chartDoc(d.cloud);
+    assert.strictEqual(c.ls.ind.boll, mine, 'and went up');
+    assert.strictEqual(c.ls.zzOther, 2, 'next to the other device\'s change');
+    assert.strictEqual(await d.page.evaluate(() => window.CF.ind.boll), mine);
+    assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zzOther')), '2');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+// the app keeps the alert rules and the floating window's settings outside the page
+const appBridge = () => {
+  const B = window.AndroidBridge;
+  B.alertsGet = () => JSON.stringify({ rules: JSON.parse(localStorage.getItem('__rules') || '[]'), history: [], enabled: true });
+  B.alertsPut = a => { localStorage.setItem('__rules', a); return String(JSON.parse(a).length); };
+};
+test('app: an alert edited on another device and one edited here both survive; the app\'s store gets both', async () => {
+  const d = await device({ app: true, appBridge, storage: { __rules: J(RULES), __app: J({ symbols: ['BTCUSDT'], font: 12 }) } });
+  const storeRule = id => d.page.evaluate(id => JSON.parse(localStorage.getItem('__rules')).filter(r => r.id === id)[0], id);
+  try {
+    assert.strictEqual(rule(chartDoc(d.cloud), 'r1').mult, 3, 'the app\'s rules are in the cloud');
+    await d.other(o => { rule(o, 'r1').mult = 7; });
+    await d.run(5000);
+    // edited in the app's alert store a little later
+    await d.page.evaluate(() => { const r = JSON.parse(localStorage.getItem('__rules')); r[1].mult = 9; localStorage.setItem('__rules', JSON.stringify(r)); });
+    await d.run(60000);
+    const c = chartDoc(d.cloud);
+    assert.strictEqual(rule(c, 'r1').mult, 7, 'the other device\'s edit');
+    assert.strictEqual(rule(c, 'r2').mult, 9, 'and this one');
+    assert.strictEqual((await storeRule('r1')).mult, 7, 'the app store took the other device\'s edit');
+    assert.strictEqual((await storeRule('r2')).mult, 9, 'and kept its own');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
+
+test('app: a floating-window change made after another phone\'s change was taken in is still uploaded', async () => {
+  const d = await device({ app: true, appBridge, storage: { __rules: J(RULES), __app: J({ symbols: ['BTCUSDT'], font: 12, textColor: '#FFFFFF' }) } });
+  const app = () => JSON.parse(d.cloud.app.json);
+  try {
+    assert.ok(d.cloud.app, 'the app document is in the cloud');
+    await d.other(o => { o.font = 20; }, 'app');       // the other phone changes the text size
+    await vis(d.page, true); await d.run(35000); await vis(d.page, false);
+    await d.run(10000);
+    assert.strictEqual(await d.page.evaluate(() => JSON.parse(localStorage.getItem('__app')).font), 20, 'taken in here');
+    // then the colour is changed on this phone
+    await d.page.evaluate(() => { const a = JSON.parse(localStorage.getItem('__app')); a.textColor = '#FF0000'; localStorage.setItem('__app', JSON.stringify(a)); });
+    await d.run(65000);
+    assert.strictEqual(app().textColor, '#FF0000', 'the change made here reached the cloud');
+    assert.strictEqual(app().font, 20);
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});
