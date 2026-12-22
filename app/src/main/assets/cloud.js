@@ -97,9 +97,20 @@ function nativeRefresh() {
         try { B.authRefresh(id); } catch (e) { delete refreshPending[id]; rej(new Error('로그인을 확인하지 못했어요')); }
     });
 }
+// One refresh at a time: the flush when the page hides syncs every changed document at once, and each used to ask for its
+// own new token (two refresh calls, two native round trips in the app).
+var tokenPending = null;
 function token() {
     if (!session) return Promise.reject(new Error('로그인이 필요해요'));
     if (idToken && Date.now() < idExpires - 60000) return Promise.resolve(idToken);
+    if (!tokenPending) {
+        var p = tokenPending = refreshToken();
+        var done = function () { if (tokenPending === p) tokenPending = null; };
+        p.then(done, done);
+    }
+    return tokenPending;
+}
+function refreshToken() {
     if (hasNativeAuth) return nativeRefresh();
     return fetch(TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(session.refresh) }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
@@ -116,17 +127,24 @@ function token() {
     });
 }
 function forget() {
-    session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null;
+    session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     lsSet(SESSION_KEY, null); lsSet(STATE_KEY, null);
     if (hasNativeAuth && typeof B.authSessionClear === 'function') { try { B.authSessionClear(''); } catch (e) { /* ignore */ } }
 }
 
 // ---- Firestore ---------------------------------------------------------------------------------------------------
 function docUrl(name) { return STORE + encodeURIComponent(session.uid) + '/sync/' + name; }
-function api(url, opt) {
+// A 401 means Firestore no longer takes this ID token (revoked, or the clock was off when it was handed out): it used to be
+// reused until its hour was up, so every sync failed until then. It is dropped and the request goes once more with a new one.
+function api(url, opt, again) {
     return token().then(function (t) {
-        opt = opt || {}; opt.headers = Object.assign({ Authorization: 'Bearer ' + t }, opt.headers || {});
-        return fetch(url, opt);
+        var o = Object.assign({}, opt || {});
+        o.headers = Object.assign({ Authorization: 'Bearer ' + t }, (opt && opt.headers) || {});
+        return fetch(url, o).then(function (r) {
+            if (r.status !== 401 || again || !session) return r;
+            if (idToken === t) { idToken = null; idExpires = 0; }
+            return api(url, opt, true);
+        });
     });
 }
 function readDoc(name, metaOnly) {
@@ -210,7 +228,11 @@ function bytes(s) { return window.TextEncoder ? new TextEncoder().encode(s).leng
 var state = lsGet(STATE_KEY), busy = false, lastError = '', lastDone = 0, hiddenAt = 0;
 function freshState() { state = { uid: session.uid, docs: {} }; lsSet(STATE_KEY, state); }
 function saveState() { lsSet(STATE_KEY, state); }
-function fail(e) { lastError = (e && e.message) || '동기화하지 못했어요'; console.warn('sync', lastError); refreshRow(); }
+// fetch() rejects with a TypeError ("Failed to fetch", "Load failed", "NetworkError ...") when there is no connection:
+// the browser's English words were shown as the sync status and in the toast
+function offline(e) { return e instanceof TypeError && /fetch|network|load failed/i.test(e.message || ''); }
+function errText(e) { return offline(e) ? '인터넷에 연결되지 않아 동기화하지 못했어요' : (e && e.message) || '동기화하지 못했어요'; }
+function fail(e) { lastError = errText(e); console.warn('sync', lastError); refreshRow(); }
 
 function upload(doc, text, hash, keepalive) {
     if (bytes(text) >= MAX_BYTES) return Promise.reject(new Error('설정이 너무 커서 자동 동기화하지 못해요 (파일로 옮겨 주세요)'));
@@ -397,6 +419,7 @@ function signedIn() {
 }
 function signInFailed(e) {
     afterSignIn = null; deleting = false;
+    if (offline(e)) { CF.toast('인터넷에 연결되지 않아 로그인하지 못했어요'); return; }
     var m = e && e.message || '';
     CF.toast(/^[A-Z_ :]+/.test(m) ? 'Google 로그인에 실패했어요 (' + esc(m) + ')' : (m || 'Google 로그인에 실패했어요'));
 }
