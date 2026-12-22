@@ -20,7 +20,6 @@ import android.text.style.ForegroundColorSpan
 import com.coinfloat.app.market.KlineItem
 import com.coinfloat.app.market.PriceFormatter
 import java.util.Locale
-import kotlin.math.abs
 
 @SuppressLint("ViewConstructor")
 class MiniChartView(
@@ -249,32 +248,25 @@ class MiniChartView(
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupMoveOrClickTouch(view: View, onClick: () -> Unit) {
-        var startX = 0f
-        var startY = 0f
-        var isMoved = false
+        val drag = DragGesture(touchSlop)
         var downTime = 0L
 
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX
-                    startY = event.rawY
-                    isMoved = false
+                    drag.down(event.getPointerId(0), event.rawX, event.rawY)
                     downTime = System.currentTimeMillis()
                     onMoveStart?.invoke()
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - startX).toInt()
-                    val dy = (event.rawY - startY).toInt()
-                    if (isMoved || abs(dx) > touchSlop || abs(dy) > touchSlop) {
-                        isMoved = true
-                        onMoveDelta?.invoke(dx, dy)
+                    if (drag.move(event.getPointerId(0), event.rawX, event.rawY)) {
+                        onMoveDelta?.invoke(drag.dx, drag.dy)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (isMoved) {
+                    if (drag.moved) {
                         onMoveEnd?.invoke()
                     } else {
                         val duration = System.currentTimeMillis() - downTime
@@ -296,30 +288,22 @@ class MiniChartView(
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupResizeTouch(view: View) {
-        var startX = 0f
-        var startY = 0f
-        var moved = false
+        val drag = DragGesture(touchSlop)
 
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX
-                    startY = event.rawY
-                    moved = false
+                    drag.down(event.getPointerId(0), event.rawX, event.rawY)
                     view.alpha = 1f
                     // Visual feedback: gold highlight border during resize
                     bgDrawable.setStroke((2 * density).toInt().coerceAtLeast(2), Color.parseColor("#F0B90B"))
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - startX).toInt()
-                    val dy = (event.rawY - startY).toInt()
-                    if (!moved && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
-                        moved = true
-                        onResizeStart?.invoke()
-                    }
-                    if (moved) {
-                        onResizeDelta?.invoke(dx, dy)
+                    val wasMoved = drag.moved
+                    if (drag.move(event.getPointerId(0), event.rawX, event.rawY)) {
+                        if (!wasMoved) onResizeStart?.invoke()
+                        onResizeDelta?.invoke(drag.dx, drag.dy)
                     }
                     true
                 }
@@ -327,7 +311,7 @@ class MiniChartView(
                     view.alpha = 0.5f
                     // Restore normal border
                     bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())
-                    if (moved) {
+                    if (drag.moved) {
                         onResizeEnd?.invoke()
                     }
                     true

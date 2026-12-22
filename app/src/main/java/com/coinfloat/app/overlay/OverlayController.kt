@@ -25,7 +25,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 class OverlayController(private val context: Context) {
 
@@ -402,34 +401,35 @@ class OverlayController(private val context: Context) {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupDragListener(view: OverlayView, params: WindowManager.LayoutParams) {
-        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        val drag = DragGesture(ViewConfiguration.get(context).scaledTouchSlop)
         var initialX = 0
         var initialY = 0
-        var initialTouchX = 0f
-        var initialTouchY = 0f
         var downY = 0f
         var downTime = 0L
 
         val dm = context.resources.displayMetrics
         val density = dm.density
 
+        // Dropped: snap and save where the window now is.
+        fun drop() {
+            isDragging = false
+            snapToEdge(view, params)
+            onPositionSavedListener?.invoke(params.x, params.y)
+        }
+
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x
                     initialY = params.y
-                    initialTouchX = event.rawX
-                    initialTouchY = event.rawY
+                    drag.down(event.getPointerId(0), event.rawX, event.rawY)
                     downY = event.y
                     downTime = System.currentTimeMillis()
                     isDragging = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - initialTouchX).toInt()
-                    val dy = (event.rawY - initialTouchY).toInt()
-
-                    if (isDragging || abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                    if (drag.move(event.getPointerId(0), event.rawX, event.rawY)) {
                         if (!isDragging) {
                             isDragging = true
                             if (isMiniChartShowing) {
@@ -442,8 +442,8 @@ class OverlayController(private val context: Context) {
                         val maxSafeX = (screenWidth - viewW).coerceAtLeast(0)
                         val maxSafeY = (screenHeight - viewH).coerceAtLeast(0)
 
-                        params.x = (initialX + dx).coerceIn(0, maxSafeX)
-                        params.y = (initialY + dy).coerceIn(0, maxSafeY)
+                        params.x = (initialX + drag.dx).coerceIn(0, maxSafeX)
+                        params.y = (initialY + drag.dy).coerceIn(0, maxSafeY)
                         try {
                             windowManager.updateViewLayout(view, params)
                         } catch (e: Exception) {
@@ -454,9 +454,7 @@ class OverlayController(private val context: Context) {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (isDragging) {
-                        isDragging = false
-                        snapToEdge(view, params)
-                        onPositionSavedListener?.invoke(params.x, params.y)
+                        drop()
                     } else {
                         val duration = System.currentTimeMillis() - downTime
                         if (duration < 350) {
