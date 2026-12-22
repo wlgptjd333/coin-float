@@ -3586,7 +3586,7 @@ function setTool(t) {
     showHint(t ? hints[t] : '');
     refreshRail(); DR.redraw();
 }
-function showHint(msg) { var h = $('hint'); h.textContent = msg || ''; h.className = msg ? 'show' : ''; }
+function showHint(msg) { var h = $('hint'); if (msg) h.textContent = msg; h.className = msg ? 'show' : ''; }
 
 function onDown(e) {
     if (rpPicking()) return;
