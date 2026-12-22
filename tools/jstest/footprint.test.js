@@ -17,7 +17,7 @@ function sandbox(n, held) {
     var min = new Map();
     for (var j = n - held; j < n; j++) min.set(cs[j].time, { ver: 1, src: { bn: { b: new Map(), s: new Map(), bq: 1, sq: 1 } } });
     var ctx = {
-        E: { min: min, ver: 1, liveFirst: 0, histStarted: true },
+        E: { min: min, ver: 1, liveFirst: 0, histStarted: true, lo: cs[n - held].time, hi: cs[n - 1].time },
         fp: { on: true, active: false, k: 1, tintKey: '', lastVer: -1, lastVis: '' },
         CLEAR: 'rgba(0,0,0,0)', UP: function () { return 'up'; }, DOWN: function () { return 'dn'; },
         srcKey: function () { return 'bn'; }, lastLabel: function () {}, startHistory: function () {},
@@ -31,7 +31,7 @@ function sandbox(n, held) {
         Math: Math, Object: Object, Map: Map, Infinity: Infinity
     };
     vm.createContext(ctx);
-    vm.runInContext(cut(src, 'function visibleIdx(', 'function lastLabel(') + cut(src, 'function candleEnd(', '\n// ===') , ctx);
+    vm.runInContext(cut(src, 'function minFrom(', '\n// ---- order sizes') + cut(src, 'function visibleIdx(', 'function lastLabel(') + cut(src, 'function candleEnd(', '\n// ===') , ctx);
     return { ctx: ctx, view: view, tints: tints, cs: cs };
 }
 
@@ -45,8 +45,24 @@ test('panning a footprint chart does not send every candle to the chart again on
     // a new trade version re-checks, and only a changed set is sent
     s.ctx.E.ver = 2; s.ctx.fpSync(false);
     assert.equal(s.tints.length, 1);
-    s.ctx.E.min.set(s.cs[200].time, { ver: 1, src: { bn: { b: new Map(), s: new Map(), bq: 1, sq: 0 } } });
+    s.ctx.E.min.set(s.cs[200].time, { ver: 1, src: { bn: { b: new Map(), s: new Map(), bq: 1, sq: 0 } } }); s.ctx.E.lo = s.cs[200].time;
     s.ctx.E.ver = 3; s.ctx.fpSync(false);
     assert.equal(s.tints.length, 2);
     assert.equal(s.tints[1], 400 - 0 - 99, 'from the oldest held minute on: candles 200..599 minus the 99 without trades');
+});
+
+test('a daily candle on a zoomed-in footprint walks only the minutes the engine holds, not all 1,440', function () {
+    var src = load.read('orderflow.js'), gets = 0, min = new Map();
+    var day = 1699920000, held0 = day + 20 * 3600;                   // 4 hours held, at the end of the day
+    for (var mt = held0; mt < held0 + 4 * 3600; mt += 60) min.set(mt, { ver: 1, src: { bn: { b: new Map([[10, 1]]), s: new Map(), bq: 1, sq: 0 } } });
+    var get = min.get; min.get = function (k) { gets++; return get.call(min, k); };
+    var ctx = { E: { min: min, lo: held0, hi: held0 + 4 * 3600 - 60, gen: 1, cov: [] }, Math: Math, Map: Map, Infinity: Infinity, Date: Date,
+        memFrom: function () { return 0; }, coverOf: function () { return 1; } };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'function minFrom(', '\n// ---- order sizes') + cut(src, 'var cellCache', '// the same cells binned') + cut(src, '// zero-allocation check', 'function fpTints('), ctx);
+    var c = ctx.cells(day, day + 86400, 'bn');
+    assert.equal(c.bq, 240, 'every held minute counted');
+    assert.ok(gets <= 2 * 240, 'minutes looked up: ' + gets + ' (2 x 1,440 before)');
+    gets = 0; assert.equal(ctx.hasTrades(day, day + 86400, ['bn']), true); assert.ok(gets <= 1, String(gets));
+    gets = 0; assert.equal(ctx.hasTrades(day - 86400, day, ['bn']), false); assert.equal(gets, 0, 'a day before anything held: no lookups');
 });

@@ -121,3 +121,27 @@ test('trades the chart pane does not show (DOM ladder only, no footprint or volu
     assert.deepStrictEqual(o.errors, []);
   } finally { f.stop(); await o.browser.close(); }
 });
+
+test('interval switches with the heatmap on: the order book and the heatmap go on as they are (no new snapshot, no reload)', async () => {
+  const f = feed();
+  let depth = 0;
+  const o = await open({ app: true, iv: '1m', ws: f.ws, klines: klinesNow, latency: u => { if (/\/fapi\/v1\/depth\?/.test(u)) depth++; return 0; } });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.CF.setInd('heat', true));
+    const base = await page.evaluate(() => { const a = window.__cf.candles; return a[a.length - 1].close; });
+    f.start(base);
+    await page.waitForTimeout(3000);                                  // book synced, the first heat column drawn
+    const heat = () => page.evaluate(() => { const H = window.__flow.Heat; return { t0: H.t0, cv: H.cv, has: window.__flow.Book.has }; });
+    const h0 = await heat(), d0 = depth;
+    assert.ok(h0.has && d0 === 1, 'synced once: ' + d0);
+    await page.evaluate(() => { window.__heatCv = window.__flow.Heat.cv; });
+    for (const iv of ['5m', '1h', '1m']) { await page.evaluate(iv => window.CF.changeInterval(iv), iv); await page.waitForTimeout(1200); }
+    assert.strictEqual(depth, d0, 'no order-book snapshot asked for again (one per switch before)');
+    assert.ok(await page.evaluate(() => window.__flow.Heat.cv === window.__heatCv && window.__flow.Book.has), 'the same heatmap goes on (it was saved, read back and rebuilt each switch)');
+    await page.evaluate(() => window.loadSymbol('ETHUSDT')); await page.waitForTimeout(1500);
+    assert.strictEqual(depth, d0 + 1, 'another coin: its own book');
+    assert.strictEqual(await page.evaluate(() => window.__flow.Book.sym), 'ETHUSDT');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { f.stop(); await o.browser.close(); }
+});
