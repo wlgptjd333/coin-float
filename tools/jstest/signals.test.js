@@ -187,3 +187,25 @@ test('a cached copy that already reaches the hour now forming but holds fewer ho
     S.scLoad();
     assert.equal(calls, 1, 'asked as before');
 });
+
+test('a failed download of the hours is asked again after a short wait, not at every candle open', async function () {
+    var calls = 0, fail = true, clock = Date.UTC(2026, 0, 5, 10, 10);
+    var env = {
+        Date: { now: function () { return clock; } },
+        fetch: function () {
+            calls++;
+            if (fail) return Promise.resolve({ ok: false, status: 503, json: function () { return null; } });
+            var out = [], cur = Math.floor(clock / 3600000) * 3600000;
+            for (var i = 1499; i >= 0; i--) out.push([cur - i * 3600000, '100', '101', '99', '100', '10', 0, '1000', 0, '5']);
+            return Promise.resolve({ ok: true, json: function () { return out; } });
+        }
+    };
+    var S = load(60, candles(100, 60), env), tick = function () { return new Promise(function (r) { setImmediate(r); }); };
+    S.scLoad(); await tick(); await tick();
+    assert.equal(calls, 1);
+    clock += 60000; S.scLoad(); await tick();                                // the next 1m candle opens
+    assert.equal(calls, 1, 'not asked again a minute later');
+    clock += 31000; fail = false; S.scLoad(); await tick(); await tick();
+    assert.equal(calls, 2, 'asked again after the wait');
+    assert.equal(S.sc.hours.length, 1499);
+});
