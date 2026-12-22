@@ -193,6 +193,15 @@ object AlertCursor {
     /** The alert settings came back from a backup (rules are there, the never-backed-up marker is not). */
     fun restored(markerExists: Boolean, hasRules: Boolean): Boolean = !markerExists && hasRules
 
+    /**
+     * The newest candle a rule has seen ("last"), as far as it can be: a candle that has not even opened yet means the
+     * clock was set back after it was stored, and the rule would stay silent until real time caught up. It counts as
+     * the newest closed candle. The forming candle itself is kept (a phone a few seconds slow can store it from the
+     * exchange's clock).
+     */
+    fun seen(seen: Long, interval: String, now: Long): Long =
+        if (seen > AlertTime.currentOpen(interval, now)) AlertTime.lastClosedOpen(interval, now) else seen
+
     fun sameTarget(a: AlertRule?, b: AlertRule): Boolean = a != null && a.symbol == b.symbol && a.interval == b.interval && a.kind == b.kind
 
     /** A one-shot rule that the close check switched off was also watched live: the live monitor has to let it go. */
