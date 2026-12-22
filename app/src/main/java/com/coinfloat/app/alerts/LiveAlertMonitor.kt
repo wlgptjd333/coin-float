@@ -51,6 +51,15 @@ internal object LiveBars {
     }
 
     /**
+     * Whether a closed candle opening at [barOpen] may be appended after the newest closed one ([lastOpen]): only the
+     * next candle, any later one for a weekly feed (as in [gate]: Hyperliquid's weeks open on Thursdays), or the candle
+     * after a gap whose download succeeded ([acceptedGap], the market was closed). After a failed download the history is
+     * still old, and appending would leave a hole that [gate] no longer sees.
+     */
+    fun follows(lastOpen: Long?, barOpen: Long, intervalMs: Long, weekly: Boolean, acceptedGap: Long): Boolean =
+        lastOpen != null && barOpen > lastOpen && (barOpen - lastOpen == intervalMs || weekly || barOpen == acceptedGap)
+
+    /**
      * Whether a LOAD of [gate] for a gap starts a download now: the first try for a gap at once, a retry of the same gap
      * (the download failed) at most every [retryMs], so a venue that keeps failing is not asked every 0.7 s.
      */
@@ -462,7 +471,8 @@ object LiveAlertMonitor {
     private fun appendClosed(f: Feed, bar: Bar) {
         synchronized(f.lock) {
             val c = f.closed
-            if (c.isEmpty() || bar.openTime <= c.last().openTime) return
+            // an empty list (the first download failed) or a hole: wait for the download, which brings this candle too
+            if (!LiveBars.follows(c.lastOrNull()?.openTime, bar.openTime, AlertTime.length(f.interval), f.interval == "1w", f.lastGapOpen)) return
             f.closed = (if (c.size >= 500) c.drop(c.size - 499) else c) + bar
         }
     }

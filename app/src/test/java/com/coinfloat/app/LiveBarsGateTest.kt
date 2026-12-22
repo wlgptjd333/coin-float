@@ -33,6 +33,30 @@ class LiveBarsGateTest {
         assertTrue(LiveBars.loadNow(gap, triedGapOpen = gap, now = now, lastLoad = now - retry, retryMs = retry))
     }
 
+    @Test fun aClosedCandleIsAppendedOnlyWithoutAHole() {
+        val last = 100 * m
+        // the next candle follows; the same or an older one does not
+        assertTrue(LiveBars.follows(last, last + m, m, weekly = false, acceptedGap = -1L))
+        assertFalse(LiveBars.follows(last, last, m, weekly = false, acceptedGap = -1L))
+        assertFalse(LiveBars.follows(last, last - m, m, weekly = false, acceptedGap = -1L))
+        // the download for the gap failed: the candle after the hole is not appended
+        assertFalse(LiveBars.follows(last, last + 20 * m, m, weekly = false, acceptedGap = -1L))
+        // a download for another gap succeeded earlier: still a hole
+        assertFalse(LiveBars.follows(last, last + 20 * m, m, weekly = false, acceptedGap = last + 5 * m))
+        // the download for this gap succeeded and the gap is still there (market closed): appended
+        assertTrue(LiveBars.follows(last, last + 20 * m, m, weekly = false, acceptedGap = last + 20 * m))
+        // no history yet (the first download failed): nothing is appended
+        assertFalse(LiveBars.follows(null, last, m, weekly = false, acceptedGap = last))
+    }
+
+    @Test fun weeklyCandlesFollowAsTheGateChecksThem() {
+        val w = 7 * 24 * 60 * m
+        // Hyperliquid's Thursday weeks against the Monday clock: the gate checks them, so they are appended too
+        assertEquals(Gate.EVAL, LiveBars.gate(0L, w + 3 * 24 * 60 * m, w, weekly = true, loading = false, lastGapOpen = -1L))
+        assertTrue(LiveBars.follows(0L, w + 3 * 24 * 60 * m, w, weekly = true, acceptedGap = -1L))
+        assertFalse(LiveBars.follows(w, w, w, weekly = true, acceptedGap = -1L))
+    }
+
     @Test fun onlyCandleFramesCountAsData() {
         assertTrue(LiveBars.isData(isHl = true, JSONObject("{\"channel\":\"candle\",\"data\":{\"s\":\"BTC\",\"i\":\"1m\"}}")))
         // an ack, a pong and an error do not reset the backoff

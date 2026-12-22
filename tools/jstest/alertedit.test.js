@@ -1,0 +1,37 @@
+// Editing an alert in the browser (alerts.js): when it then watches something else, the signals it sent are forgotten,
+// so the first signal for the new settings on the same candle is not taken as already sent.
+'use strict';
+var test = require('node:test'), assert = require('node:assert'), vm = require('vm');
+var load = require('./load');
+
+function edit() {
+    var src = load.read('alerts.js'), a = src.indexOf('function webRuleMoved('), b = src.indexOf('function webChime()');
+    assert.ok(a > 0 && b > a, 'markers in alerts.js');
+    var ctx = {};
+    vm.createContext(ctx);
+    vm.runInContext(src.slice(a, b), ctx);
+    return ctx;
+}
+var line = { id: 'r1', symbol: 'BTCUSDT', interval: '15m', kind: 'line', t1: 0, p1: 100, t2: 0, p2: 100, once: true };
+function w(o) { return Object.assign({}, line, o); }
+
+test('a rule watching something else after an edit', function () {
+    var e = edit();
+    assert.ok(!e.webRuleMoved(line, w({})));
+    assert.ok(!e.webRuleMoved(line, w({ once: false, label: 'x', dir: 1 })));     // other settings keep what was sent
+    assert.ok(e.webRuleMoved(line, w({ p1: 101, p2: 101 })));                     // the line moved
+    assert.ok(e.webRuleMoved(line, w({ t2: 60000 })));
+    assert.ok(e.webRuleMoved(line, w({ symbol: 'ETHUSDT' })));
+    assert.ok(e.webRuleMoved(line, w({ interval: '1h' })));
+    assert.ok(e.webRuleMoved(line, w({ kind: 'rsi' })));
+    var rsi = { id: 'r2', symbol: 'BTCUSDT', interval: '15m', kind: 'rsi', p1: 1 };
+    assert.ok(!e.webRuleMoved(rsi, Object.assign({}, rsi, { p1: 2 })));            // points count only for a line
+    assert.ok(!e.webRuleMoved(undefined, line));                                   // a new rule sent nothing
+});
+
+test('only the edited rule forgets its signals', function () {
+    var e = edit();
+    var fired = ['r1|line-1', 'r10|line-1', 'r2|rsi-5', 'r1|line-2'];
+    assert.strictEqual(JSON.stringify(e.webUnfire(fired, 'r1')), '["r10|line-1","r2|rsi-5"]');
+    assert.strictEqual(e.webUnfire(undefined, 'r1').length, 0);
+});

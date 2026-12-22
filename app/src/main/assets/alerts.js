@@ -615,7 +615,9 @@ function renderForm() {
         var rule = draft.r; rule.on = true;
         if (rule.kind === 'line' && (rule.t1 === rule.t2 || rule.p1 === rule.p2)) rule.emaFilter = false;
         readStore();
-        if (ruleById(rule.id)) data.rules = data.rules.map(function (x) { return x.id === rule.id ? rule : x; });
+        var before = ruleById(rule.id);
+        if (!hasBridge && webRuleMoved(before, rule)) data.fired = webUnfire(data.fired, rule.id);
+        if (before) data.rules = data.rules.map(function (x) { return x.id === rule.id ? rule : x; });
         else if (data.rules.length >= 100) { CF.toast('알람은 100개까지 만들 수 있어요'); return; }
         else data.rules.push(rule);
         webRebase(rule.id);
@@ -660,6 +662,7 @@ CF.onDrawingsSaved(function (sym, list) {
         var l = lineOf(d);
         if (l.t1 !== r.t1 || l.p1 !== r.p1 || l.t2 !== r.t2 || l.p2 !== r.p2) {
             r.t1 = l.t1; r.p1 = l.p1; r.t2 = l.t2; r.p2 = l.p2;
+            if (!hasBridge && r.kind === 'line') data.fired = webUnfire(data.fired, r.id);      // the moved line rings again
             if (!r.label || /^(수평선 |수평 레이 |추세선$|연장선$)/.test(r.label)) r.label = l.label;
             changed = true;
         }
@@ -991,6 +994,23 @@ function webEvalRule(r, bars) {
     }
     return null;
 }
+// whether a closed candle at t may follow the newest kept one (last): only the next candle, any later one for a weekly
+// feed (Hyperliquid's weeks open on Thursdays), or the candle after a gap whose download succeeded (gapOk: the market
+// was closed). After a failed download the candles are still old, and appending would leave a hole the check no longer sees.
+function webFollows(last, t, ivMs, weekly, gapOk) {
+    return last != null && t > last && (t - last === ivMs || weekly || t === gapOk);
+}
+// whether an edit makes a rule watch something else (a coin, an interval, a kind, or a line alert's line): the signals it
+// sent no longer apply, or the first one for the new settings on the same candle was taken as already sent
+function webRuleMoved(a, b) {
+    if (!a || !b) return false;
+    if (a.symbol !== b.symbol || a.interval !== b.interval || a.kind !== b.kind) return true;
+    return b.kind === 'line' && (a.t1 !== b.t1 || a.p1 !== b.p1 || a.t2 !== b.t2 || a.p2 !== b.p2);
+}
+// the signals sent (id|key) without those of one rule
+function webUnfire(fired, id) {
+    return (fired || []).filter(function (k) { return k.indexOf(id + '|') !== 0; });
+}
 function webChime() {
     try {
         var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -1226,7 +1246,8 @@ function webLiveRetry(name) {
 function webLiveWatch() {
     ['bn', 'hl'].forEach(function (name) { var s = wl.v[name].sock; if (s && Date.now() - s.cfAt > 120000) webLiveOpen(name); });
 }
-function webLiveHistory(f) {
+// gap: the forming candle after missing candles; it counts as handled (gapOk) only once candles arrive
+function webLiveHistory(f, gap) {
     if (f.loading) return;
     f.loading = true; f.loadAt = Date.now();
     webFetchBars(f.sym, f.iv, Date.now()).then(function (bars) {
@@ -1234,15 +1255,19 @@ function webLiveHistory(f) {
         // nothing came: asked again 5 s later, then 10, 20 ... 5 min, so an exchange that is down is not asked every 5 s
         if (!bars || !bars.length) { f.loadWait = f.loadWait ? Math.min(f.loadWait * 2, 300000) : 5000; return; }
         f.loadWait = 5000;
-        // candles that closed while the download was on its way stay (the download ends before them)
+        // candles that closed while the download was on its way stay (the download ends before them), without a hole
         var lt = bars[bars.length - 1].t;
-        (f.bars || f.pend || []).forEach(function (b) { if (b.t > lt) { bars.push(b); lt = b.t; } });
+        (f.bars || []).concat(f.pend || []).forEach(function (b) { if (webFollows(lt, b.t, IV_MS[f.iv], f.iv === '1w', gap)) { bars.push(b); lt = b.t; } });
         f.bars = bars.slice(-500); f.pend = null;
+        if (gap !== undefined) f.gapOk = gap;
     });
 }
 function webLiveClosed(f, bar) {
     if (!f.bars) { (f.pend = f.pend || []).push(bar); return; }       // kept until the first history arrives
-    if (bar.t <= f.bars[f.bars.length - 1].t) return;
+    var last = f.bars[f.bars.length - 1].t;
+    if (bar.t <= last) return;
+    // a hole (the download for the gap failed or is on its way): kept aside until the history comes, not appended
+    if (!webFollows(last, bar.t, IV_MS[f.iv], f.iv === '1w', f.gapOk)) { f.pend = (f.pend || []).concat(bar).slice(-500); return; }
     f.bars.push(bar); if (f.bars.length > 500) f.bars.shift();
 }
 function webLiveCandle(f, bar, closed) {
@@ -1262,7 +1287,12 @@ function webLiveCandle(f, bar, closed) {
     var last = f.bars[n - 1].t;
     if (last >= bar.t) return;
     // candles missing in between (or a market that was closed): ask for the history once per gap
-    if (bar.t - last !== IV_MS[f.iv] && f.iv !== '1w' && f.gap !== bar.t) { f.gap = bar.t; webLiveHistory(f); return; }
+    // (at once for a new gap; after a failed download the same gap again only after the backoff, nothing checked meanwhile)
+    if (bar.t - last !== IV_MS[f.iv] && f.iv !== '1w' && f.gapOk !== bar.t) {
+        if (f.gap !== bar.t) { f.gap = bar.t; webLiveHistory(f, bar.t); }
+        else if (now - f.loadAt > (f.loadWait || 5000)) webLiveHistory(f, bar.t);
+        return;
+    }
     var bars = f.bars.concat(bar), hits = [];
     data.rules.forEach(function (r) {
         if (!r.on || !isLive(r) || r.symbol !== f.sym || r.interval !== f.iv) return;
