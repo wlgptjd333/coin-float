@@ -141,11 +141,15 @@ function scLoad() {
 function scHits(hs) {
     var out = [];
     if (hs.length < 40) return out;
-    var dp = hs.map(function (x) { return x.v > 0 ? (2 * x.b - x.v) / x.v : 0; });
+    var dp = hs.map(function (x) { var d = x.v > 0 ? (2 * x.b - x.v) / x.v : 0; return isFinite(d) ? d : 0; });
+    // The trailing window (the up to 300 hours before i) is kept sorted as it slides, one value in and one out, instead
+    // of sorting a copy of it for every hour: 1,500 sorts of 300 values were ~600,000 comparisons on each new set of
+    // hours, the biggest single cost of opening a chart with the marks on (measured). Same values, same quantiles.
+    var win = dp.slice(0, 30).sort(function (a, b) { return a - b; });
     for (var i = 30; i < hs.length; i++) {
+        if (i > 30) { sortedPut(win, dp[i - 1]); if (i >= 301) sortedDrop(win, dp[i - 301]); }
         // Strictly causal trailing 300-bar quantile (no look-ahead repainting) + flat-delta & negative-delta guards
         if (dp[i] >= 0) continue;
-        var win = dp.slice(Math.max(0, i - 300), i).sort(function (a, b) { return a - b; });
         var lo10 = win[Math.floor((win.length - 1) * 0.1)], hi90 = win[Math.floor((win.length - 1) * 0.9)];
         if (hi90 <= lo10 + 1e-6 || dp[i] > lo10) continue;
         var minL = Infinity, vs = 0;
@@ -156,6 +160,10 @@ function scHits(hs) {
     }
     return out;
 }
+// a sorted array of numbers: one value in, one value out (binary search; the shift is a memory move)
+function sortedAt(a, x) { var lo = 0, hi = a.length; while (lo < hi) { var m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; }
+function sortedPut(a, x) { a.splice(sortedAt(a, x), 0, x); }
+function sortedDrop(a, x) { var k = sortedAt(a, x); if (a[k] === x) a.splice(k, 1); }
 function scCompute() {
     var cs = CF.candles(), n = cs.length, hs = sc.hours;
     var key = hs.length + '|' + (hs.length ? hs[hs.length - 1].t : 0) + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval();
@@ -480,5 +488,5 @@ CF.legendItems(function (i) {
 });
 // SC comes from 1h candles: on long intervals no candle opens for hours, so new closed hours are looked for every 10 minutes
 setInterval(function () { if (CF.ind.exh && CF.active() && !document.hidden) exhSync(); }, 10 * 60000);
-window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute, scLoad: scLoad, lvLoad: lvLoad };
+window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute, scLoad: scLoad, lvLoad: lvLoad, scHits: scHits };
 })();
