@@ -158,14 +158,24 @@ class BinanceFuturesClient(
         }
     }
 
-    // Built on first use, not when the repository is created in Application.onCreate on the main thread (every
-    // process start, alarm wakeups included).
-    private val httpClient by lazy {
+    // The socket's client. Built on first use, not when the repository is created in Application.onCreate on the main
+    // thread (every process start, alarm wakeups included).
+    internal val httpClient by lazy {
         HttpClients.shared.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .pingInterval(20, TimeUnit.SECONDS)
             .build()
+    }
+
+    /**
+     * REST calls go through their own client: the socket's one pings every 20 s, and OkHttp pings an HTTP/2 connection
+     * with that interval for as long as it stays in the pool (5 minutes after the last call), so each refresh of the home
+     * screen or the market list kept the radio waking every 20 s for 5 minutes with nothing to fetch. It also limits the
+     * whole call ([HttpClients.REST_CALL_LIMIT_MS]).
+     */
+    internal val restHttp by lazy {
+        HttpClients.restClient(HttpClients.shared.newBuilder().readTimeout(10, TimeUnit.SECONDS).build())
     }
 
     @Volatile
@@ -200,7 +210,7 @@ class BinanceFuturesClient(
     /** One REST GET to fapi. Fails at once while Binance asked to wait (429/418); every answer is noted. */
     private suspend fun get(url: String): Response {
         HttpClients.binanceRest.check()
-        val response = httpClient.newCall(Request.Builder().url(url).get().build()).await()
+        val response = restHttp.newCall(Request.Builder().url(url).get().build()).await()
         noteServerDate(response.headers.getDate("Date")?.time, System.currentTimeMillis())
         noteHttp(response.code)
         HttpClients.binanceRest.note(response.code, response.header("Retry-After"))

@@ -216,8 +216,9 @@ class HyperliquidClient(
                 "req", JSONObject().put("coin", coin).put("interval", interval).put("startTime", startTime).put("endTime", endTime)
             ).toString()
 
-        private val restClient: OkHttpClient
-            get() = HttpClients.shared
+        // whole-call limit: see [HttpClients.REST_CALL_LIMIT_MS] (a group's 24 h stats are fetched under a lock)
+        internal val restClient: OkHttpClient
+            get() = HttpClients.rest
 
         /** Hyperliquid's clock minus the phone's, from the last answer's Date header (0 within its 1 s resolution). */
         @Volatile
@@ -266,7 +267,7 @@ class HyperliquidClient(
     }
 
     private val httpClient: OkHttpClient
-        get() = HttpClients.shared
+        get() = restClient
 
     // The price socket. OkHttp pings it every 20 s and fails it when the pong does not come back, so a socket left
     // half-open by a network change (TCP still "open", nothing arriving) is replaced within about 40 s. Before, only
