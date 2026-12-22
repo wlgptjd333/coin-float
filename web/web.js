@@ -19,7 +19,6 @@ function syncUrl() {
     p.set('s', s); p.set('i', i);
     var qs = '?' + p.toString();
     if (location.search !== qs) history.replaceState(history.state, '', location.pathname + qs);
-    saveLast(s, i);
     titleFeed(s);
 }
 
@@ -116,7 +115,16 @@ document.addEventListener('visibilitychange', function () {
 var HL_INFO = 'https://api.hyperliquid.xyz/info', HL_WS = 'wss://api.hyperliquid.xyz/ws', hlNames = {};
 function hlKey(coin) { return 'HL-' + String(coin).split(':').map(function (p) { return p.toUpperCase().replace(/[^A-Z0-9]/g, ''); }).join('-'); }
 function hlGuess(key) { var p = key.slice(3).split('-'); return p.length > 1 ? p[0].toLowerCase() + ':' + p.slice(1).join('-') : p[0]; }
-function hlPost(body) { return fetch(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
+// The list waits for both exchanges, and fetch() itself gives up only after minutes: one exchange that did not answer kept the
+// whole list at "불러오는 중…". With no answer after LIST_WAIT it counts as failed and the list shows the other's coins (a
+// slow download that has started is left to finish).
+var LIST_WAIT = 10000;
+function timedFetch(url, opt) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, t = 0;
+    if (ctl) { opt = Object.assign({}, opt || {}, { signal: ctl.signal }); t = setTimeout(function () { ctl.abort(); }, LIST_WAIT); }
+    return fetch(url, opt).then(function (r) { clearTimeout(t); return r.json(); }, function (e) { clearTimeout(t); throw e; });
+}
+function hlPost(body) { return timedFetch(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 // one market group (the main market, or a HIP-3 deployer such as XYZ with stocks and commodities) as search rows
 function hlRows(dex, label) {
     return hlPost(dex ? { type: 'metaAndAssetCtxs', dex: dex } : { type: 'metaAndAssetCtxs' }).then(function (a) {
@@ -139,11 +147,13 @@ function loadHl() {
 var tickers = null, tickersAt = 0;
 function loadTickers() {
     if (tickers && Date.now() - tickersAt < 60000) return Promise.resolve(tickers);
-    var bn = fetch(TICKERS).then(function (r) { return r.json(); }).then(function (a) {
+    var bn = timedFetch(TICKERS).then(function (a) {
         return (Array.isArray(a) ? a : []).filter(function (t) { return /USDT$/.test(t.symbol) && +t.quoteVolume > 0; })
             .map(function (t) { return { symbol: t.symbol, name: t.symbol.replace(/USDT$/, ''), venue: 'Binance', lastPrice: +t.lastPrice, quoteVolume: +t.quoteVolume, priceChangePercent: +t.priceChangePercent }; });
     }, function () { return []; });
-    return Promise.all([bn, loadHl()]).then(function (r) {
+    // Hyperliquid's list takes two rounds (the market groups, then each group): the deadline is for the whole of it
+    var hl = new Promise(function (res) { loadHl().then(res, function () { res([]); }); setTimeout(function () { res([]); }, LIST_WAIT); });
+    return Promise.all([bn, hl]).then(function (r) {
         var byVol = function (x, y) { return y.quoteVolume - x.quoteVolume; };
         var combined = r[0].sort(byVol).concat(r[1].sort(byVol));
         if (!combined.length) throw new Error('empty');
@@ -294,19 +304,32 @@ window.addEventListener('popstate', function () {
 window.AndroidBridge = {
     openSymbolSearch: function () { openSearch(); },
     exitImmersive: function () { /* nothing to leave: the browser always shows the page's own top bar */ },
-    candleClose: function () { syncUrl(); },          // called when the chart (re)loads a coin or interval
+    // called when the chart (re)loads a coin or interval: '' as a load starts, the candle's close once its candles are on
+    // screen. Only a coin that loaded is remembered for the next visit: a link to a coin that does not exist (a typo, a
+    // delisted coin) used to open that coin's error on every later visit to the bare address.
+    candleClose: function (v) { syncUrl(); if (v && window.CF) saveLast(window.CF.symbol(), window.CF.interval()); },
     backState: function (v) { pageOpen = v === '1'; queueHistory(); }
 };
+
+// The page's own top bar from the first paint: this file runs right after the page's markup and before chart.js, so the
+// bar, the coin's name and the chart's size are final before anything is drawn. They used to change at 'load', after the
+// chart had been laid out and painted for the app's bar (the buttons jumped down a row and the chart was resized).
+var firstSym = (function () { var p = new URLSearchParams(location.search); return clean(p.get('s')) || clean(readLast().s) || 'BTCUSDT'; })();
+(function () {
+    var st = document.createElement('style');
+    st.textContent = '#app.web #exit_btn { display: none !important; }';
+    document.head.appendChild(st);
+    var app = document.getElementById('app'), name = document.getElementById('sym_name');
+    if (app) { app.classList.add('web'); app.classList.add('immersive'); }
+    if (name) name.textContent = /^HL-/.test(firstSym) ? hlGuess(firstSym) + ' · HL' : /^VAR-/.test(firstSym) ? firstSym.slice(4) + ' · VAR' : firstSym;
+    setTitle(shortName(firstSym) + ' · CoinFloat');
+})();
 
 window.addEventListener('load', function () {
     queueHistory();                                                    // reloaded with a sheet open: drop its entry
     var p = new URLSearchParams(location.search), last = readLast();
-    var s = clean(p.get('s')) || clean(last.s) || 'BTCUSDT';
+    var s = firstSym;
     var i = p.get('i') || last.i || '';
-    var st = document.createElement('style');
-    st.textContent = '#app.web #exit_btn { display: none !important; }';
-    document.head.appendChild(st);
-    document.getElementById('app').classList.add('web');
     // a mouse hovering an icon button says what it does (the app reads the same names out through accessibility)
     Array.prototype.forEach.call(document.querySelectorAll('#topbar [aria-label], #scale_btns [aria-label], #rail_toggle'), function (b) {
         if (!b.title) b.title = b.getAttribute('aria-label') || '';
