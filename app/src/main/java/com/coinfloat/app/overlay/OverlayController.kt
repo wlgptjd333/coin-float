@@ -410,7 +410,8 @@ class OverlayController(private val context: Context) {
         val dm = context.resources.displayMetrics
         val density = dm.density
 
-        // Dropped: snap and save where the window now is.
+        // Dropped, or the system took the gesture away (ACTION_CANCEL): snap and save where the window now is. A cancelled
+        // drag left the window at a spot that was never saved, so the next rotation or hide / show put it back there.
         fun drop() {
             isDragging = false
             snapToEdge(view, params)
@@ -464,7 +465,7 @@ class OverlayController(private val context: Context) {
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    isDragging = false
+                    if (isDragging) drop()
                     true
                 }
                 else -> false
