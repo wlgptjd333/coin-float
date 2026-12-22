@@ -71,7 +71,9 @@ function sanitizeRule(r) {
 }
 // the stored rules and history as they are now: the app may have switched a one-shot alert off, or another browser tab
 // changed something, since this page last looked. Read before every change, so that an old copy never overwrites it.
+var storeFailed = false;           // the last write did not fit (storage full): what is in memory is newer than the copy
 function readStore() {
+    var mem = data;
     try { data = hasBridge ? JSON.parse(B.alertsGet('')) || data : Object.assign({ notif: true }, LS.get('alertsDev', null) || { rules: [], history: [] }); }
     catch (e) { /* keep what we had */ }
     data.rules = Array.isArray(data.rules) ? data.rules.map(sanitizeRule).filter(Boolean) : [];
@@ -79,6 +81,12 @@ function readStore() {
     if (!hasBridge) {
         if (!data.seen || typeof data.seen !== 'object') data.seen = {};
         if (!Array.isArray(data.fired)) data.fired = [];
+        // the stored copy is older than this page: the newest candle seen and the signals sent stay, or the same alert
+        // rang again at every check
+        if (storeFailed && mem !== data) {
+            Object.keys(mem.seen || {}).forEach(function (id) { if (!(data.seen[id] >= mem.seen[id])) data.seen[id] = mem.seen[id]; });
+            (mem.fired || []).forEach(function (k) { if (data.fired.indexOf(k) < 0) data.fired.push(k); });
+        }
     }
 }
 function ruleById(id) { return data.rules.filter(function (r) { return r.id === id; })[0]; }
@@ -99,10 +107,15 @@ function store() {
     else {
         webSyncBaseline(Date.now());
         // seen: the newest candle checked per rule; fired: signals already sent. Kept, so a reopened tab goes on from there
-        LS.set('alertsDev', { rules: data.rules, history: data.history, enabled: data.enabled !== false, seen: data.seen, fired: data.fired });
+        // a full storage: tried once more with a shorter history, and remembered when even that does not fit
+        storeFailed = !webWrite() && !(data.history.length > 30 && (data.history.length = 30) && webWrite());
         webLiveSync();
     }
     refreshBadge();
+}
+function webWrite() {
+    try { localStorage.setItem('cf.alertsDev', JSON.stringify({ rules: data.rules, history: data.history, enabled: data.enabled !== false, seen: data.seen, fired: data.fired })); return true; }
+    catch (e) { return false; }
 }
 function action(a) { if (hasBridge && typeof B.alertsAction === 'function') { try { B.alertsAction(a); } catch (e) { /* ignore */ } } }
 // the one switch for every alert (1.92.0): off, the app schedules nothing and opens no socket; each alert keeps its own switch
@@ -288,7 +301,7 @@ function openList() {
     if (!allOn()) { rows.push(CF.noteRow('모든 알람이 꺼져 있어요')); CF.openSheet('알람', rows); return; }
     // only what is wrong shows above the list
     if (!data.notif) rows.push(warnRow('알림 꺼짐', '켜기', 'notif'));
-    var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    var nPerm = hasBridge ? 'app' : webNotifyPerm();
     if (nPerm === 'default') {
         var wr = el('div', 'row-opt', '<span style="flex:1;min-width:0">브라우저 알림</span><button class="tag" style="color:var(--accent);white-space:nowrap">허용</button>');
         wr.querySelector('button').onclick = function () {
@@ -346,7 +359,7 @@ function openList() {
 function openSettings() {
     load();
     var rows = [], so = data.liveScreenOff === true, anyLive = data.rules.some(function (r) { return r.on && isLive(r); });
-    var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    var nPerm = hasBridge ? 'app' : webNotifyPerm();
     // without the battery exemption Android picks the moment of a check (minutes late) and Doze cuts the network
     if (hasBridge && data.battOk === false) {
         var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">배터리 제한 풀기<small>폰을 가만히 두어도 바로 울려요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
@@ -987,8 +1000,12 @@ function webChime() {
         setTimeout(function () { try { ctx.close(); } catch (e) {} }, 350);
     } catch (e) { /* autoplay policy */ }
 }
+// Chrome on Android has Notification but its constructor throws (a service worker is needed there): remembered, and then
+// treated like a browser without notifications. Kept outside the synced "cf." keys: it is about this browser only.
+function webNotifyNo(set) { try { if (set) localStorage.setItem('webNotifyNo', '1'); return localStorage.getItem('webNotifyNo') === '1'; } catch (e) { return false; } }
+function webNotifyPerm() { return typeof Notification !== 'undefined' && !webNotifyNo() ? Notification.permission : 'unsupported'; }
 function webDesktopNotify(e) {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (webNotifyPerm() !== 'granted') return false;
     try {
         var n = new Notification(eventTitle(e), {
             body: eventText(e), icon: 'icon.svg', tag: e.ruleId + '-' + e.t
@@ -998,16 +1015,18 @@ function webDesktopNotify(e) {
             showEvent(e);
             n.close();
         };
-    } catch (err) { /* ignore */ }
+        return true;
+    } catch (err) { if (err instanceof TypeError) webNotifyNo(true); return false; }
 }
 function webTestNotify() {
     var sym = CF.symbol() || 'BTCUSDT';
     var sample = { ruleId: 'test', symbol: sym, interval: CF.interval() || '12h', t: Date.now(), at: Date.now(),
         title: '테스트 알림', brief: '알림이 잘 작동하고 있어요', dir: 0, live: false };
     showEventTicker(sample);
-    webDesktopNotify(sample);
+    var ok = webDesktopNotify(sample);
     webChime();
-    CF.toast('테스트 알림을 보냈어요');
+    CF.toast(ok ? '테스트 알림을 보냈어요' : '이 브라우저는 알림을 지원하지 않아요');
+    if (!ok) openSettings();
 }
 // A request that never answers (a network change, a laptop waking up) gives up after WEB_FETCH_MS: until it settled, the
 // check stayed busy and no alert of the tab was checked again.
@@ -1018,9 +1037,14 @@ function webTimeout(p) {
         p.then(function (v) { clearTimeout(t); res(v); }, function () { clearTimeout(t); res(null); });
     });
 }
+// A market the exchange refuses (delisted, a wrong name: HTTP 4xx but the rate limits 418 / 429) is not asked again for an hour
+var webBad = {};
+function webRefused(sym, iv, status) {
+    if (status >= 400 && status < 500 && status !== 418 && status !== 429) webBad[sym + '|' + iv] = Date.now();
+}
 function webFetchBars(sym, iv, now) {
     if (/^HL-/.test(sym) && CF.hlCoin && CF.hlPost) {
-        var span = (IV_MS[iv] || 60000) * 502;
+        var span = (IV_MS[iv] || 60000) * 501;      // as the app (AlertService): 500 closed candles and the forming one
         return webTimeout(CF.hlCoin(sym).then(function (coin) {
             return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: now - span, endTime: now } });
         }).then(function (rows) {
@@ -1030,11 +1054,11 @@ function webFetchBars(sym, iv, now) {
                 var v = +k.v || 0;
                 return { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: v, tb: v / 2 };
             });
-        }, function () { return null; }));
+        }, function (err) { webRefused(sym, iv, err && err.status); return null; }));
     }
     if (!/USDT$/.test(sym)) return Promise.resolve(null);
     return webTimeout(fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=501')
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (r) { if (!r.ok) { webRefused(sym, iv, r.status); throw new Error('HTTP ' + r.status); } return r.json(); })
         .then(function (rows) {
             if (!Array.isArray(rows)) return null;
             var cur = webCurOpen(iv, now, sym);
@@ -1089,6 +1113,7 @@ function webCheckAlerts() {
         if (!r.on || last <= (data.seen[r.id] || 0)) return;
         // a market without trades has no newer candle to give: ask three times per close, not every 20 seconds
         if (webMiss[k] && webMiss[k].t === last && webMiss[k].n >= 3) return;
+        if (now - (webBad[k] || 0) < 3600000) return;
         groups[k] = last;
     });
     var keys = Object.keys(groups);
@@ -1134,71 +1159,80 @@ function webCheckAlerts() {
 
 // ---- real-time rules in the browser: the forming candle over a socket, like the app's LiveAlertMonitor -------------------
 // One Binance and one Hyperliquid socket for every (symbol, interval) a real-time rule uses; none without such a rule.
-var wl = { key: '', feeds: {}, gen: 0, socks: [], timer: 0, wait: 3000, ping: 0 };
-function webLiveClose() {
-    wl.gen++;
-    clearTimeout(wl.timer); clearInterval(wl.ping);
-    wl.socks.forEach(function (s) { try { s.close(); } catch (e) { /* closing */ } });
-    wl.socks = [];
+// Each exchange keeps its own socket, generation, timer and wait: one that cannot be reached is retried on its own and
+// never tears down the other's socket (or its forming candles).
+var wl = { key: '', feeds: {}, v: { bn: { gen: 0, sock: null, timer: 0, wait: 3000, ping: 0 }, hl: { gen: 0, sock: null, timer: 0, wait: 3000, ping: 0 } } };
+function webVenue(sym) { return /^HL-/.test(sym) ? 'hl' : 'bn'; }
+function webLiveClose(name) {
+    var v = wl.v[name];
+    v.gen++;
+    clearTimeout(v.timer); clearInterval(v.ping);
+    if (v.sock) { try { v.sock.close(); } catch (e) { /* closing */ } }
+    v.sock = null;
 }
 function webLiveSync() {
     var want = {};
     if (allOn() && webLeader) data.rules.forEach(function (r) { if (r.on && isLive(r)) want[r.symbol + '|' + r.interval] = 1; });
     var keys = Object.keys(want).sort(), key = keys.join();
     if (key === wl.key) return;
-    wl.key = key; wl.wait = 3000; wl.feeds = {};
+    wl.key = key; wl.v.bn.wait = wl.v.hl.wait = 3000; wl.feeds = {};
     keys.forEach(function (k) { var p = k.split('|'); wl.feeds[k] = { sym: p[0], iv: p[1], bars: null, forming: null, evalAt: 0 }; });
-    webLiveOpen();
+    webLiveOpen('bn'); webLiveOpen('hl');
 }
-function webLiveOpen() {
-    webLiveClose();
-    var gen = wl.gen, all = Object.keys(wl.feeds).map(function (k) { return wl.feeds[k]; });
+function webLiveOpen(name) {
+    webLiveClose(name);
+    var v = wl.v[name], gen = v.gen, all = Object.keys(wl.feeds).map(function (k) { return wl.feeds[k]; }).filter(function (f) { return webVenue(f.sym) === name; });
     // a reconnect keeps the candles it has; a gap since then is loaded once the next candle shows it (webLiveCandle)
     all.forEach(function (f) { f.forming = null; if (!f.bars) webLiveHistory(f); });
-    var bn = all.filter(function (f) { return !/^HL-/.test(f.sym); }), hl = all.filter(function (f) { return /^HL-/.test(f.sym); });
-    if (bn.length) webLiveSocket(gen, 'wss://fstream.binance.com/market/stream?streams=' + bn.map(function (f) { return f.sym.toLowerCase() + '@kline_' + f.iv; }).join('/'), null, function (m) {
+    if (!all.length) return;
+    if (name === 'bn') webLiveSocket(name, gen, 'wss://fstream.binance.com/market/stream?streams=' + all.map(function (f) { return f.sym.toLowerCase() + '@kline_' + f.iv; }).join('/'), null, function (m) {
         var k = m && m.data && m.data.k, f = k && wl.feeds[m.data.s + '|' + k.i];
         if (f) webLiveCandle(f, { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v, tb: +k.V }, !!k.x);
     });
-    if (hl.length) Promise.all(hl.map(function (f) { return CF.hlCoin(f.sym).then(function (c) { f.coin = c; }); })).then(function () {
-        if (gen !== wl.gen) return;
-        webLiveSocket(gen, 'wss://api.hyperliquid.xyz/ws', function (ws) {
-            hl.forEach(function (f) { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: f.coin, interval: f.iv } })); });
-            wl.ping = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);
+    else Promise.all(all.map(function (f) { return CF.hlCoin(f.sym).then(function (c) { f.coin = c; }); })).then(function () {
+        if (gen !== v.gen) return;
+        webLiveSocket(name, gen, 'wss://api.hyperliquid.xyz/ws', function (ws) {
+            all.forEach(function (f) { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: f.coin, interval: f.iv } })); });
+            v.ping = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);
         }, function (m) {
             var d = m && m.channel === 'candle' && m.data; if (!d) return;
-            hl.forEach(function (f) { if (f.coin === d.s && f.iv === d.i) webLiveCandle(f, { t: +d.t, o: +d.o, h: +d.h, l: +d.l, c: +d.c, v: +d.v || 0, tb: (+d.v || 0) / 2 }, false); });
+            all.forEach(function (f) { if (f.coin === d.s && f.iv === d.i) webLiveCandle(f, { t: +d.t, o: +d.o, h: +d.h, l: +d.l, c: +d.c, v: +d.v || 0, tb: (+d.v || 0) / 2 }, false); });
         });
-    }, function () { if (gen === wl.gen) webLiveRetry(); });
+    }, function () { if (gen === v.gen) webLiveRetry(name); });
 }
-function webLiveSocket(gen, url, onOpen, onMsg) {
-    var ws; try { ws = new WebSocket(url); } catch (e) { webLiveRetry(); return; }
-    ws.cfAt = Date.now(); wl.socks.push(ws);
-    ws.onopen = function () { ws.cfOpen = Date.now(); if (gen === wl.gen && onOpen) onOpen(ws); };
+function webLiveSocket(name, gen, url, onOpen, onMsg) {
+    var v = wl.v[name], ws; try { ws = new WebSocket(url); } catch (e) { webLiveRetry(name); return; }
+    ws.cfAt = Date.now(); v.sock = ws;
+    ws.onopen = function () { ws.cfOpen = Date.now(); if (gen === v.gen && onOpen) onOpen(ws); };
     ws.onmessage = function (e) {
-        if (gen !== wl.gen) return;
+        if (gen !== v.gen) return;
         ws.cfAt = Date.now();
-        wl.quiet = wl.lastMsg ? ws.cfAt - wl.lastMsg : 0; wl.lastMsg = ws.cfAt;      // a long quiet: the computer slept
+        v.quiet = v.lastMsg ? ws.cfAt - v.lastMsg : 0; v.lastMsg = ws.cfAt;      // a long quiet: the computer slept
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         onMsg(m);
     };
     // the wait between reconnects starts over only after a socket that lasted (a server that takes a frame and closes
     // the socket again used to be reconnected every 3 s, each time with a history download per coin)
-    ws.onclose = function () { if (gen !== wl.gen) return; if (ws.cfOpen && Date.now() - ws.cfOpen > 60000) wl.wait = 3000; webLiveRetry(); };
+    ws.onclose = function () { if (gen !== v.gen) return; if (ws.cfOpen && Date.now() - ws.cfOpen > 60000) v.wait = 3000; webLiveRetry(name); };
 }
-function webLiveRetry() {
-    clearTimeout(wl.timer);
-    wl.timer = setTimeout(webLiveOpen, wl.wait);
-    wl.wait = Math.min(wl.wait * 2, 60000);
+function webLiveRetry(name) {
+    var v = wl.v[name];
+    clearTimeout(v.timer);
+    v.timer = setTimeout(function () { webLiveOpen(name); }, v.wait);
+    v.wait = Math.min(v.wait * 2, 60000);
 }
 // a socket can stay open but silent after the computer slept
-function webLiveWatch() { if (wl.socks.some(function (s) { return Date.now() - s.cfAt > 120000; })) webLiveOpen(); }
+function webLiveWatch() {
+    ['bn', 'hl'].forEach(function (name) { var s = wl.v[name].sock; if (s && Date.now() - s.cfAt > 120000) webLiveOpen(name); });
+}
 function webLiveHistory(f) {
     if (f.loading) return;
     f.loading = true; f.loadAt = Date.now();
     webFetchBars(f.sym, f.iv, Date.now()).then(function (bars) {
         f.loading = false;
-        if (!bars || !bars.length) return;
+        // nothing came: asked again 5 s later, then 10, 20 ... 5 min, so an exchange that is down is not asked every 5 s
+        if (!bars || !bars.length) { f.loadWait = f.loadWait ? Math.min(f.loadWait * 2, 300000) : 5000; return; }
+        f.loadWait = 5000;
         // candles that closed while the download was on its way stay (the download ends before them)
         var lt = bars[bars.length - 1].t;
         (f.bars || f.pend || []).forEach(function (b) { if (b.t > lt) { bars.push(b); lt = b.t; } });
@@ -1214,7 +1248,7 @@ function webLiveCandle(f, bar, closed) {
     if (f.forming && bar.t > f.forming.t) {
         // after a sleep the last update of the old candle may be minutes before its close: not a closed candle to keep
         // (the close frame was missed). The history is asked for instead; until it comes, nothing is checked.
-        if (wl.quiet > 10000) { f.forming = null; webLiveHistory(f); }
+        if (wl.v[webVenue(f.sym)].quiet > 10000) { f.forming = null; webLiveHistory(f); }
         else webLiveClosed(f, f.forming);
     }
     if (closed) { webLiveClosed(f, bar); f.forming = null; return; }      // the check at the close covers it
@@ -1222,7 +1256,7 @@ function webLiveCandle(f, bar, closed) {
     var now = Date.now(), n = f.bars ? f.bars.length : 0;
     if (now - f.evalAt < 700) return;
     f.evalAt = now;
-    if (!n) { if (now - f.loadAt > 5000) webLiveHistory(f); return; }
+    if (!n) { if (now - f.loadAt > (f.loadWait || 5000)) webLiveHistory(f); return; }
     if (f.loading) return;                              // after sleep or a reconnect the old candles are no measure
     var last = f.bars[n - 1].t;
     if (last >= bar.t) return;
@@ -1257,10 +1291,16 @@ CF.alertsStartOver = function () {
 load();
 if (!hasBridge) {
     store();
-    if (!webLeader) navigator.locks.request('cf-alert-watcher', function () {
-        webLeader = true; webLiveSync(); webCheckAlerts();
-        return new Promise(function () { /* held until the tab closes */ });
-    });
+    var webLead = function () { if (webLeader) return; webLeader = true; webLiveSync(); webCheckAlerts(); };
+    // a page the browser gives no lock to (file://, an opaque origin) watches on its own, like one without Web Locks
+    if (!webLeader) {
+        try {
+            navigator.locks.request('cf-alert-watcher', function () {
+                webLead();
+                return new Promise(function () { /* held until the tab closes */ });
+            }).then(null, webLead);
+        } catch (e) { webLead(); }
+    }
     webCheckAlerts();
     setInterval(webCheckAlerts, 20000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) webCheckAlerts(); });

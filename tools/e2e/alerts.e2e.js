@@ -348,3 +348,141 @@ test('browser: a change made in another tab is not overwritten', async () => {
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('browser: an exchange that keeps closing its socket is retried on its own; the other socket stays open', async () => {
+  let bn = 0, hl = 0;
+  const rules = [Object.assign({}, RULE, { live: true }), Object.assign({}, RULE, { id: 'h', symbol: 'HL-BTC', live: true })];
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules, history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage, klines: spiky([]), ws: ws => {
+    if (/ethusdt@kline_5m/.test(ws.url())) bn++;
+    else if (/hyperliquid/.test(ws.url())) { hl++; setTimeout(() => { try { ws.close(); } catch (e) { /* gone */ } }, 100); }
+  } });
+  try {
+    await page.waitForTimeout(12000);
+    assert.ok(hl >= 2, 'the closed Hyperliquid socket is reconnected: ' + hl);
+    assert.strictEqual(bn, 1, 'the Binance socket is never opened again');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// a browser notification that only counts (Chrome on a computer: granted)
+const NOTES = `(() => { window.__notes = []; window.Notification = function (t) { window.__notes.push(t); }; window.Notification.permission = 'granted'; window.Notification.requestPermission = () => Promise.resolve('granted'); })()`;
+
+test('browser: with the storage full an alert that rang does not ring again after the stored copy is read', async () => {
+  const iv = 3e5, cur = Math.floor(Date.now() / iv) * iv;
+  if (cur + iv - Date.now() < 15000) await new Promise(r => setTimeout(r, cur + iv - Date.now() + 1000));     // not across a close
+  const now = Math.floor(Date.now() / iv) * iv;
+  const seed = JSON.stringify({ rules: [RULE], history: [], enabled: true, seen: { v: now - 2 * iv }, fired: [] });
+  // every write of the alerts fails like a full storage; the first copy is put there before the page runs
+  const init = NOTES + `;(() => { const S = Storage.prototype, set = S.setItem;
+    if (!sessionStorage.__seed) { sessionStorage.__seed = 1; set.call(localStorage, 'cf.alertsDev', ${JSON.stringify(seed)}); set.call(localStorage, 'cf.alertProfileInitV129', 'true'); }
+    S.setItem = function (k) { if (this === localStorage && k === 'cf.alertsDev') throw new DOMException('full', 'QuotaExceededError'); return set.apply(this, arguments); };
+  })()`;
+  const { browser, page, errors } = await open({ init, klines: spiky([0]) });
+  try {
+    await page.waitForFunction(() => window.__notes.length >= 1, null, { timeout: 5000 });
+    await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
+    await page.waitForTimeout(1500);
+    assert.strictEqual(await page.evaluate(() => window.__notes.length), 1, 'rang once');
+    assert.strictEqual(await page.evaluate(() => window.__alerts.data().seen.v), now - iv);
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: where a notification cannot be made (Chrome on Android) the test says so and the web rows go away', async () => {
+  const init = `(() => { window.Notification = function () { throw new TypeError("Failed to construct 'Notification': Illegal constructor."); }; window.Notification.permission = 'granted'; window.Notification.requestPermission = () => Promise.resolve('granted'); })()`;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [RULE], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ init, storage });
+  try {
+    const clickText = t => page.evaluate(t => { const e = Array.from(document.querySelectorAll('#sheet > .row-opt, #sheet > button')).filter(x => x.innerText.indexOf(t) === 0)[0]; if (e) e.click(); return !!e; }, t);
+    const texts = () => page.evaluate(() => Array.from(document.querySelectorAll('#sheet > *')).map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+    await page.evaluate(() => window.__alerts.openList());
+    assert.ok(await clickText('알람 설정'));
+    await page.waitForTimeout(200);
+    assert.ok((await texts()).some(t => /웹 알람 테스트/.test(t)), 'offered while it looks granted');
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet .row-opt')).filter(r => /웹 알람 테스트/.test(r.innerText))[0].querySelector('button').click());
+    await page.waitForTimeout(200);
+    assert.strictEqual(await page.$eval('#toast_msg', e => e.textContent), '이 브라우저는 알림을 지원하지 않아요');
+    assert.strictEqual(await page.evaluate(() => localStorage.getItem('webNotifyNo')), '1');
+    assert.ok(!(await texts()).some(t => /웹 알람 테스트/.test(t)), 'the test row is gone');
+    // after a reload too, and the list asks for nothing
+    await page.reload(); await page.waitForTimeout(1500);
+    await page.evaluate(() => window.__alerts.openList());
+    assert.ok(!(await texts()).some(t => /브라우저 알림/.test(t)));
+    assert.ok(await clickText('알람 설정'));
+    await page.waitForTimeout(200);
+    assert.ok(!(await texts()).some(t => /웹 알람 테스트/.test(t)));
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: a coin the exchange refuses (HTTP 400) is not asked again at every check', async () => {
+  const iv = 3e5, now = Math.floor(Date.now() / iv) * iv;
+  const bad = Object.assign({}, RULE, { id: 'x', symbol: 'XYZUSDT' });
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [bad], history: [], enabled: true, seen: { x: now - 3 * iv }, fired: [] }) }, FLAGS);
+  // Binance's answer for a delisted or wrong symbol
+  const init = `(() => { const f = window.fetch; window.__bad = 0; window.fetch = function (u) {
+    if (/klines\\?symbol=XYZUSDT/.test(String(u))) { window.__bad++; return Promise.resolve(new Response('{"code":-1121,"msg":"Invalid symbol."}', { status: 400 })); }
+    return f.apply(this, arguments); }; })()`;
+  const { browser, page, errors } = await open({ storage, init });
+  try {
+    assert.strictEqual(await page.evaluate(() => window.__bad), 1, 'asked once at the start');
+    for (let i = 0; i < 3; i++) { await page.evaluate(() => window.__alerts.check()); await page.waitForTimeout(400); }
+    assert.strictEqual(await page.evaluate(() => window.__bad), 1, 'and not again within the hour');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: a page that is refused a Web Lock (file://) still watches', async () => {
+  let socks = 0;
+  const init = `Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: function () { return Promise.reject(new DOMException('opaque origin', 'SecurityError')); } } })`;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true })], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ init, storage, klines: spiky([]), ws: ws => { if (/ethusdt@kline_5m/.test(ws.url())) socks++; } });
+  try {
+    assert.strictEqual(await page.evaluate(() => window.__alerts.leader()), true);
+    assert.strictEqual(socks, 1, 'its real-time socket is open');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: a real-time alert whose first history does not load asks again less and less often', async () => {
+  const iv = 3e5; let sock = null;
+  if (iv - Date.now() % iv < 40000) await new Promise(r => setTimeout(r, iv - Date.now() % iv + 1000));     // not across a close
+  const cur = Math.floor(Date.now() / iv) * iv;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true })], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  // the exchange is down for this coin's candles
+  const init = `(() => { const f = window.fetch; window.__loads = 0; window.fetch = function (u) {
+    if (/klines\\?symbol=ETHUSDT&interval=5m/.test(String(u))) { window.__loads++; return Promise.resolve(new Response('down', { status: 503 })); }
+    return f.apply(this, arguments); }; })()`;
+  const { browser, page, errors } = await open({ init, storage, ws: ws => { if (/ethusdt@kline_5m/.test(ws.url())) sock = ws; } });
+  try {
+    assert.ok(sock, 'one socket for the real-time rule');
+    const before = await page.evaluate(() => window.__loads);
+    assert.ok(before >= 1, 'the first history was asked for');
+    // a frame a second for 22 s: before, the history was asked for every 5 s (4 to 5 times); now after 5, 10, 20 s ...
+    for (let i = 0; i < 22; i++) {
+      sock.send(JSON.stringify({ stream: 'ethusdt@kline_5m', data: { e: 'kline', s: 'ETHUSDT', k: { t: cur, i: '5m', o: '3100', h: '3101', l: '3099', c: '3100', v: '1', V: '1', x: false } } }));
+      await page.waitForTimeout(1000);
+    }
+    const n = await page.evaluate(() => window.__loads) - before;
+    assert.ok(n >= 1 && n <= 2, 'asked again ' + n + ' times in 22 s');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: a Hyperliquid alert asks for 501 candles, as the app does', async () => {
+  const iv = 36e5, now = Math.floor(Date.now() / iv) * iv;
+  const hl = Object.assign({}, RULE, { id: 'h', symbol: 'HL-BTC', interval: '1h' });
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [hl], history: [], enabled: true, seen: { h: now - 3 * iv }, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage });
+  try {
+    const req = page.waitForRequest(r => /hyperliquid/.test(r.url()) && /candleSnapshot/.test(r.postData() || ''), { timeout: 5000 });
+    await page.evaluate(() => window.__alerts.check());
+    const q = JSON.parse((await req).postData()).req;
+    assert.strictEqual(q.coin, 'BTC');
+    assert.strictEqual((q.endTime - q.startTime) / iv, 501);
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
