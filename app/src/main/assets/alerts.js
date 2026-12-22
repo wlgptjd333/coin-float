@@ -1230,7 +1230,9 @@ function webLiveHistory(f) {
     f.loading = true; f.loadAt = Date.now();
     webFetchBars(f.sym, f.iv, Date.now()).then(function (bars) {
         f.loading = false;
-        if (!bars || !bars.length) return;
+        // nothing came: asked again 5 s later, then 10, 20 ... 5 min, so an exchange that is down is not asked every 5 s
+        if (!bars || !bars.length) { f.loadWait = f.loadWait ? Math.min(f.loadWait * 2, 300000) : 5000; return; }
+        f.loadWait = 5000;
         // candles that closed while the download was on its way stay (the download ends before them)
         var lt = bars[bars.length - 1].t;
         (f.bars || f.pend || []).forEach(function (b) { if (b.t > lt) { bars.push(b); lt = b.t; } });
@@ -1254,7 +1256,7 @@ function webLiveCandle(f, bar, closed) {
     var now = Date.now(), n = f.bars ? f.bars.length : 0;
     if (now - f.evalAt < 700) return;
     f.evalAt = now;
-    if (!n) { if (now - f.loadAt > 5000) webLiveHistory(f); return; }
+    if (!n) { if (now - f.loadAt > (f.loadWait || 5000)) webLiveHistory(f); return; }
     if (f.loading) return;                              // after sleep or a reconnect the old candles are no measure
     var last = f.bars[n - 1].t;
     if (last >= bar.t) return;

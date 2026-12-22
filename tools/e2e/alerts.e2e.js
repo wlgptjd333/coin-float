@@ -446,3 +446,28 @@ test('browser: a page that is refused a Web Lock (file://) still watches', async
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('browser: a real-time alert whose first history does not load asks again less and less often', async () => {
+  const iv = 3e5; let sock = null;
+  if (iv - Date.now() % iv < 40000) await new Promise(r => setTimeout(r, iv - Date.now() % iv + 1000));     // not across a close
+  const cur = Math.floor(Date.now() / iv) * iv;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true })], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  // the exchange is down for this coin's candles
+  const init = `(() => { const f = window.fetch; window.__loads = 0; window.fetch = function (u) {
+    if (/klines\\?symbol=ETHUSDT&interval=5m/.test(String(u))) { window.__loads++; return Promise.resolve(new Response('down', { status: 503 })); }
+    return f.apply(this, arguments); }; })()`;
+  const { browser, page, errors } = await open({ init, storage, ws: ws => { if (/ethusdt@kline_5m/.test(ws.url())) sock = ws; } });
+  try {
+    assert.ok(sock, 'one socket for the real-time rule');
+    const before = await page.evaluate(() => window.__loads);
+    assert.ok(before >= 1, 'the first history was asked for');
+    // a frame a second for 22 s: before, the history was asked for every 5 s (4 to 5 times); now after 5, 10, 20 s ...
+    for (let i = 0; i < 22; i++) {
+      sock.send(JSON.stringify({ stream: 'ethusdt@kline_5m', data: { e: 'kline', s: 'ETHUSDT', k: { t: cur, i: '5m', o: '3100', h: '3101', l: '3099', c: '3100', v: '1', V: '1', x: false } } }));
+      await page.waitForTimeout(1000);
+    }
+    const n = await page.evaluate(() => window.__loads) - before;
+    assert.ok(n >= 1 && n <= 2, 'asked again ' + n + ' times in 22 s');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
