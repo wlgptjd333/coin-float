@@ -46,6 +46,16 @@ test('messages, notes, hints, buttons and placeholders carry no explanation in b
     });
 });
 
+test('the web page shell and the sync errors carry no brackets either', function () {
+    var web = fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'web.js'), 'utf8');
+    var call = /(?:noteRow|CF\.toast)\(\s*'([^']*)'/g, prop = /(?:textContent|placeholder)\s*=\s*'([^']*)'/g, m;
+    [call, prop].forEach(function (re) { while ((m = re.exec(web))) if (KO.test(m[1])) assert.ok(!/\(/.test(m[1]), 'web.js: "' + m[1] + '"'); });
+    // a status code in brackets ("동기화 오류 (503)") or the server's English code after a sentence
+    var cloud = load.read('cloud.js');
+    assert.ok(!/new Error\('[^']*[가-힣][^']*\(' \+/.test(cloud), 'cloud.js: an error with a code in brackets');
+    assert.ok(!/실패했어요 \('/.test(cloud), 'cloud.js: a sign-in failure with its code in brackets');
+});
+
 test('texts that explained themselves in brackets stay without them', function () {
     var all = FILES.map(function (f) { return load.read(f); }).join('\n') + load.read('chart.html');
     ['↶로 되돌릴 수 있어요', '(파일로 옮겨 주세요)', '롱숏 비율 (최근 30일만)', '(매수 − 매도)', '(평균, 되돌린 방향 기준)', 'OTE (ICT)', '(중심 0.705)', '이름 (예:', '(달러 환산)']
