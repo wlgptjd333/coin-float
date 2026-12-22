@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.47] - 2026-12-22
+
+### 정리
+- APK를 3.41MB에서 3.00MB로 줄임. 앱이 쓰지 않는 80여 개 언어의 라이브러리 문자열, Kotlin 메타데이터, 디버그 파일을 APK에서 뺌. 화면과 동작은 그대로예요.
+
+---
+
 ## [1.99.46] - 2026-12-22
 
 ### 웹·시작 속도
