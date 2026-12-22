@@ -324,3 +324,24 @@ test('key levels: a failed download is asked again after a short wait, not at ev
     clock += 60000; S.lvLoad(); await tick();
     assert.equal(calls, 4);
 });
+
+test('open interest: a failed history is asked again from the poll, which asks for no live figure it would throw away', async function () {
+    var o = oiCtx(), feat = o.ctx.feat, polls = [], down = true, toasts = 0, real = o.ctx.sharedJson;
+    o.ctx.setInterval = function (fn) { polls.push(fn); return 1; };
+    o.ctx.CF.toast = function () { toasts++; };
+    o.ctx.sharedJson = function (u) { if (down) { o.gets.push(u); return Promise.reject(new Error('HTTP 503')); } return real(u); };
+    feat.start(); await tick(); await tick();
+    assert.equal(oiHist(o.gets), 1); assert.equal(toasts, 1);
+    var live = function () { return o.gets.filter(function (u) { return /\/fapi\/v1\/openInterest\?/.test(u); }).length; };
+    for (var i = 0; i < 3; i++) { o.now.t += 20000; polls[0](); await tick(); }
+    assert.equal(live(), 0, 'no live figure without a history to put it on');
+    assert.equal(oiHist(o.gets), 2, 'the history asked again a minute later');
+    o.now.t += 60000; polls[0](); await tick(); await tick();
+    assert.equal(oiHist(o.gets), 2, 'the next wait is longer');
+    assert.equal(toasts, 1, 'the failure is told once');
+    down = false; o.now.t += 61000; polls[0](); await tick(); await tick();
+    assert.equal(oiHist(o.gets), 3);
+    assert.equal(o.ctx.oi.pts.length, 200, 'the history is there');
+    polls[0](); await tick();
+    assert.equal(live(), 1, 'and the live figure follows it again');
+});

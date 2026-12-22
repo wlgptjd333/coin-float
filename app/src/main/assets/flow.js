@@ -330,30 +330,46 @@ CF.registerFeature('oi', {
     start: function () {
         var sym = CF.symbol(), seq = ++oi.seq, per = oi.period = OI_PERIOD[CF.interval()] || '1h', step = PERIOD_SEC[per] || 3600;
         var key = sym + '|' + per, k = OI_KEEP.get(key);
-        oi.pts = []; oi.lv = []; oi.key = key; oi.newest = 0; oi.whole = false;
+        oi.pts = []; oi.lv = []; oi.key = key; oi.newest = 0; oi.whole = false; oi.fails = 0; oi.retryAt = 0; oi.histBusy = false;
         if (k && k.newest === Math.floor(Date.now() / 1000 / step) * step) {
             // the newest sample the exchange can have is already in the kept history (the next one comes with the next
             // period): the same 500 samples, and Bybit's older ones, are not downloaded again
             oi.pts = k.pts; oi.newest = k.newest; oi.whole = true;
             CF.refreshSub('oi');
-        } else sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + per + '&limit=500').then(function (rows) {
-            if (seq !== oi.seq || !Array.isArray(rows)) return;
-            oi.pts = rows.map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }).sort(function (a, b) { return a.time - b.time; });
-            oi.newest = oi.pts.length ? oi.pts[oi.pts.length - 1].time : 0;
-            CF.refreshSub('oi');
-            var cs = CF.candles(), first = oi.pts[0];
-            if (first && cs.length && cs[0].time < first.time - step && CF.venue() === 'bn') {
-                oiOlder(sym, per, cs[0].time, first).then(function (old) {
-                    if (seq !== oi.seq) return;
-                    oi.whole = true;
-                    if (!old.length) return;
-                    oi.pts = old.concat(oi.pts); CF.refreshSub('oi');
-                });
-            } else oi.whole = true;
-        }).catch(function () { if (seq === oi.seq) CF.toast('미결제약정 데이터를 불러오지 못했어요'); });
+        } else oiHist();
+        // The history, and again from the poll while there is none: a failed download left the pane empty until the chart
+        // was left, and the poll went on asking for the live figure every 20-60 s only to throw it away (it only extends a
+        // history). The poll asks for the history instead, waiting 1, 2, 4 ... 30 minutes after each failure.
+        function oiHist() {
+            oi.histBusy = true;
+            sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + per + '&limit=500').then(function (rows) {
+                if (seq !== oi.seq) return;
+                oi.histBusy = false;
+                oi.pts = (Array.isArray(rows) ? rows : []).map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }).sort(function (a, b) { return a.time - b.time; });
+                oi.newest = oi.pts.length ? oi.pts[oi.pts.length - 1].time : 0;
+                CF.refreshSub('oi');
+                if (!oi.pts.length) { oiFailed(); return; }                       // none yet (a new listing): asked again later
+                oi.fails = 0;
+                var cs = CF.candles(), first = oi.pts[0];
+                if (first && cs.length && cs[0].time < first.time - step && CF.venue() === 'bn') {
+                    oiOlder(sym, per, cs[0].time, first).then(function (old) {
+                        if (seq !== oi.seq) return;
+                        oi.whole = true;
+                        if (!old.length) return;
+                        oi.pts = old.concat(oi.pts); CF.refreshSub('oi');
+                    });
+                } else oi.whole = true;
+            }).catch(function () {
+                if (seq !== oi.seq) return;
+                oi.histBusy = false; oiFailed();
+                if (oi.fails === 1) CF.toast('미결제약정 데이터를 불러오지 못했어요');
+            });
+        }
+        function oiFailed() { oi.fails = (oi.fails || 0) + 1; oi.retryAt = Date.now() + Math.min(30 * 60000, 60000 * Math.pow(2, oi.fails - 1)); }
         var oiMs = CF.secs() >= 3600 ? 60000 : CF.secs() >= 900 ? 30000 : 20000;
         oi.timer = setInterval(function () {
             if (document.hidden || !CF.active()) return;
+            if (!oi.pts.length) { if (!oi.histBusy && Date.now() >= (oi.retryAt || 0)) oiHist(); return; }
             getJson(FAPI + '/fapi/v1/openInterest?symbol=' + sym).then(function (r) {
                 if (seq !== oi.seq || !oi.pts.length) return;
                 var t = candleStartOf(Date.now() / 1000), coin = +r.openInterest, px = lastPrice();
