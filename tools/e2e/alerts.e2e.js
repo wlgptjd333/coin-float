@@ -313,6 +313,50 @@ test('알람 추가: 종류를 고르면 문장과 함께 열리고, 고른 대�
   } finally { await browser.close(); }
 });
 
+test('알람 편집: 직접 입력한 값은 칸을 떠나면 저장된 값(범위 안)으로 보이고, 위 단계 버튼도 따라감', async () => {
+  const bb = Object.assign({}, RULE, { id: 'b', kind: 'ind', cond: 'bbsq', len: 20, bbm: 2 });
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [RULE, bb], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage });
+  try {
+    const press = t => page.evaluate(t => { const e = [...document.querySelectorAll('#sheet button, #sheet .row-opt')].find(x => x.innerText.trim().indexOf(t) === 0); if (!e) throw new Error('no ' + t); e.click(); }, t);
+    // typing fires input on each key; leaving the box fires change
+    const type = (label, v, leave) => page.evaluate(([label, v, leave]) => {
+      const f = [...document.querySelectorAll('#sheet .fld')].find(x => x.querySelector('.top span').firstChild.textContent.trim() === label);
+      const inp = f.querySelector('input'); inp.value = v; inp.dispatchEvent(new Event('input'));
+      if (leave) inp.dispatchEvent(new Event('change'));
+      return inp.value;
+    }, [label, v, leave]);
+    const lit = label => page.evaluate(label => {
+      const f = [...document.querySelectorAll('#sheet .fld')].find(x => x.querySelector('.top span').firstChild.textContent.trim() === label);
+      const b = f.querySelector('.seg button.on'); return b ? b.innerText : null;
+    }, label);
+
+    await page.evaluate(() => window.__alerts.openForm(window.__alerts.data().rules.filter(r => r.id === 'v')[0]));
+    await press('세부 설정');
+    assert.strictEqual(await lit('평소 거래량의'), '3배');
+    assert.strictEqual(await type('배수 직접 입력', '99', false), '99', 'the box is left alone while typing');
+    assert.strictEqual(await type('배수 직접 입력', '99', true), '50', 'the kept value, clamped to 50, once the box is left');
+    assert.strictEqual(await lit('평소 거래량의'), '50');
+    assert.match(await page.$eval('#sheet .al-say', e => e.innerText), /평소의 50배/);
+    assert.strictEqual(await type('배수 직접 입력', '4', true), '4');
+    assert.strictEqual(await lit('평소 거래량의'), '4배', 'the preset that matches lights up');
+    assert.strictEqual(await type('배수 직접 입력', '', true), '4', 'an empty box shows the kept value again');
+    assert.strictEqual(await type('배수 직접 입력', '0.5', true), '1.2');
+    await type('배수 직접 입력', '5', true);
+    assert.strictEqual(await lit('평소 거래량의'), '5배');
+    await press('저장');
+    assert.strictEqual(await page.evaluate(() => window.__alerts.data().rules.filter(r => r.id === 'v')[0].mult), 5);
+
+    await page.evaluate(() => window.__alerts.openForm(window.__alerts.data().rules.filter(r => r.id === 'b')[0]));
+    await press('세부 설정');
+    assert.strictEqual(await type('기간', '300', true), '200');
+    assert.strictEqual(await type('기간', '2.6', true), '3', 'whole candles');
+    await press('저장');
+    assert.strictEqual(await page.evaluate(() => window.__alerts.data().rules.filter(r => r.id === 'b')[0].len), 3);
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('browser: a real-time alert rings on the forming candle, once', async () => {
   const iv = 3e5; let sock = null;
   if (iv - Date.now() % iv < 15000) await new Promise(r => setTimeout(r, iv - Date.now() % iv + 1000));
