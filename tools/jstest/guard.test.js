@@ -14,7 +14,7 @@ function load(env) {
     var ctx = {
         window: { CF: CF, __flow: {}, __of: {} }, document: { hidden: false, getElementById: function () { return null; } },
         setInterval: noop, setTimeout: noop, clearTimeout: noop, Math: Math, JSON: JSON, Promise: Promise, Date: env.Date,
-        fetch: function () { env.calls++; var r = env.rows(); return Promise.resolve({ ok: true, json: function () { return r; } }); }
+        fetch: function () { if (env.fetchImpl) return env.fetchImpl(); env.calls++; var r = env.rows(); return Promise.resolve({ ok: true, json: function () { return r; } }); }
     };
     // the chart's request helpers (CF.fetch / CF.json, chart.js) go through the context's fetch here
     CF.fetch = function (u, o, read) { return ctx.fetch(u, o).then(function (r) { return read ? read(r) : r; }); };
@@ -61,4 +61,29 @@ test('the EMA200 side of a 4h volume candle is read against the live price, not 
     env.candles = [{ close: 120 }];
     P.scanGuardTicker();
     assert.ok(env.shown && /EMA200 상단/.test(env.shown.text), 'live 120 is over it');
+});
+
+test('one download at a time, and a failed one is not asked again at every candle open', async function () {
+    var clock = Date.UTC(2026, 0, 5, 1, 0), H4 = 4 * 3600000, mode = 'hang', hold = [];
+    var env = {
+        sym: 'BTCUSDT', calls: 0, cleared: 0, shown: null, Date: { now: function () { return clock; } },
+        rows: function () { var cur = Math.floor(clock / H4) * H4; return [[cur, '1', '1.1', '0.9', '1', '10', cur + H4 - 1, '10', 0, '5']]; }
+    };
+    var P = load(env), tick = function () { return new Promise(function (r) { setImmediate(r); }); };
+    // the exchange: first an answer still on its way, then a failure, then an answer
+    env.fetchImpl = function () {
+        env.calls++;
+        if (mode === 'hang') return new Promise(function (res) { hold.push(res); });
+        if (mode === 'fail') return Promise.resolve({ ok: false, status: 503, json: function () { return null; } });
+        var r = env.rows(); return Promise.resolve({ ok: true, json: function () { return r; } });
+    };
+    P.scanGuardTicker(); clock += 60000; P.scanGuardTicker(); await tick();
+    assert.equal(env.calls, 1, 'the answer on its way is not asked for again');
+    mode = 'fail'; hold[0]({ ok: false, status: 503, json: function () { return null; } }); await tick(); await tick();
+    clock += 60000; P.scanGuardTicker(); await tick();
+    assert.equal(env.calls, 1, 'a minute after a failure: not yet');
+    clock += 31000; mode = 'ok'; P.scanGuardTicker(); await tick(); await tick();
+    assert.equal(env.calls, 2, 'asked again after the wait');
+    clock += 60000; P.scanGuardTicker(); await tick();
+    assert.equal(env.calls, 2, 'kept until its 4h candle closes');
 });

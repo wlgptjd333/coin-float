@@ -43,3 +43,32 @@ test('a spot page answered after an interval switch does not let the new page be
     assert.equal(ctx.spot.busy, false);
     assert.equal(ctx.spot.map.size, 100);
 });
+
+test('the kept spot candles before the first loaded candle go once there are many more than candles; nothing drawn changes', async function () {
+    var asked = [];
+    var ctx = {
+        Math: Math, Map: Map, Date: Date, Array: Array, Promise: Promise, JSON: JSON,
+        S: function () { return { unit: 'usd', spot: true }; }, LS: { get: function (k, d) { return d; }, set: function () {} },
+        symbol: 'BTCUSDT', interval: '1m', ind: { cvd: true }, active: true, candles: [], subLive: {}, P: { cvdReset: 'none' },
+        cvdPeriod: function () { return 0; },
+        scheduleLegend: function () {}, spotLive: function () {}, setTimeout: setTimeout, clearTimeout: clearTimeout,
+        netFetch: function (url) { asked.push(url); return new Promise(function () {}); }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read('chart.js'), 'var spot = {', 'function spotLive(') + '\nthis.spot = spot; this.spotFill = spotFill; this.spotRefresh = spotRefresh; this.spotCvd = spotCvd;', ctx);
+    var t0 = 1.7e9, i, cs = [];
+    for (i = 0; i < 1500; i++) cs.push({ time: t0 + i * 60 });
+    ctx.candles = cs;
+    var sp = ctx.spot;
+    sp.sym = 'BTCUSDT'; sp.iv = '1m'; sp.key = 'BTCUSDT|1m'; sp.from = t0 - 4000 * 60; sp.last = t0 + 1499 * 60;
+    for (i = -4000; i < 1500; i++) sp.map.set(t0 + i * 60, { qv: 10 + (i % 7), qb: 6 + (i % 3) });   // a day of older spot candles kept
+    var before = JSON.stringify(ctx.spotCvd());
+    ctx.spotRefresh();
+    assert.equal(sp.map.size, 1500, 'only the loaded candles\' times are kept');
+    assert.equal(JSON.stringify(ctx.spotCvd()), before, 'the same spot CVD');
+    ctx.spotFill();
+    assert.equal(asked.length, 0, 'the loaded candles are still covered: nothing asked for');
+    // a few more than candles (the first page reaches past the chart's first candle) are left alone
+    sp.map.set(t0 - 60, { qv: 1, qb: 1 }); ctx.spotRefresh();
+    assert.equal(sp.map.size, 1501);
+});

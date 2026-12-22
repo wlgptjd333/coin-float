@@ -44,7 +44,7 @@ function instCtx() {
                 setInterval: function (fn) { polls.push(fn); return 1; }, clearInterval: noop, setTimeout: setTimeout, clearTimeout: clearTimeout, document: { hidden: false } };
     vm.createContext(ctx);
     vm.runInContext(load.read('inst.js'), ctx);
-    return { feats: feats, gets: gets, now: now, cs: cs, polls: polls, I: ctx.window.__inst, set: function (o) { if (o.sym) sym = o.sym; if (o.iv) iv = o.iv; } };
+    return { feats: feats, gets: gets, now: now, cs: cs, polls: polls, I: ctx.window.__inst, CF: CF, set: function (o) { if (o.sym) sym = o.sym; if (o.iv) iv = o.iv; } };
 }
 function count(gets, re) { return gets.filter(function (u) { return re.test(u); }).length; }
 
@@ -106,4 +106,25 @@ test('a pane left on keeps only the rows the candles on the chart can read', asy
     assert.ok(pts.length > 0 && pts[0].time === first, 'the first candle still has its premium');
     pts.forEach(function (p) { if (p.time in before) assert.equal(p.value, before[p.time]); });
     assert.equal(m.I.trimRows([], 900).length, 0);
+});
+
+test('a pane whose first load failed tries again from the minute poll, waiting longer after each failure', async function () {
+    var m = instCtx(), real = m.CF.json, down = true;
+    m.CF.json = function (u) { if (down) { m.gets.push(u); var e = new Error('HTTP 503'); e.status = 503; return Promise.reject(e); } return real(u); };
+    ['cbp', 'dvol'].forEach(function (k) { m.feats[k].start(); });
+    await tick(); await tick();
+    assert.equal(m.I.cbp.state, 'fail'); assert.equal(m.I.dv.state, 'fail');
+    var poll = function () { m.polls.forEach(function (fn) { fn(); }); };
+    var n = m.gets.length;
+    m.now.t += 30000; poll(); await tick();
+    assert.equal(m.gets.length, n, 'not within the first minute');
+    m.now.t += 31000; poll(); await tick(); await tick();
+    assert.ok(m.gets.length > n, 'tried again a minute later');
+    assert.equal(m.I.cbp.state, 'fail', 'still down');
+    n = m.gets.length;
+    m.now.t += 61000; poll(); await tick();
+    assert.equal(m.gets.length, n, 'the second wait is longer (2 minutes)');
+    down = false; m.now.t += 60000; poll(); await tick(); await tick(); await tick();
+    assert.equal(m.I.cbp.state, 'ok', 'the premium is there once the network is back');
+    assert.equal(m.I.dv.state, 'ok', 'DVOL too');
 });

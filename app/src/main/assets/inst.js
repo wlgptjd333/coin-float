@@ -43,6 +43,10 @@ function mergeRows(list, add) {
 }
 // rows no candle on the chart can read (older than the first candle by more than maxAge, see closeAt) are dropped: a pane
 // left on kept one more bucket every poll, and the rows kept across returns to the chart outlived the candles
+// A failed first load used to leave the pane at "불러오지 못했어요" until the chart was left and opened again (the minute poll
+// only follows a loaded pane). The poll now tries the load again, waiting longer after each failure: 1, 2, 4 ... 30 min.
+function failed(o) { o.state = 'fail'; o.fails = (o.fails || 0) + 1; o.retryAt = Date.now() + Math.min(30 * 60000, POLL * Math.pow(2, o.fails - 1)); }
+function retryDue(o) { return o.state === 'fail' && Date.now() >= (o.retryAt || 0); }
 function trimRows(rows, maxAge) {
     var cs = CF.candles(); if (!cs.length || !rows.length) return rows;
     var from = cs[0].time - maxAge, i = 0;
@@ -113,11 +117,11 @@ function cbpLoad() {
     Promise.all([cbP, bnP]).then(function (r) {
         if (seq !== cbp.seq) return;
         cbp.cb = mergeRows([], r[0]); cbp.bn = mergeRows([], r[1]);
-        cbp.state = cbp.cb.length && cbp.bn.length ? 'ok' : 'none';
+        cbp.state = cbp.cb.length && cbp.bn.length ? 'ok' : 'none'; cbp.fails = 0;
         CF.refreshSub('cbp');
     }, function (e) {
         if (seq !== cbp.seq) return;
-        cbp.state = e && (e.status === 404 || e.status === 400) ? 'none' : 'fail';    // not listed there / not reachable
+        if (e && (e.status === 404 || e.status === 400)) cbp.state = 'none'; else failed(cbp);    // not listed there / not reachable
         CF.scheduleLegend();
     });
 }
@@ -148,7 +152,9 @@ function cbpStart() {
 }
 // once a minute: the last few buckets on both sides (the live one moves until it closes)
 function cbpPoll() {
-    if (document.hidden || !CF.active() || cbp.state !== 'ok') return;
+    if (document.hidden || !CF.active()) return;
+    if (retryDue(cbp)) { cbpLoad(); return; }
+    if (cbp.state !== 'ok') return;
     var seq = cbp.seq, base = cbp.base, g = cbp.g, now = Math.floor(Date.now() / 1000);
     var cbP = cbFetch('/products/' + base + '-USD/candles?granularity=' + g + '&start=' + iso(now - 3 * g) + '&end=' + iso(now)).then(cbRows);
     var bnP = getJson(SPOT + '?symbol=' + base + 'USDT&interval=' + CF.interval() + '&limit=2').then(bnRows);
@@ -205,7 +211,7 @@ CF.registerSub('cbp', {
 });
 CF.registerFeature('cbp', {
     byInterval: true,
-    start: function () { cbpStart(); cbp.timer = setInterval(cbpPoll, POLL); },
+    start: function () { cbp.fails = 0; cbpStart(); cbp.timer = setInterval(cbpPoll, POLL); },
     stop: function () {
         // under the coin and interval it was loaded for (the chart has already moved on to the next ones here)
         CBP_KEEP = cbp.state === 'ok' && cbp.of ? { key: cbp.of, cb: cbp.cb, bn: cbp.bn, base: cbp.base, g: cbp.g } : null;
@@ -248,9 +254,10 @@ function dvLoad() {
     }
     next(Date.now()).then(function () {
         if (seq !== dv.seq) return;
-        dv.rows = mergeRows([], all); dv.state = dv.rows.length ? 'ok' : 'fail';
+        dv.rows = mergeRows([], all);
+        if (dv.rows.length) { dv.state = 'ok'; dv.fails = 0; } else failed(dv);
         CF.refreshSub('dvol');
-    }, function () { if (seq === dv.seq) { dv.state = 'fail'; CF.scheduleLegend(); } });
+    }, function () { if (seq === dv.seq) { failed(dv); CF.scheduleLegend(); } });
 }
 // Back with the same coin and interval: the kept rows stay and only those since the last one are asked for (all of
 // them, up to 5 pages, were downloaded again on every return). A gap longer than one page, or a failure: in full.
@@ -271,7 +278,9 @@ function dvStart() {
     }, function () { if (seq === dv.seq) dvLoad(); });
 }
 function dvPoll() {
-    if (document.hidden || !CF.active() || dv.state !== 'ok') return;
+    if (document.hidden || !CF.active()) return;
+    if (retryDue(dv)) { dvLoad(); return; }
+    if (dv.state !== 'ok') return;
     var seq = dv.seq, now = Date.now();
     dvPage(dv.cur, dv.res, now - 3 * dv.step * 1000, now).then(function (p) {
         if (seq !== dv.seq) return;
@@ -312,7 +321,7 @@ CF.registerSub('dvol', {
 });
 CF.registerFeature('dvol', {
     byInterval: true,
-    start: function () { dvStart(); dv.timer = setInterval(dvPoll, POLL); },
+    start: function () { dv.fails = 0; dvStart(); dv.timer = setInterval(dvPoll, POLL); },
     stop: function () {
         DV_KEEP = dv.state === 'ok' && dv.of ? { key: dv.of, rows: dv.rows, cur: dv.cur, res: dv.res, step: dv.step } : null;
         dv.seq++; clearInterval(dv.timer); dv.timer = 0; dv.rows = []; dv.key = ''; dv.state = 'idle'; dv.of = '';
