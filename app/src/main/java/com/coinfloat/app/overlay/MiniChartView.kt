@@ -442,6 +442,8 @@ class MiniChartView(
         chartView.updateLastPrice(price)
     }
 
+    fun takeMissedCandles(): Boolean = chartView.takeMissedCandles()
+
     private fun normalBorderColor(): Int =
         if (backdrop == Backdrop.LIGHT) Color.parseColor("#B8C0CC") else Color.argb(180, 0x43, 0x4A, 0x54)
 

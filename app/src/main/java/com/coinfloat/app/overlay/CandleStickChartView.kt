@@ -213,6 +213,9 @@ class CandleStickChartView @JvmOverloads constructor(
         if (series.onKline(item, System.currentTimeMillis())) requestLiveFrame()
     }
 
+    /** True once after live data skipped whole candles ([CandleSeries.takeMissed]): only a fresh load has them. */
+    fun takeMissedCandles(): Boolean = series.takeMissed()
+
     // ---- geometry shared by drawing and touch ----------------------------------------------------------------------
     private val padLeft get() = 4f * density
     private var dynamicPadRight = 46f * density

@@ -70,7 +70,9 @@ class OverlayController(private val context: Context) {
     fun onKline(event: com.coinfloat.app.market.KlineEvent) {
         runOnMainThread {
             if (isMiniChartShowing && event.symbol == currentChartSymbol && event.interval == currentChartInterval) {
-                miniChartView?.applyKline(event.item)      // the header follows with the same frame
+                val chart = miniChartView ?: return@runOnMainThread
+                chart.applyKline(event.item)      // the header follows with the same frame
+                if (chart.takeMissedCandles()) reloadAfterGap()
             }
         }
     }
@@ -204,7 +206,7 @@ class OverlayController(private val context: Context) {
             applySuppressed()
             if (on) {
                 chartLoadGen.incrementAndGet()
-                chartLoadJob?.cancel(); chartLoadJob = null
+                chartLoadJob?.cancel(); chartLoadJob = null; gapLoadJob?.cancel()
                 stopChartRefreshLoop()
                 if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
@@ -364,6 +366,7 @@ class OverlayController(private val context: Context) {
             if (price != null && price !== chartFeedPrice) {
                 chartFeedPrice = price
                 price.toFloat().takeIf { it > 0f }?.let { miniChartView?.updateLivePrice(it) }
+                if (miniChartView?.takeMissedCandles() == true) reloadAfterGap()
             }
             updateMiniChartHeader()
         }
@@ -655,7 +658,7 @@ class OverlayController(private val context: Context) {
     fun hideMiniChart() {
         runOnMainThread {
             chartLoadGen.incrementAndGet()
-            chartLoadJob?.cancel()
+            chartLoadJob?.cancel(); gapLoadJob?.cancel()
             chartLoadJob = null
             stopChartRefreshLoop()
             if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
@@ -715,6 +718,42 @@ class OverlayController(private val context: Context) {
         }
     }
 
+    private var gapLoadJob: Job? = null
+    private var gapLoadAt = 0L
+
+    /**
+     * Live data skipped whole candles (the feed was down for a while, or closed between pulses): the chart lacked them,
+     * and the last one before the gap kept a close that was never final, until the next 5-minute refresh. Loads the
+     * candles again in the background, the chart staying as it is meanwhile (and when the load fails). At most once a
+     * minute, so a coin that really has no trades for a while does not reload with every new candle.
+     */
+    private fun reloadAfterGap() {
+        if (gapLoadJob?.isActive == true || suppressed || !isScreenOn) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (gapLoadAt != 0L && now - gapLoadAt < 60_000L) return
+        gapLoadAt = now
+        val symbol = currentChartSymbol
+        val interval = currentChartInterval
+        val gen = chartLoadGen.get()            // a newer load, a coin / interval switch, a close or the screen going off wins
+        gapLoadJob = coroutineScope?.launch(Dispatchers.IO) {
+            val klines = try {
+                klineFetcher?.invoke(symbol, interval)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (klines.isNullOrEmpty()) return@launch
+            mainHandler.post {
+                if (gen == chartLoadGen.get() && isMiniChartShowing &&
+                    symbol == currentChartSymbol && interval == currentChartInterval
+                ) {
+                    miniChartView?.setChartData(klines)
+                }
+            }
+        }
+    }
+
     @Volatile
     private var isScreenOn = true
 
@@ -724,7 +763,7 @@ class OverlayController(private val context: Context) {
             isScreenOn = screenOn
             if (!screenOn) {
                 chartLoadGen.incrementAndGet()
-                chartLoadJob?.cancel(); chartLoadJob = null
+                chartLoadJob?.cancel(); chartLoadJob = null; gapLoadJob?.cancel()
                 stopChartRefreshLoop()
                 if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
