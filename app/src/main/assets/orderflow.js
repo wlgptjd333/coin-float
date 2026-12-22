@@ -78,6 +78,7 @@ function addTrade(src, T, price, qty, buy) {
     if (buy) s.bq += qty; else s.sq += qty;
     m.ver++; E.ver++;
     E.dirty.add(mt);
+    if (fp.active) fp.touch.add(mt);       // the footprint re-checks only these minutes' candles
 }
 // id ranges: merge a new complete range into the sorted list
 function addCov(a0, a1, t0, t1) {
@@ -433,7 +434,7 @@ CF.defineSettings('fp', {
         { k: 'sum', t: 'bool', label: '봉 아래 델타 · 거래량', def: true }
     ]
 });
-var fp = { on: false, active: false, k: 1, tintKey: '', lastVer: -1, lastVis: '' };
+var fp = { on: false, active: false, k: 1, tintKey: '', lastVer: -1, lastVis: '', tc: null, touch: new Set() };
 function rowTicks(cfg) {
     if (cfg.row !== 'auto') return +cfg.row || 1;
     var cs = CF.candles(); if (!cs.length || !E.tick) return 1;
@@ -474,15 +475,48 @@ function hasTrades(t0, t1, srcList) {
 }
 // candles with trades lose their fill and wick (the cells show the range); the rest stay ordinary candles. Every candle
 // the engine holds trades for, on screen or not: a set that followed the view changed on each candle a pan moved, and
-// each change sent every candle to the chart again
-function fpTints() {
-    var cs = CF.candles(), map = {}, srcList = srcKey().split(','), t0 = Infinity;
-    if (!fp.active || !cs.length) return map;
-    E.min.forEach(function (m, mt) { if (mt < t0) t0 = mt; });
-    for (var i = cs.length - 1; i >= 0 && candleEnd(i) > t0; i--) {
-        var c = cs[i]; if (!hasTrades(c.time, candleEnd(i), srcList)) continue;
-        map[c.time] = { color: CLEAR, wickColor: CLEAR, borderColor: c.close >= c.open ? UP() : DOWN() };
+// each change sent every candle to the chart again.
+// The set is kept between syncs (fp.tc, candle indices). Walking all of it on every new trade (up to 13 hours of
+// 1-minute candles: ~1.4 ms on a desktop, every 2.5 s and on each frame of a pan while trades come in) is now done only
+// when the base changes: another coin, interval or exchange list, older candles loaded, minutes pruned. Otherwise only
+// the candles of minutes that got trades since the last sync (fp.touch), candles added at the end and candles older than
+// the oldest minute held before (history coming in) are looked at. Candles only gain trades until one of those changes.
+function fpTint(c) { return { color: CLEAR, wickColor: CLEAR, borderColor: c.close >= c.open ? UP() : DOWN() }; }
+// the candle holding second t, or -1
+function fpIdxOf(cs, t) {
+    var a = 0, z = cs.length - 1;
+    if (z < 0 || t < cs[0].time || t >= candleEnd(z)) return -1;
+    while (a < z) { var m = (a + z + 1) >> 1; if (cs[m].time <= t) a = m; else z = m - 1; }
+    return a;
+}
+function fpCheck(tc, cs, i, srcList) {
+    if (!tc.on[i] && hasTrades(cs[i].time, candleEnd(i), srcList)) { tc.on[i] = true; tc.n++; tc.grew = true; }
+}
+// brings fp.tc up to date; true when the set may have changed (none kept, a full walk, or a candle added)
+function fpScan() {
+    var cs = CF.candles(), src = srcKey(), srcList = src.split(','), touch = fp.touch || (fp.touch = new Set());
+    if (!fp.active || !cs.length) { touch.clear(); fp.tc = null; return true; }     // nothing see-through: the key check sends it once
+    var base = CF.symbol() + '|' + CF.interval() + '|' + src + '|' + cs[0].time, tc = fp.tc, i, t0 = Infinity;
+    var full = !tc || tc.base !== base || tc.min !== E.min || E.lo > tc.lo || cs.length < tc.len || cs[tc.len - 1].time !== tc.last;
+    if (full) {
+        tc = fp.tc = { base: base, min: E.min, on: {}, n: 0, grew: true };
+        E.min.forEach(function (m, mt) { if (mt < t0) t0 = mt; });
+        for (i = cs.length - 1; i >= 0 && candleEnd(i) > t0; i--) fpCheck(tc, cs, i, srcList);
+    } else {
+        tc.grew = false;
+        var j0 = E.lo < cs[0].time ? 0 : fpIdxOf(cs, E.lo);
+        if (E.lo < tc.lo && j0 >= 0) for (i = j0; i < cs.length && cs[i].time < tc.lo; i++) fpCheck(tc, cs, i, srcList);
+        for (i = tc.len - 1; i < cs.length; i++) fpCheck(tc, cs, i, srcList);     // new candles, and the one before them (its end moved)
+        touch.forEach(function (mt) { var j = fpIdxOf(cs, mt); if (j >= 0) fpCheck(tc, cs, j, srcList); });
     }
+    touch.clear();
+    tc.lo = E.lo; tc.len = cs.length; tc.last = cs[cs.length - 1].time;
+    return full || tc.grew;
+}
+// time -> tint for every see-through candle, colored by the candles as they are now
+function fpTints() {
+    var cs = CF.candles(), map = {}, tc = fp.tc;
+    if (tc) for (var k in tc.on) { var c = cs[+k]; if (c) map[c.time] = fpTint(c); }
     return map;
 }
 function fpSync(force) {
@@ -490,7 +524,7 @@ function fpSync(force) {
     var act = fp.on && fpIsActive(), changed = act !== fp.active;
     if (changed || force) {
         fp.active = act;
-        fp.lastVer = -1;
+        fp.lastVer = -1; fp.tc = null;
         CF.candleOverride(act ? { borderVisible: true, borderUpColor: UP(), borderDownColor: DOWN() } : null);
     }
     if (!force && !act && !changed && !fp.tintKey) return;
@@ -499,8 +533,10 @@ function fpSync(force) {
         if (E.ver === fp.lastVer && vk === fp.lastVis) { lastLabel(); return; }
         fp.lastVer = E.ver; fp.lastVis = vk;
     }
-    var tints = act ? fpTints() : {}, key = Object.keys(tints).join(',');
-    if (key !== fp.tintKey || force) { fp.tintKey = key; CF.barTint('fp', tints, CF.symbol() + '|' + CF.interval()); }
+    if (fpScan() || force) {
+        var tints = fpTints(), key = Object.keys(tints).join(',');
+        if (key !== fp.tintKey || force) { fp.tintKey = key; CF.barTint('fp', tints, CF.symbol() + '|' + CF.interval()); }
+    }
     lastLabel();
 }
 // the last-price label takes the newest bar's color, which is see-through in footprint mode: give it the candle's color
