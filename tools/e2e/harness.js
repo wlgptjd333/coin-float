@@ -119,4 +119,4 @@ async function open(opts = {}) {
   if (opts.clock) { for (let i = 0; i < 10; i++) { await page.clock.runFor(300); await page.waitForTimeout(150); } } else await page.waitForTimeout(opts.wait || 2500);
   return { browser, ctx, page, errors };
 }
-module.exports = { open, NOW, mockBody };
+module.exports = { open, NOW, mockBody, klines };
