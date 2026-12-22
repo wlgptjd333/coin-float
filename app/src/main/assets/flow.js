@@ -1689,7 +1689,7 @@ function paintDepth(ctx, w, h) {
         }
         ctx.fillStyle = CF.hexA(col, rk === 1 ? 0.96 : rk === 2 ? 0.78 : 0.58); ctx.fillRect(xBar, y - thick / 2, len, thick);     // the wall itself, drawn solid
         if (rk === 1) {
-            ctx.fillStyle = CF.hexA('#FFFFFF', 0.5);
+            ctx.fillStyle = CF.hexA(CF.C.inkHi, 0.5);                  // the bright tip (white was a gap on light themes)
             ctx.fillRect(L ? xBar + len - 2 : xBar, y - thick / 2, 2, thick);
         }
         // the label clears the depth bars beside it too, not just its own wall: on a bar of its own color it was unreadable
@@ -2203,7 +2203,7 @@ function paintLiqLevels(ctx, w, h, levels) {
             ctx.fillStyle = gr;
             ctx.fillRect(x0, y - bh / 2, bw, bh);
             if (rk === 1) {
-                ctx.fillStyle = CF.hexA('#FFFFFF', Math.min(0.55, al * 0.65));
+                ctx.fillStyle = CF.hexA(CF.C.inkHi, Math.min(0.55, al * 0.65));
                 ctx.fillRect(R ? x0 : x0 + bw - 2, y - bh / 2, 2, bh);
             }
             if (!hc.named || hc.named.has(c)) tops.push({ y: y, v: v, col: col, bw: bw, rk: rk });

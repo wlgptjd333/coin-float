@@ -73,3 +73,11 @@ test('고정 범위 매물대: its POC line and tag are the theme\'s gold, like 
     assert.ok(!/'#0b0e11'/i.test(src), 'the tag text follows its background (fgOn)');
     assert.equal((src.match(/C\.goldInk/g) || []).length, 3, 'line, tag background and tag text from C.goldInk');
 });
+
+test('호가 벽 · 예상 청산맵: the tip of the biggest bar is drawn in the theme\'s strong ink, not fixed white', function () {
+    var flow = load.read('flow.js');
+    [cut(flow, 'function paintDepth(', '// resting liquidity within'), cut(flow, 'function paintLiqLevels(', '// the chart\'s own last 500 hours')].forEach(function (src, i) {
+        assert.ok(!/#fff(fff)?\b/i.test(src), (i ? 'liq map' : 'walls') + ': no fixed white (a gap on light themes)');
+        assert.ok(/CF\.hexA\(CF\.C\.inkHi,/.test(src), (i ? 'liq map' : 'walls') + ': tip from C.inkHi (white on dark themes)');
+    });
+});
