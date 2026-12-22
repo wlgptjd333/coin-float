@@ -60,6 +60,28 @@ class MarketDataRepository(
             else -> running && !live
         }
 
+        /**
+         * The watchlist rows that need a 24 h snapshot now. A row fetched within [maxAgeMs] waits;
+         * and a row whose live price already carries the 24 h open ([MarketPrice.dayChangePercent]) shows the live change,
+         * not the snapshot, so its request would only be thrown away.
+         */
+        fun watchlistTickersDue(
+            symbols: Collection<String>,
+            fetchedAt: Map<String, Long>,
+            live: Map<String, MarketPrice>,
+            now: Long,
+            maxAgeMs: Long
+        ): List<String> = symbols.map { it.uppercase() }.distinct().filter { s ->
+            now - (fetchedAt[s] ?: 0L) >= maxAgeMs &&
+                live[s]?.dayChangePercent() == null
+        }
+
+        /**
+         * Whether the chart needs the 24 h snapshot of a symbol: always while its stats row is open (high, low, volume);
+         * with the row folded only the header's 24 h change uses it, and only until the live price carries the 24 h open.
+         */
+        fun dayStatsWanted(statsOpen: Boolean, live: MarketPrice?): Boolean = statsOpen || live?.dayChangePercent() == null
+
         /** After a failed symbol-list download, the next try waits this long. */
         const val VENUE_RETRY_MS = 300_000L
 
@@ -324,6 +346,26 @@ class MarketDataRepository(
     suspend fun fetchKlines(symbol: String, interval: String = "15m", limit: Int = 30): List<KlineItem> = when (Exchange.of(symbol)) {
         Exchange.BINANCE -> binanceClient.fetchKlines(symbol, interval, limit)
         Exchange.HYPERLIQUID -> hyperliquidClient.fetchKlines(symbol, interval, limit)
+    }
+
+    // The newest candles last handed out by [recentKlines], with when they were asked for (unused ones are dropped).
+    private val recentCandles = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<KlineItem>>>()
+
+    /**
+     * The newest [count] candles, like [fetchKlines], but a list asked for before is only brought up to date: its newest
+     * candles are downloaded and appended (see [CandleTail]), and everything only when that does not line up.
+     */
+    suspend fun recentKlines(symbol: String, interval: String, count: Int): List<KlineItem> {
+        val key = symbol.uppercase() + "|" + interval
+        val now = System.currentTimeMillis()
+        recentCandles.entries.removeIf { now - it.value.first > 3_600_000L }
+        val cached = recentCandles[key]?.second
+        val ivMs = HyperliquidClient.intervalMs(interval)
+        val tail = CandleTail.limit(cached, ivMs, now, count)
+        val merged = if (cached != null && tail != null) CandleTail.merge(cached, fetchKlines(symbol, interval, tail), ivMs, count) else null
+        val out = merged ?: fetchKlines(symbol, interval, count)
+        if (out.size >= count) recentCandles[key] = System.currentTimeMillis() to out else recentCandles.remove(key)
+        return out
     }
 
     suspend fun load24hTicker(symbol: String): Ticker24h? {

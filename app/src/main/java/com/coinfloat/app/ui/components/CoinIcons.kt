@@ -26,6 +26,9 @@ import java.util.concurrent.TimeUnit
 object CoinIcons {
     private const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
     private const val MISS_RETRY_MS = 24L * 60 * 60 * 1000
+    // A logo that could not be had for another reason (offline, a server error, no answer) is tried again after this
+    // long, not every time its row is drawn again: scrolling a long list offline started two requests per row each time.
+    private const val FAIL_RETRY_MS = 2L * 60 * 1000
     private const val SIZE_PX = 96                       // decoded size: crisp at 36-44 dp, small in memory
     private const val MAX_ICON_BYTES = 512 * 1024        // cap download size so a broken CDN can't OOM the app
 
@@ -34,6 +37,7 @@ object CoinIcons {
     private val iconScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inFlight = HashMap<String, Deferred<ImageBitmap?>>()
     private val gate = Semaphore(4)                      // a long search list must not open dozens of connections
+    private val failures = com.coinfloat.app.market.RecentFailures(FAIL_RETRY_MS)
     private val http by lazy {
         com.coinfloat.app.market.HttpClients.shared.newBuilder()
             .connectTimeout(8, TimeUnit.SECONDS)
@@ -58,15 +62,25 @@ object CoinIcons {
         val name = cacheKey(base)
         if (name.isEmpty()) return null
         memory.get(name)?.let { return it }
+        if (failures.blocked(name)) return null
         val appCtx = context.applicationContext
         val deferred = synchronized(inFlight) {
             inFlight[name] ?: iconScope.async {
                 try {
-                    fetch(appCtx, name)?.also { memory.put(name, it) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
+                    val icon = try {
+                        fetch(appCtx, name)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (icon != null) {
+                        memory.put(name, icon)
+                        failures.succeeded(name)
+                    } else {
+                        failures.failed(name)
+                    }
+                    icon
                 } finally {
                     synchronized(inFlight) { inFlight.remove(name) }
                 }
