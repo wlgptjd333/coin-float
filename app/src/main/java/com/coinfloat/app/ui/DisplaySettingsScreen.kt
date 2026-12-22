@@ -161,19 +161,14 @@ fun SettingsContent(
                 Column {
                 GroupDivider()
             SwitchRow(
-                title = "24시간 등락률 함께 표시",
+                title = "24시간 등락률",
                 checked = settings.show24hChange,
                 onCheckedChange = onShow24hChangeChange
             )
             GroupDivider()
             SwitchRow(
-                title = "가격에 상승 · 하락 색 쓰기",
-                // names where the colour comes from, so a price that changes with the theme is no surprise
-                subtitle = when {
-                    !settings.priceColorByChange -> null
-                    upDownName == com.coinfloat.app.ui.ChartPalette.THEME_UPDOWN -> "테마를 바꾸면 색도 바뀌어요"
-                    else -> upDownName.ifBlank { settings.upDownScheme.label }
-                },
+                // the colours themselves are the "상승 · 하락 색" row above
+                title = "가격에 상승 · 하락 색",
                 checked = settings.priceColorByChange,
                 onCheckedChange = onPriceColorByChangeChange
             )
