@@ -276,6 +276,28 @@ test('sliders show how far they are filled, and the filled part follows a change
   } finally { await o.browser.close(); }
 });
 
+test('실시간 청산 합산: Bitget liquidations of this coin add up (side, dollars), other coins are left out', async () => {
+  const socks = [], subs = [];
+  const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/bitget/.test(ws.url())) { socks.push(ws); ws.onMessage(m => subs.push(String(m))); } } });
+  try {
+    const { page } = o;
+    await page.evaluate(() => { window.CF.setCfg('liq', 'xex', true); window.CF.setInd('liq', true); }); await page.waitForTimeout(1000);
+    assert.ok(socks.length === 1, 'one Bitget socket');
+    assert.ok(subs.some(m => /"topic":"liquidation"/.test(m) && /usdt-futures/.test(m)), 'subscribed: ' + subs.join(' '));
+    const px = await page.evaluate(() => window.CF.candles().slice(-1)[0].close), T = Date.now();
+    const send = data => socks.forEach(ws => ws.send(JSON.stringify({ arg: { instType: 'usdt-futures', topic: 'liquidation' }, action: 'update', data })));
+    send([{ symbol: 'BTCUSDT', side: 'buy', price: String(px), amount: '250000', ts: String(T) },
+          { symbol: 'BTCUSDT', side: 'sell', price: String(px), amount: '40000', ts: String(T) },
+          { symbol: 'ETHUSDT', side: 'buy', price: '3000', amount: '999999', ts: String(T) }]);
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => { const f = window.__flow, m = f.liq.min, k = Object.keys(m); let L = 0, S = 0, x = 0; k.forEach(i => { L += m[i].L; S += m[i].S; x += m[i].x || 0; }); return { L, S, x, st: f.liq.st.bg }; });
+    assert.deepStrictEqual(r, { L: 250000, S: 40000, x: 290000, st: 'live' });
+    // off again: the socket closes
+    await page.evaluate(() => window.CF.setCfg('liq', 'xex', false)); await page.waitForTimeout(500);
+    assert.strictEqual(await page.evaluate(() => Object.keys(window.__flow.liq.x).length), 0);
+  } finally { await o.browser.close(); }
+});
+
 test('실시간 청산 bubbles: one per candle and side, same sum as the bars, own limit per coin, ring on a new one', async () => {
   const socks = [];
   const o = await open({ viewport: PHONE, app: true, ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); } });

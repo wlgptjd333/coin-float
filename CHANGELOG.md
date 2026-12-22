@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.11] - 2026-12-22
+
+### 실시간 청산
+- 다른 거래소 청산 합산에 Bitget을 추가: Bybit · OKX · Bitget을 같이 더해요(설정 이름 'Bybit · OKX · Bitget 청산 합산'). aggr.trade가 쓰는 것과 같은 Bitget 공개 청산 스트림이고, 이 코인 것만 받아요. Bitget도 Binance처럼 1초에 롱 · 숏 가장 큰 1건씩만 보내요.
+
+---
+
 ## [1.99.10] - 2026-12-22
 
 ### 위키 · 지표 설명
