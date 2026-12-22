@@ -260,3 +260,33 @@ test('a sync state from before conditional writes: the upload when the page hide
     noErrors(d);
   } finally { await d.o.browser.close(); }
 });
+
+test('a cloud copy this device could not take (storage full) is taken at the next sync, and the next edit here does not overwrite it', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    await d.other(o => { o.ls.zzOther = 2; });
+    await d.page.evaluate(() => {
+      const f = Storage.prototype.setItem;
+      window.__full = true;
+      Storage.prototype.setItem = function (k) { if (window.__full && k === 'cf.zzOther') throw new DOMException('full', 'QuotaExceededError'); return f.apply(this, arguments); };
+    });
+    await d.page.evaluate(() => window.__cloud.syncAll());
+    await d.run(5000);
+    assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zzOther')), null, 'not taken: the storage is full');
+    const st = await d.page.evaluate(() => window.CF_CLOUD.rows(() => {})[1].querySelector('small').textContent);
+    assert.match(st, /저장 공간/, 'the status says why, in Korean');
+    await d.page.evaluate(() => { window.__full = false; });  // room again (the user deleted some drawings)
+    await flipBoll(d.page);
+    const mine = await d.page.evaluate(() => window.CF.ind.boll);
+    const back = d.page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
+    await d.run(35000);
+    assert.ok(await back, 'the joined copy was applied');
+    await d.run(10000);
+    const c = chartDoc(d.cloud);
+    assert.strictEqual(c.ls.zzOther, 2, 'the other device\'s change is still in the cloud');
+    assert.strictEqual(c.ls.ind.boll, mine, 'next to this device\'s edit');
+    assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zzOther')), '2', 'and was taken here');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});

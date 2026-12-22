@@ -321,7 +321,9 @@ function saveState() { lsSet(STATE_KEY, state); }
 // the browser's English words were shown as the sync status and in the toast
 // A request that ran out of time (CF.fetch's "timeout") is the same thing to the user.
 function offline(e) { return (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '')) || !!(e && e.message === 'timeout'); }
-function errText(e) { return offline(e) ? '인터넷에 연결되지 않아 동기화하지 못했어요' : (e && e.message) || '동기화하지 못했어요'; }
+// a full storage (the browser's own English words, like a lost connection's)
+function quotaFull(e) { return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22); }
+function errText(e) { return offline(e) ? '인터넷에 연결되지 않아 동기화하지 못했어요' : quotaFull(e) ? '저장 공간이 부족해 동기화하지 못했어요' : (e && e.message) || '동기화하지 못했어요'; }
 function fail(e) { lastError = errText(e); console.warn('sync', lastError); refreshRow(); }
 
 // Settings over the document limit cannot go up until they change: the poll used to find them "changed" every 30 s and ask
@@ -510,11 +512,21 @@ function applyCloud(doc, full, was) {
     if (was != null && hashOf(doc.get()) !== was) return null;
     return applied(doc, full.at, full.ut, full.json);
 }
+// The state is written before the copy is handed over, because applying the chart settings reloads the page. A copy that
+// could not be taken (storage full: sync.js puts the settings back as they were) used to stay counted as taken: what this
+// device held was then "in sync", and its next edit sent that older copy over the other device's changes. The state goes
+// back to what it was, so the next sync takes the copy again.
 function applied(doc, at, ut, text) {
+    var had = state && state.docs ? state.docs[doc.name] : undefined;
     if (state && state.docs) { state.docs[doc.name] = { rev: at, ut: ut, settle: true, settleAt: Date.now(), base: baseOf(doc.name, text) }; saveState(); }
+    try {
+        doc.set(text);                 // the chart settings reload the page here
+    } catch (e) {
+        if (state && state.docs) { if (had) state.docs[doc.name] = had; else delete state.docs[doc.name]; saveState(); }
+        throw e;
+    }
     lastDone = Date.now(); lastError = '';
     if (!doc.reloads) settleSoon(doc);
-    doc.set(text);                     // the chart settings reload the page here
     return null;
 }
 var deleting = false;
