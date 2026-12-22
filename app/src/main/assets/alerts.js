@@ -1322,6 +1322,14 @@ var btn = document.getElementById('alert_btn');
 // from elsewhere (a tap on the order book): an alert at a price
 CF.alertAt = function (price) { openForm(null, { kind: 'line', once: true, p1: price, p2: price, t1: 0, t2: 0, label: '' }); };
 if (btn) btn.onclick = openList;
+// "새로 시작" (sync.js): the built-in alerts only, no saved profiles, no history. The all-alerts switch stays as it is.
+CF.alertsStartOver = function () {
+    readStore();
+    ALERT_PROFILES = [];
+    data.rules = []; data.history = []; data.seen = {}; data.fired = [];
+    action('clear');
+    applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT'], true);
+};
 load();
 if (!hasBridge) {
     store();
