@@ -148,11 +148,17 @@ data class AlertEvent(
 
 /** Candle boundaries of the intervals alerts support (Binance futures candles are aligned to UTC). */
 object AlertTime {
+    /** Hyperliquid's weekly candles open on Thursdays (weeks counted from 1970-01-01), Binance's on Mondays. */
+    private const val WEEK_EPOCH = "1w@epoch"
     private val ms = mapOf(
         "1m" to 60_000L, "3m" to 180_000L, "5m" to 300_000L, "15m" to 900_000L, "30m" to 1_800_000L,
         "1h" to 3_600_000L, "2h" to 7_200_000L, "4h" to 14_400_000L, "6h" to 21_600_000L, "8h" to 28_800_000L, "12h" to 43_200_000L,
-        "1d" to 86_400_000L, "1w" to 604_800_000L
+        "1d" to 86_400_000L, "1w" to 604_800_000L, WEEK_EPOCH to 604_800_000L
     )
+
+    /** The interval as the clock functions here take it: a Hyperliquid weekly rule has its own week. */
+    fun key(symbol: String, interval: String): String =
+        if (interval == "1w" && symbol.startsWith("HL-", ignoreCase = true)) WEEK_EPOCH else interval
     private const val MONDAY = 4 * 86_400_000L          // 1970-01-01 was a Thursday; weekly candles open on Mondays
 
     fun supported(interval: String) = interval in ms
