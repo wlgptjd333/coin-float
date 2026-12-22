@@ -44,4 +44,23 @@ class EdgeSnapTest {
         assertNull(EdgeSnap.onNewScreen(x = 880, viewW = 0, oldScreenW = 1080, newScreenW = 2400))      // not laid out
         assertNull(EdgeSnap.onNewScreen(x = 880, viewW = 200, oldScreenW = 1080, newScreenW = 1080))    // same width
     }
+
+    @Test fun aBoxSavedAtTheRightSideOfTheOtherOrientationIsFlushWhenFirstShown() {
+        // saved flush right in portrait (1080 wide), shown first in landscape (2400 wide): the right side, not x 880
+        assertEquals(2200, EdgeSnap.onFirstLayout(savedX = 880, viewW = 200, screenW = 2400, otherScreenW = 1080, wasFlush = false))
+        // saved flush right in landscape, shown first in portrait
+        assertEquals(880, EdgeSnap.onFirstLayout(savedX = 2200, viewW = 200, screenW = 1080, otherScreenW = 2400, wasFlush = false))
+        // flush when it was taken off, now another width (one more digit)
+        assertEquals(2180, EdgeSnap.onFirstLayout(savedX = 880, viewW = 220, screenW = 2400, otherScreenW = 1080, wasFlush = true))
+        // already flush on this screen
+        assertEquals(880, EdgeSnap.onFirstLayout(savedX = 880, viewW = 200, screenW = 1080, otherScreenW = 2400, wasFlush = true))
+    }
+
+    @Test fun anyOtherBoxKeepsItsSavedSpotWhenFirstShown() {
+        assertNull(EdgeSnap.onFirstLayout(savedX = 500, viewW = 200, screenW = 2400, otherScreenW = 1080, wasFlush = false))
+        assertNull(EdgeSnap.onFirstLayout(savedX = 0, viewW = 200, screenW = 2400, otherScreenW = 1080, wasFlush = false))
+        assertNull(EdgeSnap.onFirstLayout(savedX = -1, viewW = 200, screenW = 2400, otherScreenW = 1080, wasFlush = true))   // never saved
+        assertNull(EdgeSnap.onFirstLayout(savedX = 880, viewW = 0, screenW = 2400, otherScreenW = 1080, wasFlush = true))    // no width yet
+        assertNull(EdgeSnap.onFirstLayout(savedX = 880, viewW = 200, screenW = 1080, otherScreenW = 1080, wasFlush = false)) // square screen
+    }
 }

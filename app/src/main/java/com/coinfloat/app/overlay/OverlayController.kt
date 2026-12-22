@@ -310,7 +310,8 @@ class OverlayController(private val context: Context) {
                 val oldW = oldRight - oldLeft
                 val newW = right - left
                 if (newW > 0) lastBoxW = newW
-                if (oldW != newW) mainHandler.post { keepRightEdge(view, params, oldW, newW) }
+                if (oldW <= 0 && newW > 0) mainHandler.post { placeOnFirstLayout(view, params, newW) }
+                else if (oldW != newW) mainHandler.post { keepRightEdge(view, params, oldW, newW) }
             }
 
             try {
@@ -339,6 +340,9 @@ class OverlayController(private val context: Context) {
     private fun removeOverlayInternal() {
         val view = overlayView
         if (view != null) {
+            val p = layoutParams
+            val w = view.width.takeIf { it > 0 } ?: lastBoxW
+            flushRightX = if (p != null && w > 0 && p.x + w == laidOutScreen.first) p.x else null
             try {
                 windowManager.removeView(view)
                 Log.d(TAG, "Overlay view removed successfully")
@@ -529,6 +533,27 @@ class OverlayController(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Error snapping overlay: ${e.message}")
         }
+    }
+
+    /** The saved x of a box that was flush against the right side when it was last taken off the screen, else null. */
+    private var flushRightX: Int? = null
+
+    /** The box got its first width: one saved flush against the right side is flush on this screen too (see [EdgeSnap.onFirstLayout]). */
+    private fun placeOnFirstLayout(view: OverlayView, params: WindowManager.LayoutParams, viewW: Int) {
+        if (isDragging || overlayView !== view || layoutParams !== params) return
+        val savedX = latestSettings.overlayX
+        val wasFlush = flushRightX != null && flushRightX == savedX
+        flushRightX = null
+        val (screenW, screenH) = getRealScreenSize()
+        val x = EdgeSnap.onFirstLayout(savedX, viewW, screenW, screenH, wasFlush)?.takeIf { it != params.x } ?: return
+        params.x = x
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error placing overlay at the right edge: ${e.message}")
+            return
+        }
+        onPositionSavedListener?.invoke(x, latestSettings.overlayY.takeIf { it >= 0 } ?: params.y)
     }
 
     /** The box got wider or narrower: one snapped to the right side stays flush against it (see [EdgeSnap.keepRight]). */
