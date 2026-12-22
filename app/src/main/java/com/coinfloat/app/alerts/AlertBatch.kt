@@ -99,4 +99,27 @@ object AlertBatch {
         val len = AlertTime.length(interval)
         return maxOf(base, ((batchMs + len - 1) / len).toInt() + 1)
     }
+
+    /**
+     * Where to set an inexact alarm for [at]. Android may deliver one up to 3/4 of its distance late (an hour at most), so
+     * a 4h or 1d close planned hours ahead could ring up to an hour after the candle. Far closes are set to a hop that
+     * even when delivered as late as Android allows lands before [at]; that wake finds nothing due (no network) and plans
+     * again, closer. Closes within 15 minutes keep their own time.
+     */
+    fun inexactHop(now: Long, at: Long): Long {
+        val d = at - now
+        return if (d <= HOP_NEAR_MS) at else now + d * 4 / 7
+    }
+    private const val HOP_NEAR_MS = 15 * 60_000L
+
+    /**
+     * Closed candles a check looks back over: at least [catchUp], and also every candle since the last one seen, up to
+     * [cap]. Doze holds a wake-up 9 to 15 minutes, so with every close checked a 1m rule found 9 to 15 new candles and
+     * only the newest 6 were checked.
+     */
+    fun catchUpSince(interval: String, coverMs: Long, base: Int, seen: Long, now: Long, cap: Int): Int {
+        val len = AlertTime.length(interval)
+        val gap = if (seen <= 0L || now <= seen) 0 else ((now - seen) / len).toInt().coerceAtMost(cap)
+        return maxOf(catchUp(interval, coverMs, base), gap)
+    }
 }

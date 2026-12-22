@@ -398,4 +398,17 @@ class AlertEngineTest {
         assertEquals(6.0, exh1d.range, 0.0)
         assertTrue(exh1d.rsiFilter)
     }
+
+    @Test
+    fun pricesRoundLikeTheWeb() {
+        // toFixed rounds the exact double; 3456.35 is 3456.3499... so the web shows 3,456.3 (the app showed 3,456.4)
+        assertEquals("3,456.3", AlertEngine.fmtP(3456.35))
+        assertEquals("1,234.5", AlertEngine.fmtP(1234.55))
+        assertEquals("2.5", AlertEngine.fmtP(2.5))
+        assertEquals("-3,456.3", AlertEngine.fmtP(-3456.35))
+        assertEquals("1.1", AlertEngine.fmt1(1.15))         // 1.15 is 1.1499...
+        assertEquals("2.67", AlertEngine.fmt2(2.675))
+        assertEquals("0.13", AlertEngine.fmt2(0.125))       // exactly half: away from zero, like toFixed
+        assertEquals("NaN", AlertEngine.fmtP(Double.NaN))
+    }
 }

@@ -506,11 +506,14 @@ object AlertEngine {
         return null
     }
 
-    private fun fmt1(v: Double) = String.format(java.util.Locale.US, "%.1f", v)
-    private fun fmt2(v: Double) = String.format(java.util.Locale.US, "%.2f", v)
+    // Rounded from the exact value of the double, as the web's toFixed does: String.format on a plain Double rounds its
+    // shortest decimal form half up, so 3456.35 (really 3456.349999...) read 3,456.4 in the app and 3,456.3 on the web.
+    private fun exact(v: Double): Any = if (v.isFinite()) java.math.BigDecimal(v) else v
+    fun fmt1(v: Double) = String.format(java.util.Locale.US, "%.1f", exact(v))
+    fun fmt2(v: Double) = String.format(java.util.Locale.US, "%.2f", exact(v))
     fun fmtP(v: Double): String {
         val a = abs(v)
         val dec = when { a >= 1000 -> 1; a >= 1 -> 3; a >= 0.01 -> 5; else -> 8 }
-        return String.format(java.util.Locale.US, "%,.${dec}f", v).trimEnd('0').trimEnd('.')
+        return String.format(java.util.Locale.US, "%,.${dec}f", exact(v)).trimEnd('0').trimEnd('.')
     }
 }
