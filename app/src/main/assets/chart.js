@@ -5563,7 +5563,7 @@ window.CF = {
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
     subSeries: function (key) { return subLive[key]; },
-    compactFormat: COMPACT, atLeast: atLeast, aroundZero: aroundZero, usualStep: usualStep,
+    compactFormat: COMPACT, atLeast: atLeast, aroundZero: aroundZero,
     refreshSub: refreshSub,
     scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol, txtCol: txtCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
@@ -5573,7 +5573,7 @@ window.CF = {
     legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
     noteRow: noteRow, navRow: navRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
-    barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpTextOf: helpTextOf, helpKeys: function () { return Object.keys(SCHEMA).concat(Object.keys(HELP)).filter(function (k, i, a) { return a.indexOf(k) === i && !!helpTextOf(k); }); }, helpBox: helpBox, builtinItem: builtinItem,
+    barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpTextOf: helpTextOf, helpBox: helpBox, builtinItem: builtinItem,
     isHidden: function (k) { return !!hiddenInd[k]; }, venue: function () { return venueOf(symbol); },
     // the candles on screen are this coin's and interval's (the cached copy too; not an old interval's, nor a replay's)
     shown: function () { return !rpActive() && loadedKey === symbol + '|' + interval; }, hlCoin: hlCoin, hlPost: hlPost,
@@ -5631,7 +5631,7 @@ window.CF = {
         bumpLoadSeq: function () { loadSeq++; },
         syncLastMerge: function (v) { lastMerge = !!v; },
         rebuildAfterReplay: function () { D = newD(); computeAllInd(); if (chartType === 'ha') toHA(); setAllData(); },
-        pushLast: pushLast, showPrice: showPrice, reload: reload, tz: tz,
+        pushLast: pushLast, showPrice: showPrice, reload: reload,
         firstIndexAtOrAfter: firstIndexAtOrAfter, spotSymbol: spotSymbol, noSpot: noSpot, markNoSpot: markNoSpot,
         spot: spot, SEC: SEC, venueOf: venueOf, hlCoins: hlCoins, hlGuess: hlGuess,
         started: function () { return started; }, immersive: function () { return immersive; }

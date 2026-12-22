@@ -244,14 +244,13 @@ function shareChart() {
     g.drawImage(shot, 0, head);
     var cs = CF.candles();
     if (!cs.length) { toast('공유할 차트 데이터가 없어요'); return; }
-    var c = cs[cs.length - 1], d = _.tz(c.time), now = new Date();
+    var c = cs[cs.length - 1], now = new Date();
     var symbol = CF.symbol(), interval = CF.interval();
     g.font = '700 ' + Math.round(14 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = C.ink;
     var title = symbol + ' · ' + interval + ' · ' + fmtPrice(c.close);
     g.fillText(title, 10 * dpr, head / 2);
     g.font = '500 ' + Math.round(11 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.fillStyle = C.muted; g.textAlign = 'right';
     g.fillText(now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' · CoinFloat', cv.width - 10 * dpr, head / 2);
-    void d;
     var data = cv.toDataURL('image/png');
     if (window.AndroidBridge && typeof window.AndroidBridge.shareImage === 'function') bridge('shareImage', data.slice(data.indexOf(',') + 1));
     else {
