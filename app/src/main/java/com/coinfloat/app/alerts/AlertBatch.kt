@@ -122,4 +122,24 @@ object AlertBatch {
         val gap = if (seen <= 0L || now <= seen) 0 else ((now - seen) / len).toInt().coerceAtMost(cap)
         return maxOf(catchUp(interval, coverMs, base), gap)
     }
+
+    private const val KEY_CLOCK = "clockAheadMs"
+    private const val CLOCK_MAX_MS = 30_000L
+
+    fun clockAhead(context: Context): Long =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_CLOCK, 0L)
+
+    fun setClockAhead(context: Context, ms: Long) {
+        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val v = ms.coerceIn(0L, CLOCK_MAX_MS)
+        if (p.getLong(KEY_CLOCK, 0L) != v / 1000 * 1000) p.edit().putLong(KEY_CLOCK, v / 1000 * 1000).apply()
+    }
+
+    /**
+     * The wait after a close before checking. A phone clock running ahead of the exchange's woke the check before the
+     * candle had closed there: every check came back without its candle and was repeated 30 s later, a second wake-up
+     * at every close. The lead the exchange's last answer showed is waited out too (up to 30 s; a phone behind waits as
+     * usual).
+     */
+    fun settleMs(base: Long, aheadMs: Long): Long = base + aheadMs.coerceIn(0L, CLOCK_MAX_MS)
 }

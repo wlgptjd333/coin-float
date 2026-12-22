@@ -184,4 +184,17 @@ class AlertBatchTest {
         assertFalse(com.coinfloat.app.alerts.AlertScheduler.softOnly(soft = true, screenOn = true))
         assertFalse(com.coinfloat.app.alerts.AlertScheduler.softOnly(soft = false, screenOn = false))
     }
+
+    @Test
+    fun aFastPhoneClockIsWaitedOut() {
+        // as before for a phone in time or behind
+        assertEquals(2_500L, AlertBatch.settleMs(2_500L, 0L))
+        assertEquals(2_500L, AlertBatch.settleMs(2_500L, -4_000L))
+        // 6 s ahead: the check waits until the exchange's close plus the usual moment, instead of a miss and a repeat
+        assertEquals(8_500L, AlertBatch.settleMs(2_500L, 6_000L))
+        // a broken clock is not waited out for minutes
+        assertEquals(32_500L, AlertBatch.settleMs(2_500L, 600_000L))
+        val next = AlertBatch.wakeAt(setOf("5m"), day0 + 7 * min, 0L, AlertBatch.settleMs(2_500L, 6_000L))
+        assertEquals(day0 + 10 * min + 8_500L, next)
+    }
 }
