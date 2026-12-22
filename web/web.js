@@ -374,9 +374,9 @@ window.AndroidBridge = {
     backState: function (v) { pageOpen = v === '1'; queueHistory(); }
 };
 
-// The page's own top bar from the first paint: this file runs right after the page's markup and before chart.js, so the
-// bar, the coin's name and the chart's size are final before anything is drawn. They used to change at 'load', after the
-// chart had been laid out and painted for the app's bar (the buttons jumped down a row and the chart was resized).
+// The page's own top bar from the first paint: the deployed page has it in its markup (tools/site/page.js), and this file,
+// run right after the markup and before chart.js, writes the coin's name, so the bar and the chart's size are final before
+// the chart is drawn. The classes are added here too, for a page served without that step (tools/preview/Serve.java).
 var firstSym = (function () { var p = new URLSearchParams(location.search); return clean(p.get('s')) || clean(readLast().s) || 'BTCUSDT'; })();
 (function () {
     var st = document.createElement('style');

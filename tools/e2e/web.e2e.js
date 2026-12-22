@@ -68,6 +68,36 @@ test('web: the page\'s top bar, coin name and tab title are in place before the 
   } finally { await o.browser.close(); }
 });
 
+test('web: a paint while web.js is still on its way already shows the page\'s own bar (slow phone, busy computer)', async () => {
+  // The page used to get its bar only when web.js ran: a paint before that (the scripts still downloading) showed the app's
+  // bar and the built-in BTCUSDT, and then the buttons, the chart and the name jumped. Here web.js comes 1.5 s late.
+  const o = await open({ wait: 50, init: () => {
+    window.__shift = 0;
+    try { new PerformanceObserver(l => l.getEntries().forEach(e => { window.__shift += e.value; })).observe({ type: 'layout-shift', buffered: true }); } catch (e) { /* none */ }
+  } });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.route(/\/web\.js/, async route => { await new Promise(r => setTimeout(r, 1500)); route.continue(); });
+    const nav = o.page.goto(base + '?s=ETHUSDT&i=1h');
+    await o.page.waitForFunction(() => document.getElementById('sheet_bg'), null, { timeout: 5000 });
+    await o.page.waitForTimeout(600);
+    const early = await o.page.evaluate(() => ({ ran: !!window.AndroidBridge, cls: document.getElementById('app').className, name: document.getElementById('sym_name').textContent,
+      exit: getComputedStyle(document.getElementById('exit_btn')).display, sym: getComputedStyle(document.getElementById('sym_btn')).display }));
+    assert.strictEqual(early.ran, false, 'web.js has not run yet');
+    assert.match(early.cls, /\bweb\b/); assert.match(early.cls, /\bimmersive\b/);
+    assert.strictEqual(early.sym, 'flex', 'the coin button is there');
+    assert.strictEqual(early.exit, 'none', 'no app ✕');
+    assert.notStrictEqual(early.name, 'BTCUSDT', 'not the built-in coin');
+    await nav;
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.CF.symbol() === 'ETHUSDT', null, { timeout: 10000 });
+    await o.page.waitForTimeout(800);
+    const r = await o.page.evaluate(() => ({ shift: window.__shift, name: document.getElementById('sym_name').textContent }));
+    assert.strictEqual(r.name, 'ETHUSDT');
+    assert.ok(r.shift < 0.03, 'layout shift ' + r.shift.toFixed(4));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('web: a link to a coin that does not load is not remembered for the next visit', async () => {
   const o = await open({ wait: 50, fail: url => /symbol=FOOUSDT/.test(url) });
   try {

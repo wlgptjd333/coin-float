@@ -1,0 +1,37 @@
+// The web version's index.html, made from the app's chart.html. pages.yml runs this when it assembles the site, and the
+// browser tests (tools/e2e/harness.js) serve the page it makes, so the tests see what is deployed.
+//   node tools/site/page.js app/src/main/assets/chart.html > _site/index.html
+//
+// - web.js (coin search, address bar, tab title; it stands in for the app) goes right before chart.js.
+// - The page's own top bar is in the markup (#app.web.immersive, the app's ✕ hidden), so the first paint already has it:
+//   web.js used to add it as it ran, and a paint that came before (a slow phone, a busy computer) showed the app's bar
+//   first, and the buttons and the chart jumped.
+// - lightweight-charts.js (about 200 KB) moves from <head> to just before chart.js, after web.js: in <head> it held back
+//   the first paint and web.js (whose early request for the first candles then went out later).
+'use strict';
+var LWC = '<script src="lightweight-charts.js"></script>';
+
+function webPage(html) {
+    var steps = [
+        ['<title>CoinFloat Chart</title>', '<title>CoinFloat</title>\n' +
+            '<meta name="description" content="코인 선물 차트와 지표, 알람. 거래소 계정 없이 바로 써요.">\n' +
+            '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg">\n' +
+            '<meta name="theme-color" content="#131722">'],
+        [LWC + '\n</head>', '<style>#app.web #exit_btn { display: none !important; }</style>\n</head>'],
+        ['<div id="app" class="rail-closed">', '<div id="app" class="rail-closed web immersive">'],
+        // the coin's name is web.js's to write (the address's coin, else the last one): a paint before it ran showed BTCUSDT
+        ['<span id="sym_name">BTCUSDT</span>', '<span id="sym_name"></span>'],
+        ['<script src="chart.js"></script>', '<script src="web.js"></script>\n' + LWC + '\n<script src="chart.js"></script>']
+    ];
+    steps.forEach(function (s) {
+        var i = html.indexOf(s[0]);
+        // chart.html changed under this file: fail the build rather than deploy a page without its web parts
+        if (i < 0 || html.indexOf(s[0], i + 1) >= 0) throw new Error('chart.html: expected exactly one ' + JSON.stringify(s[0]));
+        html = html.slice(0, i) + s[1] + html.slice(i + s[0].length);
+    });
+    return html;
+}
+
+module.exports = { webPage: webPage };
+
+if (require.main === module) process.stdout.write(webPage(require('fs').readFileSync(process.argv[2], 'utf8')));
