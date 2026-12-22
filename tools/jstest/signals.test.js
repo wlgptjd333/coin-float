@@ -10,7 +10,7 @@ function load(secs, cs, env) {
         C: {}, ind: {}, defineSettings: noop, onData: noop, legendItems: noop, scheduleLegend: noop, redrawNow: noop,
         S: function () { return { sc: env.sc !== false, len: 20, auto: true, low: true, high: false }; },
         candles: function () { return cs; }, secs: function () { return secs; }, interval: function () { return secs === 900 ? '15m' : '1h'; },
-        symbol: function () { return 'BTCUSDT'; }, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + secs; }
+        symbol: function () { return 'BTCUSDT'; }, shown: env.shown, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + secs; }
     };
     var ctx = { window: { CF: CF }, setInterval: noop, fetch: env.fetch || function () { return new Promise(function () {}); }, Math: Math, JSON: JSON,
                 Date: env.Date || Date, document: { hidden: false } };
@@ -107,4 +107,49 @@ test('Sell Climax switched off and on again shows its marks at once', async func
     env.sc = true; clock += 60000; S.scLoad(); await tick();
     assert.equal(calls, 2, 'fetched again right away');
     assert.equal(S.sc.hours.length, 1499);
+});
+
+test('the qualifying hours are the same as sorting each trailing window (the window is kept sorted as it slides)', function () {
+    // the former way, kept here as the reference
+    function reference(hs) {
+        var out = [], dp = hs.map(function (x) { return x.v > 0 ? (2 * x.b - x.v) / x.v : 0; });
+        for (var i = 30; i < hs.length; i++) {
+            if (dp[i] >= 0) continue;
+            var win = dp.slice(Math.max(0, i - 300), i).sort(function (a, b) { return a - b; });
+            var lo10 = win[Math.floor((win.length - 1) * 0.1)], hi90 = win[Math.floor((win.length - 1) * 0.9)];
+            if (hi90 <= lo10 + 1e-6 || dp[i] > lo10) continue;
+            var minL = Infinity, vs = 0;
+            for (var j = i - 20; j < i; j++) { if (hs[j].l < minL) minL = hs[j].l; vs += hs[j].v; }
+            var vr = vs > 0 ? hs[i].v / (vs / 20) : 0;
+            if (!(hs[i].l < minL && vr >= 2)) continue;
+            out.push({ t: hs[i].t, dp: dp[i], vr: vr });
+        }
+        return out;
+    }
+    var S = load(3600, []), seed = 7;
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    [hours(), hours().slice(0, 299), hours().slice(0, 302)].concat([0, 1, 2].map(function (k) {
+        var hs = [], p = 100;
+        for (var i = 0; i < 1499; i++) {
+            p *= 1 + (rnd() - 0.5) * 0.02;
+            var v = rnd() < 0.05 ? 50 + rnd() * 100 : 5 + rnd() * 20, b = k === 2 ? Math.round(rnd() * 4) / 4 * v : rnd() * v;   // k 2: many equal values
+            hs.push({ t: T0 + i * 3600, h: p * 1.01, l: rnd() < 0.05 ? p * 0.95 : p * 0.99, v: k === 1 && i % 50 === 0 ? 0 : v, b: b, q: v * p });
+        }
+        return hs;
+    })).forEach(function (hs, n) {
+        var got = S.scHits(hs).map(function (x) { return { t: x.h.t, dp: x.dp, vr: x.vr }; });
+        var want = reference(hs);
+        assert.equal(JSON.stringify(got), JSON.stringify(want), 'set ' + n + ': ' + got.length + ' vs ' + want.length);
+        if (n >= 3) assert.ok(got.length > 0, 'set ' + n + ' has marks');
+    });
+});
+
+test('on a 1h chart whose candles are still on their way, the same 1,500 hours are not downloaded alongside them', async function () {
+    var calls = 0, loaded = false;
+    var env = { shown: function () { return loaded; }, fetch: function () { calls++; return new Promise(function () {}); } };
+    var S = load(3600, [], env);
+    S.scLoad();
+    assert.equal(calls, 0, 'waits for the chart');
+    loaded = true; S.scLoad();                                            // on screen but not live: asked as before
+    assert.equal(calls, 1);
 });

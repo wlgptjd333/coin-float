@@ -1,14 +1,16 @@
 {
   "name": "CoinFloat",
   "short_name": "CoinFloat",
-  "description": "Binance USDT-M futures chart with indicators, order flow and alerts",
+  "description": "코인 선물 차트와 지표, 알람. 거래소 계정 없이 바로 써요.",
   "lang": "ko",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#131722",
   "theme_color": "#131722",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
   ]
 }

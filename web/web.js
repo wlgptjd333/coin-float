@@ -26,7 +26,7 @@ function syncUrl() {
 // While the tab is visible, reuse the chart's own top-bar readout (#top_price / #top_chg) so zero extra WebSocket is kept
 // open. Only when the tab is hidden (chart sockets close) do we open the lightweight mini-ticker stream after a 2s delay.
 var WS_URL = 'wss://fstream.binance.com/market/stream';
-var tf = { sym: null, ws: null, delay: 1000, timer: 0, bgTimer: 0, ping: 0, shown: '', obs: null };
+var tf = { sym: null, ws: null, delay: 1000, upAt: 0, last: 0, probeAt: 0, timer: 0, bgTimer: 0, ping: 0, shown: '', obs: null };
 function setTitle(text) { if (text !== tf.shown) { tf.shown = text; document.title = text; } }
 function closeTitleWs() {
     if (tf.ws) { tf.ws.onclose = null; try { tf.ws.close(); } catch (e) { /* closing */ } tf.ws = null; }
@@ -69,13 +69,24 @@ function connectTitle() {
         try { ws = new WebSocket(hl ? HL_WS : WS_URL); } catch (e) { retryTitle(); return; }
         tf.ws = ws;
         ws.onopen = function () {
-            tf.delay = 1000;
-            if (hl) {
-                ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: coin } }));
-                tf.ping = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);
-            } else ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: [name], id: 1 }));
+            tf.upAt = tf.last = Date.now(); tf.probeAt = 0;
+            if (hl) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: coin } }));
+            else ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: [name], id: 1 }));
+            // A socket can die without a close event (a laptop waking up, a change of network): the title then showed the
+            // price from before for many minutes. Hyperliquid answers the ping every 30 s; Binance, quiet for 30 s, is asked
+            // a question. No word by the next look (30 s on) and the socket is replaced. (Hyperliquid also drops idle sockets.)
+            tf.ping = setInterval(function () {
+                var now = Date.now();
+                if (tf.ws !== ws) return;
+                if (hl ? now - tf.last >= 70000 : tf.probeAt && now - tf.probeAt >= 25000) { ws.onclose = null; try { ws.close(); } catch (e) { /* gone */ } dropTitleWs(ws); return; }
+                try {
+                    if (hl) ws.send('{"method":"ping"}');
+                    else if (now - tf.last >= 25000 && !tf.probeAt) { tf.probeAt = now; ws.send(JSON.stringify({ method: 'LIST_SUBSCRIPTIONS', id: 3 })); }
+                } catch (e) { /* closing */ }
+            }, 30000);
         };
         ws.onmessage = function (e) {
+            tf.last = Date.now(); tf.probeAt = 0;
             var m; try { m = JSON.parse(e.data); } catch (err) { return; }
             var d = hl ? m && m.channel === 'activeAssetCtx' && m.data && m.data.coin === coin && m.data.ctx && { c: +m.data.ctx.midPx || +m.data.ctx.markPx, o: +m.data.ctx.prevDayPx }
                 : m && m.stream === name && m.data;
@@ -86,18 +97,26 @@ function connectTitle() {
             var pct = open > 0 ? (close - open) / open * 100 : null;
             setTitle(price + (pct == null ? '' : ' ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%') + ' ' + shortName(sym));
         };
-        ws.onclose = function () { clearInterval(tf.ping); tf.ping = 0; if (tf.ws === ws) { tf.ws = null; retryTitle(); } };
+        ws.onclose = function () { dropTitleWs(ws); };
     };
     if (hl && !hlNames[sym] && window.CF && typeof window.CF.hlCoin === 'function') {
         window.CF.hlCoin(sym).then(function (c) { hlNames[sym] = c; openWith(c); }, function () { openWith(hlGuess(sym)); });
     } else openWith(hlNames[sym] || hlGuess(sym));
 }
+function dropTitleWs(ws) { if (tf.ws !== ws) return; clearInterval(tf.ping); tf.ping = 0; tf.ws = null; retryTitle(); }
+// The wait grows while a connection keeps failing, and starts over only after one stayed up for a while: it used to start
+// over the moment a socket opened, so a server that took the connection and dropped it again was asked every second.
 function retryTitle() {
     clearTimeout(tf.timer);
     if (!document.hidden || !tf.sym) return;
-    tf.timer = setTimeout(function () { if (document.hidden && !tf.ws && tf.sym) connectTitle(); }, tf.delay);
-    tf.delay = Math.min(tf.delay * 2, 30000);
+    var d = window.CF && window.CF.nextDelay ? window.CF.nextDelay(tf, 30000) : 30000;
+    tf.timer = setTimeout(function () { if (document.hidden && !tf.ws && tf.sym) connectTitle(); }, d);
 }
+// back online while the tab is in the background: the title's price comes back now, not after the retry's wait
+window.addEventListener('online', function () {
+    if (!document.hidden || tf.ws || !tf.sym) return;
+    clearTimeout(tf.timer); tf.timer = 0; tf.delay = 1000; connectTitle();
+});
 document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
         clearTimeout(tf.bgTimer);
@@ -118,11 +137,12 @@ function hlGuess(key) { var p = key.slice(3).split('-'); return p.length > 1 ? p
 // The list waits for both exchanges, and fetch() itself gives up only after minutes: one exchange that did not answer kept the
 // whole list at "불러오는 중…". With no answer after LIST_WAIT it counts as failed and the list shows the other's coins (a
 // slow download that has started is left to finish).
+// The request goes through the chart's own helper (CF.fetch): while Binance has told this browser to wait (429, or a 418 ban
+// that grows each time it is ignored) the list does not ask it either; it used to, and so could lengthen the ban for the
+// whole page. Its 429 / 418 answers are noted for the chart's requests too.
 var LIST_WAIT = 10000;
 function timedFetch(url, opt) {
-    var ctl = typeof AbortController === 'function' ? new AbortController() : null, t = 0;
-    if (ctl) { opt = Object.assign({}, opt || {}, { signal: ctl.signal }); t = setTimeout(function () { ctl.abort(); }, LIST_WAIT); }
-    return fetch(url, opt).then(function (r) { clearTimeout(t); return r.json(); }, function (e) { clearTimeout(t); throw e; });
+    return window.CF.fetch(url, opt, null, LIST_WAIT).then(function (r) { return r.json(); });
 }
 function hlPost(body) { return timedFetch(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 // one market group (the main market, or a HIP-3 deployer such as XYZ with stocks and commodities) as search rows
@@ -323,6 +343,27 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
     if (app) { app.classList.add('web'); app.classList.add('immersive'); }
     if (name) name.textContent = /^HL-/.test(firstSym) ? hlGuess(firstSym) + ' · HL' : firstSym;
     setTitle(shortName(firstSym) + ' · CoinFloat');
+})();
+
+// The first candles are asked for here, while the browser is still loading and running the chart's scripts (about 1.2 MB):
+// the request used to go out only after all of them had run and the page's 'load' had fired. chart.js takes this answer
+// (window.__cfEarly) for its first request when that is the same address, once; anything else is asked for as before.
+// The interval is worked out the way loadSymbol does it: the address's ?i=, else the interval this browser last used.
+(function () {
+    if (/^HL-/.test(firstSym) || typeof fetch !== 'function') return;  // Hyperliquid needs the coin's exact name first
+    var IVS = /^(1m|3m|5m|15m|30m|1h|2h|4h|6h|8h|12h|1d|3d|1w|1M)$/;
+    var norm = function (v) { v = String(v || '').trim(); return IVS.test(v) ? v : IVS.test(v.toLowerCase()) ? v.toLowerCase() : '15m'; };
+    var i = new URLSearchParams(location.search).get('i') || readLast().i || '', stored = null;
+    try { stored = JSON.parse(localStorage.getItem('cf.interval')); } catch (e) { /* none */ }
+    var iv = IVS.test(i) ? i : stored != null ? norm(stored) : norm(i || '15m');
+    var url = 'https://fapi.binance.com/fapi/v1/klines?symbol=' + encodeURIComponent(firstSym) + '&interval=' + iv + '&limit=1500';   // chart.js REST, PAGE
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var p = new Promise(function (res, rej) {
+        var t = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, 20000);   // chart.js's own limit
+        fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) { clearTimeout(t); res(r); }, function (e) { clearTimeout(t); rej(e); });
+    });
+    p.catch(function () { /* chart.js asks again */ });
+    window.__cfEarly = { url: url, at: Date.now(), p: p };
 })();
 
 window.addEventListener('load', function () {

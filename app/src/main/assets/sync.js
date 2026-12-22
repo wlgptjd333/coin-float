@@ -209,5 +209,7 @@ CF.openSync = function (backFn) {
     ]);
     CF.openSheet('계정 · 설정 동기화', rows, null, backFn);
 };
-CF.syncData = { collect: collect, importText: importText, collectSync: collectSync, applySync: function (o) { apply(validate(o), true); }, startedOverSince: startedOverSince, startOver: startOver };
+// a localStorage key whose value is part of collectSync() (the web's alert store is read into it as "alerts")
+function inSync(k) { if (typeof k !== 'string' || k.indexOf(PREFIX) !== 0) return false; var n = k.slice(PREFIX.length); return !isCacheKey(n) && !isDeviceKey(n); }
+CF.syncData = { inSync: inSync, collect: collect, importText: importText, collectSync: collectSync, applySync: function (o) { apply(validate(o), true); }, startedOverSince: startedOverSince, startOver: startOver };
 })();
