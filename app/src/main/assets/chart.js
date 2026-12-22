@@ -777,11 +777,12 @@ function stepInd(i) {
         else D.rsiMa[i] = (D.rsiCs[i] - D.rsiCs[i - rl]) / rl;
     }
     if (ind.macd !== false) {
-        var af = 2 / (P.fast + 1), as = 2 / (P.slow + 1), ag = 2 / (P.sig + 1);
-        D.e12[i] = i === 0 ? close : D.e12[i - 1] + af * (close - D.e12[i - 1]);
-        D.e26[i] = i === 0 ? close : D.e26[i - 1] + as * (close - D.e26[i - 1]);
-        var fastV = P.oscS ? (i >= P.fast - 1 ? (D.cs[i] - (i >= P.fast ? D.cs[i - P.fast] : 0)) / P.fast : null) : D.e12[i];
-        var slowV = P.oscS ? (i >= P.slow - 1 ? (D.cs[i] - (i >= P.slow ? D.cs[i - P.slow] : 0)) / P.slow : null) : D.e26[i];
+        var ag = 2 / (P.sig + 1);
+        // fast / slow averages like ta.ema (and the EMA lines, the alerts): the first value is the SMA of the first
+        // `length` closes. Seeded with the very first close, the line was off for the first ~130 candles loaded (81% at
+        // its first point) and its signal crosses fell on other candles than TradingView's.
+        var fastV = D.e12[i] = avgAt(D.e12, i, P.fast, P.oscS ? 'sma' : 'ema');
+        var slowV = D.e26[i] = avgAt(D.e26, i, P.slow, P.oscS ? 'sma' : 'ema');
         D.macd[i] = i >= P.slow - 1 && fastV != null && slowV != null ? fastV - slowV : null;
         D.mcs[i] = (i > 0 ? D.mcs[i - 1] : 0) + (D.macd[i] == null ? 0 : D.macd[i]);
         if (D.macd[i] == null) { D.sig[i] = null; D.hist[i] = null; }
@@ -3093,10 +3094,10 @@ function paintFrvp(ctx, d, selected) {
     }
     var py = yOf(vp.lo + (vp.poc + 0.5) * vp.step);
     if (py != null) {
-        ctx.strokeStyle = 'rgba(240,185,11,.9)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x1, py); ctx.lineTo(x2, py); ctx.stroke();
+        ctx.strokeStyle = hexA(C.goldInk, 0.9); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x1, py); ctx.lineTo(x2, py); ctx.stroke();
         var pt = 'POC ' + fmtPrice(vp.lo + (vp.poc + 0.5) * vp.step), pw = chart.paneSize(0).width; ctx.font = '600 10.5px -apple-system, Roboto, sans-serif';
         var tw = ctx.measureText(pt).width + 10;                     // right of the range, or inside it when the edge is near
-        label(ctx, pt, x2 + 4 + tw < pw ? x2 + 4 : Math.max(2, x2 - tw - 2), py - (x2 + 4 + tw < pw ? 0 : 12), 'rgba(240,185,11,.9)', '#0b0e11');
+        label(ctx, pt, x2 + 4 + tw < pw ? x2 + 4 : Math.max(2, x2 - tw - 2), py - (x2 + 4 + tw < pw ? 0 : 12), hexA(C.goldInk, 0.9), fgOn(C.goldInk));
     }
     if (selected) { handle(ctx, a); handle(ctx, b); }
 }
