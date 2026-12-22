@@ -200,6 +200,16 @@ test('an anchored VWAP on the forming 1m candle still shows on the hourly chart'
     assert.equal(s.avwapOf({ id: 2, type: 'avwap', a: { time: T0 + 10 * 3600, price: 1 } }), null, 'one in the future has no candle');
 });
 
+test('an anchored VWAP from before the first loaded candle is not summed from candle 0', function () {
+    var s = geo([AVWAP], '1m', rows(60, 30));
+    var d = { id: 1, type: 'avwap', a: { time: T0 - 2 * 86400, price: 100 } };   // a 15m candle two days back
+    assert.equal(s.avwapOf(d), null, 'drawn from the first 1m candle with a wrong value and label');
+    s.candles = rows(60, 30).map(function (c) { c.time -= 3 * 86400; return c; }).concat(rows(60, 30));   // older history came in
+    assert.ok(s.avwapOf(d), 'drawn again once its candle is loaded');
+    s.candles = rows(900, 10); d = { id: 2, type: 'avwap', a: { time: T0 + 7 * 60, price: 100 } };   // inside the first 15m candle
+    assert.equal(s.avwapOf(d).i0, 0);
+});
+
 test('a position drawn on 15m counts the first hourly candle after its entry', function () {
     // entry at 02:15 inside the 02:00 hourly candle; the 03:00 candle reaches the target
     var s = geo([['var posCache', 'function paintPosition(']], '1h', rows(3600, 6, function (i) { return i === 3 ? 120 : 100; }));
@@ -207,6 +217,15 @@ test('a position drawn on 15m counts the first hourly candle after its entry', f
     var o = s.positionOutcome(d);
     assert.equal(o.kind, 'target', 'the 03:00 candle was skipped');
     assert.equal(o.i, 3);
+});
+
+test('a position entered before the first loaded candle shows no outcome until those candles are loaded', function () {
+    var older = rows(3600, 4, function (i) { return i === 2 ? 80 : 100; });                     // the stop (90) was hit at 02:00
+    var s = geo([['var posCache', 'function paintPosition(']], '1h', older.slice(3).concat(rows(3600, 6).map(function (c) { c.time += 4 * 3600; c.high = c.low = c.close = 100; return c; })));
+    var d = { id: 1, type: 'long', a: { time: T0 + 900, price: 100 }, b: { time: T0 + 9 * 3600, price: 110 }, c: { time: T0 + 900, price: 90 } };
+    assert.equal(s.positionOutcome(d), null, 'it read open: the stop at 02:00 is not loaded');
+    s.candles = older.concat(s.candles.slice(1));
+    assert.equal(s.positionOutcome(d).kind, 'stop');
 });
 
 test('an anchored VWAP tapped right of the newest candle starts on the newest, so it is drawn and can be tapped', function () {
@@ -271,4 +290,32 @@ test('a line drawn over a position box is picked near the line; the box anywhere
     assert.equal(s.hitDrawing({ x: 110, y: 230 }), box2, 'of two boxes on top of each other, the one on top');
     s.DR.list = [box, line];
     assert.equal(s.hitDrawing({ x: 400, y: 50 }), null, 'nothing there');
+});
+
+test('a drag that starts on a locked drawing is left to the chart (it pans); a tap still selects it', function () {
+    var s = geo([['// A locked drawing does not hold the finger', 'function local('], ['function onDown(', '// A drag that does not finish'],
+        ['// the chart\'s click after a tap on a locked drawing', 'chart.subscribeClick']], '1h', rows(3600, 10));
+    var box = { id: 7, type: 'rect', lock: true, a: { time: T0, price: 300 }, b: { time: T0 + 5 * 3600, price: 250 } }, opened = [], held = 0;
+    s.DR = { list: [box], tool: null, draft: null, hidden: false, sel: null, redraw: function () {}, save: function () {} };
+    s.rpPicking = function () { return false; }; s.inMain = function () { return true; }; s.local = function (e) { return { x: e.x, y: e.y }; };
+    s.wrap = { setPointerCapture: function () { held++; } }; s.hitDrawing = function () { return box; }; s.hitHandle = function () { return null; };
+    s.refreshRail = function () {}; s.drawingVisible = function () { return true; }; s.px = function (a) { return a; };
+    s.openDrawingSettings = function (d) { opened.push(d.id); }; s.Date = Date;
+    var stopped = 0;
+    var ev = function (x) { return { x: x, y: 200, pointerId: 1, isPrimary: true, target: {}, stopPropagation: function () { stopped++; }, preventDefault: function () {} }; };
+    // a drag: nothing is held, so the chart's own touch / mouse events go on and it pans
+    s.onDown(ev(140)); s.onMove(ev(170)); s.onUp(ev(170));
+    assert.equal(s.gesture, null, 'the drag was taken as a drawing gesture: the chart could not pan');
+    assert.equal(held + stopped, 0, 'the pointer was captured or stopped');
+    assert.equal(s.takeLockedTap(), false, 'a drag is no tap');
+    assert.equal(s.DR.sel, null);
+    // a tap: selected once the chart's click has run; a second tap opens its settings
+    s.onDown(ev(140)); s.onUp(ev(141));
+    assert.equal(s.takeLockedTap(), true); assert.equal(s.DR.sel, 7);
+    s.onDown(ev(140)); s.onUp(ev(140)); s.takeLockedTap();
+    assert.deepEqual(opened, [7]);
+    // an unlocked drawing is still moved by a drag
+    box.lock = false; s.DR.sel = null;
+    s.onDown(ev(140));
+    assert.equal(s.gesture.mode, 'move');
 });

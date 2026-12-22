@@ -72,12 +72,14 @@ function panes(ind, store) {
         pts: function () { return []; }, ptAt: function () { return null; }, liveUpd: noop, histPts: function () { return []; },
         legCol: String, lineInk: String, spot: { vals: null }, spotOn: function () { return true; }, spotCvd: function () { return []; },
         spotMine: function () { return false; }, cvdPeriod: function () { return 0; },
-        paneResize: null, paneResizeEndT: 0, paneDragEndT: 0, paneGripTap: { sep: 0, t: 0 }
+        paneResize: null, paneResizeEndT: 0, paneDragEndT: 0, paneGripTap: { sep: 0, t: 0 },
+        paneRowEls: [], chartEl: { clientHeight: H }, fitPaneOverflow: noop, fillPaneValues: noop, lastLegendI: -1
     };
     ctx.applyIndicators = function () { ctx.applySubs(); };
     vm.createContext(ctx);
     var src = load.read('chart.js');
     vm.runInContext(cut(src, '// ---- bottom panes', '// ---- spot CVD') + cut(src, 'function finishPaneResize', 'function makePaneGrip') +
+        cut(src, 'var paneTagRoom = {}', 'var openTag = null') +
         '\nthis.__x = { get lay() { return paneLay; }, get vis() { return visGroups; } };', ctx);
     ['oi', 'liq'].forEach(function (k) {
         ctx.SUBS[k] = { create: function (pane, sid) { return { line: chart.addSeries('line', sid ? { priceScaleId: sid } : {}, pane) }; }, setData: noop };
@@ -157,4 +159,28 @@ test('an indicator switched on while the panes are merged opens the folded pane 
     assert.deepEqual(s.x.lay.groups[0], ['cvd', 'oi', 'rsi', 'macd']);
     assert.equal(s.ctx.isCol(s.x.vis[0].g), false, 'MACD went into the folded strip, its lines hidden');
     assert.match(lines(s, 1), /V/);
+});
+
+test('an indicator taken out of a folded pane does not take the fold along', function () {
+    var s = panes({ rsi: true, cvd: true, liq: true });
+    assert.equal(s.ctx.isCol(s.x.vis[1].g), true, 'CVD and liquidations start folded');
+    s.ctx.paneMoveTo('cvd', { gap: 2 });                  // dragged out below: a pane of its own
+    assert.equal(s.x.vis.map(function (v) { return v.keys.join(); }).join(' | '), 'rsi | liq | cvd');
+    assert.equal(s.ctx.isCol(s.x.vis[2].g), false, 'the new CVD pane was a folded strip');
+    assert.equal(s.ctx.isCol(s.x.vis[1].g), true, 'the pane it left stays folded');
+    s.ctx.paneAct('liq', 'main');                         // onto the candles, then back into a pane of its own
+    assert.equal(s.x.lay.col.liq, undefined);
+    s.ctx.paneAct('liq', 'split');
+    assert.equal(s.ctx.isCol(s.x.vis[s.x.vis.length - 1].g), false, 'liquidations came back folded');
+});
+
+test('a CVD setting change leaves the spot line\'s scale where the name row put it', function () {
+    var s = panes({ cvd: true });
+    s.ctx.paneAct('cvd', 'col');                          // open the pane: it has a name row now
+    s.ctx.paneRowEls = [{ getAttribute: function () { return '1'; } }];
+    s.ctx.fitPaneTags();                                  // as after the rebuild
+    var spot = s.chart._panes[1].scales.cvd_spot;
+    assert.equal(spot.scaleMargins.top, 0.06);
+    s.ctx.cfg.cvd.width = 3; s.ctx.applySubs();           // the ⚙ sheet
+    assert.equal(spot.scaleMargins.top, 0.06, 'the spot line\'s scale went back to 0.1 at the top until the next rebuild');
 });

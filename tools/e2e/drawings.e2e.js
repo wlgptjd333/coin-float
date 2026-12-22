@@ -95,3 +95,28 @@ test('a drawing hidden on the new interval is not left selected', async () => {
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('a drag that starts on a locked line pans the chart; a click on it still selects it', async () => {
+  const o = await open({ viewport: { width: 1200, height: 800 } });
+  try {
+    const { page } = o;
+    const at = await page.evaluate(() => {
+      const cf = window.__cf, DR = cf.DR, c = cf.candles[cf.candles.length - 30];
+      DR.list.push({ id: DR.nextId++, type: 'hline', lock: true, a: { time: c.time, price: c.close } });
+      DR.save(); DR.redraw();
+      const r = document.getElementById('chart').getBoundingClientRect();
+      return { id: DR.list[DR.list.length - 1].id, x: r.left + cf.chart.paneSize(0).width / 2, y: r.top + window.CF.yOf(c.close) };
+    });
+    const from0 = await page.evaluate(() => window.__cf.chart.timeScale().getVisibleLogicalRange().from);
+    await page.mouse.move(at.x, at.y); await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(at.x + i * 20, at.y);
+    await page.mouse.up(); await page.waitForTimeout(200);
+    const r = await page.evaluate(() => ({ from: window.__cf.chart.timeScale().getVisibleLogicalRange().from, sel: window.__cf.DR.sel }));
+    assert.ok(r.from < from0 - 3, 'the chart did not pan: ' + from0 + ' -> ' + r.from);
+    assert.strictEqual(r.sel, null, 'a pan is no tap');
+    const y = await page.evaluate(id => { const d = window.__cf.DR.list.filter(x => x.id === id)[0]; return document.getElementById('chart').getBoundingClientRect().top + window.CF.yOf(d.a.price); }, at.id);
+    await page.mouse.click(at.x, y); await page.waitForTimeout(200);
+    assert.strictEqual(await page.evaluate(() => window.__cf.DR.sel), at.id, 'a click on the locked line selects it');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

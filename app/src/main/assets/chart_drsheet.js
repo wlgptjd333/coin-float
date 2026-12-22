@@ -5,7 +5,7 @@
 var CF = window.CF;
 if (!CF || !CF._ || !CF._sheets) return;
 var _ = CF._, SH = CF._sheets, $ = _.$;
-var C = CF.C, LS = CF.LS, fmtPrice = CF.fmtPrice, logicalOfTime = CF.logicalOfTime;
+var LS = CF.LS, fmtPrice = CF.fmtPrice, logicalOfTime = CF.logicalOfTime;
 var openSheet = CF.openSheet, closeSheet = CF.closeSheet, sectionTitle = CF.sectionTitle, noteRow = CF.noteRow, colorStrip = CF.colorStrip;
 var toast = CF.toast, backState = CF.backState;
 var fldRow = SH.fldRow, swRow = SH.swRow, syncSheetOpen = SH.syncSheetOpen;
@@ -27,7 +27,7 @@ function openDrawingList() {
         var r = document.createElement('div'); r.className = 'row-opt';
         var info = d.type === 'hline' || d.type === 'hray' ? fmtPrice(d.a.price) : d.type === 'text' ? String(d.text || '').split('\n')[0].slice(0, 18) : crosshairTimeFmt(d.a.time);
         r.innerHTML = '<span style="flex:1;min-width:0"><span style="color:' + escHtml(drawingColor(d)) + '">●</span> ' + escHtml(DR_NAMES[d.type] || TOOL_NAME[d.type] || d.type) + '<small>' + escHtml(info) + '</small></span>' +
-            '<button class="tag lk" aria-label="잠금">' + (d.lock ? '🔒' : '🔓') + '</button><button class="tag ey" aria-label="보이기">' + (d.hide ? '숨김' : '보임') + '</button><button class="tag rm" aria-label="삭제" style="color:' + C.down + '">✕</button>';
+            '<button class="tag lk" aria-label="잠금">' + (d.lock ? '🔒' : '🔓') + '</button><button class="tag ey" aria-label="보이기">' + (d.hide ? '숨김' : '보임') + '</button><button class="tag rm down" aria-label="삭제">✕</button>';
         r.querySelector('.lk').onclick = function (e) { e.stopPropagation(); d.lock = !d.lock || undefined; DR.save(); refreshRail(); openDrawingList(); };
         r.querySelector('.ey').onclick = function (e) { e.stopPropagation(); d.hide = !d.hide || undefined; dropIfHidden(d); DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
         r.querySelector('.rm').onclick = function (e) { e.stopPropagation(); DR.list = DR.list.filter(function (x) { return x !== d; }); if (DR.sel === d.id) DR.sel = null; DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
@@ -41,7 +41,7 @@ function openDrawingList() {
         rows.push(r);
     });
     if (DR.list.length) {
-        var all = document.createElement('button'); all.className = 'reset'; all.style.color = C.down; all.textContent = '모두 지우기 (↶로 되돌릴 수 있어요)';
+        var all = document.createElement('button'); all.className = 'reset down'; all.textContent = '모두 지우기 (↶로 되돌릴 수 있어요)';
         all.onclick = function () { DR.list = []; DR.sel = null; DR.save(); DR.redraw(); refreshRail(); openDrawingList(); };
         rows.push(all);
     }
