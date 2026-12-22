@@ -615,7 +615,9 @@ function renderForm() {
         var rule = draft.r; rule.on = true;
         if (rule.kind === 'line' && (rule.t1 === rule.t2 || rule.p1 === rule.p2)) rule.emaFilter = false;
         readStore();
-        if (ruleById(rule.id)) data.rules = data.rules.map(function (x) { return x.id === rule.id ? rule : x; });
+        var before = ruleById(rule.id);
+        if (!hasBridge && webRuleMoved(before, rule)) data.fired = webUnfire(data.fired, rule.id);
+        if (before) data.rules = data.rules.map(function (x) { return x.id === rule.id ? rule : x; });
         else if (data.rules.length >= 100) { CF.toast('알람은 100개까지 만들 수 있어요'); return; }
         else data.rules.push(rule);
         webRebase(rule.id);
@@ -660,6 +662,7 @@ CF.onDrawingsSaved(function (sym, list) {
         var l = lineOf(d);
         if (l.t1 !== r.t1 || l.p1 !== r.p1 || l.t2 !== r.t2 || l.p2 !== r.p2) {
             r.t1 = l.t1; r.p1 = l.p1; r.t2 = l.t2; r.p2 = l.p2;
+            if (!hasBridge && r.kind === 'line') data.fired = webUnfire(data.fired, r.id);      // the moved line rings again
             if (!r.label || /^(수평선 |수평 레이 |추세선$|연장선$)/.test(r.label)) r.label = l.label;
             changed = true;
         }
@@ -996,6 +999,17 @@ function webEvalRule(r, bars) {
 // was closed). After a failed download the candles are still old, and appending would leave a hole the check no longer sees.
 function webFollows(last, t, ivMs, weekly, gapOk) {
     return last != null && t > last && (t - last === ivMs || weekly || t === gapOk);
+}
+// whether an edit makes a rule watch something else (a coin, an interval, a kind, or a line alert's line): the signals it
+// sent no longer apply, or the first one for the new settings on the same candle was taken as already sent
+function webRuleMoved(a, b) {
+    if (!a || !b) return false;
+    if (a.symbol !== b.symbol || a.interval !== b.interval || a.kind !== b.kind) return true;
+    return b.kind === 'line' && (a.t1 !== b.t1 || a.p1 !== b.p1 || a.t2 !== b.t2 || a.p2 !== b.p2);
+}
+// the signals sent (id|key) without those of one rule
+function webUnfire(fired, id) {
+    return (fired || []).filter(function (k) { return k.indexOf(id + '|') !== 0; });
 }
 function webChime() {
     try {
