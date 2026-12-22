@@ -39,6 +39,16 @@ test('live feed: no timer per trade, the indicator points go with their candle, 
     assert.ok((r.byName.flushInd || 0) <= 2, 'indicator points sent apart from their candle: ' + r.byName.flushInd);
     // the live candle repaints 2.5 times a second (0.4 s 캔들 갱신 간격) and the data layers ask for 4: before ~60 in 5 s
     assert.ok(r.paints <= 48, 'repaints in 5 s: ' + r.paints);
+    // at phone speed (CPU 4x slower) the work for one candle takes long enough to matter: the gap is counted from the
+    // candle, not from after its points were computed (before: 9 separate flushes in 10 s, every one feeding the next)
+    const cdp = await o.ctx.newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await page.evaluate(() => { window.__fc.byName = {}; });
+    await page.waitForTimeout(10000);
+    const slow = await page.evaluate(() => window.__fc.byName.flushInd || 0);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    console.log('FEED phone speed flushInd/10s ' + slow);
+    assert.ok(slow <= 4, 'indicator points sent apart from their candle at phone speed: ' + slow);
     assert.deepStrictEqual(o.errors, []);
   } finally { f.stop(); await o.browser.close(); }
 });

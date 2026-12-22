@@ -995,15 +995,15 @@ function liveUpd(s, p) {
 function flushInd() {
     indTimer = 0;
     var i = indPend; indPend = -1;
-    if (i >= 0 && i === candles.length - 1) { pushInd(i); indLast = Date.now(); }
+    if (i >= 0 && i === candles.length - 1) { indLast = Date.now(); pushInd(i); }
 }
 function pushLast() {
-    var i = candles.length - 1, c = candles[i];
+    var i = candles.length - 1, c = candles[i], now = Date.now();      // before the work below: the gap counts from the candle
     stepInd(i);
     if (chartType === 'ha') haBars[i] = haAt(i);
     if (isValueType()) mainSeries().update({ time: c.time, value: c.close });
     else mainSeries().update(mainBar(i));
-    var isNew = c.time !== lastPushTime, now = Date.now(); lastPushTime = c.time;
+    var isNew = c.time !== lastPushTime; lastPushTime = c.time;
     if (ind.vol) {
         // the volume bar grows by far less than a pixel per trade: held back like the indicator lines, and the closing
         // candle's exact bar goes first when the next one opens (an older bar cannot be updated after a newer one)
