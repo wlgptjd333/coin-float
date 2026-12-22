@@ -13,6 +13,8 @@ function UP() { return CF.C.up; }
 function DOWN() { return CF.C.down; }
 
 function getJson(url) { return CF.json(url); }                        // with a time limit (chart.js netJson)
+// a request another feature may be making at the same moment (one request for both, chart.js netShared)
+function sharedJson(url) { return CF.shared ? CF.shared(url, 5000) : getJson(url); }
 function fmtUsd(v) {
     var a = Math.abs(v);
     if (a >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
@@ -315,7 +317,7 @@ CF.registerFeature('oi', {
         var sym = CF.symbol(), seq = ++oi.seq;
         oi.period = OI_PERIOD[CF.interval()] || '1h';
         oi.pts = []; oi.lv = [];
-        getJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + oi.period + '&limit=500').then(function (rows) {
+        sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + oi.period + '&limit=500').then(function (rows) {
             if (seq !== oi.seq || !Array.isArray(rows)) return;
             oi.pts = rows.map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }).sort(function (a, b) { return a.time - b.time; });
             CF.refreshSub('oi');
@@ -2128,11 +2130,16 @@ function paintLiqLevels(ctx, w, h, levels) {
     });
     // (the "model, not data" caption that sat here covered the volume bars: the legend row says 예상 청산맵 instead)
 }
+// the chart's own last 500 hours when it shows them (the same answer as the request), as the exchange's rows
+function lmHours(sym) {
+    var own = CF.liveBars && CF.liveBars(sym, '1h', 500);
+    return own && own.map(function (c) { return [c.time * 1000, c.open, c.high, c.low, c.close]; });
+}
 function loadLiqMap() {
-    var sym = CF.symbol(), seq = ++lmap.seq;
+    var sym = CF.symbol(), seq = ++lmap.seq, own = lmHours(sym);
     Promise.all([
-        getJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=1h&limit=500'),
-        getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=500'),
+        sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=1h&limit=500'),      // the OI pane on 1h asks the same
+        own ? Promise.resolve(own) : getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=500'),
         getJson(FAPI + '/futures/data/globalLongShortAccountRatio?symbol=' + sym + '&period=1h&limit=500').catch(function () { return []; })
     ]).then(function (res) {
         if (seq !== lmap.seq) return;

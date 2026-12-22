@@ -303,6 +303,7 @@ var candles = [];            // { time(sec), open, high, low, close, volume, buy
 var haBars = [];             // heikin-ashi view of candles (same indexes)
 var loadSeq = 0, loadingOlder = false, noMoreOlder = false;
 var loadedKey = '';         // symbol|interval the candles on screen belong to ('' = none)
+var freshAt = 0;            // when the candles were last brought up to date by the exchange (a full answer, a resync, a live candle)
 var provisional = false;    // the candles on screen came from the candle cache: the exchange's answer is still on its way
 
 function normInterval(v) { v = String(v || '').trim(); if (SEC[v]) return v; v = v.toLowerCase(); return SEC[v] ? v : '15m'; }
@@ -4741,6 +4742,30 @@ function netFetch(url, opt, read, ms) {
 function netJson(url, opt, ms) {
     return netFetch(url, opt, function (r) { if (!r.ok) throw netErr(r.status); return r.json(); }, ms);
 }
+// The same GET asked by two features at the same moment shares one request: opening a coin with the OI pane and the
+// predicted liquidation map both on asked Binance for the same 500 hours of OI twice. The answer is kept for `keep` ms
+// (a few seconds at most) for an asker that comes right after; a failure is not kept. Callers must not change it.
+var NET_SHARED = {};
+function netShared(url, keep) {
+    var now = Date.now(), e = NET_SHARED[url];
+    if (e && (!e.at || now - e.at < keep)) return e.p;
+    Object.keys(NET_SHARED).forEach(function (k) { var x = NET_SHARED[k]; if (x.at && now - x.at >= 60000) delete NET_SHARED[k]; });
+    var ent = { at: 0, p: null };
+    ent.p = netJson(url).then(function (v) { ent.at = Date.now(); return v; }, function (err) { if (NET_SHARED[url] === ent) delete NET_SHARED[url]; throw err; });
+    NET_SHARED[url] = ent;
+    return ent.p;
+}
+// The chart's own candles of `sym` on `iv`, the last `count` of them, when they are the exchange's live ones (not the
+// cached copy, not a replay, brought up to date within the last minute), with none missing and the last one the candle forming now: then they are exactly what a
+// request for the last `count` candles would answer, and a feature that needs them (Sell Climax's 1,500 hours, the
+// liquidation map's 500) takes these instead of downloading them again. null otherwise.
+function liveBars(sym, iv, count) {
+    var n = candles.length, sec = SEC[iv], now = Date.now() / 1000;
+    if (loadedKey !== sym + '|' + iv || !sec || sec > 86400 || provisional || rpActive() || Date.now() - freshAt > 60000 || n < count || count < 1) return null;
+    var last = candles[n - 1];
+    if (last.time > now || last.time + sec <= now || last.time - candles[n - count].time !== (count - 1) * sec) return null;
+    return candles.slice(n - count);
+}
 // ---- Hyperliquid: exact coin names ("kPEPE", "xyz:TSLA") behind the upper-case keys, candles, one socket ----------
 var hlCoins = {};
 function hlKey(coin) { return 'HL-' + String(coin).split(':').map(function (p) { return p.toUpperCase().replace(/[^A-Z0-9]/g, ''); }).join('-'); }
@@ -5072,6 +5097,7 @@ function reload(symbolChanged) {
             showLoadError('');
             var res = parseRows(raw), keep = provisional && loadedKey === key;
             if (!(keep && mergeTail(res.rows, res.dec))) paintRows(res.rows, res.dec, keep);
+            freshAt = Date.now();
             setProvisional(false);
             if (active) subscribeKline();
             syncFeatures();
@@ -5306,6 +5332,7 @@ function resync(fromHook) {
             while (cut > 0 && candles[cut - 1].time >= firstNew) cut--;
             candles = candles.slice(0, cut).concat(rows);
             if (candles.length > MAX_BARS + 600) candles = candles.slice(candles.length - MAX_BARS);
+            freshAt = Date.now();
             D = newD();
             computeAllInd(); if (chartType === 'ha') toHA();
             setAllData(); refitLowerPanes(); scheduleLegend(); DR.redraw();
@@ -5337,7 +5364,7 @@ function flushKline() {
     if (k) applyKline(k);
 }
 function applyKline(k) {
-    klineLast = Date.now();
+    klineLast = freshAt = Date.now();
     var t = Math.floor(k.t / 1000), n = candles.length, last = candles[n - 1];
     var bar = { time: t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v, buy: +k.V, qv: +k.q, qb: +k.Q, n: +k.n };
     if (t === last.time) candles[n - 1] = bar;
@@ -5447,7 +5474,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, netWait: netWait, nextDelay: nextDelay,
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,

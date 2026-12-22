@@ -108,6 +108,14 @@ function scLoad() {
     if (sc.sym === sym && hs.length && Date.now() < (hs[hs.length - 1].t + 2 * 3600) * 1000 + 20000) return;
     if (sc.sym !== sym) { sc.hours = []; sc.key = ''; }                // the last coin's hours must not be marked on this one
     var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
+    // the chart itself on 1h already holds these 1,500 hours (its first page is exactly that request): they are taken
+    // from it instead of being downloaded a second time
+    var own = CF.liveBars && CF.liveBars(sym, '1h', 1500);
+    if (own) {
+        sc.hours = own.slice(0, -1).map(function (c) { return { t: c.time, h: c.high, l: c.low, v: c.volume, b: c.buy, q: c.qv }; });
+        sc.key = '';
+        return;                                                       // exhSync computes the marks right after this
+    }
     CF.json('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=1500')
         .then(function (rows) {
             if (seq !== sc.seq || !Array.isArray(rows)) return;
