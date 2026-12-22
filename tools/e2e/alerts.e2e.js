@@ -31,7 +31,7 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
     const lines = rows.filter(r => /row-opt|reset/.test(r.c)).length;
     assert.strictEqual(lines, 1 + btc + 1 + 1 + 3 + 1 + 1, JSON.stringify(rows, null, 1));
     assert.strictEqual(rows.filter(r => /row-opt/.test(r.c))[0].t, '알람', 'the all-alerts switch comes first');
-    assert.strictEqual(await page.$$eval('#sheet .row-opt small', s => s.length), 3, 'only the history rows carry a second line');
+    assert.strictEqual(await page.$$eval('#sheet .row-opt small', s => s.filter(x => /실시간|봉/.test(x.innerText)).length), btc + 3, 'a rule and a fired alert each say their interval');
     assert.strictEqual(await page.$$eval('#sheet .row-opt button[aria-label="삭제"]', s => s.length), 0, 'no delete button in the list');
     assert.ok(!rows.some(r => /직전 \d+봉 평균/.test(r.t)), 'conditions stay folded');
 
@@ -45,7 +45,8 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
     // a tap on a rule opens its editor at once; delete needs two taps, then back to the list with one rule less
     await page.evaluate(() => document.querySelector('#sheet > .sec + .row-opt').click());
     await page.waitForTimeout(200);
-    assert.strictEqual(await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim()), '알람 수정');
+    assert.strictEqual(await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim().slice(-3)), ' 알람');
+    assert.match(await page.$eval('#sheet .al-say', e => e.innerText), /^BTC .+ 울려요$/);
     const del = () => page.evaluate(() => { const b = Array.from(document.querySelectorAll('#sheet button.reset')).filter(x => /삭제/.test(x.innerText))[0]; if (b) b.click(); return !!b; });
     assert.ok(await del(), 'delete button in the edit form');
     await page.waitForTimeout(100);
@@ -211,7 +212,7 @@ test('browser: alerts of a closed tab are listed quietly, only the newest candle
     assert.strictEqual(st.h[0].title, '거래량 8.0배');
     assert.strictEqual(st.h[0].brief, '양봉 +0.20% · 3,106.2');
     assert.strictEqual(st.seen.v, now - iv);
-    assert.match(st.tick, /ETH 5분 · 거래량 8.0배/);
+    assert.match(st.tick, /ETH 거래량 8.0배 · 5분봉/);
     // a reload does not fire them again
     await page.reload(); await page.waitForTimeout(1500);
     await page.evaluate(() => window.__alerts.check()); await page.waitForTimeout(400);
@@ -223,6 +224,33 @@ test('browser: alerts of a closed tab are listed quietly, only the newest candle
     await page.waitForTimeout(800);
     const pos = await page.evaluate(t => { const r = window.CF.chart.timeScale().getVisibleLogicalRange(); return { i: window.CF.indexOfTime(t / 1000), from: r.from, to: r.to }; }, now - 23 * iv);
     assert.ok(pos.i > 0 && Math.abs(pos.to - 12 - pos.i) < 1.5, JSON.stringify(pos));
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('알람 추가: 종류를 고르면 문장과 함께 열리고, 고른 대로 문장이 바뀌고, 저장됨', async () => {
+  const { browser, page, errors } = await open({ viewport: { width: 360, height: 780 }, storage: Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [], history: [], enabled: true, seen: {}, fired: [] }) }, FLAGS) });
+  try {
+    const press = t => page.evaluate(t => { const e = [...document.querySelectorAll('#sheet button, #sheet .row-opt')].find(x => x.innerText.trim().indexOf(t) === 0); if (!e) throw new Error('no ' + t); e.click(); }, t);
+    const say = () => page.$eval('#sheet .al-say', e => e.innerText);
+    await page.evaluate(() => window.__alerts.openList());
+    await press('＋ 알람 추가');
+    const kinds = await page.$$eval('#sheet .row-opt .rt', r => r.map(e => e.firstChild.textContent));
+    assert.strictEqual(kinds.length, 7);
+    for (const k of kinds) {
+      await press(k);
+      assert.strictEqual(await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim()), k + ' 알람');
+      assert.match(await say(), /^BTC .+ 울려요$/);
+      if (await page.$('#sheet .advb')) await press('세부 설정');
+      assert.ok(await page.$eval('#sheet', e => e.scrollWidth <= e.clientWidth + 1), k + ' fits the phone');
+      assert.ok(!/undefined|NaN/.test(await page.$eval('#sheet', e => e.innerText)), k);
+      await page.evaluate(() => document.querySelector('#sheet h3 .back').click());                 // back to the kinds
+    }
+    await press('거래량'); await press('더 보기'); await press('30분'); await press('5배'); await press('오르는 봉');
+    assert.strictEqual(await say(), 'BTC 30분봉에서 오르는 봉의 거래량이 평소의 5배를 넘으면 울려요');
+    await press('알람 켜기');
+    const r = await page.evaluate(() => window.__alerts.data().rules);
+    assert.deepStrictEqual(r.map(x => [x.kind, x.interval, x.mult, x.up, x.down, x.on]), [['vol', '30m', 5, true, false, true]]);
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });

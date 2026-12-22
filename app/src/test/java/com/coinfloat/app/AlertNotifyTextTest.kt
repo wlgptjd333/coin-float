@@ -19,6 +19,12 @@ class AlertNotifyTextTest {
         assertEquals("RSI 65.0 → 71.2", Signal.shortLine("RSI 65.0 → 71.2"))
     }
 
+    @Test fun notificationLineStartsWithTheInterval() {
+        val e = AlertEvent("r", "BTCUSDT", "5m", 0, 0, "거래량 4.5배", "d", "m", brief = "양봉 +0.52% · 96,821.2")
+        assertEquals("5분봉 · 양봉 +0.52% · 96,821.2", AlertNotifier.contentText(e))
+        assertEquals("일봉 진행 중 · 양봉 +0.52% · 96,821.2", AlertNotifier.contentText(e.copy(interval = "1d", live = true)))
+    }
+
     @Test fun olderEventsWithoutBrief() {
         val old = AlertEvent("r", "BTCUSDT", "15m", 0, 0, "t", "거래량 평균의 3배로 신저가 · RSI 30 · 🚫 추격 숏 금지\n되돌림 구간", "m")
         assertEquals("거래량 평균의 3배로 신저가 · RSI 30", AlertNotifier.notifyText(old))

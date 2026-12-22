@@ -664,6 +664,10 @@ html.light { --card: #fff; --card-press: rgba(var(--fg-rgb), .06); --hair: rgba(
 .row-opt { min-height: 52px; }
 .row-opt small { color: var(--muted); }
 .row-opt.nav { gap: 8px; }
+/* alerts: the sentence on top of a form, the time at the end of a fired one */
+#sheet > .al-say, #sheet > .card-wrap > .al-say { padding: 4px 24px 12px; font-size: 18px; font-weight: 600; line-height: 1.45; color: var(--strong); word-break: keep-all; overflow-wrap: anywhere; }
+.al-hist { align-items: flex-start; }
+.al-hist time { flex: 0 0 auto; padding-top: 1px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .row-opt.nav .rt { flex: 1 1 auto; min-width: 0; }
 .row-opt.nav .rv { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chev { flex: 0 0 8px; width: 8px; height: 8px; margin: 0 2px 0 2px; border: solid var(--faint); border-width: 2px 2px 0 0; transform: rotate(45deg); opacity: .9; }

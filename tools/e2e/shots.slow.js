@@ -55,6 +55,8 @@ test('settings screenshots (phone size, light and dark)', async () => {
       await page.evaluate(() => { window.__alerts.openList(); document.querySelector('#sheet > .row-opt').click(); });
       await shot('12-alerts-off');
       await page.evaluate(() => document.querySelector('#sheet > .row-opt').click());
+      await page.evaluate(() => { window.__alerts.openList(); Array.from(document.querySelectorAll('#sheet button')).find(b => /알람 추가/.test(b.innerText)).click(); });
+      await shot('13-alert-kinds');
       const kinds = [['vol', { interval: '5m', mult: 3, minBody: 0.4 }], ['exh', { interval: '15m', mult: 3, range: 0.8, wick: 0.4 }], ['sc', { interval: '12h' }],
         ['brk', { interval: '4h', len: 50 }], ['div', { interval: '1d' }], ['ind', { interval: '4h', cond: 'bbsq' }]];
       for (const [kind, extra] of kinds) {

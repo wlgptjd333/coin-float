@@ -426,9 +426,8 @@ object AlertNotifier {
         val pi = PendingIntent.getActivity(context, id, tap, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("${if (e.live) "[실시간] " else ""}$base ${label(e.interval)} · ${e.title}")
-            // one short line, like any other app's notification; the full detail is in the history on the chart
-            .setContentText(notifyText(e))
+            .setContentTitle("$base ${e.title}")
+            .setContentText(contentText(e))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
@@ -441,12 +440,16 @@ object AlertNotifier {
         runCatching { NotificationManagerCompat.from(context).notify(id, n) }
     }
 
+    /** "5분봉 · 양봉 +0.52% · 96,821.2"; the list on the chart shows the same line (alerts.js eventText). */
+    fun contentText(e: AlertEvent): String =
+        listOf(label(e.interval) + if (e.live) " 진행 중" else "", notifyText(e)).filter { it.isNotEmpty() }.joinToString(" · ")
+
     fun notifyText(e: AlertEvent): String =
         e.brief.ifEmpty { Signal.shortLine(e.detail) }
 
     fun label(interval: String) = when {
-        interval.endsWith("m") -> interval.dropLast(1) + "분"
-        interval.endsWith("h") -> interval.dropLast(1) + "시간"
+        interval.endsWith("m") -> interval.dropLast(1) + "분봉"
+        interval.endsWith("h") -> interval.dropLast(1) + "시간봉"
         interval == "1d" -> "일봉"
         interval == "1w" -> "주봉"
         else -> interval

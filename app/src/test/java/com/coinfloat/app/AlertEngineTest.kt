@@ -86,7 +86,7 @@ class AlertEngineTest {
         assertNotNull(AlertEngine.breakout(bars(flat + 102.0), 20, up = true, down = false))
         assertNull(AlertEngine.breakout(bars(flat + 102.0 + 103.0), 20, up = true, down = false))    // already above
         val down = AlertEngine.breakout(bars(flat + 97.0), 20, up = false, down = true)
-        assertNotNull(down); assertTrue(down!!.title.contains("저점"))
+        assertNotNull(down); assertTrue(down!!.title.contains("최저가"))
     }
 
     @Test
@@ -96,7 +96,7 @@ class AlertEngineTest {
         val s = AlertEngine.lineCross(b, 0L, 100.0, 600_000L, 110.0, 60_000L, up = true, down = true, label = "추세선")
         assertNotNull(s)                                       // 101.5 <= 103 before, 104.5 > 104 now
         val h = AlertEngine.lineCross(bars(listOf(100.0, 99.0, 98.0)), 0L, 98.5, 0L, 98.5, 60_000L, up = true, down = true, label = "98.5")
-        assertTrue(h!!.title.contains("하향"))
+        assertTrue(h!!.title.contains("아래로"))
     }
 
     @Test
@@ -376,7 +376,7 @@ class AlertEngineTest {
         val banLongBar = Bar(232 * 60_000L, 116.0, 116.1, 110.0, 111.0, 20.0, 2.0)
         val banSig = AlertEngine.breakout(longBear + flatBase + banLongBar, 20, up = false, down = true, emaFilter = true, deltaFilter = true)
         assertNotNull(banSig)
-        assertTrue(banSig!!.title, banSig.title.contains("저점 이탈"))
+        assertTrue(banSig!!.title, banSig.title.contains("최저가 이탈"))
 
         // AlertRule JSON round-trip for sc, rsiFilter, deltaFilter, larger range, live=false on sc
         val scRule = AlertRule.fromJson(JSONObject("""{"id":"sc1","symbol":"BTCUSDT","interval":"12h","kind":"sc","mult":2.0,"up":true,"down":false,"rsiFilter":true,"emaFilter":true,"live":true}"""))!!
