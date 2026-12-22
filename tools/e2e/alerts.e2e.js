@@ -10,6 +10,7 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
   try {
     // the app keeps rules and history together; the stub keeps them in memory so a toggle or a delete reloads correctly
     await page.evaluate(() => {
+      window.CF.alertsStartOver();                         // the app starts empty here; the built-in profile, as 새로 시작 puts it in
       const rules = window.__alerts.data().rules.slice(), t0 = Date.now();
       rules.push({ id: 'test-eth-1', symbol: 'ETHUSDT', interval: '4h', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, on: true });
       const st = { rules, notif: true, exact: true, liveOk: true, batchMin: 15,
@@ -183,6 +184,18 @@ test('a fresh start gets the one built-in profile: 7 BTC rules, 5m at the close,
     assert.ok(rs.includes('BTCUSDT 5m vol 3/0.4'), rs.join(', '));
     assert.ok(rs.includes('BTCUSDT 15m exh'), rs.join(', '));
     assert.ok(!rs.some(r => /ETHUSDT| 3m | live/.test(r)), rs.join(', '));
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('app: an empty list restored onto a new phone (all deleted, no web storage) stays empty', async () => {
+  // the harness bridge answers rules [] when it has none, and this page has no alertProfileInitV129
+  const { browser, page, errors } = await open({ app: true, iv: '15m' });
+  try {
+    const st = await page.evaluate(() => ({ puts: window.__bridgeCalls.filter(c => c[0] === 'alertsPut').length, n: window.__alerts.data().rules.length, flag: localStorage.getItem('cf.alertProfileInitV129') }));
+    assert.strictEqual(st.puts, 0, 'no defaults written to the app');
+    assert.strictEqual(st.n, 0);
+    assert.strictEqual(st.flag, 'true', 'the first-run flag is still set');
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });

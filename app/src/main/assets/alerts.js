@@ -119,7 +119,9 @@ function load() {
     readStore();
     if (!LS.get('alertProfileInitV129', false)) {      // first run (an old name, but every device that ran the chart has it)
         LS.set('alertProfileInitV129', true);
-        if (!data.rules.length) applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT'], true);
+        // the app puts its own defaults in when it has no list: an empty one there is the user's (every alert deleted, then
+        // restored onto a new phone without this page's storage), and stays empty
+        if (!hasBridge && !data.rules.length) applyAlertProfile(BUILTIN_ALERT_PROFILES[0], ['BTCUSDT'], true);
     }
     if (!BUILTIN_ALERT_PROFILES.concat(ALERT_PROFILES).some(function (p) { return p.n === curAlertProfile; }) && curAlertProfile !== '내 알람') {
         curAlertProfile = (curAlertProfile.indexOf('⚡ 기본') === 0 || curAlertProfile.indexOf('기본') === 0) ? BUILTIN_ALERT_PROFILES[0].n : '내 알람';
