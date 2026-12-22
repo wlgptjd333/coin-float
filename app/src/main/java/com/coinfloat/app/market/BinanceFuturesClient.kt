@@ -40,6 +40,26 @@ class BinanceFuturesClient(
         // the home screen asks for its rows right after the radar's every-contract download; the chart's stats every 30 s
         const val DAY_STATS_MAX_AGE_MS = 15_000L
 
+        // a silent socket is asked to answer (see [silenceStep]); no answer within this long and it is replaced
+        private const val PROBE_WAIT_MS = 10_000L
+
+        enum class Silence { NONE, PROBE, RECONNECT }
+
+        /**
+         * What the watchdog does about a socket last heard from at [lastMessageAt]. A coin in ticker mode is only pushed
+         * when its figures change, and a quiet contract (a stock on a weekend, a thin listing) can say nothing for longer
+         * than [SILENCE_LIMIT_MS]: a reconnect then reached nothing but a new TLS handshake every 15-45 s for as long as
+         * the screen showed it. So the socket is first asked to answer: the subscriptions are sent again (that also
+         * restores one the server dropped), and Binance confirms each request at once. Only when that confirmation does
+         * not come within [PROBE_WAIT_MS] ([probeAt] is when the request went out, 0 for none) is the socket dead.
+         */
+        fun silenceStep(now: Long, lastMessageAt: Long, probeAt: Long): Silence = when {
+            now - lastMessageAt <= SILENCE_LIMIT_MS -> Silence.NONE
+            probeAt <= lastMessageAt -> Silence.PROBE
+            now - probeAt > PROBE_WAIT_MS -> Silence.RECONNECT
+            else -> Silence.NONE
+        }
+
         /** The stream that carries a coin's price with [feed] (none in TICKER mode: its mini ticker does). */
         fun priceStreamOf(feed: RefreshInterval.Feed, symbol: String): String? = when (feed) {
             RefreshInterval.Feed.TRADES -> symbol.lowercase() + "@aggTrade"
@@ -240,6 +260,7 @@ class BinanceFuturesClient(
                         _regionBlocked.value = false
                         openedAt = System.currentTimeMillis()
                         lastMessageAt = openedAt
+                        probeAt = 0L
                         startWatchdogLocked(generation)
                         // sent under the lock (send only queues), so a price-feed change cannot slip in between and
                         // leave the old feed's streams subscribed as well
@@ -330,6 +351,8 @@ class BinanceFuturesClient(
     // frozen prices as live.
     @Volatile
     private var lastMessageAt = 0L
+    // when the watchdog last asked the silent socket to answer (0: not since it opened)
+    private var probeAt = 0L
     private var watchdogJob: Job? = null
 
     /** Subscribes everything the socket should carry: every coin's streams and the mini chart's. */
@@ -348,9 +371,17 @@ class BinanceFuturesClient(
             while (isActive && generation == socketGeneration.get()) {
                 delay(WATCHDOG_CHECK_MS)
                 if (generation != socketGeneration.get()) break
-                val hasSubscriptions = synchronized(lock) { activeSymbols.isNotEmpty() && !isPaused }
-                if (hasSubscriptions && System.currentTimeMillis() - lastMessageAt > SILENCE_LIMIT_MS) {
-                    Log.w(TAG, "No market data for ${SILENCE_LIMIT_MS / 1000}s: reconnecting with backoff")
+                val step = synchronized(lock) {
+                    if (activeSymbols.isEmpty() || isPaused || generation != socketGeneration.get()) Silence.NONE
+                    else silenceStep(System.currentTimeMillis(), lastMessageAt, probeAt).also { st ->
+                        if (st == Silence.PROBE) {
+                            probeAt = System.currentTimeMillis()
+                            webSocket?.let { subscribeAllLocked(it) }
+                        }
+                    }
+                }
+                if (step == Silence.RECONNECT) {
+                    Log.w(TAG, "No answer from Binance: reconnecting with backoff")
                     handleDisconnect(silent = true)
                     break
                 }
