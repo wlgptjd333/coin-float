@@ -87,7 +87,7 @@ function confirmStartOver() {
         CF.sectionTitle('되돌릴 수 없어요'),
         row('새로 시작', '', startOver),
         row('취소', '', function () { CF.openSync(syncBack); })
-    ]);
+    ], null, function () { CF.openSync(syncBack); });
 }
 
 function apply(o, keepDeviceKeys) {
@@ -227,14 +227,7 @@ CF.openSync = function (backFn) {
         CF.sectionTitle('초기화'),
         row('새로 시작', '차트와 알람을 처음 상태로', confirmStartOver)
     ]);
-    CF.openSheet('계정 · 설정 동기화', rows);
-    if (backFn) {
-        var h = document.querySelector('#sheet h3');
-        if (h && !h.querySelector('.back')) {
-            var bk = el('button', 'back', '‹'); bk.setAttribute('aria-label', '뒤로'); bk.onclick = backFn;
-            h.insertBefore(bk, h.firstChild);
-        }
-    }
+    CF.openSheet('계정 · 설정 동기화', rows, null, backFn);
 };
 CF.syncData = { collect: collect, importText: importText, collectSync: collectSync, applySync: function (o) { apply(validate(o), true); }, startedOverSince: startedOverSince, startOver: startOver };
 })();

@@ -1058,6 +1058,78 @@ test('the wiki opens from the chart settings (⚙) and its back button returns t
   } finally { await o.browser.close(); }
 });
 
+test('every sheet opened from another one has a ‹ that returns there, at the same place', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    const { page } = o;
+    const title = () => page.$eval('#sheet h3 span', e => e.textContent), shown = () => page.$eval('#sheet_bg', e => e.classList.contains('show'));
+    const row = async t => { await page.evaluate(t => [...document.querySelectorAll('#sheet .row-opt')].find(r => r.offsetParent && (r.querySelector('.rt') || r).textContent.indexOf(t) === 0).click(), t); await page.waitForTimeout(300); };
+    const back = async () => { await page.evaluate(() => window.cfBack()); await page.waitForTimeout(200); };
+    await page.click('#ind_btn'); await page.waitForTimeout(300);
+    const y = await page.evaluate(() => (document.getElementById('sheet').scrollTop = 90, document.getElementById('sheet').scrollTop));
+    assert.ok(y > 0);
+    for (const name of ['시장 브리핑', '코인 비교', '위키']) {
+      await row(name);
+      assert.ok((await title()).startsWith(name), name);
+      assert.ok(await page.$('#sheet h3 .back'), name + ' has a ‹');
+      if (name === '코인 비교') {                                        // adding a coin redraws the sheet: ‹ stays
+        await page.click('#sheet .seg.acts button'); await page.waitForTimeout(200);
+        assert.ok(await page.$('#sheet h3 .back'), '‹ after adding a coin');
+      }
+      if (name === '시장 브리핑') await page.waitForTimeout(1200);          // and once the briefing has loaded
+      await page.click('#sheet h3 .back'); await page.waitForTimeout(200);
+      assert.strictEqual(await title(), '지표', 'back from ' + name);
+      assert.ok(Math.abs(await page.$eval('#sheet', e => e.scrollTop) - y) < 3, 'same place after ' + name);
+    }
+    // a search is still there on the way back, and not the next time
+    await page.fill('#sheet .isearch input', '코인 비교'); await row('코인 비교'); await back();
+    assert.strictEqual(await page.$eval('#sheet .isearch input', e => e.value), '코인 비교');
+    await back(); assert.ok(!(await shown()), 'back from 지표 closes');
+    await page.click('#ind_btn'); await page.waitForTimeout(200);
+    assert.strictEqual(await page.$eval('#sheet .isearch input', e => e.value), '');
+    await back();
+    // start over: back to the account sheet
+    await page.evaluate(() => CF.openSync()); await row('새로 시작'); await back();
+    assert.strictEqual(await title(), '계정 · 설정 동기화'); await back();
+    // an alert opened from the chart closes; one from the list goes back to the list
+    await page.evaluate(() => CF.alertAt(90000)); assert.ok(!(await page.$('#sheet h3 .back')));
+    await page.click('#sheet .cancel'); assert.ok(!(await shown()), 'cancel closes an alert made from the chart');
+    // opened by the app's 홈 or 설정: back leaves the chart tab
+    for (const js of ['CF.openBrief(false, CF.leaveChart)', 'CF.openSync(CF.leaveChart)', "openChartSettingsAt('theme', CF.leaveChart)"]) {
+      const n = await page.evaluate(js => { eval(js); return window.__bridgeCalls.filter(c => c[0] === 'leaveChart').length; }, js);
+      await page.waitForTimeout(200); await back();
+      assert.ok(!(await shown()), js);
+      assert.strictEqual(await page.evaluate(() => window.__bridgeCalls.filter(c => c[0] === 'leaveChart').length), n + 1, js);
+    }
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test("web: the browser's Back closes what is open one step at a time and leaves no extra step behind", async () => {
+  const o = await open({ viewport: PHONE });
+  try {
+    const { page } = o;
+    const w = () => page.waitForTimeout(300), len = () => page.evaluate(() => !!(history.state && history.state.cfOpen));
+    const title = () => page.evaluate(() => document.getElementById('sheet_bg').classList.contains('show') ? document.querySelector('#sheet h3 span').textContent : '');
+    await page.click('#ind_btn'); await w();
+    await page.evaluate(() => [...document.querySelectorAll('#sheet .row-opt')].find(r => /^코인 비교/.test(r.textContent)).click()); await w();
+    assert.strictEqual(await title(), '코인 비교');
+    await page.evaluate(() => history.back()); await w();
+    assert.strictEqual(await title(), '지표');
+    await page.evaluate(() => history.back()); await w();
+    assert.strictEqual(await title(), ''); assert.ok(!(await len()));
+    // closed with ✕: the entry goes too, and a coin picked meanwhile stays in the address
+    await page.click('#ind_btn'); await w(); assert.ok(await len());
+    await page.evaluate(() => { document.querySelector('#sheet h3 .x').click(); window.loadSymbol('ETHUSDT'); }); await page.waitForTimeout(900);
+    assert.ok(!(await len())); assert.ok(/s=ETHUSDT/.test(page.url()), page.url());
+    assert.strictEqual(await page.evaluate(() => CF.symbol()), 'ETHUSDT');
+    // reloaded with a sheet open
+    await page.click('#ind_btn'); await w(); await page.reload(); await page.waitForTimeout(1500);
+    assert.ok(!(await len())); assert.strictEqual(await title(), '');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('a tap above an open settings sheet closes it; a drag there leaves it open and the chart untouched', async () => {
   const o = await open({ viewport: PHONE, app: true });
   try {
