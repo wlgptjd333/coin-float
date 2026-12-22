@@ -432,9 +432,16 @@ function buildField(key, f, rerender) {
         el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + sub + '</span><span class="switch' + (v ? ' on' : '') + '"></span></div>';
         el.onclick = function () { setCfg(key, f.k, !S(key)[f.k]); rerender(); };
     } else if (f.t === 'num') {
-        el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + '</span><input type="number" inputmode="decimal" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '" value="' + v + '"></div>';
+        // a field kept above or below another (MACD slow > fast) offers only the values on its side
+        var rb = _.relBounds(SCHEMA[key].fields, cur, f), tied = SCHEMA[key].fields.some(function (g) { return g.gt === f.k || g.lt === f.k; });
+        el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + '</span><input type="number" inputmode="decimal" min="' + rb[0] + '" max="' + rb[1] + '" step="' + (f.step || 1) + '" value="' + v + '"></div>';
         var inp = el.querySelector('input');
-        inp.onchange = function () { var n = parseFloat(inp.value); if (!isFinite(n)) n = f.def; n = numValue(f, n); inp.value = n; setCfg(key, f.k, n); };
+        inp.onchange = function () {
+            var n = parseFloat(inp.value); if (!isFinite(n)) n = f.def;
+            var b = _.relBounds(SCHEMA[key].fields, S(key), f);
+            n = _.clampN(numValue(f, n), b[0], b[1]); inp.value = n; setCfg(key, f.k, n);
+            if (tied) rerender();          // the field kept on its other side shows its new value and range
+        };
     } else if (f.t === 'range') {
         var fmt = function (n) { return (f.step < 1 ? n.toFixed(1) : String(Math.round(n))) + (f.unit || ''); };
         el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + sub + '</span><span class="val">' + fmt(v) + '</span></div>' +
@@ -797,7 +804,7 @@ function indSpecs() {
             ['지수이동평균선', 'EMA ' + periods('ema'), 'ema'],
             ['매물대', 'Volume Profile', 'vp'],
             ['RSI', String(r.period), 'rsi'],
-            ['MACD', m.fast + ' · ' + Math.max(m.slow, m.fast + 1) + ' · ' + m.signal, 'macd'],          // the slow period the engine uses
+            ['MACD', m.fast + ' · ' + m.slow + ' · ' + m.signal, 'macd'],
             ['볼린저 밴드', 'BB ' + b.period + ' · ' + b.mult, 'boll'],
             ['VWAP', ({ day: '하루', week: '한 주', month: '한 달' })[S('vwap').anchor], 'vwap'],
             ['슈퍼트렌드', S('st').period + ' · ' + S('st').factor, 'st'],
