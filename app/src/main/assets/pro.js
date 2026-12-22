@@ -397,10 +397,14 @@ function counterArgs(d, dir) {
 // 1-tap Thesis Tracker (stored in localStorage 'cf.theses', graded on demand when opened)
 function loadTheses() { var a = LS.get('theses', []); return Array.isArray(a) ? a : []; }
 function saveTheses(list) { LS.set('theses', list.slice(0, 60)); }
+// Right or wrong is the direction after 24 hours. `t.hit` still holds the rule used up to 1.99.22 (which side of +/-1 ATR
+// came first): return t.hit here to go back to it, nothing stored has to change.
+function thesisResult(t) { return t.r24h == null ? 0 : t.r24h > 0 ? 1 : t.r24h < 0 ? -1 : 0; }
 function addThesis(d, dir) {
     var list = loadTheses();
-    var px = d ? d.price : 0;
-    if (!(px > 0)) { var cs = CF.candles ? CF.candles() : []; px = cs.length ? cs[cs.length - 1].close : 0; }
+    // the chart's live price: the briefing's own is as old as the moment it was loaded (a replay's candles are not live)
+    var cs = CF.candles && (!d || CF.symbol() === d.sym) && !(CF._rp && CF._rp.active()) ? CF.candles() : [], px = cs.length ? cs[cs.length - 1].close : 0;
+    if (!(px > 0)) px = d ? d.price : 0;
     if (!(px > 0)) { CF.toast('현재 가격을 확인할 수 없어요'); return; }
     list.unshift({
         id: String(Date.now()) + '_' + Math.floor(Math.random() * 1000),
@@ -429,22 +433,31 @@ function gradeTheses(onUpdate) {
     var updates = {};
     Promise.all(targets.map(function (t) {
         var st = Math.max(0, Math.floor(t.at / 900000) * 900000);
-        return soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + t.sym + '&interval=15m&startTime=' + st + '&limit=100')).then(function (rows) {
-            if (!Array.isArray(rows) || !rows.length) return false;
+        var url = FAPI + '/fapi/v1/klines?symbol=' + t.sym + '&interval=';
+        // The 15m candle the entry fell into also holds the time before it, so its remainder is read from 1m candles.
+        return Promise.all([
+            soft(getJson(url + '15m&startTime=' + st + '&limit=100')),
+            soft(getJson(url + '1m&startTime=' + Math.ceil(t.at / 60000) * 60000 + '&limit=15'))
+        ]).then(function (res) {
+            var rows = res[0], mins = res[1];
+            if (!Array.isArray(rows) || !rows.length || !Array.isArray(mins)) return false;
             var sign = t.dir === 'long' ? 1 : -1, atr = t.atr > 0 ? t.atr : t.px * 0.015;
             var hit = 0, t1h = t.at + 3600000, t4h = t.at + 4 * 3600000, t24h = t.at + 24 * 3600000;
             var r1h = t.r1h, r4h = t.r4h, r24h = t.r24h, done = t.done;
+            // +/-1 ATR race: which side one candle touched first (0 = neither)
+            function race(hi, lo, cl) {
+                var win = sign > 0 ? (hi >= t.px + atr) : (lo <= t.px - atr);
+                var lose = sign > 0 ? (lo <= t.px - atr) : (hi >= t.px + atr);
+                return win && lose ? ((cl - t.px) * sign >= 0 ? 1 : -1) : win ? 1 : lose ? -1 : 0;
+            }
+            for (var m = 0; m < mins.length && !hit; m++) {
+                if (+mins[m][0] >= t.at && +mins[m][0] < st + 900000) hit = race(+mins[m][2], +mins[m][3], +mins[m][4]);
+            }
             for (var k = 0; k < rows.length; k++) {
                 var openT = +rows[k][0], closeT = +rows[k][6], hi = +rows[k][2], lo = +rows[k][3], cl = +rows[k][4];
                 if (openT > t24h) break;
                 // Only grade ATR hit on bars that opened at/after entry so pre-entry wicks never count.
-                if (!hit && openT >= t.at) {
-                    var win = sign > 0 ? (hi >= t.px + atr) : (lo <= t.px - atr);
-                    var lose = sign > 0 ? (lo <= t.px - atr) : (hi >= t.px + atr);
-                    if (win && !lose) hit = 1;
-                    else if (lose && !win) hit = -1;
-                    else if (win && lose) hit = ((cl - t.px) * sign >= 0) ? 1 : -1;
-                }
+                if (!hit && openT >= t.at) hit = race(hi, lo, cl);
                 if (r1h == null && closeT >= t1h && now >= t1h) r1h = ((cl / t.px - 1) * 100) * sign;
                 if (r4h == null && closeT >= t4h && now >= t4h) r4h = ((cl / t.px - 1) * 100) * sign;
                 if (r24h == null && closeT >= t24h && now >= t24h) r24h = ((cl / t.px - 1) * 100) * sign;
@@ -667,20 +680,21 @@ function renderBrief(d, base) {
         rows.push(act);
         var list = loadTheses(), graded = 0, wins = 0, lw = 0, lt = 0, sw = 0, st = 0;
         list.forEach(function (t) {
-            if (t.hit === 1 || t.hit === -1) {
+            var res = thesisResult(t);
+            if (res) {
                 graded++;
-                if (t.hit === 1) wins++;
-                if (t.dir === 'long') { lt++; if (t.hit === 1) lw++; } else { st++; if (t.hit === 1) sw++; }
+                if (res > 0) wins++;
+                if (t.dir === 'long') { lt++; if (res > 0) lw++; } else { st++; if (res > 0) sw++; }
             }
         });
         rows.push(el('div', 'bf-head',
             '<div class="t"><span>' + (graded ? Math.round(wins / graded * 100) + '% 적중' : '기록 ' + list.length + '건') + '</span></div>' +
-            '<div class="s">' + (graded ? graded + '건 중 ' + wins + '건' + (lt ? ' · 롱 ' + lw + '/' + lt : '') + (st ? ' · 숏 ' + sw + '/' + st : '') : '오를지 내릴지 고르면 24시간 동안 채점해요.') + '</div>'));
+            '<div class="s">' + (graded ? graded + '건 중 ' + wins + '건' + (lt ? ' · 롱 ' + lw + '/' + lt : '') + (st ? ' · 숏 ' + sw + '/' + st : '') : '오를지 내릴지 고르면 24시간 뒤 가격으로 채점해요.') + '</div>'));
         if (list.length) {
             list.forEach(function (t) {
                 var dt = new Date(t.at), ts = (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + CF.pad2(dt.getHours()) + ':' + CF.pad2(dt.getMinutes());
-                var badge = t.hit === 1 ? '<span class="bf-badge up">적중</span>'
-                    : t.hit === -1 ? '<span class="bf-badge down">빗나감</span>'
+                var res = thesisResult(t), badge = res > 0 ? '<span class="bf-badge up">적중</span>'
+                    : res < 0 ? '<span class="bf-badge down">빗나감</span>'
                     : t.done ? '<span class="bf-badge">무승부</span>'
                     : '<span class="bf-badge">진행 중</span>';
                 var rets = [];
