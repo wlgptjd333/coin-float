@@ -35,6 +35,7 @@ class OverlayController(private val context: Context) {
     private val windowManager: WindowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val powerManager = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
 
     private var overlayView: OverlayView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -240,7 +241,9 @@ class OverlayController(private val context: Context) {
                 if (latestPriceMap.isNotEmpty()) {
                     applyPricesToViews(latestPriceMap, latestSymbolInfoMap)
                 }
-                if (isMiniChartShowing && isScreenOn) {
+                // Pressing the power key in the app stops it before SCREEN_OFF arrives, so isScreenOn may still say on:
+                // the chart would load and subscribe its stream for a dark screen. isInteractive is already off then.
+                if (isMiniChartShowing && isScreenOn && powerManager.isInteractive) {
                     resumeChartData()
                     startChartRefreshLoop()
                 }

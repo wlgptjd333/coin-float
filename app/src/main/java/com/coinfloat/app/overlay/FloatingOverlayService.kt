@@ -323,7 +323,9 @@ class FloatingOverlayService : Service() {
             appInFront.collectLatest { front ->
                 overlayController.setSuppressed(front)
                 if (!front) {
-                    pulseKick.trySend(Unit)         // pulse mode: fetch the window's coins now, not at the next pulse
+                    // pulse mode: fetch the window's coins now, not at the next pulse. Not when the app was left by turning
+                    // the screen off: SCREEN_OFF can arrive after this, and the pulse opened the feed for a dark screen.
+                    if ((getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) pulseKick.trySend(Unit)
                     updateNotification(shownState())
                 }
             }
