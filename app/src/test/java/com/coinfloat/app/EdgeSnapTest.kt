@@ -32,4 +32,16 @@ class EdgeSnapTest {
     @Test fun neverPastTheLeftSide() {
         assertEquals(0, EdgeSnap.keepRight(x = 80, oldW = 1000, newW = 1200, screenW = 1080))
     }
+
+    @Test fun aBoxAtTheRightSideStaysThereWhenTheScreenTurns() {
+        assertEquals(2200, EdgeSnap.onNewScreen(x = 880, viewW = 200, oldScreenW = 1080, newScreenW = 2400))  // to landscape
+        assertEquals(880, EdgeSnap.onNewScreen(x = 2200, viewW = 200, oldScreenW = 2400, newScreenW = 1080))  // and back
+    }
+
+    @Test fun anyOtherBoxKeepsItsPlaceWhenTheScreenTurns() {
+        assertNull(EdgeSnap.onNewScreen(x = 0, viewW = 200, oldScreenW = 1080, newScreenW = 2400))      // left side
+        assertNull(EdgeSnap.onNewScreen(x = 500, viewW = 200, oldScreenW = 1080, newScreenW = 2400))    // middle
+        assertNull(EdgeSnap.onNewScreen(x = 880, viewW = 0, oldScreenW = 1080, newScreenW = 2400))      // not laid out
+        assertNull(EdgeSnap.onNewScreen(x = 880, viewW = 200, oldScreenW = 1080, newScreenW = 1080))    // same width
+    }
 }
