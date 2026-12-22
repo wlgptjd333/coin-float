@@ -80,6 +80,14 @@ class AlertBatchTest {
         assertFalse(AlertBatch.shortTurnDone(fetchedOk = false, retryPending = false))    // download failed
     }
 
+    @Test fun theExchangesClockDecidesWhatHasClosed() {
+        val close = day0 + 60 * min
+        // the phone is 3 s fast: its check runs 0.5 s before the real close; the exchange still has that hour forming
+        assertEquals(day0, AlertTime.closedCut("1h", close + 2_500, close - 500))
+        assertEquals(close, AlertTime.closedCut("1h", close + 2_500, null))                 // no Date header: the phone's clock
+        assertEquals(close, AlertTime.closedCut("1h", close + 2_500, close + 2_000))
+    }
+
     @Test fun boundaryPassedOncePerPeriod() {
         val last = day0 + 14 * min
         assertFalse(AlertBatch.boundaryPassed(last, day0 + 14 * min + 50_000, q))
