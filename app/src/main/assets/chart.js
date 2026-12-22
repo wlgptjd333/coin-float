@@ -30,6 +30,9 @@ var EMA_DEFAULT = [[20, '#FF9800', true, 1], [50, '#2962FF', true, 1], [200, '#F
 var PALETTE = ['#F6465D', '#FF7043', '#F0B90B', '#FFEB3B', '#0ECB81', '#00BCD4', '#2962FF', '#B388FF', '#E040FB', '#FFFFFF', '#B2B5BE', '#787B86'];
 var LS = {
     get: function (k, d) { try { var v = localStorage.getItem('cf.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    // a stored list, or [] when what is stored is not one: a settings file or a synced copy from another version can hold
+    // anything, and a list read as one (.filter) stopped the whole page at every start
+    list: function (k) { var v = LS.get(k, null); return Array.isArray(v) ? v : []; },
     set: function (k, v) { try { localStorage.setItem('cf.' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
 };
 function $(id) { return document.getElementById(id); }
@@ -962,6 +965,7 @@ function histPts() {
 // indGap() ms, which only grows past the tick rate once thousands of older candles are loaded (zoomed far out). Their
 // values (D) are always current, so the legend reads the same numbers; a candle that opens always draws at once.
 var indLast = 0, indPend = -1, indTimer = 0;
+var FRAME_MS = 17;
 function indGap() { return Math.max(klineMinMs(), Math.min(2000, candles.length / 10)); }
 function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLast = 0; ungate(); }
 // A forming candle's indicator point (and its volume, CVD delta and MACD bar) goes to the chart only when it moves its line or bar by a screen pixel or more: every
@@ -994,15 +998,15 @@ function liveUpd(s, p) {
 function flushInd() {
     indTimer = 0;
     var i = indPend; indPend = -1;
-    if (i >= 0 && i === candles.length - 1) { pushInd(i); indLast = Date.now(); }
+    if (i >= 0 && i === candles.length - 1) { indLast = Date.now(); pushInd(i); }
 }
 function pushLast() {
-    var i = candles.length - 1, c = candles[i];
+    var i = candles.length - 1, c = candles[i], now = Date.now();      // before the work below: the gap counts from the candle
     stepInd(i);
     if (chartType === 'ha') haBars[i] = haAt(i);
     if (isValueType()) mainSeries().update({ time: c.time, value: c.close });
     else mainSeries().update(mainBar(i));
-    var isNew = c.time !== lastPushTime, now = Date.now(); lastPushTime = c.time;
+    var isNew = c.time !== lastPushTime; lastPushTime = c.time;
     if (ind.vol) {
         // the volume bar grows by far less than a pixel per trade: held back like the indicator lines, and the closing
         // candle's exact bar goes first when the next one opens (an older bar cannot be updated after a newer one)
@@ -1019,7 +1023,10 @@ function pushLast() {
         gate.held = 0;
         clearTimeout(indTimer); indTimer = 0; indPend = -1;
         pushInd(i); indLast = now;
-    } else if (now - indLast >= indGap()) {
+    } else if (now - indLast >= indGap() - FRAME_MS) {
+        // due within a frame: sent with this candle. The candle comes every 차트 설정 › 캔들 갱신 간격 counted from
+        // before this point was computed, so the gap measured here fell a few ms short every time and each point went
+        // out alone a moment later: a second full repaint of the chart for every live candle.
         clearTimeout(indTimer); indTimer = 0; indPend = -1;
         pushInd(i); indLast = now;
     } else {
@@ -1543,7 +1550,7 @@ SUBS.cvd = {
     }
 };
 // ---- spot CVD: Binance spot candles of the same coin (taker buy quote volume), live while the CVD pane is on ------------
-var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, last: 0, none: false, busy: false, ws: null, wsT: 0, bo: { delay: 1000, upAt: 0 }, updT: 0, updLast: 0, vals: null, seq: 0 };
+var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, last: 0, none: false, busy: false, ws: null, wsT: 0, bo: { delay: 1000, upAt: 0 }, updT: 0, updLast: 0, vals: null, seq: 0, lastMsg: 0, probeAt: 0, reopen: false };
 function spotOn() { var c = S('cvd'); return c.unit === 'usd' && c.spot; }
 function spotSymbol() { var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(symbol); return m ? m[2] + 'USDT' : null; }
 // the kept spot candles belong to the chart's coin and interval: they outlive a switch, and the last coin's spot CVD was
@@ -1601,13 +1608,21 @@ function spotLive(on) {
     if (spot.ws && (!on || spot.wsKey !== sym + interval)) { try { spot.ws.close(); } catch (e) { /* ignore */ } spot.ws = null; }
     clearTimeout(spot.wsT); spot.wsT = 0;
     clearTimeout(spot.updT); spot.updT = 0;
-    if (!on) spot.bo = { delay: 1000, upAt: 0 };
+    if (!on) { spot.bo = { delay: 1000, upAt: 0 }; spot.reopen = false; }
     if (!on || !sym || spot.none || spot.ws) return;
     var key = sym + interval, ws;
     try { ws = new WebSocket('wss://stream.binance.com:9443/ws/' + sym.toLowerCase() + '@kline_' + interval); } catch (e) { return; }
     spot.ws = ws; spot.wsKey = key;
-    ws.onopen = function () { if (spot.ws === ws) spot.bo.upAt = Date.now(); };
+    ws.onopen = function () {
+        if (spot.ws !== ws) return;
+        spot.bo.upAt = spot.lastMsg = Date.now(); spot.probeAt = 0;
+        // opened again (a dropped connection, Binance's 24-hour cut-off): the spot candles that closed meanwhile were never
+        // sent, and the spot CVD skipped them for good (its line drifted from then on). They are asked for, as on a return.
+        if (spot.reopen && !spot.busy && spotMine() && spot.last) spotTail(spotFill);
+        spot.reopen = true;
+    };
     ws.onmessage = function (e) {
+        if (spot.ws === ws) spot.lastMsg = Date.now();
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         var k = m && m.k; if (!k || spot.wsKey !== key) return;
         var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q }); if (t > (spot.last || 0)) spot.last = t;
@@ -1635,13 +1650,20 @@ function spotLive(on) {
             }, Math.max(0, gap - (now - spot.updLast)));
         }
     };
-    ws.onclose = function () {
-        if (spot.ws === ws) {
-            spot.ws = null;
-            var d = nextDelay(spot.bo, 15000);
-            spot.wsT = setTimeout(function () { if (CVDSPOT.running) spotLive(ind.cvd && active && spotOn()); }, d);
-        }
-    };
+    ws.onclose = function () { if (spot.ws === ws) { spot.ws = null; spotRetry(); } };
+}
+function spotRetry() {
+    clearTimeout(spot.wsT);
+    spot.wsT = setTimeout(function () { spot.wsT = 0; if (CVDSPOT.running) spotLive(ind.cvd && active && spotOn()); }, nextDelay(spot.bo, 15000));
+}
+// The spot socket had no watch of its own: one that died without a close (Wi-Fi to mobile data) left the spot CVD
+// frozen while the futures side reconnected within 40 s. Silent for QUIET_MS, it is asked a question; no word within
+// ANSWER_MS more and it is replaced (the reopen fills in the candles missed). From the 1-second clock: no extra wakeup.
+function spotWatch(now) {
+    var ws = spot.ws; if (!ws || ws.readyState !== 1) return;
+    if (now - spot.lastMsg < QUIET_MS) { spot.probeAt = 0; return; }
+    if (!spot.probeAt) { spot.probeAt = now; try { ws.send('{"method":"LIST_SUBSCRIPTIONS","id":3}'); } catch (e) { /* closing */ } }
+    else if (now - spot.probeAt >= ANSWER_MS) { spot.probeAt = 0; spot.ws = null; try { ws.close(); } catch (e) { /* gone */ } spotRetry(); }
 }
 // Back on the chart (the app or the tab was away, the pane shown again) with the same coin and interval: the spot candles
 // kept stay, and only the ones missed meanwhile are asked for. The kept ones used to be thrown away on every stop, so
@@ -2430,7 +2452,7 @@ var DR = {
     hist: { past: [], future: [], snap: '[]' },
     load: function () {
         var okTypes = { fibext: 1, avwap: 1, frvp: 1, trend: 1, ray: 1, hline: 1, vline: 1, fib: 1, rect: 1, hray: 1, arrow: 1, channel: 1, text: 1, long: 1, short: 1 };
-        this.list = LS.get('dr.' + symbol, []).filter(function (d) {
+        this.list = LS.list('dr.' + symbol).filter(function (d) {
             return d && okTypes[d.type] && d.a && isFinite(d.a.time) && isFinite(d.a.price);
         }).map(function (d) {
             if (d.col != null && !HEX.test(String(d.col))) delete d.col;
@@ -2483,6 +2505,7 @@ function makeLayerPrimitive(z) {
     var view = { zOrder: function () { return z; }, renderer: function () { return renderer; } };
     var renderer = {
         draw: function (target) {
+            layerPainted(z);
             target.useBitmapCoordinateSpace(function (scope) {
                 if (!candles.length || !layers[z].length) return;
                 var ctx = scope.context, w = scope.mediaSize.width, h = scope.mediaSize.height;
@@ -2638,11 +2661,22 @@ function attachLayers(series) {
 function redrawLayers() { layerPrims.forEach(function (p) { if (p._req) p._req(); }); }
 // Feeds (order book, heatmap, bubbles) only need a few frames per second; each repaint redraws the whole pane, so
 // their requests are merged into at most one repaint every DATA_REDRAW_MS, and none while the chart is hidden.
-var DATA_REDRAW_MS = 250, dataRedrawT = 0, lastDataRedraw = 0;
+var DATA_REDRAW_MS = 250, dataRedrawT = 0, lastDataRedraw = 0, dataPainted = 0;
 function requestDataRedraw() {
     if (dataRedrawT || !active) return;
+    dataPainted = 0;
     var wait = Math.max(0, DATA_REDRAW_MS - (Date.now() - lastDataRedraw));
     dataRedrawT = setTimeout(function () { dataRedrawT = 0; lastDataRedraw = Date.now(); redrawLayers(); }, wait);
+}
+// A repaint for any other reason (the live candle, several times a second; a pan; the clock) draws every layer from the
+// feeds' latest data, so the data repaint still waiting for its turn would draw the same picture once more: with the
+// order-flow features on, every second repaint of the pane was such a copy. It is dropped once both layers have been
+// drawn since it was asked for; anything that changes after that asks again, and the 250 ms spacing counts from the
+// repaint that did the work.
+function layerPainted(z) {
+    if (!dataRedrawT) return;
+    dataPainted |= z === 'top' ? 1 : 2;
+    if (dataPainted === 3) { clearTimeout(dataRedrawT); dataRedrawT = 0; lastDataRedraw = Date.now(); }
 }
 function addLayer(z, fn) { layers[z].push(fn); redrawLayers(); return function () { var i = layers[z].indexOf(fn); if (i >= 0) layers[z].splice(i, 1); redrawLayers(); }; }
 
@@ -3220,7 +3254,7 @@ var CMP_COLORS = ['#E040FB', '#FFD600', '#CE93D8'];               // magenta, ye
 var CMP_SETTLE = 150, CMP_GLIDE = 120;
 // i0/t0: the base candle (index, time; -1/null: none yet), raf: the scroll check this frame, st: the rebase waiting for the
 // screen to be still, glide: { from, e, raf } while gliding (e: progress 0..1 of the scale from `from` to each coin's f)
-var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), col: {}, data: {}, subs: {}, i0: -1, t0: null, raf: 0, st: 0, glide: null, painted: 0, span: null, ys: null, inks: {} };
+var cmp = { list: LS.list('compare').filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), col: {}, data: {}, subs: {}, i0: -1, t0: null, raf: 0, st: 0, glide: null, painted: 0, span: null, ys: null, inks: {} };
 (function () {
     var saved = LS.get('compareCol', {}) || {}, used = {};
     // keep each listed coin's saved slot (first one wins a clash), then give the others the free slots in list order
@@ -4107,7 +4141,7 @@ function setDrawingsHidden(on) {
 // enough to switch coins: putting them into DR.list then gave them to the coin on screen (and "undo delete all"
 // replaced that coin's drawings, and so its line alerts, with the old coin's).
 function undoDelete(sym, gone, select) {
-    var cur = sym === symbol, list = cur ? DR.list : (LS.get('dr.' + sym, []) || []), ids = {}, top = 0;
+    var cur = sym === symbol, list = cur ? DR.list : LS.list('dr.' + sym), ids = {}, top = 0;
     if (!gone.length) return;
     list.forEach(function (d) { ids[d.id] = 1; top = Math.max(top, d.id || 0); });
     if (cur) top = Math.max(top, DR.nextId - 1);
@@ -4924,7 +4958,7 @@ function hlRetry() {
 function hlWatch(now) {
     if (hl.open && hl.ws && now - hl.lastMsg >= 70000) { hlShutdown(false); hlRetry(); }
 }
-function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); }
+function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); spotWatch(now); }
 function hlShutdown(reset) {
     hl.gen++; clearTimeout(hl.timer); clearInterval(hl.ping); hl.open = false; if (reset) hl.opened = false;
     if (hl.ws) { try { hl.ws.close(); } catch (e) { /* ignore */ } hl.ws = null; }
@@ -5304,6 +5338,18 @@ function nextDelay(o, cap) {
     o.upAt = 0;
     var d = o.delay || 1000; o.delay = Math.min(d * 2, cap); return d;
 }
+// "Close the order being put together ms after it began" (aggTrades of one market order share a time and a side): the
+// trade-size counter and the big-trade bubbles cleared and set a timer for every new order, so a busy market (50 trades
+// a second) cost a clearTimeout and a setTimeout per trade. One timer now stays armed; firing on an order that began
+// later, it waits out only what is left of that order's time. begin() when an order starts, cancel() to stop.
+function orderTimer(ms, flush) {
+    var t = 0, at = 0;
+    function fire() { t = 0; var left = at + ms - Date.now(); if (left > 0) t = setTimeout(fire, left); else flush(); }
+    return {
+        begin: function () { at = Date.now(); if (!t) t = setTimeout(fire, ms); },
+        cancel: function () { clearTimeout(t); t = 0; }
+    };
+}
 function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; this.live = {}; this.flushT = 0; this.flushAt = 0; }
 Stream.prototype.names = function () { return Object.keys(this.subs); };
 Stream.prototype.connect = function () {
@@ -5393,6 +5439,7 @@ window.addEventListener('online', function () {
         if (!st.ws && st.names().length) { clearTimeout(st.timer); st.delay = 1000; st.connect(); }
     });
     if (!hl.ws && Object.keys(hl.subs).length) { clearTimeout(hl.timer); hl.delay = 1000; hlConnect(); }
+    if (!spot.ws && spot.wsT && CVDSPOT.running) { clearTimeout(spot.wsT); spot.wsT = 0; spot.bo.delay = 1000; spotLive(ind.cvd && active && spotOn()); }
     if (candles.length) resync();
     else if (loadRetryable) { showLoadError(''); reload(false); }       // the first load failed offline: try again by itself
 });
@@ -5589,7 +5636,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay,
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay, orderTimer: orderTimer,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,

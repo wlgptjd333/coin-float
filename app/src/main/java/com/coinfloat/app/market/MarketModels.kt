@@ -25,7 +25,6 @@ data class MarketPrice(
     val symbol: String,
     val price: BigDecimal?,
     val eventTime: Long? = null,
-    val isStale: Boolean = false,
     /** Price 24 h ago (Binance rolling 24 h window), from the mini-ticker stream; null until the first one arrives. */
     val dayOpen: BigDecimal? = null
 )
