@@ -2270,7 +2270,7 @@ CF.defineSettings('fund', {
         { k: 'annual', t: 'bool', label: '수치에 연환산 함께 표시', def: true }
     ]
 });
-var fund = { list: [], pred: null, next: 0, hours: 8, timer: 0, seq: 0, cacheKey: '', pts: [], byTime: {} };
+var fund = { list: [], pred: null, next: 0, hours: 8, timer: 0, seq: 0, cacheKey: '', pts: [], byTime: {}, sym: '', kept: null };
 function fundPoints() {
     var cs = CF.candles(), key = fund.seq + '|' + fund.list.length + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0) + '|' + CF.interval() + '|' + UP() + '|' + DOWN();
     if (fund.cacheKey === key) return fund.pts;
@@ -2289,14 +2289,27 @@ function fundPoints() {
     fund.cacheKey = key; fund.pts = pts; fund.byTime = byT;
     return pts;
 }
+// The past fundings only change when the next one is settled. Coming back to the app (or to the pane) restarted the
+// feature and downloaded all 1,000 of them again each time: until the next funding time read before leaving, the list
+// kept then is used again (as long as it already held the funding before that one, so none can be missing).
+function fundKeptFor(sym, now) {
+    var k = fund.kept, n = k && k.list.length;
+    return n && k.sym === sym && now < k.next && k.next - k.list[n - 1].t * 1000 <= k.hours * 3600000 ? k : null;
+}
 function fundLoad() {
-    var sym = CF.symbol(), seq = ++fund.seq;
-    getJson(FAPI + '/fapi/v1/fundingRate?symbol=' + sym + '&limit=1000').then(function (rows) {
-        if (seq !== fund.seq || !Array.isArray(rows)) return;
-        fund.list = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
-        var n = fund.list.length; if (n > 1) fund.hours = Math.max(1, Math.round((fund.list[n - 1].t - fund.list[n - 2].t) / 3600));
+    var sym = CF.symbol(), seq = ++fund.seq, k = fundKeptFor(sym, Date.now());
+    fund.sym = sym;
+    if (k) {
+        fund.list = k.list; fund.hours = k.hours; fund.next = k.next; fund.pred = k.pred;
         CF.refreshSub('fund');
-    }).catch(function () { if (seq === fund.seq) CF.toast('펀딩비 기록을 불러오지 못했어요'); });
+    } else {
+        getJson(FAPI + '/fapi/v1/fundingRate?symbol=' + sym + '&limit=1000').then(function (rows) {
+            if (seq !== fund.seq || !Array.isArray(rows)) return;
+            fund.list = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
+            var n = fund.list.length; if (n > 1) fund.hours = Math.max(1, Math.round((fund.list[n - 1].t - fund.list[n - 2].t) / 3600));
+            CF.refreshSub('fund');
+        }).catch(function () { if (seq === fund.seq) CF.toast('펀딩비 기록을 불러오지 못했어요'); });
+    }
     fundPred();
 }
 function fundPred() {
@@ -2305,7 +2318,7 @@ function fundPred() {
         if (seq !== fund.seq) return;
         var was = fund.next;
         fund.pred = +r.lastFundingRate; fund.next = +r.nextFundingTime;
-        if (was && fund.next !== was) fundLoad();                       // a funding was settled: take it into the history
+        if (was && fund.next !== was) { fund.kept = null; fundLoad(); }   // a funding was settled: take it into the history
         var o = CF.subSeries('fund'); if (o) CF.styleSubs();
         CF.scheduleLegend();
     }).catch(function () { /* next poll */ });
@@ -2337,7 +2350,10 @@ CF.registerSub('fund', {
 });
 CF.registerFeature('fund', {
     start: function () { fundLoad(); fund.timer = setInterval(function () { if (!document.hidden && CF.active()) fundPred(); }, 60000); },
-    stop: function () { fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0; }
+    stop: function () {
+        if (fund.list.length && fund.next) fund.kept = { sym: fund.sym, list: fund.list, hours: fund.hours, next: fund.next, pred: fund.pred };
+        fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0;
+    }
 });
 
 // =====================================================================================================

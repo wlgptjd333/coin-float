@@ -1,6 +1,7 @@
 // Answers that are already on the phone are used again instead of being downloaded again: one request for two features
 // asking the same thing at once (chart.js netShared), the chart's own candles when they are the ones a feature needs
-// (chart.js liveBars: Sell Climax's 1,500 hours, the liquidation map's 500).
+// (chart.js liveBars: Sell Climax's 1,500 hours, the liquidation map's 500), and the funding history until the next
+// funding is settled (flow.js).
 'use strict';
 var test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs'), path = require('path');
 var load = require('./load');
@@ -94,4 +95,54 @@ test('Sell Climax on a 1h chart reads the chart\'s own 1,500 hours and downloads
     assert.deepEqual(JSON.parse(JSON.stringify(S.sc.hours[0])), { t: cs[0].time, h: 101, l: 99, v: 10, b: 5, q: 1000 });
     own = null; clock = Date.UTC(2026, 0, 5, 11, 1); S.scLoad(); await tick();   // the chart on another interval: downloaded
     assert.equal(calls, 1);
+});
+
+// ---- flow.js: the funding history ---------------------------------------------------------------------------------------
+function fundCtx() {
+    var now = { t: Date.UTC(2026, 11, 22, 3) }, H = 3600000, next = Date.UTC(2026, 11, 22, 8), gets = [], intervals = [], sym = 'BTCUSDT';
+    var ctx = {
+        Math: Math, Promise: Promise, Array: Array, Date: { now: function () { return now.t; } }, document: { hidden: false },
+        setInterval: function (fn) { intervals.push(fn); return intervals.length; }, clearInterval: function () {},
+        FAPI: 'https://fapi.binance.com', UP: function () { return '#0f0'; }, DOWN: function () { return '#f00'; }, candleStartOf: function (t) { return t; },
+        getJson: function (url) {
+            gets.push(url);
+            if (/premiumIndex/.test(url)) return Promise.resolve({ lastFundingRate: '0.0001', nextFundingTime: next });
+            var rows = []; for (var i = 999; i >= 0; i--) rows.push({ fundingTime: next - (i + 1) * 8 * H, fundingRate: '0.0001' });
+            return Promise.resolve(rows);
+        },
+        CF: { symbol: function () { return sym; }, active: function () { return true; }, toast: function () {}, refreshSub: function () {}, subSeries: function () { return null; },
+              styleSubs: function () {}, scheduleLegend: function () {}, defineSettings: function () {}, registerSub: function () {},
+              registerFeature: function (k, d) { if (k === 'fund') ctx.feat = d; }, candles: function () { return []; }, interval: function () { return '1h'; }, hexA: function (c) { return c; } }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(slice('flow.js', '// Funding rate: past fundings', '// Long / short ratios'), ctx);
+    return { ctx: ctx, now: now, gets: gets, set: function (o) { if (o.next) next = o.next; if (o.sym) sym = o.sym; } };
+}
+function hist(gets) { return gets.filter(function (u) { return /fundingRate/.test(u); }).length; }
+
+test('back to the app before the next funding: the funding history is not downloaded again', async function () {
+    var f = fundCtx(), feat = f.ctx.feat;
+    feat.start(); await tick();
+    assert.equal(hist(f.gets), 1);
+    assert.equal(f.ctx.fund.list.length, 1000);
+    for (var i = 0; i < 3; i++) { feat.stop(); f.now.t += 30 * 60000; feat.start(); await tick(); }
+    assert.equal(hist(f.gets), 1, 'three returns, no new download');
+    assert.equal(f.ctx.fund.list.length, 1000, 'the kept history is drawn');
+    assert.ok(f.gets.filter(function (u) { return /premiumIndex/.test(u); }).length >= 4, 'the predicted rate is still read each time');
+    feat.stop(); f.now.t = Date.UTC(2026, 11, 22, 8, 0, 30); f.set({ next: Date.UTC(2026, 11, 22, 16) }); feat.start(); await tick();
+    assert.equal(hist(f.gets), 2, 'a funding was settled meanwhile: downloaded again');
+    feat.stop(); f.set({ sym: 'ETHUSDT' }); feat.start(); await tick();
+    assert.equal(hist(f.gets), 3, 'another coin');
+});
+
+test('a funding settled while the chart is open is still taken into the history', async function () {
+    var f = fundCtx(), feat = f.ctx.feat;
+    feat.start(); await tick();
+    f.set({ next: Date.UTC(2026, 11, 22, 16) }); f.now.t = Date.UTC(2026, 11, 22, 8, 0, 10);
+    f.ctx.fundPred(); await tick(); await tick();
+    assert.equal(hist(f.gets), 2);
+    // and a quick return right after takes the new history, not the one from before the settlement
+    feat.stop(); f.now.t += 60000; feat.start(); await tick();
+    assert.equal(hist(f.gets), 2);
+    assert.equal(f.ctx.fund.next, Date.UTC(2026, 11, 22, 16));
 });
