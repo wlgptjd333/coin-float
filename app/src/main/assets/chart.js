@@ -701,13 +701,16 @@ function fitPool(pool, n) {
     while (pool.length < n) pool.push(overlayLine('#FFFFFF', 1, true));
     while (pool.length > n) { var se = pool.pop(); try { chart.removeSeries(se); } catch (e) { /* gone */ } }
 }
+var CVD_RESET_SEC = { day: 86400, week: 604800, month: 28 * 86400 };   // the shortest each period can be
 function newD() {
     P.ma = S('ma').lines; P.ema = S('ema').lines;
     fitPool(maS, P.ma.length); fitPool(emaS, P.ema.length);
     var b = S('boll'); P.bp = b.period; P.bm = b.mult;
     P.rsi = S('rsi').period;
     var m = S('macd'); P.fast = m.fast; P.slow = m.slow; P.sig = m.signal;
-    var cv = S('cvd'); P.cvdReset = cv.reset; P.cvdUsd = cv.unit === 'usd'; P.cvdX = cv.xex && ind.xex && !!cvdExtra;
+    // A reset that comes on every candle (매일 on daily candles or longer, 매주 on weekly ones) left no running sum: the
+    // line was each candle's own delta, swinging from the top of the pane to the bottom. Those candles keep adding up.
+    var cv = S('cvd'); P.cvdReset = CVD_RESET_SEC[cv.reset] > curSec() ? cv.reset : 'none'; P.cvdUsd = cv.unit === 'usd'; P.cvdX = cv.xex && ind.xex && !!cvdExtra;
     var r = S('rsi'); P.rsiMa = r.maOn ? r.maLen : 0; P.rsiMaE = r.maType === 'ema';
     P.oscS = m.oscType === 'sma'; P.sigS = m.sigType === 'sma';
     var vo = S('vol'); P.volMa = vo.maOn ? vo.maLen : 0;
