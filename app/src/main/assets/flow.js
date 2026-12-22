@@ -2045,8 +2045,11 @@ function paintLiqLevels(ctx, w, h, levels) {
     if (!levels.length) return;
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
     var maxW = w * cfg.barW / 100, tops = [], R = cfg.side === 'right', curPx = lastPrice() || (pTop + pBot) / 2;
-    // Cache hot-cluster ranking & pixel spacing per geometry/sweep key so crosshair moves & live ticks pay zero sorts
-    var hk = (lmap.swKey || lmap.seq) + '|' + levels.length + '|' + pTop + '|' + pBot + '|' + h + '|' + cfg.mode + '|' + cfg.count + '|' + (cfg.labels ? cfg.labelN : 0) + '|' + curPx + '|' + CF.S('chart').scale;
+    // Cache hot-cluster ranking & pixel spacing per geometry/sweep key so crosshair moves & live ticks pay zero sorts. The
+    // price only splits the levels into over / under: the key holds how many are over it, so a tick that crosses none
+    // keeps the ranking (the price itself in the key ranked everything again on every tick)
+    var above = 0; for (var ai = 0; ai < levels.length; ai++) if (levels[ai].price >= curPx) above++;
+    var hk = (lmap.swKey || lmap.seq) + '|' + levels.length + '|' + pTop + '|' + pBot + '|' + h + '|' + cfg.mode + '|' + cfg.count + '|' + (cfg.labels ? cfg.labelN : 0) + '|' + above + '|' + CF.S('chart').scale;
     var hc = lmap.hotCache;
     if (!hc || hc.k !== hk) {
         var max = 1, vis = [];
