@@ -367,8 +367,7 @@ class MiniChartView(
     // fall to show, so the price is neutral (it kept the previous coin's color before).
     private fun renderHeader() {
         val candle = chartView.formingCandle()
-        val price = if (candle != null) PriceFormatter.formatPrice(candle.close.toString(), tickSize)
-        else PriceFormatter.formatPrice(feedPrice, tickSize)
+        val price = formattedPrice(candle)
         val color = if (candle != null) LiveColor.of(candle.open, candle.close, upColor, downColor) else titleColor()
         val change = changePercent?.let { com.coinfloat.app.market.shownPercent(it) }
         if (price == shownPrice && color == shownPriceColor && change == shownChange) return
@@ -383,6 +382,14 @@ class MiniChartView(
             setSpan(ForegroundColorSpan(if (change >= 0f) upColor else downColor), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
+
+    private val headerPrice = HeaderPriceText(
+        { close, tick -> PriceFormatter.formatPrice(close.toString(), tick) },
+        { feed, tick -> PriceFormatter.formatPrice(feed, tick) }
+    )
+
+    private fun formattedPrice(candle: KlineItem?): String =
+        if (candle != null) headerPrice.ofClose(candle.close, tickSize) else headerPrice.ofFeed(feedPrice, tickSize)
 
     fun setActiveInterval(interval: String) {
         currentInterval = interval
