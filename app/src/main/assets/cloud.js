@@ -83,13 +83,19 @@ function signInWithGoogleToken(googleIdToken) {
         pollOn();
     });
 }
+// A new ID token, or word that the sign-in is gone, answers for the sign-in it was asked for. Signed out meanwhile (here, or
+// in another tab, which this tab follows), or signed in with another account, the answer used to land all the same: the old
+// account's token was then sent with the new account's requests (refused until its hour was up), and the old account's
+// refused refresh signed the new one out, in every tab.
+function stale(s) { return s !== session; }
 var refreshPending = {}, refreshSeq = 0;
 window.__authRefreshDone = function (id, ok, text) { var cb = refreshPending[id]; delete refreshPending[id]; if (cb) cb(ok, text); };
 function nativeRefresh() {
     return new Promise(function (res, rej) {
-        var id = 'r' + (++refreshSeq);
+        var id = 'r' + (++refreshSeq), s = session;
         refreshPending[id] = function (ok, text) {
             var j = {}; try { j = JSON.parse(text || '{}'); } catch (e) { j = {}; }
+            if (stale(s)) { rej(new Error('로그인을 확인하지 못했어요')); return; }
             if (!ok) {
                 if (j && j.invalid) forget();
                 rej(new Error('로그인을 확인하지 못했어요'));
@@ -116,8 +122,10 @@ function token() {
 }
 function refreshToken() {
     if (hasNativeAuth) return nativeRefresh();
-    return net(TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(session.refresh) }).then(function (r) {
+    var s = session;
+    return net(TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(s.refresh) }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
+            if (stale(s)) throw new Error('로그인을 확인하지 못했어요');
             if (!r.ok) {
                 // only the server saying the sign-in is gone ends it; a network failure must not sign anyone out
                 var m = (j.error && j.error.message) || '';
@@ -125,7 +133,7 @@ function refreshToken() {
                 throw new Error('로그인을 확인하지 못했어요');
             }
             idToken = j.id_token; idExpires = Date.now() + (+j.expires_in || 3600) * 1000;
-            if (j.refresh_token && session) { session.refresh = j.refresh_token; saveSession(); }
+            if (j.refresh_token) { s.refresh = j.refresh_token; saveSession(); }
             return idToken;
         });
     });
@@ -135,6 +143,7 @@ function drop() {
     epoch++; busy = false; choosing = false; lastError = ''; lastDone = 0;
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     clearInterval(pollTimer); pollTimer = 0;
+    if (wantAll) { wantAll.done(); wantAll = null; }
 }
 function forget() {
     drop();
@@ -305,15 +314,33 @@ var state = lsGet(STATE_KEY), busy = false, lastError = '', lastDone = 0, hidden
 // it ended, so a sign-in with another account made no first sync until the poll came round. Each sign-in session has its
 // own epoch; work begun under an older one changes nothing when it comes back.
 var epoch = 0;
+// A full sync (start-up, back after 30 s away, "지금 동기화") asked for while another was on its way was dropped: the return
+// to the page found the upload made when it hid still going (a phone pauses the page in the background, so that answer
+// often comes only on the way back), and the cloud was not looked at again until the next return. The poll only looks
+// when this device changed something, so another device's edits waited for that. It now runs once the other has ended.
+// ("지금 동기화" waits for it too: its toast came at once, before anything had been synced.)
+var wantAll = null;
 function begin() { busy = true; return epoch; }
-function end(my) { if (my === epoch) busy = false; }
+function end(my) {
+    if (my !== epoch) return;
+    busy = false;
+    var w = wantAll; if (!w) return;
+    wantAll = null;
+    setTimeout(function () { (my === epoch && !choosing ? syncAll() : Promise.resolve()).then(w.done, w.done); }, 0);
+}
+function later() {
+    if (!wantAll) { var w = wantAll = {}; w.p = new Promise(function (res) { w.done = function () { res(); }; }); }
+    return wantAll.p;
+}
 function freshState() { state = { uid: session.uid, docs: {} }; lsSet(STATE_KEY, state); }
 function saveState() { lsSet(STATE_KEY, state); }
 // fetch() rejects with a TypeError ("Failed to fetch", "Load failed", "NetworkError ...") when there is no connection:
 // the browser's English words were shown as the sync status and in the toast
 // A request that ran out of time (CF.fetch's "timeout") is the same thing to the user.
 function offline(e) { return (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '')) || !!(e && e.message === 'timeout'); }
-function errText(e) { return offline(e) ? '인터넷에 연결되지 않아 동기화하지 못했어요' : (e && e.message) || '동기화하지 못했어요'; }
+// a full storage (the browser's own English words, like a lost connection's)
+function quotaFull(e) { return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22); }
+function errText(e) { return offline(e) ? '인터넷에 연결되지 않아 동기화하지 못했어요' : quotaFull(e) ? '저장 공간이 부족해 동기화하지 못했어요' : (e && e.message) || '동기화하지 못했어요'; }
 function fail(e) { lastError = errText(e); console.warn('sync', lastError); refreshRow(); }
 
 // Settings over the document limit cannot go up until they change: the poll used to find them "changed" every 30 s and ask
@@ -450,6 +477,11 @@ function syncDoc(doc, quiet, again) {
             return null;
         }
         var cloudMoved = !!meta && meta.at !== st.rev, localMoved = hash !== st.hash;
+        // The version the upload when the page hides names (see writeDoc). A device whose sync state predates it (an update
+        // from 1.99.82 or older), or whose last write came back without it, had none, and only a sync that found something
+        // to send learnt it: until then that upload went up without a condition and overwrote other devices' edits.
+        if (meta && !cloudMoved && meta.ut && st.ut !== meta.ut) { st.ut = meta.ut; saveState(); }
+        if (meta && noRoom[doc.name] === meta.at + '|' + hash) { lastError = errText({ name: 'QuotaExceededError' }); return null; }
         // the cloud already holds exactly this (another tab of this browser uploaded the same settings, or an upload whose
         // answer was lost went through): nothing to send. Both moving used to upload the same text once more.
         if (cloudMoved && meta.hash === hash) {
@@ -488,7 +520,7 @@ function join(doc, st, text, hash, full, holds) {
         // edited here while the joined copy was going up: applying it now would wipe that edit. The sync joins again from
         // the last agreed copy instead (the cloud has moved on to the joined one, this device has moved on too).
         if (hashOf(doc.get()) !== hash || holds()) { state.docs[doc.name] = st; saveState(); return null; }
-        return applied(doc, w.at, w.ut, merged);
+        return applied(doc, w.at, w.ut, merged, st);
     });
 }
 // `was`: the hash of what this device held when the sync began. Changed since (an edit made while the cloud copy was
@@ -498,16 +530,41 @@ function applyCloud(doc, full, was) {
     if (was != null && hashOf(doc.get()) !== was) return null;
     return applied(doc, full.at, full.ut, full.json);
 }
-function applied(doc, at, ut, text) {
+// The state is written before the copy is handed over, because applying the chart settings reloads the page. A copy that
+// could not be taken (storage full: sync.js puts the settings back as they were) used to stay counted as taken: what this
+// device held was then "in sync", and its next edit sent that older copy over the other device's changes. The state goes
+// back to what it was, so the next sync takes the copy again: once this device's settings or the cloud's have changed
+// (noRoom), not at every poll, which would download the whole copy every 30 s while the storage stays full.
+// `before`: the state to go back to when it is not the current one (a joined copy: its upload has written the state already).
+var noRoom = {};
+function applied(doc, at, ut, text, before) {
+    var had = before !== undefined ? before : state && state.docs ? state.docs[doc.name] : undefined;
     if (state && state.docs) { state.docs[doc.name] = { rev: at, ut: ut, settle: true, settleAt: Date.now(), base: baseOf(doc.name, text) }; saveState(); }
+    try {
+        doc.set(text);                 // the chart settings reload the page here
+    } catch (e) {
+        if (state && state.docs) { if (had) state.docs[doc.name] = had; else delete state.docs[doc.name]; saveState(); }
+        if (quotaFull(e)) { try { noRoom[doc.name] = at + '|' + hashOf(doc.get()); } catch (e2) { /* tried again next time */ } }
+        throw e;
+    }
     lastDone = Date.now(); lastError = '';
     if (!doc.reloads) settleSoon(doc);
-    doc.set(text);                     // the chart settings reload the page here
     return null;
+}
+// The sync state another tab of this browser keeps for this account. A tab that took over a sign-in from another tab (see
+// the storage listener) read the state before the other tab had made its first sync with that account, so it made a first
+// sync of its own and asked again which copy to keep, after the question had been answered in the other tab. It now takes
+// the other tab's, as it would on a reload.
+function adopt() {
+    if (!session || (state && state.uid === session.uid)) return;
+    var s = lsGet(STATE_KEY);
+    if (s && s.uid === session.uid && s.docs && typeof s.docs === 'object') state = s;
 }
 var deleting = false;
 function syncAll() {
+    if (busy && session && !deleting) return later();
     if (!session || busy || deleting) return Promise.resolve();
+    adopt();
     if (!state || state.uid !== session.uid) return firstSync();
     var my = begin();
     var p = Promise.resolve();
@@ -539,14 +596,18 @@ function firstSync() {
     }).catch(function (e) { if (my !== epoch) return; end(my); fail(e); });
 }
 var choosing = false;
+// The choice belongs to the account it was asked for: signed out, or another account taken over from another tab, while it
+// was on screen, it stayed up, and a tap on "이 기기 설정 쓰기" then wrote this device's settings over the other account's
+// without asking that account's question (the sheet is closed when that happens; the taps check it too).
 function chooseCopy(metas) {
     choosing = true;
+    var uid = session.uid, mine = function () { return !busy && !!session && session.uid === uid; };
     var newest = metas.reduce(function (a, x) { return Math.max(a, x.meta ? x.meta.at : 0); }, 0);
     var when = newest ? new Date(newest - skew).toLocaleString() : '';    // on this device's clock
     CF.openSheet('이 계정에 저장된 설정이 있어요', [
         CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 어느 쪽을 쓸까요? 고르지 않은 쪽은 덮어써져요.'),
         row('클라우드 설정 쓰기', '이 기기의 설정을 클라우드 내용으로 바꿔요', function () {
-            if (busy || !session) return;
+            if (!mine()) return;
             choosing = false; var my = begin();
             freshState();
             var p = Promise.resolve();
@@ -554,7 +615,7 @@ function chooseCopy(metas) {
             p.then(function () { if (my !== epoch) return; end(my); CF.closeSheet(); CF.toast('클라우드 설정으로 바꿨어요'); }, function (e) { if (my !== epoch) return; end(my); fail(e); });
         }),
         row('이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 덮어써요', function () {
-            if (busy || !session) return;
+            if (!mine()) return;
             choosing = false; var my = begin();
             freshState();
             var p = Promise.resolve();
@@ -575,6 +636,7 @@ function noteEdits() {
 function poll(flush) {
     if (!session || busy || deleting) return;
     var away = document.hidden || (window.CF && !window.CF.active());
+    adopt();
     if (!state || state.uid !== session.uid) {
         // the first sync with this account did not go through (no connection at sign-in or at start): nothing tried it again
         // until the page was reloaded, so no edit was synced. Not while the choice between the two copies is on screen, nor
@@ -632,9 +694,10 @@ if (!hasNativeAuth && typeof window.addEventListener === 'function') window.addE
     if (next && session && next.uid === session.uid) { session.refresh = next.refresh; session.email = next.email || session.email; return; }
     if (!next && !session) return;
     var shown = !!(statusRow && statusRow.isConnected) || (!session && sheetOpen() && !!document.querySelector('#sheet .gbtn'));
+    var asked = choosing && sheetOpen();                                // the choice of copy, for the account that is going
     drop();                                                            // the other tab has written cfauth and cfsync already
     if (next) { session = next; state = lsGet(STATE_KEY); pollOn(); }
-    if (shown) reopen();
+    if (shown) reopen(); else if (asked) CF.closeSheet();
 });
 document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); poll(true); return; }
