@@ -881,9 +881,9 @@ private fun SymbolSearchSheet(
                 ) {
                     Text(
                         text = when {
-                            searching && symbolInfoCount == 0 -> "종목 목록을 불러오는 중..."
+                            searching && symbolInfoCount == 0 -> "종목 목록을 불러오는 중…"
                             searching -> "검색 결과가 없어요"
-                            tickers.isEmpty() -> "시세를 불러오는 중..."
+                            tickers.isEmpty() -> "시세를 불러오는 중…"
                             else -> "종목이 없어요"
                         },
                         color = MutedText,
