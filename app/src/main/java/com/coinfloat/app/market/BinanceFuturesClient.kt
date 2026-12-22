@@ -91,6 +91,13 @@ class BinanceFuturesClient(
             return AggTradeEvent("aggTrade", eventTime, symbol, price, tradeTime)
         }
 
+        /**
+         * [serverTime] (on the clock of a server whose own now was [serverNow] when the phone's was [phoneNow]) on the
+         * phone's clock. Offsets under 2 s are taken as none (see [HyperliquidClient.clockOffset]); 0 stays 0 (unknown).
+         */
+        fun onPhoneClock(serverTime: Long, serverNow: Long?, phoneNow: Long): Long =
+            if (serverTime <= 0L) serverTime else serverTime - HyperliquidClient.clockOffset(serverNow, phoneNow, 0L)
+
         /** Binance answers 451 from the countries it does not serve (the United States, for one). */
         fun isRegionBlock(code: Int?) = code == 451
 
@@ -789,7 +796,7 @@ class BinanceFuturesClient(
             get("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol.uppercase()}").use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val body = response.body?.string() ?: return@withContext null
-                parseFundingInfo(body)
+                parseFundingInfo(body, System.currentTimeMillis(), response.headers.getDate("Date")?.time)
             }
         } catch (e: CancellationException) {
             throw e
@@ -799,12 +806,19 @@ class BinanceFuturesClient(
         }
     }
 
-    fun parseFundingInfo(jsonStr: String): FundingInfo? {
+    /**
+     * [phoneNow]: when the answer arrived on the phone's clock; [dateHeader]: the answer's Date header. Binance's
+     * nextFundingTime is on Binance's clock and the chart counts down to it with the phone's, so a phone clock a few
+     * minutes off showed the countdown that many minutes off (and 00:00:00 while the settlement was still ahead). It is
+     * moved onto the phone's clock here, by the offset the answer's own time ("time", else the Date header) shows.
+     */
+    fun parseFundingInfo(jsonStr: String, phoneNow: Long = System.currentTimeMillis(), dateHeader: Long? = null): FundingInfo? {
         return try {
             val obj = JSONObject(jsonStr)
             val symbol = obj.getString("symbol")
             val fundingRate = obj.optString("lastFundingRate", "0").toFloatOrNull() ?: 0f
-            val nextFundingTime = obj.optLong("nextFundingTime", 0L)
+            val serverNow = obj.optLong("time", 0L).takeIf { it > 0L } ?: dateHeader
+            val nextFundingTime = onPhoneClock(obj.optLong("nextFundingTime", 0L), serverNow, phoneNow)
             val markPrice = obj.optString("markPrice", "0").toFloatOrNull() ?: 0f
             val indexPrice = obj.optString("indexPrice", "0").toFloatOrNull() ?: 0f
             FundingInfo(
