@@ -212,7 +212,9 @@ object AlertCursor {
     fun seen(seen: Long, interval: String, now: Long): Long =
         if (seen > AlertTime.currentOpen(interval, now)) AlertTime.lastClosedOpen(interval, now) else seen
 
-    fun sameTarget(a: AlertRule?, b: AlertRule): Boolean = a != null && a.symbol == b.symbol && a.interval == b.interval && a.kind == b.kind
+    /** Same chart and kind; for a line alert also the same line (a moved line's crossing is a new signal). */
+    fun sameTarget(a: AlertRule?, b: AlertRule): Boolean = a != null && a.symbol == b.symbol && a.interval == b.interval && a.kind == b.kind &&
+        (b.kind != "line" || (a.t1 == b.t1 && a.p1 == b.p1 && a.t2 == b.t2 && a.p2 == b.p2))
 
     /** A one-shot rule that the close check switched off was also watched live: the live monitor has to let it go. */
     fun needsLiveRefresh(disabled: Set<String>, rules: List<AlertRule>): Boolean = rules.any { it.id in disabled && it.live }

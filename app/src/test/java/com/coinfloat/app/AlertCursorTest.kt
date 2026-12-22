@@ -67,4 +67,11 @@ class AlertCursorTest {
         assertFalse(AlertCursor.sent(keys, "vol-300"))
         assertFalse(AlertCursor.sent(null, "vol-200"))
     }
+
+    @Test fun aMovedLineIsANewTarget() {
+        val line = AlertRule(id = "l", symbol = "BTCUSDT", interval = "1d", kind = "line", t1 = 1L, p1 = 65_000.0, t2 = 2L, p2 = 65_000.0)
+        // dragged to 66,000: its crossing on the same day is a new signal, not one already sent
+        assertFalse(AlertCursor.sameTarget(line, line.copy(p1 = 66_000.0, p2 = 66_000.0)))
+        assertTrue(AlertCursor.sameTarget(line, line.copy(once = true)))
+    }
 }
