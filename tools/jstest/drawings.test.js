@@ -135,3 +135,15 @@ test('a cancelled tap that never moved leaves the drawing alone', function () {
     s.cancelGesture();
     assert.equal(d.a.price, 100);
 });
+
+test('a selected drawing switched off for the new interval is let go; one shown there stays selected', function () {
+    var s = sandbox([['function ivGroup()', 'function undoDrawing(']]);   // ivGroup, drawingVisible, dropHiddenSel
+    s.DR.list = [{ id: 1, type: 'hline', a: { time: 1, price: 1 }, vis: { h: false } }, hline(2, 5)];
+    s.DR.sel = 1; s.interval = '15m'; s.dropHiddenSel();
+    assert.equal(s.DR.sel, 1, 'still on screen on 15m');
+    s.interval = '1h'; s.dropHiddenSel();
+    assert.equal(s.DR.sel, null, 'hidden on hourly candles: not selected any more');
+    assert.ok(s.calls.rail >= 1, 'its style bar goes away');
+    s.DR.sel = 2; s.dropHiddenSel();
+    assert.equal(s.DR.sel, 2);
+});

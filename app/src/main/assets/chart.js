@@ -2306,6 +2306,14 @@ function applyTemplate(d) {
 // which group of intervals the chart is on, for the per-drawing "show on" switches (minutes / hours / days / weeks+months)
 function ivGroup() { var u = interval.slice(-1); return u === 'm' ? 'm' : u === 'h' ? 'h' : u === 'd' ? 'd' : 'w'; }
 function drawingVisible(d) { return !d.hide && (!d.vis || d.vis[ivGroup()] !== false); }
+// after an interval change: a selected drawing switched off for this interval (보임 tab) is not on screen, so it is no
+// longer selected (its bar stayed, and its invisible handles could still be dragged)
+function dropHiddenSel() {
+    if (DR.sel == null) return;
+    var d = DR.list.filter(function (x) { return x.id === DR.sel; })[0];
+    if (d && drawingVisible(d)) return;
+    DR.sel = null; refreshRail(); DR.redraw();
+}
 function undoDrawing(redo) {
     var h = DR.hist, from = redo ? h.future : h.past, to = redo ? h.past : h.future;
     if (!from.length) { toast(redo ? '다시 할 것이 없어요' : '되돌릴 것이 없어요'); return; }
@@ -3616,7 +3624,7 @@ function onDown(e) {
     } else {
         if (DR.hidden) return;
         var sel = DR.list.filter(function (d) { return d.id === DR.sel; })[0];
-        var hk = sel && !sel.lock ? hitHandle(sel, p) : null;
+        var hk = sel && !sel.lock && drawingVisible(sel) ? hitHandle(sel, p) : null;
         if (hk) gesture = { mode: 'handle', d: sel, which: hk, startP: p, moved: false, snap: JSON.stringify(sel) };
         else {
             var d = hitDrawing(p);
@@ -4072,7 +4080,7 @@ function markInterval() {
 function changeInterval(i) {
     if (i === interval) return;
     leaveReplay();
-    interval = i; LS.set('interval', i); markInterval(); reload(false);
+    interval = i; LS.set('interval', i); markInterval(); dropHiddenSel(); reload(false);
 }
 
 // ---- sheets, settings, indicator catalog & profiles -> moved to chart_sheets.js -------------------------------------
@@ -5226,7 +5234,7 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (!next) return;
     if (force && SEC[force] && force !== interval) {                    // opened from an alert: show its interval
         leaveReplay();
-        interval = force; LS.set('interval', force); markInterval();
+        interval = force; LS.set('interval', force); markInterval(); dropHiddenSel();
         if (started && next === symbol && candles.length) { reload(false); return; }
     }
     if (defaultInterval && !started && !LS.get('interval', null)) { interval = normInterval(defaultInterval); markInterval(); }
