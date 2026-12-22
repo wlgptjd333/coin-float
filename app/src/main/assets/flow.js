@@ -2304,7 +2304,10 @@ function paintBidAsk(ctx, w, h) {
     if (!cfg.lines && !inChart) return;
     var yb = CF.yOf(ba.bid), ya = CF.yOf(ba.ask);
     var dash = cfg.style === 'solid' ? [] : cfg.style === 'dashed' ? [6, 4] : [1.5, 3];
-    var right = cfg.label === 'right', x = right ? w - 6 - (CF.ind.depth && CF.S('depth').bars ? w * CF.S('depth').barW / 100 : 0) : 6;   // clear of the depth bars
+    // clear of the depth bars when they grow in from the same edge (bars on the left covered the left labels, and pushed
+    // the right ones in for nothing)
+    var right = cfg.label === 'right', dc = CF.ind.depth && CF.S('depth'), dW = dc && dc.bars && (dc.side === 'left') !== right ? w * dc.barW / 100 : 0;
+    var x = right ? w - 6 - dW : 6 + dW;
     var off = cfg.font * 0.7 + 1;
     function one(y, col, text, above) {
         if (y == null || y < -4 || y > h + 4) return;
