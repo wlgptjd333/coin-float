@@ -41,7 +41,7 @@ CoinFloat이 Google API에서 받은 정보의 사용과 이전은 제한적 사
 
 접속하는 서비스
 - Binance 선물 · 현물: 공개 시장 데이터
-- Hyperliquid, Variational: 이 거래소의 종목을 관심 종목에 넣거나 차트로 열었을 때의 공개 시장 데이터
+- Hyperliquid: 이 거래소의 종목을 관심 종목에 넣거나 차트로 열었을 때의 공개 시장 데이터
 - Bybit, OKX, Bitget, Hyperliquid: "거래소 합산" 또는 청산 합산을 켰을 때의 공개 시장 데이터
 - Coinbase Exchange(api.exchange.coinbase.com), Deribit(www.deribit.com), Upbit(api.upbit.com), 환율 API(api.frankfurter.dev, open.er-api.com): 코인베이스 프리미엄, DVOL, 김치 프리미엄을 켰을 때의 공개 시장 데이터
 - Binance 이미지 서버(bin.bnbstatic.com), CoinCap(assets.coincap.io): 코인 로고 이미지

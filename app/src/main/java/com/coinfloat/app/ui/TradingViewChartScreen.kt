@@ -771,7 +771,7 @@ private fun SymbolSearchSheet(
         }
     }
 
-    val venueFilter = Exchange.offered.firstOrNull { it.name == venue }
+    val venueFilter = Exchange.entries.firstOrNull { it.name == venue }
     val sort = MarketSort.entries.firstOrNull { it.name == tab }
     val searching = query.isNotBlank()
     // ranked once per snapshot / tab / venue, not on every redraw of the sheet
@@ -835,7 +835,7 @@ private fun SymbolSearchSheet(
             if (searching || sort != null) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PickerChip("전체", venueFilter == null, small = true) { onVenue("") }
-                    Exchange.offered.forEach { e -> PickerChip(e.label, venueFilter == e, small = true) { onVenue(e.name) } }
+                    Exchange.entries.forEach { e -> PickerChip(e.label, venueFilter == e, small = true) { onVenue(e.name) } }
                 }
                 Spacer(Modifier.height(6.dp))
             }

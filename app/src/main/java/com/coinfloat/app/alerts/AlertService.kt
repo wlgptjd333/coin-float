@@ -231,9 +231,6 @@ object AlertRunner {
      * abort promptly.
      */
     suspend fun fetchBars(symbol: String, interval: String, now: Long): List<Bar> {
-        if (com.coinfloat.app.market.Exchange.of(symbol) == com.coinfloat.app.market.Exchange.VARIATIONAL) {
-            throw IllegalStateException("Variational publishes no candles")
-        }
         val cached = BarCache.get(symbol, interval)
         val tail = BarCache.tailLimit(cached, interval, now, BARS)
         if (cached != null && tail != null) {

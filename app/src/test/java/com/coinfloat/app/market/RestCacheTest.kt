@@ -2,7 +2,6 @@ package com.coinfloat.app.market
 
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,14 +42,5 @@ class RestCacheTest {
         assertEquals("0.0001", ctx.getValue("xyz:TSLA").optString("funding"))
         assertEquals(2, HyperliquidClient.parseAssetCtxs(arr).size)
         assertTrue(HyperliquidClient.ctxByCoin(JSONArray("[]")).isEmpty())
-    }
-
-    @Test
-    fun variationalMarketListReusesThePollWithinAPeriod() {
-        val at = 1_000_000L
-        assertTrue(VariationalClient.isFresh(at, at + VariationalClient.POLL_MS - 1))
-        assertFalse(VariationalClient.isFresh(at, at + VariationalClient.POLL_MS))
-        assertFalse(VariationalClient.isFresh(0L, at))            // never fetched
-        assertFalse(VariationalClient.isFresh(at, at - 1))         // clock set back
     }
 }

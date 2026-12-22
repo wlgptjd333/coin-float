@@ -18,7 +18,7 @@
 | 웹 | https://coinfloat.byhyesung.com/ |
 | 릴리즈 | https://github.com/wlgptjd333/coin-float/releases/latest |
 | 도메인 | byhyesung.com (Cloudflare Registrar). coinfloat 서브도메인은 GitHub Pages로 CNAME, 문의 메일 support@는 Cloudflare Email Routing으로 전달 |
-| 데이터 | Binance USDⓈ-M 선물(TRADIFI_PERPETUAL 주식 · 원자재 포함), Hyperliquid(주 시장 + HIP-3 시장), Variational(30초 폴링, 캔들 없음, 1.99.27부터 검색 · 목록에서 제외하고 이미 담은 종목만 유지) 공개 API. 차트 합산 기능은 Bybit · OKX · Hyperliquid · Bitfinex 공개 스트림도 사용 |
+| 데이터 | Binance USDⓈ-M 선물(TRADIFI_PERPETUAL 주식 · 원자재 포함), Hyperliquid(주 시장 + HIP-3 시장) 공개 API. 차트 합산 기능은 Bybit · OKX · Hyperliquid · Bitfinex 공개 스트림도 사용 |
 | 서버 | 자체 서버 없음. 로그인 · 설정 동기화는 Firebase(Authentication, Firestore, 프로젝트 `coin-float`)를 REST로 사용 |
 | 테스트 기기 | Galaxy S23+ (SM-S916N), Android 17 빌드. 최신 릴리즈를 `adb install -r`로 설치해 씀 |
 | 사용자 | 개발자가 아닙니다. 설명은 한국어로, 결과 위주로 해 주세요. |
@@ -46,7 +46,7 @@
 
 - `ui/ChartTheme.kt`: 차트 테마 색을 앱 상단 바 · 상태바 · 하단 탭 · 코인 선택 시트에 적용하고 기억(1.51.0). 차트가 뜨기 전에도 그 색으로 열림.
 - `alerts/`: 앱이 꺼져 있어도 울리는 네이티브 알람. CVD는 바이낸스 기준. ⚡ 실시간 규칙은 `LiveAlertMonitor`가 시세창 서비스 안에서 진행 중인 봉으로 판정(1.37.0). 봉 마감 확인이 실패하면 `AlertRetry`가 30초 · 3분 · 10분 뒤 다시 확인(1.99.18). 웹은 같은 조건을 `alerts.js`의 `webEvalRule`로 판정하며, 두 쪽이 같은 봉에서 같은 문구로 울리는지 `tools/jstest/alertparity.test.js`와 `AlertParityTest.kt`가 같은 목록으로 검사.
-- 종목 키: Binance `BTCUSDT`, `HL-XYZ-TSLA`(실제 코인명은 `SymbolInfo.pair`, 예 `xyz:TSLA`, `kPEPE`), `VAR-SOXL`.
+- 종목 키: Binance `BTCUSDT`, `HL-XYZ-TSLA`(실제 코인명은 `SymbolInfo.pair`, 예 `xyz:TSLA`, `kPEPE`).
 - `flow.js` 호가 벽은 Binance + Bybit + OKX 합산(1.37.0), OI는 30일 넘는 구간을 Bybit 기록으로 환산(1.49.0).
 - `cloud.js` 접근 규칙은 루트의 `firestore.rules` (Firebase 콘솔에 수동 게시).
 - `web/delete-account.html`은 Play가 요구하는 계정 삭제 안내 페이지.

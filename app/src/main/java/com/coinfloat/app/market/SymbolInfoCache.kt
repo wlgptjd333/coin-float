@@ -3,8 +3,8 @@ package com.coinfloat.app.market
 /**
  * Compact on-disk form of a venue's symbol list. Binance's exchangeInfo is ~1.1 MB of JSON (900+ contracts with all
  * their filters); the app only needs a few fields of the ~750 USDT perpetuals, so they are kept as a small TSV and the
- * full document is downloaded at most once a day instead of on every app start. Hyperliquid and Variational lists are
- * kept the same way, each in its own file.
+ * full document is downloaded at most once a day instead of on every app start. Hyperliquid's list is
+ * kept the same way in its own file.
  */
 object SymbolInfoCache {
     // v2 added the venue, market group and name (v1 files, which also lacked Binance's stock and commodity contracts,

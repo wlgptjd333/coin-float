@@ -324,7 +324,7 @@ test('browser: a real-time alert rings on the forming candle, once', async () =>
   } finally { await browser.close(); }
 });
 
-test('browser: a change made in another tab is not overwritten; an app-only coin says it has no alerts', async () => {
+test('browser: a change made in another tab is not overwritten', async () => {
   const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [RULE, Object.assign({}, RULE, { id: 'w', interval: '1h' })], history: [], enabled: true }) }, FLAGS);
   const { browser, page, errors } = await open({ storage });
   try {
@@ -335,9 +335,6 @@ test('browser: a change made in another tab is not overwritten; an app-only coin
       return JSON.parse(localStorage['cf.alertsDev']).rules.map(r => r.id);
     });
     assert.deepStrictEqual(ids, ['v', 'other']);
-    await page.evaluate(() => window.loadSymbol('VAR-SOXL')); await page.waitForTimeout(500);
-    const txt = await page.evaluate(() => { window.__alerts.openList(); return document.getElementById('sheet').innerText; });
-    assert.match(txt, /SOXL 알람/); assert.match(txt, /이 종목은 알람을 쓸 수 없어요/); assert.doesNotMatch(txt, /알람 추가/);
-    assert.deepStrictEqual(errors.filter(e => !/VAR|variational/i.test(e)), []);
+    assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });

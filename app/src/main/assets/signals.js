@@ -257,17 +257,14 @@ CF.defineSettings('levels', {
 });
 var lv = { sym: '', at: 0, day: '', d: null, w: null, off: null, axOff: null, seq: 0, lastW: 0, lastH: 0 };
 function lvBars(iv) {
-    var sym = CF.symbol(), v = CF.venue();
-    if (v === 'bn') {
+    var sym = CF.symbol();
+    if (CF.venue() === 'bn') {
         return CF.json('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=2')
             .then(function (a) { return a.map(function (k) { return { t: k[0], o: +k[1], h: +k[2], l: +k[3] }; }); });
     }
-    if (v === 'hl') {
-        var span = iv === '1w' ? 15 * 86400000 : 3 * 86400000, end = Date.now();
-        return CF.hlCoin(sym).then(function (coin) { return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: end - span, endTime: end } }); })
-            .then(function (a) { return (Array.isArray(a) ? a : []).slice(-2).map(function (k) { return { t: k.t, o: +k.o, h: +k.h, l: +k.l }; }); });
-    }
-    return Promise.resolve([]);
+    var span = iv === '1w' ? 15 * 86400000 : 3 * 86400000, end = Date.now();
+    return CF.hlCoin(sym).then(function (coin) { return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: end - span, endTime: end } }); })
+        .then(function (a) { return (Array.isArray(a) ? a : []).slice(-2).map(function (k) { return { t: k.t, o: +k.o, h: +k.h, l: +k.l }; }); });
 }
 function lvLoad() {
     var sym = CF.symbol(), today = new Date().toISOString().slice(0, 10);
@@ -275,7 +272,6 @@ function lvLoad() {
     if (lv.sym !== sym) lv.d = lv.w = null;                           // another coin: never draw the last one's levels
     var seq = ++lv.seq;
     lv.sym = sym; lv.day = today; lv.at = Date.now();
-    if (CF.venue() === 'var') { lv.d = lv.w = null; return; }
     Promise.all([lvBars('1d'), lvBars('1w')]).then(function (r) {
         if (seq !== lv.seq) return;
         // [previous, current] of each
@@ -369,7 +365,6 @@ function lvPaint(ctx, w, h) {
 }
 function lvLegend(i) {
     var c = CF.S('levels'), cs = CF.candles(), cl = cs[i] && cs[i].close, parts = [];
-    if (CF.venue() === 'var') return muted('이 거래소는 일봉을 주지 않아요');
     if (!lv.d && !lv.w) return muted('불러오는 중');
     var dist = function (p) { return cl ? ' ' + muted('(' + pctS((p - cl) / cl * 100, 1) + ')') : ''; };
     if (lv.w && c.week) parts.push(span(c.cWeek, 'PWH ' + CF.fmtPrice(lv.w.prev.h)) + dist(lv.w.prev.h) + ' ' + span(c.cWeek, 'PWL ' + CF.fmtPrice(lv.w.prev.l)) + dist(lv.w.prev.l));

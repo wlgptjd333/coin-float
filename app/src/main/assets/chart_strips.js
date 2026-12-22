@@ -16,7 +16,7 @@ var ms = { sym: null, timer: 0, next: 0, fr: null, lo: 0, hi: 0, last: 0 };
 var kp = { sym: null, timer: 0, fx: 0, fxAt: 0, mk: null, mkAt: 0 };
 var KP_MULT = { '1000000': 1e6, '1M': 1e6, '10000': 1e4, '1000': 1e3, '100': 100 };
 
-function stripWanted() { return _.immersive() && CF.active() && _.started() && S('chart').stats && venueOf(CF.symbol()) !== 'var'; }
+function stripWanted() { return _.immersive() && CF.active() && _.started() && S('chart').stats; }
 function msSet(id, txt) { var e = $(id); if (e && e.textContent !== txt) e.textContent = txt; }
 function msShow(id, on) {
     var e = $(id); if (!e) return;
@@ -191,15 +191,17 @@ defineSettings('watch', {
     ]
 });
 var wt = { live: false, syms: [], key: '', subs: {}, px: {}, el: {}, rankT: 0, hlT: 0, paintT: 0, side: null, seq: 0 };
+// VAR-: Variational, removed in 1.99.49
+function watchKey(s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s) && !/^VAR-/.test(s); }
 function watchList() {
     var a = LS.get('watch', null);
-    if (Array.isArray(a)) return a.filter(function (s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s); }).slice(0, WATCH_MAX);
+    if (Array.isArray(a)) return a.filter(watchKey).slice(0, WATCH_MAX);
     var fav = []; try { fav = JSON.parse(localStorage.getItem('cf.web.fav')) || []; } catch (e) { /* none */ }
-    fav = Array.isArray(fav) ? fav.filter(function (s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s); }) : [];
+    fav = Array.isArray(fav) ? fav.filter(watchKey) : [];
     return (fav.length ? fav : WATCH_DEF).slice(0, WATCH_MAX);
 }
 function saveWatch(a) { LS.set('watch', a); if (S('watch').mode === 'fav') watchSync(); }
-function watchName(s) { var v = venueOf(s); return v === 'hl' ? (hlCoins[s] || hlGuess(s)).replace(/^[a-z0-9]+:/, '') : v === 'var' ? s.slice(4) : s.replace(/USDT$/, ''); }
+function watchName(s) { var v = venueOf(s); return v === 'hl' ? (hlCoins[s] || hlGuess(s)).replace(/^[a-z0-9]+:/, '') : s.replace(/USDT$/, ''); }
 function watchPx(p) { var s = String(p); if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, ''); var i = s.indexOf('.'), a = i < 0 ? s : s.slice(0, i); return a.replace(/\B(?=(\d{3})+$)/g, ',') + (i < 0 ? '' : s.slice(i)); }
 function watchListBox(key, rerender) {
     var box = document.createElement('div'); box.className = 'tplbox wl';
@@ -207,7 +209,7 @@ function watchListBox(key, rerender) {
     list.forEach(function (sym, i) {
         var r = document.createElement('div'); r.className = 'wl-row';
         r.innerHTML = '<span class="wl-n"></span><button class="wl-b" aria-label="위로">↑</button><button class="wl-b" aria-label="빼기">✕</button>';
-        r.querySelector('.wl-n').textContent = watchName(sym) + (venueOf(sym) === 'hl' ? ' · HL' : venueOf(sym) === 'var' ? ' · VAR' : '');
+        r.querySelector('.wl-n').textContent = watchName(sym) + (venueOf(sym) === 'hl' ? ' · HL' : '');
         var b = r.querySelectorAll('button');
         b[0].disabled = i === 0;
         b[0].onclick = function () { list.splice(i - 1, 0, list.splice(i, 1)[0]); saveWatch(list); rerender(); };
@@ -235,7 +237,7 @@ function watchListBox(key, rerender) {
         };
         add.querySelector('.sv').onclick = function () { addSym(inp.value); };
         inp.onkeydown = function (e) { if (e.key === 'Enter') addSym(inp.value); };
-        [symbol].concat(WATCH_DEF).filter(function (s, k, a) { return s && venueOf(s) !== 'var' && a.indexOf(s) === k && list.indexOf(s) < 0; }).forEach(function (s) {
+        [symbol].concat(WATCH_DEF).filter(function (s, k, a) { return s && a.indexOf(s) === k && list.indexOf(s) < 0; }).forEach(function (s) {
             var c = document.createElement('button'); c.textContent = '＋ ' + watchName(s) + (s === symbol ? ' (지금 차트)' : ''); c.onclick = function () { addSym(s); }; seg.appendChild(c);
         });
         box.appendChild(add);

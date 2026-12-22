@@ -9,16 +9,16 @@ import org.junit.Test
 class SymbolUndoTest {
     @Test
     fun `a quick run of deletes comes back in the original order`() {
-        val start = listOf("BTCUSDT", "ETHUSDT", "HL-HYPE", "VAR-SOXL", "SOLUSDT")
+        val start = listOf("BTCUSDT", "ETHUSDT", "HL-HYPE", "SOXLUSDT", "SOLUSDT")
         // delete ETH (1), then SOXL (index 2 in the shorter list), then BTC (0)
         val removed = listOf(
             RemovedSymbol("ETHUSDT", 1, true),
-            RemovedSymbol("VAR-SOXL", 2, false),
+            RemovedSymbol("SOXLUSDT", 2, false),
             RemovedSymbol("BTCUSDT", 0, true)
         )
         val (list, hidden) = SymbolUndo.restore(listOf("HL-HYPE", "SOLUSDT"), emptySet(), removed)
         assertEquals(start, list)
-        assertEquals(setOf("VAR-SOXL"), hidden)
+        assertEquals(setOf("SOXLUSDT"), hidden)
     }
 
     @Test

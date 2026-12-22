@@ -105,7 +105,7 @@ fun SymbolsContent(
         if (searchQuery.isNotBlank()) {
             // the same ticker often trades on several venues: scrollable chips never clip long venue names on 360dp
             var venue by rememberSaveable { mutableStateOf("") }
-            val venues = remember { listOf("" to "전체") + Exchange.offered.map { it.name to it.label } }
+            val venues = remember { listOf("" to "전체") + Exchange.entries.map { it.name to it.label } }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
