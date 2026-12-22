@@ -46,7 +46,7 @@ class CandleStickChartView @JvmOverloads constructor(
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#848E9C")
-        textSize = 9f * density
+        textSize = AXIS_TEXT_DP * density
     }
     private val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#9E9E9E")
@@ -62,12 +62,12 @@ class CandleStickChartView @JvmOverloads constructor(
     private val priceBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = UP; style = Paint.Style.FILL }
     private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textSize = 8.5f * density
+        textSize = BADGE_TEXT_DP * density
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
     private val crosshairBadgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textSize = 8.5f * density
+        textSize = BADGE_TEXT_DP * density
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
     private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -285,8 +285,12 @@ class CandleStickChartView @JvmOverloads constructor(
             if (k.high > maxPrice) maxPrice = k.high
         }
         if (minPrice >= maxPrice) { val pad = flatPad(minPrice); minPrice -= pad; maxPrice += pad }
-        val maxLblW = max(textPaint.measureText(measureMax.of(maxPrice)), textPaint.measureText(measureMin.of(minPrice)))
-        dynamicPadRight = max(46f * density, maxLblW + 10f * density).coerceAtMost(w * 0.34f)
+        // measured at the current scale, taken back to full size (text width grows with its size)
+        val maxLblW = max(textPaint.measureText(measureMax.of(maxPrice)), textPaint.measureText(measureMin.of(minPrice))) / axisTextScale
+        val maxPad = w * 0.34f
+        val scale = CandleGeometry.axisTextScale(maxLblW, 10f * density, maxPad)
+        setAxisTextScale(scale)
+        dynamicPadRight = max(46f * density, maxLblW * scale + 10f * density).coerceAtMost(maxPad)
 
         val cw = chartWidth()
         if (cw <= 0) return
@@ -396,6 +400,16 @@ class CandleStickChartView @JvmOverloads constructor(
         canvas.restore()
     }
 
+    // the axis labels and both badges shrink together on a narrow chart (see [CandleGeometry.axisTextScale])
+    private var axisTextScale = 1f
+    private fun setAxisTextScale(scale: Float) {
+        if (scale == axisTextScale) return
+        axisTextScale = scale
+        textPaint.textSize = AXIS_TEXT_DP * density * scale
+        badgeTextPaint.textSize = BADGE_TEXT_DP * density * scale
+        crosshairBadgeTextPaint.textSize = BADGE_TEXT_DP * density * scale
+    }
+
     private fun formatLabelPrice(price: Float): String = PriceFormatter.formatLabelPrice(price, tickSize)
 
     // candles without any movement still need a price range: a small one around the price, whatever the coin costs
@@ -407,6 +421,8 @@ class CandleStickChartView @JvmOverloads constructor(
         // parsed once: drawBadge runs with every frame, and parseColor makes a new string each time
         private val BADGE_DARK_TEXT = Color.parseColor("#15181E")
         private const val MIN_SLOT_DP = 5f
+        private const val AXIS_TEXT_DP = 9f
+        private const val BADGE_TEXT_DP = 8.5f
         private const val MAX_CANDLES = 120
 
         /** "15m" → 900 000 ms; unknown → 0 (no automatic roll-over). */

@@ -22,4 +22,14 @@ object CandleGeometry {
         val i = (x - firstLeft) / slot
         return if (i < 0f) 0 else i.toInt().coerceIn(0, count - 1)
     }
+
+    /**
+     * Text scale of the price axis labels: 1 while the widest label and its [gap] fit the axis's widest allowed size
+     * [maxPad], else smaller so they still do (not below [MIN_TEXT_SCALE]). Before, a long label (0.0021234 on a 160 dp
+     * chart) ran past the right edge and lost its last digit.
+     */
+    fun axisTextScale(labelW: Float, gap: Float, maxPad: Float): Float =
+        if (labelW <= 0f || labelW + gap <= maxPad) 1f else ((maxPad - gap) / labelW).coerceIn(MIN_TEXT_SCALE, 1f)
+
+    const val MIN_TEXT_SCALE = 0.7f
 }

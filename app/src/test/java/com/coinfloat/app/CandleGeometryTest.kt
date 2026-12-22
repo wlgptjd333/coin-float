@@ -36,4 +36,23 @@ class CandleGeometryTest {
     @Test fun narrowChartsStillShowEightCandles() {
         assertEquals(8, CandleGeometry.fit(20f, 5f))
     }
+
+    // a 160 dp chart: 142 dp inside its padding, the axis may take 34% of it (48.3 dp), labels need 10 dp beside them
+    private val maxPad = 142f * 0.34f
+
+    @Test fun labelsThatFitKeepTheirSize() {
+        assertEquals(1f, CandleGeometry.axisTextScale(37.7f, 10f, maxPad), 0f)      // 104523.4 at 9 dp
+        assertEquals(1f, CandleGeometry.axisTextScale(0f, 10f, maxPad), 0f)
+    }
+
+    @Test fun aLongLabelShrinksInsteadOfRunningOffTheChart() {
+        val labelW = 42.8f                                                           // 0.0021234 at 9 dp
+        val scale = CandleGeometry.axisTextScale(labelW, 10f, maxPad)
+        assertEquals((maxPad - 10f) / labelW, scale, 1e-4f)
+        assertEquals(maxPad, labelW * scale + 10f, 1e-3f)                            // ends at the view's edge, not past it
+    }
+
+    @Test fun neverSmallerThanReadable() {
+        assertEquals(CandleGeometry.MIN_TEXT_SCALE, CandleGeometry.axisTextScale(200f, 10f, maxPad), 0f)
+    }
 }
