@@ -397,7 +397,7 @@ function counterArgs(d, dir) {
 // 1-tap Thesis Tracker (stored in localStorage 'cf.theses', graded on demand when opened)
 function loadTheses() { var a = LS.get('theses', []); return Array.isArray(a) ? a : []; }
 function saveTheses(list) { LS.set('theses', list.slice(0, 60)); }
-// Right or wrong is the direction after 24 hours. `t.hit` still holds the rule used up to 1.99.22 (which side of +/-1 ATR
+// Right or wrong is the direction after 24 hours. `t.hit` still holds the rule used up to 1.99.23 (which side of +/-1 ATR
 // came first): return t.hit here to go back to it, nothing stored has to change.
 function thesisResult(t) { return t.r24h == null ? 0 : t.r24h > 0 ? 1 : t.r24h < 0 ? -1 : 0; }
 function addThesis(d, dir) {
