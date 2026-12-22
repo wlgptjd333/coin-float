@@ -456,10 +456,46 @@ function templateBox(key, rerender) {
     box.appendChild(bar);
     return box;
 }
+// An explanation laid out like a wiki page: the first paragraph is the title (a "(...)" at its end becomes a subtitle),
+// the next one the lead. Lines that start with "•", or read "label: text" with a short label, become rows of one rounded
+// card; a strength label (잘 맞음, 조금 맞음, 효과 없음, 반대로 감, 방향 없음) becomes a coloured tag. Paragraphs after a card
+// are side notes in smaller, quieter type.
+var HELP_TAGS = { '잘 맞음': 'good', '조금 맞음': 'weak', '효과 없음': 'none', '반대로 감': 'bad', '방향 없음': 'info' };
+function helpRow(line) {
+    var row = document.createElement('div'); row.className = 'h-row';
+    var m = /^([^:.,]{1,20}):\s+(.+)$/.exec(line), txt = document.createElement('div'); txt.className = 'h-txt';
+    if (m) {
+        var lab = m[1].replace(/\s*\((강|약)\)$/, ''), tag = HELP_TAGS[lab];
+        var l = document.createElement('span'); l.className = tag ? 'h-tag ' + tag : 'h-lab'; l.textContent = lab;
+        if (tag) { row.className += ' tagged'; row.appendChild(l); } else txt.appendChild(l);
+        txt.appendChild(document.createTextNode(m[2]));
+    } else txt.textContent = line;
+    row.appendChild(txt);
+    return row;
+}
 function helpBox(text) {
     var box = document.createElement('div'); box.className = 'help';
-    String(text).split('\n\n').forEach(function (para, i) {
-        var d = document.createElement('div'); d.className = i === 0 ? 'hp title' : 'hp'; d.textContent = para; box.appendChild(d);
+    var paras = String(text).split('\n\n'), seenCard = false, seenLead = false;
+    paras.forEach(function (para, i) {
+        if (i === 0) {
+            var m = /^(.+?)\s*\(([^()]+)\)$/.exec(para), t = document.createElement('div'); t.className = 'h-title';
+            t.textContent = m ? m[1] : para; box.appendChild(t);
+            if (m) { var sub = document.createElement('div'); sub.className = 'h-sub'; sub.textContent = m[2]; box.appendChild(sub); }
+            return;
+        }
+        var card = null;
+        para.split('\n').forEach(function (line) {
+            line = line.trim(); if (!line) return;
+            var bullet = /^•\s*/.test(line); line = line.replace(/^•\s*/, '');
+            if (bullet || /^[^:.,]{1,20}:\s/.test(line)) {
+                if (!card) { card = document.createElement('div'); card.className = 'h-card'; box.appendChild(card); seenCard = true; }
+                card.appendChild(helpRow(line));
+                return;
+            }
+            card = null;
+            var p = document.createElement('p'); p.className = !seenLead && !seenCard ? 'h-lead' : seenCard ? 'h-note' : 'h-p';
+            p.textContent = line; box.appendChild(p); seenLead = true;
+        });
     });
     return box;
 }
