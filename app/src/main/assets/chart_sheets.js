@@ -5,7 +5,7 @@
 var CF = window.CF;
 if (!CF || !CF._) return;
 var _ = CF._, $ = _.$;
-var LS = CF.LS, S = CF.S, setCfg = CF.setCfg, C = CF.C, ind = CF.ind, toast = CF.toast, backState = CF.backState;
+var LS = CF.LS, S = CF.S, setCfg = CF.setCfg, ind = CF.ind, toast = CF.toast, backState = CF.backState;
 var INTERVALS = _.INTERVALS, SCHEMA = _.SCHEMA, HELP = _.HELP, PALETTE = _.PALETTE, HEX = _.HEX, MAX_LINES = _.MAX_LINES;
 var THEMES = _.THEMES, customTheme = _.customTheme, themeOf = _.themeOf, clampN = _.clampN, escHtml = _.escHtml;
 
@@ -176,7 +176,7 @@ $('sheet').addEventListener('scroll', function () {
 }, { passive: true });
 $('sheet').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button, input, label, .top');
-    tapAnchor = b && !b.closest('#sheet > h3, .dtabs, .ind-tabs, .op-tabs, .dfoot, .tplb, .advb, .thmore, .disc-btn, .chip-dot') ? anchorOf(b) : null;
+    tapAnchor = b && !b.closest('#sheet > h3, .dtabs, .ind-tabs, .dfoot, .tplb, .advb, .thmore, .disc-btn, .chip-dot') ? anchorOf(b) : null;
 }, true);
 $('sheet').addEventListener('click', function () { if (tapAnchor) requestAnimationFrame(holdAnchor); });
 
