@@ -1214,6 +1214,10 @@ function groupH(g) {
 function isCol(g) { return g.some(function (k) { return paneLay.col[k]; }); }
 function isMax(g) { return !!paneLay.max && g.indexOf(paneLay.max) >= 0; }
 var appliedH = [];                                      // the stretch factors last set, to tell a drag from no change
+// The first drag of a pane border ends auto heights. The heights saved before then (the first layout's, a profile's) were
+// never on screen: a pane the drag did not touch jumped to one of them on the next rebuild (RSI from a third of the
+// chart to 0.18 after an indicator was switched on). They go, so the other panes keep the auto height they showed.
+function leaveAuto() { if (!paneLay.auto) return; paneLay.auto = false; paneLay.h = {}; paneLay.mainH = 1; }
 function readPaneHeights() {                            // the heights the user dragged, before panes are rebuilt
     if (paneLay.max || !visGroups.length) return;
     var ps = chart.panes();
@@ -1225,7 +1229,7 @@ function readPaneHeights() {                            // the heights the user 
                 if (a > 0 && Math.abs(f0 - a) / a > 0.03) moved = true;
             }
             if (!moved) return;
-            paneLay.auto = false;
+            leaveAuto();
         }
         // only what was dragged: a height the app set itself (a pane's minimum, worked out for a short landscape screen)
         // must not be saved as the user's, or bar stats came back huge after turning the phone back upright
@@ -1962,7 +1966,7 @@ function finishPaneResize(e, cancel) {
         paneResizeEndT = Date.now();
         paneDragEndT = paneResizeEndT;
         var ps = chart.panes();
-        paneLay.auto = false;
+        leaveAuto();
         try {
             if (r.topIdx === 0 && ps[0] && ps[0].getStretchFactor) paneLay.mainH = ps[0].getStretchFactor();
             [r.topIdx, r.botIdx].forEach(function (idx) {
