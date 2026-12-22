@@ -983,14 +983,15 @@ function webEvalRule(r, bars) {
             if (r.up && wCrossUp(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-up-' + last.t, title: '골든 크로스', brief: maN + r.len + ' ' + wFmtP(fa[z]) + ' · ' + maN + r.len2 + ' ' + wFmtP(sa[z]), dir: 1 };
             if (r.down && wCrossDn(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-dn-' + last.t, title: '데드 크로스', brief: maN + r.len + ' ' + wFmtP(fa[z]) + ' · ' + maN + r.len2 + ' ' + wFmtP(sa[z]), dir: -1 };
         } else if (r.cond === 'bb' || r.cond === 'bbsq') {
+            // the deviation only where it is read: a and z, and for bbsq the 100 widths up to a (same sums, same order)
             var bLen = r.len || 20, bM = r.bbm || 2, mid = wSma(closes, bLen), upB = [], loB = [], j;
-            for (i = 0; i < n; i++) {
-                if (isNaN(mid[i])) { upB.push(NaN); loB.push(NaN); continue; }
+            if (r.cond === 'bbsq' && (n < Math.max(bLen, 100) + 2 || isNaN(mid[a]) || !(mid[a] > 0))) return null;
+            for (i = r.cond === 'bbsq' ? Math.max(0, a - 99) : a; i < n; i++) {
+                if (isNaN(mid[i])) { upB[i] = NaN; loB[i] = NaN; continue; }
                 var sq = 0; for (j = i - bLen + 1; j <= i; j++) { var df = closes[j] - mid[i]; sq += df * df; }
-                var sd = Math.sqrt(sq / bLen); upB.push(mid[i] + bM * sd); loB.push(mid[i] - bM * sd);
+                var sd = Math.sqrt(sq / bLen); upB[i] = mid[i] + bM * sd; loB[i] = mid[i] - bM * sd;
             }
             if (r.cond === 'bbsq') {
-                if (n < Math.max(bLen, 100) + 2 || isNaN(mid[a]) || !(mid[a] > 0)) return null;
                 var cw = (upB[a] - loB[a]) / mid[a], bel = 0, val = 0;
                 for (i = Math.max(0, a - 99); i <= a; i++) if (!isNaN(mid[i]) && mid[i] > 0 && !isNaN(upB[i])) { val++; if ((upB[i] - loB[i]) / mid[i] <= cw) bel++; }
                 if (val < 50 || bel / val > 0.25) return null;

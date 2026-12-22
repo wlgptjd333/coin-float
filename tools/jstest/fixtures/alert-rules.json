@@ -25,5 +25,7 @@
   {"id":"a","symbol":"BTCUSDT","interval":"1h","kind":"div","src":"vol","reg":true,"hid":false,"right":3,"up":true,"down":true},
   {"id":"a","symbol":"BTCUSDT","interval":"1h","kind":"line","t1":36000000,"p1":0.99,"t2":1080000000,"p2":1.05,"to":900000000,"label":"연장선","up":true,"down":true},
   {"id":"a","symbol":"BTCUSDT","interval":"1h","kind":"line","t1":36000000,"p1":0.99,"t2":1080000000,"p2":1.05,"from":720000000,"label":"연장선","up":true,"down":true},
-  {"id":"a","symbol":"BTCUSDT","interval":"1h","kind":"line","p1":1.01,"p2":1.01,"from":1440000000,"label":"수평 레이","up":true,"down":true}
+  {"id":"a","symbol":"BTCUSDT","interval":"1h","kind":"line","p1":1.01,"p2":1.01,"from":1440000000,"label":"수평 레이","up":true,"down":true},
+  {"id":"a","symbol":"BTCUSDT","interval":"1h","kind":"ind","cond":"bb","len":10,"bbm":1.5,"up":true,"down":true},
+  {"id":"a","symbol":"BTCUSDT","interval":"1h","kind":"ind","cond":"bbsq","len":30,"bbm":2.5,"up":true,"down":true}
 ]
