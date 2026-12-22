@@ -41,3 +41,26 @@ test('every indicator still computes after a decimal was typed into a period fie
         assert.ok(typeof D[k][last] === 'number' && isFinite(D[k][last]), k + ' at the last candle: ' + D[k][last]);
     });
 });
+
+test('every setting the indicator engine reads counts as a calculation change, so changing it recomputes', function () {
+    var src = load.read('chart.js'), m = /var CALC_FIELDS = (\{[^}]*\});/.exec(src);
+    assert.ok(m, 'CALC_FIELDS in chart.js');
+    var calc = vm.runInNewContext('(' + m[1] + ')');
+    var base = {
+        ma: { lines: [{ p: 5, t: 'sma', on: true }] }, ema: { lines: [{ p: 10, t: 'ema', on: true }] }, boll: { period: 20, mult: 2 },
+        rsi: { period: 14, maOn: true, maLen: 5, maType: 'sma' }, macd: { fast: 12, slow: 26, signal: 9, oscType: 'ema', sigType: 'ema' },
+        cvd: { reset: 'day', unit: 'coin', xex: true }, vol: { maOn: true, maLen: 20 }, vwap: { anchor: 'day', m1: 1, m2: 2 }, st: { period: 10, factor: 3 }
+    };
+    var read = {}, settings = {};
+    Object.keys(base).forEach(function (k) {
+        settings[k] = new Proxy(base[k], { get: function (o, f) { if (typeof f === 'string') read[k + '.' + f] = f; return o[f]; } });
+    });
+    var rows = [];
+    for (var i = 0; i < 40; i++) rows.push({ time: i * 900, open: 100, high: 101, low: 99, close: 100 + (i % 5), volume: 5, buy: 2 });
+    load.indicators(settings).run(rows);
+    var keys = Object.keys(read);
+    assert.ok(keys.length >= 18, 'reads seen: ' + keys.join(' '));
+    keys.forEach(function (k) { assert.equal(calc[read[k]], 1, k + ' changes the computed values but is not in CALC_FIELDS'); });
+    // and a pure style field is not one
+    ['color', 'width', 'opacity', 'height', 'maColor', 'cBand', 'midOn', 'hist', 'b1', 'b2', 'spot', 'delta'].forEach(function (f) { assert.ok(!calc[f], f); });
+});
