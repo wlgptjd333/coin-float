@@ -110,6 +110,35 @@ class MarketDataRepository(
                 else -> emptyList()
             }
 
+        /** The market group of a key: "" for Binance and Hyperliquid's main market, the HIP-3 group ("HL-XYZ-TSLA" -> "XYZ"). */
+        fun marketGroupOf(key: String): String {
+            if (Exchange.of(key) != Exchange.HYPERLIQUID) return ""
+            val rest = key.uppercase().removePrefix(Exchange.HYPERLIQUID.prefix)
+            return if ('-' in rest) rest.substringBefore('-') else ""
+        }
+
+        /**
+         * The market list after a refresh. [parts] holds each venue's new rows, null where the download failed; only what
+         * the app lists is taken ([known], once the venue's list is in). The rows of a market group that brought none
+         * stay as they were: Hyperliquid's download is one request per group, and a group that fails (a 429, a timeout)
+         * comes back as no rows, so the whole venue used to vanish from the list when every group failed at once (and
+         * that counted as a fresh list for 20 s), and one group's markets whenever that group failed.
+         */
+        fun mergeMarketRows(cur: Map<String, MarketTicker>, parts: Map<Exchange, List<MarketTicker>?>, known: Map<String, SymbolInfo>): Map<String, MarketTicker> {
+            val next = cur.toMutableMap()
+            for ((exchange, rows) in parts) {
+                if (rows.isNullOrEmpty()) continue
+                // only what the app lists: Binance also reports settling, quarterly and USDC contracts
+                val hasVenueCache = known.values.any { it.exchange == exchange }
+                val taken = rows.filter { !hasVenueCache || it.symbol in known }
+                if (taken.isEmpty()) continue
+                val groups = taken.mapTo(HashSet()) { marketGroupOf(it.symbol) }
+                next.keys.removeAll { Exchange.of(it) == exchange && marketGroupOf(it) in groups }
+                taken.forEach { next[it.symbol] = it }
+            }
+            return next
+        }
+
         /** A symbol that no screen has asked for in this long loses its cached price, 24 h open and stats. */
         const val PRICE_KEEP_MS = 30 * 60_000L
 
@@ -455,18 +484,8 @@ class MarketDataRepository(
             }
         }
         val known = _symbolInfoCache.value
-        _marketTickers.update { cur ->
-            val next = cur.toMutableMap()
-            for ((exchange, rows) in parts) {
-                rows ?: continue
-                next.keys.removeAll { Exchange.of(it) == exchange }
-                // only what the app lists: Binance also reports settling, quarterly and USDC contracts
-                val hasVenueCache = known.values.any { it.exchange == exchange }
-                rows.filter { !hasVenueCache || it.symbol in known }.forEach { next[it.symbol] = it }
-            }
-            next
-        }
-        if (parts.values.any { it != null }) marketLoadedAt = System.currentTimeMillis()
+        _marketTickers.update { cur -> mergeMarketRows(cur, parts, known) }
+        if (parts.values.any { !it.isNullOrEmpty() }) marketLoadedAt = System.currentTimeMillis()
     }
 
     // ---- home market radar: top 3 anomalies (funding extremes & relative strength vs BTC), fetched only while Home is open ----
@@ -495,7 +514,8 @@ class MarketDataRepository(
                 runCatching { binanceClient.fetchAllFundingRates() }
                     .onFailure { if (it is CancellationException) throw it }.getOrNull()
             }
-            tDef?.await() to fDef.await()
+            // an empty answer is no answer: it used to blank the radar for 3 minutes
+            tDef?.await()?.takeIf { it.isNotEmpty() } to fDef.await()?.takeIf { it.isNotEmpty() }
         }
         val hasBnTickers = fetchedRows != null || _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.BINANCE }
         if (!hasBnTickers || (!useCachedTickers && fetchedRows == null && fetchedFunding == null)) {
