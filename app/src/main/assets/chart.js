@@ -4712,7 +4712,9 @@ function saveZoom() {
         var ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), w = ts.width();
         // hidden: the engine draws (and applies view changes) only on frames, so the range could be stale
         if (document.hidden || !r || !w || !candles.length || r.to <= r.from || $('loading').className !== 'hide') return;
-        LS.set('barSpacing', Math.round(w / (r.to - r.from) * 1000) / 1000);
+        // the range moves by a candle each time one opens with the same spacing: a storage write only when it changed
+        var v = Math.round(w / (r.to - r.from) * 1000) / 1000;
+        if (LS.get('barSpacing', null) !== v) LS.set('barSpacing', v);
     }, 500);
 }
 $('to_latest').onclick = function () { chart.timeScale().scrollToRealTime(); };

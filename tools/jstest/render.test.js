@@ -248,3 +248,27 @@ test('a held-back tick reads whether the line shows its value without copying it
     assert.deepEqual(sent, [100, 100.06], 'turned off again: held');
     assert.equal(opts.color, '#fff', 'the options still reach the engine');
 });
+
+// ---- the saved candle width ------------------------------------------------------------------------------------------
+test('the candle width is written to storage only when it changed', function () {
+    var src = load.read('chart.js'), writes = 0, store = {}, timers = [], range = { from: 100, to: 200 };
+    var ctx = {
+        LS: { get: function (k, d) { return k in store ? JSON.parse(store[k]) : d; }, set: function (k, v) { writes++; store[k] = JSON.stringify(v); } },
+        chart: { timeScale: function () { return { getVisibleLogicalRange: function () { return range; }, width: function () { return 600; } }; } },
+        document: { hidden: false }, candles: [1], $: function () { return { className: 'hide' }; },
+        setTimeout: function (fn) { timers.push(fn); return timers.length; }, clearTimeout: function () {},
+        clampN: function (v) { return v; }, MIN_BAR_SPACING: 0.5, MAX_BAR_SPACING: 50, Math: Math, isFinite: isFinite
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var zoomSaveT = 0;', "$('to_latest').onclick"), ctx);
+    function save() { ctx.saveZoom(); timers.pop()(); }
+    save();
+    assert.equal(writes, 1); assert.equal(ctx.savedBarSpacing(), 6);
+    for (var k = 0; k < 30; k++) { range = { from: 101 + k, to: 201 + k }; save(); }   // 30 candles open, same zoom
+    assert.equal(writes, 1, 'the chart moving by a candle writes nothing (it wrote once per candle)');
+    range = { from: 150, to: 200 }; save();
+    assert.equal(writes, 2, 'a zoom is saved');
+    assert.equal(ctx.savedBarSpacing(), 12);
+    delete store.barSpacing; save();
+    assert.equal(writes, 3, 'storage cleared elsewhere: written again');
+});
