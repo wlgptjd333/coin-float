@@ -1,0 +1,170 @@
+// Chart rendering costs: what a paint (one per price tick) does, run in a Node sandbox with a fake chart.
+'use strict';
+var test = require('node:test'), assert = require('node:assert/strict');
+var vm = require('vm');
+var load = require('./load');
+
+// the source between two markers of chart.js (start included, end excluded)
+function cut(src, start, end) {
+    var a = src.indexOf(start), b = src.indexOf(end, a + 1);
+    if (a < 0 || b < 0) throw new Error('marker not found: ' + (a < 0 ? start : end));
+    return src.slice(a, b);
+}
+function bars(n, sec) {
+    var out = [], t0 = 1767225600;                                       // 2026-01-01 00:00 UTC
+    for (var i = 0; i < n; i++) out.push({ time: t0 + i * sec, open: 100, high: 101 + (i % 7), low: 99 - (i % 5), close: 100, volume: 1 });
+    return out;
+}
+
+// ---- day separators ----------------------------------------------------------------------------------------------
+function sepSandbox(rows, sec) {
+    var layers = [], calls = { tz: 0 };
+    var ctx = {
+        candles: rows, calls: calls, C: { muted: '#848E9C' },
+        S: function () { return { sep: true, tz: 'utc' }; }, curSec: function () { return sec; },
+        tz: function (t) { calls.tz++; var d = new Date(t * 1000); return { Y: d.getUTCFullYear(), M: d.getUTCMonth(), D: d.getUTCDate() }; },
+        hexA: function () { return 'rgba(0,0,0,.3)'; }, barSpacingPx: function () { return 1; },
+        chart: { timeScale: function () { return { getVisibleLogicalRange: function () { return { from: 0, to: ctx.candles.length - 1 }; }, logicalToCoordinate: function (i) { return i; } }; } },
+        addLayer: function (z, fn) { layers.push(fn); }, Date: Date, Math: Math
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read('chart.js'), '// ---- day / week separators', "addLayer('top', function (ctx, w, h) {\n    if (!S('chart').hilo"), ctx);
+    var paint = function () {
+        var xs = [], fake = { setLineDash: function () {}, beginPath: function () {}, stroke: function () {}, lineTo: function () {}, moveTo: function (x) { xs.push(x); } };
+        layers[0](fake, 400, 300);
+        return xs;
+    };
+    return { ctx: ctx, calls: calls, paint: paint };
+}
+
+test('day separators work out each candle\'s day once, not on every paint', function () {
+    var s = sepSandbox(bars(4500, 60), 60);                              // 1m candles, zoomed far out on a phone
+    var first = s.paint();
+    assert.equal(first.length, 3, 'three midnights in 4,500 minutes');
+    assert.equal(s.calls.tz, 4500);
+    s.calls.tz = 0;
+    assert.deepEqual(s.paint(), first, 'the same lines');
+    assert.equal(s.calls.tz, 0, 'a repaint (a price tick) makes no Date at all (it made 4,500)');
+    s.ctx.candles.push({ time: s.ctx.candles[4499].time + 60, open: 1, high: 1, low: 1, close: 1, volume: 1 });
+    s.paint();
+    assert.equal(s.calls.tz, 1, 'a new candle costs one');
+    s.ctx.candles = bars(100, 60).map(function (c) { c.time += 82800; return c; });   // another coin / interval: worked out again
+    s.calls.tz = 0;
+    assert.equal(s.paint().length, 1);
+    assert.equal(s.calls.tz, 100);
+});
+
+// ---- labels keep off the candles (CF.onCandle) ----------------------------------------------------------------------
+function ocSandbox(rows, bs, lastX) {
+    var calls = { y: 0 };
+    var ctx = {
+        candles: rows, calls: calls, Promise: Promise, Math: Math, Float32Array: Float32Array, Uint32Array: Uint32Array,
+        barSpacingPx: function () { return bs; },
+        logicalToX: function (l) { return lastX + (l - (ctx.candles.length - 1)) * bs; },
+        yOf: function (p) { calls.y++; return 300 - p; },
+        chart: { timeScale: function () { return { getVisibleLogicalRange: function () { var n = ctx.candles.length; return { from: n - 1 - lastX / bs, to: n - 1 }; } }; } }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read('chart.js'), 'var ocFrame = null', '// Fibonacci retracement: 24 level slots') + '\nthis.onCandle = onCandle;', ctx);
+    return ctx;
+}
+// the plain reading: every candle whose wick the box touches
+function touches(rows, bs, lastX, x0, x1, y0, y1) {
+    var n = rows.length;
+    for (var i = 0; i < n; i++) {
+        var x = lastX + (i - (n - 1)) * bs; if (x < x0 - 2 - bs || x > x1 + 2 + bs) continue;
+        if (300 - rows[i].high - 2 < y1 && 300 - rows[i].low + 2 > y0) return true;
+    }
+    return false;
+}
+
+test('a label tested against the candles reads only the candles under it, once per paint', async function () {
+    var rows = bars(4500, 60), s = ocSandbox(rows, 0.08, 360);       // zoomed out as far as it goes: 4,500 candles on a phone
+    assert.equal(s.onCandle(300, 330, 0, 12), false, 'over the candles');
+    assert.ok(s.calls.y < 1000, 'the 30 px under the label, not the whole screen: ' + s.calls.y + ' engine calls (was 9,000)');
+    var first = s.calls.y;
+    s.onCandle(300, 330, 20, 32);
+    assert.equal(s.calls.y, first, 'the same candles again in the same paint: no engine call');
+    await Promise.resolve();
+    s.onCandle(300, 330, 0, 12);
+    assert.equal(s.calls.y, first * 2, 'the next paint reads them again (the price scale may have moved)');
+});
+
+test('the candles a label touches are found as before', async function () {
+    var rows = bars(3000, 60), s = ocSandbox(rows, 0.4, 380);
+    for (var k = 0; k < 400; k++) {
+        var x0 = (k * 37) % 400 - 10, y0 = 180 + (k * 13) % 40;
+        assert.equal(s.onCandle(x0, x0 + 24, y0, y0 + 10), touches(rows, 0.4, 380, x0, x0 + 24, y0, y0 + 10), 'box ' + k);
+        if (k % 50 === 49) await Promise.resolve();                   // a few paints
+    }
+});
+
+// ---- the forming candle's indicator points (pushInd) ------------------------------------------------------------------
+function indSandbox() {
+    var src = load.read('chart.js'), sent = [];
+    var stS = {
+        update: function (p) { sent.push(p.value); }, setData: function (a) { sent.push('all:' + a.length); },
+        priceToCoordinate: function (v) { return 500 - v; }, options: function () { return { lastValueVisible: false }; }
+    };
+    var ctx = {
+        sent: sent, stS: stS, candles: bars(50, 60), window: { devicePixelRatio: 2 }, ind: { st: true }, maS: [], emaS: [], P: {},
+        D: { stDir: [], stUp: [], stDn: [] }, stDrawn: { i: -1, dir: 0 }, CLEAR: 'rgba(0,0,0,0)',
+        S: function () { return { up: '#0ECB81', down: '#F6465D' }; }, subsUpdate: function () {}, Math: Math
+    };
+    for (var i = 0; i < 50; i++) { ctx.D.stDir[i] = 1; ctx.D.stUp[i] = 90; }
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var gate = { on', '// ---- bottom panes') + '\n' + cut(src, 'function regate(', 'function histPts(') +
+        '\nthis.pushInd = pushInd; this.setStData = setStData; this.liveUpd = liveUpd;', ctx);
+    return ctx;
+}
+
+test('Supertrend\'s forming point waits for a pixel of movement like the other lines', function () {
+    var s = indSandbox();
+    s.setStData(); s.sent.length = 0;
+    s.D.stUp[49] = 90.1; s.pushInd(49);
+    assert.deepEqual(s.sent, [90.1], 'the first tick after a rebuild is drawn');
+    [90.2, 90.25, 90.3, 90.32].forEach(function (v) { s.D.stUp[49] = v; s.pushInd(49); });
+    assert.deepEqual(s.sent, [90.1], 'moves under a pixel are not handed to the engine (each made it rebuild the whole line)');
+    s.D.stUp[49] = 91; s.pushInd(49);
+    assert.deepEqual(s.sent, [90.1, 91], 'a pixel or more is drawn at once');
+    s.D.stDir[49] = -1; s.D.stDn[49] = 120; s.pushInd(49);
+    assert.equal(s.sent[2], 'all:50', 'a flip still rebuilds the line (the break before it changes colour)');
+});
+
+// ---- a pane rebuilt on its own (CF.refreshSub) ------------------------------------------------------------------------
+test('a pane rebuilt by its feed keeps the other lines\' held-back points held', function () {
+    var src = load.read('chart.js'), sent = [];
+    function line(name) {
+        return { name: name, update: function (p) { sent.push(name + ':' + p.value); }, setData: function () { sent.push(name + ':all'); },
+            priceToCoordinate: function (v) { return 500 - v; }, options: function () { return { lastValueVisible: false }; }, priceScale: function () { return {}; } };
+    }
+    var ma = line('ma'), liqL = line('liq');
+    var ctx = { window: { devicePixelRatio: 1 }, subLive: { liq: { L: liqL } }, SUBS: { liq: { setData: function (o) { o.L.setData([]); } } },
+        scheduleLegend: function () {}, Object: Object, Math: Math };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var gate = { on', 'function flushInd') + '\n' + cut(src, 'function eachSeries(', 'function sidOpt(') + '\n' +
+        cut(src, 'function refreshSub(key)', 'function subsUpdate(') + '\nthis.liveUpd = liveUpd; this.refreshSub = refreshSub;', ctx);
+    var t = 1767225600;
+    ctx.liveUpd(ma, { time: t, value: 100 }); ctx.liveUpd(liqL, { time: t, value: 5 });
+    ctx.liveUpd(ma, { time: t, value: 100.3 }); ctx.liveUpd(liqL, { time: t, value: 5.2 });
+    assert.deepEqual(sent, ['ma:100', 'liq:5'], 'moves under a pixel are held');
+    ctx.refreshSub('liq');                                               // a liquidation came in
+    ctx.liveUpd(ma, { time: t, value: 100.4 }); ctx.liveUpd(liqL, { time: t, value: 5.3 });
+    assert.deepEqual(sent, ['ma:100', 'liq:5', 'liq:all', 'liq:5.3'],
+        'only the rebuilt pane draws its next point; the average stays held (it was handed to the engine again, a full rebuild of that line)');
+});
+
+test('a Supertrend flip rebuilds its own line only: the other lines stay held', function () {
+    var s = indSandbox(), maSent = [];
+    var ma = { update: function (p) { maSent.push(p.value); }, priceToCoordinate: function (v) { return 500 - v; }, options: function () { return { lastValueVisible: false }; } };
+    var t = s.candles[49].time;
+    s.setStData();
+    s.liveUpd(ma, { time: t, value: 100 }); s.liveUpd(ma, { time: t, value: 100.2 });
+    assert.deepEqual(maSent, [100]);
+    s.D.stDir[49] = -1; s.D.stDn[49] = 120; s.pushInd(49);             // the forming candle flips Supertrend
+    assert.equal(s.sent[s.sent.length - 1], 'all:50');
+    s.liveUpd(ma, { time: t, value: 100.3 });
+    assert.deepEqual(maSent, [100], 'the average is not handed to the engine again because Supertrend was rebuilt');
+    s.D.stDn[49] = 119.8; s.pushInd(49);
+    assert.equal(s.sent[s.sent.length - 1], 119.8, 'Supertrend itself draws its next point after the rebuild');
+});

@@ -586,7 +586,7 @@ function syncRightInset() {
             lastInsetAw = aw;
             var box = $('pane_tags'); if (box) box.style.right = (aw + 2) + 'px';
             var pr = $('pane_resizers'); if (pr) pr.style.setProperty('--ax-r', (aw + 6) + 'px');
-            var lg = $('legend'); if (lg) lg.style.right = (aw + 4) + 'px';
+            var lg = $('legend'); if (lg) { lg.style.right = (aw + 4) + 'px'; lgDirty = true; }   // narrower: its lines wrap differently
             var tl = $('to_latest'); if (tl) tl.style.right = (aw + 8) + 'px';
         }
     } catch (e) { /* older engine */ }
@@ -904,8 +904,11 @@ function vwapPts(arr, color) {
     }
     return out;
 }
+// A rebuild of one indicator's lines (a new VWAP period, a Supertrend flip) forgets only those lines' held-back points:
+// ungate() made every other line on the chart send its next point too, a full rebuild of each in the engine.
+function regate(list) { list.forEach(function (s) { s.__g = null; }); }
 function setVwapData() {
-    ungate();
+    regate([vwS, vwU1, vwL1, vwU2, vwL2]);
     var vw = S('vwap'), on = ind.vwap, b1 = hexA(vw.bandColor, 0.85), b2 = hexA(vw.bandColor, 0.6);
     vwS.setData(on ? vwapPts(D.vw, ink(vw.color)) : []);
     vwU1.setData(on && vw.b1 ? vwapPts(D.vwU1, b1) : []); vwL1.setData(on && vw.b1 ? vwapPts(D.vwL1, b1) : []);
@@ -917,7 +920,7 @@ function stPoint(i, last) {
     return { time: candles[i].time, value: dir === 1 ? D.stUp[i] : D.stDn[i], color: flip ? CLEAR : dir === 1 ? c.up : c.down };
 }
 function setStData() {
-    ungate();
+    regate([stS]);
     var out = [], n = candles.length;
     if (ind.st) for (var i = 0; i < n; i++) if (D.stDir[i] != null) out.push(stPoint(i, i === n - 1));
     stS.setData(out);
@@ -1009,7 +1012,7 @@ function pushInd(i) {
     if (ind.st && D.stDir[i] != null) {
         // a flip on the forming candle recolors the candle before it (the break): rebuild then; it is rare
         var same = (i === stDrawn.i && D.stDir[i] === stDrawn.dir) || (i === stDrawn.i + 1 && D.stDir[i] === D.stDir[i - 1]);
-        if (same) { stS.update(stPoint(i, true)); stDrawn = { i: i, dir: D.stDir[i] }; } else setStData();
+        if (same) { liveUpd(stS, stPoint(i, true)); stDrawn = { i: i, dir: D.stDir[i] }; } else setStData();
     }
     subsUpdate(i);
 }
@@ -1342,6 +1345,14 @@ function openPaneMenu(k) {
 function escHtml(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function removeSubSeries(o) { eachSeries(o, function (se) { try { chart.removeSeries(se); } catch (e) { /* ignore */ } }); }
 function subsSetData() { ungate(); Object.keys(subLive).forEach(function (key) { SUBS[key].setData(subLive[key]); }); }
+// One pane rebuilt on its own (a liquidation arriving, an OI poll, whale CVD every 2 s) forgets only its own series'
+// held-back points. A global ungate() made every line on the chart (averages, bands, VWAP, RSI, MACD ...) send its next
+// point, so each liquidation had the engine rebuild every indicator line on the following tick.
+function refreshSub(key) {
+    var o = subLive[key];
+    if (o) { eachSeries(o, function (se) { se.__g = null; }); SUBS[key].setData(o); }
+    scheduleLegend();
+}
 function subsUpdate(i) { Object.keys(subLive).forEach(function (key) { if (SUBS[key].update) SUBS[key].update(subLive[key], i); }); }
 function lineOpts(color, last, sid) { return Object.assign({ color: color, lineWidth: 1, priceLineVisible: false, lastValueVisible: !!last, crosshairMarkerVisible: false }, sidOpt(sid)); }
 function signedVol(v) { return (v < 0 ? '-' : '+') + fmtVol(Math.abs(v)); }
@@ -2016,6 +2027,7 @@ $('pane_tags').addEventListener('click', function (e) {
 // a turn of the phone changes the height: auto heights and folded strips are worked out again for it
 var resizeHT = 0;
 if (window.ResizeObserver) new ResizeObserver(function () {
+    lgDirty = true;                                                  // the legend's lines wrap again at the new width
     requestAnimationFrame(placeAxisGrip);
     scheduleTags();
     clearTimeout(resizeHT); resizeHT = setTimeout(function () { if (visGroups.length) { readPaneHeights(); applyPaneHeights(); scheduleTags(); } setTimeout(scheduleLegend, 60); }, 250);   // the legend's height cap follows the new price pane
@@ -2211,8 +2223,10 @@ function xToLogical(x) {
 function xOf(time) { return logicalToX(logicalOfTime(time)); }
 function yOf(price) { return mainSeries().priceToCoordinate(price); }
 // does a box (pane pixels) touch a candle's wick? Labels drawn on the chart keep off the candles.
-// Visible candle y-bounds are cached once per paint frame (cleared on microtask) so hundreds of label probes pay zero library calls.
-var ocFrame = null;
+// The candles' y-bounds are read once per paint frame (dropped on the next microtask), and only for the candles a label is
+// tested against: zoomed far out (thousands of candles on screen) a paint used to map every visible high and low (two
+// engine calls a candle) and allocate two screen-wide arrays as soon as one label was placed. The buffers are reused.
+var ocFrame = null, ocBuf = { len: 0, yh: null, yl: null, st: null }, ocGen = 0;
 function onCandle(x0, x1, y0, y1) {
     var f = ocFrame;
     if (!f) {
@@ -2221,19 +2235,22 @@ function onCandle(x0, x1, y0, y1) {
         var vr = chart.timeScale().getVisibleLogicalRange();
         var a = vr ? Math.max(0, Math.floor(vr.from) - 2) : 0;
         var z = vr ? Math.min(n - 1, Math.ceil(vr.to) + 2) : n - 1;
-        var len = Math.max(0, z - a + 1), yh = new Float32Array(len), yl = new Float32Array(len);
-        for (var k = 0; k < len; k++) {
-            var ck = candles[a + k], h = yOf(ck.high), l = yOf(ck.low);
-            yh[k] = h == null ? NaN : h;
-            yl[k] = l == null ? NaN : l;
-        }
-        f = ocFrame = { n: n, bs: bs, xl: xl, a: a, z: z, yh: yh, yl: yl };
+        var len = Math.max(0, z - a + 1);
+        if (ocBuf.len < len) { var cap = Math.max(len, 256); ocBuf = { len: cap, yh: new Float32Array(cap), yl: new Float32Array(cap), st: new Uint32Array(cap) }; }
+        ocGen = ocGen >= 4294967295 ? 1 : ocGen + 1;
+        f = ocFrame = { n: n, bs: bs, xl: xl, a: a, z: z, g: ocGen, b: ocBuf };
         Promise.resolve().then(function () { ocFrame = null; });
     }
     var i0 = Math.max(f.a, Math.floor(f.n - 1 + (x0 - 2 - f.xl) / f.bs - 0.5));
     var i1 = Math.min(f.z, Math.ceil(f.n - 1 + (x1 + 2 - f.xl) / f.bs + 0.5));
+    var yh = f.b.yh, yl = f.b.yl, st = f.b.st, g = f.g;
     for (var i = i0; i <= i1; i++) {
-        var idx = i - f.a, h2 = f.yh[idx], l2 = f.yl[idx];
+        var idx = i - f.a;
+        if (st[idx] !== g) {
+            var ck = candles[i], h = yOf(ck.high), l = yOf(ck.low);
+            yh[idx] = h == null ? NaN : h; yl[idx] = l == null ? NaN : l; st[idx] = g;
+        }
+        var h2 = yh[idx], l2 = yl[idx];
         if (h2 === h2 && l2 === l2 && h2 - 2 < y1 && l2 + 2 > y0) return true;
     }
     return false;
@@ -3454,16 +3471,25 @@ function leaveReplay() {
 
 // ---- day / week separators and the visible high and low --------------------------------------------------------
 function periodKey(t) { var d = tz(t); return curSec() >= 86400 ? Math.floor((Date.UTC(d.Y, d.M, d.D) / 86400000 + 3) / 7) : d.Y * 400 + d.M * 32 + d.D; }
+// A candle's period never changes, so its key is worked out once: the paint below reads every candle on screen (up to
+// 400 days of them, thousands on 1m-15m) and made a Date for each on every frame, that is on every price tick.
+var sepKeys = { c: null, mode: '', k: [] };
+function sepKeyAt(i) {
+    var mode = curSec() + '|' + S('chart').tz;
+    if (sepKeys.c !== candles || sepKeys.mode !== mode) sepKeys = { c: candles, mode: mode, k: [] };
+    var v = sepKeys.k[i];
+    return v === undefined ? (sepKeys.k[i] = periodKey(candles[i].time)) : v;
+}
 addLayer('bottom', function (ctx, w, h) {
     if (!S('chart').sep || curSec() >= 604800 || !candles.length) return;
     var ts = chart.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
     var a = Math.max(1, Math.floor(r.from)), z = Math.min(candles.length - 1, Math.ceil(r.to)), bw = barSpacingPx() || 6;
     if ((z - a) * (curSec() >= 86400 ? 1 / 7 : curSec() / 86400) > 400) return;          // too many to read: skip
     ctx.strokeStyle = hexA(C.muted, 0.28); ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
-    var prev = periodKey(candles[a - 1].time);
+    var prev = sepKeyAt(a - 1);
     ctx.beginPath();
     for (var i = a; i <= z; i++) {
-        var cur = periodKey(candles[i].time);
+        var cur = sepKeyAt(i);
         if (cur === prev) continue;
         prev = cur;
         var x = ts.logicalToCoordinate(i); if (x == null) continue;
@@ -5431,7 +5457,7 @@ window.CF = {
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
     subSeries: function (key) { return subLive[key]; },
     compactFormat: COMPACT, atLeast: atLeast, aroundZero: aroundZero, usualStep: usualStep,
-    refreshSub: function (key) { if (subLive[key]) { ungate(); SUBS[key].setData(subLive[key]); } scheduleLegend(); },
+    refreshSub: refreshSub,
     scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol, txtCol: txtCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
     styleSubs: function () { applySubs(); scheduleLegend(); },
