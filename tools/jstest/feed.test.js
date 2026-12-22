@@ -77,6 +77,49 @@ function bookCtx(snapshotId) {
 function diff(U, u, pu, bid) { return { s: 'BTCUSDT', U: U, u: u, pu: pu, b: bid ? [[String(bid), '2']] : [], a: [] }; }
 var tick = function () { return new Promise(function (r) { setImmediate(r); }); };
 
+test('order book: a snapshot taken between two diffs is continued, not asked for again', async function () {
+    // Binance futures ids are not contiguous: the diff after the one ending at 149 starts at 157
+    var x = bookCtx(152);
+    x.Book.start();
+    x.send(diff(140, 149, 130, 98)); x.send(diff(157, 160, 149, 97));
+    await tick();
+    assert.equal(x.Book.has, true, 'synced');
+    assert.equal(x.Book.lastU, 160);
+    assert.equal(x.Book.bids.get(97), 2, 'the diff after the snapshot is applied');
+    x.c.advance(30000); await tick();
+    assert.equal(x.asked.length, 1, 'one snapshot');
+});
+
+test('order book: the first live diff after an idle snapshot may start past id + 1 when it follows on', async function () {
+    var x = bookCtx(152);
+    x.Book.start(); await tick();                                       // no diffs while the snapshot was in flight
+    assert.equal(x.Book.first, true);
+    x.send(diff(157, 160, 150, 97));
+    assert.equal(x.Book.lastU, 160, 'taken');
+    assert.equal(x.Book.syncing, false, 'no re-sync');
+    x.send(diff(165, 170, 160, 96));
+    assert.equal(x.Book.lastU, 170);
+    x.send(diff(175, 180, 171, 95));                                    // pu does not match: a real gap
+    assert.equal(x.Book.syncing, true, 'a real gap still re-syncs');
+});
+
+test('order book: a chain that keeps breaking is asked for again further and further apart', async function () {
+    var x = bookCtx(500);
+    x.Book.start();
+    x.send(diff(600, 610, 590, 98));                                    // starts after the snapshot: a gap
+    await tick();
+    assert.equal(x.Book.has, false);
+    var times = [];
+    for (var k = 0; k < 5; k++) {
+        var n = x.asked.length, t0 = x.c.Date.now();
+        while (x.asked.length === n && x.c.Date.now() - t0 < 60000) { x.c.advance(100); x.send(diff(600 + k, 610 + k, 590, 98)); }
+        times.push(x.c.Date.now() - t0);
+        await tick();
+    }
+    assert.ok(times[0] <= 1300, 'first retry soon: ' + times);
+    assert.ok(times[3] >= 9000 && times[4] <= 10100, 'then up to 10 s apart: ' + times);
+});
+
 test('data repaint: dropped when another repaint drew both layers meanwhile, kept when only one was drawn', function () {
     var c = clock(), redraws = 0;
     var ctx = vm.createContext({ Date: c.Date, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout, Math: Math, active: true, layers: { bottom: [], top: [] } });

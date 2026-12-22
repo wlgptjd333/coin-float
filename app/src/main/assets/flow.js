@@ -1171,6 +1171,11 @@ CF.registerFeature('trades', {
 // Snapshot + diff stream, kept gap-free per Binance's rules. A re-sync never blanks the picture: the old book stays on
 // screen while a fresh one is built off to the side and swapped in atomically (this removed the wall "flicker").
 // =====================================================================================================
+// The first diff after a snapshot (lastUpdateId = id) continues it when it starts at or before id + 1, or when the diff
+// before it ended at or before id (pu <= id). Binance futures update ids are not contiguous (an event's U is often
+// well past the previous event's u), so a snapshot taken between two events matched neither "U <= id + 1" test and was
+// thrown away for another one, again and again on a busy coin, while the walls and the heatmap stood on the old book.
+function diffFollows(d, id) { return d.U <= id + 1 || (d.pu != null && d.pu <= id); }
 function applyDiff(bids, asks, d) {
     var i, l;
     for (i = 0; i < d.b.length; i++) { l = d.b[i]; if (+l[1] === 0) bids.delete(+l[0]); else bids.set(+l[0], +l[1]); }
@@ -1178,7 +1183,7 @@ function applyDiff(bids, asks, d) {
 }
 var Book = {
     users: 0, bids: new Map(), asks: new Map(), has: false, syncing: false, buf: [], lastU: 0, first: false, ver: 0,
-    name: null, sym: null, seq: 0, pruneT: 0, snapAt: 0, best: null, fast: 0, handler: null, redrawT: 0, retryT: 0, fails: 0,
+    name: null, sym: null, seq: 0, pruneT: 0, snapAt: 0, best: null, fast: 0, handler: null, redrawT: 0, retryT: 0, fails: 0, gaps: 0,
     // 500 ms updates are plenty for walls and the heatmap; the DOM ladder asks for 100 ms while it is open
     streamName: function () { return this.sym.toLowerCase() + (this.fast ? '@depth@100ms' : '@depth@500ms'); },
     setFast: function (on) {
@@ -1201,7 +1206,7 @@ var Book = {
         streams.pub.unsub(this.name, this.handler); this.reset(); this.seq++;
         XB.stop();
     },
-    reset: function () { clearTimeout(this.redrawT); this.redrawT = 0; clearTimeout(this.retryT); this.retryT = 0; this.fails = 0; this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; bandCache.v = null; bandCache.sym = ''; },
+    reset: function () { clearTimeout(this.redrawT); this.redrawT = 0; clearTimeout(this.retryT); this.retryT = 0; this.fails = 0; this.gaps = 0; this.bids = new Map(); this.asks = new Map(); this.has = false; this.syncing = false; this.buf = []; this.lastU = 0; this.first = false; this.best = null; bandCache.v = null; bandCache.sym = ''; },
     snapshot: function () {
         var self = this, seq = ++this.seq, sym = this.sym;
         this.syncing = true; this.buf = []; this.snapAt = Date.now();
@@ -1213,12 +1218,14 @@ var Book = {
             // replay what arrived while the snapshot was in flight: drop events older than the snapshot, then require a gap-free chain
             self.buf.forEach(function (d) {
                 if (!ok || d.u < id) return;
-                if (!started) { if (d.U > id + 1) { ok = false; return; } started = true; }
+                if (!started) { if (!diffFollows(d, id)) { ok = false; return; } started = true; }
                 else if (d.pu !== last) { ok = false; return; }
                 applyDiff(nb, na, d); last = d.u;
             });
-            if (!ok) { setTimeout(function () { if (seq === self.seq && self.users) self.snapshot(); }, 1200); return; }
-            self.fails = 0;
+            // a broken chain: ask again, 1.2 s, 2.4 s ... up to 10 s apart while it keeps breaking (it never stopped asking
+            // every 1.2 s, each answer a 1,000-level book of weight 20)
+            if (!ok) { self.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && self.users) self.snapshot(); }, Math.min(10000, 1200 * Math.pow(2, Math.min(3, self.gaps++)))); return; }
+            self.fails = 0; self.gaps = 0;
             self.bids = nb; self.asks = na; self.lastU = last; self.first = !started;
             self.buf = []; self.syncing = false; self.has = true; self.best = null; self.ver++;
             if (CF.ind.depth) CF.redraw();
@@ -1240,7 +1247,7 @@ var Book = {
         if (!d || d.s !== this.sym) return;
         if (this.syncing) { this.buf.push(d); if (this.buf.length > 600) this.buf.shift(); return; }
         if (d.u < this.lastU) return;                                        // already contained in what we have
-        if (this.first) { if (d.U > this.lastU + 1) { this.resync(); return; } this.first = false; }
+        if (this.first) { if (!diffFollows(d, this.lastU)) { this.resync(); return; } this.first = false; }
         else if (d.pu !== this.lastU) { this.resync(); return; }
         applyDiff(this.bids, this.asks, d); this.lastU = d.u;
         this.afterApply(d);
