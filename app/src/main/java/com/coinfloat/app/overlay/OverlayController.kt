@@ -71,18 +71,7 @@ class OverlayController(private val context: Context) {
     fun onKline(event: com.coinfloat.app.market.KlineEvent) {
         runOnMainThread {
             if (isMiniChartShowing && event.symbol == currentChartSymbol && event.interval == currentChartInterval) {
-                miniChartView?.applyKline(event.item)
-                // the header price moves with the candle and its line (1.98.5): the candle stream comes every 0.25 s,
-                // the price feed only at the floating window's refresh interval, so the header lagged the chart under it
-                val info = latestSymbolInfoMap[currentChartSymbol] ?: latestSymbolInfoMap[currentChartSymbol.uppercase()]
-                val day = (latestPriceMap[currentChartSymbol] ?: latestPriceMap[currentChartSymbol.uppercase()])?.dayChangePercent()
-                miniChartView?.updateHeader(
-                    com.coinfloat.app.market.displaySymbol(currentChartSymbol, info),
-                    PriceFormatter.formatPrice(event.item.close.toString(), info?.tickSize),
-                    event.item.close,
-                    day,
-                    canCycle = latestSettings.selectedSymbols.size > 1
-                )
+                miniChartView?.applyKline(event.item)      // the header follows with the same frame
             }
         }
     }
@@ -133,10 +122,66 @@ class OverlayController(private val context: Context) {
     /** Re-clamps the overlay after a rotation / display-size change. */
     fun onConfigurationChanged() {
         runOnMainThread {
-            hideMiniChart() // its size and anchor were computed for the old screen
+            val density = context.resources.displayMetrics.density
+            val screen = getRealScreenSize()
+            // Night mode, language, a keyboard ...: the screen is the same, the windows stay as they are. After a rotation
+            // the chart moves next to the price box again (it was closed before). Another display size: its views are
+            // built for the old density, so it closes.
+            val moved = screen != laidOutScreen
+            val rescaled = density != laidOutDensity
+            laidOutScreen = screen
+            laidOutDensity = density
+            if (rescaled) hideMiniChart()
             if (!isOverlayAttached || overlayView == null) return@runOnMainThread
             val (posX, posY) = getSafePosition(latestSettings)
             updatePosition(posX, posY)
+            if (moved) layoutMiniChart(latestSettings, besideBox = true)
+        }
+    }
+
+    private var laidOutScreen = getRealScreenSize()
+    private var laidOutDensity = context.resources.displayMetrics.density
+
+    /** The chart's size in px: the chosen size, as far as it fits the screen. */
+    private fun miniChartSize(settings: OverlaySettings): Pair<Int, Int> {
+        val density = context.resources.displayMetrics.density
+        val (screenW, screenH) = getRealScreenSize()
+        val (wDp, hDp) = settings.getChartDimensionsDp()
+        val minW = (160 * density).toInt()
+        val minH = (110 * density).toInt()
+        return Pair(
+            (wDp * density).toInt().coerceIn(minW, (screenW - (16 * density).toInt()).coerceAtLeast(minW)),
+            (hDp * density).toInt().coerceIn(minH, (screenH - (32 * density).toInt()).coerceAtLeast(minH))
+        )
+    }
+
+    private fun placeByBox(box: WindowManager.LayoutParams, w: Int, h: Int): Pair<Int, Int> {
+        val density = context.resources.displayMetrics.density
+        val (screenW, screenH) = getRealScreenSize()
+        return MiniChartPlacement.place(
+            boxX = box.x, boxY = box.y,
+            boxW = overlayView?.width?.takeIf { it > 0 } ?: (40 * density).toInt(),
+            boxH = overlayView?.height?.takeIf { it > 0 } ?: (35 * density).toInt(),
+            chartW = w, chartH = h, screenW = screenW, screenH = screenH,
+            gap = (6 * density).toInt(), margin = (8 * density).toInt(), bottomMargin = (16 * density).toInt()
+        )
+    }
+
+    /** Sizes the open chart for [settings] and keeps it on the screen, or puts it next to the price box again. */
+    private fun layoutMiniChart(settings: OverlaySettings, besideBox: Boolean = false) {
+        val view = miniChartView ?: return
+        val p = miniChartParams ?: return
+        val (w, h) = miniChartSize(settings)
+        val (screenW, screenH) = getRealScreenSize()
+        val box = layoutParams
+        val (x, y) = if (besideBox && box != null) placeByBox(box, w, h)
+        else p.x.coerceIn(0, (screenW - w).coerceAtLeast(0)) to p.y.coerceIn(0, (screenH - h).coerceAtLeast(0))
+        if (p.width == w && p.height == h && p.x == x && p.y == y) return
+        p.width = w; p.height = h; p.x = x; p.y = y
+        try {
+            windowManager.updateViewLayout(view, p)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error updating mini chart layout: ${e.message}")
         }
     }
 
@@ -289,35 +334,12 @@ class OverlayController(private val context: Context) {
             }
 
             // chart turned off, or its coin was removed from the list (its price would no longer update)
-            val mp = miniChartParams
             if (isMiniChartShowing && (!settings.isChartEnabled || currentChartSymbol !in settings.selectedSymbols)) {
                 hideMiniChart()
-            } else if (isMiniChartShowing && miniChartView != null && mp != null) {
+            } else if (isMiniChartShowing) {
                 miniChartView?.applyBackgroundStyle(settings.backgroundColorHex, settings.backgroundOpacity)
                 com.coinfloat.app.ui.UpDown.colors(context, settings).let { (u, d) -> miniChartView?.setUpDownColors(u, d) }
-                val (wDp, hDp) = settings.getChartDimensionsDp()
-                val density = context.resources.displayMetrics.density
-                val (sW, sH) = getRealScreenSize()
-                val minW = (160 * density).toInt()
-                val maxW = (sW - (16 * density).toInt()).coerceAtLeast(minW)
-                val minH = (110 * density).toInt()
-                val maxH = (sH - (32 * density).toInt()).coerceAtLeast(minH)
-                val targetW = (wDp * density).toInt().coerceIn(minW, maxW)
-                val targetH = (hDp * density).toInt().coerceIn(minH, maxH)
-                val p = mp
-                val clampedX = p.x.coerceIn(0, (sW - targetW).coerceAtLeast(0))
-                val clampedY = p.y.coerceIn(0, (sH - targetH).coerceAtLeast(0))
-                if (p.width != targetW || p.height != targetH || p.x != clampedX || p.y != clampedY) {
-                    p.width = targetW
-                    p.height = targetH
-                    p.x = clampedX
-                    p.y = clampedY
-                    try {
-                        windowManager.updateViewLayout(miniChartView, p)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error updating mini chart layout on settings change: ${e.message}")
-                    }
-                }
+                layoutMiniChart(settings)
             }
         }
     }
@@ -337,22 +359,30 @@ class OverlayController(private val context: Context) {
         }
 
         if (isMiniChartShowing && miniChartView != null) {
-            val marketPrice = prices[currentChartSymbol] ?: prices[currentChartSymbol.uppercase()]
-            val info = symbolInfoMap[currentChartSymbol] ?: symbolInfoMap[currentChartSymbol.uppercase()]
-            val formattedPrice = PriceFormatter.formatPrice(marketPrice?.price, info?.tickSize)
-            val livePrice = marketPrice?.price?.toFloat()
-            miniChartView?.updateHeader(
-                com.coinfloat.app.market.displaySymbol(currentChartSymbol, info),
-                formattedPrice,
-                livePrice,
-                marketPrice?.dayChangePercent(),
-                canCycle = latestSettings.selectedSymbols.size > 1
-            )
-
-            if (livePrice != null && livePrice > 0f) {
-                miniChartView?.updateLivePrice(livePrice)
+            // Any coin's tick lands here. A price this chart already got is older than its candles by now: applying it again
+            // pulled the candle back and flipped its color.
+            val price = prices[currentChartSymbol]?.price
+            if (price != null && price !== chartFeedPrice) {
+                chartFeedPrice = price
+                price.toFloat().takeIf { it > 0f }?.let { miniChartView?.updateLivePrice(it) }
             }
+            updateMiniChartHeader()
         }
+    }
+
+    /** The feed price the chart was last given (the instance, see [applyPricesToViews]). */
+    private var chartFeedPrice: java.math.BigDecimal? = null
+
+    private fun updateMiniChartHeader() {
+        val marketPrice = latestPriceMap[currentChartSymbol]
+        val info = latestSymbolInfoMap[currentChartSymbol]
+        miniChartView?.updateHeader(
+            com.coinfloat.app.market.displaySymbol(currentChartSymbol, info),
+            marketPrice?.price,
+            info?.tickSize,
+            marketPrice?.dayChangePercent(),
+            canCycle = latestSettings.selectedSymbols.size > 1
+        )
     }
 
     private fun updatePosition(x: Int, y: Int) {
@@ -485,26 +515,8 @@ class OverlayController(private val context: Context) {
 
             val baseParams = layoutParams ?: return@runOnMainThread
             val density = context.resources.displayMetrics.density
-            val (wDp, hDp) = latestSettings.getChartDimensionsDp()
-            val (screenWidth, screenHeight) = getRealScreenSize()
-            val minW = (160 * density).toInt()
-            val maxW = (screenWidth - (16 * density).toInt()).coerceAtLeast(minW)
-            val minH = (110 * density).toInt()
-            val maxH = (screenHeight - (32 * density).toInt()).coerceAtLeast(minH)
-            val chartWidth = (wDp * density).toInt().coerceIn(minW, maxW)
-            val chartHeight = (hDp * density).toInt().coerceIn(minH, maxH)
-
-            var chartX = baseParams.x
-            if (chartX + chartWidth > screenWidth - (8 * density).toInt()) {
-                chartX = screenWidth - chartWidth - (8 * density).toInt()
-            }
-            chartX = chartX.coerceAtLeast((8 * density).toInt())
-
-            val overlayH = overlayView?.height?.takeIf { it > 0 } ?: (35 * density).toInt()
-            var chartY = baseParams.y + overlayH + (6 * density).toInt()
-            if (chartY + chartHeight > screenHeight - (16 * density).toInt()) {
-                chartY = (baseParams.y - chartHeight - (6 * density).toInt()).coerceAtLeast((8 * density).toInt())
-            }
+            val (chartWidth, chartHeight) = miniChartSize(latestSettings)
+            val (chartX, chartY) = placeByBox(baseParams, chartWidth, chartHeight)
 
             val params = WindowManager.LayoutParams(
                 chartWidth,
@@ -665,55 +677,41 @@ class OverlayController(private val context: Context) {
         }
     }
 
-    private fun loadChartData() {
+    /** [attempt] > 0: a retry after a failed load, which leaves the message on screen until it succeeds. */
+    private fun loadChartData(attempt: Int = 0) {
         val chart = miniChartView ?: return
-        val marketPrice = latestPriceMap[currentChartSymbol] ?: latestPriceMap[currentChartSymbol.uppercase()]
-        val info = latestSymbolInfoMap[currentChartSymbol] ?: latestSymbolInfoMap[currentChartSymbol.uppercase()]
-        val formattedPrice = PriceFormatter.formatPrice(marketPrice?.price, info?.tickSize)
-        val livePrice = marketPrice?.price?.toFloat()
-        chart.updateHeader(
-            com.coinfloat.app.market.displaySymbol(currentChartSymbol, info),
-            formattedPrice,
-            livePrice,
-            marketPrice?.dayChangePercent(),
-            canCycle = latestSettings.selectedSymbols.size > 1
-        )
-        chart.setActiveInterval(currentChartInterval)
-        chart.setChartLoading()
+        val symbol = currentChartSymbol
+        val interval = currentChartInterval
+        // the candles about to load are newer than the price known now
+        chartFeedPrice = latestPriceMap[symbol]?.price
+        if (attempt == 0) {
+            chart.setChartLoading()
+            chart.setActiveInterval(interval)
+            updateMiniChartHeader()
+        }
 
         // A newer request (user switched symbol/interval) supersedes this one: cancel it and, as
         // a safety net for responses already in flight, drop any result whose generation no longer matches.
         chartLoadJob?.cancel()
         val gen = chartLoadGen.incrementAndGet()
-        val symbol = currentChartSymbol
-        val interval = currentChartInterval
-        if (!suppressed && isScreenOn) {
+        if (attempt == 0 && !suppressed && isScreenOn) {
             onChartStreamChanged?.invoke(symbol, interval)
+        }
+        fun onResult(show: (MiniChartView) -> Unit) = mainHandler.post {
+            if (gen == chartLoadGen.get() && isMiniChartShowing) miniChartView?.let(show)
         }
         chartLoadJob = coroutineScope?.launch(Dispatchers.IO) {
             try {
                 val klines = klineFetcher?.invoke(symbol, interval) ?: emptyList()
-                mainHandler.post {
-                    if (gen != chartLoadGen.get() || !isMiniChartShowing ||
-                        symbol != currentChartSymbol || interval != currentChartInterval
-                    ) return@post
-                    miniChartView?.setChartData(klines)
-                    val currentPrice = latestPriceMap[symbol] ?: latestPriceMap[symbol.uppercase()]
-                    val latestLivePrice = currentPrice?.price?.toFloat()
-                    if (latestLivePrice != null && latestLivePrice > 0f) {
-                        miniChartView?.updateLivePrice(latestLivePrice)
-                    }
-                }
+                onResult { it.setChartData(klines) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load klines: ${e.message}")
-                mainHandler.post {
-                    if (gen != chartLoadGen.get() || !isMiniChartShowing ||
-                        symbol != currentChartSymbol || interval != currentChartInterval
-                    ) return@post
-                    miniChartView?.setChartError("차트 로드 실패")
-                }
+                onResult { it.setChartError("차트 로드 실패") }
+                // try again by itself: 3 s, 6 s, 12 s ... at most a minute apart (stops when the chart closes or hides)
+                delay((3_000L shl attempt.coerceAtMost(5)).coerceAtMost(60_000L))
+                onResult { loadChartData(attempt + 1) }
             }
         }
     }
@@ -723,6 +721,7 @@ class OverlayController(private val context: Context) {
 
     fun onScreenStateChanged(screenOn: Boolean) {
         runOnMainThread {
+            if (isScreenOn == screenOn) return@runOnMainThread      // screen on and unlock both report it: load once
             isScreenOn = screenOn
             if (!screenOn) {
                 chartLoadGen.incrementAndGet()
@@ -755,11 +754,6 @@ class OverlayController(private val context: Context) {
                                 symbol == currentChartSymbol && interval == currentChartInterval
                             ) {
                                 miniChartView?.setChartData(klines)
-                                val currentPrice = latestPriceMap[symbol] ?: latestPriceMap[symbol.uppercase()]
-                                val livePrice = currentPrice?.price?.toFloat()
-                                if (livePrice != null && livePrice > 0f) {
-                                    miniChartView?.updateLivePrice(livePrice)
-                                }
                             }
                         }
                     }

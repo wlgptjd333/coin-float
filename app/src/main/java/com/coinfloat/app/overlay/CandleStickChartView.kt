@@ -88,19 +88,24 @@ class CandleStickChartView @JvmOverloads constructor(
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.US)
     private val dateFmt = SimpleDateFormat("MM/dd", Locale.US)
 
-    // Owned copy so live ticks can update the forming candle in place (no per-tick list allocation).
-    private val klines = ArrayList<KlineItem>()
+    private val series = CandleSeries(MAX_CANDLES)
+    private val klines: List<KlineItem> get() = series.items
     private var isLoading = false
     private var errorMessage: String? = null
-    private var currentLivePrice: Float? = null
     private var intervalMs = 15 * 60_000L
-    private var isLightBg = false
+    private var tickSize: String? = null
+    private var backdrop = Backdrop.DARK
 
-    /** Adapts grid, axis, crosshair, and readout palette when the mini chart uses a light backdrop. */
-    fun setLightBackground(light: Boolean) {
-        if (light == isLightBg) return
-        isLightBg = light
-        gridPaint.color = Color.parseColor(if (light) "#D5DBE3" else "#2B313A")
+    /** Adapts grid, axis, crosshair, and readout palette to what is behind the chart. */
+    fun setBackdrop(b: Backdrop) {
+        if (b == backdrop) return
+        backdrop = b
+        val light = b == Backdrop.LIGHT
+        gridPaint.color = when (b) {
+            Backdrop.LIGHT -> Color.parseColor("#D5DBE3")
+            Backdrop.DARK -> Color.parseColor("#2B313A")
+            Backdrop.SEE_THROUGH -> Color.argb(90, 0x84, 0x8E, 0x9C)
+        }
         textPaint.color = Color.parseColor(if (light) "#525B68" else "#848E9C")
         statusPaint.color = Color.parseColor(if (light) "#525B68" else "#9E9E9E")
         crosshairPaint.color = Color.parseColor(if (light) "#6B7482" else "#848E9C")
@@ -117,19 +122,27 @@ class CandleStickChartView @JvmOverloads constructor(
     var minFrameMs = 0L
     private var lastFrameAt = 0L
     private var frameQueued = false
-    private val frameRunnable = Runnable { frameQueued = false; invalidate() }
+    private val frameRunnable = Runnable { frameQueued = false; showFrame() }
+
+    /** Called with every frame that may show a new price, so the header changes together with the candle. */
+    var onFrame: (() -> Unit)? = null
+    private fun showFrame() {
+        lastFrameAt = SystemClock.uptimeMillis()
+        onFrame?.invoke()
+        if (touchedOpenTime == null) invalidate()       // the chart stands still while the finger inspects a candle
+    }
     private fun requestLiveFrame() {
-        if (touchedCandleIndex != null || frameQueued) return   // nothing moves while the finger inspects a candle
+        if (frameQueued) return
         val wait = com.coinfloat.app.settings.RefreshInterval.frameWait(lastFrameAt, minFrameMs, SystemClock.uptimeMillis())
-        if (wait <= 0L) invalidate() else { frameQueued = true; postDelayed(frameRunnable, wait) }
+        if (wait <= 0L) showFrame() else { frameQueued = true; postDelayed(frameRunnable, wait) }
     }
     override fun onDetachedFromWindow() {
         removeCallbacks(frameRunnable); frameQueued = false
         super.onDetachedFromWindow()
     }
 
-    // Touch inspection: index into [klines] of the candle under the finger
-    private var touchedCandleIndex: Int? = null
+    // Touch inspection: open time of the candle under the finger (its index moves when a new candle opens)
+    private var touchedOpenTime: Long? = null
     var onCandleTouched: ((KlineItem?) -> Unit)? = null
 
     private var upColor = UP
@@ -146,52 +159,47 @@ class CandleStickChartView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** The forming candle's open, or null before candles are loaded (the header colors its price from it). */
-    fun formingOpen(): Float? = if (klines.isEmpty() || isLoading || errorMessage != null) null else klines[klines.size - 1].open
+    /** The forming candle, or null while none is shown (the header takes its price and color from it). */
+    fun formingCandle(): KlineItem? = if (isLoading || errorMessage != null) null else series.last
 
     fun setInterval(interval: String) {
         intervalMs = intervalToMs(interval)
+        series.intervalMs = intervalMs
+    }
+
+    /** Decimals of the price labels. */
+    fun setTickSize(tick: String?) {
+        if (tick == tickSize) return
+        tickSize = tick
+        cachedMaxPrice = Float.NaN; cachedMinPrice = Float.NaN
+        invalidate()
     }
 
     fun setData(items: List<KlineItem>) {
-        klines.clear()
-        klines.addAll(items)
+        series.setData(items)
         isLoading = false
         errorMessage = null
-        if (items.isNotEmpty()) currentLivePrice = items.last().close
-        invalidate()
+        showFrame()
     }
 
     fun setLoading() {
+        series.clear()
         isLoading = true
         errorMessage = null
-        invalidate()
+        touchedOpenTime = null
+        showFrame()
     }
 
     fun setError(message: String) {
         isLoading = false
         errorMessage = message
-        invalidate()
+        touchedOpenTime = null
+        showFrame()
     }
 
     fun updateLastPrice(price: Float) {
-        if (klines.isEmpty() || isLoading || errorMessage != null) return
-        val lastIndex = klines.size - 1
-        val last = klines[lastIndex]
-        val now = System.currentTimeMillis()
-        if (price == currentLivePrice && (intervalMs <= 0L || now < last.openTime + intervalMs)) return
-
-        currentLivePrice = price
-
-        if (intervalMs > 0 && now >= last.openTime + intervalMs) {
-            // the period ended: open the next candle from the live price instead of stretching the old one
-            val periods = (now - last.openTime) / intervalMs
-            klines.add(KlineItem(last.openTime + periods * intervalMs, last.close, max(last.close, price), min(last.close, price), price, 0f))
-            if (klines.size > MAX_CANDLES) klines.removeAt(0)
-        } else {
-            klines[lastIndex] = last.copy(close = price, high = max(last.high, price), low = min(last.low, price))
-        }
-        requestLiveFrame()
+        if (isLoading || errorMessage != null) return
+        if (series.onPrice(price, System.currentTimeMillis())) requestLiveFrame()
     }
 
     private var cachedMaxPrice = Float.NaN
@@ -201,25 +209,8 @@ class CandleStickChartView @JvmOverloads constructor(
 
     /** Exact candle from the kline stream: replaces the matching candle (or opens the next one), volume included. */
     fun applyKline(item: KlineItem) {
-        if (klines.isEmpty() || isLoading || errorMessage != null) return
-        val last = klines[klines.size - 1]
-        when {
-            item.openTime == last.openTime -> {
-                if (item == last) return
-                klines[klines.size - 1] = item
-            }
-            item.openTime > last.openTime -> {
-                klines.add(item)
-                if (klines.size > MAX_CANDLES) klines.removeAt(0)
-            }
-            else -> {
-                // a candle opened locally from the price stream a moment ago: correct it in place
-                val i = klines.indexOfLast { it.openTime == item.openTime }
-                if (i >= 0) klines[i] = item else return
-            }
-        }
-        currentLivePrice = item.close
-        requestLiveFrame()
+        if (isLoading || errorMessage != null) return
+        if (series.onKline(item, System.currentTimeMillis())) requestLiveFrame()
     }
 
     // ---- geometry shared by drawing and touch ----------------------------------------------------------------------
@@ -245,8 +236,8 @@ class CandleStickChartView @JvmOverloads constructor(
                 val count = klines.size - start
                 val slot = cw / count
                 val idx = start + ((event.x - padLeft) / slot).toInt().coerceIn(0, count - 1)
-                if (idx != touchedCandleIndex) {
-                    touchedCandleIndex = idx
+                if (klines[idx].openTime != touchedOpenTime) {
+                    touchedOpenTime = klines[idx].openTime
                     onCandleTouched?.invoke(klines[idx])
                     invalidate()
                 }
@@ -254,7 +245,7 @@ class CandleStickChartView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
-                touchedCandleIndex = null
+                touchedOpenTime = null
                 onCandleTouched?.invoke(null)
                 invalidate()
                 return true
@@ -288,7 +279,7 @@ class CandleStickChartView @JvmOverloads constructor(
             if (k.low < minPrice) minPrice = k.low
             if (k.high > maxPrice) maxPrice = k.high
         }
-        if (minPrice >= maxPrice) maxPrice = minPrice + 1f
+        if (minPrice >= maxPrice) { val pad = flatPad(minPrice); minPrice -= pad; maxPrice += pad }
         if (maxPrice != cachedMaxPrice) { cachedMaxPrice = maxPrice; cachedMaxLabel = formatLabelPrice(maxPrice) }
         if (minPrice != cachedMinPrice) { cachedMinPrice = minPrice; cachedMinLabel = formatLabelPrice(minPrice) }
         val maxLblW = max(textPaint.measureText(cachedMaxLabel), textPaint.measureText(cachedMinLabel))
@@ -313,7 +304,7 @@ class CandleStickChartView @JvmOverloads constructor(
             if (k.high > maxPrice) maxPrice = k.high
             if (k.volume > maxVol) maxVol = k.volume
         }
-        if (minPrice >= maxPrice) maxPrice = minPrice + 1f
+        if (minPrice >= maxPrice) { val pad = flatPad(minPrice); minPrice -= pad; maxPrice += pad }
         val range = maxPrice - minPrice
         val adjMin = minPrice - range * 0.05f
         val adjRange = (maxPrice + range * 0.05f) - adjMin
@@ -344,8 +335,8 @@ class CandleStickChartView @JvmOverloads constructor(
             }
         }
 
-        val touchIdx = touchedCandleIndex
-        if (touchIdx != null && touchIdx in start until klines.size) {
+        val touchIdx = touchedOpenTime?.let { t -> klines.indexOfFirst { it.openTime == t } } ?: -1
+        if (touchIdx >= start) {
             val c = klines[touchIdx]
             val cx = padLeft + (touchIdx - start + 0.5f) * slot
             val cy = y(c.close)
@@ -354,7 +345,7 @@ class CandleStickChartView @JvmOverloads constructor(
             drawBadge(canvas, formatLabelPrice(c.close), cy, cw, crosshairBadgePaint, crosshairBadgeTextPaint)
             drawReadout(canvas, c, cw)
         } else {
-            val live = currentLivePrice ?: klines.last().close
+            val live = klines.last().close
             // the line and its badge take the forming candle's color (TradingView does the same). Before 1.98.5 they
             // followed the last tick's direction, so a red candle ticking up showed a green line and badge.
             val lineColor = LiveColor.of(klines.last().open, live, upColor, downColor)
@@ -403,7 +394,10 @@ class CandleStickChartView @JvmOverloads constructor(
         canvas.restore()
     }
 
-    private fun formatLabelPrice(price: Float): String = PriceFormatter.formatLabelPrice(price)
+    private fun formatLabelPrice(price: Float): String = PriceFormatter.formatLabelPrice(price, tickSize)
+
+    // candles without any movement still need a price range: a small one around the price, whatever the coin costs
+    private fun flatPad(price: Float): Float = if (price == 0f) 1f else kotlin.math.abs(price) * 0.001f
 
     companion object {
         private val UP = Color.parseColor("#0ECB81")

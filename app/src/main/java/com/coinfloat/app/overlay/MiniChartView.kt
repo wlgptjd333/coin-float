@@ -18,6 +18,7 @@ import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import com.coinfloat.app.market.KlineItem
+import com.coinfloat.app.market.PriceFormatter
 import java.util.Locale
 import kotlin.math.abs
 
@@ -44,14 +45,15 @@ class MiniChartView(
     private val bgDrawable: GradientDrawable
 
     private var currentInterval = "15m"
-    private var lastPriceFloat: Float? = null
-    private var lastColor: Int = UP
     private var shownSymbol: String? = null
     private var shownCanCycle: Boolean? = null
     private var shownPrice: String? = null
     private var shownPriceColor: Int = 0
-    private var shownChangeBps: Int? = null
-    private var isLightBg: Boolean? = null
+    private var shownChange: Float? = null
+    private var feedPrice: java.math.BigDecimal? = null
+    private var tickSize: String? = null
+    private var changePercent: Float? = null
+    private var backdrop: Backdrop? = null
     private var lastBgColor: Int? = null
 
     // Moving window callbacks
@@ -218,6 +220,7 @@ class MiniChartView(
                 1f
             )
         }
+        chartView.onFrame = { renderHeader() }
         contentLayout.addView(chartView)
 
         addView(
@@ -334,44 +337,51 @@ class MiniChartView(
         }
     }
 
-    // Called on every price tick: only touches the TextViews when what they show changed (setText re-lays them out).
+    /** The coin and what the price feed knows about it. The price and its color come from the candle once there is one. */
     fun updateHeader(
         symbol: String,
-        priceStr: String?,
-        currentPrice: Float? = null,
-        changePercent: Float? = null,
-        canCycle: Boolean = true
+        feedPrice: java.math.BigDecimal?,
+        tickSize: String?,
+        changePercent: Float?,
+        canCycle: Boolean
     ) {
         if (symbol != shownSymbol || canCycle != shownCanCycle) {
-            val symbolChanged = symbol != shownSymbol
             shownSymbol = symbol
             shownCanCycle = canCycle
             tvSymbol.text = if (canCycle) "$symbol ›" else symbol // tap the name to switch to the next coin
-            if (symbolChanged) lastPriceFloat = null
         }
-        if (currentPrice != null) {
-            // the same color as the forming candle and the price line under it (1.98.5); before the candles load, the
-            // last tick's direction
-            val open = chartView.formingOpen()
-            val prev = lastPriceFloat
-            if (open != null) lastColor = LiveColor.of(open, currentPrice, upColor, downColor)
-            else if (prev != null) {
-                if (currentPrice > prev) lastColor = upColor else if (currentPrice < prev) lastColor = downColor
-            }
-            lastPriceFloat = currentPrice
-        }
-        val price = priceStr ?: "—"
-        val changeBps = changePercent?.let { kotlin.math.round(it * 100f).toInt() }
-        if (price == shownPrice && lastColor == shownPriceColor && changeBps == shownChangeBps) return
+        this.feedPrice = feedPrice
+        this.tickSize = tickSize
+        this.changePercent = changePercent
+        chartView.setTickSize(tickSize)
+        renderHeader()
+    }
+
+    private fun titleColor(): Int = when (backdrop) {
+        Backdrop.LIGHT -> Color.parseColor("#181A20")
+        Backdrop.SEE_THROUGH -> Color.parseColor("#7A8494")
+        else -> Color.WHITE
+    }
+
+    // Called on every price tick: only touches the TextView when what it shows changed (setText re-lays it out). Price,
+    // candle, price line and badge all show the forming candle's close in its color. Without candles there is no rise or
+    // fall to show, so the price is neutral (it kept the previous coin's color before).
+    private fun renderHeader() {
+        val candle = chartView.formingCandle()
+        val price = if (candle != null) PriceFormatter.formatPrice(candle.close.toString(), tickSize)
+        else PriceFormatter.formatPrice(feedPrice, tickSize)
+        val color = if (candle != null) LiveColor.of(candle.open, candle.close, upColor, downColor) else titleColor()
+        val change = changePercent?.let { com.coinfloat.app.market.shownPercent(it) }
+        if (price == shownPrice && color == shownPriceColor && change == shownChange) return
         shownPrice = price
-        shownPriceColor = lastColor
-        shownChangeBps = changeBps
-        tvPrice.setTextColor(lastColor)
-        tvPrice.text = if (changePercent == null) price else SpannableStringBuilder(price).apply {
+        shownPriceColor = color
+        shownChange = change
+        tvPrice.setTextColor(color)
+        tvPrice.text = if (change == null) price else SpannableStringBuilder(price).apply {
             append("  ")
             val start = length
-            append(String.format(Locale.US, "%+.2f%%", changePercent))
-            setSpan(ForegroundColorSpan(if (changePercent >= 0f) upColor else downColor), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            append(String.format(Locale.US, "%+.2f%%", change))
+            setSpan(ForegroundColorSpan(if (change >= 0f) upColor else downColor), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
@@ -389,13 +399,14 @@ class MiniChartView(
     }
 
     private fun updateTabStyles() {
-        val light = isLightBg == true
+        val light = backdrop == Backdrop.LIGHT
+        val seeThrough = backdrop == Backdrop.SEE_THROUGH
         val activeBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 4f * density
-            setColor(Color.parseColor(if (light) "#DCE0E6" else "#2B313A"))
+            setColor(if (seeThrough) Color.argb(60, 0x84, 0x8E, 0x9C) else Color.parseColor(if (light) "#DCE0E6" else "#2B313A"))
         }
-        val activeText = Color.parseColor(if (light) "#B58100" else "#F0B90B")
+        val activeText = Color.parseColor(if (light) "#B58100" else if (seeThrough) "#C99200" else "#F0B90B")
         val idleText = Color.parseColor(if (light) "#525B68" else "#848E9C")
 
         for ((interval, btn) in intervalButtons) {
@@ -429,9 +440,9 @@ class MiniChartView(
     fun setUpDownColors(up: Int, down: Int) {
         if (up == upColor && down == downColor) return
         upColor = up; downColor = down
-        lastColor = up
-        shownPrice = null              // repaint the header with the new colors on the next tick
         chartView.setUpDownColors(up, down)
+        shownPrice = null              // the change's color is not part of the comparison
+        renderHeader()
     }
 
     /** Live candle and price updates are drawn at most once per [ms] (the floating window's refresh interval). */
@@ -448,7 +459,7 @@ class MiniChartView(
     }
 
     private fun normalBorderColor(): Int =
-        if (isLightBg == true) Color.parseColor("#B8C0CC") else Color.argb(180, 0x43, 0x4A, 0x54)
+        if (backdrop == Backdrop.LIGHT) Color.parseColor("#B8C0CC") else Color.argb(180, 0x43, 0x4A, 0x54)
 
     fun applyBackgroundStyle(colorHex: String?, opacity: Float) {
         val baseColor = try {
@@ -461,21 +472,23 @@ class MiniChartView(
         val alpha = (clampedOpacity * 255).toInt().coerceIn(0, 255)
         val bgWithAlpha = Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
         val lum = (0.299 * Color.red(baseColor) + 0.587 * Color.green(baseColor) + 0.114 * Color.blue(baseColor)) / 255.0
-        val light = lum > 0.55 && clampedOpacity > 0.45f
-        val changed = isLightBg != light
+        val next = Backdrop.of(lum, clampedOpacity)
+        val light = next == Backdrop.LIGHT
+        val changed = backdrop != next
         if (bgWithAlpha == lastBgColor && !changed) return
         lastBgColor = bgWithAlpha
         bgDrawable.setColor(bgWithAlpha)
-        isLightBg = light
+        backdrop = next
         bgDrawable.setStroke((1 * density).toInt().coerceAtLeast(1), normalBorderColor())
         if (changed) {
-            tvSymbol.setTextColor(if (light) Color.parseColor("#181A20") else Color.WHITE)
+            tvSymbol.setTextColor(titleColor())
+            renderHeader()
             val iconColor = Color.parseColor(if (light) "#4E5663" else "#848E9C")
             btnExpand.setTextColor(iconColor)
             btnClose.setTextColor(iconColor)
             resizeGripView.setTextColor(Color.parseColor(if (light) "#B58100" else "#F0B90B"))
             updateTabStyles()
-            chartView.setLightBackground(light)
+            chartView.setBackdrop(next)
         }
     }
 

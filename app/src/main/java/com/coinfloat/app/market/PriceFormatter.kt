@@ -90,6 +90,11 @@ object PriceFormatter {
         }
     }
 
+    /** As above, with exactly the decimals of the market's tick size when it is known (2.3512, not 2.35). */
+    fun formatLabelPrice(price: Float, tickSize: String?): String =
+        if (tickSize.isNullOrBlank()) formatLabelPrice(price)
+        else String.format(Locale.US, "%.${calculateScaleFromTickSize(tickSize)}f", price)
+
     /**
      * Shortens large volumes: 1_234_567 -> "1.23M", 2_500_000_000 -> "2.50B".
      */
