@@ -5,6 +5,18 @@ import java.nio.file.*;
 
 /** Serves the chart page the way pages.yml assembles it, straight from the source folders (no copy step). */
 public class Serve {
+    /** index.html as pages.yml makes it (tools/site/page.js); without node, chart.html with web.js put in before chart.js. */
+    static String page(Path assets) throws Exception {
+        Path html = assets.resolve("chart.html"), script = assets.toAbsolutePath().resolve("../../../../tools/site/page.js").normalize();
+        try {
+            Process pr = new ProcessBuilder("node", script.toString(), html.toString()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+            byte[] out = pr.getInputStream().readAllBytes();
+            if (pr.waitFor() == 0 && out.length > 0) return new String(out, StandardCharsets.UTF_8);
+        } catch (Exception e) { /* no node on this computer */ }
+        return new String(Files.readAllBytes(html), StandardCharsets.UTF_8)
+            .replace("<script src=\"chart.js\"></script>", "<script src=\"web.js\"></script>\n<script src=\"chart.js\"></script>");
+    }
+
     public static void main(String[] a) throws Exception {
         Path assets = Paths.get(a[0]), web = Paths.get(a[1]);
         int port = Integer.parseInt(a[2]);
@@ -14,9 +26,7 @@ public class Serve {
                 String p = ex.getRequestURI().getPath();
                 byte[] body; String type = "application/octet-stream";
                 if (p.equals("/") || p.equals("/index.html")) {
-                    String html = new String(Files.readAllBytes(assets.resolve("chart.html")), StandardCharsets.UTF_8)
-                        .replace("<script src=\"chart.js\"></script>", "<script src=\"web.js\"></script>\n<script src=\"chart.js\"></script>");
-                    body = html.getBytes(StandardCharsets.UTF_8); type = "text/html; charset=utf-8";
+                    body = page(assets).getBytes(StandardCharsets.UTF_8); type = "text/html; charset=utf-8";
                 } else {
                     String name = Paths.get(p.substring(1)).getFileName().toString();
                     Path f = Files.exists(web.resolve(name)) ? web.resolve(name) : assets.resolve(name);

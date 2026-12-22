@@ -8,6 +8,7 @@ on:
     paths:
       - 'app/src/main/assets/**'
       - 'web/**'
+      - 'tools/site/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -34,13 +35,13 @@ jobs:
           mkdir -p _site
           cp app/src/main/assets/*.js app/src/main/assets/*.txt app/src/main/assets/*.woff2 _site/
           cp web/* _site/
-          # chart.html becomes index.html: web.js stands in for the app before chart.js runs, plus the install manifest
-          sed -e 's|<script src="chart.js"></script>|<script src="web.js"></script>\n<script src="chart.js"></script>|' \
-              -e 's|<title>CoinFloat Chart</title>|<title>CoinFloat</title>\n<meta name="description" content="코인 선물 차트와 지표, 알람. 거래소 계정 없이 바로 써요.">\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg">\n<meta name="theme-color" content="#131722">|' \
-              app/src/main/assets/chart.html > _site/index.html
+          # chart.html becomes index.html (tools/site/page.js): web.js stands in for the app, the page's own top bar is in the
+          # markup from the first paint, the install manifest
+          node tools/site/page.js app/src/main/assets/chart.html > _site/index.html
           # every deploy gets new script addresses, so browsers never mix a cached old script with a new page
-          sed -i -E "s#<script src=\"([a-z_]+\.js)\"></script>#<script src=\"\1?v=${GITHUB_SHA::8}\"></script>#g" _site/index.html
+          sed -i -E "s#<script src=\"([a-z_-]+\.js)\"></script>#<script src=\"\1?v=${GITHUB_SHA::8}\"></script>#g" _site/index.html
           grep -q 'src="web.js?v=' _site/index.html
+          grep -q 'src="lightweight-charts.js?v=' _site/index.html
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3

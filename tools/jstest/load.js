@@ -48,7 +48,7 @@ function sync(initial) {
                      set: function (k, v) { localStorage.setItem('cf.' + k, JSON.stringify(v)); } },
                pad2: function (n) { return (n < 10 ? '0' : '') + n; }, toast: function () {} };
     var reloads = 0;
-    var ctx = { window: { CF: CF }, localStorage: localStorage, location: { reload: function () { reloads++; } }, JSON: JSON, Date: Date };
+    var ctx = { window: { CF: CF, confirm: function () { return true; } }, localStorage: localStorage, location: { reload: function () { reloads++; } }, JSON: JSON, Date: Date };
     vm.createContext(ctx);
     vm.runInContext(read('sync.js'), ctx);
     return { api: CF.syncData, store: store, get reloads() { return reloads; } };

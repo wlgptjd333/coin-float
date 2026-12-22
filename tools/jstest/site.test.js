@@ -20,7 +20,14 @@ test('the assembled page: web.js before chart.js, every script there, a descript
     var site = assemble(), html = fs.readFileSync(path.join(site, 'index.html'), 'utf8');
     t.after(function () { fs.rmSync(path.dirname(site), { recursive: true, force: true }); });
     var srcs = []; html.replace(/<script src="([^"]+)"><\/script>/g, function (_, s) { srcs.push(s); });
-    assert.ok(srcs.indexOf('web.js?v=01234567') >= 0 && srcs.indexOf('web.js?v=01234567') === srcs.indexOf('chart.js?v=01234567') - 1, 'web.js right before chart.js');
+    // web.js, then the chart engine, then chart.js; nothing in <head> holds back the first paint
+    var w = srcs.indexOf('web.js?v=01234567'), lw = srcs.indexOf('lightweight-charts.js?v=01234567'), c = srcs.indexOf('chart.js?v=01234567');
+    assert.ok(w >= 0 && lw === w + 1 && c === w + 2, 'web.js, lightweight-charts.js, chart.js in a row: ' + srcs.slice(0, 4));
+    assert.ok(!/<script/.test(html.slice(0, html.indexOf('</head>'))), 'no script in <head>');
+    // the page's own top bar is in the markup, so a paint before web.js runs already shows it (no jump)
+    assert.match(html, /<div id="app" class="rail-closed web immersive">/);
+    assert.match(html, /<style>#app\.web #exit_btn \{ display: none !important; \}<\/style>\n<\/head>/, 'the app\'s ✕ hidden from the start');
+    assert.match(html, /<span id="sym_name"><\/span>/, 'no built-in coin name before web.js writes the address\'s');
     srcs.forEach(function (s) { assert.ok(fs.existsSync(path.join(site, s.split('?')[0])), s); });
     assert.match(html, /<html lang="ko">/);
     assert.match(html, /<meta name="description" content="[^"]*[가-힣][^"]*">/, 'a Korean description for search results and link previews');
@@ -41,4 +48,10 @@ test('the install manifest: Korean, valid icon purposes, icons that exist', func
         assert.ok(['any', 'maskable', 'monochrome'].indexOf(ic.purpose || 'any') >= 0, 'purpose ' + ic.purpose);
     });
     assert.ok(man.icons.some(function (ic) { return (ic.purpose || 'any') === 'any'; }), 'an icon for plain use');
+});
+
+test('the web page is not deployed without its web parts when chart.html changes under it', function () {
+    var webPage = require('../site/page.js').webPage, html = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'assets', 'chart.html'), 'utf8');
+    assert.throws(function () { webPage(html.replace('<div id="app" class="rail-closed">', '<div id="app">')); }, /expected exactly one/);
+    assert.throws(function () { webPage(html.replace('<script src="chart.js"></script>', '<script src="chart.js"></script><script src="chart.js"></script>')); }, /expected exactly one/);
 });

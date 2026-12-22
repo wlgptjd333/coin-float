@@ -64,15 +64,16 @@ function mockBody(url, opts) {
   return [];
 }
 const http = require('http'), fs = require('fs'), path = require('path');
+const { webPage } = require('../site/page.js');                     // index.html exactly as pages.yml makes it
 const ROOT = path.join(__dirname, '..', '..'), ASSETS = path.join(ROOT, 'app', 'src', 'main', 'assets'), WEB = path.join(ROOT, 'web');
-const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
+const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 let server = null, BASE_URL = '';
 function serve() {
   if (server) return Promise.resolve(BASE_URL);
   server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     let body;
-    if (p === '/' || p === '/index.html') body = fs.readFileSync(path.join(ASSETS, 'chart.html'), 'utf8').replace('<script src="chart.js"></script>', '<script src="web.js"></script>\n<script src="chart.js"></script>');
+    if (p === '/' || p === '/index.html') body = webPage(fs.readFileSync(path.join(ASSETS, 'chart.html'), 'utf8'));
     else {
       const name = path.basename(p), f = fs.existsSync(path.join(WEB, name)) ? path.join(WEB, name) : path.join(ASSETS, name);
       if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
