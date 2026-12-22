@@ -101,12 +101,16 @@ object AlertEngine {
         return out
     }
 
-    /** ta.pivotlow / ta.pivothigh: is bar p strictly the lowest (highest) of [p - left, p + right]? Ties on the left count, like Pine. */
+    /**
+     * ta.pivotlow / ta.pivothigh: is bar p strictly the lowest (highest) of [p - left, p + right]? Ties on the left count,
+     * like Pine. Any NaN in that window (indicator warm-up) means no pivot: it would otherwise be judged from fewer bars.
+     */
     fun isPivot(src: DoubleArray, p: Int, left: Int, right: Int, high: Boolean): Boolean {
-        if (p - left < 0 || p + right >= src.size || src[p].isNaN()) return false
+        if (p - left < 0 || p + right >= src.size) return false
+        for (i in p - left..p + right) if (src[i].isNaN()) return false
         val v = src[p]
         for (i in p - left..p + right) {
-            if (i == p || src[i].isNaN()) continue
+            if (i == p) continue
             if (high) { if (if (i < p) src[i] > v else src[i] >= v) return false }
             else { if (if (i < p) src[i] < v else src[i] <= v) return false }
         }
