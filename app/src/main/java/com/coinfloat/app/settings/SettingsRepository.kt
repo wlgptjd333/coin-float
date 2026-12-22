@@ -234,10 +234,33 @@ class SettingsRepository(
         }
     }
 
-    suspend fun removeSymbol(symbol: String) {
+    /** Removes [symbol] (at least one coin always stays) and says where it stood, for the undo pill; null if nothing was removed. */
+    suspend fun removeSymbol(symbol: String): RemovedSymbol? {
         val upper = symbol.trim().uppercase()
-        // Requirements: keep at least 1 symbol
-        editSymbols { if (it.size > 1) it.remove(upper) }
+        var removed: RemovedSymbol? = null
+        context.dataStore.edit { preferences ->
+            val list = readSymbols(preferences)
+            val at = list.indexOf(upper)
+            // Requirements: keep at least 1 symbol
+            if (at < 0 || list.size <= 1) return@edit
+            removed = RemovedSymbol(upper, at, upper !in readHidden(preferences))
+            val cleaned = list - upper
+            preferences[KEY_SELECTED_SYMBOLS] = cleaned.joinToString(",")
+            val hidden = readHidden(preferences).intersect(cleaned.toSet())
+            preferences[KEY_HIDDEN_OVERLAY] = (if (hidden.size >= cleaned.size) hidden - cleaned.first() else hidden).joinToString(",")
+        }
+        return removed
+    }
+
+    /** Undo for [removeSymbol]: the coins come back at their places, on or off the floating window as before. */
+    suspend fun restoreSymbols(removed: List<RemovedSymbol>) {
+        if (removed.isEmpty()) return
+        context.dataStore.edit { preferences ->
+            val (list, hidden) = SymbolUndo.restore(readSymbols(preferences), readHidden(preferences), removed)
+            preferences[KEY_SELECTED_SYMBOLS] = list.joinToString(",")
+            val kept = hidden.intersect(list.toSet())
+            preferences[KEY_HIDDEN_OVERLAY] = (if (kept.size >= list.size) kept - list.first() else kept).joinToString(",")
+        }
     }
 
     /** Drag-to-reorder in the watchlist editor: puts [symbol] at [target] (clamped). */

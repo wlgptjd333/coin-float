@@ -1,5 +1,6 @@
 package com.coinfloat.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.Role
@@ -341,3 +342,39 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         }
     }
 }
+
+/** "BTC 삭제됨 · 되돌리기", or "3개 삭제됨 · 되돌리기" for a quick run: small, at the bottom, the whole pill undoes. */
+@Composable
+fun UndoPill(removed: List<com.coinfloat.app.settings.RemovedSymbol>, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+    // keeps the last text while it fades out, so the pill does not go blank on its way out (a plain holder:
+    // writing snapshot state here would recompose this again)
+    val last = remember { arrayOf(removed) }
+    if (removed.isNotEmpty()) last[0] = removed
+    androidx.compose.animation.AnimatedVisibility(
+        visible = removed.isNotEmpty(),
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) +
+            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(200)) { it / 2 },
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
+        modifier = modifier.padding(bottom = 16.dp)
+    ) {
+        val what = undoLabel(last[0])
+        Row(
+            Modifier
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Cf.Text.copy(alpha = 0.92f))
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "되돌리기", onClick = onUndo)
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(what, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, color = Cf.Bg)
+            Spacer(Modifier.width(12.dp))
+            Text("되돌리기", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Cf.Bg)
+        }
+    }
+}
+
+/** One coin by its short name, several by their count. */
+internal fun undoLabel(removed: List<com.coinfloat.app.settings.RemovedSymbol>): String =
+    if (removed.size == 1) "${Exchange.baseOf(removed[0].symbol)} 삭제됨" else "${removed.size}개 삭제됨"
+
