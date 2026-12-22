@@ -148,3 +148,62 @@ test('a selected drawing switched off for the new interval is let go; one shown 
     s.DR.sel = 2; s.dropHiddenSel();
     assert.equal(s.DR.sel, 2);
 });
+
+// The time <-> candle mapping, the anchored VWAP and the position outcome on a fake chart: 10 px a candle, x = 100 + 10 x
+// logical index, y = 500 - price (the engine's own conversions round to whole candles, as the real one does).
+var T0 = 1700006400;                                                 // a round hour (UTC)
+function rows(sec, n, at) {
+    var out = [];
+    for (var i = 0; i < n; i++) { var p = at ? at(i) : 100 + i; out.push({ time: T0 + i * sec, open: p, high: p + 1, low: p - 1, close: p, volume: 1 + i, buy: 0.5 }); }
+    return out;
+}
+function geo(pieces, iv, list) {
+    var src = load.read('chart.js'), SECS = { '1m': 60, '15m': 900, '1h': 3600, '4h': 14400 };
+    var code = cut(src, 'function logicalOfTime(', '// does a box (pane pixels)');
+    (pieces || []).forEach(function (p) { code += '\n' + cut(src, p[0], p[1]); });
+    var ctx = {
+        candles: list, interval: iv, symbol: 'BTCUSDT', MAGNET: 'weak', DR: { list: [], redraw: function () {} }, gesture: null,
+        curSec: function () { return SECS[ctx.interval]; }, nextOpen: function (t) { return t + SECS[ctx.interval]; },
+        S: function () { return { scale: 'normal' }; },
+        chart: {
+            timeScale: function () { return {
+                logicalToCoordinate: function (i) { return ctx.empty ? null : 100 + i * 10; },
+                coordinateToLogical: function (x) { return ctx.empty ? null : Math.round((x - 100) / 10); },
+                getVisibleLogicalRange: function () { return { from: 0, to: ctx.candles.length }; }
+            }; },
+            paneSize: function () { return { width: 800, height: 600 }; }
+        },
+        mainSeries: function () { return { priceToCoordinate: function (p) { return 500 - p; }, coordinateToPrice: function (y) { return 500 - y; } }; },
+        WeakMap: WeakMap, Math: Math, JSON: JSON, isFinite: isFinite, Float64Array: Float64Array
+    };
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    return ctx;
+}
+var AVWAP = ['var avwapCache', 'function paintAvwap('];
+
+test('an anchored VWAP drawn on 15m starts at the hourly candle that holds its anchor candle', function () {
+    var s = geo([AVWAP], '1h', rows(3600, 10));
+    var d = { id: 1, type: 'avwap', a: { time: T0 + 3 * 3600 + 900, price: 100 } };   // the 15m candle at 03:15
+    assert.equal(s.avwapOf(d).i0, 3, 'the 03:00 hourly candle, not 04:00');
+    s.candles = rows(3600, 10); d = { id: 1, type: 'avwap', a: { time: T0 + 3 * 3600, price: 100 } };
+    assert.equal(s.avwapOf(d).i0, 3, 'a candle\'s own open time is that candle');
+});
+
+test('an anchored VWAP on the forming 1m candle still shows on the hourly chart', function () {
+    var s = geo([AVWAP], '1h', rows(3600, 10));
+    var d = { id: 1, type: 'avwap', a: { time: T0 + 9 * 3600 + 37 * 60, price: 100 } };  // 09:37, inside the forming 09:00 candle
+    var r = s.avwapOf(d);
+    assert.ok(r, 'it vanished: no hourly candle opens at or after 09:37 yet');
+    assert.equal(r.i0, 9);
+    assert.equal(s.avwapOf({ id: 2, type: 'avwap', a: { time: T0 + 10 * 3600, price: 1 } }), null, 'one in the future has no candle');
+});
+
+test('a position drawn on 15m counts the first hourly candle after its entry', function () {
+    // entry at 02:15 inside the 02:00 hourly candle; the 03:00 candle reaches the target
+    var s = geo([['var posCache', 'function paintPosition(']], '1h', rows(3600, 6, function (i) { return i === 3 ? 120 : 100; }));
+    var d = { id: 1, type: 'long', a: { time: T0 + 2 * 3600 + 900, price: 100 }, b: { time: T0 + 5 * 3600, price: 110 }, c: { time: T0 + 2 * 3600 + 900, price: 90 } };
+    var o = s.positionOutcome(d);
+    assert.equal(o.kind, 'target', 'the 03:00 candle was skipped');
+    assert.equal(o.i, 3);
+});

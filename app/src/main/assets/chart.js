@@ -2268,6 +2268,17 @@ function timeOfLogical(l) {
     var i = Math.floor(l), f = l - i;
     return Math.round(candles[i].time + f * (candles[i + 1].time - candles[i].time));
 }
+// the candle whose period holds time t: a point anchored on a finer interval falls in its candle on a coarser one (a
+// 15m candle at 10:15 is in the 10:00 hourly candle, not the 11:00 one). Before the first loaded candle: the first
+// one; after the forming candle's period (in the future): -1.
+function candleIndexAt(t) {
+    var n = candles.length; if (!n || !isFinite(t)) return -1;
+    if (t < candles[0].time) return 0;
+    if (t >= nextOpen(candles[n - 1].time)) return -1;
+    var lo = 0, hi = n - 1;
+    while (lo < hi) { var m = (lo + hi + 1) >> 1; if (candles[m].time <= t) lo = m; else hi = m - 1; }
+    return lo;
+}
 // The library's logical<->coordinate conversions only accept/return whole bar indexes (fractions collapse to 0 or are
 // rounded), so fractional positions are interpolated from the bar spacing.
 function barSpacingPx() {
@@ -2925,7 +2936,7 @@ function isFib(d) { return d.type === 'fib' || d.type === 'fibext'; }
 var avwapCache = new WeakMap();
 function avwapOf(d) {
     var n = candles.length; if (!n) return null;
-    var i0 = firstIndexAtOrAfter(d.a.time);
+    var i0 = candleIndexAt(d.a.time);
     if (i0 < 0) return null;
     var last = candles[n - 1], t0 = candles[0].time, hit = avwapCache.get(d);
     if (hit && hit.candles === candles && hit.sym === symbol && hit.iv === interval && hit.t0 === t0 && hit.i0 === i0) {
@@ -3077,7 +3088,7 @@ function positionOutcome(d) {
     var key = symbol + '|' + interval + '|' + d.type + '|' + d.a.time + '|' + d.a.price + '|' + d.b.time + '|' + d.b.price + '|' + d.c.price + '|' + n + '|' + last.high + '|' + last.low + '|' + last.close + '|' + candles[0].time;
     var hit = posCache.get(d);
     if (hit && hit.key === key) return hit.res;
-    var long = d.type === 'long', i0 = firstIndexAtOrAfter(d.a.time), res = null;
+    var long = d.type === 'long', i0 = candleIndexAt(d.a.time), res = null;
     if (i0 >= 0) {
         for (var i = i0 + 1; i < n && candles[i].time <= d.b.time; i++) {
             var c = candles[i], hitS = long ? c.low <= d.c.price : c.high >= d.c.price, hitT = long ? c.high >= d.b.price : c.low <= d.b.price;
