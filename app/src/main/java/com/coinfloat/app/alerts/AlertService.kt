@@ -212,8 +212,9 @@ object AlertScheduler {
         val now = System.currentTimeMillis()
         val intervals = rules.map { AlertTime.key(it.symbol, it.interval) }.toSet()
         val batchMs = AlertBatch.activeMs(context)
-        val everyClose = AlertBatch.wakeAt(intervals, now, 0L, SETTLE_MS) ?: return
-        val planned = AlertBatch.wakeAt(intervals, now, batchMs, SETTLE_MS) ?: return
+        val settle = AlertBatch.settleMs(SETTLE_MS, AlertBatch.clockAhead(context))
+        val everyClose = AlertBatch.wakeAt(intervals, now, 0L, settle) ?: return
+        val planned = AlertBatch.wakeAt(intervals, now, batchMs, settle) ?: return
         // a check that came back without its candle is repeated soon (AlertRetry), not a whole candle later
         val at = AlertRetry.pending(context, now)?.let { minOf(it, planned) } ?: planned
         wakeAt(context, am, at, pi)
@@ -285,6 +286,11 @@ object AlertRunner {
     private const val MAX_CATCHUP = 6
     private const val MAX_GAP = 48                     // as the web (WEB_CATCHUP)
 
+    /** How far the phone's clock ran ahead of the exchange's at the last answer (ms, < 0 behind); null if not measured. */
+    @Volatile var clockAhead: Long? = null
+        private set
+    private fun noteClock(server: Long?) { if (server != null) clockAhead = System.currentTimeMillis() - server }
+
     /**
      * The newest [BARS] closed candles (the forming one is dropped). Only the candles that closed since the last check
      * are downloaded when [BarCache] has the rest; otherwise the full history. Cancellable so BroadcastReceiver timeouts
@@ -311,7 +317,9 @@ object AlertRunner {
         com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).get().build())).use { r ->
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
             val a = JSONArray(r.body?.string() ?: "[]")
-            val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, r.headers.getDate("Date")?.time)
+            val server = r.headers.getDate("Date")?.time
+            noteClock(server)
+            val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, server)
             return (0 until a.length()).map { a.getJSONArray(it) }.filter { it.getLong(0) < cur }.map {
                 Bar(it.getLong(0), it.getString(1).toDouble(), it.getString(2).toDouble(), it.getString(3).toDouble(),
                     it.getString(4).toDouble(), it.getString(5).toDouble(), it.getString(9).toDouble())
@@ -340,6 +348,7 @@ object AlertRunner {
             if (!r.isSuccessful) throw IllegalStateException("Hyperliquid HTTP ${r.code}")
             (r.body?.string() ?: "[]") to r.headers.getDate("Date")?.time
         }
+        noteClock(serverNow)
         val rows = hl.parseCandles(body)
         val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, serverNow)
         return rows.filter { it[0].toLong() < cur }.map { Bar(it[0].toLong(), it[1], it[2], it[3], it[4], it[5], it[5] / 2) }
@@ -416,6 +425,7 @@ object AlertRunner {
         // Evaluate outside AlertStore.LOCK with cooperative cancellation, then merge & commit synchronously before finish().
         val events = ArrayList<AlertEvent>()
         val disabled = checkDue(store, due, fetched, now, events, coverMs)
+        clockAhead?.let { AlertBatch.setClockAhead(context, it) }
         if (events.isNotEmpty()) events.forEach { AlertNotifier.post(context, it) }
         if (AlertCursor.needsLiveRefresh(disabled, due)) LiveAlertMonitor.refresh(context)
     }
