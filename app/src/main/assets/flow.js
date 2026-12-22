@@ -173,13 +173,13 @@ CF.defineSettings('bidask', {
 CF.defineSettings('liqmap', {
     title: '예상 청산맵', onChange: redraw,
     fields: [
-        { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
-        { k: 'mode', t: 'sel', label: '보이기', def: 'all', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
+        { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
+        { k: 'mode', t: 'sel', label: '보이기', def: 'top', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
         { k: 'count', t: 'range', label: '막대 개수', def: 12, min: 3, max: 30, step: 1, unit: '개', showIf: function (c) { return c.mode === 'top'; } },
         { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'dual', opts: [['cyan', 'Ice Cyan'], ['dual', 'Cyan · Amber'], ['amber', 'Amber'], ['custom', '직접 지정']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#38BDF8', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%' },
-        { k: 'opacity', t: 'range', label: '막대 진하기', def: 34, min: 15, max: 90, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '막대 진하기', def: 32, min: 15, max: 90, step: 1, unit: '%' },
         { k: 'labels', t: 'bool', label: '금액 표시', def: true },
         { k: 'labelN', t: 'range', label: '금액 표시 개수', def: 6, min: 1, max: 15, step: 1, unit: '개', showIf: function (c) { return c.labels; } },
         { k: 'lines', t: 'sel', label: '큰 구간 점선', adv: true, def: 'off', opts: [['off', '없음'], ['short', '짧게'], ['long', '길게'], ['full', '차트 끝까지']] }

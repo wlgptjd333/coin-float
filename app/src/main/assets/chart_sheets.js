@@ -551,42 +551,29 @@ window.openChartSettingsAt = function (what) {
 
 // ---- indicator profiles & catalog -----------------------------------------------------------------------------------
 var IND_SETS = LS.get('indSets', []); if (!Array.isArray(IND_SETS)) IND_SETS = [];
+// A built-in profile names only what differs from the settings' own defaults: 기본 IS the defaults, so "모양 초기화", a fresh
+// install and the profile can never look different from each other.
+var BUILTIN_LAY = { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 };
 var BUILTIN_SETS = [
     {
         n: '기본',
         d: 'EMA · 매물대 · CVD · OI · RSI',
         ind: { vol: true, ema: true, levels: true, vp: true, liqmap: true, exh: true, rsi: true, cvd: true, oi: true },
-        cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 28, height: 13 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
-            levels: { day: true, week: true, dopen: false, wopen: false, style: 'dashed', labels: true, lpos: 'axis', cDay: '#8FA3BF', cWeek: '#D4A853' },
-            vp: { side: 'left', width: 14, opacity: 14 },
-            liqmap: { side: 'right', mode: 'all', palette: 'dual', barW: 14, opacity: 32, labels: true, count: 12, lines: 'off' },
-            exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            rsi: { period: 14, color: '#A78BFA', width: 1, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
-            cvd: { color: '#26C6DA', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#CBD5E1', xex: false },
-            oi: { color: '#F59E0B', width: 2 }
-        },
-        lay: { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 }
+        cfg: {},
+        lay: BUILTIN_LAY
     },
     {
         n: '고급',
         d: 'VWAP · 호가 벽 추가',
         ind: { vol: true, ema: true, vwap: true, levels: true, vp: true, liqmap: true, depth: true, exh: true, rsi: true, cvd: true, oi: true },
         cfg: {
-            vol: { maOn: true, maLen: 20, opacity: 24, height: 12 },
-            ema: { lines: [{ p: 20, c: '#FF9800', w: 1, t: 'ema', on: true }, { p: 50, c: '#2962FF', w: 1, t: 'ema', on: true }, { p: 200, c: '#E6EDF3', w: 2, t: 'ema', on: true }] },
-            vwap: { anchor: 'day', color: '#E879F9', width: 1, b1: false, b2: false },
-            levels: { day: true, week: true, dopen: true, wopen: false, style: 'dashed', labels: true, lpos: 'axis', cDay: '#8FA3BF', cWeek: '#D4A853' },
-            vp: { side: 'left', width: 12, opacity: 12 },
-            liqmap: { side: 'left', mode: 'top', palette: 'dual', barW: 13, opacity: 32, labels: true, count: 12, lines: 'off' },
-            depth: { xex: false, bars: true, side: 'right', barW: 14, opacity: 24, rowPx: 5, walls: 6, labels: true, lines: 'off' },
-            exh: { sc: true, low: true, high: false, tags: false, auto: true, len: 20 },
-            rsi: { period: 14, color: '#A78BFA', width: 1, levels: true, ob: 70, os: 30, band: true, mid: false, maOn: false },
-            cvd: { color: '#26C6DA', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#CBD5E1', xex: false },
-            oi: { color: '#F59E0B', width: 2 }
+            vol: { opacity: 24, height: 12 },
+            levels: { dopen: true },
+            vp: { width: 12, opacity: 12 },
+            liqmap: { side: 'left', barW: 13 },                 // the order book bars take the right side
+            depth: { barW: 14, opacity: 24, rowPx: 5 }
         },
-        lay: { groups: [['cvd', 'oi', 'rsi']], main: [], h: { cvd: 0.22, oi: 0.22, rsi: 0.22 }, col: { cvd: true, oi: true, rsi: true }, mainH: 1 }
+        lay: BUILTIN_LAY
     }
 ];
 var curIndProfile = LS.get('curIndProfile', BUILTIN_SETS[0].n);
@@ -647,6 +634,8 @@ function resetAllIndStyles() {
     _.clearCfgSaveT();
     var cfgs = _.getCFGS();
     Object.keys(cfgs).forEach(function (k) { if (k !== 'chart' && k !== 'watch') delete cfgs[k]; });
+    // on a built-in profile, back to that profile's own look
+    BUILTIN_SETS.forEach(function (b) { if (b.n === curIndProfile) Object.assign(cfgs, JSON.parse(JSON.stringify(b.cfg))); });
     _.clearCfgCache();
     LS.set('cfg', cfgs);
     CUR_TPL = {}; LS.set('cfgTplCur', CUR_TPL);

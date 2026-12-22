@@ -161,8 +161,8 @@ defineSettings('vol', {
         { k: 'follow', t: 'bool', label: '캔들 색상 따르기', def: true },
         { k: 'up', t: 'color', label: '상승 거래량 색', def: '#0ECB81', showIf: function (c) { return !c.follow; } },
         { k: 'down', t: 'color', label: '하락 거래량 색', def: '#F6465D', showIf: function (c) { return !c.follow; } },
-        { k: 'opacity', t: 'range', label: '진하기', def: 38, min: 10, max: 100, step: 1, unit: '%' },
-        { k: 'height', t: 'range', label: '차지하는 높이', def: 18, min: 8, max: 50, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '진하기', def: 28, min: 10, max: 100, step: 1, unit: '%' },
+        { k: 'height', t: 'range', label: '차지하는 높이', def: 13, min: 8, max: 50, step: 1, unit: '%' },
         { t: 'sec', label: '거래량 이동평균' },
         { k: 'maOn', t: 'bool', label: '거래량 이동평균선', def: true },
         { k: 'maLen', t: 'num', label: '기간', def: 20, min: 2, max: 200, step: 1, showIf: function (c) { return c.maOn; } },
@@ -201,8 +201,8 @@ defineSettings('vp', {
         { k: 'range', t: 'sel', label: '계산 구간', def: 'visible', opts: [['visible', '화면에 보이는 봉'], ['all', '불러온 전체 봉']] },
         { k: 'rows', adv: true, t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
-        { k: 'width', t: 'range', label: '막대 최대 길이', def: 16, min: 10, max: 50, step: 1, unit: '%' },
-        { k: 'opacity', t: 'range', label: '진하기', def: 24, min: 10, max: 80, step: 1, unit: '%' },
+        { k: 'width', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '진하기', def: 14, min: 10, max: 80, step: 1, unit: '%' },
         { k: 'split', t: 'bool', label: '매수 · 매도 나눠 보기', def: false },
         { k: 'color', t: 'color', label: '막대 색', def: '#848E9C', showIf: function (c) { return !c.split; } },
         { k: 'va', t: 'bool', label: '가치 영역 강조', def: true },
@@ -220,9 +220,9 @@ defineSettings('rsi', {
         { k: 'ob', t: 'num', label: '과매수 기준', def: 70, min: 50, max: 99, step: 1, showIf: function (c) { return c.levels; } },
         { k: 'os', t: 'num', label: '과매도 기준', def: 30, min: 1, max: 50, step: 1, showIf: function (c) { return c.levels; } },
         { k: 'band', t: 'bool', label: '과매수 ~ 과매도 구간 배경', def: true, showIf: function (c) { return c.levels; } },
-        { k: 'mid', t: 'bool', label: '50 중심선', def: true },
+        { k: 'mid', t: 'bool', label: '50 중심선', def: false },
         { t: 'sec', label: 'RSI 이동평균' },
-        { k: 'maOn', t: 'bool', label: 'RSI 이동평균선', def: true },
+        { k: 'maOn', t: 'bool', label: 'RSI 이동평균선', def: false },
         { k: 'maType', t: 'sel', label: '종류', def: 'sma', opts: [['sma', 'SMA'], ['ema', 'EMA']], showIf: function (c) { return c.maOn; } },
         { k: 'maLen', t: 'num', label: '기간', def: 14, min: 2, max: 100, step: 1, showIf: function (c) { return c.maOn; } },
         { k: 'maColor', t: 'color', label: '선 색', def: '#F7C548', showIf: function (c) { return c.maOn; } }
@@ -5357,7 +5357,15 @@ window.CF = {
 var DEFAULT_CHANGES = [
     ['xexOptV181', 'liq', 'xex', true],          // 1.81.0: Bybit/OKX liquidation streams opt-in (0 extra WS by default)
     ['depthXexOptV181', 'depth', 'xex', true],   // 1.81.0: Bybit/OKX orderbook streams opt-in (0 extra WS by default)
-    ['liqCountV200', 'liqmap', 'count', 6]       // 6 -> 12 bars (user, 2026-12-22: more than 6)
+    ['liqCountV200', 'liqmap', 'count', 6],      // 6 -> 12 bars (user, 2026-12-22: more than 6)
+    // 2026-12-22: the settings' defaults are now the 기본 profile itself. Not listed: a stored liqmap side 'left' and
+    // levels.dopen, which the 고급 profile sets on purpose.
+    ['defaultsV200', 'liqmap', 'mode', 'all'],   // the 12 largest areas instead of the whole distribution
+    ['defaultsV200', 'liqmap', 'opacity', 34],
+    ['defaultsV200', 'vol', 'opacity', 38], ['defaultsV200', 'vol', 'height', 18],
+    ['defaultsV200', 'vp', 'width', 16], ['defaultsV200', 'vp', 'opacity', 24],
+    ['defaultsV200', 'exh', 'tags', true],
+    ['defaultsV200', 'rsi', 'mid', true], ['defaultsV200', 'rsi', 'maOn', true]
 ];
 function applyDefaultChanges() {
     var todo = DEFAULT_CHANGES.filter(function (d) { return !LS.get(d[0], false); });
