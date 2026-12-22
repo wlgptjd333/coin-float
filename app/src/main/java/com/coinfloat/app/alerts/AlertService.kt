@@ -167,8 +167,8 @@ object AlertScheduler {
         val now = System.currentTimeMillis()
         val intervals = rules.map { it.interval }.toSet()
         val batchMs = AlertBatch.activeMs(context)
-        val everyClose = (AlertBatch.nextWake(intervals, now, 0L) ?: return) + SETTLE_MS
-        val planned = (AlertBatch.nextWake(intervals, now, batchMs) ?: return) + SETTLE_MS
+        val everyClose = AlertBatch.wakeAt(intervals, now, 0L, SETTLE_MS) ?: return
+        val planned = AlertBatch.wakeAt(intervals, now, batchMs, SETTLE_MS) ?: return
         // a check that came back without its candle is repeated soon (AlertRetry), not a whole candle later
         val at = AlertRetry.pending(context, now)?.let { minOf(it, planned) } ?: planned
         wakeAt(context, am, at, pi)
@@ -340,7 +340,9 @@ object AlertRunner {
         })
         // A batched chart that failed to download keeps the turn open: the next wake-up tries again, and the check that
         // succeeds looks back to this one (coverMs) instead of only one period, so its candles are not dropped.
-        if (markShort && due.none { AlertBatch.batched(it.interval, periodMs) && fetched[it.symbol to it.interval] == null }) {
+        if (markShort && AlertBatch.shortTurnDone(
+                fetchedOk = due.none { AlertBatch.batched(it.interval, periodMs) && fetched[it.symbol to it.interval] == null },
+                retryPending = AlertRetry.pending(context, now) != null)) {
             AlertBatch.setLastShortCheck(context, now)
         }
         val coverMs = AlertBatch.coverFor(lastShort, now, batchMs, periodMs)
