@@ -345,13 +345,15 @@ object AlertRunner {
         val coverMs = AlertBatch.coverFor(lastShort, now, batchMs, periodMs)
         // Evaluate outside AlertStore.LOCK with cooperative cancellation, then merge & commit synchronously before finish().
         val events = ArrayList<AlertEvent>()
-        checkDue(store, due, fetched, now, events, coverMs)
+        val disabled = checkDue(store, due, fetched, now, events, coverMs)
         if (events.isNotEmpty()) events.forEach { AlertNotifier.post(context, it) }
+        if (AlertCursor.needsLiveRefresh(disabled, due)) LiveAlertMonitor.refresh(context)
     }
 
     private data class RuleResult(val rule: AlertRule, val lastOpen: Long, val hits: List<Signal>, val disableOnce: Boolean)
 
-    private suspend fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>, coverMs: Long) {
+    /** Checks the due rules, books what fired; the ids of one-shot rules it switched off. */
+    private suspend fun checkDue(store: AlertStore, due: List<AlertRule>, fetched: Map<Pair<String, String>, List<Bar>?>, now: Long, events: ArrayList<AlertEvent>, coverMs: Long): Set<String> {
         val (initState, latestById) = synchronized(AlertStore.LOCK) { store.state() to store.activeRules().associateBy { it.id } }
         val computed = ArrayList<RuleResult>()
         for (orig in due) {
@@ -367,14 +369,15 @@ object AlertRunner {
             var disableOnce = false
             for (k in fresh) {
                 currentCoroutineContext().ensureActive()
-                val sig = evaluate(r, bars.subList(0, k + 1)) ?: continue
+                // one rule whose check throws must not stop the others (the live monitor guards it the same way)
+                val sig = runCatching { evaluate(r, bars.subList(0, k + 1)) }.getOrNull() ?: continue
                 hits += sig
                 if (r.once) { disableOnce = true; break }
             }
             computed += RuleResult(r, bars.last().openTime, hits, disableOnce)
         }
-        if (computed.isEmpty()) return
-        synchronized(AlertStore.LOCK) {
+        if (computed.isEmpty()) return emptySet()
+        return synchronized(AlertStore.LOCK) {
             val state = store.state()
             val disable = HashSet<String>()
             val currentById = store.activeRules().associateBy { it.id }
@@ -397,6 +400,7 @@ object AlertRunner {
             store.saveState(state, sync = true)
             if (disable.isNotEmpty()) store.saveRules(store.rules().map { if (it.id in disable) it.copy(on = false) else it }, sync = true)
             if (events.isNotEmpty()) store.addHistory(events, sync = true)
+            disable
         }
     }
 }
