@@ -83,13 +83,19 @@ function signInWithGoogleToken(googleIdToken) {
         pollOn();
     });
 }
+// A new ID token, or word that the sign-in is gone, answers for the sign-in it was asked for. Signed out meanwhile (here, or
+// in another tab, which this tab follows), or signed in with another account, the answer used to land all the same: the old
+// account's token was then sent with the new account's requests (refused until its hour was up), and the old account's
+// refused refresh signed the new one out, in every tab.
+function stale(s) { return s !== session; }
 var refreshPending = {}, refreshSeq = 0;
 window.__authRefreshDone = function (id, ok, text) { var cb = refreshPending[id]; delete refreshPending[id]; if (cb) cb(ok, text); };
 function nativeRefresh() {
     return new Promise(function (res, rej) {
-        var id = 'r' + (++refreshSeq);
+        var id = 'r' + (++refreshSeq), s = session;
         refreshPending[id] = function (ok, text) {
             var j = {}; try { j = JSON.parse(text || '{}'); } catch (e) { j = {}; }
+            if (stale(s)) { rej(new Error('로그인을 확인하지 못했어요')); return; }
             if (!ok) {
                 if (j && j.invalid) forget();
                 rej(new Error('로그인을 확인하지 못했어요'));
@@ -116,8 +122,10 @@ function token() {
 }
 function refreshToken() {
     if (hasNativeAuth) return nativeRefresh();
-    return net(TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(session.refresh) }).then(function (r) {
+    var s = session;
+    return net(TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(s.refresh) }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
+            if (stale(s)) throw new Error('로그인을 확인하지 못했어요');
             if (!r.ok) {
                 // only the server saying the sign-in is gone ends it; a network failure must not sign anyone out
                 var m = (j.error && j.error.message) || '';
@@ -125,7 +133,7 @@ function refreshToken() {
                 throw new Error('로그인을 확인하지 못했어요');
             }
             idToken = j.id_token; idExpires = Date.now() + (+j.expires_in || 3600) * 1000;
-            if (j.refresh_token && session) { session.refresh = j.refresh_token; saveSession(); }
+            if (j.refresh_token) { s.refresh = j.refresh_token; saveSession(); }
             return idToken;
         });
     });

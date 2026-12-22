@@ -225,3 +225,59 @@ test('two tabs: signed out in one, the other stops syncing and does not sign thi
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('a token refresh still on its way when another tab signs in with another account: its answer is not used for that account', async () => {
+  const o = await open({ viewport: { width: 384, height: 800 }, clock: T0, storage: SIGNED_IN });
+  const { page } = o;
+  const REFRESH = { u1: 'r', u2: 'r2' }, held = [], net = { wrongToken: 0, ok: 0 };
+  await page.route(/securetoken|firestore/, r => {
+    const url = r.request().url();
+    if (/securetoken/.test(url)) {
+      const rt = new URLSearchParams(r.request().postData()).get('refresh_token');
+      const reply = x => r.fulfill(Object.assign({ contentType: 'application/json' }, x));
+      // tokens of the new account run out at once (every sync asks for one); the old account's would last an hour
+      if (net.hold === rt) { held.push(reply); return; }
+      return reply({ status: 200, body: JSON.stringify({ id_token: 'tok-' + rt, expires_in: '30' }) });
+    }
+    const uid = decodeURIComponent(url.match(/users\/([^/]+)\//)[1]);
+    if ((r.request().headers().authorization || '') !== 'Bearer tok-' + REFRESH[uid]) { net.wrongToken++; return r.fulfill({ status: 403, contentType: 'application/json', body: '{"error":{"code":403}}' }); }
+    net.ok++;
+    if (r.request().method() === 'PATCH') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ updateTime: new Date(T0).toISOString() }) });
+    return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+  });
+  const run = async ms => { for (let t = 0; t < ms; t += 5000) { await page.clock.runFor(5000); await page.waitForTimeout(60); } };
+  const otherTab = auth => page.evaluate(v => {
+    if (v == null) localStorage.removeItem('cfauth'); else localStorage.setItem('cfauth', v);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'cfauth', newValue: v, storageArea: localStorage }));
+  }, auth);
+  try {
+    await run(15000);
+    assert.ok(net.ok > 0, 'the first sync with the first account');
+    for (const answer of [
+      { status: 200, body: JSON.stringify({ id_token: 'tok-r', expires_in: '3600' }) },              // a token for the old account
+      { status: 400, body: JSON.stringify({ error: { message: 'INVALID_REFRESH_TOKEN' } }) }          // the old account's sign-in is gone
+    ]) {
+      await otherTab(JSON.stringify({ uid: 'u1', email: 'a@b.c', refresh: 'r' }));
+      await page.evaluate(() => window.__cloud.syncAll());
+      await run(5000);
+      net.hold = 'r';
+      page.evaluate(() => window.__cloud.syncAll());              // asks the old account for a new token
+      await page.waitForTimeout(300);
+      assert.strictEqual(held.length, 1, 'the refresh is on its way');
+      await otherTab(JSON.stringify({ uid: 'u2', email: 'x@y.z', refresh: 'r2' }));   // the other tab signs in as u2
+      net.hold = null;
+      await page.evaluate(() => window.__cloud.syncAll());
+      await run(5000);
+      held.shift()(answer);                                         // the old account's answer comes back late
+      await page.waitForTimeout(300);
+      net.wrongToken = 0;
+      await page.evaluate(() => { localStorage.setItem('cf.zzEdit', String(Date.now())); return window.__cloud.syncAll(); });
+      await run(5000);
+      const s = await page.evaluate(() => ({ session: window.__cloud.session, auth: JSON.parse(localStorage.getItem('cfauth')) }));
+      assert.strictEqual(s.session && s.session.uid, 'u2', 'still signed in as u2 (' + answer.status + ')');
+      assert.strictEqual(s.auth && s.auth.uid, 'u2', 'and so is the browser');
+      assert.strictEqual(net.wrongToken, 0, 'no request for u2 with the old account\'s token');
+    }
+    assert.deepStrictEqual(o.errors.filter(e => !/Failed to load resource|sync/.test(e)), []);
+  } finally { await o.browser.close(); }
+});
