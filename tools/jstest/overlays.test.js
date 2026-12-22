@@ -103,11 +103,16 @@ test('투매 is offered only on Binance coins, where its data exists', function 
     assert.match(src, /k: 'sc', t: 'bool'[^\n]*showIf: function \(\) \{ return CF\.venue\(\) === 'bn'; \}/);
 });
 
-// chart.js sideBars with the indicators and settings given
-function sideBars(ind, cfg, w) {
+// chart.js sideBars with the indicators and settings given; each bar set on drew its full width on the last paint,
+// unless `drawn` says what it drew
+function sideBars(ind, cfg, w, drawn) {
     var ctx = { ind: ind, S: function (k) { return cfg[k]; } };
     vm.createContext(ctx);
     vm.runInContext(cut(load.read('chart.js'), '// The strips the side bars take', 'function legendHit(') + '\nthis.sb = sideBars;', ctx);
+    ['depth', 'liqmap', 'vp'].forEach(function (k) {
+        var full = cfg[k] ? w * (k === 'vp' ? cfg[k].width : cfg[k].barW) / 100 : 0;
+        ctx.sideDrew(k, drawn ? drawn[k] || 0 : full);
+    });
     return JSON.parse(JSON.stringify(ctx.sb(w)));
 }
 
@@ -117,6 +122,8 @@ test('side bars: the strips the depth, liquidation-map and volume-profile bars t
     assert.deepEqual(sideBars({ depth: true }, { depth: { bars: false, side: 'left', barW: 15 } }, 400), { l: 0, r: 0 }, 'walls only: no bars');
     assert.deepEqual(sideBars({ vp: true }, { vp: { side: 'left', width: 14 } }, 400), { l: 64, r: 0 }, '매물대 on its default left');
     assert.deepEqual(sideBars({}, cfg, 400), { l: 0, r: 0 });
+    assert.deepEqual(sideBars({ depth: true, liqmap: true, vp: true }, cfg, 400, {}), { l: 0, r: 0 }, 'on, but no bar drawn yet: no strip');
+    assert.deepEqual(sideBars({ depth: true, liqmap: true, vp: true }, cfg, 400, { liqmap: 56 }), { l: 0, r: 64 }, 'only the drawn one');
 });
 
 // 주요 레벨 (signals.js lvPaint) names in the chart: the x of each name drawn, with the side bars given

@@ -2963,6 +2963,7 @@ function vpCompute() {
 }
 addLayer('bottom', function (ctx, w, h) {
     CF.pocY = null;                                                       // where the POC tag sits, so other tags keep clear of it
+    sideDrawn.vp = 0;
     if (!ind.vp) return;
     var c = S('vp'), vp = vpCompute(); if (!vp || !vp.max) return;
     var maxW = w * c.width / 100, right = c.side === 'right', base = c.opacity / 100;
@@ -2970,6 +2971,7 @@ addLayer('bottom', function (ctx, w, h) {
         var v = vp.buy[j] + vp.sell[j]; if (!v) continue;
         var yTop = yOf(vp.lo + (j + 1) * vp.step), yBot = yOf(vp.lo + j * vp.step);
         if (yTop == null || yBot == null || yBot < 0 || yTop > h) continue;
+        sideDrawn.vp = maxW;
         var hh = Math.max(1, yBot - yTop - 1), len = v / vp.max * maxW, inVa = !c.va || (j >= vp.vaLo && j <= vp.vaHi);
         var al = base * (inVa ? 1 : 0.45);
         if (legendHit(right ? w - len : 0, yTop, right ? w : len, yTop + hh)) al *= 0.25;   // the legend's words stay readable
@@ -4427,12 +4429,16 @@ function claimBox(x0, y0, x1, y1, owner, prio) {
     me.boxes.push([x0, y0, x1, y1]); return true;
 }
 // The strips the side bars take at each edge (호가 벽, 예상 청산맵, 매물대), in pane pixels with a little air: labels drawn in
-// the chart keep out of them on whichever side the bars are (매물대 sits on the left by default, the others can move there)
+// the chart keep out of them on whichever side the bars are (매물대 sits on the left by default, the others can move there).
+// Each painter says how wide a strip its last paint drew (sideDrew: 0 when it drew no bar: no data yet, too few candles,
+// nothing in view): a strip was kept for the switch alone and pushed labels in, or hid them, beside nothing.
+var sideDrawn = { depth: 0, liqmap: 0, vp: 0 };
+function sideDrew(k, px) { sideDrawn[k] = px > 0 ? px : 0; }
 function sideBars(w) {
-    var l = 0, r = 0, put = function (left, pct) { var px = w * pct / 100 + 8; if (left) l = Math.max(l, px); else r = Math.max(r, px); };
-    if (ind.depth && S('depth').bars) put(S('depth').side === 'left', S('depth').barW);
-    if (ind.liqmap) put(S('liqmap').side !== 'right', S('liqmap').barW);
-    if (ind.vp) put(S('vp').side !== 'right', S('vp').width);
+    var l = 0, r = 0, put = function (left, drawn) { if (!drawn) return; var px = drawn + 8; if (left) l = Math.max(l, px); else r = Math.max(r, px); };
+    if (ind.depth && S('depth').bars) put(S('depth').side === 'left', sideDrawn.depth);
+    if (ind.liqmap) put(S('liqmap').side !== 'right', sideDrawn.liqmap);
+    if (ind.vp) put(S('vp').side !== 'right', sideDrawn.vp);
     return { l: l, r: r };
 }
 function legendHit(x0, y0, x1, y1) {
@@ -5810,7 +5816,7 @@ window.CF = {
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, sideDrew: sideDrew, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast,
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },

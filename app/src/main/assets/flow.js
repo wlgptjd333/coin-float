@@ -1656,6 +1656,7 @@ function visibleWalls(cfg, pBot, pTop) {
     return top;
 }
 function paintDepth(ctx, w, h) {
+    if (CF.sideDrew) CF.sideDrew('depth', 0);                         // the strip this paint draws (chart.js sideBars)
     if (!Book.has) return;
     var q = Book.quotes(); if (!q) return;
     var cfg = CF.S('depth'), pTop = CF.priceAt(0), pBot = CF.priceAt(h);
@@ -1692,7 +1693,7 @@ function paintDepth(ctx, w, h) {
             var lo = (i0 + k) * step, hi = Math.min(lo + step, q.bid);          // a row can never reach above the best bid
             if (hi <= lo) continue;
             var y1 = CF.yOf(hi), y2 = CF.yOf(lo); if (y1 == null || y2 == null) continue;
-            len = Math.max(1.5, Math.min(1, bid[k] / ref) * maxW);
+            len = Math.max(1.5, Math.min(1, bid[k] / ref) * maxW); if (CF.sideDrew) CF.sideDrew('depth', maxW);
             ctx.globalAlpha = CF.legendHit && CF.legendHit(bx(len), y1, bx(len) + len, y2) ? 0.25 : 1; ctx.fillRect(bx(len), y1, len, Math.max(1, y2 - y1 - 0.6));
         }
         var gAsk = ctx.createLinearGradient(gx0, 0, gx1, 0);
@@ -1703,7 +1704,7 @@ function paintDepth(ctx, w, h) {
             var lo2 = Math.max((i0 + k) * step, q.ask), hi2 = (i0 + k) * step + step;   // ... nor below the best ask
             if (hi2 <= lo2) continue;
             var ya = CF.yOf(hi2), yb = CF.yOf(lo2); if (ya == null || yb == null) continue;
-            len = Math.max(1.5, Math.min(1, ask[k] / ref) * maxW);
+            len = Math.max(1.5, Math.min(1, ask[k] / ref) * maxW); if (CF.sideDrew) CF.sideDrew('depth', maxW);
             ctx.globalAlpha = CF.legendHit && CF.legendHit(bx(len), ya, bx(len) + len, yb) ? 0.25 : 1; ctx.fillRect(bx(len), ya, len, Math.max(1, yb - ya - 0.6));
         }
     }
@@ -1792,7 +1793,7 @@ CF.registerFeature('depth', {
         return h + (names.indexOf('+') < 0 && cfg.xex ? ' <span style="color:' + CF.C.muted + '">· ' + names + '만</span>' : '');
     },
     start: function () { walls.map.clear(); walls.step = 0; depthView.max = 1; depthView.t = 0; depthView.bins = null; Book.start(); XB.sync(); depthOff = CF.layer('top', paintDepth); },
-    stop: function () { if (depthOff) { depthOff(); depthOff = null; } walls.map.clear(); Book.stop(); XB.sync(); }
+    stop: function () { if (depthOff) { depthOff(); depthOff = null; } walls.map.clear(); Book.stop(); XB.sync(); if (CF.sideDrew) CF.sideDrew('depth', 0); }
 });
 
 // ---- heatmap ------------------------------------------------------------------------------------------------------------
@@ -1963,10 +1964,7 @@ function paintHeat(ctx, w, h) {
     ctx.imageSmoothingEnabled = true;
     var ext = cfg.ext || (cfg.extend === false ? 'off' : 'short');
     if (ext !== 'off' && x1 < w) {
-        var rightW = 0;
-        if (CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') rightW = Math.max(rightW, w * CF.S('depth').barW / 100 + 8);
-        if (CF.ind.liqmap && CF.S('liqmap').side === 'right') rightW = Math.max(rightW, w * CF.S('liqmap').barW / 100 + 8);
-        if (CF.ind.vp && CF.S('vp').side === 'right') rightW = Math.max(rightW, w * CF.S('vp').width / 100 + 8);
+        var rightW = CF.sideBars(w).r;                                       // the side bars drawn on the right
         var avail = ext === 'full' ? w - x1 : Math.max(0, w - rightW - x1);
         var extW = ext === 'short' ? Math.min(avail, Math.max(32, Math.min(64, (CF.barSpacing ? CF.barSpacing() : 8) * 5))) : avail;
         if (extW > 1) {
@@ -2158,6 +2156,7 @@ function lmSwept() {
 }
 function lmLeft(c, sw) { return { price: c.price, L: c.price >= sw.lo ? 0 : c.L, S: c.price <= sw.hi ? 0 : c.S }; }
 function paintLiqMap(ctx, w, h) {
+    if (CF.sideDrew) CF.sideDrew('liqmap', 0);
     if (!lmap.levels.length) return;
     if (lmap.sym === CF.symbol()) {
         var sw = lmSwept();
@@ -2223,6 +2222,7 @@ function paintLiqLevels(ctx, w, h, levels) {
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
         // Ice-cyan / dual-tone palette avoids clashing with EMA 20 orange, gold levels, and order-book green/red
         var rk = hotRank.get(c) || 0, bw = Math.max(2, v / max * maxW), col = lmBarCol(cfg, c);
+        if (CF.sideDrew) CF.sideDrew('liqmap', maxW);
         var x0 = R ? w - bw : 0, baseAl = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(x0, y - 2, x0 + bw, y + 2) ? 0.25 : 1);
         if (rk > 0) {
             var al = rk === 1 ? Math.min(0.95, baseAl * 1.6) : rk === 2 ? Math.min(0.78, baseAl * 1.2) : Math.min(0.62, baseAl * 0.92);
@@ -2345,7 +2345,7 @@ CF.registerFeature('liqmap', {
     },
     stop: function () {
         var kept = lmap.sym && LM_KEEP.get(lmap.sym); if (kept) { kept.lo = lmap.lo; kept.hi = lmap.hi; }   // the sweeps so far
-        lmap.seq++; clearTimeout(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = [];
+        lmap.seq++; clearTimeout(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = []; if (CF.sideDrew) CF.sideDrew('liqmap', 0);
     }
 });
 
