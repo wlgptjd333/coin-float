@@ -32,10 +32,6 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest
 
-      - name: Debug robolectric jars (temporary)
-        if: always()
-        run: ls -la app/build/robolectric-jars || true; grep -rho "Unable to locate dependency[^<]*\|Contents of directory[^<]*\|Path is not a file[^<]*" app/build/test-results/ | sort | uniq | head -20 || true
-
       - name: Keep the app screenshots
         if: always()
         uses: actions/upload-artifact@v4
