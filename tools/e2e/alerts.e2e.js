@@ -610,3 +610,30 @@ test('browser: the same alert shown again keeps its first two minutes on the tic
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('app: "알림이 꺼져도 확인" is one plain switch on the settings page, off at first', async () => {
+  const { browser, page, errors } = await open({ app: true, iv: '15m' });
+  try {
+    await page.evaluate(() => {
+      const st = { rules: [], history: [], enabled: true, notif: true, battOk: true, exact: true, liveOk: true, batchMin: 15, checkMuted: false };
+      window.__actions = [];
+      window.AndroidBridge.alertsGet = () => JSON.stringify(st);
+      window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+      window.AndroidBridge.alertsAction = a => { window.__actions.push(a); if (/^checkMuted:/.test(a)) st.checkMuted = a === 'checkMuted:1'; };
+      window.__alerts.openList();
+    });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet > .row-opt, #sheet > button')).filter(x => x.innerText.indexOf('알람 설정') === 0)[0].click());
+    await page.waitForTimeout(200);
+    const row = () => page.evaluate(() => {
+      const r = Array.from(document.querySelectorAll('#sheet > .row-opt')).filter(x => x.innerText.indexOf('알림이 꺼져도 확인') === 0)[0];
+      return r ? { text: r.innerText.replace(/\s+/g, ' ').trim(), on: !!r.querySelector('.switch.on') } : null;
+    });
+    assert.deepStrictEqual(await row(), { text: '알림이 꺼져도 확인', on: false }, 'its name alone, switched off');
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet > .row-opt')).filter(x => x.innerText.indexOf('알림이 꺼져도 확인') === 0)[0].click());
+    await page.waitForTimeout(200);
+    assert.deepStrictEqual(await page.evaluate(() => window.__actions), ['checkMuted:1']);
+    assert.strictEqual((await row()).on, true);
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
