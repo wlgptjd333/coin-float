@@ -9,6 +9,7 @@
 var CF = window.CF;
 if (!CF) return;
 var GOLD = '#F0B90B';
+var RETRY_MS = 90000;                 // a failed download (Sell Climax hours, key levels) is asked again after this
 function pctS(v, d) { return (v >= 0 ? '+' : '') + v.toFixed(d == null ? 2 : d) + '%'; }
 function col(v) { return v > 0 ? CF.C.up : v < 0 ? CF.C.down : CF.C.inkDim; }
 function span(c, t) { return '<span style="color:' + c + '">' + t + '</span>'; }
@@ -123,10 +124,16 @@ function scLoad() {
     // the chart on this coin's 1h candles with them still on their way: their arrival calls this again (asking now
     // downloaded the same 1,500 hours as the chart's own first page, at the same moment)
     if (CF.interval() === '1h' && CF.shown && !CF.shown()) return;
-    var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
     // the chart itself on 1h already holds these 1,500 hours (its first page is exactly that request): they are taken
     // from it instead of being downloaded a second time
     var own = CF.liveBars && CF.liveBars(sym, '1h', 1500, true);   // closed hours only
+    // the chart on 1h shows a cached copy that ends before the hour now forming: the exchange's candles that complete it
+    // are on their way and call this again when they come (asking now downloaded the same hours alongside them)
+    if (!own && CF.interval() === '1h' && CF._ && CF._.provisional && CF._.provisional()) {
+        var cs = CF.candles(), lastC = cs[cs.length - 1];
+        if (lastC && lastC.time + 3600 <= Date.now() / 1000) return;
+    }
+    var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
     if (own) {
         sc.hours = own.slice(0, -1).map(function (c) { return { t: c.time, h: c.high, l: c.low, v: c.volume, b: c.buy, q: c.qv }; });
         sc.key = ''; scKeep(sym, sc.hours);
@@ -137,7 +144,11 @@ function scLoad() {
             if (seq !== sc.seq || !Array.isArray(rows)) return;
             sc.hours = rows.slice(0, -1).map(function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], v: +k[5], b: +k[9], q: +k[7] }; });   // closed hours
             sc.key = ''; scKeep(sym, sc.hours); exhSync();
-        }, function () { if (seq === sc.seq) sc.at = 0; });
+        }, function () {
+            // asked again in RETRY_MS: clearing the time asked for the 1,500 hours again at every candle open (every
+            // minute on 1m) for as long as the network or the exchange was down
+            if (seq === sc.seq) sc.at = Date.now() - 5 * 60000 + RETRY_MS;
+        });
 }
 // the hours that qualify, from the hours alone: worked out once per fetch (every 5 minutes at most), not on every candle
 // (the 300-hour quantile sorts for 1,500 hours took tens of milliseconds, each time a candle opened)
@@ -326,7 +337,11 @@ function lvLoad() {
         lv.w = r[1].length === 2 ? { prev: r[1][0], cur: r[1][1] } : null;
         if (lvWhole(lv.d, lv.w, Date.now())) lvKeep(sym, { d: lv.d, w: lv.w });
         CF.redrawNow(); CF.scheduleLegend();
-    }, function () { if (seq === lv.seq) lv.at = 0; });
+    }, function () {
+        // a failed download is asked again in RETRY_MS: clearing the time asked again at every candle open (every minute
+        // on 1m, and on every repaint), two requests each time for as long as the network or the exchange was down
+        if (seq === lv.seq) lv.at = Date.now() - 600000 + RETRY_MS;
+    });
 }
 function lvList() {
     var c = CF.S('levels'), out = [];

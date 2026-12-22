@@ -296,3 +296,73 @@ test('key levels: an answer from before the new day began is asked again 10 minu
     clock += 6 * 60000; S.lvLoad(); await tick();
     assert.equal(calls, 4);
 });
+
+test('key levels: a failed download is asked again after a short wait, not at every candle open', async function () {
+    var calls = 0, fail = true, clock = Date.UTC(2026, 0, 7, 3, 0), D = 86400000, noop = function () {};
+    var CF = {
+        C: {}, ind: { levels: true }, defineSettings: noop, onData: noop, legendItems: noop, scheduleLegend: noop, redrawNow: noop,
+        S: function () { return { sc: false }; }, candles: function () { return []; }, secs: function () { return 60; }, interval: function () { return '1m'; },
+        symbol: function () { return 'BTCUSDT'; }, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + 60; },
+        json: function (u) {
+            calls++;
+            if (fail) return Promise.reject(new Error('HTTP 503'));
+            var day = Math.floor(clock / D) * D, wk = (Math.floor((clock / D + 3) / 7) * 7 - 3) * D, cur = /1w/.test(u) ? wk : day, st = /1w/.test(u) ? 7 * D : D;
+            return Promise.resolve([[cur - st, '1', '3', '0.5', '2'], [cur, '2', '2.5', '1.5', '2']]);
+        }
+    };
+    var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: Object.assign(function (t) { return new Date(t); }, { now: function () { return clock; }, UTC: Date.UTC }), document: { hidden: false } };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
+    var S = ctx.window.__sig;
+    S.lvLoad(); await tick();
+    assert.equal(calls, 2, 'day and week asked');
+    clock += 60000; S.lvLoad(); await tick();                              // the next 1m candle opens
+    assert.equal(calls, 2, 'not asked again a minute later');
+    clock += 31000; fail = false; S.lvLoad(); await tick();
+    assert.equal(calls, 4, 'asked again after the wait');
+    assert.ok(S.lv.d && S.lv.w, 'and drawn');
+    clock += 60000; S.lvLoad(); await tick();
+    assert.equal(calls, 4);
+});
+
+test('open interest: a failed history is asked again from the poll, which asks for no live figure it would throw away', async function () {
+    var o = oiCtx(), feat = o.ctx.feat, polls = [], down = true, toasts = 0, real = o.ctx.sharedJson;
+    o.ctx.setInterval = function (fn) { polls.push(fn); return 1; };
+    o.ctx.CF.toast = function () { toasts++; };
+    o.ctx.sharedJson = function (u) { if (down) { o.gets.push(u); return Promise.reject(new Error('HTTP 503')); } return real(u); };
+    feat.start(); await tick(); await tick();
+    assert.equal(oiHist(o.gets), 1); assert.equal(toasts, 1);
+    var live = function () { return o.gets.filter(function (u) { return /\/fapi\/v1\/openInterest\?/.test(u); }).length; };
+    for (var i = 0; i < 3; i++) { o.now.t += 20000; polls[0](); await tick(); }
+    assert.equal(live(), 0, 'no live figure without a history to put it on');
+    assert.equal(oiHist(o.gets), 2, 'the history asked again a minute later');
+    o.now.t += 60000; polls[0](); await tick(); await tick();
+    assert.equal(oiHist(o.gets), 2, 'the next wait is longer');
+    assert.equal(toasts, 1, 'the failure is told once');
+    down = false; o.now.t += 61000; polls[0](); await tick(); await tick();
+    assert.equal(oiHist(o.gets), 3);
+    assert.equal(o.ctx.oi.pts.length, 200, 'the history is there');
+    polls[0](); await tick();
+    assert.equal(live(), 1, 'and the live figure follows it again');
+});
+
+test('funding: a failed history is asked again from the minute poll, not only after the next funding', async function () {
+    var f = fundCtx(), feat = f.ctx.feat, down = true, real = f.ctx.getJson, toasts = 0, polls = [];
+    f.ctx.setInterval = function (fn) { polls.push(fn); return 1; };
+    f.ctx.CF.toast = function () { toasts++; };
+    f.ctx.getJson = function (u) { if (down && /fundingRate/.test(u)) { f.gets.push(u); return Promise.reject(new Error('HTTP 503')); } return real(u); };
+    feat.start(); await tick(); await tick();
+    assert.equal(hist(f.gets), 1); assert.equal(toasts, 1);
+    f.now.t += 30000; polls[0](); await tick();
+    assert.equal(hist(f.gets), 1, 'not within the first minute');
+    f.now.t += 31000; polls[0](); await tick(); await tick();
+    assert.equal(hist(f.gets), 2, 'asked again');
+    f.now.t += 60000; polls[0](); await tick();
+    assert.equal(hist(f.gets), 2, 'the next wait is longer');
+    down = false; f.now.t += 61000; polls[0](); await tick(); await tick();
+    assert.equal(hist(f.gets), 3);
+    assert.equal(f.ctx.fund.list.length, 1000, 'the history is there');
+    assert.equal(toasts, 1, 'the failure is told once');
+    polls[0](); await tick();
+    assert.equal(hist(f.gets), 3, 'then only the predicted rate is read');
+});

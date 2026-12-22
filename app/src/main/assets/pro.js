@@ -824,7 +824,7 @@ var guardCache = {}, guardSeq = 0, guardTimer = 0;
 // Each copy is 499 raw 4h candles (about 0.2 MB as arrays of strings) and one was kept for every coin opened in the
 // session, never dropped: an evening of switching coins held megabytes. A copy is only reused until its 4h candle
 // closes, so the ones past that are dropped whenever another is kept, and at most GUARD_MAX stay.
-var GUARD_MAX = 4;
+var GUARD_MAX = 4, GUARD_RETRY_MS = 90000, guardAsk = { sym: '', failSym: '', failAt: 0 };
 function guardKeep(sym, e) {
     var now = Date.now();
     delete guardCache[sym];
@@ -872,9 +872,17 @@ function scanGuardTicker() {
     var px = chartPx();
     var cached = guardCache[sym];
     if (cached && Array.isArray(cached.k4) && cached.k4.length && (+cached.k4[cached.k4.length - 1][6] || 0) >= Date.now()) { if (px > 0) applyGuardTicker(sym, cached.g, px); return; }
+    // one download at a time per coin: a candle opening while the answer was on its way (a slow network, the chart's
+    // cached copy and then the exchange's candles at start) asked for the same 499 candles again; and a failed one
+    // waits GUARD_RETRY_MS (it was asked again at every candle open, each minute on 1m, while the network was down)
+    var now = Date.now();
+    if (guardAsk.sym === sym || (guardAsk.failSym === sym && now - guardAsk.failAt < GUARD_RETRY_MS)) return;
     var seq = ++guardSeq;
+    guardAsk.sym = sym;
     soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499')).then(function (k4all) {
-        if (!Array.isArray(k4all) || !k4all.length) return;
+        if (guardAsk.sym === sym) guardAsk.sym = '';
+        if (!Array.isArray(k4all) || !k4all.length) { guardAsk.failSym = sym; guardAsk.failAt = Date.now(); return; }
+        if (guardAsk.failSym === sym) guardAsk.failSym = '';
         // a coin with fewer than 60 4h candles (a new listing) has no signals: kept until its candle closes like any other,
         // instead of downloading the 499 candles again at every candle open
         var g = analyze4hGuard(k4all);

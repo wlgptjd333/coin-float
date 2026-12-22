@@ -25,6 +25,8 @@ function keepBox(max) {
         del: function (k) { var i = order.indexOf(k); if (i >= 0) { order.splice(i, 1); delete m[k]; } }
     };
 }
+// a history that failed to download is asked again from its pane's poll, waiting 1, 2, 4 ... 30 minutes after each failure
+function failedOnce(o) { o.fails = (o.fails || 0) + 1; o.retryAt = Date.now() + Math.min(30 * 60000, 60000 * Math.pow(2, o.fails - 1)); }
 function fmtUsd(v) {
     var a = Math.abs(v);
     if (a >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
@@ -330,30 +332,45 @@ CF.registerFeature('oi', {
     start: function () {
         var sym = CF.symbol(), seq = ++oi.seq, per = oi.period = OI_PERIOD[CF.interval()] || '1h', step = PERIOD_SEC[per] || 3600;
         var key = sym + '|' + per, k = OI_KEEP.get(key);
-        oi.pts = []; oi.lv = []; oi.key = key; oi.newest = 0; oi.whole = false;
+        oi.pts = []; oi.lv = []; oi.key = key; oi.newest = 0; oi.whole = false; oi.fails = 0; oi.retryAt = 0; oi.histBusy = false;
         if (k && k.newest === Math.floor(Date.now() / 1000 / step) * step) {
             // the newest sample the exchange can have is already in the kept history (the next one comes with the next
             // period): the same 500 samples, and Bybit's older ones, are not downloaded again
             oi.pts = k.pts; oi.newest = k.newest; oi.whole = true;
             CF.refreshSub('oi');
-        } else sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + per + '&limit=500').then(function (rows) {
-            if (seq !== oi.seq || !Array.isArray(rows)) return;
-            oi.pts = rows.map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }).sort(function (a, b) { return a.time - b.time; });
-            oi.newest = oi.pts.length ? oi.pts[oi.pts.length - 1].time : 0;
-            CF.refreshSub('oi');
-            var cs = CF.candles(), first = oi.pts[0];
-            if (first && cs.length && cs[0].time < first.time - step && CF.venue() === 'bn') {
-                oiOlder(sym, per, cs[0].time, first).then(function (old) {
-                    if (seq !== oi.seq) return;
-                    oi.whole = true;
-                    if (!old.length) return;
-                    oi.pts = old.concat(oi.pts); CF.refreshSub('oi');
-                });
-            } else oi.whole = true;
-        }).catch(function () { if (seq === oi.seq) CF.toast('미결제약정 데이터를 불러오지 못했어요'); });
+        } else oiHist();
+        // The history, and again from the poll while there is none: a failed download left the pane empty until the chart
+        // was left, and the poll went on asking for the live figure every 20-60 s only to throw it away (it only extends a
+        // history). The poll asks for the history instead, waiting 1, 2, 4 ... 30 minutes after each failure.
+        function oiHist() {
+            oi.histBusy = true;
+            sharedJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + per + '&limit=500').then(function (rows) {
+                if (seq !== oi.seq) return;
+                oi.histBusy = false;
+                oi.pts = (Array.isArray(rows) ? rows : []).map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }).sort(function (a, b) { return a.time - b.time; });
+                oi.newest = oi.pts.length ? oi.pts[oi.pts.length - 1].time : 0;
+                CF.refreshSub('oi');
+                if (!oi.pts.length) { failedOnce(oi); return; }                       // none yet (a new listing): asked again later
+                oi.fails = 0;
+                var cs = CF.candles(), first = oi.pts[0];
+                if (first && cs.length && cs[0].time < first.time - step && CF.venue() === 'bn') {
+                    oiOlder(sym, per, cs[0].time, first).then(function (old) {
+                        if (seq !== oi.seq) return;
+                        oi.whole = true;
+                        if (!old.length) return;
+                        oi.pts = old.concat(oi.pts); CF.refreshSub('oi');
+                    });
+                } else oi.whole = true;
+            }).catch(function () {
+                if (seq !== oi.seq) return;
+                oi.histBusy = false; failedOnce(oi);
+                if (oi.fails === 1) CF.toast('미결제약정 데이터를 불러오지 못했어요');
+            });
+        }
         var oiMs = CF.secs() >= 3600 ? 60000 : CF.secs() >= 900 ? 30000 : 20000;
         oi.timer = setInterval(function () {
             if (document.hidden || !CF.active()) return;
+            if (!oi.pts.length) { if (!oi.histBusy && Date.now() >= (oi.retryAt || 0)) oiHist(); return; }
             getJson(FAPI + '/fapi/v1/openInterest?symbol=' + sym).then(function (r) {
                 if (seq !== oi.seq || !oi.pts.length) return;
                 var t = candleStartOf(Date.now() / 1000), coin = +r.openInterest, px = lastPrice();
@@ -1497,12 +1514,14 @@ function updateWalls(cfg) {
     var f = WALL_GROUP[cfg.group] != null ? WALL_GROUP[cfg.group] : WALL_GROUP.auto;
     var step = f ? niceStep((q.bid + q.ask) / 2 * f) : 0;
     if (step !== walls.step) { walls.map.clear(); walls.step = step; }
-    // zone key -> { v: liquidity, p: price of its biggest level (where the wall really sits) }
+    // zone key -> { v: liquidity, p: price of its biggest level (where the wall really sits), i: its zone index }.
+    // Keys are numbers (a string per book level, thousands on every update, was most of this function's time): the zone
+    // index (or the price itself on the tick grid) for a sell zone, -index - 1 for a buy zone, so the two never meet.
     var zones = new Map();
     eachLevel(function (p, qty, bid) {
         if (bid ? p > q.bid : p < q.ask) return;
-        var k = (bid ? 'b' : 'a') + (step ? Math.floor(p / step) : p), v = p * qty, z = zones.get(k);
-        if (!z) zones.set(k, z = { v: 0, top: 0, p: p, bid: bid });
+        var i = step ? Math.floor(p / step) : p, k = bid ? -i - 1 : i, v = p * qty, z = zones.get(k);
+        if (!z) zones.set(k, z = { v: 0, top: 0, p: p, bid: bid, i: i });
         z.v += v; if (v > z.top) { z.top = v; z.p = p; }
     });
     if (!zones.size) return;
@@ -1517,25 +1536,26 @@ function updateWalls(cfg) {
     // are known. Inside the covered run (from the touch out to the first gap of 5 empty zones) empty means empty;
     // outside it a known level is a lone big order, a wall when it is at least the typical covered zone.
     var bIdx = step ? Math.floor(q.bid / step) : 0, aIdx = step ? Math.floor(q.ask / step) : 0;
-    function run(pre, from, dir) {
+    function zoneAt(bid, i) { return zones.get(bid ? -i - 1 : i); }
+    function run(bid, from, dir) {
         var i = from, gap = 0, last = from, vs = [];
-        while (gap < 5 && Math.abs(i - from) < 2000) { var o = zones.get(pre + i); if (o) { gap = 0; last = i; vs.push(o.v); } else gap++; i += dir; }
+        while (gap < 5 && Math.abs(i - from) < 2000) { var o = zoneAt(bid, i); if (o) { gap = 0; last = i; vs.push(o.v); } else gap++; i += dir; }
         vs.sort(function (a, b) { return a - b; });
         return { end: last, med: vs.length ? vs[vs.length >> 1] : 0 };
     }
-    var cov = step ? { b: run('b', bIdx, -1), a: run('a', aIdx, 1) } : null;
-    function prominent(k, z) {
+    var cov = step ? { b: run(true, bIdx, -1), a: run(false, aIdx, 1) } : null;
+    function prominent(z) {
         if (!step) return true;
-        var i = +k.slice(1), c = cov[k[0]], lo = z.bid ? c.end : aIdx, hi = z.bid ? bIdx : c.end;
+        var i = z.i, c = z.bid ? cov.b : cov.a, lo = z.bid ? c.end : aIdx, hi = z.bid ? bIdx : c.end;
         if (i < lo || i > hi) return z.v >= Math.max(cfg.minWall, c.med);
         var arr = [];
-        for (var j = i - 8; j <= i + 8; j++) { if (j === i || j < lo || j > hi) continue; var o = zones.get(k[0] + j); arr.push(o ? o.v : 0); }
+        for (var j = i - 8; j <= i + 8; j++) { if (j === i || j < lo || j > hi) continue; var o = zoneAt(z.bid, j); arr.push(o ? o.v : 0); }
         if (arr.length < 4) return false;
         arr.sort(function (a, b) { return a - b; });
         return z.v >= 2 * Math.max(arr[arr.length >> 1], 1);
     }
     zones.forEach(function (z, k) {
-        if (z.v < thr || !prominent(k, z)) return;
+        if (z.v < thr || !prominent(z)) return;
         var st = walls.map.get(k);
         if (st) { st.v = z.v; st.p = z.p; st.seen = now; }
         else walls.map.set(k, { p: z.p, v: z.v, v0: z.v, bid: z.bid, seen: now, born: now, shown: false });
@@ -2401,8 +2421,14 @@ function fundLoad() {
             if (seq !== fund.seq || !Array.isArray(rows)) return;
             fund.list = rows.map(function (r) { return { t: Math.floor(r.fundingTime / 1000), r: +r.fundingRate }; });
             var n = fund.list.length; if (n > 1) fund.hours = Math.max(1, Math.round((fund.list[n - 1].t - fund.list[n - 2].t) / 3600));
+            fund.fails = 0;
             CF.refreshSub('fund');
-        }).catch(function () { if (seq === fund.seq) CF.toast('펀딩비 기록을 불러오지 못했어요'); });
+        }).catch(function () {
+            // the pane stayed empty until the next funding was settled (up to 8 hours): asked again from the minute poll
+            if (seq !== fund.seq) return;
+            failedOnce(fund);
+            if (fund.fails === 1) CF.toast('펀딩비 기록을 불러오지 못했어요');
+        });
     }
     fundPred();
 }
@@ -2443,7 +2469,13 @@ CF.registerSub('fund', {
     }
 });
 CF.registerFeature('fund', {
-    start: function () { fundLoad(); fund.timer = setInterval(function () { if (!document.hidden && CF.active()) fundPred(); }, 60000); },
+    start: function () {
+        fund.fails = 0; fundLoad();
+        fund.timer = setInterval(function () {
+            if (document.hidden || !CF.active()) return;
+            if (fund.fails && !fund.list.length && Date.now() >= fund.retryAt) fundLoad(); else fundPred();
+        }, 60000);
+    },
     stop: function () {
         if (fund.list.length && fund.next) FUND_KEEP.set(fund.sym, { list: fund.list, hours: fund.hours, next: fund.next, pred: fund.pred });
         fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0;
