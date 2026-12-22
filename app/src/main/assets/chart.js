@@ -30,6 +30,9 @@ var EMA_DEFAULT = [[20, '#FF9800', true, 1], [50, '#2962FF', true, 1], [200, '#F
 var PALETTE = ['#F6465D', '#FF7043', '#F0B90B', '#FFEB3B', '#0ECB81', '#00BCD4', '#2962FF', '#B388FF', '#E040FB', '#FFFFFF', '#B2B5BE', '#787B86'];
 var LS = {
     get: function (k, d) { try { var v = localStorage.getItem('cf.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    // a stored list, or [] when what is stored is not one: a settings file or a synced copy from another version can hold
+    // anything, and a list read as one (.filter) stopped the whole page at every start
+    list: function (k) { var v = LS.get(k, null); return Array.isArray(v) ? v : []; },
     set: function (k, v) { try { localStorage.setItem('cf.' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
 };
 function $(id) { return document.getElementById(id); }
@@ -2450,7 +2453,7 @@ var DR = {
     hist: { past: [], future: [], snap: '[]' },
     load: function () {
         var okTypes = { fibext: 1, avwap: 1, frvp: 1, trend: 1, ray: 1, hline: 1, vline: 1, fib: 1, rect: 1, hray: 1, arrow: 1, channel: 1, text: 1, long: 1, short: 1 };
-        this.list = LS.get('dr.' + symbol, []).filter(function (d) {
+        this.list = LS.list('dr.' + symbol).filter(function (d) {
             return d && okTypes[d.type] && d.a && isFinite(d.a.time) && isFinite(d.a.price);
         }).map(function (d) {
             if (d.col != null && !HEX.test(String(d.col))) delete d.col;
@@ -3252,7 +3255,7 @@ var CMP_COLORS = ['#E040FB', '#FFD600', '#CE93D8'];               // magenta, ye
 var CMP_SETTLE = 150, CMP_GLIDE = 120;
 // i0/t0: the base candle (index, time; -1/null: none yet), raf: the scroll check this frame, st: the rebase waiting for the
 // screen to be still, glide: { from, e, raf } while gliding (e: progress 0..1 of the scale from `from` to each coin's f)
-var cmp = { list: (LS.get('compare', []) || []).filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), col: {}, data: {}, subs: {}, i0: -1, t0: null, raf: 0, st: 0, glide: null, painted: 0, span: null, ys: null, inks: {} };
+var cmp = { list: LS.list('compare').filter(function (x) { return /^[A-Z0-9]{2,30}$/.test(x); }).slice(0, 3), col: {}, data: {}, subs: {}, i0: -1, t0: null, raf: 0, st: 0, glide: null, painted: 0, span: null, ys: null, inks: {} };
 (function () {
     var saved = LS.get('compareCol', {}) || {}, used = {};
     // keep each listed coin's saved slot (first one wins a clash), then give the others the free slots in list order
@@ -4139,7 +4142,7 @@ function setDrawingsHidden(on) {
 // enough to switch coins: putting them into DR.list then gave them to the coin on screen (and "undo delete all"
 // replaced that coin's drawings, and so its line alerts, with the old coin's).
 function undoDelete(sym, gone, select) {
-    var cur = sym === symbol, list = cur ? DR.list : (LS.get('dr.' + sym, []) || []), ids = {}, top = 0;
+    var cur = sym === symbol, list = cur ? DR.list : LS.list('dr.' + sym), ids = {}, top = 0;
     if (!gone.length) return;
     list.forEach(function (d) { ids[d.id] = 1; top = Math.max(top, d.id || 0); });
     if (cur) top = Math.max(top, DR.nextId - 1);
@@ -5806,6 +5809,12 @@ function boot() {
     }
     syncScaleBtns();
     startTimers();
+    // a page opened in a background tab is as good as hidden: visibilitychange only fires on a change, so the live
+    // sockets and feeds ran in the background until the tab had been looked at once and left again
+    // (web only: in the app the native layer starts and stops the page with the activity. web.js has a bridge of its own,
+    // without the app's alert store, so that is what tells the two apart)
+    var nativeApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
+    if (document.hidden && !nativeApp) window.setActive(false);
     // The native layer (or web.js) calls loadSymbol() as soon as the page has loaded; standalone, start anyway. With a bridge
     // the wait is long: on a busy phone the app's call can come later than 700 ms, and BTCUSDT was then loaded (1,500
     // candles, drawn for a moment) only to be replaced by the coin the app asked for.

@@ -276,7 +276,11 @@ function openSearch() {
             star(t, row);
             var pick = function () { CF.closeSheet(); window.loadSymbol(t.symbol); setTimeout(syncUrl, 0); };
             row.onclick = pick;
-            row.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+            row.onkeydown = function (e) {
+                if (e.target !== row) return;                              // the ★ inside answers Enter for itself
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+                else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(row, e.key === 'ArrowDown' ? 1 : -1); }
+            };
             list.appendChild(row);
             return ++n >= 80;
         });
@@ -296,11 +300,50 @@ function openSearch() {
     inp.onfocus = function () { var bg = document.getElementById('sheet_bg'), sh = document.getElementById('sheet'); if (bg) bg.classList.add('find'); if (sh) sh.scrollTop = 0; };
     inp.onblur = function () { if (!inp.value.trim()) { var bg = document.getElementById('sheet_bg'); if (bg) bg.classList.remove('find'); } };
     inp.oninput = render;
-    inp.onkeydown = function (e) { if (e.key === 'Enter') { var r = list.querySelector('.row-opt'); if (r) r.click(); } };
+    // the keyboard: ↓ from the box goes down the list, ↑ from its first row back to the box, Enter picks (the first row from the box)
+    function step(row, d) {
+        var rows = list.querySelectorAll('.row-opt[role="button"]'), i = Array.prototype.indexOf.call(rows, row) + d;
+        if (i < 0) inp.focus(); else if (rows[i]) { rows[i].focus(); rows[i].scrollIntoView({ block: 'nearest' }); }
+    }
+    inp.onkeydown = function (e) {
+        if (e.key === 'Enter') { var r = list.querySelector('.row-opt[role="button"]'); if (r) r.click(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); step(null, 1); }
+    };
     CF.openSheet('종목 선택', [searchWrap, tabsWrap, list]);
     fetchList();
     if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(function () { inp.focus(); }, 50);
 }
+
+// ---- sheets and the keyboard (a computer) -----------------------------------------------------------------------------
+// Tab stayed in the page behind an open sheet (the chart's buttons, hidden under it), and when the sheet closed the focus was
+// lost to the page itself, so the next Tab started from the top. Tab now goes round the sheet's own controls while it is open,
+// and closing it gives the focus back to where it was before (the coin's name after a coin search with Enter and Esc).
+(function () {
+    var bg = document.getElementById('sheet_bg'), sheet = document.getElementById('sheet'), before = null, open = false;
+    if (!bg || !sheet || typeof MutationObserver !== 'function') return;
+    function focusables() {
+        return Array.prototype.filter.call(sheet.querySelectorAll('button, input, select, textarea, a[href], [tabindex]'), function (x) {
+            return x.tabIndex >= 0 && !x.disabled && x.getClientRects().length > 0;
+        });
+    }
+    new MutationObserver(function () {
+        var now = bg.classList.contains('show');
+        if (now === open) return;
+        open = now;
+        if (now) { var ae = document.activeElement; before = ae && ae !== document.body && !bg.contains(ae) ? ae : null; return; }
+        var back = before; before = null;
+        var cur = document.activeElement;
+        if (back && back.isConnected && back.getClientRects().length && (!cur || cur === document.body || bg.contains(cur))) {
+            try { back.focus({ preventScroll: true }); } catch (e) { /* gone */ }
+        }
+    }).observe(bg, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab' || !open || e.ctrlKey || e.metaKey || e.altKey) return;
+        var f = focusables(); if (!f.length) return;
+        var i = f.indexOf(document.activeElement);
+        if (i < 0 || (e.shiftKey ? i === 0 : i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+    });
+})();
 
 // ---- the browser's Back (and a phone's back swipe) closes what is open, like the app; it used to leave the site ----------
 // While something is open there is one extra history entry. Back takes it away, cfBack goes one step back, and the entry is put
