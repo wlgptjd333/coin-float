@@ -5487,7 +5487,7 @@ window.CF = {
         DR: DR, DR_TPL: DR_TPL, STYLE_KEYS: STYLE_KEYS, FIB_PRESETS: FIB_PRESETS,
         isFib: isFib, fibOf: fibOf, fibPreset: fibPreset, fixFib: fixFib,
         clearFibCaches: function () { fibDefCache = null; fibExtDefCache = null; },
-        drawingColor: drawingColor, fmtLevel: fmtLevel,
+        drawingColor: drawingColor, fmtLevel: fmtLevel, drawingVisible: drawingVisible,
         crosshairTimeFmt: crosshairTimeFmt, timeOfLogical: timeOfLogical, TOOL_NAME: TOOL_NAME,
         refreshDrBar: refreshDrBar, refreshRail: refreshRail,
         chartEl: chartEl, provisional: function () { return provisional; },
