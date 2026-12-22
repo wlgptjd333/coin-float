@@ -1,0 +1,42 @@
+// The chart's work per live message with the order-flow features on (footprint, heatmap, depth walls, DOM ladder) and a
+// busy market's feed (tools/e2e/feedsim.js): how many timers the page sets and how many times it repaints the chart
+// pane. Counted, not timed, so the numbers do not depend on the machine. The CPU it adds up to: tools/e2e/feed.slow.js.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { open } = require('./harness');
+const { feed, klinesNow } = require('./feedsim');
+
+// counters wrapped around the page's timers before any page script runs
+const COUNT = () => {
+  const c = window.__fc = { timeouts: 0, byName: {} }, st = window.setTimeout;
+  window.setTimeout = function (fn, ms) { c.timeouts++; const n = (fn && fn.name) || ''; if (n) c.byName[n] = (c.byName[n] || 0) + 1; return st.apply(this, arguments); };
+};
+
+test('live feed: the indicator points go with their candle, no repaint of the same picture', async () => {
+  const f = feed();
+  const o = await open({ app: true, iv: '1m', ws: f.ws, klines: klinesNow, init: COUNT });
+  try {
+    const { page } = o;
+    await page.evaluate(() => ['fp', 'heat', 'depth', 'dom'].forEach(k => window.CF.setInd(k, true)));
+    await page.waitForTimeout(500);
+    const base = await page.evaluate(() => { const a = window.__cf.candles; return a[a.length - 1].close; });
+    f.start(base);
+    await page.waitForTimeout(3000);                                  // book synced, footprint running
+    await page.evaluate(() => {
+      const c = window.__fc; c.timeouts = 0; c.byName = {}; c.paints = 0;
+      window.CF.layer('top', () => { c.paints++; });
+    });
+    const c0 = Object.assign({}, f.counts);
+    await page.waitForTimeout(5000);
+    const r = await page.evaluate(() => window.__fc);
+    const sent = { trade: f.counts.trade - c0.trade, kline: f.counts.kline - c0.kline };
+    console.log('FEED counts ' + JSON.stringify({ sent, timeouts: r.timeouts, paints: r.paints, flushInd: r.byName.flushInd || 0 }));
+    assert.ok(sent.trade > 150, 'the feed ran: ' + sent.trade);
+    // before: the candle's indicator points went out alone a few ms after every live candle (a second repaint)
+    assert.ok((r.byName.flushInd || 0) <= 2, 'indicator points sent apart from their candle: ' + r.byName.flushInd);
+    // the live candle repaints 2.5 times a second (0.4 s 캔들 갱신 간격) and the data layers ask for 4: before ~60 in 5 s
+    assert.ok(r.paints <= 48, 'repaints in 5 s: ' + r.paints);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { f.stop(); await o.browser.close(); }
+});

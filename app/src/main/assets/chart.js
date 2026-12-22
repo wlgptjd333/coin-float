@@ -962,6 +962,7 @@ function histPts() {
 // indGap() ms, which only grows past the tick rate once thousands of older candles are loaded (zoomed far out). Their
 // values (D) are always current, so the legend reads the same numbers; a candle that opens always draws at once.
 var indLast = 0, indPend = -1, indTimer = 0;
+var FRAME_MS = 17;
 function indGap() { return Math.max(klineMinMs(), Math.min(2000, candles.length / 10)); }
 function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLast = 0; ungate(); }
 // A forming candle's indicator point (and its volume, CVD delta and MACD bar) goes to the chart only when it moves its line or bar by a screen pixel or more: every
@@ -1019,7 +1020,10 @@ function pushLast() {
         gate.held = 0;
         clearTimeout(indTimer); indTimer = 0; indPend = -1;
         pushInd(i); indLast = now;
-    } else if (now - indLast >= indGap()) {
+    } else if (now - indLast >= indGap() - FRAME_MS) {
+        // due within a frame: sent with this candle. The candle comes every 차트 설정 › 캔들 갱신 간격 counted from
+        // before this point was computed, so the gap measured here fell a few ms short every time and each point went
+        // out alone a moment later: a second full repaint of the chart for every live candle.
         clearTimeout(indTimer); indTimer = 0; indPend = -1;
         pushInd(i); indLast = now;
     } else {
