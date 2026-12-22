@@ -2889,6 +2889,21 @@ function moveLines(mv, up) { return CF._rp ? CF._rp.moveLines(mv, up) : null; }
 function moveRead(d) { if (CF._rp) CF._rp.moveRead(d); }
 // ---- volume profile -----------------------------------------------------------------------------------------
 var vpCache = { key: '', base: '', at: 0, res: null }, vpTradeHook = null, vpHL = { k: '', lo: 0, hi: 0 };
+// The forming candle's profile (and a fixed range profile over it) is worked out again at most every 1.5 s. A change that
+// came inside that window showed only on the next repaint, which never comes once ticks stop: one timer repaints when
+// the window ends, if the profile drawn is still the held one. While ticks flow, the next tick has already rebuilt it.
+var vpTrailT = 0, vpHeld = [];                                        // [fixed range drawing or null, its held cache entry]
+function vpLate(d, e) {
+    if (!e.late) { e.late = true; vpHeld.push([d, e]); }
+    if (!vpTrailT) vpTrailT = setTimeout(vpTrailFire, Math.max(0, e.at + 1500 - Date.now()) + 250);
+}
+function vpTrailFire() {
+    vpTrailT = 0;
+    var due = vpHeld.some(function (p) { return p[0] ? frvpCache.get(p[0]) === p[1] : vpCache === p[1]; });
+    vpHeld = [];
+    if (due && active && !document.hidden) redrawLayers();
+}
+function vpTrailStop() { clearTimeout(vpTrailT); vpTrailT = 0; vpHeld = []; }
 // low and high of the profile's candles before the forming one z (they stay the same while it forms)
 function vpRangeHL(a, z) {
     var k = symbol + '|' + interval + '|' + a + '|' + z + '|' + candles[a].time + '|' + candles[z].time;
@@ -2915,7 +2930,7 @@ function vpCompute() {
         (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : '');
     var key = touchesLive ? (base + '|' + last.high + '|' + last.low + '|' + last.volume + '|' + tver) : base;
     if (vpCache.key === key) return vpCache.res;
-    if (touchesLive && vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) return vpCache.res;
+    if (touchesLive && vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) { vpLate(null, vpCache); return vpCache.res; }
     var lo = Infinity, hi = -Infinity, i, j;
     for (i = a; i <= z; i++) { if (candles[i].low < lo) lo = candles[i].low; if (candles[i].high > hi) hi = candles[i].high; }
     if (!(hi > lo)) return null;
@@ -3088,7 +3103,7 @@ function frvpOf(d) {
     var key = touchesLive ? (base + '|' + last.volume + '|' + last.close + '|' + (vpTradeHook ? vpTradeVer() : 0)) : base;
     var hit = frvpCache.get(d);
     if (hit && hit.key === key) return hit.res;
-    if (touchesLive && hit && hit.base === base && Date.now() - hit.at < 1500) return hit.res;
+    if (touchesLive && hit && hit.base === base && Date.now() - hit.at < 1500) { vpLate(d, hit); return hit.res; }
     var res = profileOver(ia, iz, rows); frvpCache.set(d, { key: key, base: base, at: Date.now(), res: res });
     return res;
 }
@@ -5324,7 +5339,7 @@ function reload(symbolChanged) {
     if (loadedKey && loadedKey !== key && !provisional) bcSave();   // the coin we leave, as it is now (live candles included)
     // Another coin's (or interval's) cached copy on screen stays marked as a copy until this one's candles replace it: it
     // was marked live here, and leaving the app in that moment stored the old copy as fresh exchange candles.
-    unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false;
+    unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false; vpTrailStop();
     if (symbolChanged !== false) { lastPriceTxt = ''; lastPriceDir = ''; var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.classList.remove('up', 'down'); } }
     if (!again) showLoading(true);
     crossTime = null; pinch = null;
@@ -5730,7 +5745,7 @@ window.setActive = function (on) {
         }
     } else {
         flushCfg(); bcSave();
-        clearTimeout(dataRedrawT); dataRedrawT = 0;
+        clearTimeout(dataRedrawT); dataRedrawT = 0; vpTrailStop();
         clearTimeout(klineTimer); klineTimer = 0; klinePending = null;
         indReset();
         cancelAnimationFrame(cmp.raf); cmp.raf = 0;
