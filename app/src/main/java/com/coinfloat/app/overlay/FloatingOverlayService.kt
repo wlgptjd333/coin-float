@@ -208,6 +208,34 @@ class FloatingOverlayService : Service() {
         }
     }
 
+    // The phone (Play Protect, a maker's security update) or the user can take "display over other apps" away while the
+    // window is up. Android only hides the window then, so say so, and bring the window back once it is allowed again.
+    private val overlayOpListener = android.app.AppOpsManager.OnOpChangedListener { _, _ ->
+        serviceScope.launch { onOverlayPermissionChanged() }
+    }
+    private var overlayAllowed = true
+
+    private suspend fun onOverlayPermissionChanged() {
+        delay(500L)                                     // canDrawOverlays can lag behind the switch
+        val allowed = android.provider.Settings.canDrawOverlays(this)
+        if (allowed == overlayAllowed || !isServiceRunning) return
+        overlayAllowed = allowed
+        val settings = settingsRepository.settingsFlow.value
+        val visible = pendingOverlayVisibility ?: settings.isOverlayVisible
+        if (allowed) {
+            notificationManager.cancel(CoinFloatNotification.PERMISSION_NOTIFICATION_ID)
+            if (visible) showOverlay(settings)
+        } else {
+            overlayController.hide()
+            if (visible && androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+                notificationManager.notify(
+                    CoinFloatNotification.PERMISSION_NOTIFICATION_ID,
+                    CoinFloatNotification.buildPermissionNotification(this)
+                )
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         Log.d(TAG, "FloatingOverlayService onCreate")
@@ -245,6 +273,11 @@ class FloatingOverlayService : Service() {
         }
         registerReceiver(screenStateReceiver, screenFilter)
         registerNetworkCallback()
+        overlayAllowed = android.provider.Settings.canDrawOverlays(this)
+        notificationManager.cancel(CoinFloatNotification.PERMISSION_NOTIFICATION_ID)     // left over from a killed process
+        (getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager).startWatchingMode(
+            android.app.AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, overlayOpListener
+        )
 
         // Observe settings changes
         serviceScope.launch {
@@ -380,6 +413,7 @@ class FloatingOverlayService : Service() {
         stopJob?.cancel(); stopJob = null
         startJob?.cancel()
         _isServiceActive.value = true
+        overlayAllowed = true                           // onStartCommand checked it
         feedOverlayVisible = true
         pendingOverlayVisibility = true
         feedRunning = null
@@ -637,6 +671,8 @@ class FloatingOverlayService : Service() {
         try {
             unregisterReceiver(screenStateReceiver)
         } catch (_: Exception) {}
+        (getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager).stopWatchingMode(overlayOpListener)
+        notificationManager.cancel(CoinFloatNotification.PERMISSION_NOTIFICATION_ID)
         networkCallback?.let { cb ->
             runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(cb) }
         }

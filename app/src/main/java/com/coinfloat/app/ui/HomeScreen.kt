@@ -169,7 +169,7 @@ fun HomeContent(
         // One switch for the floating window, up top where the thumb finds it first.
         // "Shown" = service running AND window visible. Hidden from the notification counts as off here;
         // turning it on shows it again (or starts the service). Off stops the service entirely.
-        val overlayOn = isServiceActive && settings.isOverlayVisible
+        val overlayOn = isServiceActive && settings.isOverlayVisible && hasOverlayPermission
         // landscape / tablet: the switch moves under the big card (left column), so the list starts right under the header
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 680 && settings.selectedSymbols.size > 1
         val switchPart: @Composable () -> Unit = { Group {
@@ -177,14 +177,14 @@ fun HomeContent(
                 title = "시세창",
                 subtitle = when {
                     overlayOn -> "다른 앱 위에 ${settings.overlaySymbols.size}개 코인 표시 중"
-                    isServiceActive -> "알림에서 숨겨 둠 · 켜면 다시 보여요"
+                    isServiceActive && hasOverlayPermission -> "알림에서 숨겨 둠 · 켜면 다시 보여요"
                     else -> "켜면 다른 앱 위에 작은 가격 창이 떠요"
                 },
                 checked = overlayOn,
                 onCheckedChange = {
                     when {
                         !it -> onStopService()
-                        hasOverlayPermission || isServiceActive -> onShowOverlay()
+                        hasOverlayPermission -> onShowOverlay()
                         else -> { wantsOverlay = true; onOpenOverlayPermission() }
                     }
                 }
