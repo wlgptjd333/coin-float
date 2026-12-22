@@ -163,7 +163,7 @@ function readDoc(name, metaOnly) {
         if (!r.ok) throw new Error('동기화 오류 (' + r.status + ')');
         return r.json().then(function (d) {
             var f = d.fields || {};
-            return { at: +(f.at && f.at.integerValue) || 0, hash: f.hash && f.hash.stringValue || '', json: f.json && f.json.stringValue || null };
+            return { at: +(f.at && f.at.integerValue) || 0, hash: f.hash && f.hash.stringValue || '', json: f.json && f.json.stringValue || null, ut: d.updateTime || '' };
         });
     });
 }
@@ -181,15 +181,31 @@ function noteSkew(sent, got, updated) {
     if (Math.abs(s - skew) > 1000) { skew = s; lsSet(SKEW_KEY, s); }
 }
 function now() { return Date.now() + skew; }
-function writeDoc(name, text, hash, keepalive) {
+// A write used to replace the cloud copy whatever it had become since this device last looked: the upload when the page
+// hides went up without looking at all, so another device's edit saved in the last half minute (or while this page sat
+// unwatched) was overwritten by this device's older copy. A write now names the version it was based on (cond.ut, the
+// document's updateTime; cond.none: there was none) and Firestore refuses it when the document has moved on: the sync
+// then reads the newer copy and joins the two (merge below).
+var NEW_DOC = { none: true }, condOff = false;
+function writeDoc(name, text, hash, keepalive, cond) {
     var at = now(), from = isApp ? 'app' : 'web', sent = Date.now();
-    return api(docUrl(name) + '?mask.fieldPaths=at', {
+    var pre = condOff || !cond ? '' : cond.ut ? '&currentDocument.updateTime=' + encodeURIComponent(cond.ut) : cond.none ? '&currentDocument.exists=false' : '';
+    return api(docUrl(name) + '?mask.fieldPaths=at' + pre, {
         method: 'PATCH', keepalive: !!keepalive, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fields: { json: { stringValue: text }, hash: { stringValue: hash }, at: { integerValue: String(at) }, from: { stringValue: from } } })
     }).then(function (r) {
-        if (!r.ok) throw new Error('동기화 오류 (' + r.status + ')');
+        if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) {
+            var why = (j && j.error && j.error.status) || '';
+            if (pre && (r.status === 409 || r.status === 404 || why === 'FAILED_PRECONDITION' || why === 'ALREADY_EXISTS')) {
+                var e = new Error('동기화 오류 (' + r.status + ')'); e.conflict = true; throw e;
+            }
+            // a condition the server would not take at all: write as before rather than never again
+            if (pre && r.status === 400) { condOff = true; return writeDoc(name, text, hash, keepalive); }
+            throw new Error('동기화 오류 (' + r.status + ')');
+        });
         var got = Date.now();
-        return r.json().then(function (d) { noteSkew(sent, got, d && d.updateTime); }, function () { /* saved all the same */ }).then(function () { return at; });
+        return r.json().then(function (d) { noteSkew(sent, got, d && d.updateTime); return { at: at, ut: (d && d.updateTime) || '' }; },
+            function () { return { at: at, ut: '' }; });     // saved all the same
     });
 }
 
@@ -245,7 +261,7 @@ var lsGen = 0, chartMemo = null, alertsApp = !!(B && typeof B.alertsGet === 'fun
 })();
 function alertsRaw() { if (!alertsApp) return ''; try { return String(B.alertsGet('')); } catch (e) { return null; } }
 DOCS.push({
-    name: 'chart',
+    name: 'chart', reloads: true,
     get: function () {
         mirrorFav();
         var gen = lsGen, al = alertsRaw();
@@ -303,69 +319,190 @@ function fail(e) { lastError = errText(e); console.warn('sync', lastError); refr
 // Settings over the document limit cannot go up until they change: the poll used to find them "changed" every 30 s and ask
 // the cloud for its copy (a request, and the whole text measured again) only for the upload to refuse them once more.
 var BIG_MSG = '설정이 너무 커서 자동 동기화하지 못해요 (파일로 옮겨 주세요)', tooBig = {};
-function upload(doc, text, hash, keepalive) {
+// ---- joining two copies ----------------------------------------------------------------------------------------------
+// When both this device and the cloud had changed a document since the last sync, the newer copy used to replace the other
+// whole: an alert edited on one device was lost to an unrelated chart setting changed on the other a minute later (and the
+// reverse). A document is now a set of items, a chart setting (one cf. key), an alert rule (by id) or a field of the app
+// document, and the sync keeps what the last copy both sides agreed on held of each (its hash: `base`, a few kB). An item
+// that only one side changed comes from that side; only an item both changed goes to the newer edit.
+function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+function canon(v) {                    // the same value written by the app (Kotlin) and the web: the same text
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+    return v === undefined ? 'null' : JSON.stringify(v);
+}
+function alertKey(r) { return r && typeof r.id === 'string' && r.id ? 'a' + r.id : 'a~' + cyrb53(canon(r)); }
+function itemsOf(name, o) {
+    var it = {};
+    if (!o || typeof o !== 'object') return it;
+    if (name !== 'chart') { Object.keys(o).forEach(function (k) { it['f' + k] = o[k]; }); return it; }
+    var ls = o.ls && typeof o.ls === 'object' ? o.ls : {};
+    Object.keys(ls).forEach(function (k) { it['l' + k] = ls[k]; });
+    (Array.isArray(o.alerts) ? o.alerts : []).forEach(function (r) { var k = alertKey(r); if (!has(it, k)) it[k] = r; });
+    return it;
+}
+function parse(text) { try { var o = JSON.parse(text); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
+function baseOf(name, o) {
+    if (typeof o === 'string') o = parse(o);
+    if (!o) return null;
+    var it = itemsOf(name, o), b = {};
+    Object.keys(it).forEach(function (k) { b[k] = cyrb53(canon(it[k])); });
+    return b;
+}
+// '' stands for "not there"; an item may have two agreed forms (the cloud's text and this device's after applying it)
+function inBase(base, k, h) { var b = has(base, k) ? base[k] : ''; return Array.isArray(b) ? b.indexOf(h) >= 0 : b === h; }
+function joinBase(a, b) {
+    var out = {};
+    Object.keys(a).concat(Object.keys(b)).forEach(function (k) {
+        var x = has(a, k) ? a[k] : '', y = has(b, k) ? b[k] : '';
+        out[k] = x === y ? x : [].concat(x, y);
+    });
+    return out;
+}
+function mergeDocs(name, mine, theirs, base, mineWins) {
+    var a = itemsOf(name, mine), b = itemsOf(name, theirs), pick = {};
+    Object.keys(a).concat(Object.keys(b)).forEach(function (k) {
+        if (has(pick, k)) return;
+        var ha = has(a, k) ? cyrb53(canon(a[k])) : '', hb = has(b, k) ? cyrb53(canon(b[k])) : '';
+        var useA = ha === hb ? true : inBase(base, k, ha) ? false : inBase(base, k, hb) ? true : mineWins;
+        var src = useA ? a : b;
+        pick[k] = has(src, k) ? { v: src[k] } : null;
+    });
+    var first = mineWins ? mine : theirs, second = mineWins ? theirs : mine;
+    var keep = function (k) { return has(pick, k) && pick[k] !== null; };
+    if (name !== 'chart') {
+        var out = {};
+        [first, second].forEach(function (o) { Object.keys(o).forEach(function (k) { if (!has(out, k) && keep('f' + k)) out[k] = pick['f' + k].v; }); });
+        return out;
+    }
+    var ls = {}, alerts = [], seen = {};
+    Object.keys(pick).filter(function (k) { return k.charAt(0) === 'l' && keep(k); }).map(function (k) { return k.slice(1); }).sort()
+        .forEach(function (n) { ls[n] = pick['l' + n].v; });
+    [first, second].forEach(function (o) {
+        (Array.isArray(o.alerts) ? o.alerts : []).forEach(function (r) { var k = alertKey(r); if (!seen[k] && keep(k)) { seen[k] = 1; alerts.push(pick[k].v); } });
+    });
+    return { kind: mine.kind, v: mine.v, ls: ls, alerts: alerts };
+}
+
+function upload(doc, text, hash, keepalive, cond) {
     if (bytes(text) >= MAX_BYTES) { tooBig[doc.name] = hash; return Promise.reject(new Error(BIG_MSG)); }
     var my = epoch;
-    return writeDoc(doc.name, text, hash, keepalive).then(function (at) {
-        if (my !== epoch) return;
-        if (state && state.docs) { state.docs[doc.name] = { rev: at, hash: hash }; saveState(); }
+    return writeDoc(doc.name, text, hash, keepalive, cond).then(function (w) {
+        if (my !== epoch) return null;
+        if (state && state.docs) { state.docs[doc.name] = { rev: w.at, hash: hash, ut: w.ut, base: baseOf(doc.name, text) }; saveState(); }
         lastDone = Date.now(); lastError = '';
+        return w;
     });
 }
-// one document: the cloud or this device moved since the last sync, whichever did goes to the other; if both did, the newer wins
-function syncDoc(doc) {
+// After a cloud copy is applied, what this device then holds counts as "in sync" (the app and the page tidy what they are
+// given). The chart settings reload the page and this happens at the next start; the app document is saved by the app in
+// the background, so it happens a moment later. It used to wait for the next full sync (start-up, or a return after 30 s
+// away): the poll skipped the document meanwhile, and a change to the floating window made in between never went up.
+var SETTLE_MS = 3000;
+function settled(st) { return !st.settleAt || Date.now() - st.settleAt >= SETTLE_MS; }
+function settle(doc, st, text, hash) {
+    if (doc.name === 'chart' && CF._syncDirty) {
+        // Local v1.65+ default upgrade replaced a pulled pre-v1.65 cloud setup: upload it instead of settling old data
+        CF._syncDirty = false;
+        var s = state.docs[doc.name] = { rev: st.rev, ut: st.ut, hash: '', base: st.base };
+        saveState();
+        return s;
+    }
+    var mineNow = st.base ? baseOf(doc.name, text) : null;
+    state.docs[doc.name] = { rev: st.rev, ut: st.ut, hash: hash, base: st.base && mineNow ? joinBase(st.base, mineNow) : null };
+    saveState();
+    lastDone = Date.now(); lastError = '';
+    return null;
+}
+function settleSoon(doc) {
+    var my = epoch;
+    setTimeout(function () {
+        var st = my === epoch && state && state.docs && state.docs[doc.name];
+        if (st && st.settle) { var t = doc.get(); settle(doc, st, t, hashOf(t)); }
+    }, SETTLE_MS);
+}
+// When this device's change was made, on the sync's clock. A change no poll saw being made (a value written at start-up
+// before the first check, an alert the app switched off while the page was away) has no known time and counts as older
+// than the cloud's: it used to count as made "now", so a phone opened after a week overwrote the week's edits from other
+// devices with what it wrote at start-up (a default changed by an update).
+function mineAt(st) { return st.changed ? st.changed + skew : 0; }
+
+// one document: the cloud or this device moved since the last sync, whichever did goes to the other; if both did, they are
+// joined. `quiet`: the page is hiding, so nothing that reloads it. `again`: a write refused because the cloud moved on
+// meanwhile is tried once more with the newer copy.
+function syncDoc(doc, quiet, again) {
     if (!state || !state.docs) return Promise.resolve();
     var text = doc.get(), hash = hashOf(text), st = state.docs[doc.name];
-    if (st && st.settle) {             // the page just came back from applying the cloud copy: what it holds now is "in sync"
-        if (doc.name === 'chart' && CF._syncDirty) {
-            // Local v1.65+ default upgrade replaced a pulled pre-v1.65 cloud setup: upload it instead of settling old data
-            CF._syncDirty = false;
-            st = state.docs[doc.name] = { rev: st.rev, hash: '' };
-            saveState();
-        } else {
-            state.docs[doc.name] = { rev: st.rev, hash: hash }; saveState();
-            lastDone = Date.now(); lastError = '';
-            return Promise.resolve();
-        }
+    if (st && st.settle) {             // the cloud copy was just applied: what this device holds now is "in sync"
+        if (!settled(st)) return Promise.resolve();
+        st = settle(doc, st, text, hash);
+        if (!st) return Promise.resolve();
     }
     if (st && st.force) return upload(doc, text, hash);        // "새로 시작" here: whatever the cloud holds is from before
     var my = epoch;
+    var retry = function (e) { if (e && e.conflict && !again && my === epoch) return syncDoc(doc, quiet, true); throw e; };
+    var holds = function () { return !!doc.reloads && (quiet || sheetOpen()); };
     return readDoc(doc.name, true).then(function (meta) {
         if (my !== epoch || !state || !state.docs) return null;
         if (!st) {                     // a kind of settings this device has not synced yet (added by an update)
-            if (!meta) return upload(doc, text, hash);
-            state.docs[doc.name] = { rev: meta.at, hash: hash }; saveState();
+            if (!meta) return upload(doc, text, hash, false, NEW_DOC).catch(retry);
+            state.docs[doc.name] = { rev: meta.at, hash: hash, ut: meta.ut }; saveState();
             return null;
         }
         var cloudMoved = !!meta && meta.at !== st.rev, localMoved = hash !== st.hash;
         // the cloud already holds exactly this (another tab of this browser uploaded the same settings, or an upload whose
         // answer was lost went through): nothing to send. Both moving used to upload the same text once more.
-        if (cloudMoved && meta.hash === hash) { state.docs[doc.name] = { rev: meta.at, hash: hash }; saveState(); lastDone = Date.now(); lastError = ''; return null; }
-        // a change not seen by the poll yet was made just now
-        if (!meta || (localMoved && !cloudMoved)) return upload(doc, text, hash);
-        if (localMoved && cloudMoved && (st.changed || Date.now()) + skew >= meta.at) {
-            if (doc.name !== 'chart') return upload(doc, text, hash);
-            // a page left open from before another device's "새로 시작" must not bring the old settings back
-            return readDoc(doc.name).then(function (full) {
-                if (my !== epoch) return null;
-                var ls = null; try { ls = JSON.parse(full.json).ls; } catch (e) { /* unreadable: ours goes up */ }
-                if (!SD.startedOverSince(ls)) return upload(doc, text, hash);
-                return sheetOpen() ? null : applyCloud(doc, full);
-            });
+        if (cloudMoved && meta.hash === hash) {
+            state.docs[doc.name] = { rev: meta.at, hash: hash, ut: meta.ut, base: baseOf(doc.name, text) }; saveState();
+            lastDone = Date.now(); lastError = ''; return null;
         }
+        if (!meta) return upload(doc, text, hash, false, NEW_DOC).catch(retry);
+        if (localMoved && !cloudMoved) return upload(doc, text, hash, false, { ut: meta.ut }).catch(retry);
+        if (!cloudMoved) { lastDone = Date.now(); lastError = ''; return null; }
         // applying the chart settings reloads the page: never while a settings sheet is open (it closed under the finger,
-        // one tap at a time). The next sync after the sheet closes picks it up.
-        if (cloudMoved && doc.name === 'chart' && sheetOpen()) return null;
-        if (cloudMoved) return readDoc(doc.name).then(function (full) { return my === epoch ? applyCloud(doc, full) : null; });
-        lastDone = Date.now(); lastError = '';
-        return null;
+        // one tap at a time), nor while the page hides. The next sync picks it up.
+        if (holds()) return null;
+        return readDoc(doc.name).then(function (full) {
+            if (my !== epoch || !full || !full.json) return null;
+            if (!localMoved) return applyCloud(doc, full, hash);
+            return join(doc, st, text, hash, full, holds);
+        }).catch(retry);
     });
 }
-function applyCloud(doc, full) {
+// both moved since the last sync
+function join(doc, st, text, hash, full, holds) {
+    var my = epoch, mine = parse(text), theirs = parse(full.json);
+    // a page left open from before another device's "새로 시작" must not bring the old settings back
+    if (doc.name === 'chart' && theirs && SD.startedOverSince(theirs.ls)) return applyCloud(doc, full, hash);
+    var wins = mineAt(st) >= full.at;
+    if (!st.base || !mine || !theirs || mine.kind !== theirs.kind || mine.v !== theirs.v) {
+        // nothing kept of the last sync (state from an older version) or a copy that cannot be read: the newer one, whole
+        return wins ? upload(doc, text, hash, false, { ut: full.ut }) : applyCloud(doc, full, hash);
+    }
+    var merged = JSON.stringify(mergeDocs(doc.name, mine, theirs, st.base, wins));
+    if (merged === text) return upload(doc, text, hash, false, { ut: full.ut });
+    if (merged === full.json) return applyCloud(doc, full, hash);
+    if (hashOf(doc.get()) !== hash) return null;           // edited here meanwhile: the next sync joins that too
+    return upload(doc, merged, hashOf(merged), false, { ut: full.ut }).then(function (w) {
+        if (!w || my !== epoch || !state || !state.docs) return null;
+        // edited here while the joined copy was going up: applying it now would wipe that edit. The sync joins again from
+        // the last agreed copy instead (the cloud has moved on to the joined one, this device has moved on too).
+        if (hashOf(doc.get()) !== hash || holds()) { state.docs[doc.name] = st; saveState(); return null; }
+        return applied(doc, w.at, w.ut, merged);
+    });
+}
+// `was`: the hash of what this device held when the sync began. Changed since (an edit made while the cloud copy was
+// downloading), the copy is not applied: it used to replace the whole of this device's settings, the new edit with them.
+function applyCloud(doc, full, was) {
     if (!full || !full.json) return null;
-    if (state && state.docs) { state.docs[doc.name] = { rev: full.at, settle: true }; saveState(); }
+    if (was != null && hashOf(doc.get()) !== was) return null;
+    return applied(doc, full.at, full.ut, full.json);
+}
+function applied(doc, at, ut, text) {
+    if (state && state.docs) { state.docs[doc.name] = { rev: at, ut: ut, settle: true, settleAt: Date.now(), base: baseOf(doc.name, text) }; saveState(); }
     lastDone = Date.now(); lastError = '';
-    doc.set(full.json);                // the chart settings reload the page here
+    if (!doc.reloads) settleSoon(doc);
+    doc.set(text);                     // the chart settings reload the page here
     return null;
 }
 var deleting = false;
@@ -392,7 +529,7 @@ function firstSync() {
             var up = Promise.resolve();
             metas.forEach(function (x) {
                 var text = x.doc.get(), hash = hashOf(text);
-                if (x.meta) state.docs[x.doc.name] = { rev: x.meta.at, hash: hash }; else up = up.then(function () { return upload(x.doc, text, hash); });
+                if (x.meta) state.docs[x.doc.name] = { rev: x.meta.at, hash: hash, ut: x.meta.ut, base: baseOf(x.doc.name, text) }; else up = up.then(function () { return upload(x.doc, text, hash); });
             });
             return up.then(function () { if (my !== epoch) return; saveState(); lastDone = Date.now(); lastError = ''; end(my); refreshRow(); });
         }
@@ -426,6 +563,14 @@ function chooseCopy(metas) {
         })
     ]);
 }
+// the time of the edit, not of the poll that saw it upload: while uploads fail (offline) the poll runs every 30 s, and
+// stamping each run made an edit from hours ago look newer than another device's later change
+function noteEdit(st, hash) { if (st.pend !== hash) { st.pend = hash; st.changed = Date.now(); saveState(); } }
+// "지금 동기화" right after an edit: that edit was made now (the poll may not have seen it yet)
+function noteEdits() {
+    if (!state || !state.docs) return;
+    DOCS.forEach(function (d) { var st = state.docs[d.name]; if (st && !st.settle) { var h = hashOf(d.get()); if (h !== st.hash) noteEdit(st, h); } });
+}
 // A change on this device only needs to compare locally; the network is used when something actually changed.
 function poll(flush) {
     if (!session || busy || deleting) return;
@@ -443,21 +588,25 @@ function poll(flush) {
     if (!flush && DOCS.some(function (d) { return !state.docs[d.name] && tooBig[d.name] !== hashOf(d.get()); })) { syncAll(); return; }
     var changed = [];
     DOCS.forEach(function (d) {
-        var st = state.docs[d.name]; if (!st || st.settle) return;
+        var st = state.docs[d.name]; if (!st) return;
         var text = d.get(), hash = hashOf(text);
+        if (st.settle) { if (!settled(st)) return; st = settle(d, st, text, hash); if (!st) return; }
         if (hash === st.hash) return;
         if (tooBig[d.name] === hash) { if (!flush && lastError !== BIG_MSG) { lastError = BIG_MSG; refreshRow(); } return; }
-        // the time of the edit, not of this poll: while uploads fail (offline) the poll runs every 30 s, and stamping each
-        // run made an edit from hours ago look newer than another device's later change
-        if (st.pend !== hash) { st.pend = hash; st.changed = Date.now(); saveState(); }
+        noteEdit(st, hash);
         changed.push({ d: d, st: st, text: text, hash: hash });
     });
     if (!changed.length) return;
     var my = begin();
     var failed = function (c) { return function (e) { if (my !== epoch) return; if (state && state.docs && state.docs[c.d.name] === c.st) { c.st.failed = true; saveState(); } fail(e); }; };
     if (flush) {
+        // one request, on condition that the cloud is still the copy this device last saw (see writeDoc); if it has moved
+        // on, the two are joined, without reloading the hiding page (the rest waits for the next sync)
         Promise.all(changed.map(function (c) {
-            var job = c.st.failed ? syncDoc(c.d) : upload(c.d, c.text, c.hash, bytes(c.text) < 40000);
+            var job = c.st.failed ? syncDoc(c.d, true) : upload(c.d, c.text, c.hash, bytes(c.text) < 40000, { ut: c.st.ut }).catch(function (e) {
+                if (e && e.conflict && my === epoch) return syncDoc(c.d, true, true);
+                throw e;
+            });
             return job.then(refreshRow, failed(c));
         })).then(function () { end(my); refreshRow(); }, function () { end(my); });
         return;
@@ -639,7 +788,7 @@ window.CF_CLOUD = {
         if (!session) {
             return [CF.sectionTitle('Google 계정'), CF.noteRow('앱과 웹의 설정을 똑같이 맞춰요.'), isApp ? row('Google로 계속하기', '', appSignIn) : webButton()];
         }
-        statusRow = row('지금 동기화', statusText(), function () { syncAll().then(function () { CF.toast(lastError || '동기화했어요'); }); });
+        statusRow = row('지금 동기화', statusText(), function () { noteEdits(); syncAll().then(function () { CF.toast(lastError || '동기화했어요'); }); });
         return [
             CF.sectionTitle('Google 계정 · ' + esc(session.email)),
             statusRow,
