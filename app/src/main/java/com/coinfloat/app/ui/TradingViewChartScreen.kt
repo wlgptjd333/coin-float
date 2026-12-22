@@ -1292,10 +1292,7 @@ internal fun parseCandleClose(arg: String): CandleClose? {
 }
 
 private fun WebView.loadChart(symbol: String, interval: String, force: String? = null) {
-    val safeSymbol = ChartInterval.sanitizeSymbol(symbol)
-    val safeInterval = ChartInterval.normalize(interval)
-    val safeForce = force?.let { ChartInterval.normalize(it) }.orEmpty()
-    evaluateJavascript("window.loadSymbol && window.loadSymbol('$safeSymbol','$safeInterval','$safeForce');", null)
+    evaluateJavascript(ChartInterval.loadScript(symbol, interval, force), null)
 }
 
 /**
@@ -1744,8 +1741,7 @@ private fun createChartWebView(
                 super.onPageFinished(view, url)
                 val sym = symbol()
                 view?.tag = sym
-                view?.loadChart(sym, defaultInterval(), forceInterval())
-                view?.evaluateJavascript("window.setImmersive && window.setImmersive(${immersive()});", null)
+                view?.evaluateJavascript(ChartInterval.startScript(sym, defaultInterval(), forceInterval(), immersive()), null)
                 if (view != null) onLoaded(view)
             }
 
