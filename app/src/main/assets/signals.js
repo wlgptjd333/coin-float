@@ -287,17 +287,33 @@ function lvBars(iv) {
     return CF.hlCoin(sym).then(function (coin) { return CF.hlPost({ type: 'candleSnapshot', req: { coin: coin, interval: iv, startTime: end - span, endTime: end } }); })
         .then(function (a) { return (Array.isArray(a) ? a : []).slice(-2).map(function (k) { return { t: k.t, o: +k.o, h: +k.h, l: +k.l }; }); });
 }
+// The levels are the previous day's and week's high and low and the current ones' opens: none of them can change until
+// the day (or the week) is over. They were downloaded again every 10 minutes all day (at each candle open), and on every
+// return to a coin. Once both current candles are in, the levels are kept until the next one starts (the last 4 coins);
+// a coin with no previous day yet, or an answer from before the new day began, is asked again every 10 minutes.
+var LV_KEEP = { m: {}, order: [] };
+function lvWhole(d, w, now) { return !!(d && w && d.cur.t <= now && now < d.cur.t + 86400000 && w.cur.t <= now && now < w.cur.t + 7 * 86400000); }
+function lvKeep(sym, e) {
+    var o = LV_KEEP.order, i = o.indexOf(sym); if (i >= 0) o.splice(i, 1);
+    o.push(sym); LV_KEEP.m[sym] = e;
+    while (o.length > 4) delete LV_KEEP.m[o.shift()];
+}
 function lvLoad() {
-    var sym = CF.symbol(), today = new Date().toISOString().slice(0, 10);
-    if (lv.sym === sym && lv.day === today && Date.now() - lv.at < 600000) return;
-    if (lv.sym !== sym) lv.d = lv.w = null;                           // another coin: never draw the last one's levels
+    var sym = CF.symbol(), now = Date.now(), today = new Date(now).toISOString().slice(0, 10);
+    if (lv.sym === sym && lv.day === today && (lvWhole(lv.d, lv.w, now) || now - lv.at < 600000)) return;
+    if (lv.sym !== sym) {
+        lv.d = lv.w = null;                                           // another coin: never draw the last one's levels
+        var k = LV_KEEP.m[sym];
+        if (k && lvWhole(k.d, k.w, now)) { lv.seq++; lv.sym = sym; lv.day = today; lv.at = now; lv.d = k.d; lv.w = k.w; CF.redrawNow(); CF.scheduleLegend(); return; }
+    }
     var seq = ++lv.seq;
-    lv.sym = sym; lv.day = today; lv.at = Date.now();
+    lv.sym = sym; lv.day = today; lv.at = now;
     Promise.all([lvBars('1d'), lvBars('1w')]).then(function (r) {
         if (seq !== lv.seq) return;
         // [previous, current] of each
         lv.d = r[0].length === 2 ? { prev: r[0][0], cur: r[0][1] } : null;
         lv.w = r[1].length === 2 ? { prev: r[1][0], cur: r[1][1] } : null;
+        if (lvWhole(lv.d, lv.w, Date.now())) lvKeep(sym, { d: lv.d, w: lv.w });
         CF.redrawNow(); CF.scheduleLegend();
     }, function () { if (seq === lv.seq) lv.at = 0; });
 }
@@ -464,5 +480,5 @@ CF.legendItems(function (i) {
 });
 // SC comes from 1h candles: on long intervals no candle opens for hours, so new closed hours are looked for every 10 minutes
 setInterval(function () { if (CF.ind.exh && CF.active() && !document.hidden) exhSync(); }, 10 * 60000);
-window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute, scLoad: scLoad };
+window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute, scLoad: scLoad, lvLoad: lvLoad };
 })();

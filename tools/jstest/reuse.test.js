@@ -241,3 +241,55 @@ test('open interest: a history whose older part never came is not kept', async f
     feat.stop(); o.now.t += 60000; feat.start(); await tick();
     assert.equal(oiHist(o.gets), 2, 'started over');
 });
+
+// ---- signals.js: the previous day's and week's levels ---------------------------------------------------------------------
+test('key levels: not downloaded again until a new day starts, and kept for the last coins', async function () {
+    var calls = [], clock = Date.UTC(2026, 0, 7, 3, 0), D = 86400000, sym = 'BTCUSDT', noop = function () {};
+    function bars(iv) {
+        var day = Math.floor(clock / D) * D, cur = iv === '1w' ? (Math.floor((clock / D + 3) / 7) * 7 - 3) * D : day, step = iv === '1w' ? 7 * D : D;
+        return [[cur - step, '1', '3', '0.5', '2'], [cur, '2', '2.5', '1.5', '2']];
+    }
+    var CF = {
+        C: {}, ind: { levels: true }, defineSettings: noop, onData: noop, legendItems: noop, scheduleLegend: noop, redrawNow: noop,
+        S: function () { return { sc: false, day: true, week: true }; }, candles: function () { return []; }, secs: function () { return 900; }, interval: function () { return '15m'; },
+        symbol: function () { return sym; }, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + 900; },
+        json: function (u) { calls.push(u); return Promise.resolve(bars(/interval=1w/.test(u) ? '1w' : '1d')); }
+    };
+    var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: Object.assign(function (t) { return new Date(t); }, { now: function () { return clock; }, UTC: Date.UTC }), document: { hidden: false } };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
+    var S = ctx.window.__sig;
+    S.lvLoad(); await tick();
+    assert.equal(calls.length, 2);
+    assert.equal(S.lv.d.prev.h, 3);
+    for (var i = 0; i < 12; i++) { clock += 15 * 60000; S.lvLoad(); await tick(); }         // three hours of candle opens
+    assert.equal(calls.length, 2, 'the same day: nothing new to download');
+    sym = 'ETHUSDT'; S.lvLoad(); await tick();
+    assert.equal(calls.length, 4);
+    sym = 'BTCUSDT'; S.lvLoad(); await tick(); sym = 'ETHUSDT'; S.lvLoad(); await tick();
+    assert.equal(calls.length, 4, 'back and forth between coins');
+    assert.ok(S.lv.d && S.lv.w, 'the kept levels are drawn');
+    clock = Date.UTC(2026, 0, 8, 0, 1); S.lvLoad(); await tick();
+    assert.equal(calls.length, 6, 'a new day');
+    sym = 'BTCUSDT'; S.lvLoad(); await tick();
+    assert.equal(calls.length, 8, 'the kept levels of the day before are not used');
+});
+
+test('key levels: an answer from before the new day began is asked again 10 minutes later', async function () {
+    var calls = 0, clock = Date.UTC(2026, 0, 8, 0, 0, 1), D = 86400000, noop = function () {};
+    var CF = {
+        C: {}, ind: { levels: true }, defineSettings: noop, onData: noop, legendItems: noop, scheduleLegend: noop, redrawNow: noop,
+        S: function () { return { sc: false }; }, candles: function () { return []; }, secs: function () { return 900; }, interval: function () { return '15m'; },
+        symbol: function () { return 'BTCUSDT'; }, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + 900; },
+        json: function () { calls++; var y = Date.UTC(2026, 0, 7); return Promise.resolve([[y - D, '1', '3', '0.5', '2'], [y, '2', '2.5', '1.5', '2']]); }   // still yesterday's
+    };
+    var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: Object.assign(function (t) { return new Date(t); }, { now: function () { return clock; }, UTC: Date.UTC }), document: { hidden: false } };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
+    var S = ctx.window.__sig;
+    S.lvLoad(); await tick();
+    clock += 5 * 60000; S.lvLoad(); await tick();
+    assert.equal(calls, 2);
+    clock += 6 * 60000; S.lvLoad(); await tick();
+    assert.equal(calls, 4);
+});
