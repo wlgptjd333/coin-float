@@ -111,3 +111,26 @@ test('the same through the app\'s own border handle', function () {
     s.ctx.relayout();
     assert.deepEqual(s.sf(), [1, 0.3, 0.05, 0.4, 0.2]);
 });
+
+// each line of a pane: V visible or h hidden, then L when its last value shows on the axis
+function lines(s, p) { return s.chart._panes[p].series.map(function (se) { return (se.opts.visible ? 'V' : 'h') + (se.opts.lastValueVisible ? 'L' : '-'); }).join(' '); }
+
+test('a folded pane dragged open by its border shows its lines again (the CVD line stayed hidden)', function () {
+    var s = panes({ rsi: true, cvd: true, liq: true });
+    assert.equal(lines(s, 2), 'h- h- h- h-', 'folded: delta bars, spot CVD, CVD, liquidations hidden');
+    var fresh = panes({ rsi: true, cvd: true, liq: true });
+    fresh.ctx.paneAct('cvd', 'col');                      // opened from the menu: the pane is rebuilt
+    var want = lines(fresh, 2);
+    assert.equal(want, 'V- V- VL VL');
+    // the border handle (applyPaneResize): unfold, then the styles, no rebuild
+    var g = s.x.vis[1].g; s.ctx.unfold(g); s.ctx.applySubs();
+    assert.equal(lines(s, 2), want, 'the CVD line and the liquidation bars were left hidden, the CVD value off the axis');
+});
+
+test('a setting that hides a line still hides it after the pane is opened', function () {
+    var s = panes({ rsi: true, cvd: true, liq: true });
+    s.ctx.cfg.cvd.delta = false;
+    s.ctx.applySubs();
+    s.ctx.unfold(s.x.vis[1].g); s.ctx.applySubs();
+    assert.equal(lines(s, 2), 'h- V- VL VL', 'delta bars off by setting');
+});

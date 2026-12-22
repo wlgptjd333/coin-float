@@ -1095,6 +1095,8 @@ function subMember(key) {
         close: function () { ind[key] = false; LS.set('ind', ind); applyIndicators(); },
         mount: function (pane, sid) {
             var o = subLive[key] = SUBS[key].create(pane, sid);
+            // how each series came out, before folding hides it: unfold() puts it back (see there)
+            eachSeries(o, function (se) { try { var op = se.options(); se.__base = { visible: op.visible !== false, lastValueVisible: !!op.lastValueVisible }; } catch (e) { /* older engine */ } });
             if (sid && pane) eachSeries(o, function (se) { try { se.priceScale().applyOptions({ scaleMargins: PANE_MARGINS }); } catch (e) { /* ignore */ } });
             if (SUBS[key].style) SUBS[key].style(o);
             if (candles.length) { ungate(); SUBS[key].setData(o); }
@@ -1342,8 +1344,16 @@ function paneAct(k, act) {
     relayout(true);
     syncFeatures();
 }
-// merging into a folded pane opens it: the indicator just put there would otherwise vanish into the fold
-function unfold(g) { g.forEach(function (x) { delete paneLay.col[x]; }); }
+// merging into a folded pane opens it: the indicator just put there would otherwise vanish into the fold.
+// Folding hid each line; a pane dragged open by its border is not rebuilt, and the styles (which run next) set only
+// the lines that a setting can hide, so the CVD, RSI and MACD lines and their last values stayed hidden in the open pane.
+// Every line goes back to how it was made, and the styles then apply the settings, as on a rebuild.
+function unfold(g) {
+    g.forEach(function (x) {
+        delete paneLay.col[x];
+        memberSeries(x).forEach(function (se) { if (se.__base) { try { se.applyOptions(se.__base); } catch (e) { /* gone */ } } });
+    });
+}
 // a drop from the drag handle: t = { main: true } (over the candles) | { join: visible pane index } | { gap: insert before
 // visible pane index (= count: at the end) }. One indicator moves, like dragging a legend in TradingView.
 function paneMoveTo(k, t) {
