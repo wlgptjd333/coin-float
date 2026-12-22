@@ -209,3 +209,28 @@ test('a failed download of the hours is asked again after a short wait, not at e
     assert.equal(calls, 2, 'asked again after the wait');
     assert.equal(S.sc.hours.length, 1499);
 });
+
+test('a new closed hour asks only for the hours since the last kept one, and the hours are the full answer\'s', async function () {
+    var clock = Date.UTC(2026, 0, 5, 10, 10), H = 3600000, urls = [];
+    function answer(url) {                                                // Binance: the forming hour last, from startTime on when given
+        var q = new URL(url).searchParams, limit = +q.get('limit'), cur = Math.floor(clock / H) * H, out = [];
+        var from = q.get('startTime') ? +q.get('startTime') : cur - (limit - 1) * H;
+        for (var t = from; t <= cur && out.length < limit; t += H) { var k = t / H; out.push([t, '100', String(101 + k % 5), String(99 - k % 7), '100', String(10 + k % 11), 0, String(1000 + k % 13), 0, String(5 + k % 3)]); }
+        return out;
+    }
+    var env = { Date: { now: function () { return clock; } }, fetch: function (u) { urls.push(u); var r = answer(u); return Promise.resolve({ ok: true, json: function () { return r; } }); } };
+    var S = load(60, candles(100, 60), env), tick = function () { return new Promise(function (r) { setImmediate(r); }); };
+    S.scLoad(); await tick();
+    assert.equal(urls.length, 1); assert.match(urls[0], /limit=1500$/);
+    for (var h = 1; h <= 3; h++) {                                        // three more hours close, one at a time
+        clock += H; S.scLoad(); await tick();
+        assert.equal(urls.length, 1 + h);
+        assert.match(urls[h], /startTime=\d+&limit=[23]$/, urls[h]);
+    }
+    var full = answer('https://x/?limit=1500').slice(0, -1).map(function (k) { return { t: k[0] / 1000, h: +k[2], l: +k[3], v: +k[5], b: +k[9], q: +k[7] }; });
+    assert.equal(S.sc.hours.length, 1499);
+    assert.deepEqual(JSON.parse(JSON.stringify(S.sc.hours)), full);
+    // away from the coin long enough that a page would not cover it: downloaded whole
+    clock += 1450 * H; S.scLoad(); await tick();
+    assert.match(urls[urls.length - 1], /limit=1500$/);
+});

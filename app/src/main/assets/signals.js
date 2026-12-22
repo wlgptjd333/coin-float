@@ -100,7 +100,7 @@ function exhCompute() {
 var PURPLE = '#B388FF';
 var sc = { sym: '', at: 0, seq: 0, hours: [], key: '', list: [], byTime: {}, hitsOf: null, hits: [] };
 // the closed hours of the last 4 coins: switching back and forth downloaded each coin's 1,500 hours every time
-var SC_KEEP = { m: {}, order: [] };
+var SC_KEEP = { m: {}, order: [] }, SC_HOURS = 1499;                 // the closed hours of a 1,500-candle answer
 function scKept(sym) { var h = SC_KEEP.m[sym]; return h && h.length ? h : null; }
 function scKeep(sym, hours) {
     var o = SC_KEEP.order, i = o.indexOf(sym); if (i >= 0) o.splice(i, 1);
@@ -140,10 +140,21 @@ function scLoad() {
         sc.key = ''; scKeep(sym, sc.hours);
         return;                                                       // exhSync computes the marks right after this
     }
-    CF.json('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=1500')
+    // Each new closed hour downloaded all 1,500 again (about 200 KB an hour on any chart but 1h, with the default marks
+    // on). The hours kept for this coin are completed instead: only the hours since the last kept one are asked for, and
+    // the newest SC_HOURS closed ones are what the full answer would give.
+    var base = sc.hours.length ? sc.hours : (scKept(sym) || []), lastT = base.length ? base[base.length - 1].t : 0;
+    var nh = lastT ? Math.floor(Date.now() / 3600000) - lastT / 3600 : Infinity;   // hours after the last kept one, the forming one included
+    var tail = nh >= 1 && nh < SC_HOURS - 100;
+    CF.json('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=1h' + (tail ? '&startTime=' + (lastT + 3600) * 1000 + '&limit=' + (nh + 1) : '&limit=1500'))
         .then(function (rows) {
             if (seq !== sc.seq || !Array.isArray(rows)) return;
-            sc.hours = rows.slice(0, -1).map(function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], v: +k[5], b: +k[9], q: +k[7] }; });   // closed hours
+            var hr = function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], v: +k[5], b: +k[9], q: +k[7] }; };
+            if (tail) {
+                var now = Date.now() / 1000, add = rows.map(hr).filter(function (x) { return x.t > lastT && x.t + 3600 <= now; });
+                var all = base.concat(add);
+                sc.hours = all.length > SC_HOURS ? all.slice(all.length - SC_HOURS) : all;
+            } else sc.hours = rows.slice(0, -1).map(hr);              // closed hours
             sc.key = ''; scKeep(sym, sc.hours); exhSync();
         }, function () {
             // asked again in RETRY_MS: clearing the time asked for the 1,500 hours again at every candle open (every

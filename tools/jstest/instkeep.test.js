@@ -128,3 +128,27 @@ test('a pane whose first load failed tries again from the minute poll, waiting l
     assert.equal(m.I.cbp.state, 'ok', 'the premium is there once the network is back');
     assert.equal(m.I.dv.state, 'ok', 'DVOL too');
 });
+
+test('missed polls (failed, or the computer asleep with the page open) leave no hole in the premium or DVOL panes', async function () {
+    var m = instCtx();
+    m.feats.cbp.start(); m.feats.dvol.start(); await tick(); await tick(); await tick();
+    assert.equal(m.I.cbp.state, 'ok'); assert.equal(m.I.dv.state, 'ok');
+    // a poll a minute later asks for what it always asked for
+    m.now.t += 60000; var was = m.gets.length;
+    m.polls.forEach(function (p) { p(); }); await tick(); await tick();
+    var first = m.gets.slice(was), n = Math.floor(m.now.t / 1000);
+    assert.ok(first.some(function (u) { return /klines/.test(u) && /limit=2$/.test(u); }), first.join(' | '));
+    assert.ok(first.some(function (u) { return /candles/.test(u) && Date.parse(new URL(u).searchParams.get('start')) / 1000 === n - 3 * 900; }), first.join(' | '));
+    // two hours with no poll, then one: every bucket since the last kept one comes
+    m.now.t += 2 * 3600000; was = m.gets.length;
+    for (var i = 0; i < m.cs.length; i++) m.cs[i] = { time: m.cs[i].time + 8 * 900 };
+    m.polls.forEach(function (p) { p(); }); await tick(); await tick();
+    var top = Math.floor(m.now.t / 1000 / 900) * 900;
+    for (var t = top - 9 * 900; t <= top; t += 900) {
+        assert.ok(m.I.cbp.bn.some(function (r) { return r[0] === t; }), 'Binance bucket ' + t);
+        assert.ok(m.I.cbp.cb.some(function (r) { return r[0] === t; }), 'Coinbase bucket ' + t);
+    }
+    var dvTop = Math.floor(m.now.t / 3600000) * 3600;
+    for (var h = dvTop - 2 * 3600; h <= dvTop; h += 3600) assert.ok(m.I.dv.rows.some(function (r) { return r[0] === h; }), 'DVOL hour ' + h);
+    assert.equal(m.gets.length - was, 3, 'still one request a side');
+});

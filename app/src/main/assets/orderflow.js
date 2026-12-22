@@ -1223,8 +1223,10 @@ function sweepOld(open) {
 // feature turned off for good, or simply off at that moment, stayed on the phone forever (megabytes per coin and day).
 // Now it runs for each store the phone holds, used or not, once the chart is on screen; a store never created is not
 // created for it (that would be an empty database on every phone).
+// Off screen it waits for the chart to come back (it woke the page every 10 minutes to look).
+var sweepWait = false;
 function sweepKept() {
-    if (document.hidden || !CF.active()) { setTimeout(sweepKept, 10 * 60000); return; }
+    if (document.hidden || !CF.active()) { sweepWait = true; return; }
     var has = window.indexedDB && typeof indexedDB.databases === 'function'
         ? indexedDB.databases().then(function (l) { var n = {}; (l || []).forEach(function (x) { n[x.name] = 1; }); return n; }, function () { return null; })
         : Promise.resolve(null);
@@ -1234,6 +1236,7 @@ function sweepKept() {
     });
 }
 setTimeout(sweepKept, 30000);
+CF.onActive(function (on) { if (on && sweepWait) { sweepWait = false; setTimeout(sweepKept, 30000); } });
 function xcChanged() { if (CF.ind.cvd) CF.scheduleRefresh(true); }
 CF.cvdExtra(xcDelta);
 CF.onData(function (kind) { if (kind === 'all') xSync(); });
