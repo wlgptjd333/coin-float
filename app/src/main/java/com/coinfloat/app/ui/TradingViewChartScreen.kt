@@ -161,6 +161,7 @@ fun TradingViewChartScreen(
     webHolder: ChartWebHolder,
     pendingInterval: String? = null,
     onIntervalShown: () -> Unit = {},
+    onLeaveChart: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -301,6 +302,7 @@ fun TradingViewChartScreen(
             onOpenSymbolSearch = { showSearchSheet = true },
             onExitImmersive = ::leaveImmersive,
             onBackState = { webViewHolder.canGoBack = it },
+            onLeaveChart = onLeaveChart,
             onPickSymbol = onSymbolSelected,
             // Full screen sideways: keep the page (its ✕ and buttons at the edges) clear of the camera cutout
             modifier = Modifier
@@ -996,15 +998,15 @@ private fun MarketRow(
  */
 data class CandleClose(val interval: String, val closeAtMs: Long)
 
-private const val OPEN_ACCOUNT_JS = "window.CF && CF.openSync && CF.openSync();"
+private const val OPEN_ACCOUNT_JS = "window.CF && CF.openSync && CF.openSync(CF.leaveChart);"
 // waits (up to ~4 s) for the page to switch to the symbol the home screen opened, then opens its briefing
 private fun openBriefJs(symbol: String): String {
     val safe = ChartInterval.sanitizeSymbol(symbol)
-    return "(function(){var n=0;(function go(){if(window.CF&&CF.openBrief&&CF.symbol&&CF.symbol()==='$safe'){CF.openBrief();return;}if(++n<40)setTimeout(go,100);})();})();"
+    return "(function(){var n=0;(function go(){if(window.CF&&CF.openBrief&&CF.symbol&&CF.symbol()==='$safe'){CF.openBrief(false,CF.leaveChart);return;}if(++n<40)setTimeout(go,100);})();})();"
 }
 
 // opens chart settings with the 테마 list or the 상승 / 하락 색 row just below the sheet's header
-private fun openSettingsAtJs(what: String) = "window.openChartSettingsAt && window.openChartSettingsAt('${if (what == "updown") "updown" else "theme"}');"
+private fun openSettingsAtJs(what: String) = "window.openChartSettingsAt && window.openChartSettingsAt('${if (what == "updown") "updown" else "theme"}',window.CF && CF.leaveChart);"
 
 class ChartWebHolder {
     var view: WebView? = null
@@ -1014,6 +1016,8 @@ class ChartWebHolder {
     var onOpenSearch: () -> Unit = {}
     var onExitImmersive: () -> Unit = {}
     var onBackState: (Boolean) -> Unit = {}
+    /** Back on a sheet that another tab opened (홈 브리핑, 설정 테마 · 계정): return to that tab. */
+    var onLeaveChart: () -> Unit = {}
     /** A coin tapped in the page (시세 줄): the app opens it, so its header and picker follow. */
     var onPickSymbol: (String) -> Unit = {}
     /** The page's file input (settings import): opens the system file picker; the callback gets the picked file. */
@@ -1098,6 +1102,7 @@ class ChartWebHolder {
         onOpenSearch = {}
         onExitImmersive = {}
         onBackState = {}
+        onLeaveChart = {}
         onPickSymbol = {}
         onPickFile = { it.onReceiveValue(null) }
         onGoogleSignIn = { done -> done(false, "차트 화면을 다시 열어 주세요") }
@@ -1115,6 +1120,7 @@ private fun ChartWebView(
     onOpenSymbolSearch: () -> Unit,
     onExitImmersive: () -> Unit,
     onBackState: (Boolean) -> Unit,
+    onLeaveChart: () -> Unit,
     onPickSymbol: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1126,6 +1132,7 @@ private fun ChartWebView(
     val latestOpenSearch by rememberUpdatedState(onOpenSymbolSearch)
     val latestExit by rememberUpdatedState(onExitImmersive)
     val latestBackState by rememberUpdatedState(onBackState)
+    val latestLeaveChart by rememberUpdatedState(onLeaveChart)
     val latestPickSymbol by rememberUpdatedState(onPickSymbol)
 
     // <input type="file"> in the page (settings import): the picked file goes back to the page's callback; every
@@ -1155,6 +1162,7 @@ private fun ChartWebView(
         holder.onOpenSearch = { latestOpenSearch() }
         holder.onExitImmersive = { latestExit() }
         holder.onBackState = { latestBackState(it) }
+        holder.onLeaveChart = { latestLeaveChart() }
         holder.onPickSymbol = { latestPickSymbol(it) }
         holder.onPickFile = { callback ->
             pendingFile?.onReceiveValue(null)
@@ -1196,6 +1204,7 @@ private fun ChartWebView(
                         onOpenSymbolSearch = { holder.onOpenSearch() },
                         onExitImmersive = { holder.onExitImmersive() },
                         onBackState = { holder.onBackState(it) },
+                        onLeaveChart = { holder.onLeaveChart() },
                         onPickSymbol = { holder.onPickSymbol(it) },
                         onCandleClose = { holder.candleClose = parseCandleClose(it) },
                         onPickFile = { holder.onPickFile(it) },
@@ -1317,6 +1326,7 @@ private class ChartBridge(
     private val onOpenSearch: () -> Unit,
     private val onExitImmersive: () -> Unit,
     private val onBackState: (Boolean) -> Unit,
+    private val onLeaveChart: () -> Unit,
     private val onCandleClose: (String) -> Unit,
     private val onGoogleSignIn: ((Boolean, String) -> Unit) -> Unit,
     private val onPickSymbol: (String) -> Unit
@@ -1343,6 +1353,11 @@ private class ChartBridge(
     fun backState(arg: String?) {
         val consume = arg == "1"
         webView.post { onBackState(consume) }
+    }
+
+    @JavascriptInterface
+    fun leaveChart(arg: String?) {
+        webView.post { onLeaveChart() }
     }
 
     // The chart page has no long-press menu (it would fight the chart gestures), so the settings import's "paste" button
@@ -1636,6 +1651,7 @@ private fun createChartWebView(
     onOpenSymbolSearch: () -> Unit,
     onExitImmersive: () -> Unit,
     onBackState: (Boolean) -> Unit,
+    onLeaveChart: () -> Unit,
     onCandleClose: (String) -> Unit,
     onRendererGone: () -> Unit,
     forceInterval: () -> String? = { null },
@@ -1685,7 +1701,7 @@ private fun createChartWebView(
             textZoom = 100                      // the dense chart layout must not reflow with the system font scale
         }
 
-        addJavascriptInterface(ChartBridge(this, onOpenSymbolSearch, onExitImmersive, onBackState, onCandleClose, onGoogleSignIn, onPickSymbol), "AndroidBridge")
+        addJavascriptInterface(ChartBridge(this, onOpenSymbolSearch, onExitImmersive, onBackState, onLeaveChart, onCandleClose, onGoogleSignIn, onPickSymbol), "AndroidBridge")
 
         webChromeClient = object : android.webkit.WebChromeClient() {
             override fun onShowFileChooser(
