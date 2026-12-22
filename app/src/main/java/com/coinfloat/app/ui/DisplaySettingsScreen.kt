@@ -155,14 +155,23 @@ fun SettingsContent(
             )
             GroupDivider()
             SwitchRow(
-                title = "가격 색을 오르내림에 맞추기",
+                title = "가격에 상승 · 하락 색 쓰기",
+                // names where the colour comes from, so a price that changes with the theme is no surprise
+                subtitle = when {
+                    !settings.priceColorByChange -> null
+                    upDownName == com.coinfloat.app.ui.ChartPalette.THEME_UPDOWN -> "테마를 바꾸면 색도 바뀌어요"
+                    else -> upDownName.ifBlank { settings.upDownScheme.label }
+                },
                 checked = settings.priceColorByChange,
                 onCheckedChange = onPriceColorByChangeChange
             )
-            GroupDivider()
-            val colorLabel = if (settings.priceColorByChange) "종목 이름 색" else "글자 색"
-            ControlBlock(colorLabel, if (settings.priceColorByChange) "가격은 오르내림 색" else null) {
-                ColorRow(TEXT_COLORS, settings.textColorHex, colorLabel, onTextColorChange)
+            // with coloured prices this colour is only the coin name's: no row when the name is hidden too
+            if (!settings.priceColorByChange || settings.symbolDisplayMode != SymbolDisplayMode.HIDDEN) {
+                GroupDivider()
+                val colorLabel = if (settings.priceColorByChange) "종목 이름 색" else "글자 색"
+                ControlBlock(colorLabel) {
+                    ColorRow(TEXT_COLORS, settings.textColorHex, colorLabel, onTextColorChange)
+                }
             }
             GroupDivider()
             ControlBlock("글자 진하기", "${(settings.textOpacity * 100).roundToInt()}%") {
@@ -207,7 +216,7 @@ fun SettingsContent(
                 }
                 GroupDivider()
                 IntervalBlock(
-                    title = "차트 갱신 간격",
+                    title = "미니 차트 갱신 간격",
                     ms = settings.chartRefreshMs,
                     presets = RefreshInterval.CHART_PRESETS,
                     tag = if (settings.chartRefreshMs <= RefreshInterval.CHART_MIN_MS) "실시간" else null,

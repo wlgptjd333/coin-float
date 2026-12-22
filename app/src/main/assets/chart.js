@@ -127,7 +127,7 @@ defineSettings('chart', {
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
-        { k: 'live', t: 'sel', label: '갱신 간격', def: 400, opts: [[250, '0.25초'], [400, '0.4초'], [1000, '1초'], [2000, '2초']] },
+        { k: 'live', t: 'sel', label: '캔들 갱신 간격', def: 400, opts: [[250, '0.25초'], [400, '0.4초'], [1000, '1초'], [2000, '2초']] },
         { t: 'sec', label: '가격 축 · 이동' },
         { k: 'scale', t: 'sel', label: '스케일', def: 'normal', opts: [['normal', '일반'], ['log', '로그'], ['pct', '퍼센트']] },
         { k: 'vdrag', adv: true, t: 'bool', label: '차트를 위아래로 끌어 가격 이동', def: true },
@@ -5132,7 +5132,7 @@ function resync(fromHook) {
         })
         .catch(function () { /* the websocket will keep us going */ });
 }
-// the forming candle is redrawn at most once per 차트 설정 › 갱신 간격 (Binance sends it every 250 ms); a new candle
+// the forming candle is redrawn at most once per 차트 설정 › 캔들 갱신 간격 (Binance sends it every 250 ms); a new candle
 // and a closed one are drawn at once
 var klinePending = null, klineTimer = 0, klineLast = 0;
 function klineMinMs() { return S('chart').live; }
