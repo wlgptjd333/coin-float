@@ -108,7 +108,10 @@ async function open(opts = {}) {
   if (opts.app) {
     await ctx.addInitScript(() => {
       const calls = window.__bridgeCalls = [];
-      const stub = n => function (a) { calls.push([n, a]); if (n === 'alertsGet') return localStorage.getItem('__alerts') || '[]'; if (n === 'appSettingsGet') return localStorage.getItem('__app') || '{}'; if (n === 'appSettingsPut') { localStorage.setItem('__app', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('__app') || '{}'), JSON.parse(a)))); return ''; } if (n === 'readClipboard') return ''; if (n === 'alertsPut') { localStorage.setItem('__alerts', a); return 'ok'; } return ''; };
+      // the app's alert store as TradingViewChartScreen.kt answers: alertsGet gives { rules, history, enabled },
+      // alertsPut takes the bare rules array (and answers how many it kept)
+      const rulesNow = () => { try { const r = JSON.parse(localStorage.getItem('__alerts')); return Array.isArray(r) ? r : []; } catch (e) { return []; } };
+      const stub = n => function (a) { calls.push([n, a]); if (n === 'alertsGet') return JSON.stringify({ rules: rulesNow(), history: [], enabled: true }); if (n === 'appSettingsGet') return localStorage.getItem('__app') || '{}'; if (n === 'appSettingsPut') { localStorage.setItem('__app', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('__app') || '{}'), JSON.parse(a)))); return ''; } if (n === 'readClipboard') return ''; if (n === 'alertsPut') { const r = JSON.parse(a); localStorage.setItem('__alerts', JSON.stringify(Array.isArray(r) ? r : [])); return String(Array.isArray(r) ? r.length : 0); } return ''; };
       window.AndroidBridge = {};
       ['candleClose','backState','readClipboard','alertsGet','alertsPut','alertsAction','shareImage','saveSettings','googleSignIn','googleSignOut','appSettingsGet','appSettingsPut','copyText','pickSymbol','themeColors','openSymbolSearch','exitImmersive','leaveChart'].forEach(n => window.AndroidBridge[n] = stub(n));
     });

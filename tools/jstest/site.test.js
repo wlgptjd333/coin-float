@@ -55,3 +55,8 @@ test('the web page is not deployed without its web parts when chart.html changes
     assert.throws(function () { webPage(html.replace('<div id="app" class="rail-closed">', '<div id="app">')); }, /expected exactly one/);
     assert.throws(function () { webPage(html.replace('<script src="chart.js"></script>', '<script src="chart.js"></script><script src="chart.js"></script>')); }, /expected exactly one/);
 });
+
+test('a chart.html checked out with Windows line ends makes the same page', function () {
+    var webPage = require('../site/page.js').webPage, html = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'assets', 'chart.html'), 'utf8');
+    assert.equal(webPage(html.replace(/\r?\n/g, '\r\n')), webPage(html));
+});

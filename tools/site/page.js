@@ -12,6 +12,9 @@
 var LWC = '<script src="lightweight-charts.js"></script>';
 
 function webPage(html) {
+    // a checkout with Windows line ends (git's autocrlf on the user's PC, where the preview runs): the steps below look for
+    // "\n" between tags, found nothing and threw, and the preview fell back to a page unlike the deployed one
+    html = String(html).replace(/\r\n/g, '\n');
     var steps = [
         ['<title>CoinFloat Chart</title>', '<title>CoinFloat</title>\n' +
             '<meta name="description" content="코인 선물 차트와 지표, 알람. 거래소 계정 없이 바로 써요.">\n' +
