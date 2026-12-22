@@ -63,4 +63,16 @@ class EdgeSnapTest {
         assertNull(EdgeSnap.onFirstLayout(savedX = 880, viewW = 0, screenW = 2400, otherScreenW = 1080, wasFlush = true))    // no width yet
         assertNull(EdgeSnap.onFirstLayout(savedX = 880, viewW = 200, screenW = 1080, otherScreenW = 1080, wasFlush = false)) // square screen
     }
+
+    @Test fun aBoxOnlyPulledAgainstTheSideReturnsToItsSavedSpotWhenTheScreenTurns() {
+        // saved at x 1500 in landscape (2400 wide); in portrait (1080) it is pulled inside to 880, touching the right side
+        val portraitX = 880
+        assertEquals(true, EdgeSnap.pulledInside(savedX = 1500, x = portraitX))
+        // turned back to landscape it is not taken to the right side (2200): it goes back to its saved 1500
+        assertNull(EdgeSnap.onNewScreen(x = portraitX, viewW = 200, oldScreenW = 1080, newScreenW = 2400, pulledInside = true))
+        // a box put flush there itself still follows the side
+        assertEquals(false, EdgeSnap.pulledInside(savedX = 880, x = 880))
+        assertEquals(2200, EdgeSnap.onNewScreen(x = 880, viewW = 200, oldScreenW = 1080, newScreenW = 2400, pulledInside = false))
+        assertEquals(false, EdgeSnap.pulledInside(savedX = -1, x = 64))     // never saved: the default spot
+    }
 }
