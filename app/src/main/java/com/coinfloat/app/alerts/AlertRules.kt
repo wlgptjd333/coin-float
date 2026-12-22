@@ -78,7 +78,8 @@ data class AlertRule(
             val symbol = o.optString("symbol").uppercase()
             val interval = o.optString("interval")
             val kind = o.optString("kind")
-            if (!SYMBOL.matches(symbol) || !AlertTime.supported(interval) || kind !in KINDS) return null
+            // "VAR-" keys: Variational, removed in 1.99.49
+            if (!SYMBOL.matches(symbol) || symbol.startsWith("VAR-") || !AlertTime.supported(interval) || kind !in KINDS) return null
             val id = o.optString("id").filter { it.isLetterOrDigit() || it == '-' }.take(40).ifEmpty { return null }
             val p1 = o.optDouble("p1", 0.0)
             val p2 = o.optDouble("p2", p1)

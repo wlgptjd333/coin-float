@@ -11,7 +11,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.coinfloat.app.market.ConnectionState
-import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.MarketDataRepository
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.overlay.FloatingOverlayService
@@ -192,8 +191,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val now = System.currentTimeMillis()
         val symbols = settings.value.selectedSymbols.map { it.uppercase() }
         val stale = symbols.filter { s ->
-            Exchange.of(s) != Exchange.VARIATIONAL &&
-                (_sparklines.value[s] == null || now - (sparklineFetchedAt[s] ?: 0L) >= maxAgeMs) &&
+            (_sparklines.value[s] == null || now - (sparklineFetchedAt[s] ?: 0L) >= maxAgeMs) &&
                 sparklinesInFlight.add(s)
         }
         if (stale.isEmpty()) return
@@ -241,7 +239,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val now = System.currentTimeMillis()
         settings.value.selectedSymbols.forEach { raw ->
             val s = raw.uppercase()
-            if (Exchange.of(s) == Exchange.VARIATIONAL) return@forEach
             if (now - (tickerFetchedAt[s] ?: 0L) >= maxAgeMs && tickersInFlight.add(s)) {
                 viewModelScope.launch {
                     try {

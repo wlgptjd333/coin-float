@@ -8,7 +8,6 @@ import com.coinfloat.app.market.MarketSort
 import com.coinfloat.app.market.MarketTicker
 import com.coinfloat.app.market.rankMarket
 import com.coinfloat.app.market.SymbolInfo
-import com.coinfloat.app.market.VariationalClient
 import com.coinfloat.app.market.displaySymbol
 import com.coinfloat.app.market.rankSymbols
 import com.coinfloat.app.settings.OverlaySettings
@@ -26,16 +25,13 @@ class VenueTest {
     fun keysNameTheVenue() {
         assertEquals(Exchange.BINANCE, Exchange.of("BTCUSDT"))
         assertEquals(Exchange.HYPERLIQUID, Exchange.of("HL-XYZ-TSLA"))
-        assertEquals(Exchange.VARIATIONAL, Exchange.of("VAR-SOXL"))
         assertEquals("HL-BTC", Exchange.hyperliquidKey("BTC"))
         assertEquals("HL-KPEPE", Exchange.hyperliquidKey("kPEPE"))
         assertEquals("HL-XYZ-TSLA", Exchange.hyperliquidKey("xyz:TSLA"))
-        assertEquals("VAR-SOXL", Exchange.variationalKey("SOXL"))
         assertEquals("BTC", Exchange.baseOf("BTCUSDT"))
         assertEquals("TSLA", Exchange.baseOf("HL-XYZ-TSLA"))
-        assertEquals("SOXL", Exchange.baseOf("VAR-SOXL"))
         // every key survives the chart page's and the sync's cleaning
-        listOf("BTCUSDT", "HL-XYZ-TSLA", "VAR-SOXL").forEach { assertEquals(it, ChartInterval.sanitizeSymbol(it)) }
+        listOf("BTCUSDT", "HL-XYZ-TSLA").forEach { assertEquals(it, ChartInterval.sanitizeSymbol(it)) }
     }
 
     @Test
@@ -63,26 +59,15 @@ class VenueTest {
     }
 
     @Test
-    fun variationalListings() {
-        val json = """{"listings":[{"ticker":"MSTR","name":"Strategy Inc","mark_price":"131.4200678148923"},{"ticker":"PEPE","name":"Pepe","mark_price":"0.0000071"}]}"""
-        val list = VariationalClient.parseStats(json).map { VariationalClient.toSymbolInfo(it) }
-        assertEquals("VAR-MSTR", list[0].symbol)
-        assertEquals("0.001", list[0].tickSize)
-        assertEquals("Variational · Strategy Inc", list[0].subtitle())
-        assertEquals("0.00000001", list[1].tickSize)
-    }
-
-    @Test
     fun searchRanksExactNamesFirstAndBinanceFirst() {
         val all = listOf(
             SymbolInfo("TSLAUSDT", "TSLAUSDT", "TSLA", "USDT", "0.01", group = "주식"),
             SymbolInfo("HL-XYZ-TSLA", "xyz:TSLA", "TSLA", "USD", "0.001", 3, Exchange.HYPERLIQUID, "XYZ"),
-            SymbolInfo("VAR-TSLA", "TSLA", "TSLA", "USDC", "0.01", 2, Exchange.VARIATIONAL),
             SymbolInfo("TSLAXUSDT", "TSLAXUSDT", "TSLAX", "USDT", "0.01"),
-            SymbolInfo("VAR-XAU", "XAU", "XAU", "USDC", "0.01", 2, Exchange.VARIATIONAL, name = "Gold")
+            SymbolInfo("HL-XYZ-GOLD", "xyz:GOLD", "GOLD", "USD", "0.01", 2, Exchange.HYPERLIQUID, "XYZ", name = "Gold")
         )
         assertEquals(listOf("TSLAUSDT", "HL-XYZ-TSLA", "TSLAXUSDT"), rankSymbols(all, "tsla").map { it.symbol })
-        assertTrue(rankSymbols(all, "gold").isEmpty())      // Variational is no longer offered
+        assertEquals(listOf("HL-XYZ-GOLD"), rankSymbols(all, "gold").map { it.symbol })
         assertTrue(rankSymbols(all, "  ").isEmpty())
     }
 
@@ -92,14 +77,12 @@ class VenueTest {
             MarketTicker("BTCUSDT", 77000.0, -1.0, 9e9),
             MarketTicker("SOXLUSDT", 72.0, -10.5, 5e7),
             MarketTicker("HL-XYZ-TSLA", 401.0, 2.0, 5e7),
-            MarketTicker("HL-TINY", 1.0, 80.0, 500.0),           // barely trades: no place among the risers
-            MarketTicker("VAR-MSTR", 131.0, null, 1e6)
+            MarketTicker("HL-TINY", 1.0, 80.0, 500.0)            // barely trades: no place among the risers
         )
         assertEquals(listOf("BTCUSDT", "SOXLUSDT", "HL-XYZ-TSLA", "HL-TINY"), rankMarket(t, MarketSort.VOLUME).map { it.symbol })
         assertEquals(listOf("HL-XYZ-TSLA", "BTCUSDT", "SOXLUSDT"), rankMarket(t, MarketSort.GAINERS).map { it.symbol })
         assertEquals("SOXLUSDT", rankMarket(t, MarketSort.LOSERS).first().symbol)
         assertEquals(listOf("HL-XYZ-TSLA", "HL-TINY"), rankMarket(t, MarketSort.VOLUME, Exchange.HYPERLIQUID).map { it.symbol })
-        assertTrue(rankMarket(t, MarketSort.VOLUME, Exchange.VARIATIONAL).isEmpty())
 
         val hl = HyperliquidClient.parseAssetCtxs(
             """[{"universe":[{"name":"xyz:TSLA","szDecimals":3},{"name":"xyz:OLD","szDecimals":2,"isDelisted":true}]},
@@ -122,7 +105,7 @@ class VenueTest {
 
     @Test
     fun inTheAppOnlyTheVisibleScreensCoinsStream() {
-        val window = listOf("BTCUSDT", "ETHUSDT", "HL-HYPE", "VAR-SOXL")
+        val window = listOf("BTCUSDT", "ETHUSDT", "HL-HYPE", "SOXLUSDT")
         // app closed: the floating window's coins
         assertEquals(window, MarketDataRepository.symbolsToStream(true, window, false, emptyList()))
         // window paused (hidden, screen off, between pulses) and app closed: nothing
@@ -144,12 +127,12 @@ class VenueTest {
 
     @Test
     fun syncCarriesVenueKeysAndHiddenSymbols() {
-        val s = OverlaySettings(selectedSymbols = listOf("BTCUSDT", "HL-XYZ-TSLA", "VAR-SOXL"), hiddenOverlaySymbols = setOf("VAR-SOXL"))
+        val s = OverlaySettings(selectedSymbols = listOf("BTCUSDT", "HL-XYZ-TSLA", "SOXLUSDT"), hiddenOverlaySymbols = setOf("SOXLUSDT"))
         val back = SettingsSync.merge(OverlaySettings(), SettingsSync.toJson(s))
         assertEquals(s.selectedSymbols, back.selectedSymbols)
-        assertEquals(setOf("VAR-SOXL"), back.hiddenOverlaySymbols)
+        assertEquals(setOf("SOXLUSDT"), back.hiddenOverlaySymbols)
         // an older app version sends no "hidden": this device's choice stays
         val old = SettingsSync.toJson(s).apply { remove("hidden") }
-        assertEquals(setOf("VAR-SOXL"), SettingsSync.merge(s, JSONObject(old.toString())).hiddenOverlaySymbols)
+        assertEquals(setOf("SOXLUSDT"), SettingsSync.merge(s, JSONObject(old.toString())).hiddenOverlaySymbols)
     }
 }

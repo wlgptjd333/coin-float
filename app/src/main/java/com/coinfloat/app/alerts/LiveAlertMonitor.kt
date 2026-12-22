@@ -226,9 +226,9 @@ object LiveAlertMonitor {
         }
     }
 
-    /** Live rules this monitor can serve (divergences need confirmed pivots, Variational has no candles). */
+    /** Live rules this monitor can serve (divergences need confirmed pivots). */
     fun liveRules(context: Context): List<AlertRule> = AlertStore(context).activeRules().filter {
-        it.live && it.kind != "div" && it.kind != "exh" && it.kind != "sc" && Exchange.of(it.symbol) != Exchange.VARIATIONAL &&
+        it.live && it.kind != "div" && it.kind != "exh" && it.kind != "sc" &&
             (Exchange.of(it.symbol) != Exchange.HYPERLIQUID || it.interval in com.coinfloat.app.market.HyperliquidClient.INTERVALS)
     }
 
