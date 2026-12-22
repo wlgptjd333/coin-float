@@ -114,3 +114,33 @@ test('nothing in a sheet is set under 13px; toasts and drawing hints are 13px to
     ['#toast', '#toast button', '#hint'].forEach(function (s) { assert.ok(sz[s] >= 13, s + ' ' + sz[s]); });
     assert.ok(sz['#sheet h3'] === 20 && sz['.row-opt'] === 16, 'title 20, body 16');
 });
+
+// ---- one name per thing ------------------------------------------------------------------------------------------------
+test('a drawing tool has one name: the tool menu says what its settings sheet is called', function () {
+    var vm = require('vm'), ch = load.read('chart.js'), dr = load.read('chart_drsheet.js'), ctx = {};
+    var tools = ch.slice(ch.indexOf('var TOOLS = ['), ch.indexOf('var TOOL_GROUPS'));
+    var names = dr.slice(dr.indexOf('var DR_NAMES = '), dr.indexOf('\n', dr.indexOf('var DR_NAMES = ')));
+    vm.runInNewContext(tools + '\n' + names + '\nthis.T = TOOL_NAME; this.D = DR_NAMES; this.R = RAIL_NAME;', ctx);
+    Object.keys(ctx.D).forEach(function (k) { assert.equal(ctx.T[k], ctx.D[k], k); });
+    // the narrow rail keeps its short words, each one at most 5 letters
+    Object.keys(ctx.T).forEach(function (k) { var r = ctx.R[k] || ctx.T[k]; assert.ok(r.replace(/\s/g, '').length <= 5, k + ': ' + r); });
+});
+
+test('an indicator has one name: the list, its settings title and its wiki title agree', function () {
+    var vm = require('vm'), sh = load.read('chart_sheets.js'), ctx = { S: function (k) { return { lines: [], period: 1, fast: 1, slow: 2, signal: 3, mult: 2, anchor: 'day', factor: 3 }; } };
+    vm.runInNewContext(sh.slice(sh.indexOf('function indSpecs('), sh.indexOf('var indQ = ')) + '\nthis.sp = indSpecs();', ctx);
+    var list = [];
+    Object.keys(ctx.sp).forEach(function (g) { ctx.sp[g].forEach(function (x) { list.push([x[0], x[2]]); }); });
+    var titles = {}, help = {};
+    FILES.forEach(function (f) {
+        var src = load.read(f), re = /defineSettings\('(\w+)',\s*\{\s*title:\s*'([^']*)'/g, m;
+        while ((m = re.exec(src))) titles[m[1]] = m[2];
+    });
+    var hs = load.read('help.js'), hr = /\bset\('(\w+)',\s*'([^']*)'/g, h;
+    while ((h = hr.exec(hs))) help[h[1]] = h[2].replace(/\s*\([^()]+\)$/, '');
+    assert.ok(list.length >= 25, 'the list was read');
+    list.forEach(function (x) {
+        assert.equal(titles[x[1]], x[0], x[1] + ': settings title');
+        assert.equal(help[x[1]], x[0], x[1] + ': wiki title');
+    });
+});

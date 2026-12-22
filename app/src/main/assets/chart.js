@@ -4073,9 +4073,9 @@ var ICON = {
     list: '<svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>'
 };
 var TOOLS = [['cursor', '선택'], ['trend', '추세선'], ['ray', '연장선'], ['hray', '수평 레이'], ['hline', '수평선'], ['vline', '수직선'], ['arrow', '화살표'], ['channel', '평행 채널'],
-    ['fib', '피보나치'], ['fibext', '피보 확장'], ['rect', '사각형'], ['avwap', '앵커 VWAP'], ['frvp', '범위 매물대'], ['text', '텍스트'], ['long', '롱 포지션'], ['short', '숏 포지션'], ['measure', '측정']];
+    ['fib', '피보나치 되돌림'], ['fibext', '피보나치 확장'], ['rect', '사각형'], ['avwap', '앵커드 VWAP'], ['frvp', '고정 범위 매물대'], ['text', '텍스트'], ['long', '롱 포지션'], ['short', '숏 포지션'], ['measure', '측정']];
 var TOOL_NAME = {}; TOOLS.forEach(function (t) { TOOL_NAME[t[0]] = t[1]; });
-var RAIL_NAME = { long: '롱', short: '숏', hray: '수평레이', channel: '채널', fibext: '피보확장', avwap: 'AVWAP', frvp: '매물대' };   // what fits the narrow rail
+var RAIL_NAME = { long: '롱', short: '숏', hray: '수평레이', channel: '채널', fib: '피보나치', fibext: '피보확장', avwap: 'AVWAP', frvp: '매물대' };   // what fits the narrow rail
 var TOOL_GROUPS = [
     { id: 'cursor', tools: ['cursor'] },
     { id: 'lines', tools: ['trend', 'ray', 'hray', 'hline', 'vline', 'arrow', 'channel'] },
