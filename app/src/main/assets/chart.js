@@ -1601,7 +1601,7 @@ function spotRefresh() { clearTimeout(spot.updT); spot.updT = 0; var o = subLive
 function spotFill() {
     if (!ind.cvd || !spotOn() || !candles.length || !active) return;
     var sym = spotSymbol(); if (!sym) { spot.none = true; spotRefresh(); return; }
-    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.last = 0; spot.none = noSpot()[sym] === 1; spot.seq++; }
+    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.last = 0; spot.none = noSpot()[sym] === 1; spot.seq++; spot.busy = false; }
     if (spot.none) { spotRefresh(); return; }
     if (spot.busy) return;
     var first = candles[0].time;
@@ -1620,8 +1620,10 @@ function spotFill() {
         spot.from = rows.length ? Math.floor(rows[0][0] / 1000) : first;
         if (rows.length < 1000) spot.from = Math.min(spot.from, first);       // listed later than our first candle
     }).catch(function () { /* the perp CVD still works */ }).then(function () {
-        spot.busy = false;
+        // an answer for a coin or interval left meanwhile is not the one in flight now: clearing busy for it let the next
+        // full repaint ask for the new page a second time while the first was still on its way
         if (seq !== spot.seq) return;
+        spot.busy = false;
         spotRefresh();
         if (fetched && !spot.none && spot.from > first) spotFill();
     });
