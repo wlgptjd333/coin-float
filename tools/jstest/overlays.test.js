@@ -189,3 +189,27 @@ test('호가 벽: the bar length stays offered with the depth bars off while wal
     assert.ok(shown(def, { bars: false, walls: 0 }).indexOf('barW') < 0, 'nothing drawn');
     assert.match(cut(load.read('flow.js'), 'function paintDepth(', '// resting liquidity within'), /len = Math\.max\(6, Math\.min\(1, wl\.v \/ ref\) \* maxW\)/, 'wall length from barW');
 });
+
+// one settings schema of signals.js / analysis.js, run on its own
+function schemaOf(file, key, end, extra) {
+    var defs = {}, ctx = Object.assign({ CF: { defineSettings: function (k, d) { defs[k] = d; }, venue: function () { return 'bn'; } } }, extra || {});
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read(file), "CF.defineSettings('" + key + "'", end), ctx);
+    return defs[key];
+}
+function shownAll(def, cfg) {                                           // fields and section headers shown
+    var c = {};
+    def.fields.forEach(function (f) { if (f.k) c[f.k] = f.def; });
+    Object.keys(cfg).forEach(function (k) { c[k] = cfg[k]; });
+    return def.fields.filter(function (f) { return !f.showIf || f.showIf(c); }).map(function (f) { return f.k || f.label; });
+}
+
+test('소진 마커: the conditions are offered only while 저점 or 고점 소진 is on (투매 does not use them)', function () {
+    var def = schemaOf('signals.js', 'exh', 'var exh = {');
+    var off = shownAll(def, { low: false, high: false });
+    ['조건', 'auto', 'mult', 'range', 'wick', 'len'].forEach(function (k) { assert.ok(off.indexOf(k) < 0, k + ' hidden'); });
+    assert.ok(off.indexOf('sc') >= 0 && off.indexOf('tags') >= 0, '투매 and its names stay');
+    var on = shownAll(def, { low: true, auto: false });
+    ['조건', 'auto', 'mult', 'range', 'wick', 'len'].forEach(function (k) { assert.ok(on.indexOf(k) >= 0, k + ' shown'); });
+    assert.ok(shownAll(def, { high: true }).indexOf('mult') < 0, 'the own values only without 추천 값');
+});
