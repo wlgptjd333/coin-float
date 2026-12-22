@@ -80,6 +80,25 @@ class HyperliquidClient(
             }
         }
 
+        /** A string field that holds a number, as [num] takes it; null when absent, null or not a number. */
+        private fun numText(text: String, key: String): String? =
+            JsonText.string(text, key)?.takeIf { it.toDoubleOrNull() != null }
+
+        /**
+         * A price message (activeAssetCtx) read straight from the text: coin, price (mid, else mark; null when neither)
+         * and the price 24 h ago. Each coin sends one about every second, and each used to become a JSON object of a
+         * dozen fields (and an array) for three of them. Null for anything else, or a shape it does not expect (the 24 h
+         * price missing or not a quoted number), which is then parsed as JSON.
+         */
+        fun fastCtx(text: String): Triple<String, String?, String>? {
+            if (!text.startsWith("{\"channel\":\"activeAssetCtx\"")) return null
+            val coin = JsonText.string(text, "coin") ?: return null
+            val prev = numText(text, "prevDayPx") ?: return null
+            // no mid price is written as null; anything else that is not a quoted number goes to the parser
+            val mid = numText(text, "midPx") ?: if (text.contains("\"midPx\":null")) null else return null
+            return Triple(coin, mid ?: numText(text, "markPx"), prev)
+        }
+
         /** Price decimals Hyperliquid allows for a perpetual: 6 minus the size decimals. */
         fun tickSizeFor(szDecimals: Int): String {
             val d = (6 - szDecimals).coerceIn(0, 8)
@@ -479,7 +498,14 @@ class HyperliquidClient(
         return old
     }
 
-    private fun handleMessage(text: String) {
+    internal fun handleMessage(text: String) {          // internal for tests
+        fastCtx(text)?.let { (coin, price, prev) ->
+            val key = Exchange.hyperliquidKey(coin)
+            val now = System.currentTimeMillis()
+            if (price != null) _tradeEvents.tryEmit(AggTradeEvent("ctx", now, key, price, now))
+            _dayEvents.tryEmit(DayTickerEvent(key, prev))
+            return
+        }
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return
         when (o.optString("channel")) {
             "activeAssetCtx" -> {

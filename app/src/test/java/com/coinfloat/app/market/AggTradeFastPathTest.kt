@@ -31,7 +31,7 @@ class AggTradeFastPathTest {
         assertNull(BinanceFuturesClient.fastAggTrade("""{"stream":"btcusdt@miniTicker","data":{"e":"24hrMiniTicker","E":1,"s":"BTCUSDT","c":"1","o":"1"}}"""))
         assertNull(BinanceFuturesClient.fastAggTrade("""{"e":"aggTrade","E": 1766400000123,"s":"BTCUSDT","p":"1","T":1}"""))
         assertNull(BinanceFuturesClient.fastAggTrade("""{"e":"aggTrade","E":1766400000123,"s":"BTCUSDT","p":"1"}"""))
-        assertEquals(1766400000123L, BinanceFuturesClient.jsonLong("""{"E":1766400000123}""", "E"))
-        assertNull(BinanceFuturesClient.jsonLong("""{"E":1.5}""", "E"))
+        assertEquals(1766400000123L, JsonText.long("""{"E":1766400000123}""", "E"))
+        assertNull(JsonText.long("""{"E":1.5}""", "E"))
     }
 }
