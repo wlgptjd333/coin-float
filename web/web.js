@@ -321,7 +321,7 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
     document.head.appendChild(st);
     var app = document.getElementById('app'), name = document.getElementById('sym_name');
     if (app) { app.classList.add('web'); app.classList.add('immersive'); }
-    if (name) name.textContent = /^HL-/.test(firstSym) ? hlGuess(firstSym) + ' · HL' : /^VAR-/.test(firstSym) ? firstSym.slice(4) + ' · VAR' : firstSym;
+    if (name) name.textContent = /^HL-/.test(firstSym) ? hlGuess(firstSym) + ' · HL' : firstSym;
     setTitle(shortName(firstSym) + ' · CoinFloat');
 })();
 
