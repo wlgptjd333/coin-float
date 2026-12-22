@@ -130,3 +130,26 @@ test('Supertrend\'s forming point waits for a pixel of movement like the other l
     s.D.stDir[49] = -1; s.D.stDn[49] = 120; s.pushInd(49);
     assert.equal(s.sent[2], 'all:50', 'a flip still rebuilds the line (the break before it changes colour)');
 });
+
+// ---- a pane rebuilt on its own (CF.refreshSub) ------------------------------------------------------------------------
+test('a pane rebuilt by its feed keeps the other lines\' held-back points held', function () {
+    var src = load.read('chart.js'), sent = [];
+    function line(name) {
+        return { name: name, update: function (p) { sent.push(name + ':' + p.value); }, setData: function () { sent.push(name + ':all'); },
+            priceToCoordinate: function (v) { return 500 - v; }, options: function () { return { lastValueVisible: false }; }, priceScale: function () { return {}; } };
+    }
+    var ma = line('ma'), liqL = line('liq');
+    var ctx = { window: { devicePixelRatio: 1 }, subLive: { liq: { L: liqL } }, SUBS: { liq: { setData: function (o) { o.L.setData([]); } } },
+        scheduleLegend: function () {}, Object: Object, Math: Math };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var gate = { on', 'function flushInd') + '\n' + cut(src, 'function eachSeries(', 'function sidOpt(') + '\n' +
+        cut(src, 'function refreshSub(key)', 'function subsUpdate(') + '\nthis.liveUpd = liveUpd; this.refreshSub = refreshSub;', ctx);
+    var t = 1767225600;
+    ctx.liveUpd(ma, { time: t, value: 100 }); ctx.liveUpd(liqL, { time: t, value: 5 });
+    ctx.liveUpd(ma, { time: t, value: 100.3 }); ctx.liveUpd(liqL, { time: t, value: 5.2 });
+    assert.deepEqual(sent, ['ma:100', 'liq:5'], 'moves under a pixel are held');
+    ctx.refreshSub('liq');                                               // a liquidation came in
+    ctx.liveUpd(ma, { time: t, value: 100.4 }); ctx.liveUpd(liqL, { time: t, value: 5.3 });
+    assert.deepEqual(sent, ['ma:100', 'liq:5', 'liq:all', 'liq:5.3'],
+        'only the rebuilt pane draws its next point; the average stays held (it was handed to the engine again, a full rebuild of that line)');
+});

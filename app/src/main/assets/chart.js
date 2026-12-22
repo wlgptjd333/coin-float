@@ -1370,6 +1370,14 @@ function openPaneMenu(k) {
 function escHtml(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function removeSubSeries(o) { eachSeries(o, function (se) { try { chart.removeSeries(se); } catch (e) { /* ignore */ } }); }
 function subsSetData() { ungate(); Object.keys(subLive).forEach(function (key) { SUBS[key].setData(subLive[key]); }); }
+// One pane rebuilt on its own (a liquidation arriving, an OI poll, whale CVD every 2 s) forgets only its own series'
+// held-back points. A global ungate() made every line on the chart (averages, bands, VWAP, RSI, MACD ...) send its next
+// point, so each liquidation had the engine rebuild every indicator line on the following tick.
+function refreshSub(key) {
+    var o = subLive[key];
+    if (o) { eachSeries(o, function (se) { se.__g = null; }); SUBS[key].setData(o); }
+    scheduleLegend();
+}
 function subsUpdate(i) { Object.keys(subLive).forEach(function (key) { if (SUBS[key].update) SUBS[key].update(subLive[key], i); }); }
 function lineOpts(color, last, sid) { return Object.assign({ color: color, lineWidth: 1, priceLineVisible: false, lastValueVisible: !!last, crosshairMarkerVisible: false }, sidOpt(sid)); }
 function signedVol(v) { return (v < 0 ? '-' : '+') + fmtVol(Math.abs(v)); }
@@ -5477,7 +5485,7 @@ window.CF = {
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
     subSeries: function (key) { return subLive[key]; },
     compactFormat: COMPACT, atLeast: atLeast, aroundZero: aroundZero, usualStep: usualStep,
-    refreshSub: function (key) { if (subLive[key]) { ungate(); SUBS[key].setData(subLive[key]); } scheduleLegend(); },
+    refreshSub: refreshSub,
     scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol, txtCol: txtCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
     styleSubs: function () { applySubs(); scheduleLegend(); },
