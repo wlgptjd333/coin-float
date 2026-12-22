@@ -406,10 +406,14 @@ object AlertRunner {
             else bars.indices.filter { bars[it].openTime > seen }.takeLast(AlertBatch.catchUpSince(r.interval, coverMs, MAX_CATCHUP, seen, now, MAX_GAP))
             val hits = ArrayList<Signal>()
             var disableOnce = false
+            val sentKeys = initState.optJSONObject(r.id)?.optJSONArray("keys")
             for (k in fresh) {
                 currentCoroutineContext().ensureActive()
                 // one rule whose check throws must not stop the others (the live monitor guards it the same way)
                 val sig = runCatching { evaluate(r, bars.subList(0, k + 1)) }.getOrNull() ?: continue
+                // a signal already sent (live, on the candle still open at the last check) is no hit: a one-shot rule
+                // stopped at it and never looked at the newer candles, whose real signal was then lost
+                if (AlertCursor.sent(sentKeys, sig.key)) continue
                 hits += sig
                 if (r.once) { disableOnce = true; break }
             }
@@ -422,7 +426,8 @@ object AlertRunner {
             val currentById = store.activeRules().associateBy { it.id }
             for (res in computed) {
                 val r = currentById[res.rule.id] ?: continue
-                if (r.symbol != res.rule.symbol || r.interval != res.rule.interval) continue
+                // edited while it was being checked (a new price, kind or threshold): no alert from the replaced settings
+                if (r != res.rule) continue
                 val st = state.optJSONObject(r.id) ?: JSONObject()
                 val sent = st.optJSONArray("keys") ?: JSONArray()
                 for (sig in res.hits) {

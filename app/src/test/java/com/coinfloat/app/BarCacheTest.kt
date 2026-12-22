@@ -62,4 +62,17 @@ class BarCacheTest {
         val fresh = full.takeLast(limit - 1)            // the forming candle is dropped from the download
         assertEquals(full, BarCache.merge(cached, fresh, 500))
     }
+
+    @Test fun chartsWithoutRulesAreDropped() {
+        val d = java.nio.file.Files.createTempDirectory("bars").toFile()
+        BarCache.useDir(d)
+        try {
+            BarCache.put("BTCUSDT", "5m", history(1_000L * m3))
+            BarCache.put("ETHUSDT", "1h", history(1_000L * m3))
+            BarCache.retain(listOf("btcusdt" to "5m"))
+            assertNotNull(BarCache.get("BTCUSDT", "5m"))
+            assertNull(BarCache.get("ETHUSDT", "1h"))
+            assertEquals(listOf("BTCUSDT_5m.bin"), d.listFiles()!!.map { it.name })
+        } finally { d.deleteRecursively() }
+    }
 }

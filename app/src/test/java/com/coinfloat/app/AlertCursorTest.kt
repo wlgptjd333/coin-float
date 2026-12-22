@@ -60,4 +60,11 @@ class AlertCursorTest {
         assertFalse(AlertCursor.needsLiveRefresh(setOf("p"), listOf(live, plain)))
         assertFalse(AlertCursor.needsLiveRefresh(emptySet(), listOf(live)))
     }
+
+    @Test fun sentKeysAreRecognised() {
+        val keys = JSONArray().put("line-up-100").put("vol-200")
+        assertTrue(AlertCursor.sent(keys, "vol-200"))
+        assertFalse(AlertCursor.sent(keys, "vol-300"))
+        assertFalse(AlertCursor.sent(null, "vol-200"))
+    }
 }
