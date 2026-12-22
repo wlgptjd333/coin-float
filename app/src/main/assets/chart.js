@@ -970,12 +970,24 @@ function indReset() { clearTimeout(indTimer); indTimer = 0; indPend = -1; indLas
 // line has drifted a pixel from what is drawn. Lines whose value shows on the price axis are always sent.
 var gate = { on: true, gen: 0, held: 0 };
 function ungate() { gate.gen++; gate.held = 0; }
+// whether a line shows its value on the price axis, read once: options() deep-copies every option of the series (about
+// 2 us each, plus garbage) and was asked on every held tick of every line. Any applyOptions on the series reads it again.
+function lastShown(s) {
+    if (s.__lv == null) {
+        if (!s.__lvW && s.applyOptions) {
+            var ap = s.applyOptions; s.__lvW = true;
+            s.applyOptions = function () { s.__lv = null; return ap.apply(s, arguments); };
+        }
+        s.__lv = !!s.options().lastValueVisible;
+    }
+    return s.__lv;
+}
 function liveUpd(s, p) {
     if (!p) return;
     var g = s.__g;
     if (gate.on && g && g.gen === gate.gen && g.t === p.time && g.c === p.color) {
         var a = s.priceToCoordinate(g.v), b = s.priceToCoordinate(p.value);
-        if (a != null && b != null && Math.abs(a - b) < 1 / (window.devicePixelRatio || 1) && !s.options().lastValueVisible) { gate.held++; return; }
+        if (a != null && b != null && Math.abs(a - b) < 1 / (window.devicePixelRatio || 1) && !lastShown(s)) { gate.held++; return; }
     }
     s.update(p); s.__g = { gen: gate.gen, t: p.time, v: p.value, c: p.color };
 }

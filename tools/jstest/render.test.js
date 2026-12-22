@@ -225,3 +225,26 @@ test('the bubbles that can be labelled are known from the last paint', function 
     assert.equal(ctx.CF.bubbleHover(120), false, 'bubbles turned off: the crosshair repaints nothing for them');
     assert.equal(ctx.CF.bubbleHover(900), true);
 });
+
+// ---- held-back ticks do not copy the series options ----------------------------------------------------------------------
+test('a held-back tick reads whether the line shows its value without copying its options', function () {
+    var s = indSandbox(), sent = [], reads = 0, opts = { lastValueVisible: false };
+    var line = {
+        update: function (p) { sent.push(p.value); }, priceToCoordinate: function (v) { return 500 - v; },
+        options: function () { reads++; return JSON.parse(JSON.stringify(opts)); },       // the engine hands out a deep copy
+        applyOptions: function (o) { Object.assign(opts, o); }
+    };
+    var t = s.candles[49].time;
+    s.liveUpd(line, { time: t, value: 100 });
+    for (var k = 1; k <= 50; k++) s.liveUpd(line, { time: t, value: 100 + k / 1000 });
+    assert.deepEqual(sent, [100], 'moves under a pixel are held');
+    assert.equal(reads, 1, 'options read once for 50 held ticks (it was 50 deep copies)');
+    line.applyOptions({ lastValueVisible: true });                       // the value label turned on
+    s.liveUpd(line, { time: t, value: 100.06 });
+    assert.deepEqual(sent, [100, 100.06], 'a line whose value shows on the axis follows every tick again');
+    assert.equal(reads, 2);
+    line.applyOptions({ color: '#fff', lastValueVisible: false });
+    s.liveUpd(line, { time: t, value: 100.07 }); s.liveUpd(line, { time: t, value: 100.08 });
+    assert.deepEqual(sent, [100, 100.06], 'turned off again: held');
+    assert.equal(opts.color, '#fff', 'the options still reach the engine');
+});
