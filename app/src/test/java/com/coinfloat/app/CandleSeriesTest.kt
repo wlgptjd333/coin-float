@@ -62,4 +62,27 @@ class CandleSeriesTest {
         assertFalse(s.onPrice(1f, 1))
         assertFalse(s.onKline(k(0, 1f, 1f), 1))
     }
+
+    @Test fun theNextCandleIsNoGap() {
+        val s = series(k(0, 100f, 101f))
+        s.onKline(k(min, 101f, 102f), now = min + 100)
+        s.onPrice(103f, now = 2 * min + 5 + CandleSeries.STREAM_FRESH_MS)
+        assertFalse(s.takeMissed())
+    }
+
+    @Test fun aCandleAfterAnOutageReportsTheGapOnce() {
+        val s = series(k(0, 100f, 101f))
+        // the feed came back three minutes later: the candles of minutes 1 and 2 never arrived
+        assertTrue(s.onKline(k(3 * min, 105f, 106f), now = 3 * min + 100))
+        assertTrue(s.takeMissed())
+        assertFalse(s.takeMissed())
+        s.setData(listOf(k(0, 100f, 101f), k(min, 101f, 103f), k(2 * min, 103f, 105f), k(3 * min, 105f, 106f)))
+        assertFalse(s.takeMissed())
+    }
+
+    @Test fun aPriceAfterAnOutageReportsTheGap() {
+        val s = series(k(0, 100f, 101f))
+        assertTrue(s.onPrice(104f, now = 2 * min + 5))
+        assertTrue(s.takeMissed())
+    }
 }

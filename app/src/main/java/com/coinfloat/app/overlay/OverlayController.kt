@@ -25,7 +25,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 class OverlayController(private val context: Context) {
 
@@ -71,7 +70,9 @@ class OverlayController(private val context: Context) {
     fun onKline(event: com.coinfloat.app.market.KlineEvent) {
         runOnMainThread {
             if (isMiniChartShowing && event.symbol == currentChartSymbol && event.interval == currentChartInterval) {
-                miniChartView?.applyKline(event.item)      // the header follows with the same frame
+                val chart = miniChartView ?: return@runOnMainThread
+                chart.applyKline(event.item)      // the header follows with the same frame
+                if (chart.takeMissedCandles()) reloadAfterGap()
             }
         }
     }
@@ -125,14 +126,26 @@ class OverlayController(private val context: Context) {
             val density = context.resources.displayMetrics.density
             val screen = getRealScreenSize()
             // Night mode, language, a keyboard ...: the screen is the same, the windows stay as they are. After a rotation
-            // the chart moves next to the price box again (it was closed before). Another display size: its views are
-            // built for the old density, so it closes.
+            // the chart moves next to the price box again (it was closed before). Another display size or system font
+            // size: the views hold their sizes in pixels of the old scale (a TextView does not redo its sp size), so the
+            // chart closes and the price box is built again; before, it kept its old text size and padding until the
+            // service restarted.
+            val fontScale = context.resources.configuration.fontScale
             val moved = screen != laidOutScreen
-            val rescaled = density != laidOutDensity
+            val rescaled = density != laidOutDensity || fontScale != laidOutFontScale
             laidOutScreen = screen
             laidOutDensity = density
+            laidOutFontScale = fontScale
             if (rescaled) hideMiniChart()
             if (!isOverlayAttached || overlayView == null) return@runOnMainThread
+            if (rescaled) {
+                val listener = onPositionSavedListener
+                if (listener != null) {
+                    removeOverlayInternal()
+                    show(latestSettings, latestSymbolInfoMap, latestPriceMap, listener)
+                    return@runOnMainThread
+                }
+            }
             val (posX, posY) = getSafePosition(latestSettings)
             updatePosition(posX, posY)
             if (moved) layoutMiniChart(latestSettings, besideBox = true)
@@ -141,6 +154,7 @@ class OverlayController(private val context: Context) {
 
     private var laidOutScreen = getRealScreenSize()
     private var laidOutDensity = context.resources.displayMetrics.density
+    private var laidOutFontScale = context.resources.configuration.fontScale
 
     /** The chart's size in px: the chosen size, as far as it fits the screen. */
     private fun miniChartSize(settings: OverlaySettings): Pair<Int, Int> {
@@ -205,7 +219,7 @@ class OverlayController(private val context: Context) {
             applySuppressed()
             if (on) {
                 chartLoadGen.incrementAndGet()
-                chartLoadJob?.cancel(); chartLoadJob = null
+                chartLoadJob?.cancel(); chartLoadJob = null; gapLoadJob?.cancel()
                 stopChartRefreshLoop()
                 if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
@@ -365,6 +379,7 @@ class OverlayController(private val context: Context) {
             if (price != null && price !== chartFeedPrice) {
                 chartFeedPrice = price
                 price.toFloat().takeIf { it > 0f }?.let { miniChartView?.updateLivePrice(it) }
+                if (miniChartView?.takeMissedCandles() == true) reloadAfterGap()
             }
             updateMiniChartHeader()
         }
@@ -402,34 +417,36 @@ class OverlayController(private val context: Context) {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupDragListener(view: OverlayView, params: WindowManager.LayoutParams) {
-        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        val drag = DragGesture(ViewConfiguration.get(context).scaledTouchSlop)
         var initialX = 0
         var initialY = 0
-        var initialTouchX = 0f
-        var initialTouchY = 0f
         var downY = 0f
         var downTime = 0L
 
         val dm = context.resources.displayMetrics
         val density = dm.density
 
+        // Dropped, or the system took the gesture away (ACTION_CANCEL): snap and save where the window now is. A cancelled
+        // drag left the window at a spot that was never saved, so the next rotation or hide / show put it back there.
+        fun drop() {
+            isDragging = false
+            snapToEdge(view, params)
+            onPositionSavedListener?.invoke(params.x, params.y)
+        }
+
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x
                     initialY = params.y
-                    initialTouchX = event.rawX
-                    initialTouchY = event.rawY
+                    drag.down(event.getPointerId(0), event.rawX, event.rawY)
                     downY = event.y
                     downTime = System.currentTimeMillis()
                     isDragging = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - initialTouchX).toInt()
-                    val dy = (event.rawY - initialTouchY).toInt()
-
-                    if (isDragging || abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                    if (drag.move(event.getPointerId(0), event.rawX, event.rawY)) {
                         if (!isDragging) {
                             isDragging = true
                             if (isMiniChartShowing) {
@@ -442,8 +459,8 @@ class OverlayController(private val context: Context) {
                         val maxSafeX = (screenWidth - viewW).coerceAtLeast(0)
                         val maxSafeY = (screenHeight - viewH).coerceAtLeast(0)
 
-                        params.x = (initialX + dx).coerceIn(0, maxSafeX)
-                        params.y = (initialY + dy).coerceIn(0, maxSafeY)
+                        params.x = (initialX + drag.dx).coerceIn(0, maxSafeX)
+                        params.y = (initialY + drag.dy).coerceIn(0, maxSafeY)
                         try {
                             windowManager.updateViewLayout(view, params)
                         } catch (e: Exception) {
@@ -454,9 +471,7 @@ class OverlayController(private val context: Context) {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (isDragging) {
-                        isDragging = false
-                        snapToEdge(view, params)
-                        onPositionSavedListener?.invoke(params.x, params.y)
+                        drop()
                     } else {
                         val duration = System.currentTimeMillis() - downTime
                         if (duration < 350) {
@@ -466,7 +481,7 @@ class OverlayController(private val context: Context) {
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    isDragging = false
+                    if (isDragging) drop()
                     true
                 }
                 else -> false
@@ -656,7 +671,7 @@ class OverlayController(private val context: Context) {
     fun hideMiniChart() {
         runOnMainThread {
             chartLoadGen.incrementAndGet()
-            chartLoadJob?.cancel()
+            chartLoadJob?.cancel(); gapLoadJob?.cancel()
             chartLoadJob = null
             stopChartRefreshLoop()
             if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
@@ -716,6 +731,42 @@ class OverlayController(private val context: Context) {
         }
     }
 
+    private var gapLoadJob: Job? = null
+    private var gapLoadAt = 0L
+
+    /**
+     * Live data skipped whole candles (the feed was down for a while, or closed between pulses): the chart lacked them,
+     * and the last one before the gap kept a close that was never final, until the next 5-minute refresh. Loads the
+     * candles again in the background, the chart staying as it is meanwhile (and when the load fails). At most once a
+     * minute, so a coin that really has no trades for a while does not reload with every new candle.
+     */
+    private fun reloadAfterGap() {
+        if (gapLoadJob?.isActive == true || suppressed || !isScreenOn) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (gapLoadAt != 0L && now - gapLoadAt < 60_000L) return
+        gapLoadAt = now
+        val symbol = currentChartSymbol
+        val interval = currentChartInterval
+        val gen = chartLoadGen.get()            // a newer load, a coin / interval switch, a close or the screen going off wins
+        gapLoadJob = coroutineScope?.launch(Dispatchers.IO) {
+            val klines = try {
+                klineFetcher?.invoke(symbol, interval)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (klines.isNullOrEmpty()) return@launch
+            mainHandler.post {
+                if (gen == chartLoadGen.get() && isMiniChartShowing &&
+                    symbol == currentChartSymbol && interval == currentChartInterval
+                ) {
+                    miniChartView?.setChartData(klines)
+                }
+            }
+        }
+    }
+
     @Volatile
     private var isScreenOn = true
 
@@ -725,7 +776,7 @@ class OverlayController(private val context: Context) {
             isScreenOn = screenOn
             if (!screenOn) {
                 chartLoadGen.incrementAndGet()
-                chartLoadJob?.cancel(); chartLoadJob = null
+                chartLoadJob?.cancel(); chartLoadJob = null; gapLoadJob?.cancel()
                 stopChartRefreshLoop()
                 if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
