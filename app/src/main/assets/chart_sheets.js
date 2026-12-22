@@ -974,11 +974,8 @@ CF._sheets = {
     fldRow: fldRow, swRow: swRow,
     openIntervalPicker: openIntervalPicker, ivFav: function () { return IV_FAV; },
     clearCurTpl: function (key) { if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); } },
-    IND_SETS: IND_SETS, BUILTIN_SETS: BUILTIN_SETS, PREV_NAME: PREV_NAME,
-    snapshotSet: snapshotSet, applyIndSet: applyIndSet,
+    IND_SETS: IND_SETS, BUILTIN_SETS: BUILTIN_SETS, applyIndSet: applyIndSet,
     indSetGen: function () { return indSetGen; },
-    markUndo: function () { undoAt = Date.now(); },
-    getCurProfile: function () { return curIndProfile; },
-    setCurProfile: function (n) { curIndProfile = n; LS.set('curIndProfile', curIndProfile); }
+    markUndo: function () { undoAt = Date.now(); }
 };
 })();
