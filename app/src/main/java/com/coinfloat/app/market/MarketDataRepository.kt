@@ -91,20 +91,18 @@ class MarketDataRepository(
     private val hyperliquidClient = HyperliquidClient(clientScope).also { hl ->
         hl.coinOf = { key -> _symbolInfoCache.value[key.uppercase()]?.pair }
     }
-    private val variationalClient = VariationalClient(clientScope)
     private val feeds: Map<Exchange, PriceFeed> = mapOf(
         Exchange.BINANCE to binanceClient,
-        Exchange.HYPERLIQUID to hyperliquidClient,
-        Exchange.VARIATIONAL to variationalClient
+        Exchange.HYPERLIQUID to hyperliquidClient
     )
 
     // Venues that have symbols subscribed right now; only those count for the connection state.
     private val activeFeeds = MutableStateFlow<Set<Exchange>>(emptySet())
 
     val connectionState: StateFlow<ConnectionState> = combine(
-        binanceClient.connectionState, hyperliquidClient.connectionState, variationalClient.connectionState, activeFeeds
-    ) { b, h, v, active ->
-        combinedState(active.map { when (it) { Exchange.BINANCE -> b; Exchange.HYPERLIQUID -> h; Exchange.VARIATIONAL -> v } })
+        binanceClient.connectionState, hyperliquidClient.connectionState, activeFeeds
+    ) { b, h, active ->
+        combinedState(active.map { when (it) { Exchange.BINANCE -> b; Exchange.HYPERLIQUID -> h } })
     }.stateIn(clientScope, SharingStarted.Eagerly, ConnectionState.DISCONNECTED)
 
     val regionBlocked: StateFlow<Boolean> = binanceClient.regionBlocked
@@ -165,7 +163,7 @@ class MarketDataRepository(
         clientScope.launch {
             val lastPriceStr = java.util.concurrent.ConcurrentHashMap<String, String>()
             launch {
-                merge(binanceClient.tradeEvents, hyperliquidClient.tradeEvents, variationalClient.tradeEvents).collect { event ->
+                merge(binanceClient.tradeEvents, hyperliquidClient.tradeEvents).collect { event ->
                     heardAt[event.symbol] = System.currentTimeMillis()
                     val dayOpen = dayOpenCache[event.symbol]
                     val prev = priceCache[event.symbol]
@@ -322,18 +320,16 @@ class MarketDataRepository(
         updateOverlaySymbols(symbols)
     }
 
-    /** Candles for the mini chart. Variational publishes none: an empty list. */
+    /** Candles for the mini chart. */
     suspend fun fetchKlines(symbol: String, interval: String = "15m", limit: Int = 30): List<KlineItem> = when (Exchange.of(symbol)) {
         Exchange.BINANCE -> binanceClient.fetchKlines(symbol, interval, limit)
         Exchange.HYPERLIQUID -> hyperliquidClient.fetchKlines(symbol, interval, limit)
-        Exchange.VARIATIONAL -> emptyList()
     }
 
     suspend fun load24hTicker(symbol: String): Ticker24h? {
         val ticker = when (Exchange.of(symbol)) {
             Exchange.BINANCE -> binanceClient.fetch24hTicker(symbol)
             Exchange.HYPERLIQUID -> hyperliquidClient.fetch24hTicker(symbol)
-            Exchange.VARIATIONAL -> null
         }
         if (ticker != null) {
             val key = symbol.uppercase()
@@ -346,7 +342,6 @@ class MarketDataRepository(
         val info = when (Exchange.of(symbol)) {
             Exchange.BINANCE -> binanceClient.fetchFundingInfo(symbol)
             Exchange.HYPERLIQUID -> hyperliquidClient.fetchFundingInfo(symbol)
-            Exchange.VARIATIONAL -> null
         }
         if (info != null) {
             val key = symbol.uppercase()
@@ -366,20 +361,12 @@ class MarketDataRepository(
     /** Refreshes the snapshot unless it is younger than [maxAgeMs]. Each venue that fails keeps its previous rows. */
     suspend fun loadMarketTickers(maxAgeMs: Long = 20_000L) = marketMutex.withLock {
         if (System.currentTimeMillis() - marketLoadedAt < maxAgeMs) return@withLock
-        // Only poll Variational in the market picker if the user actually tracks a VAR-* symbol;
-        // Binance & Hyperliquid never wait on a slow Variational response.
-        val wantVar = synchronized(lock) {
-            overlaySymbols.any { Exchange.of(it) == Exchange.VARIATIONAL } ||
-                appSymbols.any { Exchange.of(it) == Exchange.VARIATIONAL }
-        }
         val parts = coroutineScope {
             val b = async { runCatching { binanceClient.fetchAllTickers() }.onFailure { if (it is CancellationException) throw it }.getOrNull() }
             val h = async { runCatching { hyperliquidClient.fetchAllTickers() }.onFailure { if (it is CancellationException) throw it }.getOrNull() }
-            val v = if (wantVar) async { runCatching { variationalClient.fetchAllTickers() }.onFailure { if (it is CancellationException) throw it }.getOrNull() } else null
             buildMap {
                 put(Exchange.BINANCE, b.await())
                 put(Exchange.HYPERLIQUID, h.await())
-                if (v != null) put(Exchange.VARIATIONAL, v.await())
             }
         }
         val known = _symbolInfoCache.value
@@ -454,7 +441,7 @@ class MarketDataRepository(
         return if (exchange == Exchange.BINANCE) f else java.io.File(f.parentFile, f.nameWithoutExtension + "-" + exchange.name.lowercase() + ".tsv")
     }
 
-    // Per-venue mutexes so Hyperliquid alert lookups never wait on Binance (1.1 MB) or Variational downloads.
+    // Per-venue mutexes so Hyperliquid alert lookups never wait on Binance's 1.1 MB download.
     private val venueMutex = Exchange.entries.associateWith { kotlinx.coroutines.sync.Mutex() }
     private val loadedVenues = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Exchange, Boolean>())
     private val venueFailedAt = java.util.concurrent.ConcurrentHashMap<Exchange, Long>()
@@ -496,7 +483,7 @@ class MarketDataRepository(
         return Exchange.BINANCE in loadedVenues
     }
 
-    /** Loads only Hyperliquid's symbol list (used by background alert checks so they never wait on Binance/Variational). */
+    /** Loads only Hyperliquid's symbol list (used by background alert checks so they never wait on Binance). */
     suspend fun loadHyperliquidInfoIfNeeded(): Boolean = ensureVenueLoaded(Exchange.HYPERLIQUID)
 
     /** Publishes the venue's list; returns when the list now in use was downloaded, or null when there is none. */
@@ -517,7 +504,6 @@ class MarketDataRepository(
             val list = when (exchange) {
                 Exchange.BINANCE -> binanceClient.fetchExchangeInfo()
                 Exchange.HYPERLIQUID -> hyperliquidClient.fetchUniverse()
-                Exchange.VARIATIONAL -> variationalClient.fetchUniverse()
             }
             if (list.isEmpty()) return inUse
             publishVenue(exchange, list)
@@ -555,7 +541,7 @@ class MarketDataRepository(
 
     /**
      * Symbols matching [query], best matches first: exact name, then names starting with it, then the rest; Binance
-     * before Hyperliquid within each rank. Venues no longer offered are left out. Matches names too ("gold", "strategy").
+     * before Hyperliquid within each rank. Matches names too ("gold", "strategy").
      */
     fun searchSymbols(query: String): List<SymbolInfo> = rankSymbols(_symbolInfoCache.value.values, query)
 
@@ -579,7 +565,6 @@ fun rankSymbols(all: Collection<SymbolInfo>, query: String, limit: Int = 80): Li
         }
     }
     return all.asSequence()
-        .filter { it.exchange.listed }
         .map { it to rank(it) }
         .filter { it.second >= 0 }
         .sortedWith(compareBy<Pair<SymbolInfo, Int>>({ it.second }, { it.first.exchange.ordinal }, { it.first.symbol.length }, { it.first.symbol }))

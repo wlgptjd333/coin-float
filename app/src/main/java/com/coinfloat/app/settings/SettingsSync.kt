@@ -32,7 +32,7 @@ object SettingsSync {
         .put("upDown", s.upDownScheme.name)
         .put("hidden", JSONArray(s.hiddenOverlaySymbols.toList()))
 
-    // Binance contracts ("BTCUSDT") and the other venues' prefixed keys ("HL-XYZ-TSLA", "VAR-SOXL")
+    // Binance contracts ("BTCUSDT") and Hyperliquid's prefixed keys ("HL-XYZ-TSLA")
     private val SYMBOL = Regex("^[A-Z0-9][A-Z0-9-]{1,39}$")
     private val COLOR = Regex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
 

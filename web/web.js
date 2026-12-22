@@ -9,7 +9,7 @@ function readLast() { try { return JSON.parse(localStorage.getItem(LAST)) || {};
 function saveLast(s, i) { try { localStorage.setItem(LAST, JSON.stringify({ s: s, i: i })); } catch (e) { /* private mode */ } }
 function clean(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-function shortName(s) { return /^HL-/.test(s) ? (hlNames[s] || hlGuess(s)) : /^VAR-/.test(s) ? s.slice(4) : s.replace(/USDT$/, ''); }
+function shortName(s) { return /^HL-/.test(s) ? (hlNames[s] || hlGuess(s)) : s.replace(/USDT$/, ''); }
 
 // coin and interval live in the address (?s=ETHUSDT&i=1h), preserving deep-link params like ?wiki=... or ?account=1
 function syncUrl() {
@@ -59,7 +59,7 @@ function titleFeed(sym) {
     closeTitleWs();
     setTitle(shortName(sym) + ' · CoinFloat');
     if (!document.hidden) { syncTitleFromDom(); return; }
-    if (!/^VAR-/.test(sym)) connectTitle();                // Variational: no public stream
+    connectTitle();
 }
 function connectTitle() {
     var sym = tf.sym, hl = /^HL-/.test(sym), name = sym.toLowerCase() + '@miniTicker';
@@ -94,7 +94,7 @@ function connectTitle() {
 }
 function retryTitle() {
     clearTimeout(tf.timer);
-    if (!document.hidden || !tf.sym || /^VAR-/.test(tf.sym)) return;
+    if (!document.hidden || !tf.sym) return;
     tf.timer = setTimeout(function () { if (document.hidden && !tf.ws && tf.sym) connectTitle(); }, tf.delay);
     tf.delay = Math.min(tf.delay * 2, 30000);
 }
@@ -102,7 +102,7 @@ document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
         clearTimeout(tf.bgTimer);
         tf.bgTimer = setTimeout(function () {
-            if (document.hidden && tf.sym && !/^VAR-/.test(tf.sym) && !tf.ws) connectTitle();
+            if (document.hidden && tf.sym && !tf.ws) connectTitle();
         }, 2000);
     } else {
         closeTitleWs();
@@ -321,7 +321,7 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
     document.head.appendChild(st);
     var app = document.getElementById('app'), name = document.getElementById('sym_name');
     if (app) { app.classList.add('web'); app.classList.add('immersive'); }
-    if (name) name.textContent = /^HL-/.test(firstSym) ? hlGuess(firstSym) + ' · HL' : /^VAR-/.test(firstSym) ? firstSym.slice(4) + ' · VAR' : firstSym;
+    if (name) name.textContent = /^HL-/.test(firstSym) ? hlGuess(firstSym) + ' · HL' : firstSym;
     setTitle(shortName(firstSym) + ' · CoinFloat');
 })();
 

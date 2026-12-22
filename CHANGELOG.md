@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.49] - 2026-12-22
+
+### 정리
+- Variational을 코드에서 완전히 뺌. 검색에서만 숨겨 두고 남아 있던 시세 클라이언트, 꺼진 플래그, 모든 `VAR-` 분기를 지움. 하루 한 번 받던 Variational 종목 목록 다운로드도 없어짐.
+- 이미 담아 둔 `VAR-` 종목과 알람은 읽을 때 버림(관심 종목이 비면 BTC · ETH).
+
+---
+
 ## [1.99.48] - 2026-12-22
 
 ### 시세 연결 (앱)

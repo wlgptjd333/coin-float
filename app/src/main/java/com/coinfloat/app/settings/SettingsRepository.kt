@@ -276,7 +276,7 @@ class SettingsRepository(
         val symbolsStr = preferences[KEY_SELECTED_SYMBOLS] ?: "BTCUSDT,ETHUSDT"
         return symbolsStr.split(",")
             .map { it.trim().uppercase() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && !it.startsWith("VAR-") }   // Variational was removed in 1.99.49
             .ifEmpty { listOf("BTCUSDT", "ETHUSDT") }
     }
 
