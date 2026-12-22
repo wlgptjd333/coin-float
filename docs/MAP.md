@@ -45,7 +45,7 @@ MainActivity ─► ui/SettingsScreen (탭 틀) ─┬─ 홈        ui/HomeScre
                                            └─ 설정      ui/SettingsScreen · DisplaySettingsScreen
 
 overlay/FloatingOverlayService (포그라운드 서비스)
-   └─ market/MarketDataRepository ─► BinanceFuturesClient · HyperliquidClient · VariationalClient (WebSocket/REST)
+   └─ market/MarketDataRepository ─► BinanceFuturesClient · HyperliquidClient (WebSocket/REST)
    └─ overlay/OverlayController ─► OverlayView(숫자) · MiniChartView(미니 차트)
    └─ alerts/LiveAlertMonitor (⚡ 실시간 알람, 진행 중인 봉으로 판정)
 
@@ -58,7 +58,7 @@ sync/GoogleSignIn               Google 로그인 토큰 (Credential Manager)
 ```
 
 - 차트와 Kotlin은 `ChartBridge`(`@JavascriptInterface`, 이름 `AndroidBridge`)로만 이야기합니다. JS 쪽 진입점은 `window.loadSymbol(sym)`과 `window.CF`.
-- 종목 키: Binance `BTCUSDT`, Hyperliquid `HL-BTC` · `HL-XYZ-TSLA`, Variational `VAR-SOXL`. 오더플로우 기능은 Binance만.
+- 종목 키: Binance `BTCUSDT`, Hyperliquid `HL-BTC` · `HL-XYZ-TSLA`. 오더플로우 기능은 Binance만.
 
 ## 4. 차트 쪽 흐름 (`app/src/main/assets/`)
 

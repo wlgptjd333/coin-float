@@ -49,27 +49,17 @@ data class KlineEvent(val symbol: String, val interval: String, val item: KlineI
 data class DayTickerEvent(val symbol: String, val open: String, val close: String? = null)
 
 /**
- * Where a symbol's prices come from. Binance keys are the plain contract ("BTCUSDT"); the others carry a prefix
- * ("HL-BTC", "HL-XYZ-TSLA", "VAR-TSLA"), so every key stays upper-case letters, digits and dashes, which the settings,
- * the sync and the chart page all accept.
- *
- * A venue that is not [listed] is left out of search, rankings and venue filters, so nothing new is added from it;
- * symbols already in a watchlist keep their prices.
+ * Where a symbol's prices come from. Binance keys are the plain contract ("BTCUSDT"); Hyperliquid's carry a prefix
+ * ("HL-BTC", "HL-XYZ-TSLA"), so every key stays upper-case letters, digits and dashes, which the settings, the sync and
+ * the chart page all accept.
  */
-enum class Exchange(val prefix: String, val label: String, val listed: Boolean = true) {
+enum class Exchange(val prefix: String, val label: String) {
     BINANCE("", "Binance"),
-    HYPERLIQUID("HL-", "Hyperliquid"),
-    VARIATIONAL("VAR-", "Variational", listed = false);   // prices only: no candles, no 24 h change, no alerts
+    HYPERLIQUID("HL-", "Hyperliquid");
 
     companion object {
-        /** The venues offered in search and the market list. */
-        val offered: List<Exchange> = entries.filter { it.listed }
-
-        fun of(symbol: String): Exchange = when {
-            symbol.startsWith(HYPERLIQUID.prefix, ignoreCase = true) -> HYPERLIQUID
-            symbol.startsWith(VARIATIONAL.prefix, ignoreCase = true) -> VARIATIONAL
-            else -> BINANCE
-        }
+        fun of(symbol: String): Exchange =
+            if (symbol.startsWith(HYPERLIQUID.prefix, ignoreCase = true)) HYPERLIQUID else BINANCE
 
         private fun keyPart(s: String) = s.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
 
@@ -77,14 +67,12 @@ enum class Exchange(val prefix: String, val label: String, val listed: Boolean =
         fun hyperliquidKey(coin: String): String =
             HYPERLIQUID.prefix + coin.split(':').joinToString("-") { keyPart(it) }
 
-        fun variationalKey(ticker: String): String = VARIATIONAL.prefix + keyPart(ticker)
-
         /** The coin's short name without the venue prefix or quote ("BTCUSDT" -> "BTC", "HL-XYZ-TSLA" -> "TSLA"). */
         fun baseOf(symbol: String): String {
             val s = symbol.uppercase()
             return when (of(s)) {
                 BINANCE -> if (s.endsWith("USDT") && s.length > 4) s.removeSuffix("USDT") else s
-                else -> s.substringAfterLast('-')
+                HYPERLIQUID -> s.substringAfterLast('-')
             }
         }
     }
@@ -92,7 +80,7 @@ enum class Exchange(val prefix: String, val label: String, val listed: Boolean =
 
 data class SymbolInfo(
     val symbol: String,
-    /** Binance: the pair; Hyperliquid: the exact coin name ("kPEPE", "xyz:TSLA"); Variational: the ticker. */
+    /** Binance: the pair; Hyperliquid: the exact coin name ("kPEPE", "xyz:TSLA"). */
     val pair: String,
     val baseAsset: String,
     val quoteAsset: String,
@@ -104,7 +92,7 @@ data class SymbolInfo(
     /** Full name when the venue gives one ("Strategy Inc"). */
     val name: String = ""
 ) {
-    /** One line under the symbol in lists: "Binance · 주식", "Hyperliquid · XYZ", "Variational · Strategy Inc". */
+    /** One line under the symbol in lists: "Binance · 주식", "Hyperliquid · XYZ · Gold". */
     fun subtitle(): String = buildList {
         add(exchange.label)
         if (group.isNotEmpty()) add(group)
@@ -131,7 +119,7 @@ fun rankMarket(
     limit: Int = Int.MAX_VALUE
 ): List<MarketTicker> {
     val pool = tickers.asSequence()
-        .filter { val e = Exchange.of(it.symbol); if (venue == null) e.listed else e == venue && e.listed }
+        .filter { venue == null || Exchange.of(it.symbol) == venue }
         .filter { it.price > 0.0 }
     return when (sort) {
         MarketSort.VOLUME -> pool.filter { it.quoteVolume > 0.0 }.sortedByDescending { it.quoteVolume }
@@ -141,11 +129,10 @@ fun rankMarket(
     }.take(limit).toList()
 }
 
-/** Short name for headers: "BTCUSDT", "xyz:TSLA (HL)", "SOXL (VAR)". */
+/** Short name for headers: "BTCUSDT", "xyz:TSLA (HL)". */
 fun displaySymbol(symbol: String, info: SymbolInfo?): String = when (Exchange.of(symbol)) {
     Exchange.BINANCE -> symbol
     Exchange.HYPERLIQUID -> "${info?.pair ?: HyperliquidClient.guessCoin(symbol)} (HL)"
-    Exchange.VARIATIONAL -> "${info?.pair ?: Exchange.baseOf(symbol)} (VAR)"
 }
 
 /** The short form for tight rows (home list): venue, plus the kind when it is not a plain coin ("Binance · 주식"). */

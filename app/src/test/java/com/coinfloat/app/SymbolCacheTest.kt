@@ -15,8 +15,7 @@ class SymbolCacheTest {
             SymbolInfo("BTCUSDT", "BTCUSDT", "BTC", "USDT", "0.10", 2),
             SymbolInfo("1000PEPEUSDT", "1000PEPEUSDT", "1000PEPE", "USDT", "0.0000001", 7),
             SymbolInfo("SOXLUSDT", "SOXLUSDT", "SOXL", "USDT", "0.01", 2, group = "주식"),
-            SymbolInfo("HL-XYZ-TSLA", "xyz:TSLA", "TSLA", "USD", "0.001", 3, Exchange.HYPERLIQUID, "XYZ"),
-            SymbolInfo("VAR-MSTR", "MSTR", "MSTR", "USDC", "0.001", 3, Exchange.VARIATIONAL, name = "Strategy Inc")
+            SymbolInfo("HL-XYZ-TSLA", "xyz:TSLA", "TSLA", "USD", "0.001", 3, Exchange.HYPERLIQUID, "XYZ", name = "Tesla")
         )
         val snap = SymbolInfoCache.decode(SymbolInfoCache.encode(list, 1234L))!!
         assertEquals(1234L, snap.savedAt)
