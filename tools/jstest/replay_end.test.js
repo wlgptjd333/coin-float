@@ -24,7 +24,7 @@ function replayCtx() {
         pushLast: function () { state.shown = state.candles.length; }, showPrice: noop, crosshairTimeFmt: function () { return ''; }
     };
     var CF = {
-        _: _, LW: { createSeriesMarkers: function () { return { setMarkers: noop, detach: noop }; } },
+        _: _, LW: { createSeriesMarkers: function () { return { setMarkers: function (ms) { state.marks = ms; }, detach: noop }; } },
         chart: { subscribeClick: noop, timeScale: function () { return { scrollToRealTime: noop }; } },
         C: { up: '#0f0', down: '#f00' }, fmtPrice: String, fmtVol: String, pad2: String,
         mainSeries: function () { return {}; }, indexOfTime: function () { return 0; }, toast: noop, bridge: noop,
@@ -32,6 +32,9 @@ function replayCtx() {
         candles: function () { return state.candles; }, crossTime: function () { return null; }, active: function () { return true; },
         symbol: function () { return 'BTCUSDT'; }, interval: function () { return '1m'; }
     };
+    state.CF = CF;
+    state.sheet = null;
+    CF.openSheet = function (title, rows) { state.sheet = rows; };
     var ctx = { window: { CF: CF }, document: { hidden: false, createElement: fakeEl, body: fakeEl() }, Math: Math, Date: Date,
                 setInterval: function () { return 1; }, clearInterval: noop };
     vm.createContext(ctx);
@@ -60,4 +63,19 @@ test('the replay bar colours the running result by class, so a theme switch reco
     assert.ok(!/style="color/.test(info), 'no palette colour written into the bar');
     m.rp.trade('close'); m.rp.step();
     assert.ok(/누적 <b class="up">\+/.test(m.state.$('rp_info').innerHTML));
+});
+
+test('replay trade marks and the result sheet follow a theme switch', function () {
+    var m = replayCtx();
+    m.rp.start(99);
+    m.rp.trade('long'); m.rp.step(); m.rp.trade('close');
+    assert.equal(m.state.marks.map(function (x) { return x.color; }).join(), ['#0f0', '#0f0'].join());
+    m.state.CF.C.up = '#00a'; m.state.CF.C.down = '#a00';            // the palette changes mid-replay
+    m.state.CF._rp.marks();                                         // what applyChartCfg calls after computeColors
+    assert.equal(m.state.marks.map(function (x) { return x.color; }).join(), ['#00a', '#00a'].join(), 'the marks take the new colours');
+    assert.ok(m.state.marks.every(function (x) { return !('up' in x); }), 'only marker fields go to the chart');
+    m.rp.end();
+    var html = m.state.sheet.map(function (r) { return r.innerHTML; }).join('');
+    assert.ok(/누적 <b class="up">\+/.test(html), html);
+    assert.ok(!/style="color/.test(html), 'no palette colour written into the result sheet');
 });
