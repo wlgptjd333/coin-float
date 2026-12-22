@@ -108,8 +108,7 @@ function scLoad() {
     if (sc.sym === sym && hs.length && Date.now() < (hs[hs.length - 1].t + 2 * 3600) * 1000 + 20000) return;
     if (sc.sym !== sym) { sc.hours = []; sc.key = ''; }                // the last coin's hours must not be marked on this one
     var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
-    fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=1500')
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    CF.json('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=1h&limit=1500')
         .then(function (rows) {
             if (seq !== sc.seq || !Array.isArray(rows)) return;
             sc.hours = rows.slice(0, -1).map(function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], v: +k[5], b: +k[9], q: +k[7] }; });   // closed hours
@@ -260,7 +259,7 @@ var lv = { sym: '', at: 0, day: '', d: null, w: null, off: null, axOff: null, se
 function lvBars(iv) {
     var sym = CF.symbol();
     if (CF.venue() === 'bn') {
-        return fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=2').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        return CF.json('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=2')
             .then(function (a) { return a.map(function (k) { return { t: k[0], o: +k[1], h: +k[2], l: +k[3] }; }); });
     }
     var span = iv === '1w' ? 15 * 86400000 : 3 * 86400000, end = Date.now();
