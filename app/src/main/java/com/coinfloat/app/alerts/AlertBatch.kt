@@ -59,6 +59,21 @@ object AlertBatch {
     }
 
     /**
+     * When the next check should run: [nextWake] plus [settleMs]. Planned from `now - settleMs`, so a plan made in the
+     * seconds right after a close (screen on, unlock, a rule saved) keeps that close's own check instead of moving it to
+     * the next close, a whole candle (a whole day with only daily alerts) later.
+     */
+    fun wakeAt(intervals: Collection<String>, now: Long, batchMs: Long, settleMs: Long): Long? =
+        nextWake(intervals, now - settleMs, batchMs)?.plus(settleMs)
+
+    /**
+     * The screen-off turn of the batched rules is over: each got a download ([fetchedOk]) and no repeat is planned. A
+     * download that came back without the newest candle plans a repeat a little later (AlertRetry); while it is pending
+     * the turn stays open, so that repeat checks the batched rules instead of waking the phone for nothing.
+     */
+    fun shortTurnDone(fetchedOk: Boolean, retryPending: Boolean): Boolean = fetchedOk && !retryPending
+
+    /**
      * How far back a screen-off check has to look: one batch period, or longer when the last batched check is further
      * back (a download failed, or the phone slept through a boundary), up to four periods, so a long outage does not
      * end in a flood of old alerts.

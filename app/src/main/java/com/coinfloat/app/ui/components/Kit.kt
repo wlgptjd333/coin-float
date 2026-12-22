@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -286,11 +287,19 @@ fun SmoothSlider(
 ) {
     var local by remember { mutableFloatStateOf(value) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(value, dragging) { if (!dragging) local = value }
+    var settleUntil by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(value, dragging) {
+        if (dragging) return@LaunchedEffect
+        // Right after the finger lifts, [value] is still a few saved frames behind it: copying it at once made the
+        // thumb jump back and then forward. Wait until the saved value stops changing.
+        val wait = settleUntil - android.os.SystemClock.uptimeMillis()
+        if (wait > 0) kotlinx.coroutines.delay(wait)
+        local = value
+    }
     Slider(
         value = local,
         onValueChange = { dragging = true; local = it; onValueChange(it) },
-        onValueChangeFinished = { dragging = false },
+        onValueChangeFinished = { dragging = false; settleUntil = android.os.SystemClock.uptimeMillis() + SLIDER_SETTLE_MS },
         valueRange = valueRange,
         steps = steps,
         modifier = modifier.heightIn(min = 44.dp),
@@ -303,6 +312,8 @@ fun SmoothSlider(
         )
     )
 }
+
+private const val SLIDER_SETTLE_MS = 400L
 
 /** The app icon (floating price window on mint) as a small mark for headers. */
 @Composable
