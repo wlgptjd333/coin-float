@@ -166,6 +166,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         isAppForeground = active
         FloatingOverlayService.appInFront.value = active
         publishAppActive()
+        // the screen may have stayed alive in the background for days: a day-old symbol list is renewed on the way in
+        // (no network while it is fresh)
+        if (active) viewModelScope.launch(Dispatchers.IO) { marketDataRepository.loadExchangeInfoIfNeeded() }
     }
 
     /** Opens the chart tab on a symbol (watchlist rows). */

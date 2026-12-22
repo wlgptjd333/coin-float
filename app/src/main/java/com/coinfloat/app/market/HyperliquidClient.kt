@@ -49,12 +49,13 @@ class HyperliquidClient(
         private const val WS_URL = "wss://api.hyperliquid.xyz/ws"
         private const val INFO_URL = "https://api.hyperliquid.xyz/info"
 
-        private val BACKOFF_DELAYS_MS = longArrayOf(1000L, 2000L, 4000L, 8000L, 16000L, 30000L)
         // The server drops a socket that says nothing for a minute; quiet markets (stocks at night) may send nothing
         // for that long, so the client pings and treats a missing pong as a dead socket.
         private const val PING_MS = 30_000L
         private const val SILENCE_LIMIT_MS = 75_000L
         private const val CTX_MAX_AGE_MS = 15_000L
+        // the list of HIP-3 market groups changes rarely (a new deployer now and then)
+        private const val DEX_LIST_MAX_AGE_MS = 3_600_000L
         private val JSON_TYPE = "application/json".toMediaType()
 
         /** Candle intervals Hyperliquid serves. */
@@ -118,9 +119,31 @@ class HyperliquidClient(
             return out
         }
 
-        /** metaAndAssetCtxs of one market group as market-list rows (delisted coins left out). */
-        fun parseAssetCtxs(json: String): List<MarketTicker> {
+        /** perpDexs as (name, full name) of each HIP-3 market group; the main market (a null entry) is left out. */
+        fun parseDexes(json: String): List<Pair<String, String>> {
             val arr = JSONArray(json)
+            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { d ->
+                val name = d.optString("name").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                name to d.optString("fullName", name).ifEmpty { name }
+            }
+        }
+
+        /** Each coin's asset context in a metaAndAssetCtxs answer, by coin name. */
+        fun ctxByCoin(arr: JSONArray): Map<String, JSONObject> {
+            val universe = arr.optJSONObject(0)?.optJSONArray("universe") ?: return emptyMap()
+            val ctxs = arr.optJSONArray(1) ?: return emptyMap()
+            val map = HashMap<String, JSONObject>()
+            for (i in 0 until minOf(universe.length(), ctxs.length())) {
+                val name = universe.optJSONObject(i)?.optString("name")?.takeIf { it.isNotEmpty() } ?: continue
+                ctxs.optJSONObject(i)?.let { map[name] = it }
+            }
+            return map
+        }
+
+        /** metaAndAssetCtxs of one market group as market-list rows (delisted coins left out). */
+        fun parseAssetCtxs(json: String): List<MarketTicker> = parseAssetCtxs(JSONArray(json))
+
+        fun parseAssetCtxs(arr: JSONArray): List<MarketTicker> {
             val universe = arr.optJSONObject(0)?.optJSONArray("universe") ?: return emptyList()
             val ctxs = arr.optJSONArray(1) ?: return emptyList()
             val out = ArrayList<MarketTicker>()
@@ -168,10 +191,12 @@ class HyperliquidClient(
         private val restClient: OkHttpClient
             get() = HttpClients.shared
 
-        /** One info request (cancellable on coroutine timeout). */
+        /** One info request (cancellable on coroutine timeout). Fails at once while Hyperliquid asked to wait (429). */
         suspend fun post(body: String, http: OkHttpClient = restClient): String {
+            HttpClients.hyperliquidRest.check()
             val req = Request.Builder().url(INFO_URL).post(body.toRequestBody(JSON_TYPE)).build()
             http.newCall(req).await().use { r ->
+                HttpClients.hyperliquidRest.note(r.code, r.header("Retry-After"))
                 if (!r.isSuccessful) throw Exception("Hyperliquid HTTP ${r.code}")
                 return r.body?.string() ?: throw Exception("Empty body")
             }
@@ -180,6 +205,14 @@ class HyperliquidClient(
 
     private val httpClient: OkHttpClient
         get() = HttpClients.shared
+
+    // The price socket. OkHttp pings it every 20 s and fails it when the pong does not come back, so a socket left
+    // half-open by a network change (TCP still "open", nothing arriving) is replaced within about 40 s. Before, only
+    // the silence check below noticed, after 75-105 s of frozen prices shown as live; the floating window's network
+    // callback does not run while only the app is open. The live alerts' Hyperliquid socket has pinged like this since 1.37.
+    internal val socketClient: OkHttpClient by lazy {
+        HttpClients.shared.newBuilder().pingInterval(20, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
 
     /** Exact coin name of a key ("HL-KPEPE" -> "kPEPE"), from the loaded listing; set by the repository. */
     var coinOf: (String) -> String? = { null }
@@ -215,6 +248,8 @@ class HyperliquidClient(
     private var reconnectAttempt = 0
     @Volatile
     private var lastMessageAt = 0L
+    // when the live socket opened (0 while none is open): only a socket that stayed up resets the backoff
+    private var openedAt = 0L
 
     override fun connect(symbols: List<String>) {
         synchronized(lock) {
@@ -314,7 +349,7 @@ class HyperliquidClient(
             val generation = socketGeneration.get()
             fun isCurrent() = generation == socketGeneration.get()
 
-            webSocket = httpClient.newWebSocket(Request.Builder().url(WS_URL).build(), object : WebSocketListener() {
+            webSocket = socketClient.newWebSocket(Request.Builder().url(WS_URL).build(), object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     val keys: List<String>
                     val candles: CandleStream?
@@ -324,8 +359,8 @@ class HyperliquidClient(
                             return
                         }
                         _connectionState.value = ConnectionState.CONNECTED
-                        reconnectAttempt = 0
-                        lastMessageAt = System.currentTimeMillis()
+                        openedAt = System.currentTimeMillis()
+                        lastMessageAt = openedAt
                         keys = activeSymbols.toList()
                         candles = candleStream
                         startPingLocked(generation)
@@ -352,15 +387,18 @@ class HyperliquidClient(
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     Log.e(TAG, "WebSocket failure: ${t.message}")
-                    if (isCurrent()) handleDisconnect()
+                    // a 429 on the handshake (too many connections): wait as long as the server asks
+                    if (isCurrent()) handleDisconnect(RateLimitGate.retryAfterMs(response?.code, response?.header("Retry-After")))
                 }
             })
         }
         runCatching { oldWs?.close(1000, "Normal closure") }
     }
 
-    private fun handleDisconnect() {
+    private fun handleDisconnect(minDelayMs: Long = 0L) {
         synchronized(lock) {
+            reconnectAttempt = Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
+            openedAt = 0L
             if (isPaused || activeSymbols.isEmpty()) {
                 _connectionState.value = ConnectionState.DISCONNECTED
                 return
@@ -368,7 +406,7 @@ class HyperliquidClient(
             _connectionState.value = ConnectionState.RECONNECTING
             cancelReconnectJobLocked()
             reconnectJob = scope.launch {
-                delay(BACKOFF_DELAYS_MS[reconnectAttempt.coerceIn(0, BACKOFF_DELAYS_MS.size - 1)] + Random.nextLong(0, 500))
+                delay(maxOf(Reconnect.delayMs(reconnectAttempt) + Random.nextLong(0, 500), minDelayMs))
                 reconnectAttempt++
                 if (isActive) initiateConnection(force = true)
             }
@@ -398,6 +436,7 @@ class HyperliquidClient(
 
     private fun detachWebSocketLocked(): WebSocket? {
         socketGeneration.incrementAndGet()
+        openedAt = 0L
         pingJob?.cancel()
         pingJob = null
         val old = webSocket
@@ -444,18 +483,22 @@ class HyperliquidClient(
     // ---- REST -------------------------------------------------------------------------------------------------------
     private val dexGate = Semaphore(4)
 
+    // The market groups, kept for an hour: the market list asked for them on every refresh (every 30 s while open).
+    private val dexList = Expiring<List<Pair<String, String>>>(DEX_LIST_MAX_AGE_MS)
+
+    private suspend fun dexes(): List<Pair<String, String>> =
+        dexList.get() ?: parseDexes(post("{\"type\":\"perpDexs\"}", httpClient)).also { dexList.put(it) }
+
     /** Every listed perpetual: the main market and each HIP-3 market. A market group that fails is left out. */
     suspend fun fetchUniverse(): List<SymbolInfo> = withContext(Dispatchers.IO) {
-        val dexes = JSONArray(post("{\"type\":\"perpDexs\"}", httpClient))
-        val named = (0 until dexes.length()).mapNotNull { dexes.optJSONObject(it) }.filter { it.optString("name").isNotEmpty() }
+        val named = dexes()
         val main = parseMeta(post("{\"type\":\"meta\"}", httpClient), "")
         val others = coroutineScope {
-            named.map { d ->
+            named.map { (name, fullName) ->
                 async {
                     dexGate.withPermit {
                         runCatching {
-                            val name = d.optString("name")
-                            parseMeta(post(JSONObject().put("type", "meta").put("dex", name).toString(), httpClient), d.optString("fullName", name).ifEmpty { name })
+                            parseMeta(post(JSONObject().put("type", "meta").put("dex", name).toString(), httpClient), fullName)
                         }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
                     }
                 }
@@ -466,16 +509,18 @@ class HyperliquidClient(
 
     /** 24 h change and turnover of every market (main and HIP-3) for the market list. A group that fails is left out. */
     suspend fun fetchAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
-        val dexes = runCatching { JSONArray(post("{\"type\":\"perpDexs\"}", httpClient)) }
-            .onFailure { if (it is CancellationException) throw it }.getOrNull()
-        val names = listOf("") + (0 until (dexes?.length() ?: 0)).mapNotNull { dexes?.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotEmpty() } }
+        val named = runCatching { dexes() }.onFailure { if (it is CancellationException) throw it }.getOrNull().orEmpty()
+        val names = listOf("") + named.map { it.first }
         coroutineScope {
             names.map { dex ->
                 async {
                     dexGate.withPermit {
                         runCatching {
                             val body = JSONObject().put("type", "metaAndAssetCtxs").apply { if (dex.isNotEmpty()) put("dex", dex) }.toString()
-                            parseAssetCtxs(post(body, httpClient))
+                            val arr = JSONArray(post(body, httpClient))
+                            // the same answer the chart's 24 h stats and funding read: they need not fetch it again
+                            ctxByCoin(arr).takeIf { it.isNotEmpty() }?.let { ctxCache[dex] = System.currentTimeMillis() to it }
+                            parseAssetCtxs(arr)
                         }.onFailure { if (it is CancellationException) throw it }.getOrElse { emptyList() }
                     }
                 }
@@ -508,13 +553,10 @@ class HyperliquidClient(
         if (cached != null && System.currentTimeMillis() - cached.first < CTX_MAX_AGE_MS) return cached.second
         val body = JSONObject().put("type", "metaAndAssetCtxs").apply { if (dex.isNotEmpty()) put("dex", dex) }.toString()
         val arr = JSONArray(post(body, httpClient))
-        val universe = arr.getJSONObject(0).getJSONArray("universe")
-        val ctxs = arr.getJSONArray(1)
-        val map = HashMap<String, JSONObject>()
-        for (i in 0 until minOf(universe.length(), ctxs.length())) {
-            val name = universe.optJSONObject(i)?.optString("name") ?: continue
-            ctxs.optJSONObject(i)?.let { map[name] = it }
-        }
+        // a malformed answer fails here as before instead of caching an empty group
+        arr.getJSONObject(0).getJSONArray("universe")
+        arr.getJSONArray(1)
+        val map = ctxByCoin(arr)
         ctxCache[dex] = System.currentTimeMillis() to map
         return map
     }

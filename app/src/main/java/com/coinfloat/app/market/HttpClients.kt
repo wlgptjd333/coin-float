@@ -15,6 +15,12 @@ import kotlin.coroutines.resumeWithException
  * reuses one Dispatcher thread pool, ConnectionPool, and TLS session cache.
  */
 object HttpClients {
+    /** Binance's REST API (fapi): one gate for every caller in the app. */
+    val binanceRest = RateLimitGate()
+
+    /** Hyperliquid's info API. */
+    val hyperliquidRest = RateLimitGate()
+
     val shared: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -23,10 +29,80 @@ object HttpClients {
     }
 }
 
+/**
+ * Reconnect pacing shared by the market sockets: 1 s, 2 s, 4 s ... 30 s with each failed try. A socket that opened only
+ * starts the count over once it has stayed up for [STABLE_MS]; a server that accepts the connection and drops it at once
+ * (too many connections, a subscription it refuses, a socket that stays silent) is then tried less and less often
+ * instead of every second around the clock.
+ */
+object Reconnect {
+    private val DELAYS_MS = longArrayOf(1000L, 2000L, 4000L, 8000L, 16000L, 30000L)
+    const val STABLE_MS = 60_000L
+
+    fun delayMs(attempt: Int): Long = DELAYS_MS[attempt.coerceIn(0, DELAYS_MS.size - 1)]
+
+    /** The attempt count after a socket opened at [openedAt] (0 when it never opened) dropped at [now]. */
+    fun attemptAfterDrop(attempt: Int, openedAt: Long, now: Long): Int =
+        if (openedAt > 0L && now - openedAt >= STABLE_MS) 0 else attempt
+}
+
+/**
+ * Holds calls to one API after it answered "too many requests". Binance answers 429 when its per-IP limit is used up
+ * (a carrier's shared IP counts everyone behind it) and bans the IP with 418, for minutes up to days, when the calls keep
+ * coming; both answers carry Retry-After in seconds. Until then calls fail at once without touching the network.
+ */
+class RateLimitGate(private val clock: () -> Long = { System.currentTimeMillis() }) {
+    @Volatile
+    private var until = 0L
+
+    fun remainingMs(): Long = (until - clock()).coerceAtLeast(0L)
+
+    /** Records an answer; only 429 and 418 close the gate. */
+    fun note(code: Int, retryAfter: String?) {
+        val wait = retryAfterMs(code, retryAfter)
+        if (wait <= 0L) return
+        val next = clock() + wait
+        if (next > until) until = next
+    }
+
+    /** Throws [RateLimitedException] while the gate is closed. */
+    fun check() {
+        val left = remainingMs()
+        if (left > 0L) throw RateLimitedException(left)
+    }
+
+    companion object {
+        const val DEFAULT_WAIT_MS = 60_000L
+        const val MAX_WAIT_MS = 3L * 24 * 3_600_000L
+
+        /** How long to wait after an answer: 0 unless it is 429 or 418; Retry-After in seconds, else a minute. */
+        fun retryAfterMs(code: Int?, retryAfter: String?): Long {
+            if (code != 429 && code != 418) return 0L
+            val seconds = retryAfter?.trim()?.toLongOrNull()
+            return if (seconds != null && seconds >= 0L) (seconds * 1000L).coerceIn(1_000L, MAX_WAIT_MS) else DEFAULT_WAIT_MS
+        }
+    }
+}
+
+class RateLimitedException(val waitMs: Long) : IOException("Rate limited for ${waitMs / 1000} s more")
+
+/** A value that is good for [maxAgeMs] after it was put (things that rarely change, asked for often). */
+class Expiring<T : Any>(private val maxAgeMs: Long, private val clock: () -> Long = { System.currentTimeMillis() }) {
+    @Volatile
+    private var entry: Pair<Long, T>? = null
+
+    fun get(): T? = entry?.takeIf { clock() - it.first in 0 until maxAgeMs }?.second
+
+    fun put(value: T) {
+        entry = clock() to value
+    }
+}
+
 /** Suspends on an OkHttp [Call] and cancels the underlying socket immediately if the coroutine is cancelled. */
 suspend fun awaitCall(call: Call): Response = call.await()
 
 /** Suspends on an OkHttp [Call] and cancels the underlying socket immediately if the coroutine is cancelled. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     cont.invokeOnCancellation { runCatching { cancel() } }
     enqueue(object : Callback {
@@ -35,8 +111,11 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
         }
 
         override fun onResponse(call: Call, response: Response) {
+            // A cancellation that lands after the response arrived but before the coroutine ran again (a timeout, a
+            // symbol switch, a closed screen) drops the value: the handler closes the response then, or its pooled
+            // connection would leak (OkHttp's "A connection was leaked" warning).
             if (cont.isActive) {
-                cont.resume(response)
+                cont.resume(response) { response.close() }
             } else {
                 response.close()
             }
