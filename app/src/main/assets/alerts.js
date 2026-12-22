@@ -12,7 +12,7 @@ var SRC_LABEL = { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', vol: '거래량' };
 // ---- storage: the app (bridge); in a desktop browser a local copy so the page can be tried out -------------------------
 var B = window.AndroidBridge;
 var hasBridge = !!(B && typeof B.alertsGet === 'function');
-var data = { rules: [], history: [], exact: true, notif: true };
+var data = { rules: [], history: [], notif: true, seen: {}, fired: [] };
 var ALERT_PROFILES = LS.get('alertProfiles', []); if (!Array.isArray(ALERT_PROFILES)) ALERT_PROFILES = [];
 // One built-in profile: the essentials. Earlier builds offered four, but people keep using one (the user's call, 1.91.0).
 // Saved profiles of your own stay. Backtests: tools/backtest/results-2026-12-17-overlap.txt and -vola.txt.
@@ -69,11 +69,21 @@ function sanitizeRule(r) {
     });
     return r;
 }
-function load() {
-    try { var t = hasBridge ? B.alertsGet('') : JSON.stringify(Object.assign({ exact: true, notif: true }, LS.get('alertsDev', { rules: [], history: [] }))); data = JSON.parse(t) || data; }
+// the stored rules and history as they are now: the app may have switched a one-shot alert off, or another browser tab
+// changed something, since this page last looked. Read before every change, so that an old copy never overwrites it.
+function readStore() {
+    try { data = hasBridge ? JSON.parse(B.alertsGet('')) || data : Object.assign({ notif: true }, LS.get('alertsDev', null) || { rules: [], history: [] }); }
     catch (e) { /* keep what we had */ }
     data.rules = Array.isArray(data.rules) ? data.rules.map(sanitizeRule).filter(Boolean) : [];
     data.history = Array.isArray(data.history) ? data.history : [];
+    if (!hasBridge) {
+        if (!data.seen || typeof data.seen !== 'object') data.seen = {};
+        if (!Array.isArray(data.fired)) data.fired = [];
+    }
+}
+function ruleById(id) { return data.rules.filter(function (r) { return r.id === id; })[0]; }
+function load() {
+    readStore();
     if (!LS.get('alertProfileInitV129', false)) {
         LS.set('alertProfileInitV129', true);
         if (data.rules.length) {
@@ -181,26 +191,34 @@ function load() {
 }
 function store() {
     if (hasBridge) { try { B.alertsPut(JSON.stringify(data.rules)); } catch (e) { CF.toast('알람을 저장하지 못했어요'); } }
-    else LS.set('alertsDev', { rules: data.rules, history: data.history, enabled: data.enabled !== false });
+    else {
+        webSyncBaseline(Date.now());
+        // seen: the newest candle checked per rule; fired: signals already sent. Kept, so a reopened tab goes on from there
+        LS.set('alertsDev', { rules: data.rules, history: data.history, enabled: data.enabled !== false, seen: data.seen, fired: data.fired });
+        webLiveSync();
+    }
     refreshBadge();
 }
 function action(a) { if (hasBridge && typeof B.alertsAction === 'function') { try { B.alertsAction(a); } catch (e) { /* ignore */ } } }
 // the one switch for every alert (1.92.0): off, the app schedules nothing and opens no socket; each alert keeps its own switch
 function allOn() { return data.enabled !== false; }
 function setAllOn(on) {
+    readStore();
     data.enabled = !!on;
     if (hasBridge) action('enabled:' + (on ? '1' : '0'));
-    else { if (on) webSeen = {}; store(); }
+    else { if (on) data.seen = {}; store(); }
     refreshBadge();
 }
 function uid() { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-function base(sym) { return String(sym).replace(/USDT$/, ''); }
+function base(sym) { return String(sym).replace(/USDT$/, '').replace(/^(HL|VAR)-(.*-)?/, ''); }
 function curIv() { var i = CF.interval(); return IVS.indexOf(i) >= 0 ? i : '15m'; }
 
 // ---- describing a rule ---------------------------------------------------------------------------------------------------
 function dirText(r, a, b) { return r.up && r.down ? a + '·' + b : r.up ? a : b; }
-// real-time: checked on the forming candle and notified the moment the condition is met (app only; divergences wait for pivots)
-function canLive(r) { return hasBridge && r.kind !== 'div' && r.kind !== 'exh' && r.kind !== 'sc'; }
+// Variational publishes no candles, so nothing can be checked there
+function noCandles(sym) { return /^VAR-/.test(sym || ''); }
+// real-time: checked on the forming candle and notified the moment the condition is met (divergences wait for pivots)
+function canLive(r) { return !noCandles(r.symbol) && r.kind !== 'div' && r.kind !== 'exh' && r.kind !== 'sc'; }
 function isLive(r) { return !!r.live && canLive(r); }
 function describe(r) { return (isLive(r) ? '[실시간] ' : '') + describeCond(r); }
 function describeCond(r) {
@@ -209,7 +227,7 @@ function describeCond(r) {
     if (r.kind === 'brk') return r.len + '봉 ' + dirText(r, '고점 돌파', '저점 이탈') + (r.volMult ? ' · 거래량 ' + r.volMult + '배' : '') + (r.deltaFilter ? ' · 델타 극단' : '') + (r.emaFilter ? ' · EMA200' : '');
     if (r.kind === 'line') return (r.label || CF.fmtPrice(r.p1)) + ' ' + dirText(r, '상향 돌파', '하향 이탈') + (r.emaFilter ? ' · EMA200' : '');
     if (r.kind === 'exh') return dirText(r, '고점', '저점') + ' 소진 · 거래량 ' + r.mult + '배 · 캔들 ' + (r.range || 0.4) + '%↑ · 꼬리 ' + Math.round((r.wick || 0.4) * 100) + '% 회복' + (r.rsiFilter ? ' · RSI 극단' : '');
-    if (r.kind === 'sc') return (r.up && r.down ? '매수 폭발(롱)·SC 투매 반등' : r.up ? '매수 폭발 돌파 (롱 · 숏 추격 주의)' : 'SC 투매 반등 (롱)') + ' · 델타 극단 · 거래량 ' + r.mult + '배' + (r.rsiFilter ? ' · RSI 극단' : '') + (r.emaFilter ? ' · EMA200' : '');
+    if (r.kind === 'sc') return dirText(r, '매수 폭발', '투매') + ' · 델타 극단 · 거래량 ' + r.mult + '배' + (r.rsiFilter ? ' · RSI 극단' : '') + (r.emaFilter ? ' · EMA200' : '');
     if (r.kind === 'ind') {
         var ma = r.ma === 'sma' ? 'SMA' : 'EMA';
         if (r.cond === 'bbsq') return '볼린저 스퀴즈(' + r.len + ', ' + r.bbm + ') ' + dirText(r, '상단 돌파', '하단 이탈');
@@ -252,7 +270,7 @@ function refreshMarkers() {
     if (sig === markersSig) return;
     markersSig = sig; markers.setMarkers(list);
 }
-CF.onData(function (kind) { if (kind === 'all') { refreshMarkers(); refreshBadge(); } });
+CF.onData(function (kind) { if (kind === 'all') { refreshMarkers(); refreshBadge(); if (goEvent) setTimeout(jumpToEvent, 0); } });
 
 // ---- the sheet --------------------------------------------------------------------------------------------------------------
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
@@ -262,13 +280,31 @@ function fmtTime(ms) {                                  // in the chart's time z
     return (utc ? d.getUTCMonth() + 1 : d.getMonth() + 1) + '/' + (utc ? d.getUTCDate() : d.getDate()) + ' ' + CF.pad2(utc ? d.getUTCHours() : d.getHours()) + ':' + CF.pad2(utc ? d.getUTCMinutes() : d.getMinutes());
 }
 // from the history list: take the chart to the candle an alert fired on, so the bell and the notification can be compared
-function showEvent(e) {
-    if (e.symbol !== CF.symbol()) { CF.toast(base(e.symbol) + ' 차트에서 볼 수 있어요'); return; }
-    if (e.interval !== CF.interval()) { CF.changeInterval(e.interval); CF.toast(IV_LABEL[e.interval] + '으로 바꿨어요 · 다시 눌러 위치로 이동'); CF.closeSheet(); return; }
+// (another coin or interval is loaded first; the jump follows once its candles are there)
+var goEvent = null, goUntil = 0;
+function jumpToEvent() {
+    var e = goEvent;
+    if (!e || Date.now() > goUntil) { goEvent = null; return; }
+    if (e.symbol !== CF.symbol() || e.interval !== CF.interval() || !CF.candles().length) return;
     var i = CF.indexOfTime(Math.floor(e.t / 1000));
+    goEvent = null;
     if (i < 0) { CF.toast('차트를 더 과거로 옮겨 주세요'); return; }
-    CF.closeSheet();
     try { CF.chart.timeScale().setVisibleLogicalRange({ from: i - 40, to: i + 12 }); } catch (err) { /* ignore */ }
+}
+function showEvent(e) {
+    CF.closeSheet();
+    goEvent = e; goUntil = Date.now() + 15000;
+    if (e.symbol === CF.symbol() && e.interval === CF.interval()) { jumpToEvent(); return; }
+    if (e.interval !== CF.interval()) CF.changeInterval(e.interval);
+    if (e.symbol !== CF.symbol()) {
+        // in the app the header above the chart has to follow, so the app does the switch
+        if (B && typeof B.pickSymbol === 'function') B.pickSymbol(e.symbol);
+        else window.loadSymbol(e.symbol);
+    }
+}
+// the one line a notification shows; events from before 1.92.0 have only the long detail
+function briefOf(e) {
+    return e.brief || String(e.detail || '').split('\n')[0].replace(/\s*\([^()]*\)$/, '').split(' · ').slice(0, 2).join(' · ');
 }
 function alertProfilesBox() {
     var box = el('div', 'tplbox'), sym = CF.symbol();
@@ -324,7 +360,7 @@ function shortName(r) {
     var n;
     if (r.kind === 'vol') n = '거래량 ' + r.mult + '배';
     else if (r.kind === 'exh') n = dirText(r, '고점', '저점') + ' 소진';
-    else if (r.kind === 'sc') n = r.up && r.down ? '매수 폭발·투매 반등' : r.up ? '매수 폭발' : '투매 반등';
+    else if (r.kind === 'sc') n = dirText(r, '매수 폭발', '투매');
     else if (r.kind === 'div') n = (SRC_LABEL[r.src] || '') + ' ' + (r.hid && !r.reg ? '히든 ' : '') + '다이버전스';
     else if (r.kind === 'brk') n = r.len + '봉 ' + dirText(r, '고점', '저점') + (r.up && r.down ? '' : r.up ? ' 돌파' : ' 이탈');
     else if (r.kind === 'line') n = r.label || CF.fmtPrice(r.p1);
@@ -341,9 +377,11 @@ function ruleRow(r) {
     row.innerHTML = '<span style="flex:1;min-width:0">' + esc(shortName(r)) + '</span><span class="switch' + (r.on ? ' on' : '') + '"></span>';
     row.querySelector('.switch').onclick = function (e) {
         e.stopPropagation();
-        var live = data.rules.filter(function (x) { return x.id === r.id; })[0];
-        if (live) { live.on = !live.on; if (live.on) delete webSeen[live.id]; }
-        store(); openList();
+        var want = !r.on;
+        readStore();
+        var cur = ruleById(r.id);
+        if (cur) { cur.on = want; if (want) webRebase(cur.id); store(); }
+        openList();
     };
     row.onclick = function () { openForm(r); };
     return row;
@@ -359,7 +397,6 @@ function openList() {
     if (!sb || !sb.classList.contains('show')) { alertProfOpen = false; openCoin = null; histAll = false; }
     load();
     var sym = CF.symbol(), rows = [], anyLive = data.rules.some(function (r) { return r.on && isLive(r); });
-    var so = data.liveScreenOff === true;                              // off by default (1.77.0)
     // the one switch for every alert first; off, nothing else shows (like a phone's own notification settings)
     var master = el('div', 'row-opt', '<span style="flex:1;min-width:0">알람</span><span class="switch' + (allOn() ? ' on' : '') + '"></span>');
     master.setAttribute('role', 'button');
@@ -382,20 +419,16 @@ function openList() {
         rows.push(wr);
     } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 꺼져 있어요. 대신 화면 위쪽에 알려 드려요.'));
     if (hasBridge && data.liveOk === false && anyLive)
-        rows.push(CF.noteRow('실시간 알람은 시세창이 켜져 있을 때만 울려요'));
-    // Doze cuts the network of every app that is not exempt, foreground service or not: a phone left still for an hour
-    // (overnight) loses the candle stream, and the close check comes minutes late
-    if (hasBridge && anyLive && so && data.battOk === false) {
-        var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">가만히 둔 폰에서도 바로 울리게<small>배터리 최적화 해제 필요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
-        br.onclick = function () { action('battery'); };
-        rows.push(br);
-    }
+        rows.push(CF.noteRow('시세창이 꺼져 있어 실시간 알람도 봉이 마감할 때 울려요'));
 
     rows.push(CF.sectionTitle(base(sym) + ' 알람'));
     var mine = data.rules.filter(function (r) { return r.symbol === sym; });
     mine.forEach(function (r) { rows.push(ruleRow(r)); });
-    if (!mine.length) rows.push(CF.noteRow('알람이 없어요'));
-    var add = el('button', 'reset', '＋ 알람 추가'); add.onclick = function () { openForm(null); }; rows.push(add);
+    if (noCandles(sym)) rows.push(CF.noteRow('이 종목은 알람을 쓸 수 없어요'));
+    else {
+        if (!mine.length) rows.push(CF.noteRow('알람이 없어요'));
+        var add = el('button', 'reset', '＋ 알람 추가'); add.onclick = function () { openForm(null); }; rows.push(add);
+    }
 
     // other coins: one line each, their alerts open under it
     var coins = [];
@@ -414,7 +447,7 @@ function openList() {
         rows.push(CF.sectionTitle('최근 울린 알람'));
         data.history.slice(0, histAll ? 15 : 3).forEach(function (e) {
             var hr = el('div', 'row-opt', '<span style="flex:1;min-width:0">' + (e.live ? '<span style="color:' + gold() + '">[실시간] </span>' : '') + '<b>' + esc(base(e.symbol)) + '</b> ' + esc(IV_LABEL[e.interval] || e.interval) + ' · ' + esc(e.title) +
-                '<small>' + fmtTime(e.t) + (e.live ? ' 봉 진행 중' : ' 봉 마감') + '</small></span>');
+                '<small>' + fmtTime(e.t) + (e.live ? ' 봉 진행 중' : ' 봉 마감') + (briefOf(e) ? ' · ' + esc(briefOf(e)) : '') + '</small></span>');
             hr.onclick = function () { showEvent(e); };
             rows.push(hr);
         });
@@ -435,6 +468,12 @@ function openSettings() {
     load();
     var rows = [], so = data.liveScreenOff === true, anyLive = data.rules.some(function (r) { return r.on && isLive(r); });
     var nPerm = hasBridge ? 'app' : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    // without the battery exemption Android picks the moment of a check (minutes late) and Doze cuts the network
+    if (hasBridge && data.battOk === false) {
+        var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">늦지 않게 울리기<small>배터리 사용을 "제한 없음"으로 바꿔 주세요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
+        br.onclick = function () { action('battery'); };
+        rows.push(br);
+    }
     if (hasBridge && data.rules.some(function (r) { return r.on && ivMin(r.interval) < BATCH_MAX; })) rows.push(batchBox());
     if (hasBridge && anyLive) {
         var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간으로 확인<small>끄면 봉이 마감할 때만 확인해요</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
@@ -529,10 +568,11 @@ function indDefaults(r, c) {
 }
 function lastClose() { var cs = CF.candles(); return cs.length ? cs[cs.length - 1].close : 0; }
 function openForm(rule, preset) {
+    if (!rule && noCandles(CF.symbol())) { CF.toast('이 종목은 알람을 쓸 수 없어요'); return; }
     if (rule) { draft = { orig: rule, r: JSON.parse(JSON.stringify(rule)) }; if (draft.r.vlen == null) draft.r.vlen = 20; if (draft.r.minBody == null) draft.r.minBody = 0; }
     else {
         var p = lastClose();
-        draft = { orig: null, r: Object.assign({ id: uid(), symbol: CF.symbol(), interval: curIv(), kind: 'vol', on: true, once: false, live: hasBridge, mult: 4, vlen: 20, minBody: 0.2, src: 'rsi', reg: false, hid: true,
+        draft = { orig: null, r: Object.assign({ id: uid(), symbol: CF.symbol(), interval: curIv(), kind: 'vol', on: true, once: false, live: true, mult: 4, vlen: 20, minBody: 0.2, src: 'rsi', reg: false, hid: true,
             up: true, down: true, len: 20, right: 3, volMult: 1.5, emaFilter: false, rsiFilter: false, deltaFilter: false, cond: 'bbsq', bbm: 2, t1: 0, p1: +CF.fmtPrice(p).replace(/,/g, '') || p, t2: 0, p2: 0, label: '', drawing: '' }, preset || {}) };
     }
     renderForm();
@@ -540,7 +580,8 @@ function openForm(rule, preset) {
 function renderForm() {
     var r = draft.r, rows = [], info = [], rr = function () { renderForm(); };
     var fromLine = !!r.drawing;
-    if (!fromLine) rows.push(seg('종류', [['vol', '거래량 급증'], ['sc', '델타 폭발·주의'], ['exh', '소진'], ['div', '다이버전스'], ['ind', '지표 조건'], ['brk', '고점·저점 돌파'], ['line', '가격 돌파']], r.kind, function (k) {
+    var isHl = /^HL-/.test(r.symbol || '');                           // no buy / sell split there: delta conditions could never fire
+    if (!fromLine) rows.push(seg('종류', [['vol', '거래량 급증'], ['sc', '매수 폭발·투매'], ['exh', '소진'], ['div', '다이버전스'], ['ind', '지표 조건'], ['brk', '고점·저점 돌파'], ['line', '가격 돌파']].filter(function (o) { return !isHl || o[0] !== 'sc' || r.kind === 'sc'; }), r.kind, function (k) {
         r.kind = k;
         r.emaFilter = false; r.rsiFilter = false; r.deltaFilter = false; r.once = false;
         if (k === 'vol') { r.up = true; r.down = true; }
@@ -552,7 +593,6 @@ function renderForm() {
         if (k === 'ind') { indDefaults(r, (r.cond && ['bbsq', 'bb', 'pma', 'mama'].indexOf(r.cond) >= 0) ? r.cond : 'bbsq'); if (r.cond === 'bbsq' || r.cond === 'bb') r.interval = '4h'; }
         rr();
     }));
-    var isHl = (CF.venue && CF.venue() === 'hl') || /^HL-/.test(r.symbol || '');
     var ivList = isHl ? IVS.filter(function (i) { return i !== '6h' || i === r.interval; }) : IVS;
     rows.push(seg('확인할 봉', ivList.map(function (i) { return [i, IV_LABEL[i]]; }), r.interval, function (i) { r.interval = i; rr(); }));
     if (r.kind === 'vol') {
@@ -573,9 +613,9 @@ function renderForm() {
             : r.interval === '4h' && r.up && !r.down && !r.rsiFilter ? '4h_buy'
             : r.interval === '12h' && !r.up && r.down && !!r.rsiFilter ? '12h_sell' : '';
         rows.push(seg('프리셋', [
-            ['12h_buy', '12시간 매수 폭발 롱'],
-            ['4h_buy', '4시간 매수 폭발 롱'],
-            ['12h_sell', '12시간 투매 반등 롱']
+            ['12h_buy', '12시간 매수 폭발'],
+            ['4h_buy', '4시간 매수 폭발'],
+            ['12h_sell', '12시간 투매']
         ], scPre, function (v) {
             r.mult = 2; r.vlen = 20; r.emaFilter = false;
             if (v === '12h_buy') { r.interval = '12h'; r.up = true; r.down = false; r.rsiFilter = true; }
@@ -584,8 +624,8 @@ function renderForm() {
             rr();
         }));
         rows.push(seg('거래량이 평균의 몇 배 이상', [[1.5, '1.5배'], [2, '2배'], [2.5, '2.5배'], [3, '3배']], r.mult, function (m) { r.mult = m; rr(); }));
-        rows.push(toggle('매수 폭발 돌파 롱', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '신고가 · 델타 상위 10% · 숏 추격 주의'));
-        rows.push(toggle('SC 투매 반등 롱', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '신저가 · 델타 하위 10%'));
+        rows.push(toggle('매수 폭발', r.up, function (v) { r.up = v; if (!v && !r.down) r.down = true; rr(); }, '20봉 신고가 · 델타 상위 10%'));
+        rows.push(toggle('투매', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '20봉 신저가 · 델타 하위 10%'));
         rows.push(toggle('RSI 극단 필터', !!r.rsiFilter, function (v) { r.rsiFilter = v; rr(); }, '매수 폭발은 RSI 70 초과, 투매는 30 미만'));
         rows.push(toggle('EMA 200 위에서만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
         info.push('새 고가나 저가를 거래량과 함께 만들면 울려요.');
@@ -659,7 +699,7 @@ function renderForm() {
         rows.push(toggle('저점 이탈', r.down, function (v) { r.down = v; if (!v && !r.up) r.up = true; rr(); }, '직전 최저가 아래로 마감'));
         rows.push(seg('거래량 확인', [[0, '사용 안 함'], [1.5, '1.5배 이상'], [2, '2배 이상']], r.volMult || 0, function (v) { r.volMult = v; rr(); }));
         rows.push(toggle('EMA 200 추세 방향만', !!r.emaFilter, function (v) { r.emaFilter = v; rr(); }));
-        rows.push(toggle('델타 극단 확인', !!r.deltaFilter, function (v) { r.deltaFilter = v; rr(); }, '돌파 봉의 델타가 상위 · 하위 10%일 때만'));
+        if (!isHl || r.deltaFilter) rows.push(toggle('델타 극단 확인', !!r.deltaFilter, function (v) { r.deltaFilter = v; rr(); }, '돌파 봉의 델타가 상위 · 하위 10%일 때만'));
 
     } else if (r.kind === 'line') {
         var sloped = !(r.t1 === r.t2 || r.p1 === r.p2);
@@ -673,11 +713,7 @@ function renderForm() {
         }
     }
     if (canLive(r)) {
-        rows.push(toggle('실시간', !!r.live, function (v) { r.live = v; rr(); }, '시세창이 켜져 있을 때 바로 울려요'));
-
-
-
-
+        rows.push(toggle('실시간', !!r.live, function (v) { r.live = v; rr(); }, hasBridge ? '시세창이 켜져 있을 때 바로 울려요' : '이 탭이 열려 있을 때 바로 울려요'));
     }
     rows.push(toggle('한 번 울리면 끄기', r.once, function (v) { r.once = v; rr(); }));
     var foot = el('div', 'dfoot', '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">' + (draft.orig ? '저장' : '알람 켜기') + '</button></div>');
@@ -685,10 +721,11 @@ function renderForm() {
     foot.querySelector('.ok').onclick = function () {
         var rule = draft.r; rule.on = true;
         if (rule.kind === 'line' && (rule.t1 === rule.t2 || rule.p1 === rule.p2)) rule.emaFilter = false;
-        delete webSeen[rule.id];
-        if (draft.orig) data.rules = data.rules.map(function (x) { return x.id === draft.orig.id ? rule : x; });
+        readStore();
+        if (ruleById(rule.id)) data.rules = data.rules.map(function (x) { return x.id === rule.id ? rule : x; });
+        else if (data.rules.length >= 100) { CF.toast('알람은 100개까지 만들 수 있어요'); return; }
         else data.rules.push(rule);
-        if (data.rules.length > 100) { CF.toast('알람은 100개까지 만들 수 있어요'); data.rules.pop(); return; }
+        webRebase(rule.id);
         store(); draft = null; openList();
         CF.toast(base(rule.symbol) + ' ' + (IV_LABEL[rule.interval] || rule.interval) + ' 알람을 켰어요 · ' + (isLive(rule) ? '지금부터 실시간 확인' : '다음 봉 마감부터 확인'));
     };
@@ -698,7 +735,7 @@ function renderForm() {
         del.style.color = (CF.C && CF.C.down) || '#F6465D';
         del.onclick = function () {
             if (!armed) { armed = true; del.textContent = '한 번 더 누르면 삭제'; return; }
-            var id = draft.orig.id; data.rules = data.rules.filter(function (x) { return x.id !== id; });
+            var id = draft.orig.id; readStore(); data.rules = data.rules.filter(function (x) { return x.id !== id; });
             store(); draft = null; openList(); CF.toast('알람을 삭제했어요');
         };
         rows.push(del);
@@ -729,6 +766,8 @@ CF.onDrawingAlert(function (d) {
 });
 // moving a line moves its alert; deleting it deletes the alert
 CF.onDrawingsSaved(function (sym, list) {
+    if (!data.rules.some(function (r) { return r.symbol === sym && r.drawing; })) return;
+    readStore();
     var changed = false;
     data.rules = data.rules.filter(function (r) {
         if (r.symbol !== sym || !r.drawing) return true;
@@ -787,22 +826,14 @@ CF.clearTicker = function (slot) {
 };
 function showEventTicker(e) {
     if (!e) return;
-    var isBan = String(e.title || '').indexOf('금지') >= 0 || String(e.detail || '').indexOf('금지') >= 0;
-    var tone = isBan ? 'danger' : e.dir > 0 ? 'up' : e.dir < 0 ? 'dn' : 'info';
-    var tag = isBan ? '금지' : '알람';
+    var tone = e.dir > 0 ? 'up' : e.dir < 0 ? 'dn' : 'info';
     CF.showTicker({
         id: 'ev-' + e.ruleId + '-' + e.t,
         tone: tone,
-        tag: tag,
+        tag: '알람',
         text: base(e.symbol) + ' ' + (IV_LABEL[e.interval] || e.interval) + ' · ' + e.title,
         cta: '보기 ›',
-        onClick: function () {
-            if (e.symbol !== CF.symbol() && window.loadSymbol) {
-                window.loadSymbol(e.symbol, e.interval, e.interval);
-            } else {
-                showEvent(e);
-            }
-        }
+        onClick: function () { showEvent(e); }
     }, 'alert');
 }
 
@@ -872,6 +903,13 @@ function wIsPivot(src, p, left, right, high) {
     }
     return true;
 }
+// AlertEngine.fmtP: not CF.fmtPrice, whose decimals belong to the coin on the chart (an alert can be about another one)
+function wFmtP(v) {
+    var a = Math.abs(v), p = v.toFixed(a >= 1000 ? 1 : a >= 1 ? 3 : a >= 0.01 ? 5 : 8).replace(/0+$/, '').replace(/\.$/, '').split('.');
+    return p[0].replace(/\B(?=(\d{3})+$)/g, ',') + (p[1] ? '.' + p[1] : '');
+}
+// The same conditions, titles and one-line texts as the app's AlertEngine.kt; tools/jstest/alertparity.test.js and
+// AlertParityTest.kt hold both to one expected list.
 function webEvalRule(r, bars) {
     var n = bars.length; if (n < 2) return null;
     var last = bars[n - 1], prev = bars[n - 2], i, sum, hi, lo, avg, ratio, closes, trend, r14, dp, dq;
@@ -883,8 +921,8 @@ function webEvalRule(r, bars) {
         var body = last.o > 0 ? Math.abs(last.c - last.o) / last.o * 100 : 0;
         if (r.minBody > 0 && body < r.minBody) return null;
         ratio = last.v / avg;
-        return { t: last.t, key: 'vol-' + last.t, title: '거래량 급증 · 평균의 ' + ratio.toFixed(1) + '배',
-            detail: (gr ? '양봉 +' : '음봉 -') + body.toFixed(2) + '% · 직전 ' + vl + '봉 평균 대비 ' + ratio.toFixed(1) + '배', dir: gr ? 1 : -1 };
+        return { t: last.t, key: 'vol-' + last.t, title: '거래량 ' + ratio.toFixed(1) + '배',
+            brief: (gr ? '양봉 +' : '음봉 -') + body.toFixed(2) + '% · ' + wFmtP(last.c), dir: gr ? 1 : -1 };
     }
     if (r.kind === 'sc') {
         var sl = r.vlen || 20; if (n < Math.max(sl + 1, 31)) return null;
@@ -902,13 +940,13 @@ function webEvalRule(r, bars) {
         }
         if (r.up && last.h > hi && dp > 0 && dp >= dq[1]) {
             if (r.rsiFilter && (isNaN(r14) || r14 <= 70)) return null;
-            return { t: last.t, key: 'sc-buy-' + last.t, title: '매수 폭발 돌파 · 숏 추격 주의',
-                detail: '델타 상위 10%(+' + Math.round(dp * 100) + '%) · 거래량 ' + ratio.toFixed(1) + '배' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) : ''), dir: 1 };
+            return { t: last.t, key: 'sc-buy-' + last.t, title: '매수 폭발',
+                brief: sl + '봉 신고가 ' + wFmtP(last.h) + ' · 거래량 ' + ratio.toFixed(1) + '배', dir: 1 };
         }
         if (r.down && last.l < lo && dp < 0 && dp <= dq[0]) {
             if (r.rsiFilter && (isNaN(r14) || r14 >= 30)) return null;
-            return { t: last.t, key: 'sc-sell-' + last.t, title: 'SC 투매 과매도 · 추격 숏 주의',
-                detail: '델타 하위 10%(' + Math.round(dp * 100) + '%) · 거래량 ' + ratio.toFixed(1) + '배' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) : ''), dir: 1 };
+            return { t: last.t, key: 'sc-sell-' + last.t, title: '투매',
+                brief: sl + '봉 신저가 ' + wFmtP(last.l) + ' · 거래량 ' + ratio.toFixed(1) + '배', dir: 1 };
         }
         return null;
     }
@@ -923,14 +961,14 @@ function webEvalRule(r, bars) {
         var back = r.down ? (last.c - last.l) / rng : 0;
         if (r.down && last.l < lo && back >= (r.wick || 0.4)) {
             if (r.rsiFilter && (isNaN(r14) || r14 >= 35)) return null;
-            return { t: last.t, key: 'exh-low-' + last.t, title: 'EXH 저점 소진 · 반등 후보',
-                detail: '거래량 ' + ratio.toFixed(1) + '배 · 꼬리 ' + Math.round(back * 100) + '% 회복' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) + ' · 추격 숏 주의' : ''), dir: 1 };
+            return { t: last.t, key: 'exh-low-' + last.t, title: '저점 소진',
+                brief: '신저가 ' + wFmtP(last.l) + ' · 꼬리 ' + Math.round(back * 100) + '% 회복', dir: 1 };
         }
         var dn = r.up ? (last.h - last.c) / rng : 0;
         if (r.up && last.h > hi && dn >= (r.wick || 0.4)) {
             if (r.rsiFilter && (isNaN(r14) || r14 <= 65)) return null;
-            return { t: last.t, key: 'exh-high-' + last.t, title: 'EXH 고점 소진 · 반락 후보',
-                detail: '거래량 ' + ratio.toFixed(1) + '배 · 윗꼬리 ' + Math.round(dn * 100) + '% 밀림' + (r.rsiFilter ? ' · RSI ' + Math.round(r14) : ''), dir: -1 };
+            return { t: last.t, key: 'exh-high-' + last.t, title: '고점 소진',
+                brief: '신고가 ' + wFmtP(last.h) + ' · 꼬리 ' + Math.round(dn * 100) + '% 밀림', dir: -1 };
         }
         return null;
     }
@@ -957,13 +995,12 @@ function webEvalRule(r, bars) {
         if (r.up && last.c > hi && prev.c <= hiP && (isNaN(trend) || last.c > trend)) {
             if (dq && !(dp > 0 && dp >= dq[1])) return null;
             return { t: last.t, key: 'brk-up-' + last.t, title: bl + '봉 고점 돌파',
-                detail: '직전 ' + bl + '봉 최고가 ' + CF.fmtPrice(hi) + ' 위에서 마감' + (!isNaN(trend) ? ' · EMA200 순방향' : '') + (dq ? ' · 델타 상위 10%' : ''), dir: 1 };
+                brief: wFmtP(hi) + ' 위에서 마감', dir: 1 };
         }
         if (r.down && last.c < lo && prev.c >= loP && (isNaN(trend) || last.c < trend)) {
             if (dq && !(dp < 0 && dp <= dq[0])) return null;
-            var isBanLong = !isNaN(trend) && !!dq;
-            return { t: last.t, key: 'brk-dn-' + last.t, title: isBanLong ? bl + '봉 델타 저점 이탈 · 역추세 롱 주의' : bl + '봉 저점 이탈',
-                detail: '직전 ' + bl + '봉 최저가 ' + CF.fmtPrice(lo) + ' 아래에서 마감' + (!isNaN(trend) ? ' · EMA200 순방향' : '') + (dq ? ' · 델타 하위 10%' : '') + (isBanLong ? ' · 역추세 롱 주의' : ''), dir: -1 };
+            return { t: last.t, key: 'brk-dn-' + last.t, title: bl + '봉 저점 이탈',
+                brief: wFmtP(lo) + ' 아래에서 마감', dir: -1 };
         }
         return null;
     }
@@ -982,12 +1019,12 @@ function webEvalRule(r, bars) {
             trend = wEma(bars.map(function (b) { return b.c; }), 200)[n - 1];
             if (isNaN(trend)) return null;
         }
-        var nm = r.label || (r.p1 === p2 ? CF.fmtPrice(r.p1) : '추세선');
+        var nm = r.label || (r.p1 === p2 ? wFmtP(r.p1) : '추세선');
         if (r.up && prev.c <= lPrev && last.c > lNow && (isNaN(trend) || last.c > trend)) {
-            return { t: last.t, key: 'line-up-' + last.t, title: nm + ' 상향 돌파', detail: CF.fmtPrice(lNow) + ' 위에서 마감', dir: 1 };
+            return { t: last.t, key: 'line-up-' + last.t, title: nm + ' 상향 돌파', brief: wFmtP(lNow) + ' 위에서 마감', dir: 1 };
         }
         if (r.down && prev.c >= lPrev && last.c < lNow && (isNaN(trend) || last.c < trend)) {
-            return { t: last.t, key: 'line-dn-' + last.t, title: nm + ' 하향 이탈', detail: CF.fmtPrice(lNow) + ' 아래에서 마감', dir: -1 };
+            return { t: last.t, key: 'line-dn-' + last.t, title: nm + ' 하향 이탈', brief: wFmtP(lNow) + ' 아래에서 마감', dir: -1 };
         }
         return null;
     }
@@ -996,16 +1033,16 @@ function webEvalRule(r, bars) {
         var a = n - 2, z = n - 1, useEma = r.ma !== 'sma', maN = useEma ? 'EMA' : 'SMA';
         if (r.cond === 'rsi') {
             var rv = wRsi(closes, r.len || 14);
-            if (r.up && wCrossUp(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-up-' + last.t, title: 'RSI(' + r.len + ') ' + r.lvl + ' 상향 돌파', detail: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: 1 };
-            if (r.down && wCrossDn(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-dn-' + last.t, title: 'RSI(' + r.len + ') ' + r.lvl + ' 하향 이탈', detail: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: -1 };
+            if (r.up && wCrossUp(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-up-' + last.t, title: 'RSI(' + r.len + ') ' + r.lvl + ' 상향 돌파', brief: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: 1 };
+            if (r.down && wCrossDn(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-dn-' + last.t, title: 'RSI(' + r.len + ') ' + r.lvl + ' 하향 이탈', brief: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: -1 };
         } else if (r.cond === 'pma') {
             var mv = useEma ? wEma(closes, r.len || 200) : wSma(closes, r.len || 200);
-            if (r.up && wCrossUp(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-up-' + last.t, title: '가격이 ' + maN + r.len + ' 위로 돌파', detail: maN + r.len + ' ' + CF.fmtPrice(mv[z]) + ' 위에서 마감', dir: 1 };
-            if (r.down && wCrossDn(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-dn-' + last.t, title: '가격이 ' + maN + r.len + ' 아래로 이탈', detail: maN + r.len + ' ' + CF.fmtPrice(mv[z]) + ' 아래에서 마감', dir: -1 };
+            if (r.up && wCrossUp(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-up-' + last.t, title: '가격이 ' + maN + r.len + ' 위로 돌파', brief: maN + r.len + ' ' + wFmtP(mv[z]) + ' 위에서 마감', dir: 1 };
+            if (r.down && wCrossDn(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-dn-' + last.t, title: '가격이 ' + maN + r.len + ' 아래로 이탈', brief: maN + r.len + ' ' + wFmtP(mv[z]) + ' 아래에서 마감', dir: -1 };
         } else if (r.cond === 'mama') {
             var fa = useEma ? wEma(closes, r.len || 50) : wSma(closes, r.len || 50), sa = useEma ? wEma(closes, r.len2 || 200) : wSma(closes, r.len2 || 200);
-            if (r.up && wCrossUp(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-up-' + last.t, title: '골든 크로스 ' + maN + r.len + ' × ' + r.len2, detail: maN + r.len + '이 ' + maN + r.len2 + ' 위로 교차', dir: 1 };
-            if (r.down && wCrossDn(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-dn-' + last.t, title: '데드 크로스 ' + maN + r.len + ' × ' + r.len2, detail: maN + r.len + '이 ' + maN + r.len2 + ' 아래로 교차', dir: -1 };
+            if (r.up && wCrossUp(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-up-' + last.t, title: '골든 크로스 ' + maN + r.len + ' × ' + r.len2, brief: maN + r.len + ' ' + wFmtP(fa[z]) + '이 ' + maN + r.len2 + ' ' + wFmtP(sa[z]) + ' 위로', dir: 1 };
+            if (r.down && wCrossDn(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-dn-' + last.t, title: '데드 크로스 ' + maN + r.len + ' × ' + r.len2, brief: maN + r.len + ' ' + wFmtP(fa[z]) + '이 ' + maN + r.len2 + ' ' + wFmtP(sa[z]) + ' 아래로', dir: -1 };
         } else if (r.cond === 'bb' || r.cond === 'bbsq') {
             var bLen = r.len || 20, bM = r.bbm || 2, mid = wSma(closes, bLen), upB = [], loB = [], j;
             for (i = 0; i < n; i++) {
@@ -1022,13 +1059,13 @@ function webEvalRule(r, bars) {
                 if (!(sum > 0) || last.v < 1.5 * (sum / Math.min(20, z))) return null;
             }
             var lbl = r.cond === 'bbsq' ? '볼린저 스퀴즈' : '볼린저';
-            if (r.up && wCrossUp(closes[a], closes[z], upB[a], upB[z])) return { t: last.t, key: r.cond + '-up-' + last.t, title: lbl + ' 상단 돌파', detail: '상단 ' + CF.fmtPrice(upB[z]) + ' 위에서 마감', dir: 1 };
-            if (r.down && wCrossDn(closes[a], closes[z], loB[a], loB[z])) return { t: last.t, key: r.cond + '-dn-' + last.t, title: lbl + ' 하단 이탈', detail: '하단 ' + CF.fmtPrice(loB[z]) + ' 아래에서 마감', dir: -1 };
+            if (r.up && wCrossUp(closes[a], closes[z], upB[a], upB[z])) return { t: last.t, key: r.cond + '-up-' + last.t, title: lbl + ' 상단 돌파', brief: '상단 ' + wFmtP(upB[z]) + ' 위에서 마감', dir: 1 };
+            if (r.down && wCrossDn(closes[a], closes[z], loB[a], loB[z])) return { t: last.t, key: r.cond + '-dn-' + last.t, title: lbl + ' 하단 이탈', brief: '하단 ' + wFmtP(loB[z]) + ' 아래에서 마감', dir: -1 };
         } else if (r.cond === 'macd' || r.cond === 'macd0') {
             var mc = wMacd(closes), ml = mc[0], ms = r.cond === 'macd' ? mc[1] : null;
             var rA = ms ? ms[a] : 0, rZ = ms ? ms[z] : 0, what = ms ? '시그널' : '0선';
-            if (r.up && wCrossUp(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-up-' + last.t, title: 'MACD ' + what + ' 상향 교차', detail: 'MACD ' + CF.fmtPrice(ml[z]), dir: 1 };
-            if (r.down && wCrossDn(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-dn-' + last.t, title: 'MACD ' + what + ' 하향 교차', detail: 'MACD ' + CF.fmtPrice(ml[z]), dir: -1 };
+            if (r.up && wCrossUp(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-up-' + last.t, title: 'MACD ' + what + ' 상향 교차', brief: 'MACD ' + wFmtP(ml[z]), dir: 1 };
+            if (r.down && wCrossDn(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-dn-' + last.t, title: 'MACD ' + what + ' 하향 교차', brief: 'MACD ' + wFmtP(ml[z]), dir: -1 };
         }
     }
     if (r.kind === 'div') {
@@ -1053,7 +1090,7 @@ function webEvalRule(r, bars) {
                 var hitB = r.src === 'vol' ? (r.reg && pLL && osc[p] < osc[q] ? '일반' : null)
                     : (r.reg && pLL && oHL ? '일반' : r.hid && !pLL && lows[p] > lows[q] && osc[p] < osc[q] ? '히든' : null);
                 if (hitB) return { t: last.t, key: 'div-bull-' + bars[q].t + '-' + bars[p].t, title: nm + ' ' + hitB + ' 상승 다이버전스',
-                    detail: r.src === 'vol' ? '가격은 저점을 낮췄는데 거래량은 줄었어요 (매도 소진)' : '가격 저점 ' + (pLL ? '↓' : '↑') + ' · ' + nm + ' 저점 ' + (oHL ? '↑' : '↓') + ' (' + (p - q) + '봉 간격)', dir: 1 };
+                    brief: r.src === 'vol' ? '가격은 저점을 낮췄는데 거래량은 줄었어요' : '가격 저점 ' + (pLL ? '↓' : '↑') + ' · ' + nm + ' 저점 ' + (oHL ? '↑' : '↓'), dir: 1 };
             }
         }
         if (r.down && wIsPivot(pHi, p, left, right, true)) {
@@ -1063,7 +1100,7 @@ function webEvalRule(r, bars) {
                 var hitS = r.src === 'vol' ? (r.reg && pHH && oLH ? '일반' : null)
                     : (r.reg && pHH && oLH ? '일반' : r.hid && !pHH && highs[p] < highs[q] && osc[p] > osc[q] ? '히든' : null);
                 if (hitS) return { t: last.t, key: 'div-bear-' + bars[q].t + '-' + bars[p].t, title: nm + ' ' + hitS + ' 하락 다이버전스',
-                    detail: r.src === 'vol' ? '가격은 고점을 높였는데 거래량은 줄었어요 (매수 약화)' : '가격 고점 ' + (pHH ? '↑' : '↓') + ' · ' + nm + ' 고점 ' + (oLH ? '↓' : '↑') + ' (' + (p - q) + '봉 간격)', dir: -1 };
+                    brief: r.src === 'vol' ? '가격은 고점을 높였는데 거래량은 줄었어요' : '가격 고점 ' + (pHH ? '↑' : '↓') + ' · ' + nm + ' 고점 ' + (oLH ? '↓' : '↑'), dir: -1 };
             }
         }
     }
@@ -1083,12 +1120,11 @@ function webDesktopNotify(e) {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     try {
         var n = new Notification(base(e.symbol) + ' ' + (IV_LABEL[e.interval] || e.interval) + ' · ' + e.title, {
-            body: e.detail, icon: 'icon.svg', tag: e.ruleId + '-' + e.t
+            body: briefOf(e), icon: 'icon.svg', tag: e.ruleId + '-' + e.t
         });
         n.onclick = function () {
             try { window.focus(); } catch (err) {}
-            if (e.symbol !== CF.symbol() && window.loadSymbol) window.loadSymbol(e.symbol, e.interval, e.interval);
-            else showEvent(e);
+            showEvent(e);
             n.close();
         };
     } catch (err) { /* ignore */ }
@@ -1096,7 +1132,7 @@ function webDesktopNotify(e) {
 function webTestNotify() {
     var sym = CF.symbol() || 'BTCUSDT';
     var sample = { ruleId: 'test', symbol: sym, interval: CF.interval() || '12h', t: Date.now(), at: Date.now(),
-        title: '매수 폭발 돌파 · 숏 추격 주의 (테스트)', detail: '알림이 잘 작동하고 있어요', dir: 1, live: false };
+        title: '테스트 알림', brief: '알림이 잘 작동하고 있어요', dir: 0, live: false };
     showEventTicker(sample);
     webDesktopNotify(sample);
     webChime();
@@ -1128,63 +1164,176 @@ function webFetchBars(sym, iv, now) {
             });
         }, function () { return null; });
 }
-var webSeen = {}, webFired = {}, webBusy = false;
+// The newest candle each rule has seen (data.seen) is kept: a rule that is new, edited or switched on again starts at the
+// newest closed candle, a reopened tab goes on where it stopped.
+function webRebase(id) { if (data.seen) delete data.seen[id]; }
 function webSyncBaseline(now) {
-    (data.rules || []).forEach(function (r) {
-        if (r.on && webSeen[r.id] == null) webSeen[r.id] = webLastClosed(r.interval, now);
-    });
+    var next = {};
+    data.rules.forEach(function (r) { if (r.on) next[r.id] = data.seen[r.id] || webLastClosed(r.interval, now); });
+    data.seen = next;
 }
+// books a signal once (history, one-shot rules); null when this or another tab already did
+function webFire(r, sig, live, at) {
+    var fk = r.id + '|' + sig.key;
+    if (data.fired.indexOf(fk) >= 0) return null;
+    data.fired.push(fk);
+    if (data.fired.length > 200) data.fired = data.fired.slice(-200);
+    var ev = { ruleId: r.id, symbol: r.symbol, interval: r.interval, t: sig.t, at: at, title: sig.title,
+        brief: live ? sig.brief.replace('에서 마감', '에서 거래 중') : sig.brief, dir: sig.dir, live: live };
+    data.history.push(ev);
+    data.history.sort(function (a, b) { return b.at - a.at; });
+    if (data.history.length > 100) data.history.length = 100;
+    if (r.once) r.on = false;
+    return ev;
+}
+function webNotify(events) {
+    if (!events.length) return;
+    showEventTicker(events[events.length - 1]);
+    events.slice(-3).forEach(webDesktopNotify);
+    webChime();
+}
+var webBusy = false, webMiss = {};
+var WEB_SETTLE = 2500, WEB_CATCHUP = 48;               // the exchange needs a moment after the close to serve the final candle
 function webCheckAlerts() {
     if (hasBridge || webBusy || !allOn()) return;
-    var now = Date.now(), active = (data.rules || []).filter(function (r) { return r.on && !/^VAR-/.test(r.symbol); });
-    if (!active.length) return;
-    webSyncBaseline(now);
-    var due = active.filter(function (r) { return webLastClosed(r.interval, now) > (webSeen[r.id] || 0); });
-    if (!due.length) return;
-    webBusy = true;
-    var groups = {};
-    due.forEach(function (r) { var k = r.symbol + '|' + r.interval; if (!groups[k]) groups[k] = []; groups[k].push(r); });
+    webLiveWatch();
+    var now = Date.now(), groups = {};
+    data.rules.forEach(function (r) {
+        var last = webLastClosed(r.interval, now - WEB_SETTLE), k = r.symbol + '|' + r.interval;
+        if (!r.on || noCandles(r.symbol) || last <= (data.seen[r.id] || 0)) return;
+        // a market without trades has no newer candle to give: ask three times per close, not every 20 seconds
+        if (webMiss[k] && webMiss[k].t === last && webMiss[k].n >= 3) return;
+        groups[k] = last;
+    });
     var keys = Object.keys(groups);
+    if (!keys.length) return;
+    webBusy = true;
     Promise.all(keys.map(function (k) {
         var p = k.split('|');
-        return webFetchBars(p[0], p[1], now).then(function (bars) { return [k, bars]; });
+        return webFetchBars(p[0], p[1], now).then(function (bars) { return { k: k, bars: bars }; });
     })).then(function (res) {
         webBusy = false;
-        var changed = false, fired = [];
-        res.forEach(function (pair) {
-            var bars = pair[1]; if (!bars || !bars.length) return;
-            var lastOpen = bars[bars.length - 1].t;
-            groups[pair[0]].forEach(function (r) {
-                var prevSeen = webSeen[r.id] || 0;
-                webSeen[r.id] = lastOpen;
-                // Catch up up to 6 missed closed bars (e.g. after browser tab throttle/sleep) in chronological order
-                var startIdx = bars.length - 1;
-                while (startIdx > Math.max(1, bars.length - 6) && bars[startIdx - 1].t > prevSeen) startIdx--;
-                for (var bi = startIdx; bi < bars.length; bi++) {
-                    if (bars[bi].t <= prevSeen) continue;
-                    var slice = bi === bars.length - 1 ? bars : bars.slice(0, bi + 1);
-                    var sig = webEvalRule(r, slice);
+        readStore();                                   // rules may have changed while the candles were on their way
+        if (!allOn()) return;
+        var loud = [], any = false, saved = false;
+        res.forEach(function (g) {
+            var bars = g.bars, last = groups[g.k], none = !bars || !bars.length, newest = none ? 0 : bars[bars.length - 1].t;
+            // (a failed request may be the connection: that one is tried for ten minutes)
+            if (newest < last) webMiss[g.k] = { t: last, n: (webMiss[g.k] && webMiss[g.k].t === last ? webMiss[g.k].n : 0) + (none ? 0.1 : 1) };
+            else delete webMiss[g.k];
+            if (none) return;
+            data.rules.forEach(function (r) {
+                if (!r.on || r.symbol + '|' + r.interval !== g.k) return;
+                var from = data.seen[r.id];
+                if (from == null) { data.seen[r.id] = newest; saved = true; return; }
+                if (newest <= from) return;
+                data.seen[r.id] = newest; saved = true;
+                for (var i = Math.max(1, bars.length - WEB_CATCHUP); i < bars.length && r.on; i++) {
+                    if (bars[i].t <= from) continue;
+                    var sig = webEvalRule(r, i === bars.length - 1 ? bars : bars.slice(0, i + 1));
                     if (!sig) continue;
-                    var fk = r.id + '|' + sig.key;
-                    if (webFired[fk]) continue;
-                    webFired[fk] = 1;
-                    // one key per fired signal: an open tab would keep every one forever. Keep the newest 200.
-                    var fks = Object.keys(webFired); if (fks.length > 400) fks.slice(0, fks.length - 200).forEach(function (x) { delete webFired[x]; });
-                    var ev = { ruleId: r.id, symbol: r.symbol, interval: r.interval, t: sig.t, at: Date.now(), title: sig.title, detail: sig.detail, marker: '', dir: sig.dir, live: false };
-                    data.history.unshift(ev);
-                    if (data.history.length > 50) data.history.length = 50;
-                    fired.push(ev); changed = true;
-                    if (r.once) { r.on = false; break; }
+                    // only the candle that just closed makes a sound; what happened while the tab was closed goes to the list
+                    var fresh = bars[i].t === last, ev = webFire(r, sig, false, fresh ? now : bars[i].t + IV_MS[r.interval]);
+                    if (ev) { any = true; if (fresh) loud.push(ev); }
                 }
             });
         });
-        if (changed) {
-            store(); refreshMarkers();
-            showEventTicker(fired[fired.length - 1]);
-            fired.slice(-3).forEach(function (ev) { webDesktopNotify(ev); });
-            webChime();
-        }
+        if (saved) store();
+        if (any) refreshMarkers();
+        webNotify(loud);
     }, function () { webBusy = false; });
+}
+
+// ---- real-time rules in the browser: the forming candle over a socket, like the app's LiveAlertMonitor -------------------
+// One Binance and one Hyperliquid socket for every (symbol, interval) a real-time rule uses; none without such a rule.
+var wl = { key: '', feeds: {}, gen: 0, socks: [], timer: 0, wait: 3000, ping: 0 };
+function webLiveClose() {
+    wl.gen++;
+    clearTimeout(wl.timer); clearInterval(wl.ping);
+    wl.socks.forEach(function (s) { try { s.close(); } catch (e) { /* closing */ } });
+    wl.socks = [];
+}
+function webLiveSync() {
+    var want = {};
+    if (allOn()) data.rules.forEach(function (r) { if (r.on && isLive(r)) want[r.symbol + '|' + r.interval] = 1; });
+    var keys = Object.keys(want).sort(), key = keys.join();
+    if (key === wl.key) return;
+    wl.key = key; wl.wait = 3000; wl.feeds = {};
+    keys.forEach(function (k) { var p = k.split('|'); wl.feeds[k] = { sym: p[0], iv: p[1], bars: null, forming: null, evalAt: 0 }; });
+    webLiveOpen();
+}
+function webLiveOpen() {
+    webLiveClose();
+    var gen = wl.gen, all = Object.keys(wl.feeds).map(function (k) { return wl.feeds[k]; });
+    all.forEach(function (f) { f.forming = null; webLiveHistory(f); });
+    var bn = all.filter(function (f) { return !/^HL-/.test(f.sym); }), hl = all.filter(function (f) { return /^HL-/.test(f.sym); });
+    if (bn.length) webLiveSocket(gen, 'wss://fstream.binance.com/market/stream?streams=' + bn.map(function (f) { return f.sym.toLowerCase() + '@kline_' + f.iv; }).join('/'), null, function (m) {
+        var k = m && m.data && m.data.k, f = k && wl.feeds[m.data.s + '|' + k.i];
+        if (f) webLiveCandle(f, { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v, tb: +k.V }, !!k.x);
+    });
+    if (hl.length) Promise.all(hl.map(function (f) { return CF.hlCoin(f.sym).then(function (c) { f.coin = c; }); })).then(function () {
+        if (gen !== wl.gen) return;
+        webLiveSocket(gen, 'wss://api.hyperliquid.xyz/ws', function (ws) {
+            hl.forEach(function (f) { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: f.coin, interval: f.iv } })); });
+            wl.ping = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);
+        }, function (m) {
+            var d = m && m.channel === 'candle' && m.data; if (!d) return;
+            hl.forEach(function (f) { if (f.coin === d.s && f.iv === d.i) webLiveCandle(f, { t: +d.t, o: +d.o, h: +d.h, l: +d.l, c: +d.c, v: +d.v || 0, tb: (+d.v || 0) / 2 }, false); });
+        });
+    }, function () { if (gen === wl.gen) webLiveRetry(); });
+}
+function webLiveSocket(gen, url, onOpen, onMsg) {
+    var ws; try { ws = new WebSocket(url); } catch (e) { webLiveRetry(); return; }
+    ws.cfAt = Date.now(); wl.socks.push(ws);
+    ws.onopen = function () { if (gen === wl.gen && onOpen) onOpen(ws); };
+    ws.onmessage = function (e) {
+        if (gen !== wl.gen) return;
+        ws.cfAt = Date.now(); wl.wait = 3000;
+        var m; try { m = JSON.parse(e.data); } catch (err) { return; }
+        onMsg(m);
+    };
+    ws.onclose = function () { if (gen === wl.gen) webLiveRetry(); };
+}
+function webLiveRetry() {
+    clearTimeout(wl.timer);
+    wl.timer = setTimeout(webLiveOpen, wl.wait);
+    wl.wait = Math.min(wl.wait * 2, 60000);
+}
+// a socket can stay open but silent after the computer slept
+function webLiveWatch() { if (wl.socks.some(function (s) { return Date.now() - s.cfAt > 120000; })) webLiveOpen(); }
+function webLiveHistory(f) {
+    if (f.loading) return;
+    f.loading = true; f.loadAt = Date.now();
+    webFetchBars(f.sym, f.iv, Date.now()).then(function (bars) { f.loading = false; if (bars && bars.length) f.bars = bars; });
+}
+function webLiveClosed(f, bar) {
+    if (!f.bars || bar.t <= f.bars[f.bars.length - 1].t) return;
+    f.bars.push(bar); if (f.bars.length > 500) f.bars.shift();
+}
+function webLiveCandle(f, bar, closed) {
+    if (f.forming && bar.t > f.forming.t) webLiveClosed(f, f.forming);
+    if (closed) { webLiveClosed(f, bar); f.forming = null; return; }      // the check at the close covers it
+    f.forming = bar;
+    var now = Date.now(), n = f.bars ? f.bars.length : 0;
+    if (now - f.evalAt < 700) return;
+    f.evalAt = now;
+    if (!n) { if (now - f.loadAt > 5000) webLiveHistory(f); return; }
+    var last = f.bars[n - 1].t;
+    if (last >= bar.t) return;
+    // candles missing in between (or a market that was closed): ask for the history once per gap
+    if (bar.t - last !== IV_MS[f.iv] && f.iv !== '1w' && f.gap !== bar.t) { f.gap = bar.t; webLiveHistory(f); return; }
+    var bars = f.bars.concat(bar), hits = [];
+    data.rules.forEach(function (r) {
+        if (!r.on || !isLive(r) || r.symbol !== f.sym || r.interval !== f.iv) return;
+        var sig = webEvalRule(r, bars);
+        if (sig && data.fired.indexOf(r.id + '|' + sig.key) < 0) hits.push({ id: r.id, sig: sig });
+    });
+    if (!hits.length) return;
+    readStore();
+    var out = [];
+    hits.forEach(function (h) { var r = ruleById(h.id), ev = r && r.on && allOn() ? webFire(r, h.sig, true, now) : null; if (ev) out.push(ev); });
+    if (!out.length) return;
+    store(); refreshMarkers(); webNotify(out);
 }
 
 var btn = document.getElementById('alert_btn');
@@ -1193,9 +1342,12 @@ CF.alertAt = function (price) { openForm(null, { kind: 'line', once: true, p1: p
 if (btn) btn.onclick = openList;
 load();
 if (!hasBridge) {
-    webSyncBaseline(Date.now());
+    store();
+    webCheckAlerts();
     setInterval(webCheckAlerts, 20000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) webCheckAlerts(); });
+    // another tab changed the rules or fired one
+    window.addEventListener('storage', function (e) { if (e.key === 'cf.alertsDev') { readStore(); webLiveSync(); refreshBadge(); refreshMarkers(); } });
 } else {
     // in the Android app: surface a very recent (< 3 min) fired alert on the current symbol in the top ticker bar
     var checkAppRecent = function () {
@@ -1207,5 +1359,5 @@ if (!hasBridge) {
     setInterval(function () { if (CF.active() && !document.hidden) { load(); checkAppRecent(); } }, 60000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); checkAppRecent(); } });
 }
-window.__alerts = { data: function () { return data; }, openList: openList, openForm: openForm, load: load, webEvalRule: webEvalRule };
+window.__alerts = { data: function () { return data; }, openList: openList, openForm: openForm, load: load, webEvalRule: webEvalRule, check: webCheckAlerts };
 })();
