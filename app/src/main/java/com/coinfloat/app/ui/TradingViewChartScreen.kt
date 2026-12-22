@@ -25,6 +25,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +84,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -187,7 +190,10 @@ fun TradingViewChartScreen(
     val fundingInfo = fundingInfoMap[currentSymbol]
     val refreshTicker by rememberUpdatedState(onRefreshTicker)
     val refreshFunding by rememberUpdatedState(onRefreshFunding)
-    LaunchedEffect(currentSymbol, statsExpanded, lifecycleOwner) {
+    LaunchedEffect(currentSymbol, statsExpanded, immersive, lifecycleOwner) {
+        // Full screen and sideways hide this header (the page shows its own 24 h figures): no requests for it then.
+        // The open stats row is remembered, so it used to keep asking for ticker and funding every 30 s.
+        if (immersive) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // The header's 24h change is live from the stream; the REST stats only matter while the row is open, and
             // otherwise only while the stream has not brought the 24 h open. Asked at once on every symbol switch,
@@ -362,10 +368,16 @@ private fun LiveChartHeader(
     onRotate: () -> Unit,
     onFullscreen: () -> Unit
 ) {
+    // Collected only while the app is on screen (STARTED). collectAsState kept collecting behind other apps (the
+    // floating window's use case), and that kept the view model's sampled price flow subscribed: its 250 ms ticker
+    // woke the app several times a second for a header nobody could see. key(): a new coin starts from its own price.
+    val lifecycleOwner = LocalLifecycleOwner.current
     val marketPrice by key(symbol, marketPrices) {
-        remember(symbol, marketPrices) {
-            marketPrices.map { it[symbol] }.distinctUntilChanged()
-        }.collectAsState(initial = marketPrices.peekPrice(symbol))
+        produceState(initialValue = marketPrices.peekPrice(symbol), symbol, marketPrices, lifecycleOwner) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                marketPrices.map { it[symbol] }.distinctUntilChanged().collect { value = it }
+            }
+        }
     }
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     val currentPrice = marketPrice?.price
@@ -540,12 +552,16 @@ private fun ChartHeaderContent(
 @Composable
 private fun CandleCountdown(close: CandleClose) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(lifecycleOwner) {
+    var now by remember(close.closeAtMs) { mutableLongStateOf(System.currentTimeMillis()) }
+    // Wakes when the text changes: each second (on the boundary, in step with the exchange clock), each minute for a
+    // multi-day candle, not at all once it reads 00:00. A new candle's close restarts it.
+    LaunchedEffect(lifecycleOwner, close.closeAtMs) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 now = System.currentTimeMillis()
-                delay(1000L - now % 1000L)          // on the second boundary, in step with the exchange clock
+                val wait = ChartInterval.msUntilTimeLeftChanges(close.closeAtMs - now)
+                if (wait < 0L) break
+                delay(wait)
             }
         }
     }
@@ -626,8 +642,9 @@ private fun StatsRow(ticker24h: Ticker24h?, fundingInfo: FundingInfo?, tickSize:
             // Hyperliquid reports no 24 h high / low
             val low = ticker24h.lowPrice
             val high = ticker24h.highPrice
-            if (low > 0f && high > low && livePrice != null && livePrice > 0.0) {
-                RangeStat(low, high, livePrice, tickSize)
+            val range = dayRange(low, high, livePrice?.let { BigDecimal.valueOf(it) })
+            if (range != null) {
+                RangeStat(range, tickSize)
             } else {
                 if (high > 0f) Stat("24h 고가", PriceFormatter.formatPrice(high.toBigDecimal(), tickSize))
                 if (low > 0f) Stat("24h 저가", PriceFormatter.formatPrice(low.toBigDecimal(), tickSize))
@@ -659,12 +676,12 @@ private fun Stat(label: String, value: String) {
 
 /** 24 h low and high with a dot where the live price sits between them (near the low after a flush, near the high after a spike). */
 @Composable
-private fun RangeStat(low: Float, high: Float, price: Double, tickSize: String?) {
-    val pos = ((price - low) / (high - low)).toFloat().coerceIn(0f, 1f)
+private fun RangeStat(range: DayRange, tickSize: String?) {
+    val pos = range.position
     Column {
         Text("24h 범위", color = MutedText, fontSize = 10.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(PriceFormatter.formatPrice(low.toBigDecimal(), tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
+            Text(PriceFormatter.formatPrice(range.low, tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
             Box(
                 modifier = Modifier.padding(horizontal = 6.dp).width(48.dp).height(8.dp),
                 contentAlignment = Alignment.CenterStart
@@ -672,7 +689,7 @@ private fun RangeStat(low: Float, high: Float, price: Double, tickSize: String?)
                 Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(RangeTrack))
                 Box(Modifier.offset(x = 40.dp * pos).size(8.dp).clip(CircleShape).background(MainText))
             }
-            Text(PriceFormatter.formatPrice(high.toBigDecimal(), tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
+            Text(PriceFormatter.formatPrice(range.high, tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
         }
     }
 }
@@ -899,6 +916,8 @@ private fun SymbolSearchSheet(
     }
 }
 
+// selectable: TalkBack says which list and venue are picked (the choice showed only as a colour), like the venue
+// choice in 종목 관리
 @Composable
 private fun PickerChip(label: String, selected: Boolean, small: Boolean = false, onClick: () -> Unit) {
     Box(
@@ -906,7 +925,7 @@ private fun PickerChip(label: String, selected: Boolean, small: Boolean = false,
             .heightIn(min = if (small) 32.dp else 36.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) (if (small) LineColor else AccentColor) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = if (small) Role.RadioButton else Role.Tab, onClick = onClick)
             .padding(horizontal = if (small) 10.dp else 12.dp, vertical = if (small) 6.dp else 8.dp),
         contentAlignment = Alignment.Center
     ) {

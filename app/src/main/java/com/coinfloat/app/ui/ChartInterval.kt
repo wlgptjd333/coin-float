@@ -39,6 +39,18 @@ object ChartInterval {
         }
     }
 
+    /**
+     * How long until [formatTimeLeft] shows something else for [ms] left, counting down: the next second, or for a
+     * multi-day candle ("2일 03:15", no seconds) the next minute. -1 once it reads "00:00" and stays so (until the next
+     * candle's close comes). The header countdown sleeps this long instead of redrawing the same text every second.
+     */
+    fun msUntilTimeLeftChanges(ms: Long): Long {
+        if (ms <= 0L) return -1L
+        val s = (ms + 999L) / 1000L                              // seconds shown (rounded up, as formatTimeLeft)
+        val next = if (s >= 86_400L) s / 60L * 60L - 1L else s - 1L // the next shown value that reads differently
+        return ms - next * 1000L
+    }
+
     /** The page call that shows [symbol] ([force]: an interval to switch to, as an alert opens it). */
     fun loadScript(symbol: String, interval: String, force: String? = null): String {
         val safeForce = force?.let { normalize(it) }.orEmpty()
