@@ -73,6 +73,7 @@ class OverlayController(private val context: Context) {
                 val chart = miniChartView ?: return@runOnMainThread
                 chart.applyKline(event.item)      // the header follows with the same frame
                 if (chart.takeMissedCandles()) reloadAfterGap()
+                retryOnLiveData()
             }
         }
     }
@@ -380,6 +381,7 @@ class OverlayController(private val context: Context) {
                 chartFeedPrice = price
                 price.toFloat().takeIf { it > 0f }?.let { miniChartView?.updateLivePrice(it) }
                 if (miniChartView?.takeMissedCandles() == true) reloadAfterGap()
+                retryOnLiveData()
             }
             updateMiniChartHeader()
         }
@@ -700,6 +702,7 @@ class OverlayController(private val context: Context) {
         // the candles about to load are newer than the price known now
         chartFeedPrice = latestPriceMap[symbol]?.price
         if (attempt == 0) {
+            chartRetry.reset()
             chart.setChartLoading()
             chart.setActiveInterval(interval)
             updateMiniChartHeader()
@@ -718,17 +721,27 @@ class OverlayController(private val context: Context) {
         chartLoadJob = coroutineScope?.launch(Dispatchers.IO) {
             try {
                 val klines = klineFetcher?.invoke(symbol, interval) ?: emptyList()
-                onResult { it.setChartData(klines) }
+                onResult { chartRetry.reset(); it.setChartData(klines) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load klines: ${e.message}")
-                onResult { it.setChartError("차트 로드 실패") }
-                // try again by itself: 3 s, 6 s, 12 s ... at most a minute apart (stops when the chart closes or hides)
-                delay((3_000L shl attempt.coerceAtMost(5)).coerceAtMost(60_000L))
+                onResult { chartRetry.failed(attempt); it.setChartError("차트 로드 실패") }
+                // try again by itself: 3 s, 6 s, 12 s ... at most a minute apart (stops when the chart closes or hides),
+                // or at once when live data shows the network works again (retryOnLiveData)
+                delay(ChartLoadRetry.delayMs(attempt))
                 onResult { loadChartData(attempt + 1) }
             }
         }
+    }
+
+    private val chartRetry = ChartLoadRetry()
+
+    /** Live data for the chart's coin while it shows "차트 로드 실패": try the load now, not at the end of the wait. */
+    private fun retryOnLiveData() {
+        if (suppressed || !isScreenOn) return
+        val attempt = chartRetry.onLiveData()
+        if (attempt > 0) loadChartData(attempt)
     }
 
     private var gapLoadJob: Job? = null
