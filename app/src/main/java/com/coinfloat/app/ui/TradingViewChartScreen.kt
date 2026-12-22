@@ -549,12 +549,16 @@ private fun ChartHeaderContent(
 @Composable
 private fun CandleCountdown(close: CandleClose) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(lifecycleOwner) {
+    var now by remember(close.closeAtMs) { mutableLongStateOf(System.currentTimeMillis()) }
+    // Wakes when the text changes: each second (on the boundary, in step with the exchange clock), each minute for a
+    // multi-day candle, not at all once it reads 00:00. A new candle's close restarts it.
+    LaunchedEffect(lifecycleOwner, close.closeAtMs) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 now = System.currentTimeMillis()
-                delay(1000L - now % 1000L)          // on the second boundary, in step with the exchange clock
+                val wait = ChartInterval.msUntilTimeLeftChanges(close.closeAtMs - now)
+                if (wait < 0L) break
+                delay(wait)
             }
         }
     }
