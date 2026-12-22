@@ -236,6 +236,15 @@ class HyperliquidClient(
         }
 
         /**
+         * Hyperliquid's next hourly settlement on the phone's clock ([offsetMs]: Hyperliquid's clock minus the phone's).
+         * The next hour of the phone's own clock was used: with the phone a few minutes off, the countdown was too.
+         */
+        fun nextFundingOnPhone(phoneNow: Long, offsetMs: Long): Long {
+            val serverNow = phoneNow + offsetMs
+            return (serverNow / 3_600_000L + 1) * 3_600_000L - offsetMs
+        }
+
+        /**
          * The candleSnapshot window for the newest [limit] candles at [serverNow] (the exchange's time): it ends one
          * candle after now, so a phone clock running slow (taken as now before the offset was known) still gets the
          * forming candle, which a window ending at the phone's now left out until the stream brought it.
@@ -648,14 +657,13 @@ class HyperliquidClient(
     }.onFailure { if (it is CancellationException) throw it }
         .getOrElse { Log.e(TAG, "24h stats failed for $symbol: ${it.message}"); null }
 
-    /** Hyperliquid pays funding every hour, on the hour. */
+    /** Hyperliquid pays funding every hour, on the hour (its hour: see [nextFundingOnPhone]). */
     suspend fun fetchFundingInfo(symbol: String): FundingInfo? = runCatching {
         val ctx = assetCtx(symbol) ?: return null
-        val now = System.currentTimeMillis()
         FundingInfo(
             symbol = symbol.uppercase(),
             fundingRate = num(ctx, "funding")?.toFloat() ?: 0f,
-            nextFundingTime = (now / 3_600_000L + 1) * 3_600_000L,
+            nextFundingTime = nextFundingOnPhone(System.currentTimeMillis(), clockOffsetMs),
             markPrice = num(ctx, "markPx")?.toFloat() ?: 0f,
             indexPrice = num(ctx, "oraclePx")?.toFloat() ?: 0f
         )

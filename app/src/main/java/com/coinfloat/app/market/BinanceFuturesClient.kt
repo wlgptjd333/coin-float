@@ -68,14 +68,37 @@ class BinanceFuturesClient(
         }
 
         /**
-         * The streams to drop and to add on the open socket when the price feed changes from [old] to [new]; the mini
-         * chart's [extra] stream stays (it may be one of them, the 1 m candles).
+         * Every stream the socket should carry: each coin's price stream ([priceStreamOf]) and mini ticker (every 500 ms
+         * with the rolling 24 h open and, in TICKER mode, the price itself), then the open mini chart's [extra] stream.
          */
-        fun feedSwap(symbols: Collection<String>, old: RefreshInterval.Feed, new: RefreshInterval.Feed, extra: String?): Pair<List<String>, List<String>> {
-            val before = symbols.mapNotNull { priceStreamOf(old, it) }.toSet()
-            val after = symbols.mapNotNull { priceStreamOf(new, it) }.toSet()
-            return (before - after - setOfNotNull(extra)).toList() to (after - before - setOfNotNull(extra)).toList()
+        fun streamsFor(symbols: Collection<String>, feed: RefreshInterval.Feed, extra: String?): Set<String> {
+            val out = LinkedHashSet<String>(symbols.size * 2 + 1)
+            for (symbol in symbols) {
+                priceStreamOf(feed, symbol)?.let { out.add(it) }
+                out.add("${symbol.lowercase()}@miniTicker")
+            }
+            extra?.let { out.add(it) }
+            return out
         }
+
+        /** The streams to drop and to add when the socket carries [sent] and should carry [wanted]. */
+        fun subscriptionDelta(sent: Set<String>, wanted: Set<String>): Pair<List<String>, List<String>> =
+            sent.filter { it !in wanted } to wanted.filter { it !in sent }
+
+        fun streamsPayload(method: String, streams: Collection<String>, id: Int): String =
+            JSONObject().put("method", method).put("params", JSONArray(streams)).put("id", id).toString()
+
+        /**
+         * Binance closes a socket that sends it more than 10 messages a second (requests, pongs and pings alike). Each
+         * change of what is streamed was sent at once, up to two messages per change: flicking through the chart's coins
+         * (an UNSUBSCRIBE and a SUBSCRIBE each), the mini chart's interval and the feed changing together could pass that
+         * and lose the socket (a reconnect, a TLS handshake and seconds without prices). Changes are now sent at most every
+         * [SEND_GAP_MS], the ones in between gathered into that one send (at most 8 messages a second).
+         */
+        const val SEND_GAP_MS = 250L
+
+        /** How long a change made at [now] waits when the last send went out at [lastSendAt] (none: 0). */
+        fun sendDelayMs(now: Long, lastSendAt: Long): Long = (lastSendAt + SEND_GAP_MS - now).coerceIn(0L, SEND_GAP_MS)
 
         /**
          * A trade message read straight from the text: the same event [parseAggTrade] builds, or null to let it parse.
@@ -90,6 +113,24 @@ class BinanceFuturesClient(
             val tradeTime = JsonText.long(text, "T") ?: return null
             return AggTradeEvent("aggTrade", eventTime, symbol, price, tradeTime)
         }
+
+        /**
+         * [serverTime] (on the clock of a server whose own now was [serverNow] when the phone's was [phoneNow]) on the
+         * phone's clock. Offsets under 2 s are taken as none (see [HyperliquidClient.clockOffset]); 0 stays 0 (unknown).
+         */
+        fun onPhoneClock(serverTime: Long, serverNow: Long?, phoneNow: Long): Long =
+            if (serverTime <= 0L) serverTime else serverTime - HyperliquidClient.clockOffset(serverNow, phoneNow, 0L)
+
+        /**
+         * Binance's answer for a contract it does not have (delisted, or settled): HTTP 400 with error code -1121
+         * ("Invalid symbol."). A coin delisted while on the watchlist was asked for its candles and 24 h stats again on
+         * every visit to the home screen, every edit of the list and every 5 minutes, refused each time; it is now left
+         * alone for [REFUSED_RETRY_MS]. Only this answer counts: a network failure, 5xx, 429/418 or 451 says nothing about
+         * the coin.
+         */
+        fun isUnknownSymbol(code: Int, body: String?): Boolean = code == 400 && body != null && body.contains("-1121")
+
+        const val REFUSED_RETRY_MS = 10 * 60_000L
 
         /** Binance answers 451 from the countries it does not serve (the United States, for one). */
         fun isRegionBlock(code: Int?) = code == 451
@@ -138,6 +179,15 @@ class BinanceFuturesClient(
         if (isRegionBlock(code)) _regionBlocked.value = true else if (code in 200..299) _regionBlocked.value = false
     }
 
+    // contracts Binance just said it does not have (see [isUnknownSymbol])
+    internal val unknownSymbols = RecentFailures(REFUSED_RETRY_MS)
+
+    /** Notes a failed answer about [symbol]: remembered when it says the contract does not exist. */
+    private fun noteRefusal(symbol: String, response: Response) {
+        val body = runCatching { response.peekBody(512).string() }.getOrNull()
+        if (isUnknownSymbol(response.code, body)) unknownSymbols.failed(symbol.uppercase())
+    }
+
     /** One REST GET to fapi. Fails at once while Binance asked to wait (429/418); every answer is noted. */
     private suspend fun get(url: String): Response {
         HttpClients.binanceRest.check()
@@ -172,24 +222,52 @@ class BinanceFuturesClient(
     private var extraStream: String? = null
 
     fun setExtraStream(stream: String?) {
-        val old: String?
         synchronized(lock) {
-            old = extraStream
-            if (old == stream) return
+            if (extraStream == stream) return
             extraStream = stream
+            requestSyncLocked()
         }
-        val base = synchronized(lock) { activeSymbols.map { priceStream(it) }.toSet() }
-        if (old != null && old !in base) sendStreams("UNSUBSCRIBE", listOf(old))
-        if (stream != null && stream !in base) sendStreams("SUBSCRIBE", listOf(stream))
     }
 
-    private fun sendStreams(method: String, streams: List<String>) {
-        val ws = webSocket ?: return               // not connected: onOpen subscribes the current extra stream
-        val json = JSONObject()
-        json.put("method", method)
-        json.put("params", JSONArray(streams))
-        json.put("id", requestId.getAndIncrement())
-        ws.send(json.toString())
+    // What the open socket was asked to carry (empty while none is open), when that was last sent, and the send waiting
+    // for its turn (see [SEND_GAP_MS]). Guarded by [lock].
+    private val sentStreams = LinkedHashSet<String>()
+    private var lastSendAt = 0L
+    private var syncJob: Job? = null
+
+    private fun wantedStreamsLocked(): Set<String> = streamsFor(activeSymbols, priceFeed, extraStream)
+
+    /** Sends what changed in the streams wanted, now or (another send went out under [SEND_GAP_MS] ago) a little later. */
+    private fun requestSyncLocked() {
+        if (webSocket == null || _connectionState.value != ConnectionState.CONNECTED) return  // onOpen subscribes it all
+        if (syncJob?.isActive == true) return                // the waiting send reads the latest state
+        val wait = sendDelayMs(System.currentTimeMillis(), lastSendAt)
+        if (wait == 0L) {
+            syncStreamsLocked()
+            return
+        }
+        val generation = socketGeneration.get()
+        syncJob = scope.launch {
+            delay(wait)
+            synchronized(lock) {
+                syncJob = null
+                if (generation == socketGeneration.get()) syncStreamsLocked()
+            }
+        }
+    }
+
+    private fun syncStreamsLocked() {
+        val ws = webSocket ?: return
+        if (_connectionState.value != ConnectionState.CONNECTED) return
+        val wanted = wantedStreamsLocked()
+        val (drop, add) = subscriptionDelta(sentStreams, wanted)
+        if (drop.isEmpty() && add.isEmpty()) return
+        // send only queues: under the lock, so the next change cannot slip in between and leave a stream behind
+        if (drop.isNotEmpty()) ws.send(streamsPayload("UNSUBSCRIBE", drop, requestId.getAndIncrement()))
+        if (add.isNotEmpty()) ws.send(streamsPayload("SUBSCRIBE", add, requestId.getAndIncrement()))
+        sentStreams.clear()
+        sentStreams.addAll(wanted)
+        lastSendAt = System.currentTimeMillis()
     }
 
     private val activeSymbols = mutableSetOf<String>()
@@ -228,22 +306,11 @@ class BinanceFuturesClient(
 
     override fun updateSubscriptions(newSymbols: List<String>) {
         val uppercaseNew = newSymbols.map { it.uppercase() }.toSet()
-        val toSubscribe: List<String>
-        val toUnsubscribe: List<String>
-
         synchronized(lock) {
-            toSubscribe = (uppercaseNew - activeSymbols).toList()
-            toUnsubscribe = (activeSymbols - uppercaseNew).toList()
-
+            if (uppercaseNew == activeSymbols) return
             activeSymbols.clear()
             activeSymbols.addAll(uppercaseNew)
-        }
-
-        if (toUnsubscribe.isNotEmpty()) {
-            sendSubscriptionCommand("UNSUBSCRIBE", toUnsubscribe)
-        }
-        if (toSubscribe.isNotEmpty()) {
-            sendSubscriptionCommand("SUBSCRIBE", toSubscribe)
+            requestSyncLocked()
         }
     }
 
@@ -369,14 +436,13 @@ class BinanceFuturesClient(
     private var probeAt = 0L
     private var watchdogJob: Job? = null
 
-    /** Subscribes everything the socket should carry: every coin's streams and the mini chart's. */
+    /** Subscribes everything the socket should carry, in one message: every coin's streams and the mini chart's. */
     private fun subscribeAllLocked(ws: WebSocket) {
-        val symbols = activeSymbols.toList()
-        if (symbols.isNotEmpty()) ws.send(buildSubscriptionPayload("SUBSCRIBE", symbols, requestId.getAndIncrement()))
-        val extra = extraStream
-        if (extra != null && symbols.none { priceStream(it) == extra }) {
-            ws.send(JSONObject().put("method", "SUBSCRIBE").put("params", JSONArray(listOf(extra))).put("id", requestId.getAndIncrement()).toString())
-        }
+        val wanted = wantedStreamsLocked()
+        if (wanted.isNotEmpty()) ws.send(streamsPayload("SUBSCRIBE", wanted, requestId.getAndIncrement()))
+        sentStreams.clear()
+        sentStreams.addAll(wanted)
+        lastSendAt = System.currentTimeMillis()
     }
 
     private fun startWatchdogLocked(generation: Int) {
@@ -418,6 +484,9 @@ class BinanceFuturesClient(
         openedAt = 0L
         watchdogJob?.cancel()
         watchdogJob = null
+        syncJob?.cancel()
+        syncJob = null
+        sentStreams.clear()
         val old = webSocket
         webSocket = null
         return old
@@ -438,8 +507,6 @@ class BinanceFuturesClient(
     var priceFeed = RefreshInterval.Feed.CANDLE
         private set
 
-    private fun priceStream(symbol: String): String? = priceStreamOf(priceFeed, symbol)
-
     /**
      * Swaps the price streams on the open socket (each coin's mini ticker stays). It used to close the socket and open a
      * new one, a TLS handshake and a moment without prices for every change of the refresh interval that crossed a
@@ -447,38 +514,10 @@ class BinanceFuturesClient(
      */
     fun setPriceFeed(feed: RefreshInterval.Feed) {
         synchronized(lock) {
-            val old = priceFeed
-            if (feed == old) return
+            if (feed == priceFeed) return
             priceFeed = feed
-            val ws = webSocket ?: return
-            if (_connectionState.value != ConnectionState.CONNECTED) return
-            val (drop, add) = feedSwap(activeSymbols, old, feed, extraStream)
-            if (drop.isNotEmpty()) ws.send(JSONObject().put("method", "UNSUBSCRIBE").put("params", JSONArray(drop)).put("id", requestId.getAndIncrement()).toString())
-            if (add.isNotEmpty()) ws.send(JSONObject().put("method", "SUBSCRIBE").put("params", JSONArray(add)).put("id", requestId.getAndIncrement()).toString())
+            requestSyncLocked()
         }
-    }
-
-    fun buildSubscriptionPayload(method: String, symbols: List<String>, id: Int): String {
-        val json = JSONObject()
-        json.put("method", method)
-        val params = JSONArray()
-        for (symbol in symbols) {
-            priceStream(symbol)?.let { params.put(it) }
-            // every 500 ms with the rolling 24 h open (live 24 h change) and, in TICKER mode, the price itself
-            params.put("${symbol.lowercase()}@miniTicker")
-        }
-        json.put("params", params)
-        json.put("id", id)
-        return json.toString()
-    }
-
-    private fun sendSubscriptionCommand(method: String, symbols: List<String>) {
-        if (symbols.isEmpty()) return
-        val ws = webSocket ?: return
-        val id = requestId.getAndIncrement()
-        val payload = buildSubscriptionPayload(method, symbols, id)
-        Log.d(TAG, "Sending WS command: $payload")
-        ws.send(payload)
     }
 
     fun parseAggTrade(text: String): AggTradeEvent? {
@@ -655,8 +694,10 @@ class BinanceFuturesClient(
         interval: String = "15m",
         limit: Int = 30
     ): List<KlineItem> = withContext(Dispatchers.IO) {
+        if (unknownSymbols.blocked(symbol.uppercase())) throw UnknownSymbolException(symbol)
         get("https://fapi.binance.com/fapi/v1/klines?symbol=${symbol.uppercase()}&interval=$interval&limit=$limit").use { response ->
             if (!response.isSuccessful) {
+                noteRefusal(symbol, response)
                 throw Exception("Failed to fetch klines: HTTP ${response.code}")
             }
             val body = response.body?.string() ?: throw Exception("Empty klines response")
@@ -689,9 +730,13 @@ class BinanceFuturesClient(
 
     suspend fun fetch24hTicker(symbol: String): Ticker24h? = withContext(Dispatchers.IO) {
         dayStats.get()?.get(symbol.uppercase())?.let { return@withContext it }
+        if (unknownSymbols.blocked(symbol.uppercase())) return@withContext null
         try {
             get("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol.uppercase()}").use { response ->
-                if (!response.isSuccessful) return@withContext null
+                if (!response.isSuccessful) {
+                    noteRefusal(symbol, response)
+                    return@withContext null
+                }
                 val body = response.body?.string() ?: return@withContext null
                 parse24hTicker(body)
             }
@@ -785,11 +830,15 @@ class BinanceFuturesClient(
     }
 
     suspend fun fetchFundingInfo(symbol: String): FundingInfo? = withContext(Dispatchers.IO) {
+        if (unknownSymbols.blocked(symbol.uppercase())) return@withContext null
         try {
             get("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol.uppercase()}").use { response ->
-                if (!response.isSuccessful) return@withContext null
+                if (!response.isSuccessful) {
+                    noteRefusal(symbol, response)
+                    return@withContext null
+                }
                 val body = response.body?.string() ?: return@withContext null
-                parseFundingInfo(body)
+                parseFundingInfo(body, System.currentTimeMillis(), response.headers.getDate("Date")?.time)
             }
         } catch (e: CancellationException) {
             throw e
@@ -799,12 +848,19 @@ class BinanceFuturesClient(
         }
     }
 
-    fun parseFundingInfo(jsonStr: String): FundingInfo? {
+    /**
+     * [phoneNow]: when the answer arrived on the phone's clock; [dateHeader]: the answer's Date header. Binance's
+     * nextFundingTime is on Binance's clock and the chart counts down to it with the phone's, so a phone clock a few
+     * minutes off showed the countdown that many minutes off (and 00:00:00 while the settlement was still ahead). It is
+     * moved onto the phone's clock here, by the offset the answer's own time ("time", else the Date header) shows.
+     */
+    fun parseFundingInfo(jsonStr: String, phoneNow: Long = System.currentTimeMillis(), dateHeader: Long? = null): FundingInfo? {
         return try {
             val obj = JSONObject(jsonStr)
             val symbol = obj.getString("symbol")
             val fundingRate = obj.optString("lastFundingRate", "0").toFloatOrNull() ?: 0f
-            val nextFundingTime = obj.optLong("nextFundingTime", 0L)
+            val serverNow = obj.optLong("time", 0L).takeIf { it > 0L } ?: dateHeader
+            val nextFundingTime = onPhoneClock(obj.optLong("nextFundingTime", 0L), serverNow, phoneNow)
             val markPrice = obj.optString("markPrice", "0").toFloatOrNull() ?: 0f
             val indexPrice = obj.optString("indexPrice", "0").toFloatOrNull() ?: 0f
             FundingInfo(
@@ -819,3 +875,6 @@ class BinanceFuturesClient(
         }
     }
 }
+
+/** Binance said lately that it has no such contract (see [BinanceFuturesClient.isUnknownSymbol]); nothing was sent. */
+class UnknownSymbolException(symbol: String) : Exception("Unknown symbol $symbol")

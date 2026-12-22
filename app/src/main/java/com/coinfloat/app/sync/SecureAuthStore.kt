@@ -6,10 +6,12 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.coinfloat.app.market.HttpClients
 import okhttp3.FormBody
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.security.KeyStore
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -79,6 +81,19 @@ object SecureAuthStore {
 
     private val lock = Any()
     private val refreshLock = Any()
+
+    /** The whole token exchange, name lookup to last byte, like the page's own requests (cloud.js, 20 s). */
+    const val TOKEN_CALL_LIMIT_MS = 20_000L
+
+    /**
+     * The shared client limits each connect and each read, not the call: a name lookup that hangs on a broken network
+     * (OkHttp gives it no limit) or an answer that trickles in kept [refreshToken] blocked, holding [refreshLock], and
+     * the page's sign-in check (cloud.js nativeRefresh, which has no limit of its own) waited on it with every sync.
+     */
+    internal fun tokenClient(base: OkHttpClient, limitMs: Long = TOKEN_CALL_LIMIT_MS): OkHttpClient =
+        base.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).build()
+
+    private val tokenHttp: OkHttpClient by lazy { tokenClient(HttpClients.shared) }
 
     // Android's AOSP JSONObject.optString returns literal "null" for JSON null; guard with isNull().
     private fun JSONObject.optNonNullString(key: String): String =
@@ -219,7 +234,7 @@ object SecureAuthStore {
             .build()
         val req = Request.Builder().url(TOKEN_URL).post(form).build()
         try {
-            HttpClients.shared.newCall(req).execute().use { resp ->
+            tokenHttp.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 val j = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
                 if (!resp.isSuccessful) {
