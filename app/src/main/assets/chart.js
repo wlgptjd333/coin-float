@@ -4686,15 +4686,29 @@ function setPrecision(dec) {
 // without saying so (a switch between Wi-Fi and mobile data), and whatever waited for it waited with it: the first
 // load's spinner, older history (never asked again while one page was "in flight"), the order book (never rebuilt),
 // the big-trade bubbles (never left their seeding step). read(r), when given, reads the body under the same limit.
-var NET = { MS: 20000 };
+// Binance answers 429 when an IP asks too much, and 418 when it went on asking after that: the ban then grows, from
+// 2 minutes up to 3 days. Every feature asked on its own schedule regardless, so one busy moment could turn into a
+// long ban for the whole app. Until the wait Binance gave (Retry-After) has passed, requests to that host now fail
+// here at once and never reach Binance.
+var NET = { MS: 20000, until: {} };
 function netErr(status) { var e = new Error('HTTP ' + status); e.status = status; return e; }
+function netHost(url) { var m = /^https?:\/\/([^\/?#:]+)/i.exec(String(url)); return m ? m[1].toLowerCase() : ''; }
+function netWait(url) { return Math.max(0, (NET.until[netHost(url)] || 0) - Date.now()); }
+function netNote(host, r) {
+    if ((r.status !== 429 && r.status !== 418) || !/(^|\.)binance\.com$/.test(host)) return;
+    var ra = r.headers && r.headers.get ? +r.headers.get('retry-after') : 0;      // seconds, when the browser may read it
+    var ms = ra > 0 ? ra * 1000 : r.status === 418 ? 120000 : 30000;
+    NET.until[host] = Math.max(NET.until[host] || 0, Date.now() + Math.min(ms, 3 * 86400000));
+}
 function netFetch(url, opt, read, ms) {
+    var host = netHost(url);
+    if (netWait(url) > 0) return Promise.reject(netErr(429));
     var ctl = typeof AbortController === 'function' ? new AbortController() : null, o = Object.assign({}, opt || {});
     if (ctl) o.signal = ctl.signal;
     return new Promise(function (res, rej) {
         var timer = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, ms || NET.MS);
         var done = function (fn) { return function (v) { clearTimeout(timer); fn(v); }; };
-        fetch(url, o).then(function (r) { return read ? read(r) : r; }).then(done(res), done(rej));
+        fetch(url, o).then(function (r) { netNote(host, r); return read ? read(r) : r; }).then(done(res), done(rej));
     });
 }
 // the usual case: a JSON answer, any status but 2xx is an error ('HTTP 451': the message is what callers test)
@@ -5347,7 +5361,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson,
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, netWait: netWait,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,

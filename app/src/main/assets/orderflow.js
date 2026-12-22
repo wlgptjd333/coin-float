@@ -143,7 +143,7 @@ function getJson(url) {
 function pump() {
     var bf = E.bf;
     if (bf.busy || bf.timer || !bf.q.length || !E.users) return;
-    var wait = Math.max(0, (bf.last || 0) + REQ_GAP_MS - Date.now(), bf.pauseUntil - Date.now());
+    var wait = Math.max(0, (bf.last || 0) + REQ_GAP_MS - Date.now(), bf.pauseUntil - Date.now(), CF.netWait(FAPI));   // Binance's ban (429/418) first
     bf.timer = setTimeout(function () {
         bf.timer = 0;
         var job = bf.q.shift(); if (!job) return;
