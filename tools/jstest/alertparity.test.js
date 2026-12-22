@@ -11,7 +11,7 @@ function engine() {
     assert.ok(a > 0 && b > a, 'markers in alerts.js');
     var ctx = { SRC_LABEL: { rsi: 'RSI', macd: 'MACD', cvd: 'CVD', vol: '거래량' } };
     vm.createContext(ctx);
-    vm.runInContext(src.slice(a, b) + '\nthis.run = webEvalRule; this.fmt = wFmtP;', ctx);
+    vm.runInContext(src.slice(a, b) + '\nthis.run = webEvalRule; this.fmt = wFmtP; this.isPivot = wIsPivot;', ctx);
     return ctx;
 }
 // the same candles as AlertParityTest.kt: + - * and a 31-bit generator only, so both languages get identical numbers
@@ -53,4 +53,12 @@ test('alerts fire like in the app: same candle, title and text', function () {
 test('prices in alert texts do not depend on the coin on the chart', function () {
     var e = engine();
     assert.deepStrictEqual([96821.25, 3261.8, 100, 1.5, 0.01234, 0.00000812].map(e.fmt), ['96,821.3', '3,261.8', '100', '1.5', '0.01234', '0.00000812']);
+});
+
+test('no pivot while the window still has warm-up NaN (AlertEngineTest.noPivotWhileTheWindowStillHasWarmUpNaN)', function () {
+    var e = engine(), n = NaN, s = [n, n, 4, 1, 2, 3, 4];
+    assert.strictEqual(e.isPivot([5, 4, 3, 1, 2, 3, 4], 3, 3, 3, false), true);
+    assert.strictEqual(e.isPivot(s, 3, 3, 3, false), false);
+    assert.strictEqual(e.isPivot([1, 2, 3, 9, 3, n, 1], 3, 3, 3, true), false);
+    assert.strictEqual(e.isPivot(s, 3, 1, 3, false), true);
 });
