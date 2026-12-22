@@ -704,8 +704,7 @@ CF.onDrawingsSaved(function (sym, list) {
         var d = list.filter(function (x) { return String(x.id) === r.drawing; })[0];
         if (!d) { changed = true; return false; }
         var l = lineOf(d);
-        if (l.t1 !== r.t1 || l.p1 !== r.p1 || l.t2 !== r.t2 || l.p2 !== r.p2) {
-            r.t1 = l.t1; r.p1 = l.p1; r.t2 = l.t2; r.p2 = l.p2;
+        if (lineMove(r, l)) {
             if (!hasBridge && r.kind === 'line') data.fired = webUnfire(data.fired, r.id);      // the moved line rings again
             if (!r.label || /^(수평선 |수평 레이 |추세선$|연장선$)/.test(r.label)) r.label = l.label;
             changed = true;
@@ -1054,6 +1053,13 @@ function webRuleMoved(a, b) {
     if (!a || !b) return false;
     if (a.symbol !== b.symbol || a.interval !== b.interval || a.kind !== b.kind) return true;
     return b.kind === 'line' && (a.t1 !== b.t1 || a.p1 !== b.p1 || a.t2 !== b.t2 || a.p2 !== b.p2);
+}
+// a drawn line's alert follows the line (l: lineOf the drawing): its points and whether it was drawn on a log scale.
+// Whether anything changed (the moved line then rings again).
+function lineMove(r, l) {
+    if (l.t1 === r.t1 && l.p1 === r.p1 && l.t2 === r.t2 && l.p2 === r.p2 && !!l.log === !!r.log) return false;
+    r.t1 = l.t1; r.p1 = l.p1; r.t2 = l.t2; r.p2 = l.p2; r.log = !!l.log;
+    return true;
 }
 // the signals sent (id|key) without those of one rule
 function webUnfire(fired, id) {

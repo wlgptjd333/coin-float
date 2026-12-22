@@ -35,3 +35,14 @@ test('only the edited rule forgets its signals', function () {
     assert.strictEqual(JSON.stringify(e.webUnfire(fired, 'r1')), '["r10|line-1","r2|rsi-5"]');
     assert.strictEqual(e.webUnfire(undefined, 'r1').length, 0);
 });
+
+test('a drawn line\'s alert follows the line, its log scale included', function () {
+    var e = edit(), r = w({ t1: 1000, p1: 100, t2: 5000, p2: 110 });
+    var l = { t1: 1000, p1: 100, t2: 5000, p2: 110, log: false };
+    assert.ok(!e.lineMove(r, l));                                                  // nothing moved (no log flag yet = off)
+    assert.ok(e.lineMove(r, Object.assign({}, l, { log: true })));                // only the scale changed
+    assert.strictEqual(r.log, true);
+    assert.ok(!e.lineMove(r, Object.assign({}, l, { log: true })));
+    assert.ok(e.lineMove(r, Object.assign({}, l, { p2: 120, log: true })));
+    assert.strictEqual(r.p2, 120);
+});
