@@ -895,8 +895,8 @@ function webEvalRule(r, bars) {
         r14 = closes ? wRsi(closes, 14)[n - 1] : NaN;
         ratio = last.v / avg;
         var back = r.down ? (last.c - last.l) / rng : 0;
-        if (r.down && last.l < lo && back >= (r.wick || 0.4)) {
-            if (r.rsiFilter && (isNaN(r14) || r14 >= 35)) return null;
+        // with both sides on, a low that fails the RSI check still leaves the high side to look at
+        if (r.down && last.l < lo && back >= (r.wick || 0.4) && (!r.rsiFilter || (!isNaN(r14) && r14 < 35))) {
             return { t: last.t, key: 'exh-low-' + last.t, title: '저점 소진',
                 brief: '신저가 ' + wFmtP(last.l) + ' 찍고 ' + Math.round(back * 100) + '% 되돌아옴', dir: 1 };
         }

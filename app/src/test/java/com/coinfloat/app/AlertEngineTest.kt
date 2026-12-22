@@ -349,6 +349,19 @@ class AlertEngineTest {
     }
 
     @Test
+    fun exhaustionWithBothSidesKeepsTheHighWhenTheLowFailsRsi() {
+        // 40 rising 1h candles (close +1 each), then one that makes a new high and a new low on 10x volume:
+        // RSI is high, so the low side fails the filter, and the high side must still be looked at
+        val h = 3_600_000L
+        val rise = (0 until 40).map { i -> Bar(i * h, 99.0 + i, 100.0 + i + 0.1, 99.0 + i - 0.1, 100.0 + i, 10.0, 5.0) }
+        val spike = Bar(40 * h, 140.0, 150.0, 110.0, 135.0, 100.0, 50.0)
+        val s = AlertEngine.exhaustion(rise + spike, 3.0, 0.8, 0.3, low = true, high = true, rsiFilter = true)
+        assertNotNull(s)
+        assertEquals("exh-high-${40 * h}", s!!.key)
+        assertEquals(-1, s.dir)
+    }
+
+    @Test
     fun exhaustionRsiFilterAndBreakoutDeltaFilterWorkAndRoundTrip() {
         // Strong prior uptrend keeps RSI > 70 even after a flash wick -> rsiFilter blocks exhaustion
         val uptrend = bars(List(25) { 100.0 + it * 0.5 })

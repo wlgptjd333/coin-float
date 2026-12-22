@@ -267,8 +267,8 @@ object AlertEngine {
         val r14 = if (rsiFilter) rsi14Last(bars) else Double.NaN
         val ratio = last.volume / avg
         val back = if (low) (last.close - last.low) / rng else 0.0
-        if (low && last.low < lo && back >= wick) {
-            if (rsiFilter && (r14.isNaN() || r14 >= 35.0)) return null
+        // with both sides on, a low that fails the RSI check still leaves the high side to look at
+        if (low && last.low < lo && back >= wick && (!rsiFilter || (!r14.isNaN() && r14 < 35.0))) {
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
             return Signal(last.openTime, "exh-low-${last.openTime}", "저점 소진",
                 "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 찍고 꼬리 ${Math.round(back * 100)}% 회복해 ${fmtP(last.close)}에서 마감$rsiNote",

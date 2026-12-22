@@ -50,6 +50,16 @@ test('alerts fire like in the app: same candle, title and text', function () {
     rules.forEach(function (r, ri) { assert.ok(out.some(function (l) { return l.split('|')[1] === String(ri); }), 'rule never fires: ' + JSON.stringify(r)); });
 });
 
+test('exh with both sides and rsiFilter keeps the high when the low fails RSI (AlertEngineTest.exhaustionWithBothSidesKeepsTheHighWhenTheLowFailsRsi)', function () {
+    var e = engine(), h = 3600000, bars = [];
+    for (var i = 0; i < 40; i++) bars.push({ t: i * h, o: 99 + i, h: 100 + i + 0.1, l: 99 + i - 0.1, c: 100 + i, v: 10, tb: 5 });
+    bars.push({ t: 40 * h, o: 140, h: 150, l: 110, c: 135, v: 100, tb: 50 });
+    var g = e.run({ kind: 'exh', interval: '1h', mult: 3, vlen: 20, range: 0.8, wick: 0.3, up: true, down: true, rsiFilter: true }, bars);
+    assert.ok(g, 'a signal');
+    assert.strictEqual(g.key, 'exh-high-' + 40 * h);
+    assert.strictEqual(g.dir, -1);
+});
+
 test('prices in alert texts do not depend on the coin on the chart', function () {
     var e = engine();
     assert.deepStrictEqual([96821.25, 3261.8, 100, 1.5, 0.01234, 0.00000812].map(e.fmt), ['96,821.3', '3,261.8', '100', '1.5', '0.01234', '0.00000812']);
