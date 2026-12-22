@@ -67,3 +67,22 @@ test('web: the page\'s top bar, coin name and tab title are in place before the 
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('web: a link to a coin that does not load is not remembered for the next visit', async () => {
+  const o = await open({ wait: 50, fail: url => /symbol=FOOUSDT/.test(url) });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=ETHUSDT&i=1h');
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.CF.symbol() === 'ETHUSDT', null, { timeout: 10000 });
+    await o.page.waitForTimeout(300);
+    await o.page.goto(base + '?s=FOOUSDT&i=1h');             // a typo in a shared link: the exchange has no such coin
+    await o.page.waitForTimeout(2500);
+    assert.strictEqual(await o.page.evaluate(() => window.CF.symbol()), 'FOOUSDT');
+    await o.page.goto(base);                                  // the bare address next time
+    await o.page.waitForTimeout(2500);
+    const r = await o.page.evaluate(() => ({ sym: window.CF.symbol(), iv: window.CF.interval(), url: location.search }));
+    assert.strictEqual(r.sym, 'ETHUSDT', 'the last coin that loaded');
+    assert.strictEqual(r.iv, '1h');
+    assert.match(r.url, /s=ETHUSDT/);
+  } finally { await o.browser.close(); }
+});

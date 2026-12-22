@@ -19,7 +19,6 @@ function syncUrl() {
     p.set('s', s); p.set('i', i);
     var qs = '?' + p.toString();
     if (location.search !== qs) history.replaceState(history.state, '', location.pathname + qs);
-    saveLast(s, i);
     titleFeed(s);
 }
 
@@ -294,7 +293,10 @@ window.addEventListener('popstate', function () {
 window.AndroidBridge = {
     openSymbolSearch: function () { openSearch(); },
     exitImmersive: function () { /* nothing to leave: the browser always shows the page's own top bar */ },
-    candleClose: function () { syncUrl(); },          // called when the chart (re)loads a coin or interval
+    // called when the chart (re)loads a coin or interval: '' as a load starts, the candle's close once its candles are on
+    // screen. Only a coin that loaded is remembered for the next visit: a link to a coin that does not exist (a typo, a
+    // delisted coin) used to open that coin's error on every later visit to the bare address.
+    candleClose: function (v) { syncUrl(); if (v && window.CF) saveLast(window.CF.symbol(), window.CF.interval()); },
     backState: function (v) { pageOpen = v === '1'; queueHistory(); }
 };
 
