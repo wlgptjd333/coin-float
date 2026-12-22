@@ -1520,7 +1520,7 @@ SUBS.cvd = {
     }
 };
 // ---- spot CVD: Binance spot candles of the same coin (taker buy quote volume), live while the CVD pane is on ------------
-var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, none: false, busy: false, ws: null, wsT: 0, wsDelay: 1000, updT: 0, updLast: 0, vals: null, seq: 0 };
+var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, none: false, busy: false, ws: null, wsT: 0, bo: { delay: 1000, upAt: 0 }, updT: 0, updLast: 0, vals: null, seq: 0 };
 function spotOn() { var c = S('cvd'); return c.unit === 'usd' && c.spot; }
 function spotSymbol() { var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(symbol); return m ? m[2] + 'USDT' : null; }
 // the kept spot candles belong to the chart's coin and interval: they outlive a switch, and the last coin's spot CVD was
@@ -1577,12 +1577,12 @@ function spotLive(on) {
     if (spot.ws && (!on || spot.wsKey !== sym + interval)) { try { spot.ws.close(); } catch (e) { /* ignore */ } spot.ws = null; }
     clearTimeout(spot.wsT); spot.wsT = 0;
     clearTimeout(spot.updT); spot.updT = 0;
-    if (!on) spot.wsDelay = 1000;
+    if (!on) spot.bo = { delay: 1000, upAt: 0 };
     if (!on || !sym || spot.none || spot.ws) return;
     var key = sym + interval, ws;
     try { ws = new WebSocket('wss://stream.binance.com:9443/ws/' + sym.toLowerCase() + '@kline_' + interval); } catch (e) { return; }
     spot.ws = ws; spot.wsKey = key;
-    ws.onopen = function () { if (spot.ws === ws) spot.wsDelay = 1000; };
+    ws.onopen = function () { if (spot.ws === ws) spot.bo.upAt = Date.now(); };
     ws.onmessage = function (e) {
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         var k = m && m.k; if (!k || spot.wsKey !== key) return;
@@ -1614,7 +1614,7 @@ function spotLive(on) {
     ws.onclose = function () {
         if (spot.ws === ws) {
             spot.ws = null;
-            var d = spot.wsDelay; spot.wsDelay = Math.min(spot.wsDelay * 2, 15000);
+            var d = nextDelay(spot.bo, 15000);
             spot.wsT = setTimeout(function () { if (CVDSPOT.running) spotLive(ind.cvd && active && spotOn()); }, d);
         }
     };
@@ -4750,7 +4750,7 @@ function getKlines(sym, iv, q) {
         return (Array.isArray(a) ? a : []).map(function (c) { var vol = +c.v, qv = vol * +c.c; return [c.t, c.o, c.h, c.l, c.c, c.v, c.T, qv, c.n, vol / 2, qv / 2]; }).slice(-q.limit);
     });
 }
-var hl = { ws: null, subs: {}, gen: 0, delay: 1000, timer: 0, ping: 0, open: false, opened: false };
+var hl = { ws: null, subs: {}, gen: 0, delay: 1000, upAt: 0, timer: 0, ping: 0, open: false, opened: false };
 function hlSend(method, s) { try { hl.ws.send(JSON.stringify({ method: method, subscription: s })); } catch (e) { /* socket gone */ } }
 function hlSub(s, handler) {
     var k = JSON.stringify(s); hl.subs[k] = { s: s, h: handler };
@@ -4769,7 +4769,7 @@ function hlConnect() {
     hl.ws = sock;
     sock.onopen = function () {
         if (gen !== hl.gen) return;
-        hl.open = true; hl.delay = 1000;
+        hl.open = true; hl.upAt = Date.now();
         Object.keys(hl.subs).forEach(function (k) { hlSend('subscribe', hl.subs[k].s); });
         clearInterval(hl.ping);
         hl.ping = setInterval(function () { try { sock.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);   // idle sockets are dropped after a minute
@@ -4788,8 +4788,7 @@ function hlConnect() {
 function hlRetry() {
     clearTimeout(hl.timer);
     if (!active || !Object.keys(hl.subs).length) return;
-    hl.timer = setTimeout(hlConnect, hl.delay);
-    hl.delay = Math.min(hl.delay * 2, 15000);
+    hl.timer = setTimeout(hlConnect, nextDelay(hl, 15000));
 }
 function hlShutdown(reset) {
     hl.gen++; clearTimeout(hl.timer); clearInterval(hl.ping); hl.open = false; if (reset) hl.opened = false;
@@ -5113,6 +5112,16 @@ function loadOlder() {
 // Changes now wait for the end of the moment (FLUSH_MS apart at most) and go as one UNSUBSCRIBE and one SUBSCRIBE of
 // what changed; a stream dropped and taken again meanwhile is not sent at all.
 var FLUSH_MS = 250;
+// Reconnect back-off. The delay used to start over at 1 s the moment a socket opened, so a server that takes the
+// connection and drops it again at once (refusing what was sent, a node being restarted, a captive portal) was
+// reconnected to every second, for as long as the chart stayed open. It now starts over only once a connection has
+// stayed up for STABLE_MS (Binance's 24-hour cut-off still reconnects after 1 s).
+var STABLE_MS = 30000;
+function nextDelay(o, cap) {
+    if (o.upAt && Date.now() - o.upAt >= STABLE_MS) o.delay = 1000;
+    o.upAt = 0;
+    var d = o.delay || 1000; o.delay = Math.min(d * 2, cap); return d;
+}
 function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; this.live = {}; this.flushT = 0; this.flushAt = 0; }
 Stream.prototype.names = function () { return Object.keys(this.subs); };
 Stream.prototype.connect = function () {
@@ -5122,7 +5131,7 @@ Stream.prototype.connect = function () {
     this.ws = sock;
     sock.onopen = function () {
         if (gen !== self.gen) return;
-        self.open = true; self.delay = 1000;
+        self.open = true; self.upAt = Date.now();
         self.live = {}; clearTimeout(self.flushT); self.flushT = 0; self.flushAt = Date.now();
         var names = self.names();
         names.forEach(function (n) { self.live[n] = 1; });
@@ -5142,8 +5151,7 @@ Stream.prototype.connect = function () {
 Stream.prototype.retry = function () {
     var self = this; clearTimeout(this.timer);
     if (!active || !this.names().length) return;
-    this.timer = setTimeout(function () { self.connect(); }, this.delay);
-    this.delay = Math.min(this.delay * 2, 15000);
+    this.timer = setTimeout(function () { self.connect(); }, nextDelay(this, 15000));
 };
 Stream.prototype.send = function (method, params) { try { this.ws.send(JSON.stringify({ method: method, params: params, id: 2 })); } catch (e) { /* socket gone */ } };
 // what the server has (live) brought in line with what the features want (subs): at most two messages
@@ -5383,7 +5391,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, netWait: netWait,
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, netWait: netWait, nextDelay: nextDelay,
     candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,

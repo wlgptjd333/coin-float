@@ -134,3 +134,30 @@ test('subscriptions made while connecting go out once, with the opening SUBSCRIB
     ws.onopen(); await wait(20);
     assert.deepEqual(ws.sent, [{ method: 'SUBSCRIBE', params: ['a', 'c'], id: 1 }]);
 });
+
+test('a socket the server drops right after opening is retried with a growing delay, not every second', async function () {
+    var c = streamCtx(), delays = [];
+    c.setTimeout = function (fn, ms) { delays.push(ms); return 0; };          // record the retry delays, run nothing
+    var st = new c.Stream('market/stream');
+    st.sub('btcusdt@kline_1m', function () {});
+    for (var i = 0; i < 5; i++) {
+        var ws = FakeWS.all[FakeWS.all.length - 1];
+        ws.onopen(); ws.onclose();                                     // accepted, then dropped at once
+        st.connect();                                                 // what the retry timer would do
+    }
+    assert.deepEqual(delays.filter(function (d) { return d >= 1000; }), [1000, 2000, 4000, 8000, 15000]);
+});
+
+test('a connection that held starts the back-off over (the 24-hour cut-off reconnects at once)', function () {
+    var c = streamCtx(), delays = [];
+    vm.runInContext('STABLE_MS = 0', c);
+    c.setTimeout = function (fn, ms) { delays.push(ms); return 0; };
+    var st = new c.Stream('market/stream');
+    st.sub('btcusdt@kline_1m', function () {});
+    st.delay = 15000;                                                  // after an earlier bad stretch
+    var ws = FakeWS.all[0]; ws.onopen(); ws.onclose();
+    assert.deepEqual(delays.filter(function (d) { return d >= 1000; }), [1000]);
+    // a connection that never opened is no proof of anything
+    var o = { delay: 4000, upAt: 0 };
+    assert.equal(vm.runInContext('nextDelay', c)(o, 15000), 4000); assert.equal(o.delay, 8000);
+});

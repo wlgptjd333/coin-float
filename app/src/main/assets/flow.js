@@ -678,12 +678,12 @@ function xSock(url, onOpen, onMsg, ping, pingMs, onState) {
     function open() {
         if (s.closed) return;
         try { s.ws = new WebSocket(url); } catch (e) { retry(); return; }
-        s.ws.onopen = function () { if (s.closed) return; s.delay = 1000; onState('wait'); onOpen(s.ws); if (ping) s.pinger = setInterval(function () { try { s.ws.send(ping); } catch (e) { /* closing */ } }, pingMs); };
+        s.ws.onopen = function () { if (s.closed) return; s.upAt = Date.now(); onState('wait'); onOpen(s.ws); if (ping) s.pinger = setInterval(function () { try { s.ws.send(ping); } catch (e) { /* closing */ } }, pingMs); };
         s.ws.onmessage = function (e) { if (s.closed) return; if (e.data === 'pong') return; var m; try { m = JSON.parse(e.data); } catch (err) { return; } try { onMsg(m); } catch (err2) { console.error(err2); } };
         s.ws.onclose = function () { clearInterval(s.pinger); s.ws = null; if (!s.closed) { onState('retry'); retry(); } };
         s.ws.onerror = function () { /* onclose follows */ };
     }
-    function retry() { clearTimeout(s.timer); s.timer = setTimeout(open, s.delay); s.delay = Math.min(s.delay * 2, 30000); }
+    function retry() { clearTimeout(s.timer); s.timer = setTimeout(open, CF.nextDelay(s, 30000)); }   // starts over once a connection held
     s.close = function () { s.closed = true; clearTimeout(s.timer); clearInterval(s.pinger); if (s.ws) { try { s.ws.close(); } catch (e) { /* ignore */ } } };
     open();
     return s;
