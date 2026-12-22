@@ -1,0 +1,120 @@
+// The web version (web.js) and the chart's start: what is fetched before the first candles, the address bar, the tab
+// title and the browser's Back. Run: node --test --test-concurrency=1 tools/e2e/web.e2e.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { open } = require('./harness');
+
+// exchange requests (method, path and the symbol asked for) from the page's start
+function recorder(ctx) {
+  const reqs = [];
+  ctx.on('request', r => {
+    const u = r.url(); if (/127\.0\.0\.1/.test(u) || !/^https?:/.test(u)) return;
+    const m = /[?&](?:symbol|coin)=([A-Z0-9-]+)/.exec(u);
+    reqs.push({ url: u, sym: m ? m[1] : '' });
+  });
+  return reqs;
+}
+
+test('start on another coin: nothing is fetched for the built-in BTCUSDT before the chosen coin loads (web)', async () => {
+  const o = await open({ wait: 50 });
+  try {
+    const base = o.page.url().split('?')[0]; await o.page.close();
+    const reqs = recorder(o.ctx);
+    const page = await o.ctx.newPage();
+    await page.goto(base + '?s=ETHUSDT&i=1h');
+    await page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.CF.symbol() === 'ETHUSDT', null, { timeout: 10000 });
+    await page.waitForTimeout(1500);
+    const btc = reqs.filter(r => r.sym === 'BTCUSDT').map(r => r.url);
+    assert.deepStrictEqual(btc, [], 'BTCUSDT requests');
+    assert.ok(reqs.some(r => r.sym === 'ETHUSDT' && /klines/.test(r.url)), 'ETH candles were fetched');
+  } finally { await o.browser.close(); }
+});
+
+test('start on another coin: nothing is fetched for BTCUSDT before the app hands over the coin (app)', async () => {
+  const o = await open({ app: true, sym: 'SOLUSDT', wait: 1500 });
+  try {
+    // the harness has already loaded the page; load it again with the recorder on from the start
+    const reqs = recorder(o.ctx);
+    await o.page.reload();
+    await o.page.waitForTimeout(400);                       // the app calls loadSymbol once the page has loaded
+    await o.page.evaluate(() => window.loadSymbol('SOLUSDT', '15m', ''));
+    await o.page.waitForFunction(() => window.__cf.candles.length > 3 && window.CF.symbol() === 'SOLUSDT', null, { timeout: 10000 });
+    await o.page.waitForTimeout(1500);
+    assert.deepStrictEqual(reqs.filter(r => r.sym === 'BTCUSDT').map(r => r.url), [], 'BTCUSDT requests');
+  } finally { await o.browser.close(); }
+});
+
+test('web: the page\'s top bar, coin name and tab title are in place before the chart is laid out (no jump at load)', async () => {
+  const o = await open({ wait: 50, init: () => {
+    window.__shift = 0;
+    try { new PerformanceObserver(l => l.getEntries().forEach(e => { window.__shift += e.value; })).observe({ type: 'layout-shift', buffered: true }); } catch (e) { /* none */ }
+    // registered before any page script: runs before chart.js's boot and before web.js's 'load'
+    document.addEventListener('DOMContentLoaded', () => {
+      const app = document.getElementById('app');
+      window.__dcl = { cls: app.className, name: document.getElementById('sym_name').textContent, title: document.title };
+    });
+  } });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=HL-XYZ-TSLA&i=1h');
+    await o.page.waitForTimeout(2500);
+    const r = await o.page.evaluate(() => ({ dcl: window.__dcl, shift: window.__shift }));
+    assert.match(r.dcl.cls, /\bimmersive\b/, 'the page\'s own bar from the start');
+    assert.strictEqual(r.dcl.name, 'xyz:TSLA · HL');
+    assert.strictEqual(r.dcl.title, 'xyz:TSLA · CoinFloat');
+    assert.ok(r.shift < 0.03, 'layout shift ' + r.shift.toFixed(4));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('web: a link to a coin that does not load is not remembered for the next visit', async () => {
+  const o = await open({ wait: 50, fail: url => /symbol=FOOUSDT/.test(url) });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=ETHUSDT&i=1h');
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.CF.symbol() === 'ETHUSDT', null, { timeout: 10000 });
+    await o.page.waitForTimeout(300);
+    await o.page.goto(base + '?s=FOOUSDT&i=1h');             // a typo in a shared link: the exchange has no such coin
+    await o.page.waitForTimeout(2500);
+    assert.strictEqual(await o.page.evaluate(() => window.CF.symbol()), 'FOOUSDT');
+    await o.page.goto(base);                                  // the bare address next time
+    await o.page.waitForTimeout(2500);
+    const r = await o.page.evaluate(() => ({ sym: window.CF.symbol(), iv: window.CF.interval(), url: location.search }));
+    assert.strictEqual(r.sym, 'ETHUSDT', 'the last coin that loaded');
+    assert.strictEqual(r.iv, '1h');
+    assert.match(r.url, /s=ETHUSDT/);
+  } finally { await o.browser.close(); }
+});
+
+test('web: coin search shows Binance\'s coins when Hyperliquid does not answer', async () => {
+  // Hyperliquid answers only after 25 s (a stalled connection); Binance at once
+  const o = await open({ wait: 50, latency: url => /hyperliquid/.test(url) ? 25000 : 0 });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=BTCUSDT&i=1h'); await o.page.waitForTimeout(1500);
+    await o.page.click('#sym_btn');
+    await o.page.waitForFunction(() => document.querySelectorAll('#sheet .row-opt').length >= 3, null, { timeout: 14000 });
+    const names = await o.page.$$eval('#sheet .row-opt b', bs => bs.map(b => b.textContent));
+    assert.deepStrictEqual(names.slice(0, 3), ['BTC', 'ETH', 'SOL']);
+  } finally { await o.browser.close(); }
+});
+
+test('the connection for the first candles is opened while the scripts load (preconnect, before the first script)', async () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'chart.html'), 'utf8');
+  const link = html.search(/<link rel="preconnect" href="https:\/\/fapi\.binance\.com" crossorigin>/), script = html.indexOf('<script');
+  assert.ok(link > 0 && link < script, 'preconnect to fapi.binance.com (anonymous, like fetch) ahead of the first script');
+});
+
+test('app: a late loadSymbol from the app (busy phone) does not first load BTCUSDT', async () => {
+  const o = await open({ app: true, sym: 'SOLUSDT', wait: 1500 });
+  try {
+    const reqs = recorder(o.ctx);
+    await o.page.reload();
+    await o.page.waitForTimeout(1500);                      // the app's call comes 1.5 s after the page loaded
+    await o.page.evaluate(() => window.loadSymbol('SOLUSDT', '15m', ''));
+    await o.page.waitForFunction(() => window.__cf.candles.length > 3 && window.CF.symbol() === 'SOLUSDT', null, { timeout: 10000 });
+    await o.page.waitForTimeout(1000);
+    assert.deepStrictEqual(reqs.filter(r => r.sym === 'BTCUSDT').map(r => r.url), [], 'BTCUSDT requests');
+  } finally { await o.browser.close(); }
+});
