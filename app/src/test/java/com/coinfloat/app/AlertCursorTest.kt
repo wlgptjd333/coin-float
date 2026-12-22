@@ -74,4 +74,13 @@ class AlertCursorTest {
         assertFalse(AlertCursor.sameTarget(line, line.copy(p1 = 66_000.0, p2 = 66_000.0)))
         assertTrue(AlertCursor.sameTarget(line, line.copy(once = true)))
     }
+
+    @Test fun aRestoredAskFlagStillAsksOnThisPhone() {
+        val today = NotifAsk.MARKER_SINCE + 86_400_000L
+        assertTrue(NotifAsk.due(flag = false, markerHere = false, installedAt = today))      // first launch
+        assertTrue(NotifAsk.due(flag = true, markerHere = false, installedAt = today))       // flag restored from a backup
+        assertFalse(NotifAsk.due(flag = true, markerHere = true, installedAt = today))       // asked on this install
+        // an install from before the marker that was asked already: not asked again by the update
+        assertFalse(NotifAsk.due(flag = true, markerHere = false, installedAt = NotifAsk.MARKER_SINCE - 1))
+    }
 }

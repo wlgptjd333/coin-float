@@ -99,8 +99,13 @@ class MainActivity : ComponentActivity() {
     private fun requestNotificationPermissionOnce() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val prefs = getSharedPreferences("cf_ui", MODE_PRIVATE)
-        if (prefs.getBoolean("notif_prompted", false)) return
+        val installed = runCatching { packageManager.getPackageInfo(packageName, 0).firstInstallTime }.getOrDefault(0L)
+        if (!NotifAsk.due(prefs.getBoolean("notif_prompted", false), NotifAsk.marker(this).exists(), installed)) {
+            runCatching { NotifAsk.marker(this).createNewFile() }
+            return
+        }
         prefs.edit().putBoolean("notif_prompted", true).apply()
+        runCatching { NotifAsk.marker(this).createNewFile() }
         requestNotificationPermissionIfNeeded()
     }
 
@@ -123,4 +128,19 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/**
+ * The first-launch ask for notifications. Its flag in cf_ui travels with Android's backup, the permission does not: on a
+ * reinstall or a new phone the ask was skipped and every restored alert was dropped unseen. A file in the never-backed-up
+ * folder tells this phone's ask apart from a restored one.
+ */
+internal object NotifAsk {
+    fun marker(context: android.content.Context) = java.io.File(context.noBackupFilesDir, "notif_asked_here")
+    /** Installs older than the marker (1.99.110) asked with the flag alone: not asked again after the update. */
+    const val MARKER_SINCE = 1_797_984_000_000L        // 2026-12-23 00:00 UTC
+
+    /** Ask unless this install already asked (a restored flag alone does not count). */
+    fun due(flag: Boolean, markerHere: Boolean, installedAt: Long): Boolean =
+        !(flag && (markerHere || installedAt in 1 until MARKER_SINCE))
 }
