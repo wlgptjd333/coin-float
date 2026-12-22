@@ -219,6 +219,15 @@ test('a position drawn on 15m counts the first hourly candle after its entry', f
     assert.equal(o.i, 3);
 });
 
+test('a position entered before the first loaded candle shows no outcome until those candles are loaded', function () {
+    var older = rows(3600, 4, function (i) { return i === 2 ? 80 : 100; });                     // the stop (90) was hit at 02:00
+    var s = geo([['var posCache', 'function paintPosition(']], '1h', older.slice(3).concat(rows(3600, 6).map(function (c) { c.time += 4 * 3600; c.high = c.low = c.close = 100; return c; })));
+    var d = { id: 1, type: 'long', a: { time: T0 + 900, price: 100 }, b: { time: T0 + 9 * 3600, price: 110 }, c: { time: T0 + 900, price: 90 } };
+    assert.equal(s.positionOutcome(d), null, 'it read open: the stop at 02:00 is not loaded');
+    s.candles = older.concat(s.candles.slice(1));
+    assert.equal(s.positionOutcome(d).kind, 'stop');
+});
+
 test('an anchored VWAP tapped right of the newest candle starts on the newest, so it is drawn and can be tapped', function () {
     var s = geo([AVWAP, INIT], '1h', rows(3600, 10));
     var d = { id: 1, type: 'avwap', a: { time: s.timeOfLogical(12.4), price: 100 } };

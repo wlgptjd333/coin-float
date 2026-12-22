@@ -3125,7 +3125,9 @@ function positionOutcome(d) {
     var key = symbol + '|' + interval + '|' + d.type + '|' + d.a.time + '|' + d.a.price + '|' + d.b.time + '|' + d.b.price + '|' + d.c.price + '|' + n + '|' + last.high + '|' + last.low + '|' + last.close + '|' + candles[0].time;
     var hit = posCache.get(d);
     if (hit && hit.key === key) return hit.res;
-    var long = d.type === 'long', i0 = candleIndexAt(d.a.time), res = null;
+    // entered before the first loaded candle (drawn on 15m days ago, seen on 1m): a stop or target hit in the candles not
+    // loaded yet was missed, so it read 진행 or 목표 도달 when it had been stopped out. No outcome until they are loaded.
+    var long = d.type === 'long', i0 = d.a.time < candles[0].time ? -1 : candleIndexAt(d.a.time), res = null;
     if (i0 >= 0) {
         for (var i = i0 + 1; i < n && candles[i].time <= d.b.time; i++) {
             var c = candles[i], hitS = long ? c.low <= d.c.price : c.high >= d.c.price, hitT = long ? c.high >= d.b.price : c.low <= d.b.price;
