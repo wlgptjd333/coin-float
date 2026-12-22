@@ -23,7 +23,7 @@ function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.cl
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
 // ---- session -----------------------------------------------------------------------------------------------------
-var session = null, idToken = null, idExpires = 0;
+var session = null, idToken = null, idExpires = 0, pollTimer = 0;
 function loadSession() {
     if (!hasNativeAuth) return lsGet(SESSION_KEY);
     // One-time seamless migration from legacy WebView localStorage into Android Keystore
@@ -77,6 +77,7 @@ function signInWithGoogleToken(googleIdToken) {
             saveSession();
         }
         idToken = j.idToken; idExpires = Date.now() + (+j.expiresIn || 3600) * 1000;
+        pollOn();
     });
 }
 var refreshPending = {}, refreshSeq = 0;
@@ -128,6 +129,7 @@ function refreshToken() {
 }
 function forget() {
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
+    clearInterval(pollTimer); pollTimer = 0;
     lsSet(SESSION_KEY, null); lsSet(STATE_KEY, null);
     if (hasNativeAuth && typeof B.authSessionClear === 'function') { try { B.authSessionClear(''); } catch (e) { /* ignore */ } }
 }
@@ -201,9 +203,31 @@ function mirrorFav() {
     if (!same(fav, next)) lsSet(FAV_KEY, next);
     if (!same(seen, next)) lsSet(FAV_SEEN, next);
 }
+// The chart document is every synced cf. key read, parsed and written out again, then hashed: the poll did that every 30 s
+// while the page was open, also when nothing had been written (tens of ms a time on a phone with many profiles and
+// drawings). It is rebuilt only after a write to a key it holds (in this page, or in another tab: the storage event), or
+// when the app's alert rules, which are kept outside the page, changed.
+var lsGen = 0, chartMemo = null, alertsApp = !!(B && typeof B.alertsGet === 'function');
+(function () {
+    var SP = window.Storage && Storage.prototype;
+    if (!SP || typeof SD.inSync !== 'function') { lsGen = NaN; return; }      // NaN equals nothing: rebuilt every time
+    ['setItem', 'removeItem', 'clear'].forEach(function (m) {
+        var f = SP[m]; if (typeof f !== 'function') return;
+        SP[m] = function (k) { if (m === 'clear' || SD.inSync(k)) lsGen++; return f.apply(this, arguments); };
+    });
+    window.addEventListener('storage', function (e) { if (e.key == null || SD.inSync(e.key)) lsGen++; });
+})();
+function alertsRaw() { if (!alertsApp) return ''; try { return String(B.alertsGet('')); } catch (e) { return null; } }
 DOCS.push({
     name: 'chart',
-    get: function () { mirrorFav(); return JSON.stringify(SD.collectSync()); },
+    get: function () {
+        mirrorFav();
+        var gen = lsGen, al = alertsRaw();
+        if (chartMemo && chartMemo.gen === gen && al !== null && chartMemo.al === al) return chartMemo.text;
+        var text = JSON.stringify(SD.collectSync());
+        chartMemo = { gen: gen, al: al, text: text };
+        return text;
+    },
     set: function (text) {
         var o = JSON.parse(text);
         if (hasAppList) {                                           // a change made on the web: the app's list follows
@@ -214,7 +238,15 @@ DOCS.push({
     }
 });
 function sheetOpen() { var bg = document.getElementById('sheet_bg'); return !!(bg && bg.classList.contains('show')); }
-function hashOf(s) {                   // cyrb53: only tells "changed" from "unchanged"
+// the last two texts hashed (the chart and the app document): the same text again is not hashed again
+var hashMemo = [];
+function hashOf(s) {
+    for (var i = 0; i < hashMemo.length; i++) if (hashMemo[i].s === s) return hashMemo[i].h;
+    var h = cyrb53(s);
+    hashMemo.unshift({ s: s, h: h }); hashMemo.length = Math.min(hashMemo.length, 2);
+    return h;
+}
+function cyrb53(s) {                   // only tells "changed" from "unchanged"
     var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
     for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
     h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
@@ -389,7 +421,9 @@ function poll(flush) {
     });
     p.then(function () { busy = false; refreshRow(); }, function () { busy = false; });
 }
-setInterval(poll, POLL_MS);
+// the poll runs only while signed in: signed out, it woke the page every 30 s to do nothing
+function pollOn() { if (session && !pollTimer) pollTimer = setInterval(poll, POLL_MS); }
+pollOn();
 document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); poll(true); return; }
     if (hiddenAt && Date.now() - hiddenAt > RECHECK_HIDDEN_MS) syncAll();

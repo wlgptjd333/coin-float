@@ -97,3 +97,38 @@ test('a first sync that failed (no connection at sign-in) is tried again by the 
     assert.match(await status(d.page), /마지막 동기화/);
   } finally { await d.o.browser.close(); }
 });
+
+test('the poll does not rebuild the chart settings while nothing was written, and does after an edit', async () => {
+  const net = { tokens: ['t'] };
+  const d = await device(net);
+  try {
+    await d.run(15000);                                   // the first sync
+    assert.ok(d.cloud.chart);
+    await d.page.evaluate(() => { const SD = window.CF.syncData, f = SD.collectSync; window.__collects = 0; SD.collectSync = function () { window.__collects++; return f.apply(this, arguments); }; });
+    // a write to a key the sync leaves out (this device's interval, a market-data cache) is no reason either
+    await d.page.evaluate(() => { localStorage.setItem('cf.barSpacing', '7'); localStorage.setItem('cf.liq.m.BTCUSDT', '{}'); });
+    await d.run(65000);                                   // two polls
+    assert.strictEqual(await d.page.evaluate(() => window.__collects), 0, 'nothing rebuilt');
+    const before = d.cloud.chart.at;
+    await d.page.evaluate(() => window.CF.setInd('boll', !window.CF.ind.boll));
+    await d.run(35000);
+    assert.ok(await d.page.evaluate(() => window.__collects) >= 1, 'rebuilt after the edit');
+    assert.ok(d.cloud.chart.at > before, 'and the edit went up');
+    assert.deepStrictEqual(d.o.errors.filter(e => !/Failed to load resource/.test(e)), []);
+  } finally { await d.o.browser.close(); }
+});
+
+test('signed out, no 30 s sync timer runs', async () => {
+  const o = await open({ wait: 1500, init: () => {
+    window.__polls = 0;
+    const si = window.setInterval;
+    window.setInterval = function (f, ms) { if (ms === 30000) window.__polls++; return si.apply(this, arguments); };
+  } });
+  try {
+    const polls = await o.page.evaluate(() => window.__polls);
+    // 30 s timers of other parts of the page are counted too: signing in adds exactly one more
+    await o.page.evaluate(() => { localStorage.setItem('cfauth', JSON.stringify({ uid: 'u1', email: 'a@b.c', refresh: 'r' })); });
+    await o.page.reload(); await o.page.waitForTimeout(1500);
+    assert.strictEqual(await o.page.evaluate(() => window.__polls), polls + 1, 'one timer more once signed in');
+  } finally { await o.browser.close(); }
+});
