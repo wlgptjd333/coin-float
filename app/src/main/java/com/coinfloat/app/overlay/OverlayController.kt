@@ -444,6 +444,9 @@ class OverlayController(private val context: Context) {
         var initialY = 0
         var downY = 0f
         var downTime = 0L
+        // the screen's size, read once per gesture: currentWindowMetrics asks the window manager (a binder call on
+        // Android 11 to 13), and a drag moves the window up to 120 times a second
+        var gestureScreen: Pair<Int, Int>? = null
 
         val dm = context.resources.displayMetrics
         val density = dm.density
@@ -465,6 +468,7 @@ class OverlayController(private val context: Context) {
                     downY = event.y
                     downTime = System.currentTimeMillis()
                     isDragging = false
+                    gestureScreen = null
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -475,7 +479,7 @@ class OverlayController(private val context: Context) {
                                 hideMiniChart()
                             }
                         }
-                        val (screenWidth, screenHeight) = getRealScreenSize()
+                        val (screenWidth, screenHeight) = gestureScreen ?: getRealScreenSize().also { gestureScreen = it }
                         val viewW = if (view.width > 0) view.width else (40 * density).toInt()
                         val viewH = if (view.height > 0) view.height else (30 * density).toInt()
                         val maxSafeX = (screenWidth - viewW).coerceAtLeast(0)
@@ -614,14 +618,16 @@ class OverlayController(private val context: Context) {
             // Setup moving window via header drag
             var startMoveX = 0
             var startMoveY = 0
+            var moveScreen: Pair<Int, Int>? = null      // read once per gesture (see setupDragListener)
             view.onMoveStart = {
                 startMoveX = miniChartParams?.x ?: params.x
                 startMoveY = miniChartParams?.y ?: params.y
+                moveScreen = null
             }
             view.onMoveDelta = { dx, dy ->
                 val p = miniChartParams
                 if (p != null) {
-                    val (sW, sH) = getRealScreenSize()
+                    val (sW, sH) = moveScreen ?: getRealScreenSize().also { moveScreen = it }
                     val maxSafeX = (sW - p.width).coerceAtLeast(0)
                     val maxSafeY = (sH - p.height).coerceAtLeast(0)
                     p.x = (startMoveX + dx).coerceIn(0, maxSafeX)
@@ -637,14 +643,16 @@ class OverlayController(private val context: Context) {
             // Setup resizing window via bottom-right grip drag
             var startResizeW = 0
             var startResizeH = 0
+            var resizeScreen = Pair(0, 0)
             view.onResizeStart = {
                 startResizeW = miniChartParams?.width ?: params.width
                 startResizeH = miniChartParams?.height ?: params.height
+                resizeScreen = getRealScreenSize()
             }
             view.onResizeDelta = { dx, dy ->
                 val p = miniChartParams
                 if (p != null) {
-                    val (sW, sH) = getRealScreenSize()
+                    val (sW, sH) = resizeScreen
                     val rMinW = (160 * density).toInt()
                     val rMaxW = minOf(sW - (16 * density).toInt(), (420 * density).toInt()).coerceAtLeast(rMinW)
                     val rMinH = (110 * density).toInt()
