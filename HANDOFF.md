@@ -102,7 +102,7 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Progr
 - **Compose 애니메이션을 차트 화면에 넣을 때 조심하세요.** 헤더 색 애니메이션 하나가 WebView 전체를 계속 다시 그리게 했습니다.
 - **콘솔에서 앱의 IndexedDB를 임의로 열지 마세요.** 테스트로 store 없는 v1 DB를 만들어 히트맵 저장을 망가뜨린 적이 있습니다. 그래서 `cf_heatmap`이 v2입니다.
 - **브라우저 Google 로그인 팝업은 사람이 직접 누른 클릭으로만 열립니다.** 자동화로는 테스트되지 않습니다.
-- **웹 캐시:** 스크립트는 배포마다 `?v=<sha>`가 붙지만 HTML은 최대 10분 캐시될 수 있습니다.
+- **웹 캐시:** 스크립트 주소에는 파일 내용의 해시(`?v=<10자>`, tools/site/page.js)가 붙어 바뀐 파일만 새로 받습니다. HTML은 최대 10분 캐시될 수 있습니다.
 - **`ci.yml`은 모든 JS의 문법을 검사하고 `tools/jstest`의 JS 테스트(지표 계산, 동기화 키)를 돌립니다.** 직접 돌리려면 `node --test tools/jstest/*.test.js`.
 - **차트를 브라우저로 자동 검사:** `node --test --test-concurrency=1 tools/e2e/*.e2e.js` (Playwright + Chromium 필요). 거래소 API를 가짜 데이터로 대신해 네트워크 없이 돕니다. 설정창이 좁은 폰(360px)에 맞는지, 지표 · 로그 · 시간 전환을 켰다 끄면 원래대로 돌아오는지, 불러오기 실패 처리, 앱의 중복 메뉴를 봅니다. CI `chart-e2e` 작업. 새 설정창 · 토글을 만들면 여기에 걸리는지 먼저 돌려 보세요.
 - **차트 라벨 색은 테마에서 가져옵니다**(`C.ink`, `C.inkDim`, `C.halo` 등, 추가 파일은 `CF.C`로). 흰색 · 검은색을 직접 쓰면 라이트 테마(1.47.0)에서 안 보입니다.

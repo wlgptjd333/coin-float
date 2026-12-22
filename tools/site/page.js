@@ -35,6 +35,22 @@ function webPage(html) {
     return html;
 }
 
-module.exports = { webPage: webPage };
+// Script addresses carry their file's content hash (?v=<10 hex>): a changed script gets a new address, so a browser never
+// mixes a cached old script with a new page. They used to carry the deploy's commit (?v=<sha>), so every deploy (several a
+// day) made every visitor download all of them again, lightweight-charts.js (about 200 KB) and chart.js included, though
+// most had not changed. dir: the folder the site's scripts are in; a script that is not there fails the build.
+function stampScripts(html, dir) {
+    var fs = require('fs'), path = require('path'), crypto = require('crypto');
+    return html.replace(/<script src="([a-z_-]+\.js)"><\/script>/g, function (_, f) {
+        var h = crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex').slice(0, 10);
+        return '<script src="' + f + '?v=' + h + '"></script>';
+    });
+}
 
-if (require.main === module) process.stdout.write(webPage(require('fs').readFileSync(process.argv[2], 'utf8')));
+module.exports = { webPage: webPage, stampScripts: stampScripts };
+
+// node tools/site/page.js chart.html [site folder: stamp the scripts with their content hash]
+if (require.main === module) {
+    var page = webPage(require('fs').readFileSync(process.argv[2], 'utf8'));
+    process.stdout.write(process.argv[3] ? stampScripts(page, process.argv[3]) : page);
+}

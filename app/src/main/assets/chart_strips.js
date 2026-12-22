@@ -191,7 +191,7 @@ defineSettings('watch', {
         { k: 'show', t: 'sel', label: '표시', def: 'both', opts: [['both', '가격 + 변동률'], ['chg', '변동률만'], ['price', '가격만']] }
     ]
 });
-var wt = { live: false, syms: [], key: '', subs: {}, px: {}, el: {}, rankT: 0, hlT: 0, paintT: 0, side: null, seq: 0 };
+var wt = { live: false, syms: [], key: '', subs: {}, px: {}, el: {}, rankT: 0, hlT: 0, paintT: 0, side: null, seq: 0, rank: null };
 // VAR-: Variational, removed in 1.99.49
 function watchKey(s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s) && !/^VAR-/.test(s); }
 function watchList() {
@@ -253,15 +253,28 @@ function watchSync() {
     if (side !== wt.side) { wt.side = side; wt.key = ''; }
     clearTimeout(wt.rankT); wt.rankT = 0;
     wt.seq++;
+    if (c.mode === 'off' || c.mode === 'fav') wt.rank = null;              // the list is only kept while a ranking shows
     wt.live = on && CF.active() && _.started();
     if (!wt.live) { watchSubs([]); clearTimeout(wt.hlT); wt.hlT = 0; clearTimeout(wt.paintT); wt.paintT = 0; return; }
     if (c.mode === 'fav') watchShow(watchList());
     else watchRank(c.mode, c.n);
 }
+// Every watchSync asked for the whole 24h ticker list again (all contracts, a few hundred KB, request weight 40): each
+// step of the 순위 개수 slider, each change of layout or display, each return to the app. An answer younger than RANK_MS
+// (the ranking's own refresh) now serves them, one request at a time, and the next refresh comes when it falls due, so the
+// ranking is never older than before.
+var RANK_MS = 60000;
+function rankList() {
+    var r = wt.rank, age = r ? Date.now() - r.at : Infinity;
+    if (r && (!r.at || (age >= 0 && age < RANK_MS))) return r;
+    var ent = { at: 0, p: null };
+    ent.p = netJson('https://fapi.binance.com/fapi/v1/ticker/24hr').then(function (a) { ent.at = Date.now(); return a; }, function (e) { if (wt.rank === ent) wt.rank = null; throw e; });
+    return (wt.rank = ent);
+}
 function watchRank(mode, n) {
     if (document.hidden || !CF.active()) return;
-    var my = wt.seq;
-    netJson('https://fapi.binance.com/fapi/v1/ticker/24hr').then(function (a) {
+    var my = wt.seq, r = rankList(), due = r.at ? Math.max(0, RANK_MS - (Date.now() - r.at)) : RANK_MS;
+    r.p.then(function (a) {
         var c = S('watch'); if (my !== wt.seq || c.mode !== mode || !CF.active()) return;
         var fresh = Date.now() - 3600000;
         var pool = (Array.isArray(a) ? a : []).filter(function (t) { return /USDT$/.test(t.symbol) && +t.quoteVolume >= 1e5 && +t.closeTime > fresh && +t.openPrice > 0; });
@@ -271,7 +284,7 @@ function watchRank(mode, n) {
         watchShow(pool.map(function (t) { return t.symbol; }));
     }, function () { /* keep last list */ });
     clearTimeout(wt.rankT);
-    wt.rankT = setTimeout(function () { var c = S('watch'); if (my === wt.seq && c.mode === mode && CF.active()) watchRank(mode, c.n); }, 60000);
+    wt.rankT = setTimeout(function () { var c = S('watch'); if (my === wt.seq && c.mode === mode && CF.active()) watchRank(mode, c.n); }, due);
 }
 function watchShow(list) {
     var key = S('watch').mode + '|' + list.join(',');
