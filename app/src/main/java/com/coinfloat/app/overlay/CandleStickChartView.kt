@@ -370,7 +370,7 @@ class CandleStickChartView @JvmOverloads constructor(
         if (txtPaint === badgeTextPaint) {
             val c = paint.color
             val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
-            txtPaint.color = if (lum > 0.56) Color.parseColor("#15181E") else Color.WHITE
+            txtPaint.color = if (lum > 0.56) BADGE_DARK_TEXT else Color.WHITE
         }
         canvas.save()
         canvas.clipRect(badgeRect)
@@ -407,6 +407,8 @@ class CandleStickChartView @JvmOverloads constructor(
     companion object {
         private val UP = Color.parseColor("#0ECB81")
         private val DOWN = Color.parseColor("#F6465D")
+        // parsed once: drawBadge runs with every frame, and parseColor makes a new string each time
+        private val BADGE_DARK_TEXT = Color.parseColor("#15181E")
         private const val MIN_SLOT_DP = 5f
         private const val MAX_CANDLES = 120
 
