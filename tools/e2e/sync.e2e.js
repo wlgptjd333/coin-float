@@ -208,3 +208,23 @@ test('새로 시작 on another device: a page still open here takes it over, eve
     assert.deepStrictEqual(k['cf.alertsDev'].history, []);
   } finally { await d.o.browser.close(); }
 });
+
+test('a backup file from an old version: the defaults changed since then reach its settings and profiles at the next start', async () => {
+  const o = await open({ wait: 1500 });
+  try {
+    const file = { kind: 'coinfloat-settings', v: 1, at: '2026-12-01T10:00:00Z', from: 'app', alerts: [],
+      ls: { cfg: { liqmap: { count: 6, opacity: 50 }, vol: { opacity: 38 } }, indSets: [{ name: '내 설정', ind: { ma: true }, cfg: { liqmap: { count: 6 }, rsi: { maOn: true } } }] } };
+    await Promise.all([o.page.waitForEvent('load'), o.page.evaluate(f => { window.confirm = () => true; window.CF.syncData.importText(JSON.stringify(f)); }, file)]);
+    await o.page.waitForTimeout(1500);
+    const r = await o.page.evaluate(() => ({ cfg: JSON.parse(localStorage.getItem('cf.cfg')), sets: JSON.parse(localStorage.getItem('cf.indSets')),
+      flags: [localStorage.getItem('cf.liqCountV200'), localStorage.getItem('cf.defaultsV200')] }));
+    assert.deepStrictEqual(r.cfg.liqmap, { opacity: 50 }, 'the old default count goes (12 now); a value chosen by hand stays');
+    assert.ok(!r.cfg.vol || !('opacity' in r.cfg.vol), 'an old default in another setting goes too');
+    const mine = r.sets.filter(x => x && x.name === '내 설정')[0];
+    assert.ok(mine, 'the profile came in');
+    assert.ok(!mine.cfg.liqmap || !('count' in mine.cfg.liqmap), 'in the profile too');
+    assert.ok(!mine.cfg.rsi || !('maOn' in mine.cfg.rsi));
+    assert.deepStrictEqual(r.flags, ['true', 'true'], 'done once');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});

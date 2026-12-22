@@ -8,6 +8,15 @@ var LAST = 'cf.web.last', TICKERS = 'https://fapi.binance.com/fapi/v1/ticker/24h
 function readLast() { try { return JSON.parse(localStorage.getItem(LAST)) || {}; } catch (e) { return {}; } }
 function saveLast(s, i) { try { localStorage.setItem(LAST, JSON.stringify({ s: s, i: i })); } catch (e) { /* private mode */ } }
 function clean(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''); }
+// A coin from the address (or this browser's memory) in the chart's own form, '' for what can be no coin. A link typed by
+// hand (?s=eth) asked the exchange for "ETH" and showed its error; one with only stray characters (?s=-, ?s=HL-) opened an
+// empty chart under a broken name. A bare name is the coin against USDT (USDC stays: Binance lists both).
+function coinOf(v) {
+    var s = clean(v);
+    if (/^HL-/.test(s)) return /^HL-[A-Z0-9]+(-[A-Z0-9]+)?$/.test(s) ? s : '';
+    if (!/^[A-Z0-9]{2,30}$/.test(s)) return '';
+    return s.length > 4 && /(USDT|USDC)$/.test(s) ? s : s + 'USDT';
+}
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function shortName(s) { return /^HL-/.test(s) ? (hlNames[s] || hlGuess(s)) : s.replace(/USDT$/, ''); }
 
@@ -374,10 +383,10 @@ window.AndroidBridge = {
     backState: function (v) { pageOpen = v === '1'; queueHistory(); }
 };
 
-// The page's own top bar from the first paint: this file runs right after the page's markup and before chart.js, so the
-// bar, the coin's name and the chart's size are final before anything is drawn. They used to change at 'load', after the
-// chart had been laid out and painted for the app's bar (the buttons jumped down a row and the chart was resized).
-var firstSym = (function () { var p = new URLSearchParams(location.search); return clean(p.get('s')) || clean(readLast().s) || 'BTCUSDT'; })();
+// The page's own top bar from the first paint: the deployed page has it in its markup (tools/site/page.js), and this file,
+// run right after the markup and before chart.js, writes the coin's name, so the bar and the chart's size are final before
+// the chart is drawn. The classes are added here too, for a page served without that step (tools/preview/Serve.java).
+var firstSym = (function () { var p = new URLSearchParams(location.search); return coinOf(p.get('s')) || coinOf(readLast().s) || 'BTCUSDT'; })();
 (function () {
     var st = document.createElement('style');
     st.textContent = '#app.web #exit_btn { display: none !important; }';
@@ -406,7 +415,32 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
         fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) { clearTimeout(t); res(r); }, function (e) { clearTimeout(t); rej(e); });
     });
     p.catch(function () { /* chart.js asks again */ });
-    window.__cfEarly = { url: url, at: Date.now(), p: p };
+    var early = window.__cfEarly = { url: url, at: Date.now(), p: p };
+    // A return visit: chart.js paints its own saved copy of these candles (IndexedDB 'cf_bars') and asks only for the candles
+    // since, so this answer (1,500 candles, about 200 KB) went unused on every visit after the first. The copy is looked up
+    // here too, with chart.js's test for using it (a Binance coin, not monthly, at least 30 candles, at most TAIL_MAX = 500
+    // candles behind), and then the request is called off. No copy, or chart.js took the answer first: nothing changes.
+    if (iv === '1M' || !ctl || !window.indexedDB) return;
+    var SECS = { '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '8h': 28800, '12h': 43200, '1d': 86400, '3d': 259200, '1w': 604800 };
+    try {
+        var or = indexedDB.open('cf_bars', 1);
+        or.onupgradeneeded = function () { or.transaction.abort(); };   // no copies yet: creating the store is chart.js's
+        or.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); };
+        or.onsuccess = function () {
+            var db = or.result, q;
+            try { q = db.transaction('b').objectStore('b').get(firstSym + '|' + iv); } catch (e) { db.close(); return; }
+            q.onerror = function () { db.close(); };
+            q.onsuccess = function () {
+                db.close();
+                var rec = q.result, a = rec && rec.a, n = a && a.length / 10;   // 10 numbers per candle, its time (s) first
+                if (!(n >= 30) || window.__cfEarly !== early) return;
+                var missed = Math.ceil((Date.now() / 1000 - a[(n - 1) * 10]) / SECS[iv]);
+                if (!(missed >= 0 && missed <= 500) || (Date.now() - rec.t) / 1000 > SECS[iv] * 1000) return;
+                window.__cfEarly = null;
+                ctl.abort();
+            };
+        };
+    } catch (e) { /* no IndexedDB in this browser */ }
 })();
 
 window.addEventListener('load', function () {

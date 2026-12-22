@@ -130,11 +130,14 @@ function refreshToken() {
         });
     });
 }
-function forget() {
-    // what is still on its way for the account signed out of is left to finish unheard (see epoch below)
+// this page's hold on the sign-in, let go of; what is still on its way for that account is left to finish unheard (see epoch)
+function drop() {
     epoch++; busy = false; choosing = false; lastError = ''; lastDone = 0;
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     clearInterval(pollTimer); pollTimer = 0;
+}
+function forget() {
+    drop();
     lsSet(SESSION_KEY, null); lsSet(STATE_KEY, null);
     if (hasNativeAuth && typeof B.authSessionClear === 'function') { try { B.authSessionClear(''); } catch (e) { /* ignore */ } }
 }
@@ -469,6 +472,21 @@ function poll(flush) {
 // the poll runs only while signed in: signed out, it woke the page every 30 s to do nothing
 function pollOn() { if (session && !pollTimer) pollTimer = setInterval(poll, POLL_MS); }
 pollOn();
+// Tabs of the web version share one sign-in (cfauth). Signed out, or the account deleted, in one tab, another tab stayed
+// signed in in its memory: it went on sending this browser's settings to the account, put the sign-in back at its next
+// token refresh (signed in again at the next visit), and after a deletion wrote documents into the account just emptied.
+// A tab now follows the others: signed out there, signed out here; another account there, that account here.
+if (!hasNativeAuth && typeof window.addEventListener === 'function') window.addEventListener('storage', function (e) {
+    if (e.storageArea !== localStorage || (e.key != null && e.key !== SESSION_KEY)) return;
+    var next = lsGet(SESSION_KEY);
+    if (!(next && next.uid && next.refresh)) next = null;
+    if (next && session && next.uid === session.uid) { session.refresh = next.refresh; session.email = next.email || session.email; return; }
+    if (!next && !session) return;
+    var shown = !!(statusRow && statusRow.isConnected) || (!session && sheetOpen() && !!document.querySelector('#sheet .gbtn'));
+    drop();                                                            // the other tab has written cfauth and cfsync already
+    if (next) { session = next; state = lsGet(STATE_KEY); pollOn(); }
+    if (shown) reopen();
+});
 document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); poll(true); return; }
     if (hiddenAt && Date.now() - hiddenAt > RECHECK_HIDDEN_MS) syncAll();
@@ -485,13 +503,30 @@ function appGoogleToken() {
         try { B.googleSignIn(id); } catch (e) { delete pending[id]; rej(new Error('Google 로그인을 열 수 없어요')); }
     });
 }
+// The Google sign-in library, one copy. Each opening of the account sheet while it was still loading, or after it had failed,
+// added one more copy to the page (a failed one stayed there). An answer that is no sign-in library (a content blocker's
+// empty stand-in) ended in the toast "google is not defined", and a load that never ended left an empty space where the
+// button goes. Now a failed or empty load is removed and counts as failed after GIS_WAIT at the latest, so the next try
+// loads it afresh, and the button's place offers that try.
+var gisP = null, gisInit = false, GIS_WAIT = 20000;
+function gisReady() { return !!(window.google && google.accounts && google.accounts.id); }
 function loadGis() {
-    if (window.google && google.accounts && google.accounts.id) return Promise.resolve();
-    return new Promise(function (res, rej) {
-        var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res;
-        s.onerror = function () { rej(new Error('Google 로그인을 불러오지 못했어요')); };
+    if (gisReady()) return Promise.resolve();
+    if (gisP) return gisP;
+    gisP = new Promise(function (res, rej) {
+        var s = document.createElement('script'), t = 0;
+        function fail() {
+            clearTimeout(t); s.onload = s.onerror = null;
+            if (s.parentNode) s.parentNode.removeChild(s);
+            gisP = null; rej(new Error('Google 로그인을 불러오지 못했어요'));
+        }
+        s.src = 'https://accounts.google.com/gsi/client';
+        s.onload = function () { if (!gisReady()) { fail(); return; } clearTimeout(t); gisP = null; res(); };
+        s.onerror = fail;
+        t = setTimeout(fail, GIS_WAIT);
         document.head.appendChild(s);
     });
+    return gisP;
 }
 var afterSignIn = null;
 function signedIn() {
@@ -514,13 +549,28 @@ function signInFailed(e) {
 function appSignIn() { appGoogleToken().then(signInWithGoogleToken).then(signedIn, signInFailed); }
 function webButton() {
     var box = el('div', 'gbtn');
-    loadGis().then(function () {
-        google.accounts.id.initialize({
-            client_id: WEB_CLIENT_ID,
-            callback: function (r) { signInWithGoogleToken(r.credential).then(signedIn, signInFailed); }
+    (function fill() {
+        loadGis().then(function () {
+            // once per page: Google's library asks for one initialize (the callback reads what is waiting, afterSignIn, when it runs)
+            if (!gisInit) {
+                google.accounts.id.initialize({
+                    client_id: WEB_CLIENT_ID,
+                    callback: function (r) { signInWithGoogleToken(r.credential).then(signedIn, signInFailed); }
+                });
+                gisInit = true;
+            }
+            google.accounts.id.renderButton(box, { theme: document.documentElement.classList.contains('light') ? 'outline' : 'filled_black', size: 'large', text: 'continue_with', shape: 'pill', locale: 'ko', width: 260 });
+        }).catch(function (e) {
+            // not a failed sign-in: what is waiting for one (finishing an account deletion) still waits for the next try
+            if (!box.isConnected) return;                                // the sheet was closed meanwhile
+            CF.toast(navigator.onLine === false ? '인터넷에 연결되지 않아 Google 로그인을 불러오지 못했어요' : 'Google 로그인을 불러오지 못했어요');
+            box.innerHTML = '';
+            var again = el('button', 'reset', '다시 시도');
+            again.type = 'button';
+            again.onclick = function () { box.innerHTML = ''; fill(); };
+            box.appendChild(again);
         });
-        google.accounts.id.renderButton(box, { theme: document.documentElement.classList.contains('light') ? 'outline' : 'filled_black', size: 'large', text: 'continue_with', shape: 'pill', locale: 'ko', width: 260 });
-    }).catch(signInFailed);
+    })();
     return box;
 }
 function signOut() {

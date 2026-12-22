@@ -68,6 +68,36 @@ test('web: the page\'s top bar, coin name and tab title are in place before the 
   } finally { await o.browser.close(); }
 });
 
+test('web: a paint while web.js is still on its way already shows the page\'s own bar (slow phone, busy computer)', async () => {
+  // The page used to get its bar only when web.js ran: a paint before that (the scripts still downloading) showed the app's
+  // bar and the built-in BTCUSDT, and then the buttons, the chart and the name jumped. Here web.js comes 1.5 s late.
+  const o = await open({ wait: 50, init: () => {
+    window.__shift = 0;
+    try { new PerformanceObserver(l => l.getEntries().forEach(e => { window.__shift += e.value; })).observe({ type: 'layout-shift', buffered: true }); } catch (e) { /* none */ }
+  } });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.route(/\/web\.js/, async route => { await new Promise(r => setTimeout(r, 1500)); route.continue(); });
+    const nav = o.page.goto(base + '?s=ETHUSDT&i=1h');
+    await o.page.waitForFunction(() => document.getElementById('sheet_bg'), null, { timeout: 5000 });
+    await o.page.waitForTimeout(600);
+    const early = await o.page.evaluate(() => ({ ran: !!window.AndroidBridge, cls: document.getElementById('app').className, name: document.getElementById('sym_name').textContent,
+      exit: getComputedStyle(document.getElementById('exit_btn')).display, sym: getComputedStyle(document.getElementById('sym_btn')).display }));
+    assert.strictEqual(early.ran, false, 'web.js has not run yet');
+    assert.match(early.cls, /\bweb\b/); assert.match(early.cls, /\bimmersive\b/);
+    assert.strictEqual(early.sym, 'flex', 'the coin button is there');
+    assert.strictEqual(early.exit, 'none', 'no app ✕');
+    assert.notStrictEqual(early.name, 'BTCUSDT', 'not the built-in coin');
+    await nav;
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.CF.symbol() === 'ETHUSDT', null, { timeout: 10000 });
+    await o.page.waitForTimeout(800);
+    const r = await o.page.evaluate(() => ({ shift: window.__shift, name: document.getElementById('sym_name').textContent }));
+    assert.strictEqual(r.name, 'ETHUSDT');
+    assert.ok(r.shift < 0.03, 'layout shift ' + r.shift.toFixed(4));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('web: a link to a coin that does not load is not remembered for the next visit', async () => {
   const o = await open({ wait: 50, fail: url => /symbol=FOOUSDT/.test(url) });
   try {
@@ -84,6 +114,59 @@ test('web: a link to a coin that does not load is not remembered for the next vi
     assert.strictEqual(r.sym, 'ETHUSDT', 'the last coin that loaded');
     assert.strictEqual(r.iv, '1h');
     assert.match(r.url, /s=ETHUSDT/);
+  } finally { await o.browser.close(); }
+});
+
+test('web: a coin typed into the address by hand (?s=eth) or a broken one opens a real coin', async () => {
+  const o = await open({ wait: 50 });
+  try {
+    const base = o.page.url().split('?')[0], reqs = recorder(o.ctx);
+    const go = async (q) => {
+      await o.page.goto(base + q);
+      await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3, null, { timeout: 10000 });
+      await o.page.waitForTimeout(300);
+      return o.page.evaluate(() => ({ sym: window.CF.symbol(), url: new URLSearchParams(location.search).get('s'), name: document.getElementById('sym_name').textContent }));
+    };
+    assert.deepStrictEqual(await go('?s=eth&i=1h'), { sym: 'ETHUSDT', url: 'ETHUSDT', name: 'ETHUSDT' }, 'a bare name is the coin against USDT');
+    assert.deepStrictEqual(await go('?s=solusdt&i=1h'), { sym: 'SOLUSDT', url: 'SOLUSDT', name: 'SOLUSDT' }, 'lower case');
+    assert.strictEqual((await go('?s=BTCUSDC&i=1h')).sym, 'BTCUSDC', 'a USDC market stays');
+    // stray characters only: the coin from before, not an empty chart under a broken name
+    for (const q of ['?s=-', '?s=HL-', '?s=HL--X', '?s=%3C%3E', '?s=' + 'A'.repeat(60)]) assert.strictEqual((await go(q + '&i=1h')).sym, 'BTCUSDC', q);
+    assert.deepStrictEqual(reqs.filter(r => /klines/.test(r.url) && !/^(ETHUSDT|SOLUSDT|BTCUSDC)$/.test(r.sym)).map(r => r.url), [], 'no request for a coin that cannot exist');
+    // this browser's memory of the last coin, from an older or broken copy
+    await o.page.evaluate(() => localStorage.setItem('cf.web.last', JSON.stringify({ s: 5, i: 7 })));
+    assert.strictEqual((await go('')).sym, 'BTCUSDT');
+    await o.page.evaluate(() => localStorage.setItem('cf.web.last', JSON.stringify({ s: 'eth', i: '1h' })));
+    assert.strictEqual((await go('')).sym, 'ETHUSDT');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('web: a return visit does not download the first 1,500 candles that the chart\'s saved copy replaces', async () => {
+  // the full page takes a phone's round trip; the saved copy is read from this browser at once
+  const o = await open({ wait: 50, latency: url => /limit=1500/.test(url) ? 400 : 0 });
+  try {
+    const base = o.page.url().split('?')[0], ev = [];
+    const mine = u => /klines\?symbol=ETHUSDT&interval=1h&limit=1500$/.test(u);  // web.js's request (no time bounds)
+    o.ctx.on('requestfinished', r => { if (mine(r.url())) ev.push('done'); });
+    o.ctx.on('requestfailed', r => { if (mine(r.url())) ev.push('off ' + r.failure().errorText); });
+    const visit = async (q) => {
+      ev.length = 0;
+      await o.page.goto(base + q);
+      await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length >= 1500 && window.__cf.fresh, null, { timeout: 10000 });
+      await o.page.waitForTimeout(1200);
+      return o.page.evaluate(() => ({ left: !!window.__cfEarly, last: window.__cf.candles[window.__cf.candles.length - 1].time }));
+    };
+    const first = await visit('?s=ETHUSDT&i=1h');
+    assert.ok(ev[0] === 'done', 'the first visit uses it: ' + ev);
+    await o.page.waitForTimeout(1500);                       // the chart saves its copy 2 s after a load
+    const again = await visit('?s=ETHUSDT&i=1h');
+    assert.strictEqual(ev[0], 'off net::ERR_ABORTED', 'called off on the return visit: ' + ev);
+    assert.strictEqual(again.left, false);
+    assert.strictEqual(again.last, first.last, 'the same candles, up to date');
+    // another interval has no saved copy: asked for as before
+    await visit('?s=ETHUSDT&i=4h');
+    assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
 

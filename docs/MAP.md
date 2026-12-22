@@ -30,6 +30,7 @@
 | `tools/jstest/` | JS 단위 테스트: 지표 계산, 자동 분석, 동기화 키 목록 |
 | `tools/e2e/` | 브라우저 테스트(Playwright). 거래소 API는 가짜 데이터 |
 | `tools/backtest/` | 기능이 실제로 효과가 있는지 검증한 프로그램과 결과 `results-*.txt` |
+| `tools/site/page.js` | 웹의 `index.html`을 `chart.html`에서 만드는 단계 (pages.yml · 테스트 · 미리보기 공용) |
 | `tools/preview/Serve.java` | 차트를 웹처럼 조립해 localhost로 띄우는 작은 서버 |
 | `.github/workflows/` | `ci.yml`(검사 · 빌드), `release.yml`(서명 APK · 태그), `pages.yml`(웹 배포) |
 | `docs/` | 결정 기록, 색 연구, 스토어 출시 메모, 이 지도 |
@@ -76,7 +77,7 @@ sync/GoogleSignIn               Google 로그인 토큰 (Credential Manager)
 | 8 | `help.js`, `alerts.js` | 도움말, 알람 화면 |
 | 10 | `sync.js`, `cloud.js` | 설정 파일 백업, Google 로그인 · 자동 동기화 |
 
-- 웹에서는 `pages.yml`이 `chart.html`을 `index.html`로 바꾸며 `chart.js` 앞에 `web/web.js`를 끼워 넣습니다.
+- 웹에서는 `pages.yml`이 `tools/site/page.js`로 `chart.html`을 `index.html`로 바꿉니다: `chart.js` 앞에 `web/web.js`와 `lightweight-charts.js`(웹에서는 `<head>`가 아니라 여기), 웹의 상단 바(`#app.web.immersive`)는 처음부터 마크업에. 브라우저 테스트와 미리보기도 같은 페이지를 씁니다.
 - 2-10번 파일은 `chart.js`가 내보낸 `CF`(`CF.C` 테마 색, `CF.claimBox` 라벨 자리, `CF.layer` 그리기 층, `CF.registerFeature` 기능 등록 등)를 씁니다.
 - 저장: localStorage `cf.*`(설정 · 지표 · 작도, 기본적으로 동기화됨, 기기별 값은 `sync.js`의 `isDeviceKey`), IndexedDB `cf_orderflow` · `cf_heatmap` · `cf_xcvd`(체결 · 히트맵 기록, 기기에만).
 - `chart.js` 안은 큰 제목 주석(`// ====`)으로 나뉩니다: Constants → State → Formatting → Chart → Indicators → Drawings → Rail & toolbar → Legend → Data → Native API → Public hooks → boot. 찾을 때는 `grep -n '^// ====' -A1 chart.js`.
