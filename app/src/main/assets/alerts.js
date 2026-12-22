@@ -1177,6 +1177,7 @@ function webLiveSocket(gen, url, onOpen, onMsg) {
     ws.onmessage = function (e) {
         if (gen !== wl.gen) return;
         ws.cfAt = Date.now();
+        wl.quiet = wl.lastMsg ? ws.cfAt - wl.lastMsg : 0; wl.lastMsg = ws.cfAt;      // a long quiet: the computer slept
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         onMsg(m);
     };
@@ -1209,7 +1210,12 @@ function webLiveClosed(f, bar) {
     f.bars.push(bar); if (f.bars.length > 500) f.bars.shift();
 }
 function webLiveCandle(f, bar, closed) {
-    if (f.forming && bar.t > f.forming.t) webLiveClosed(f, f.forming);
+    if (f.forming && bar.t > f.forming.t) {
+        // after a sleep the last update of the old candle may be minutes before its close: not a closed candle to keep
+        // (the close frame was missed). The history is asked for instead; until it comes, nothing is checked.
+        if (wl.quiet > 10000) { f.forming = null; webLiveHistory(f); }
+        else webLiveClosed(f, f.forming);
+    }
     if (closed) { webLiveClosed(f, bar); f.forming = null; return; }      // the check at the close covers it
     f.forming = bar;
     var now = Date.now(), n = f.bars ? f.bars.length : 0;
