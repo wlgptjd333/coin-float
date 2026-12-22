@@ -618,6 +618,8 @@ private fun pct(pattern: String, value: Float): String = String.format(java.util
  * the view model's sampled price flow subscribed: its 250 ms ticker woke the app several times a second for a home screen
  * nobody could see. Back on screen the latest value comes at once.
  */
+// value is only the first frame's; every later change comes through collect
+@Suppress("StateFlowValueCalledInComposition")
 @Composable
 internal fun <T> StateFlow<T>.collectWhileStarted(): androidx.compose.runtime.State<T> {
     val owner = LocalLifecycleOwner.current
