@@ -429,11 +429,13 @@ function lvPaint(ctx, w, h) {
 function lvLegend(i) {
     var c = CF.S('levels'), cs = CF.candles(), cl = cs[i] && cs[i].close, parts = [];
     if (!lv.d && !lv.w) return muted('불러오는 중');
+    // legend text at a readable contrast, like every other legend colour (the default weekly gold was faint on white)
+    var cDay = CF.legCol ? CF.legCol(c.cDay) : c.cDay, cWeek = CF.legCol ? CF.legCol(c.cWeek) : c.cWeek;
     var dist = function (p) { return cl ? ' ' + muted('(' + pctS((p - cl) / cl * 100, 1) + ')') : ''; };
-    if (lv.w && c.week) parts.push(span(c.cWeek, 'PWH ' + CF.fmtPrice(lv.w.prev.h)) + dist(lv.w.prev.h) + ' ' + span(c.cWeek, 'PWL ' + CF.fmtPrice(lv.w.prev.l)) + dist(lv.w.prev.l));
-    if (lv.d && c.day) parts.push(span(c.cDay, 'PDH ' + CF.fmtPrice(lv.d.prev.h)) + dist(lv.d.prev.h) + ' ' + span(c.cDay, 'PDL ' + CF.fmtPrice(lv.d.prev.l)) + dist(lv.d.prev.l));
-    if (lv.d && c.dopen) parts.push(span(c.cDay, 'DO ' + CF.fmtPrice(lv.d.cur.o)));
-    if (lv.w && c.wopen) parts.push(span(c.cWeek, 'WO ' + CF.fmtPrice(lv.w.cur.o)));
+    if (lv.w && c.week) parts.push(span(cWeek, 'PWH ' + CF.fmtPrice(lv.w.prev.h)) + dist(lv.w.prev.h) + ' ' + span(cWeek, 'PWL ' + CF.fmtPrice(lv.w.prev.l)) + dist(lv.w.prev.l));
+    if (lv.d && c.day) parts.push(span(cDay, 'PDH ' + CF.fmtPrice(lv.d.prev.h)) + dist(lv.d.prev.h) + ' ' + span(cDay, 'PDL ' + CF.fmtPrice(lv.d.prev.l)) + dist(lv.d.prev.l));
+    if (lv.d && c.dopen) parts.push(span(cDay, 'DO ' + CF.fmtPrice(lv.d.cur.o)));
+    if (lv.w && c.wopen) parts.push(span(cWeek, 'WO ' + CF.fmtPrice(lv.w.cur.o)));
     return parts.join(' ' + muted('·') + ' ');
 }
 function lvAxisLabels() {

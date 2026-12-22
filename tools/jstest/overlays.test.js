@@ -81,3 +81,19 @@ test('호가 벽 · 예상 청산맵: the tip of the biggest bar is drawn in the
         assert.ok(/CF\.hexA\(CF\.C\.inkHi,/.test(src), (i ? 'liq map' : 'walls') + ': tip from C.inkHi (white on dark themes)');
     });
 });
+
+test('주요 레벨: the legend\'s level colours go through the legend contrast lift like every other legend', function () {
+    var ctx = {
+        lv: { d: { prev: { h: 110, l: 90 }, cur: { o: 100 } }, w: { prev: { h: 120, l: 80 }, cur: { o: 99 } } },
+        pctS: function (v) { return String(v); }, span: function (c, t) { return '<' + c + '>' + t; }, muted: function (t) { return t; },
+        CF: {
+            S: function () { return { day: true, week: true, dopen: true, wopen: true, cDay: '#8FA3BF', cWeek: '#D4A853' }; },
+            candles: function () { return [{ close: 100 }]; }, fmtPrice: String, legCol: function (c) { return 'lift' + c; }
+        }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read('signals.js'), 'function lvLegend(', 'function lvAxisLabels(') + '\nthis.legend = lvLegend;', ctx);
+    var h = ctx.legend(0), raw = h.match(/<#[0-9A-F]{6}>/gi) || [], lifted = h.match(/<lift#[0-9A-F]{6}>/gi) || [];
+    assert.deepEqual(raw, [], 'no raw colour: ' + h);
+    assert.equal(lifted.length, 6, 'PWH PWL PDH PDL DO WO');
+});
