@@ -52,13 +52,19 @@ data class DayTickerEvent(val symbol: String, val open: String, val close: Strin
  * Where a symbol's prices come from. Binance keys are the plain contract ("BTCUSDT"); the others carry a prefix
  * ("HL-BTC", "HL-XYZ-TSLA", "VAR-TSLA"), so every key stays upper-case letters, digits and dashes, which the settings,
  * the sync and the chart page all accept.
+ *
+ * A venue that is not [listed] is left out of search, rankings and venue filters, so nothing new is added from it;
+ * symbols already in a watchlist keep their prices.
  */
-enum class Exchange(val prefix: String, val label: String) {
+enum class Exchange(val prefix: String, val label: String, val listed: Boolean = true) {
     BINANCE("", "Binance"),
     HYPERLIQUID("HL-", "Hyperliquid"),
-    VARIATIONAL("VAR-", "Variational");
+    VARIATIONAL("VAR-", "Variational", listed = false);   // prices only: no candles, no 24 h change, no alerts
 
     companion object {
+        /** The venues offered in search and the market list. */
+        val offered: List<Exchange> = entries.filter { it.listed }
+
         fun of(symbol: String): Exchange = when {
             symbol.startsWith(HYPERLIQUID.prefix, ignoreCase = true) -> HYPERLIQUID
             symbol.startsWith(VARIATIONAL.prefix, ignoreCase = true) -> VARIATIONAL
@@ -124,7 +130,9 @@ fun rankMarket(
     minVolume: Double = 100_000.0,
     limit: Int = Int.MAX_VALUE
 ): List<MarketTicker> {
-    val pool = tickers.asSequence().filter { venue == null || Exchange.of(it.symbol) == venue }.filter { it.price > 0.0 }
+    val pool = tickers.asSequence()
+        .filter { val e = Exchange.of(it.symbol); if (venue == null) e.listed else e == venue && e.listed }
+        .filter { it.price > 0.0 }
     return when (sort) {
         MarketSort.VOLUME -> pool.filter { it.quoteVolume > 0.0 }.sortedByDescending { it.quoteVolume }
         MarketSort.GAINERS -> pool.filter { it.changePercent != null && it.quoteVolume >= minVolume }.sortedByDescending { it.changePercent }

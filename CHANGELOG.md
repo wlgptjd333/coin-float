@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.25] - 2026-12-22
+
+### 종목 검색에서 Variational 제외
+- 가격만 있고 차트 · 등락률 · 알람이 없는 Variational을 종목 검색과 거래소 목록에서 뺐어요.
+- 이미 관심 종목에 담아 둔 Variational 종목은 그대로 가격이 나와요.
+
+---
+
 ## [1.99.24] - 2026-12-22
 
 ### 내 예측 채점

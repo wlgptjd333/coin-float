@@ -334,11 +334,8 @@ class MarketDataRepository(
     private val _marketTickers = MutableStateFlow<Map<String, MarketTicker>>(emptyMap())
     val marketTickers: StateFlow<Map<String, MarketTicker>> = _marketTickers.asStateFlow()
     private val marketMutex = kotlinx.coroutines.sync.Mutex()
-    private val varMarketMutex = kotlinx.coroutines.sync.Mutex()
     @Volatile
     private var marketLoadedAt = 0L
-    @Volatile
-    private var varMarketLoadedAt = 0L
 
     /** Refreshes the snapshot unless it is younger than [maxAgeMs]. Each venue that fails keeps its previous rows. */
     suspend fun loadMarketTickers(maxAgeMs: Long = 20_000L) = marketMutex.withLock {
@@ -372,25 +369,6 @@ class MarketDataRepository(
             next
         }
         if (parts.values.any { it != null }) marketLoadedAt = System.currentTimeMillis()
-        if (parts[Exchange.VARIATIONAL] != null) varMarketLoadedAt = System.currentTimeMillis()
-    }
-
-    /** Loads Variational market tickers on demand when the user selects the Variational venue chip in the picker. */
-    suspend fun loadVariationalTickers(maxAgeMs: Long = 20_000L) = varMarketMutex.withLock {
-        if (System.currentTimeMillis() - varMarketLoadedAt < maxAgeMs &&
-            _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.VARIATIONAL }
-        ) return@withLock
-        val rows = runCatching { variationalClient.fetchAllTickers() }
-            .onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return@withLock
-        val known = _symbolInfoCache.value
-        val hasVenueCache = known.values.any { it.exchange == Exchange.VARIATIONAL }
-        _marketTickers.update { cur ->
-            val next = cur.toMutableMap()
-            next.keys.removeAll { Exchange.of(it) == Exchange.VARIATIONAL }
-            rows.filter { !hasVenueCache || it.symbol in known }.forEach { next[it.symbol] = it }
-            next
-        }
-        varMarketLoadedAt = System.currentTimeMillis()
     }
 
     // ---- home market radar: top 3 anomalies (funding extremes & relative strength vs BTC), fetched only while Home is open ----
@@ -539,7 +517,7 @@ class MarketDataRepository(
 
     /**
      * Symbols matching [query], best matches first: exact name, then names starting with it, then the rest; Binance
-     * before Hyperliquid before Variational within each rank. Matches names too ("gold", "strategy").
+     * before Hyperliquid within each rank. Venues no longer offered are left out. Matches names too ("gold", "strategy").
      */
     fun searchSymbols(query: String): List<SymbolInfo> = rankSymbols(_symbolInfoCache.value.values, query)
 
@@ -563,6 +541,7 @@ fun rankSymbols(all: Collection<SymbolInfo>, query: String, limit: Int = 80): Li
         }
     }
     return all.asSequence()
+        .filter { it.exchange.listed }
         .map { it to rank(it) }
         .filter { it.second >= 0 }
         .sortedWith(compareBy<Pair<SymbolInfo, Int>>({ it.second }, { it.first.exchange.ordinal }, { it.first.symbol.length }, { it.first.symbol }))

@@ -81,8 +81,8 @@ class VenueTest {
             SymbolInfo("TSLAXUSDT", "TSLAXUSDT", "TSLAX", "USDT", "0.01"),
             SymbolInfo("VAR-XAU", "XAU", "XAU", "USDC", "0.01", 2, Exchange.VARIATIONAL, name = "Gold")
         )
-        assertEquals(listOf("TSLAUSDT", "HL-XYZ-TSLA", "VAR-TSLA", "TSLAXUSDT"), rankSymbols(all, "tsla").map { it.symbol })
-        assertEquals(listOf("VAR-XAU"), rankSymbols(all, "gold").map { it.symbol })
+        assertEquals(listOf("TSLAUSDT", "HL-XYZ-TSLA", "TSLAXUSDT"), rankSymbols(all, "tsla").map { it.symbol })
+        assertTrue(rankSymbols(all, "gold").isEmpty())      // Variational is no longer offered
         assertTrue(rankSymbols(all, "  ").isEmpty())
     }
 
@@ -95,11 +95,11 @@ class VenueTest {
             MarketTicker("HL-TINY", 1.0, 80.0, 500.0),           // barely trades: no place among the risers
             MarketTicker("VAR-MSTR", 131.0, null, 1e6)
         )
-        assertEquals(listOf("BTCUSDT", "SOXLUSDT", "HL-XYZ-TSLA", "VAR-MSTR", "HL-TINY"), rankMarket(t, MarketSort.VOLUME).map { it.symbol })
+        assertEquals(listOf("BTCUSDT", "SOXLUSDT", "HL-XYZ-TSLA", "HL-TINY"), rankMarket(t, MarketSort.VOLUME).map { it.symbol })
         assertEquals(listOf("HL-XYZ-TSLA", "BTCUSDT", "SOXLUSDT"), rankMarket(t, MarketSort.GAINERS).map { it.symbol })
         assertEquals("SOXLUSDT", rankMarket(t, MarketSort.LOSERS).first().symbol)
         assertEquals(listOf("HL-XYZ-TSLA", "HL-TINY"), rankMarket(t, MarketSort.VOLUME, Exchange.HYPERLIQUID).map { it.symbol })
-        assertTrue(rankMarket(t, MarketSort.GAINERS, Exchange.VARIATIONAL).isEmpty())
+        assertTrue(rankMarket(t, MarketSort.VOLUME, Exchange.VARIATIONAL).isEmpty())
 
         val hl = HyperliquidClient.parseAssetCtxs(
             """[{"universe":[{"name":"xyz:TSLA","szDecimals":3},{"name":"xyz:OLD","szDecimals":2,"isDelisted":true}]},

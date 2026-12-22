@@ -766,12 +766,7 @@ private fun SymbolSearchSheet(
         }
     }
 
-    val venueFilter = Exchange.entries.firstOrNull { it.name == venue }
-    LaunchedEffect(venueFilter) {
-        if (venueFilter == Exchange.VARIATIONAL) {
-            com.coinfloat.app.market.MarketDataRepository.getInstance().loadVariationalTickers()
-        }
-    }
+    val venueFilter = Exchange.offered.firstOrNull { it.name == venue }
     val sort = MarketSort.entries.firstOrNull { it.name == tab }
     val searching = query.isNotBlank()
     // ranked once per snapshot / tab / venue, not on every redraw of the sheet
@@ -827,8 +822,8 @@ private fun SymbolSearchSheet(
             }
             if (searching || sort != null) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PickerChip("전체", venue.isEmpty(), small = true) { onVenue("") }
-                    Exchange.entries.forEach { e -> PickerChip(e.label, venue == e.name, small = true) { onVenue(e.name) } }
+                    PickerChip("전체", venueFilter == null, small = true) { onVenue("") }
+                    Exchange.offered.forEach { e -> PickerChip(e.label, venueFilter == e, small = true) { onVenue(e.name) } }
                 }
                 Spacer(Modifier.height(6.dp))
             }
@@ -836,7 +831,6 @@ private fun SymbolSearchSheet(
                 val note = buildString {
                     append("24시간 기준 · 30초마다 갱신")
                     if (sort != MarketSort.VOLUME) append(" · 거래대금 10만 달러 이상")
-                    if (sort != MarketSort.VOLUME && venueFilter == Exchange.VARIATIONAL) append(" · Variational은 변동률을 공개하지 않아요")
                 }
                 Text(note, fontSize = 10.5.sp, color = MutedText)
                 Spacer(Modifier.height(4.dp))
