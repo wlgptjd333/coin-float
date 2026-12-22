@@ -176,6 +176,13 @@ object AlertScheduler {
     private const val SETTLE_MS = 2_500L          // Binance needs a moment after the close to serve the final candle
     const val ACTION_CHECK = "com.coinfloat.app.action.ALERT_CHECK"
 
+    /**
+     * Broadcasts after which the next check is planned again (declared for AlertReceiver in the manifest). TIME_SET: the
+     * alarms are absolute times, so a clock that was set back by hours (by hand, or the network fixing a wrong clock)
+     * left the next check hours late. A time zone change needs nothing, everything is UTC.
+     */
+    val RESCHEDULE_ACTIONS = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED)
+
     fun schedule(context: Context) {
         AlertStore(context).settleRestore()
         val rules = AlertStore(context).activeRules()
@@ -224,7 +231,7 @@ class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> { AlertScheduler.schedule(app); return }
+            in AlertScheduler.RESCHEDULE_ACTIONS -> { AlertScheduler.schedule(app); return }
         }
         val done = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -334,7 +341,7 @@ object AlertRunner {
         val now = System.currentTimeMillis()
         val snapshot = store.state()
         // rules whose interval closed a candle they have not seen yet, grouped so each chart is fetched once
-        val unseen = rules.filter { r -> (snapshot.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L) < AlertTime.lastClosedOpen(r.interval, now) }
+        val unseen = rules.filter { r -> AlertCursor.seen(snapshot.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L, r.interval, now) < AlertTime.lastClosedOpen(r.interval, now) }
         // screen off: rules on short candles only once a batch boundary has passed (see AlertBatch)
         val batchMs = AlertBatch.activeMs(context)
         val lastShort = AlertBatch.lastShortCheck(context)
@@ -390,7 +397,7 @@ object AlertRunner {
             if (r.symbol != orig.symbol || r.interval != orig.interval) continue
             val bars = fetched[r.symbol to r.interval] ?: continue
             if (bars.isEmpty()) continue
-            val seen = initState.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L
+            val seen = AlertCursor.seen(initState.optJSONObject(r.id)?.optLong("last", 0L) ?: 0L, r.interval, now)
             val fresh = if (seen <= 0L) listOf(bars.lastIndex)
             else bars.indices.filter { bars[it].openTime > seen }.takeLast(AlertBatch.catchUp(r.interval, coverMs, MAX_CATCHUP))
             val hits = ArrayList<Signal>()
@@ -421,7 +428,7 @@ object AlertRunner {
                     events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, sig.detail, sig.marker, sig.dir, brief = sig.notifyText)
                     if (res.disableOnce) { disable += r.id; break }
                 }
-                st.put("last", maxOf(st.optLong("last", 0L), res.lastOpen))
+                st.put("last", maxOf(AlertCursor.seen(st.optLong("last", 0L), r.interval, now), res.lastOpen))
                 st.put("keys", sent)
                 state.put(r.id, st)
             }

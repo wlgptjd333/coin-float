@@ -38,6 +38,21 @@ class AlertCursorTest {
         assertFalse(AlertCursor.restored(markerExists = false, hasRules = false))    // a fresh install
     }
 
+    @Test fun aCandleFromTheFutureMeansTheClockWentBack() {
+        val h = 3_600_000L
+        val now = 1_000L * h + 10 * 60_000L                                   // 10 minutes into an hour
+        assertEquals(999L * h, AlertCursor.seen(1_005L * h, "1h", now))     // stored 5 h ahead: the last closed hour
+        assertEquals(1_000L * h, AlertCursor.seen(1_000L * h, "1h", now))   // the forming hour itself is kept
+        assertEquals(998L * h, AlertCursor.seen(998L * h, "1h", now))       // the past is kept
+    }
+
+    @Test fun theNextCheckIsPlannedAgainWhenTheClockIsSet() {
+        assertTrue("android.intent.action.TIME_SET" in com.coinfloat.app.alerts.AlertScheduler.RESCHEDULE_ACTIONS)
+        // and every one of them is declared for the receiver in the manifest
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        com.coinfloat.app.alerts.AlertScheduler.RESCHEDULE_ACTIONS.forEach { assertTrue(it, manifest.contains("\"$it\"")) }
+    }
+
     @Test fun aSwitchedOffLiveRuleIsLetGo() {
         val live = AlertRule(id = "l", symbol = "ETHUSDT", interval = "1m", kind = "line", live = true)
         val plain = AlertRule(id = "p", symbol = "ETHUSDT", interval = "1m", kind = "line")
