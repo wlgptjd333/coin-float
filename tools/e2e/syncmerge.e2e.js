@@ -290,3 +290,28 @@ test('a cloud copy this device could not take (storage full) is taken at the nex
     noErrors(d);
   } finally { await d.o.browser.close(); }
 });
+
+test('back on the page while the upload made when it hid is still on its way: the cloud is looked at once it ends', async () => {
+  const d = await device();
+  try {
+    await d.run(30000);
+    await flipBoll(d.page);
+    d.net.late = m => m === 'PATCH';                            // the upload goes through, its answer is slow to come back
+    await vis(d.page, true);
+    await d.page.waitForTimeout(300);
+    assert.ok((d.net.lateAnswers || []).length === 1, 'the upload when the page hid went out');
+    d.net.late = null;
+    await d.other(o => { o.ls.zzOther = 3; });                 // another device saves while this one is away
+    // a phone pauses the page in the background: its clock moves on, its timers do not
+    await d.page.clock.setSystemTime(await d.page.evaluate(() => Date.now()) + 40000);
+    await vis(d.page, false);                                   // back after 40 s: the sync finds the upload still busy
+    await d.page.waitForTimeout(200);
+    const load = d.page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
+    await Promise.all(d.net.lateAnswers.map(f => f()));
+    await d.run(10000);
+    assert.ok(await load, 'the other device\'s copy was applied');
+    await d.run(5000);
+    assert.strictEqual(await d.page.evaluate(() => localStorage.getItem('cf.zzOther')), '3');
+    noErrors(d);
+  } finally { await d.o.browser.close(); }
+});

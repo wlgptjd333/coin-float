@@ -140,7 +140,7 @@ function refreshToken() {
 }
 // this page's hold on the sign-in, let go of; what is still on its way for that account is left to finish unheard (see epoch)
 function drop() {
-    epoch++; busy = false; choosing = false; lastError = ''; lastDone = 0;
+    epoch++; busy = false; wantAll = false; choosing = false; lastError = ''; lastDone = 0;
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     clearInterval(pollTimer); pollTimer = 0;
 }
@@ -313,8 +313,17 @@ var state = lsGet(STATE_KEY), busy = false, lastError = '', lastDone = 0, hidden
 // it ended, so a sign-in with another account made no first sync until the poll came round. Each sign-in session has its
 // own epoch; work begun under an older one changes nothing when it comes back.
 var epoch = 0;
+// A full sync (start-up, back after 30 s away, "지금 동기화") asked for while another was on its way was dropped: the return
+// to the page found the upload made when it hid still going (a phone pauses the page in the background, so that answer
+// often comes only on the way back), and the cloud was not looked at again until the next return. The poll only looks
+// when this device changed something, so another device's edits waited for that. It now runs once the other has ended.
+var wantAll = false;
 function begin() { busy = true; return epoch; }
-function end(my) { if (my === epoch) busy = false; }
+function end(my) {
+    if (my !== epoch) return;
+    busy = false;
+    if (wantAll) { wantAll = false; setTimeout(function () { if (my === epoch && !choosing) syncAll(); }, 0); }
+}
 function freshState() { state = { uid: session.uid, docs: {} }; lsSet(STATE_KEY, state); }
 function saveState() { lsSet(STATE_KEY, state); }
 // fetch() rejects with a TypeError ("Failed to fetch", "Load failed", "NetworkError ...") when there is no connection:
@@ -531,6 +540,7 @@ function applied(doc, at, ut, text) {
 }
 var deleting = false;
 function syncAll() {
+    if (busy && session && !deleting) wantAll = true;
     if (!session || busy || deleting) return Promise.resolve();
     if (!state || state.uid !== session.uid) return firstSync();
     var my = begin();
