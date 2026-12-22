@@ -123,10 +123,16 @@ function scLoad() {
     // the chart on this coin's 1h candles with them still on their way: their arrival calls this again (asking now
     // downloaded the same 1,500 hours as the chart's own first page, at the same moment)
     if (CF.interval() === '1h' && CF.shown && !CF.shown()) return;
-    var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
     // the chart itself on 1h already holds these 1,500 hours (its first page is exactly that request): they are taken
     // from it instead of being downloaded a second time
     var own = CF.liveBars && CF.liveBars(sym, '1h', 1500, true);   // closed hours only
+    // the chart on 1h shows a cached copy that ends before the hour now forming: the exchange's candles that complete it
+    // are on their way and call this again when they come (asking now downloaded the same hours alongside them)
+    if (!own && CF.interval() === '1h' && CF._ && CF._.provisional && CF._.provisional()) {
+        var cs = CF.candles(), lastC = cs[cs.length - 1];
+        if (lastC && lastC.time + 3600 <= Date.now() / 1000) return;
+    }
+    var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
     if (own) {
         sc.hours = own.slice(0, -1).map(function (c) { return { t: c.time, h: c.high, l: c.low, v: c.volume, b: c.buy, q: c.qv }; });
         sc.key = ''; scKeep(sym, sc.hours);

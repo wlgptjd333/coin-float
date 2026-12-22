@@ -14,6 +14,7 @@ function load(secs, cs, env) {
     };
     var ctx = { window: { CF: CF }, setInterval: noop, fetch: env.fetch || function () { return new Promise(function () {}); }, Math: Math, JSON: JSON,
                 Date: env.Date || Date, document: { hidden: false } };
+    Object.keys(env.cf || {}).forEach(function (k) { CF[k] = env.cf[k]; });
     // the chart's request helpers (CF.fetch / CF.json, chart.js) go through the context's fetch here
     CF.fetch = function (u, o, read) { return ctx.fetch(u, o).then(function (r) { return read ? read(r) : r; }); };
     CF.json = function (u, o) { return CF.fetch(u, o, function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); };
@@ -152,4 +153,37 @@ test('on a 1h chart whose candles are still on their way, the same 1,500 hours a
     assert.equal(calls, 0, 'waits for the chart');
     loaded = true; S.scLoad();                                            // on screen but not live: asked as before
     assert.equal(calls, 1);
+});
+
+test('on a 1h chart showing a cached copy from an hour before, the hours wait for the exchange\'s candles that complete it', function () {
+    var calls = 0, now = Date.UTC(2026, 0, 5, 10, 10), H = 3600, prov = true, own = null;
+    var cur = Math.floor(now / 1000 / H) * H, cs = [];
+    for (var i = 0; i < 1500; i++) cs.push({ time: cur - (1500 - i) * H, open: 100, high: 101, low: 99, close: 100, volume: 10, buy: 5, qv: 1000 });   // ends at 9:00
+    var env = {
+        Date: { now: function () { return now; } }, shown: function () { return true; },
+        fetch: function () { calls++; return new Promise(function () {}); },
+        cf: { _: { provisional: function () { return prov; } }, liveBars: function () { return own; } }
+    };
+    var S = load(3600, cs, env);
+    S.scLoad();
+    assert.equal(calls, 0, 'the copy ends before this hour: its update is on its way');
+    // the exchange's candles came: the chart now holds the 1,500 hours up to the one forming
+    cs.shift(); cs.push({ time: cur, open: 100, high: 101, low: 99, close: 100, volume: 10, buy: 5, qv: 1000 }); own = cs.slice();
+    S.scLoad();
+    assert.equal(calls, 0, 'taken from the chart');
+    assert.equal(S.sc.hours.length, 1499);
+});
+
+test('a cached copy that already reaches the hour now forming but holds fewer hours is no reason to wait', function () {
+    var calls = 0, now = Date.UTC(2026, 0, 5, 10, 10), H = 3600, cs = [];
+    var cur = Math.floor(now / 1000 / H) * H;
+    for (var i = 0; i < 300; i++) cs.push({ time: cur - (299 - i) * H, open: 100, high: 101, low: 99, close: 100, volume: 10 });
+    var env = {
+        Date: { now: function () { return now; } }, shown: function () { return true; },
+        fetch: function () { calls++; return new Promise(function () {}); },
+        cf: { _: { provisional: function () { return true; } }, liveBars: function () { return null; } }
+    };
+    var S = load(3600, cs, env);
+    S.scLoad();
+    assert.equal(calls, 1, 'asked as before');
 });

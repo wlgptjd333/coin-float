@@ -5318,7 +5318,11 @@ function reload(symbolChanged) {
             clearTimeout(waitT);
             if (seq !== loadSeq) return;
             if (fresh || !e || !e.a || e.a.length < BC.F * 30 || (Date.now() - e.t) / 1000 > curSec() * BC.STALE) { full(); return; }
-            try { paintRows(bcRows(e.a), e.dec, false); setProvisional(true); } catch (err) { console.error(err); full(); return; }
+            // marked as the cached copy before it is drawn: the modules that follow the data hear of it while it is drawn
+            // (Sell Climax on 1h took a copy from an hour before for the exchange's candles and downloaded the same 1,500
+            // hours the tail request below was about to complete)
+            setProvisional(true);
+            try { paintRows(bcRows(e.a), e.dec, false); } catch (err) { console.error(err); setProvisional(false); full(); return; }
             if (asked) return;
             var missed = Math.ceil((Date.now() / 1000 - candles[candles.length - 1].time) / curSec());
             if (venueOf(symbol) !== 'bn' || interval === '1M' || !(missed >= 0) || missed > TAIL_MAX) { full(); return; }
