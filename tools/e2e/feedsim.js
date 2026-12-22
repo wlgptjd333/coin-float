@@ -26,7 +26,7 @@ function feed() {
   const send = (name, data) => socks.forEach(s => { if (s.names.has(name)) { try { s.ws.send(JSON.stringify({ stream: name, data })); } catch (e) { /* closed */ } } });
   const counts = { trade: 0, depth: 0, kline: 0 }, lastTrades = [];
   const api = {
-    counts, lastTrades, depthOn: true,
+    counts, lastTrades, depthOn: true, klineOn: true,
     ws: ws => { if (/fstream/.test(ws.url())) sub(ws); },
     start(base) {
       const t0 = Date.now();
@@ -50,7 +50,7 @@ function feed() {
           send('btcusdt@depth@100ms', d); send('btcusdt@depth@500ms', d); counts.depth++;
         }
         // kline 4/s
-        if (n % 12 === 0) {
+        if (n % 12 === 0 && api.klineOn) {
           const t = Math.floor(now / IV) * IV;
           send('btcusdt@kline_1m', { e: 'kline', E: now, s: 'BTCUSDT', k: { t, T: t + IV - 1, s: 'BTCUSDT', i: '1m', o: p, h: (+p + 5).toFixed(1), l: (+p - 5).toFixed(1), c: p, v: '10', n: 10, x: false, q: '1000', V: '5', Q: '500' } });
           counts.kline++;

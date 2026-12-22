@@ -90,3 +90,34 @@ test('DOM ladder: the book is walked only when it changed; the tape lists the ne
     assert.deepStrictEqual(o.errors, []);
   } finally { f.stop(); await o.browser.close(); }
 });
+
+test('trades the chart pane does not show (DOM ladder only, no footprint or volume profile) do not repaint it', async () => {
+  const f = feed();
+  const o = await open({ app: true, iv: '1m', ws: f.ws, klines: klinesNow, viewport: { width: 900, height: 800 } });   // room for wide footprint candles
+  try {
+    const { page } = o;
+    await page.evaluate(() => { window.CF.setInd('vp', false); window.CF.setInd('dom', true); });
+    await page.waitForTimeout(500);
+    const base = await page.evaluate(() => { const a = window.__cf.candles; return a[a.length - 1].close; });
+    f.start(base);
+    await page.waitForTimeout(2000);
+    f.depthOn = false; f.klineOn = false;                                // trades only
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { window.__tp = 0; window.CF.layer('top', () => { window.__tp++; }); });
+    await page.waitForTimeout(3000);
+    const paints = await page.evaluate(() => window.__tp);
+    console.log('FEED trades-only paints/3s ' + paints);
+    assert.ok(f.counts.trade > 100);
+    assert.ok(paints <= 4, 'pane repaints for trades it does not show: ' + paints);
+    // the footprint on and zoomed in: its cells follow the trades again
+    await page.evaluate(() => { window.CF.setInd('fp', true); const n = window.__cf.candles.length; window.__cf.chart.timeScale().setVisibleLogicalRange({ from: n - 5, to: n + 1 }); });
+    await page.waitForFunction(() => window.__of.fp.active, null, { timeout: 5000 });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { window.__tp = 0; });
+    await page.waitForTimeout(2000);
+    const p2 = await page.evaluate(() => window.__tp);
+    console.log('FEED footprint shown paints/2s ' + p2);
+    assert.ok(p2 >= 5, 'footprint shown: the pane follows the trades: ' + p2);
+    assert.deepStrictEqual(o.errors, []);
+  } finally { f.stop(); await o.browser.close(); }
+});

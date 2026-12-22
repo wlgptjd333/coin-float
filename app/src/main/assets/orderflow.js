@@ -119,7 +119,9 @@ function onAgg(d) {
     else { E.liveLast = id; addCov(id, id, T, T); }
     E.liveLast = id; E.liveT = T;
     for (var i = 0; i < E.listeners.length; i++) { try { E.listeners[i]({ src: 'bn', T: T, p: price, q: qty, buy: buy }); } catch (e) { console.error(e); } }
-    CF.redraw();
+    // the chart pane shows trades only as footprint cells (zoomed in) and in the volume profile: with the engine running
+    // for the DOM ladder, the whale CVD or a zoomed-out footprint, each trade repainted the pane 4 times a second for nothing
+    if (fp.active || CF.ind.vp) CF.redraw();
 }
 
 // ---- history (newest first, throttled) ---------------------------------------------------------------------------------
