@@ -391,13 +391,11 @@ class CandleStickChartView @JvmOverloads constructor(
     private fun drawReadout(canvas: Canvas, c: KlineItem, cw: Float) {
         readoutDate.time = c.openTime
         val time = (if (intervalMs >= 86_400_000L) dateFmt else timeFmt).format(readoutDate)
-        val full = "$time  O ${formatLabelPrice(c.open)}  H ${formatLabelPrice(c.high)}  L ${formatLabelPrice(c.low)}  C ${formatLabelPrice(c.close)}"
         val maxW = (cw - 8f * density).coerceAtLeast(24f * density)
-        val text = if (readoutPaint.measureText(full) <= maxW) {
-            full
-        } else {
-            "$time  H ${formatLabelPrice(c.high)}  L ${formatLabelPrice(c.low)}  C ${formatLabelPrice(c.close)}"
-        }
+        val text = TouchReadout.text(
+            time, formatLabelPrice(c.open), formatLabelPrice(c.high), formatLabelPrice(c.low), formatLabelPrice(c.close),
+            maxW, readoutPaint::measureText
+        )
         val tw = min(readoutPaint.measureText(text), maxW)
         val top = 2f * density
         badgeRect.set(padLeft, top, padLeft + tw + 8f * density, top + 14f * density)
