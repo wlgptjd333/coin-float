@@ -169,3 +169,23 @@ object AlertTime {
 
     fun nextClose(interval: String, now: Long) = currentOpen(interval, now) + length(interval)
 }
+
+/** How a rule's saved state ("last" candle checked, "keys" of the signals already sent) follows edits and checks. */
+object AlertCursor {
+    /**
+     * The state of a rule that is new, switched on again or edited: checking starts at the newest closed candle ([last]).
+     * The signals already sent are kept while the rule watches the same coin, interval and kind ([keepKeys]): a live
+     * alert that rang on the forming candle was sent again by the close check after any edit.
+     */
+    fun reset(prev: JSONObject?, last: Long, keepKeys: Boolean): JSONObject {
+        val o = JSONObject().put("last", last)
+        val keys = prev?.optJSONArray("keys")
+        if (keepKeys && keys != null) o.put("keys", keys)
+        return o
+    }
+
+    fun sameTarget(a: AlertRule?, b: AlertRule): Boolean = a != null && a.symbol == b.symbol && a.interval == b.interval && a.kind == b.kind
+
+    /** A one-shot rule that the close check switched off was also watched live: the live monitor has to let it go. */
+    fun needsLiveRefresh(disabled: Set<String>, rules: List<AlertRule>): Boolean = rules.any { it.id in disabled && it.live }
+}
