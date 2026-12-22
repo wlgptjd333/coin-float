@@ -99,7 +99,8 @@ var PURPLE = '#B388FF';
 var sc = { sym: '', at: 0, seq: 0, hours: [], key: '', list: [], byTime: {}, hitsOf: null, hits: [] };
 function scLoad() {
     var sym = CF.symbol();
-    if (!CF.S('exh').sc || CF.venue() !== 'bn') { sc.hours = []; sc.sym = sym; sc.key = ''; return; }
+    // off: the hours are dropped, so switching it back on must fetch at once (it waited up to 5 minutes with no marks)
+    if (!CF.S('exh').sc || CF.venue() !== 'bn') { sc.hours = []; sc.sym = sym; sc.key = ''; sc.at = 0; sc.seq++; return; }
     if (sc.sym === sym && Date.now() - sc.at < 5 * 60000) return;
     // only closed hours are used: until the next one closes there is nothing new to fetch (1,500 hours every 5 minutes, at
     // each candle open, was 12 downloads an hour for one new hour)

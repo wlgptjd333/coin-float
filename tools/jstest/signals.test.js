@@ -8,7 +8,7 @@ function load(secs, cs, env) {
     env = env || {};
     var CF = {
         C: {}, ind: {}, defineSettings: noop, onData: noop, legendItems: noop, scheduleLegend: noop, redrawNow: noop,
-        S: function () { return { sc: true, len: 20, auto: true, low: true, high: false }; },
+        S: function () { return { sc: env.sc !== false, len: 20, auto: true, low: true, high: false }; },
         candles: function () { return cs; }, secs: function () { return secs; }, interval: function () { return secs === 900 ? '15m' : '1h'; },
         symbol: function () { return 'BTCUSDT'; }, venue: function () { return 'bn'; }, nextOpen: function (t) { return t + secs; }
     };
@@ -83,4 +83,25 @@ test('the 1h candles are fetched again once a new hour has closed, not every 5 m
     clock = Date.UTC(2026, 0, 5, 11, 1); S.scLoad(); await tick();               // the 10:00 hour closed at 11:00
     assert.equal(calls, 2);
     assert.equal(S.sc.hours[S.sc.hours.length - 1].t, Date.UTC(2026, 0, 5, 10) / 1000);
+});
+
+test('Sell Climax switched off and on again shows its marks at once', async function () {
+    var clock = Date.UTC(2026, 0, 5, 10, 10), calls = 0, H = 3600000;
+    var env = {
+        Date: { now: function () { return clock; } },
+        fetch: function () {
+            calls++;
+            var out = [], cur = Math.floor(clock / H) * H;
+            for (var i = 1499; i >= 0; i--) out.push([cur - i * H, '100', '101', '99', '100', '10', 0, '1000', 0, '5']);
+            return Promise.resolve({ ok: true, json: function () { return out; } });
+        }
+    };
+    var S = load(60, candles(100, 60), env), tick = function () { return new Promise(function (r) { setImmediate(r); }); };
+    S.scLoad(); await tick();
+    assert.equal(S.sc.hours.length, 1499);
+    env.sc = false; clock += 60000; S.scLoad(); await tick();
+    assert.equal(S.sc.hours.length, 0, 'off: nothing kept');
+    env.sc = true; clock += 60000; S.scLoad(); await tick();
+    assert.equal(calls, 2, 'fetched again right away');
+    assert.equal(S.sc.hours.length, 1499);
 });
