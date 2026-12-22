@@ -345,3 +345,27 @@ test('a price tick that leaves every wall on its side keeps the picked walls', f
     s.walls.ver++;
     assert.notEqual(s.visibleWalls(cfg, 90, 110), moved, 'a new book still picks again');
 });
+
+// ---- the pane name rows on a price tick ----------------------------------------------------------------------------------
+test('a pane value ticking at the same length does not measure its row again', function () {
+    var src = load.read('chart.js'), fits = 0, value = '55.10';
+    var row = { clientWidth: 300, scrollWidth: 120, classList: { contains: function () { return false; }, toggle: function () {} }, getAttribute: function () { return '1'; } };
+    var tag = { getAttribute: function () { return 'rsi'; }, closest: function () { return row; } };
+    var ctx = {
+        paneTagEls: [tag], paneRowEls: [row], candles: [1, 2, 3], openTag: null, thinPane: {}, lastLegendI: -1,
+        memberOf: function () { return { legend: function () { return '<span style="color:#7E57C2">RSI ' + value + '</span>'; }, name: function () { return 'RSI'; } }; },
+        S: function () { return { paneNames: 'full' }; }, escHtml: String,
+        setTimeout: function (fn) { fits++; fn(); return 0; }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var lastLegendI = -1;', '// The tag row sits at the top of its pane'), ctx);
+    ctx.fillPaneValues(2);
+    assert.equal(fits, 1, 'the first value is measured');
+    ['55.12', '55.18', '54.97', '55.03'].forEach(function (v) { value = v; ctx.fillPaneValues(2); });
+    assert.equal(fits, 1, 'four ticks of the same length: no layout read (it was one per 400 ms)');
+    value = '100.00'; ctx.fillPaneValues(2);
+    assert.equal(fits, 2, 'longer text: measured again');
+    row.scrollWidth = 295; ctx.fitPaneOverflow();                        // the row is now nearly full
+    value = '100.01'; ctx.fillPaneValues(2);
+    assert.equal(fits, 3, 'a nearly full row is measured on every change, as before');
+});

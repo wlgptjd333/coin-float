@@ -1816,7 +1816,14 @@ function fillPaneValues(i) {
         // a thin pane (landscape, many panes) shows a dot like the '점만' option: its names lay on the lines
         var row = b.closest && b.closest('.ptag-row'), thin = row && thinPane[row.getAttribute('data-pane')];
         if ((dotMode || thin) && openTag !== k) h = '●';
-        if (b.__h !== h) { b.__h = h; b.innerHTML = h; fitSoon(); }
+        if (b.__h !== h) {
+            b.__h = h; b.innerHTML = h;
+            // A ticking value keeps its length and so its width (give or take a few px of digit shapes): the row is
+            // measured again (a layout read) only when the text got longer or shorter, or the row was close to full.
+            var len = h.replace(/<[^>]*>/g, '').length;
+            if (b.__len !== len || !(row && Math.abs(row.__room) > 12)) fitSoon();
+            b.__len = len;
+        }
     }
 }
 var fitT = 0;
@@ -1824,7 +1831,7 @@ function fitSoon() { if (fitT) return; fitT = setTimeout(function () { fitT = 0;
 function fitPaneOverflow() {
     for (var i = 0; i < paneRowEls.length; i++) {
         var row = paneRowEls[i];
-        var more = row.scrollWidth > row.clientWidth + 2;
+        var room = row.__room = row.clientWidth + 2 - row.scrollWidth, more = room < 0;
         if (row.classList.contains('more') !== more) row.classList.toggle('more', more);
     }
 }
