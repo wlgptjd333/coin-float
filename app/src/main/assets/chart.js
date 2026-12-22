@@ -1604,8 +1604,18 @@ function spotCvd() {
 // coins found without a Binance spot market, kept on this device so the failing request is made once, not on every load
 function noSpot() { var o = LS.get('noSpot', {}); return o && typeof o === 'object' ? o : {}; }
 function markNoSpot(sym) { var o = noSpot(); if (o[sym] !== 1) { o[sym] = 1; LS.set('noSpot', o); } }
+// The kept spot candles outlived the chart's: a new one every candle from the socket for as long as the page lived (the
+// whole app session), and older pages after the chart went back to its latest 1,500. Only the loaded candles' times are
+// ever read, so the ones before the first loaded candle go once there are a good many more than candles (scrolling back
+// asks for them again, as for any older page).
+function spotTrim() {
+    var n = candles.length; if (!n || spot.map.size <= n + 1100) return;
+    var first = candles[0].time;
+    spot.map.forEach(function (v, t) { if (t < first) spot.map.delete(t); });
+    if (spot.from && spot.from < first) spot.from = first;
+}
 // a page of spot candles came in: only the spot line changes (the whole pane was rebuilt for each of up to 20 pages)
-function spotRefresh() { clearTimeout(spot.updT); spot.updT = 0; var o = subLive.cvd; if (o) { o.spot.setData(spotOn() ? spotCvd() : []); scheduleLegend(); } }
+function spotRefresh() { clearTimeout(spot.updT); spot.updT = 0; spotTrim(); var o = subLive.cvd; if (o) { o.spot.setData(spotOn() ? spotCvd() : []); scheduleLegend(); } }
 // fetch what the loaded candles need (older pages too), 1,000 spot candles a request
 function spotFill() {
     if (!ind.cvd || !spotOn() || !candles.length || !active) return;
@@ -1659,7 +1669,7 @@ function spotLive(on) {
         if (spot.ws === ws) spot.lastMsg = Date.now();
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         var k = m && m.k; if (!k || spot.wsKey !== key) return;
-        var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q }); if (t > (spot.last || 0)) spot.last = t;
+        var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q }); if (t > (spot.last || 0)) { spot.last = t; spotTrim(); }
         var n = candles.length; if (!n || candles[n - 1].time !== t || !subLive.cvd || !spot.vals) return;
         var prev = null, fresh = n > 1 && P.cvdReset !== 'none' && cvdPeriod(t) !== cvdPeriod(candles[n - 2].time);
         if (!fresh) {
