@@ -28,7 +28,7 @@ import java.io.File
 /** Whole screens (settings, watchlist editor), dark and light, to app/build/screens/ for a look before release. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w360dp-h2400dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w360dp-h2000dp-xhdpi")
 class ScreensShotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
