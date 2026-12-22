@@ -23,4 +23,14 @@ object EdgeSnap {
         if (x + oldW != screenW) return null
         return (screenW - newW).coerceAtLeast(0).takeIf { it != x }
     }
+
+    /**
+     * The screen changed width from [oldScreenW] to [newScreenW] (a rotation, a foldable opening). The window is placed by
+     * its left edge, so a box flush against the right side of a portrait screen stood in the middle of the landscape one.
+     * A box that touched the right side touches the new one; any other box keeps its x. Null when nothing moves.
+     */
+    fun onNewScreen(x: Int, viewW: Int, oldScreenW: Int, newScreenW: Int): Int? {
+        if (viewW <= 0 || oldScreenW == newScreenW || x + viewW != oldScreenW) return null
+        return (newScreenW - viewW).coerceAtLeast(0).takeIf { it != x }
+    }
 }
