@@ -1517,21 +1517,33 @@ function updateWalls(cfg) {
         else st.v = v;
     });
 }
+// 0: left out, 1: competes for a slot, 2: too new to trust yet
+function wallState(st, q, last, now, pBot, pTop) {
+    if (st.v <= 0) return 0;
+    if (now - st.born < 1200) return 2;                                                   // flashing orders are ignored
+    if (st.p < pBot || st.p > pTop) return 0;                                             // only walls inside the view compete for the slots
+    // a wall always belongs to its own side of the market: buy walls under the price, sell walls above it
+    if (st.bid && (st.p > q.bid || (last && st.p > last * 1.0002))) return 0;
+    if (!st.bid && (st.p < q.ask || (last && st.p < last * 0.9998))) return 0;
+    return 1;
+}
 function visibleWalls(cfg, pBot, pTop) {
     var q = Book.quotes(), last = lastPrice(), now = Date.now();
     if (!q || !cfg.walls) return [];
-    var ck = walls.ver + '|' + pBot + '|' + pTop + '|' + cfg.walls + '|' + (cfg.font || 11) + '|' + last;
-    if (walls.visCache && walls.visCache.k === ck && (!walls.visCache.young || now < walls.visCache.exp)) return walls.visCache.top;
+    // A price tick changes the pick only when it moves a wall to the wrong side of the price: the walls that compete are
+    // checked again (cheap), and only a different set ranks and places them again (it did so on every tick).
+    var ck = walls.ver + '|' + pBot + '|' + pTop + '|' + cfg.walls + '|' + (cfg.font || 11), vc = walls.visCache;
+    if (vc && vc.k === ck && (!vc.young || now < vc.exp)) {
+        var j = 0, same = true;
+        walls.map.forEach(function (st) { if (same && wallState(st, q, last, now, pBot, pTop) === 1 && vc.cand[j++] !== st) same = false; });
+        if (same && j === vc.cand.length) return vc.top;
+    }
     var out = [], young = false;
     walls.map.forEach(function (st) {
-        if (st.v <= 0) return;
-        if (now - st.born < 1200) { young = true; return; }                              // flashing orders are ignored
-        if (st.p < pBot || st.p > pTop) return;                                          // only walls inside the view compete for the slots
-        // a wall always belongs to its own side of the market: buy walls under the price, sell walls above it
-        if (st.bid && (st.p > q.bid || (last && st.p > last * 1.0002))) return;
-        if (!st.bid && (st.p < q.ask || (last && st.p < last * 0.9998))) return;
-        out.push(st);
+        var r = wallState(st, q, last, now, pBot, pTop);
+        if (r === 2) young = true; else if (r === 1) out.push(st);
     });
+    var cand = out.slice();
     var score = function (a, b) { return b.v * (b.shown ? 1.3 : 1) - a.v * (a.shown ? 1.3 : 1); };
     var maxV = 0;
     out.forEach(function (s) { if (s.v > maxV) maxV = s.v; });
@@ -1556,7 +1568,7 @@ function visibleWalls(cfg, pBot, pTop) {
         st.rank = r >= 0.60 ? 1 : r >= 0.28 ? 2 : 3;
         st.top = st.rank === 1;
     });
-    walls.visCache = { k: ck, top: top, young: young, exp: now + 400 };
+    walls.visCache = { k: ck, cand: cand, top: top, young: young, exp: now + 400 };
     return top;
 }
 function paintDepth(ctx, w, h) {

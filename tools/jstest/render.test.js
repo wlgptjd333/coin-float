@@ -308,3 +308,40 @@ test('a new high of the forming candle inside the profile\'s range waits like a 
     last.low = 50; s.clock.now += 100;
     assert.equal(s.vpCompute().lo, 50, 'a low past it too');
 });
+
+// ---- order book walls on a price tick ------------------------------------------------------------------------------------
+function wallSandbox() {
+    var src = load.read('flow.js'), clock = { now: 1e12 }, calls = { y: 0 }, price = { last: 100 };
+    var ctx = {
+        clock: clock, calls: calls, price: price,
+        walls: { map: new Map(), ver: 1 }, Book: { quotes: function () { return { bid: 99.99, ask: 100.01 }; } },
+        lastPrice: function () { return price.last; },
+        CF: { yOf: function (p) { calls.y++; return (110 - p) * 20; } },
+        Date: { now: function () { return clock.now; } }, Math: Math
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, '// 0: left out, 1: competes', 'function paintDepth('), ctx);
+    var born = clock.now - 60000;
+    [[95, 40, true], [97, 20, true], [98.5, 15, true], [99.5, 30, true], [100.5, 25, false], [101, 10, false], [103, 50, false], [105, 12, false]]
+        .forEach(function (w, k) { ctx.walls.map.set('w' + k, { p: w[0], v: w[1], v0: w[1], bid: w[2], seen: clock.now, born: born, shown: false }); });
+    return ctx;
+}
+function picked(top) { return top.map(function (st) { return st.p + ':' + st.rank; }).sort().join(' '); }
+
+test('a price tick that leaves every wall on its side keeps the picked walls', function () {
+    var s = wallSandbox(), cfg = { walls: 4, font: 11 };
+    var first = s.visibleWalls(cfg, 90, 110), was = picked(first);
+    assert.equal(first.length, 4);
+    var y0 = s.calls.y;
+    for (var k = 0; k < 20; k++) { s.price.last = 100 + (k % 5) / 100; s.clock.now += 50; assert.equal(s.visibleWalls(cfg, 90, 110), first); }
+    assert.equal(s.calls.y, y0, '20 ticks place no wall again (each ranked and placed them all)');
+    s.price.last = 101.2; s.clock.now += 50;                              // the sell wall at 100.5 and 101 are now under the price
+    var moved = s.visibleWalls(cfg, 90, 110);
+    assert.ok(moved.every(function (st) { return st.bid || st.p > 101.2; }), 'a sell wall under the price is dropped at once');
+    assert.notEqual(picked(moved), was);
+    var fresh = wallSandbox(); fresh.price.last = 101.2;
+    fresh.visibleWalls(cfg, 90, 110);                                    // the same inputs from scratch (twice: the shown bonus settles)
+    assert.equal(picked(moved), picked(fresh.visibleWalls(cfg, 90, 110)), 'the same walls as worked out from scratch');
+    s.walls.ver++;
+    assert.notEqual(s.visibleWalls(cfg, 90, 110), moved, 'a new book still picks again');
+});
