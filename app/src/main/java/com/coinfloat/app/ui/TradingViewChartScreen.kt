@@ -78,6 +78,7 @@ import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import com.coinfloat.app.market.dayChangePercent
+import com.coinfloat.app.market.shownPercent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -604,10 +605,11 @@ private fun HeaderIconButton(
 
 @Composable
 private fun ChangeText(changePercent: Float) {
-    val positive = changePercent >= 0f
+    val shown = shownPercent(changePercent)  // no red "-0.00%": the same sign as home and the floating window
+    val positive = shown >= 0f
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     Text(
-        text = String.format(Locale.US, "%s%.2f%%", if (positive) "+" else "", changePercent),
+        text = String.format(Locale.US, "%s%.2f%%", if (positive) "+" else "", shown),
         color = if (positive) updown.up else updown.down,
         fontSize = 11.sp,
         lineHeight = 13.sp,
@@ -989,7 +991,7 @@ private fun MarketRow(
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1
             )
-            val change = ticker?.changePercent
+            val change = ticker?.changePercent?.let(::shownPercent)
             Text(
                 text = when {
                     change != null -> String.format(Locale.US, "%+.2f%%", change)
