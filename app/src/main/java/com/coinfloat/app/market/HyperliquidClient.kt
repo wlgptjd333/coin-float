@@ -206,6 +206,14 @@ class HyperliquidClient(
     private val httpClient: OkHttpClient
         get() = HttpClients.shared
 
+    // The price socket. OkHttp pings it every 20 s and fails it when the pong does not come back, so a socket left
+    // half-open by a network change (TCP still "open", nothing arriving) is replaced within about 40 s. Before, only
+    // the silence check below noticed, after 75-105 s of frozen prices shown as live; the floating window's network
+    // callback does not run while only the app is open. The live alerts' Hyperliquid socket has pinged like this since 1.37.
+    internal val socketClient: OkHttpClient by lazy {
+        HttpClients.shared.newBuilder().pingInterval(20, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
     /** Exact coin name of a key ("HL-KPEPE" -> "kPEPE"), from the loaded listing; set by the repository. */
     var coinOf: (String) -> String? = { null }
     private fun coin(key: String) = coinOf(key) ?: guessCoin(key)
@@ -341,7 +349,7 @@ class HyperliquidClient(
             val generation = socketGeneration.get()
             fun isCurrent() = generation == socketGeneration.get()
 
-            webSocket = httpClient.newWebSocket(Request.Builder().url(WS_URL).build(), object : WebSocketListener() {
+            webSocket = socketClient.newWebSocket(Request.Builder().url(WS_URL).build(), object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     val keys: List<String>
                     val candles: CandleStream?
