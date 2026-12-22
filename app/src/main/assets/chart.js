@@ -2162,6 +2162,7 @@ function applyChartCfg() {
         wickUpColor: C.up, wickDownColor: C.down, priceLineVisible: c.lastLine, lastValueVisible: c.lastLine, wickVisible: true
     });
     if (candleOv) candleSeries.applyOptions(candleOv);
+    if (CF._rp && CF._rp.hasMarks()) CF._rp.marks();             // replay trade marks take the new up / down colours
     [lineSeries, areaSeries, barSeries, baseSeries].forEach(function (x) { x.applyOptions({ priceLineVisible: c.lastLine, lastValueVisible: c.lastLine }); });
     barSeries.applyOptions({ upColor: C.up, downColor: C.down });
     lineSeries.applyOptions({ color: C.accent });
