@@ -1028,7 +1028,7 @@ function pushInd(i) {
     if (ind.st && D.stDir[i] != null) {
         // a flip on the forming candle recolors the candle before it (the break): rebuild then; it is rare
         var same = (i === stDrawn.i && D.stDir[i] === stDrawn.dir) || (i === stDrawn.i + 1 && D.stDir[i] === D.stDir[i - 1]);
-        if (same) { stS.update(stPoint(i, true)); stDrawn = { i: i, dir: D.stDir[i] }; } else setStData();
+        if (same) { liveUpd(stS, stPoint(i, true)); stDrawn = { i: i, dir: D.stDir[i] }; } else setStData();
     }
     subsUpdate(i);
 }

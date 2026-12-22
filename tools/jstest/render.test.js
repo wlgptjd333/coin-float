@@ -98,3 +98,35 @@ test('the candles a label touches are found as before', async function () {
         if (k % 50 === 49) await Promise.resolve();                   // a few paints
     }
 });
+
+// ---- the forming candle's indicator points (pushInd) ------------------------------------------------------------------
+function indSandbox() {
+    var src = load.read('chart.js'), sent = [];
+    var stS = {
+        update: function (p) { sent.push(p.value); }, setData: function (a) { sent.push('all:' + a.length); },
+        priceToCoordinate: function (v) { return 500 - v; }, options: function () { return { lastValueVisible: false }; }
+    };
+    var ctx = {
+        sent: sent, stS: stS, candles: bars(50, 60), window: { devicePixelRatio: 2 }, ind: { st: true }, maS: [], emaS: [], P: {},
+        D: { stDir: [], stUp: [], stDn: [] }, stDrawn: { i: -1, dir: 0 }, CLEAR: 'rgba(0,0,0,0)',
+        S: function () { return { up: '#0ECB81', down: '#F6465D' }; }, subsUpdate: function () {}, Math: Math
+    };
+    for (var i = 0; i < 50; i++) { ctx.D.stDir[i] = 1; ctx.D.stUp[i] = 90; }
+    vm.createContext(ctx);
+    vm.runInContext(cut(src, 'var gate = { on', '// ---- bottom panes') + '\n' + cut(src, 'function stPoint(', 'function histPts(') +
+        '\nthis.pushInd = pushInd; this.setStData = setStData;', ctx);
+    return ctx;
+}
+
+test('Supertrend\'s forming point waits for a pixel of movement like the other lines', function () {
+    var s = indSandbox();
+    s.setStData(); s.sent.length = 0;
+    s.D.stUp[49] = 90.1; s.pushInd(49);
+    assert.deepEqual(s.sent, [90.1], 'the first tick after a rebuild is drawn');
+    [90.2, 90.25, 90.3, 90.32].forEach(function (v) { s.D.stUp[49] = v; s.pushInd(49); });
+    assert.deepEqual(s.sent, [90.1], 'moves under a pixel are not handed to the engine (each made it rebuild the whole line)');
+    s.D.stUp[49] = 91; s.pushInd(49);
+    assert.deepEqual(s.sent, [90.1, 91], 'a pixel or more is drawn at once');
+    s.D.stDir[49] = -1; s.D.stDn[49] = 120; s.pushInd(49);
+    assert.equal(s.sent[2], 'all:50', 'a flip still rebuilds the line (the break before it changes colour)');
+});
