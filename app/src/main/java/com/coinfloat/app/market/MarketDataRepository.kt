@@ -29,6 +29,8 @@ class MarketDataRepository(
     companion object {
         private const val TAG = "MarketDataRepository"
         private const val PUBLISH_INTERVAL_MS = 100L
+        // candle lists handed out by recentKlines are kept this long after they were last asked for
+        private const val RECENT_CANDLES_KEEP_MS = 3_600_000L
 
         @Volatile
         private var instance: MarketDataRepository? = null
@@ -107,6 +109,19 @@ class MarketDataRepository(
                 overlayLive -> overlay.toList()
                 else -> emptyList()
             }
+
+        /** A symbol that no screen has asked for in this long loses its cached price, 24 h open and stats. */
+        const val PRICE_KEEP_MS = 30 * 60_000L
+
+        /**
+         * The cached symbols to forget: not wanted now ([wantedNow]: the floating window's coins and the visible screen's,
+         * streamed or not, so nothing that can be on screen loses its last price) and last wanted at least [keepMs] ago
+         * ([lastWanted]; a symbol never recorded there counts as long gone). The process can live for weeks behind the
+         * floating window: every chart symbol ever opened stayed in the price map, which is copied whole on each publish
+         * (every 100 ms while prices move), and came back hours later showing its old price and 24 h open as live.
+         */
+        fun symbolsToForget(cached: Collection<String>, wantedNow: Set<String>, lastWanted: Map<String, Long>, now: Long, keepMs: Long): List<String> =
+            cached.filter { s -> s !in wantedNow && (lastWanted[s]?.let { now - it >= keepMs } ?: true) }
     }
 
     private val binanceClient = BinanceFuturesClient(clientScope)
@@ -153,6 +168,11 @@ class MarketDataRepository(
 
     private val priceCache = java.util.concurrent.ConcurrentHashMap<String, MarketPrice>()
     private val dayOpenCache = java.util.concurrent.ConcurrentHashMap<String, BigDecimal>()
+    // the price text each symbol last published with (an unchanged tick allocates nothing)
+    private val lastPriceStr = java.util.concurrent.ConcurrentHashMap<String, String>()
+    // when each symbol was last among the wanted ones (see [forgetUnwanted]); guarded by [reconcileLock]
+    private val lastWanted = HashMap<String, Long>()
+    private var wantedBefore: Set<String> = emptySet()
     private val publishPending = Channel<Unit>(Channel.CONFLATED)
 
     private val _marketPrices = MutableStateFlow<Map<String, MarketPrice>>(emptyMap())
@@ -183,14 +203,13 @@ class MarketDataRepository(
         // The publisher is event driven: with no trades (screen off, feed paused) nothing is scheduled, so the process
         // does not wake up every 100 ms for nothing (the previous fixed-rate loop did exactly that, around the clock).
         clientScope.launch {
-            val lastPriceStr = java.util.concurrent.ConcurrentHashMap<String, String>()
             launch {
                 merge(binanceClient.tradeEvents, hyperliquidClient.tradeEvents).collect { event ->
                     heardAt[event.symbol] = System.currentTimeMillis()
                     val dayOpen = dayOpenCache[event.symbol]
                     val prev = priceCache[event.symbol]
                     // Fast path: identical price string & dayOpen (40-70% of ticks) -> zero BigDecimal/MarketPrice allocations
-                    if (prev != null && !prev.isStale && lastPriceStr[event.symbol] == event.price && prev.dayOpen == dayOpen) {
+                    if (prev?.price != null && lastPriceStr[event.symbol] == event.price && prev.dayOpen == dayOpen) {
                         return@collect
                     }
                     val bdPrice = try {
@@ -201,7 +220,7 @@ class MarketDataRepository(
                     var updated = false
                     priceCache.compute(event.symbol) { _, cur ->
                         val latestOpen = dayOpenCache[event.symbol] ?: cur?.dayOpen
-                        if (cur != null && !cur.isStale && lastPriceStr[event.symbol] == event.price && cur.dayOpen == latestOpen) {
+                        if (cur?.price != null && lastPriceStr[event.symbol] == event.price && cur.dayOpen == latestOpen) {
                             cur
                         } else {
                             lastPriceStr[event.symbol] = event.price
@@ -210,7 +229,6 @@ class MarketDataRepository(
                                 symbol = event.symbol,
                                 price = bdPrice,
                                 eventTime = event.eventTime,
-                                isStale = false,
                                 dayOpen = latestOpen
                             )
                         }
@@ -247,9 +265,12 @@ class MarketDataRepository(
         synchronized(reconcileLock) {
             val neededSymbols: List<String>
 
+            val wanted: Set<String>
             synchronized(lock) {
                 neededSymbols = symbolsToStream(isOverlayRunning && !isOverlayPaused, overlaySymbols, isAppActive, appSymbols)
+                wanted = overlaySymbols + appSymbols
             }
+            forgetUnwanted(wanted, System.currentTimeMillis())
 
             if (neededSymbols.isEmpty()) {
                 Log.d(TAG, "No active consumers; pausing every feed to conserve battery")
@@ -277,6 +298,28 @@ class MarketDataRepository(
                 }
             }
         }
+    }
+
+    /** Drops what is cached for symbols no screen has wanted for [PRICE_KEEP_MS]. Called under [reconcileLock]. */
+    private fun forgetUnwanted(wanted: Set<String>, now: Long) {
+        // the symbols wanted until this moment were wanted until now, even if no reconcile ran for hours
+        for (s in wantedBefore) lastWanted[s] = now
+        for (s in wanted) lastWanted[s] = now
+        wantedBefore = wanted
+        val gone = symbolsToForget(lastWanted.keys + priceCache.keys + dayOpenCache.keys + heardAt.keys + _ticker24hMap.value.keys + _fundingInfoMap.value.keys,
+            wanted, lastWanted, now, PRICE_KEEP_MS).toSet()
+        recentCandles.entries.removeIf { now - it.value.first > RECENT_CANDLES_KEEP_MS }
+        if (gone.isEmpty()) return
+        for (s in gone) {
+            priceCache.remove(s)
+            dayOpenCache.remove(s)
+            lastPriceStr.remove(s)
+            heardAt.remove(s)
+            lastWanted.remove(s)
+        }
+        if (_ticker24hMap.value.keys.any { it in gone }) _ticker24hMap.update { it - gone }
+        if (_fundingInfoMap.value.keys.any { it in gone }) _fundingInfoMap.update { it - gone }
+        publishPending.trySend(Unit)
     }
 
     // Called by FloatingOverlayService
@@ -358,7 +401,7 @@ class MarketDataRepository(
     suspend fun recentKlines(symbol: String, interval: String, count: Int): List<KlineItem> {
         val key = symbol.uppercase() + "|" + interval
         val now = System.currentTimeMillis()
-        recentCandles.entries.removeIf { now - it.value.first > 3_600_000L }
+        recentCandles.entries.removeIf { now - it.value.first > RECENT_CANDLES_KEEP_MS }
         val cached = recentCandles[key]?.second
         val ivMs = HyperliquidClient.intervalMs(interval)
         val tail = CandleTail.limit(cached, ivMs, now, count)
