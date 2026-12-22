@@ -48,17 +48,22 @@ data class UpDownColors(val up: Color, val down: Color)
 val LocalUpDown = staticCompositionLocalOf { UpDownColors(Cf.Up, Cf.Down) }
 
 
+// Korean wraps at the spaces between words (Android 13+), not in the middle of one: "지연되 / 거나" read badly
+private val KoreanWrap = androidx.compose.ui.text.style.LineBreak.Paragraph.copy(
+    wordBreak = androidx.compose.ui.text.style.LineBreak.WordBreak.Phrase
+)
+
 private val AppTypography = Typography(
-    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    titleLarge = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 23.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 13.5.sp, lineHeight = 19.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-    labelMedium = TextStyle(fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, lineBreak = KoreanWrap),
+    titleLarge = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, lineBreak = KoreanWrap),
+    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, lineBreak = KoreanWrap),
+    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, lineBreak = KoreanWrap),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 23.sp, lineBreak = KoreanWrap),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, lineBreak = KoreanWrap),
+    bodySmall = TextStyle(fontSize = 13.5.sp, lineHeight = 19.sp, lineBreak = KoreanWrap),
+    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, lineBreak = KoreanWrap),
+    labelMedium = TextStyle(fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, lineBreak = KoreanWrap),
+    labelSmall = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, lineBreak = KoreanWrap)
 )
 
 @Composable
