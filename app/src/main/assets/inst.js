@@ -148,7 +148,7 @@ CF.registerSub('cbp', {
     name: 'CB Prem', color: function () { return '#1652F0'; },
     create: function (pane, sid) {
         var pf = { type: 'custom', minMove: 0.001, formatter: function (v) { return v.toFixed(3) + '%'; } };
-        var o = { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: true, priceFormat: pf }, sid ? { priceScaleId: sid } : {}), pane),
+        var o = { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: true, priceFormat: pf, autoscaleInfoProvider: CF.aroundZero(0.02) }, sid ? { priceScaleId: sid } : {}), pane),
                   ma: chart.addSeries(LW.LineSeries, Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf }, sid ? { priceScaleId: sid } : {}), pane), pl: [] };
         o.pl.push(o.bars.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
         return o;
@@ -238,7 +238,7 @@ function dvPoints() {
 CF.registerSub('dvol', {
     name: 'DVOL', color: function () { return CF.S('dvol').color; },
     create: function (pane, sid) {
-        return { line: chart.addSeries(LW.LineSeries, Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } }, sid ? { priceScaleId: sid } : {}), pane) };
+        return { line: chart.addSeries(LW.LineSeries, Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 1, minMove: 0.1 }, autoscaleInfoProvider: CF.atLeast(4) }, sid ? { priceScaleId: sid } : {}), pane) };
     },
     style: function (o) { o.line.applyOptions({ color: CF.S('dvol').color }); },
     setData: function (o) { o.line.setData(dvPoints()); },

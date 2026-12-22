@@ -1094,6 +1094,34 @@ function memberScales(p) {
     });
     return out;
 }
+// A lower pane stretched by hand keeps that range only for the candles it was set on: CVD (a running sum) and OI are at
+// quite other values a screen further on, so after a small drag on the price axis (easily done with the thumb) the line
+// ran out of the pane and shot from its top to its bottom. Once the view has moved by a quarter of a screen, was zoomed
+// that much, or older candles came in, the lower panes fit themselves again. The price pane keeps the user's zoom.
+var stretchView = null;        // the candles on screen when a lower pane was stretched; null while every one fits itself
+function lowerStretched() {
+    for (var p = 1, n = chart.panes().length; p < n; p++) { try { if (!chart.priceScale('right', p).options().autoScale) return true; } catch (e) { /* pane gone */ } }
+    return false;
+}
+function noteStretch() {
+    if (!lowerStretched()) stretchView = null;
+    else if (!stretchView) stretchView = chart.timeScale().getVisibleLogicalRange();
+}
+function stretchMoved(r) {
+    var v = stretchView; if (!v || !r) return;
+    var w = v.to - v.from;
+    if (Math.abs(r.to - v.to) < w / 4 && Math.abs(r.from - v.from) < w / 4) return;
+    stretchView = null; refitLowerPanes();
+}
+// a touch the phone took over (the back gesture from the right edge starts on the price axis) leaves the panes that
+// fitted themselves before it as they were
+var downAuto = [];
+function snapAuto() {
+    downAuto = chart.panes().map(function (_, p) { try { return !!chart.priceScale('right', p).options().autoScale; } catch (e) { return false; } });
+}
+function undoStretch() {
+    downAuto.forEach(function (a, p) { try { var s = chart.priceScale('right', p); if (a && !s.options().autoScale) s.applyOptions({ autoScale: true }); } catch (e) { /* pane gone */ } });
+}
 var scaleBase = {};            // pane -> { axis: its auto-fit range, sc: [[scale, auto-fit range]] } taken while still auto
 function snapPaneScales() {
     var n = chart.panes().length;
@@ -1106,6 +1134,7 @@ function snapPaneScales() {
 }
 function syncPaneScales() {
     var n = chart.panes().length;
+    noteStretch();
     for (var p = 0; p < n; p++) {
         var rs = chart.priceScale('right', p), b = scaleBase[p];
         // indicators laid over the price chart sit in their own strip like the volume: a zoom of the price leaves them be
@@ -1356,11 +1385,35 @@ function bandPrimitive(series, getBand) {
     series.attachPrimitive(prim);
     return prim;
 }
+// Auto-fit with a smallest range. The engine stretches whatever is on screen over the whole pane, so a quiet stretch
+// (CVD that hardly moved, OI within 0.1 %) was drawn as wild swings from top to bottom. fn(lo, hi) -> [lo, hi] widens it.
+function fitProvider(fn) {
+    return function (orig) {
+        var r = orig(); if (!r || !r.priceRange) return r;
+        var x = fn(r.priceRange.minValue, r.priceRange.maxValue);
+        return Object.assign({}, r, { priceRange: { minValue: Math.min(x[0], r.priceRange.minValue), maxValue: Math.max(x[1], r.priceRange.maxValue) } });
+    };
+}
+// at least `span` tall, around the middle of what is shown
+function atLeast(span) { return fitProvider(function (lo, hi) { var m = (lo + hi) / 2, h = (typeof span === 'function' ? span(lo, hi) : span) / 2; return [m - h, m + h]; }); }
+// bars around zero: the zero line stays in the middle, so up and down bars of one size look the same size
+function aroundZero(least) { return fitProvider(function (lo, hi) { var m = Math.max(Math.abs(lo), Math.abs(hi), typeof least === 'function' ? least() : least || 0); return [-m, m]; }); }
+// the usual (median) step per candle of a running sum over its last 200 candles, worked out again only when a candle opens
+function usualStep(o, arr) {
+    if (!arr) return 0;
+    if (o.arr === arr && o.n === arr.length) return o.v;
+    var st = [];
+    for (var i = Math.max(1, arr.length - 200); i < arr.length; i++) if (arr[i] != null && arr[i - 1] != null) st.push(Math.abs(arr[i] - arr[i - 1]));
+    st.sort(function (a, b) { return a - b; });
+    o.arr = arr; o.n = arr.length; o.v = st.length ? st[st.length >> 1] : 0;
+    return o.v;
+}
+var CVD_STEPS = 10, cvdStep = {}, spotStep = {};
 SUBS.rsi = {
     create: function (pane, sid) {
         // 0-100 needs no 2 decimals: the axis reads 80 / 70 / 30 and the live value 58.6 (was 80.00 and 58.56)
         var merged = !!(sid && sid.indexOf('m_') === 0);
-        var o = { line: chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#A78BFA', !merged, sid), { priceFormat: OSC_FMT }), pane), pl: [], merged: merged };
+        var o = { line: chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#A78BFA', !merged, sid), { priceFormat: OSC_FMT, autoscaleInfoProvider: fitProvider(function () { var c = S('rsi'); return [Math.min(c.os, c.ob), Math.max(c.os, c.ob)]; }) }), pane), pl: [], merged: merged };
         o.ma = chart.addSeries(LW.LineSeries, Object.assign(lineOpts('#F7C548', false, sid), { priceFormat: OSC_FMT }), pane);
         o.band = bandPrimitive(o.line, function () { var c = S('rsi'); return !o.merged && c.levels && c.band ? { hi: c.ob, lo: c.os, color: hexA(c.color, 0.08) } : null; });
         return o;
@@ -1409,9 +1462,9 @@ SUBS.macd = {
 SUBS.cvd = {
     create: function (pane, sid) {
         return {
-            delta: chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: COMPACT, priceScaleId: sid ? sid + '_d' : '' }, pane),
-            spot: chart.addSeries(LW.LineSeries, Object.assign({ color: '#CBD5E1', lineWidth: 1, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT }, sidOpt(sid)), pane),
-            line: chart.addSeries(LW.LineSeries, Object.assign({ color: '#26C6DA', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT }, sidOpt(sid)), pane),
+            delta: chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: COMPACT, priceScaleId: sid ? sid + '_d' : '', autoscaleInfoProvider: aroundZero(function () { return 3 * usualStep(cvdStep, D.cvd); }) }, pane),
+            spot: chart.addSeries(LW.LineSeries, Object.assign({ color: '#CBD5E1', lineWidth: 1, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT, autoscaleInfoProvider: atLeast(function () { return CVD_STEPS * usualStep(spotStep, spot.vals); }) }, sidOpt(sid)), pane),
+            line: chart.addSeries(LW.LineSeries, Object.assign({ color: '#26C6DA', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: COMPACT, autoscaleInfoProvider: atLeast(function () { return CVD_STEPS * usualStep(cvdStep, D.cvd); }) }, sidOpt(sid)), pane),
             sid: sid || ''
         };
     },
@@ -1434,7 +1487,7 @@ SUBS.cvd = {
     update: function (o, i) {
         o.line.update({ time: candles[i].time, value: D.cvd[i] });
         liveUpd(o.delta, { time: candles[i].time, value: D.delta[i], color: hexA(D.delta[i] >= 0 ? C.up : C.down, 0.30) });
-        if (spotOn() && spot.vals) {
+        if (spotOn() && spot.vals && spotMine()) {
             if (spot.vals[i] == null) {
                 var sk = spot.map.get(candles[i].time);
                 if (sk) {
@@ -1459,13 +1512,17 @@ SUBS.cvd = {
     }
 };
 // ---- spot CVD: Binance spot candles of the same coin (taker buy quote volume), live while the CVD pane is on ------------
-var spot = { sym: null, iv: null, map: new Map(), from: 0, none: false, busy: false, ws: null, wsT: 0, wsDelay: 1000, updT: 0, updLast: 0, vals: null, seq: 0 };
+var spot = { sym: null, iv: null, key: '', map: new Map(), from: 0, none: false, busy: false, ws: null, wsT: 0, wsDelay: 1000, updT: 0, updLast: 0, vals: null, seq: 0 };
 function spotOn() { var c = S('cvd'); return c.unit === 'usd' && c.spot; }
 function spotSymbol() { var m = /^(1000000|10000|1000|100|1M)?([A-Z0-9]+?)USDT$/.exec(symbol); return m ? m[2] + 'USDT' : null; }
+// the kept spot candles belong to the chart's coin and interval: they outlive a switch, and the last coin's spot CVD was
+// drawn under the next one (for good on a coin without a spot market)
+function spotMine() { return !spot.none && spot.key === symbol + '|' + interval; }
 // the spot CVD on the chart's candles, reset like the perp one
 function spotCvd() {
     var out = [], acc = 0, have = false;
     spot.vals = new Array(candles.length);
+    if (!spotMine()) return out;
     for (var i = 0; i < candles.length; i++) {
         var c = candles[i], k = spot.map.get(c.time);
         if (i > 0 && P.cvdReset !== 'none' && cvdPeriod(c.time) !== cvdPeriod(candles[i - 1].time)) acc = 0;
@@ -1482,9 +1539,10 @@ function spotRefresh() { clearTimeout(spot.updT); spot.updT = 0; var o = subLive
 // fetch what the loaded candles need (older pages too), 1,000 spot candles a request
 function spotFill() {
     if (!ind.cvd || !spotOn() || !candles.length || !active) return;
-    var sym = spotSymbol(); if (!sym) { spot.none = true; return; }
-    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.map = new Map(); spot.from = 0; spot.none = noSpot()[sym] === 1; spot.seq++; }
-    if (spot.none || spot.busy) return;
+    var sym = spotSymbol(); if (!sym) { spot.none = true; spotRefresh(); return; }
+    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.none = noSpot()[sym] === 1; spot.seq++; }
+    if (spot.none) { spotRefresh(); return; }
+    if (spot.busy) return;
     var first = candles[0].time;
     if (spot.from && spot.from <= first) return;
     var end = spot.from ? spot.from * 1000 - 1 : Date.now(), seq = spot.seq, fetched = false;
@@ -3649,11 +3707,11 @@ var interactT = 0;
         if (!paneResize && Date.now() - paneResizeEndT > 500) paneHeightsSoon();
     }, { capture: true, passive: true });
 });
-wrap.addEventListener('pointerdown', function () { snapPaneScales(); }, true);
+wrap.addEventListener('pointerdown', function () { snapAuto(); snapPaneScales(); }, true);
 wrap.addEventListener('pointerdown', onDown, true);
 wrap.addEventListener('pointermove', onMove, true);
 wrap.addEventListener('pointerup', onUp, true);
-wrap.addEventListener('pointercancel', function () { if (gesture) cancelGesture(); }, true);
+wrap.addEventListener('pointercancel', function () { undoStretch(); if (gesture) cancelGesture(); }, true);
 ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'contextmenu'].forEach(function (t) {
     wrap.addEventListener(t, swallow, { capture: true, passive: false });
 });
@@ -4508,6 +4566,7 @@ function showPrice(p, dir) {
 }
 
 // "jump to latest" button
+chart.timeScale().subscribeVisibleLogicalRangeChange(stretchMoved);
 chart.timeScale().subscribeVisibleLogicalRangeChange(function (r) {
     if (!r || !candles.length) return;
     guardAxisWidth();
@@ -5219,7 +5278,7 @@ window.CF = {
     registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },
     subSeries: function (key) { return subLive[key]; },
-    compactFormat: COMPACT,
+    compactFormat: COMPACT, atLeast: atLeast, aroundZero: aroundZero, usualStep: usualStep,
     refreshSub: function (key) { if (subLive[key]) { ungate(); SUBS[key].setData(subLive[key]); } scheduleLegend(); },
     scheduleLegend: scheduleLegend, hexA: hexA, legCol: legCol, txtCol: txtCol,
     defineSettings: defineSettings, S: S, setCfg: setCfg, scheduleRefresh: scheduleRefresh,
@@ -5298,7 +5357,8 @@ window.CF = {
 // default applies; any other value was the user's own choice and stays. One line per change: [flag, settings key, field, old].
 var DEFAULT_CHANGES = [
     ['xexOptV181', 'liq', 'xex', true],          // 1.81.0: Bybit/OKX liquidation streams opt-in (0 extra WS by default)
-    ['depthXexOptV181', 'depth', 'xex', true]    // 1.81.0: Bybit/OKX orderbook streams opt-in (0 extra WS by default)
+    ['depthXexOptV181', 'depth', 'xex', true],   // 1.81.0: Bybit/OKX orderbook streams opt-in (0 extra WS by default)
+    ['liqCountV200', 'liqmap', 'count', 6]       // 6 -> 12 bars (user, 2026-12-22: more than 6)
 ];
 function applyDefaultChanges() {
     var todo = DEFAULT_CHANGES.filter(function (d) { return !LS.get(d[0], false); });
