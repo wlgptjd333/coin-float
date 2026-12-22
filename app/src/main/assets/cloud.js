@@ -130,11 +130,14 @@ function refreshToken() {
         });
     });
 }
-function forget() {
-    // what is still on its way for the account signed out of is left to finish unheard (see epoch below)
+// this page's hold on the sign-in, let go of; what is still on its way for that account is left to finish unheard (see epoch)
+function drop() {
     epoch++; busy = false; choosing = false; lastError = ''; lastDone = 0;
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     clearInterval(pollTimer); pollTimer = 0;
+}
+function forget() {
+    drop();
     lsSet(SESSION_KEY, null); lsSet(STATE_KEY, null);
     if (hasNativeAuth && typeof B.authSessionClear === 'function') { try { B.authSessionClear(''); } catch (e) { /* ignore */ } }
 }
@@ -469,6 +472,21 @@ function poll(flush) {
 // the poll runs only while signed in: signed out, it woke the page every 30 s to do nothing
 function pollOn() { if (session && !pollTimer) pollTimer = setInterval(poll, POLL_MS); }
 pollOn();
+// Tabs of the web version share one sign-in (cfauth). Signed out, or the account deleted, in one tab, another tab stayed
+// signed in in its memory: it went on sending this browser's settings to the account, put the sign-in back at its next
+// token refresh (signed in again at the next visit), and after a deletion wrote documents into the account just emptied.
+// A tab now follows the others: signed out there, signed out here; another account there, that account here.
+if (!hasNativeAuth && typeof window.addEventListener === 'function') window.addEventListener('storage', function (e) {
+    if (e.storageArea !== localStorage || (e.key != null && e.key !== SESSION_KEY)) return;
+    var next = lsGet(SESSION_KEY);
+    if (!(next && next.uid && next.refresh)) next = null;
+    if (next && session && next.uid === session.uid) { session.refresh = next.refresh; session.email = next.email || session.email; return; }
+    if (!next && !session) return;
+    var shown = !!(statusRow && statusRow.isConnected) || (!session && sheetOpen() && !!document.querySelector('#sheet .gbtn'));
+    drop();                                                            // the other tab has written cfauth and cfsync already
+    if (next) { session = next; state = lsGet(STATE_KEY); pollOn(); }
+    if (shown) reopen();
+});
 document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); poll(true); return; }
     if (hiddenAt && Date.now() - hiddenAt > RECHECK_HIDDEN_MS) syncAll();

@@ -197,3 +197,31 @@ test('web sign-in: Google\'s library blocked or empty, then loading: one copy, a
     assert.deepStrictEqual(o.errors.filter(e => !/ERR_BLOCKED_BY_CLIENT|Failed to load resource/.test(e)), []);
   } finally { await o.browser.close(); }
 });
+
+test('two tabs: signed out in one, the other stops syncing and does not sign this browser in again; another account follows too', async () => {
+  const o = await open({ wait: 1500, storage: SIGNED_IN });
+  const net = [];
+  await o.ctx.route(/securetoken|firestore/, r => {
+    net.push({ url: r.request().url(), method: r.request().method() });
+    // a refresh hands out the refresh token again, as Firebase does: the page stores it
+    if (/securetoken/.test(r.request().url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id_token: 't', expires_in: '3600', refresh_token: 'r' }) });
+    return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+  });
+  try {
+    const a = o.page, b = await o.ctx.newPage();
+    await b.goto(a.url()); await b.waitForTimeout(1500);
+    assert.strictEqual(await b.evaluate(() => window.__cloud.session && window.__cloud.session.uid), 'u1');
+    await a.evaluate(() => window.CF_CLOUD.rows(() => {})[2].click());           // 로그아웃 in the first tab
+    await b.waitForTimeout(300);
+    const n = net.length;
+    const r = await b.evaluate(() => window.__cloud.syncAll().then(() => 0, () => 0).then(() => ({ session: window.__cloud.session, auth: localStorage.getItem('cfauth') })));
+    assert.strictEqual(r.session, null, 'the other tab is signed out too');
+    assert.strictEqual(r.auth, null, 'the sign-in is not written back');
+    assert.strictEqual(net.length, n, 'no more requests to the account');
+    // signed in with another account in the first tab: the other tab uses it
+    await a.evaluate(() => localStorage.setItem('cfauth', JSON.stringify({ uid: 'u2', email: 'x@y.z', refresh: 'r2' })));
+    await b.waitForTimeout(300);
+    assert.strictEqual(await b.evaluate(() => window.__cloud.session && window.__cloud.session.uid), 'u2');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
