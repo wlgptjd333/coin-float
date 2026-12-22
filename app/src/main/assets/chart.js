@@ -4698,14 +4698,16 @@ function checkConn() {
 function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }
 function stopTimers() { if (cdTimer) { clearInterval(cdTimer); cdTimer = null; } }
 
-var lastPriceTxt = '', lastPriceCol = '';
+var lastPriceTxt = '', lastPriceDir = '';
 function showPrice(p, dir) {
     var el = $('top_price'); if (!el) return;
     var txt = fmtPrice(p);
     if (txt !== lastPriceTxt) { lastPriceTxt = txt; el.textContent = txt; }
+    // up / down classes (var(--up) / var(--down)): an inline colour stayed the old palette's after a theme switch until
+    // the price moved the other way
     if (dir) {
-        var col = dir > 0 ? C.up : C.down;
-        if (col !== lastPriceCol) { lastPriceCol = col; el.style.color = col; }
+        var cls = dir > 0 ? 'up' : 'down';
+        if (cls !== lastPriceDir) { lastPriceDir = cls; el.classList.toggle('up', cls === 'up'); el.classList.toggle('down', cls === 'down'); }
     }
 }
 
@@ -5086,9 +5088,9 @@ function showLoadError(text, retry) {
 // nothing to draw: empty every series (Heikin-Ashi keeps its own bars) and the header price
 function clearChart() {
     loadedKey = ''; setProvisional(false);
-    lastPriceTxt = ''; lastPriceCol = '';
+    lastPriceTxt = ''; lastPriceDir = '';
     try { candles = []; haBars = []; D = newD(); computeAllInd(); setAllData(); DR.redraw(); scheduleLegend(); } catch (err) { console.error(err); }
-    var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.style.color = ''; }
+    var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.classList.remove('up', 'down'); }
 }
 
 // Draw a fresh set of candles (a new coin or interval, or the exchange's answer after the cached ones).
@@ -5164,7 +5166,7 @@ function reload(symbolChanged) {
     if (loadedKey && loadedKey !== key && !provisional) bcSave();   // the coin we leave, as it is now (live candles included)
     setProvisional(again);
     unsubKline(); stopFeatures(symbolChanged !== false); noMoreOlder = false; loadingOlder = false;
-    if (symbolChanged !== false) { lastPriceTxt = ''; lastPriceCol = ''; var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.style.color = ''; } }
+    if (symbolChanged !== false) { lastPriceTxt = ''; lastPriceDir = ''; var tp = $('top_price'); if (tp) { tp.textContent = ''; tp.classList.remove('up', 'down'); } }
     if (!again) showLoading(true);
     crossTime = null; pinch = null;
     if (closeReported) { closeReported = ''; bridge('candleClose', ''); }     // the header hides it until the data is in
