@@ -159,7 +159,7 @@ object AlertEngine {
                 if (hit != null) return Signal(
                     bars[n - 1].openTime, "div-bull-${bars[q].openTime}-${bars[p].openTime}",
                     "$name $hit 상승 다이버전스",
-                    if (source == Source.VOLUME) "가격은 저점을 낮췄는데 거래량은 줄었어요 (매도 소진)"
+                    if (source == Source.VOLUME) "가격은 저점을 낮췄는데 거래량은 줄었어요"
                     else "가격 저점 ${if (priceLL) "↓" else "↑"} · $name 저점 ${if (oscHL) "↑" else "↓"} (${p - q}봉 간격)",
                     "$name↑", dir = 1, refTime = bars[p].openTime
                 )
@@ -179,7 +179,7 @@ object AlertEngine {
                 if (hit != null) return Signal(
                     bars[n - 1].openTime, "div-bear-${bars[q].openTime}-${bars[p].openTime}",
                     "$name $hit 하락 다이버전스",
-                    if (source == Source.VOLUME) "가격은 고점을 높였는데 거래량은 줄었어요 (매수 약화)"
+                    if (source == Source.VOLUME) "가격은 고점을 높였는데 거래량은 줄었어요"
                     else "가격 고점 ${if (priceHH) "↑" else "↓"} · $name 고점 ${if (oscLH) "↓" else "↑"} (${p - q}봉 간격)",
                     "$name↓", dir = -1, refTime = bars[p].openTime
                 )
@@ -265,19 +265,17 @@ object AlertEngine {
         val back = if (low) (last.close - last.low) / rng else 0.0
         if (low && last.low < lo && back >= wick) {
             if (rsiFilter && (r14.isNaN() || r14 >= 35.0)) return null
-            val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)} · 숏 추격 주의" else ""
-            return Signal(last.openTime, "exh-low-${last.openTime}", "저점 소진 · 반등 후보",
-                "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 찍고 꼬리 ${Math.round(back * 100)}% 회복해 ${fmtP(last.close)}에서 마감$rsiNote\n" +
-                    pullbackZone(last.close, last.low),
+            val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
+            return Signal(last.openTime, "exh-low-${last.openTime}", "저점 소진",
+                "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 찍고 꼬리 ${Math.round(back * 100)}% 회복해 ${fmtP(last.close)}에서 마감$rsiNote",
                 "소진↑", dir = 1, brief = "신저가 ${fmtP(last.low)} · 꼬리 ${Math.round(back * 100)}% 회복")
         }
         val down = if (high) (last.high - last.close) / rng else 0.0
         if (high && last.high > hi && down >= wick) {
             if (rsiFilter && (r14.isNaN() || r14 <= 65.0)) return null
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
-            return Signal(last.openTime, "exh-high-${last.openTime}", "고점 소진 · 반락 후보",
-                "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 찍고 꼬리 ${Math.round(down * 100)}% 밀려 ${fmtP(last.close)}에서 마감$rsiNote\n" +
-                    pullbackZone(last.close, last.high),
+            return Signal(last.openTime, "exh-high-${last.openTime}", "고점 소진",
+                "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 찍고 꼬리 ${Math.round(down * 100)}% 밀려 ${fmtP(last.close)}에서 마감$rsiNote",
                 "소진↓", dir = -1, brief = "신고가 ${fmtP(last.high)} · 꼬리 ${Math.round(down * 100)}% 밀림")
         }
         return null
@@ -322,8 +320,8 @@ object AlertEngine {
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
             return Signal(
                 last.openTime, "sc-buy-${last.openTime}",
-                "매수 폭발 돌파",
-                "델타 상위 10%(+${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 돌파$rsiNote$emaNote · 숏 추격 주의",
+                "매수 폭발",
+                "델타 상위 10%(+${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 돌파$rsiNote$emaNote",
                 "매수폭발↑", dir = 1, brief = "${len}봉 신고가 ${fmtP(last.high)} · 거래량 ${fmt1(ratio)}배"
             )
         }
@@ -333,23 +331,12 @@ object AlertEngine {
             val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
             return Signal(
                 last.openTime, "sc-sell-${last.openTime}",
-                "SC 투매 · 반등 후보",
-                "델타 하위 10%(${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 투매$rsiNote$emaNote · 숏 추격 주의",
+                "투매",
+                "델타 하위 10%(${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 투매$rsiNote$emaNote",
                 "SC↑", dir = 1, brief = "${len}봉 신저가 ${fmtP(last.low)} · 거래량 ${fmt1(ratio)}배"
             )
         }
         return null
-    }
-
-    /**
-     * Where the price is half to three quarters of the way back from the close to the candle's extreme. In the backtest
-     * (180 days, 7 coins) the extreme was revisited often (broken within 4 h 47 % of the time), and entries that waited for
-     * this zone did better than entries at the close; the notification names the zone so it does not have to be worked out.
-     */
-    fun pullbackZone(close: Double, extreme: Double): String {
-        val half = close + (extreme - close) * 0.5
-        val deep = close + (extreme - close) * 0.75
-        return "되돌림 구간(꼬리의 50~75%) ${fmtP(half)} ~ ${fmtP(deep)} · 꼬리 끝 ${fmtP(extreme)}"
     }
 
     private fun ema200Trend(bars: List<Bar>): Double {
@@ -392,9 +379,7 @@ object AlertEngine {
         }
         if (down && last.close < lo && prev.close >= loPrev && (!emaFilter || last.close < trend)) {
             if (dq != null && !(dp < 0.0 && dp <= dq.first)) return null
-            val isWarnLong = emaFilter && dq != null
-            val extra = (if (emaFilter) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 하위 10%" else "") +
-                (if (isWarnLong) " · 역추세 롱 주의" else "")
+            val extra = (if (emaFilter) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 하위 10%" else "")
             return Signal(last.openTime, "brk-dn-${last.openTime}", "${len}봉 저점 이탈", "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감$extra", "이탈↓", dir = -1, brief = "${fmtP(lo)} 아래에서 마감")
         }
         return null
@@ -422,11 +407,11 @@ object AlertEngine {
         if (emaFilter && trend.isNaN()) return null
         if (up && prev.close <= lPrev && last.close > lNow && (!emaFilter || last.close > trend)) {
             val extra = if (emaFilter) " · EMA200 순방향" else ""
-            return Signal(last.openTime, "line-up-${last.openTime}", "$label 상향 돌파", "${fmtP(lNow)} 위에서 마감$extra", "선↑", dir = 1)
+            return Signal(last.openTime, "line-up-${last.openTime}", "$label 상향 돌파", "${fmtP(lNow)} 위에서 마감$extra", "선↑", dir = 1, brief = "${fmtP(lNow)} 위에서 마감")
         }
         if (down && prev.close >= lPrev && last.close < lNow && (!emaFilter || last.close < trend)) {
             val extra = if (emaFilter) " · EMA200 순방향" else ""
-            return Signal(last.openTime, "line-dn-${last.openTime}", "$label 하향 이탈", "${fmtP(lNow)} 아래에서 마감$extra", "선↓", dir = -1)
+            return Signal(last.openTime, "line-dn-${last.openTime}", "$label 하향 이탈", "${fmtP(lNow)} 아래에서 마감$extra", "선↓", dir = -1, brief = "${fmtP(lNow)} 아래에서 마감")
         }
         return null
     }
@@ -469,8 +454,8 @@ object AlertEngine {
         when (cond) {
             "rsi" -> {
                 val r = rsi(close, len)
-                if (up && crossUp(r[a], r[z], lvl, lvl)) return Signal(t, "rsi-up-$t", "RSI($len) $lvl 상향 돌파", "RSI ${fmt1(r[a])} → ${fmt1(r[z])}", "RSI↑", dir = 1)
-                if (down && crossDn(r[a], r[z], lvl, lvl)) return Signal(t, "rsi-dn-$t", "RSI($len) $lvl 하향 이탈", "RSI ${fmt1(r[a])} → ${fmt1(r[z])}", "RSI↓", dir = -1)
+                if (up && crossUp(r[a], r[z], lvl, lvl)) return Signal(t, "rsi-up-$t", "RSI($len) ${fmtP(lvl)} 상향 돌파", "RSI ${fmt1(r[a])} → ${fmt1(r[z])}", "RSI↑", dir = 1)
+                if (down && crossDn(r[a], r[z], lvl, lvl)) return Signal(t, "rsi-dn-$t", "RSI($len) ${fmtP(lvl)} 하향 이탈", "RSI ${fmt1(r[a])} → ${fmt1(r[z])}", "RSI↓", dir = -1)
             }
             "pma" -> {
                 val m = avg(len)

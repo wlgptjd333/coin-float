@@ -1374,7 +1374,6 @@ private class ChartBridge(
         o.put("rules", org.json.JSONArray().apply { store.rules().forEach { put(it.toJson()) } })
         o.put("history", org.json.JSONArray().apply { store.history().forEach { put(it.toJson()) } })
         o.put("enabled", store.enabled)
-        o.put("exact", com.coinfloat.app.alerts.AlertScheduler.canExact(ctx))
         o.put("notif", androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled())
         // real-time alerts run inside the floating window's service; without it they are checked at the close only
         o.put("liveOk", com.coinfloat.app.alerts.LiveAlertMonitor.running)

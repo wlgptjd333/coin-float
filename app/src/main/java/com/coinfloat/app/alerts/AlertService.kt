@@ -167,8 +167,10 @@ object AlertScheduler {
         val now = System.currentTimeMillis()
         val intervals = rules.map { it.interval }.toSet()
         val batchMs = AlertBatch.activeMs(context)
-        val at = (AlertBatch.nextWake(intervals, now, batchMs) ?: return) + SETTLE_MS
         val everyClose = (AlertBatch.nextWake(intervals, now, 0L) ?: return) + SETTLE_MS
+        val planned = (AlertBatch.nextWake(intervals, now, batchMs) ?: return) + SETTLE_MS
+        // a check that came back without its candle is repeated soon (AlertRetry), not a whole candle later
+        val at = AlertRetry.pending(context, now)?.let { minOf(it, planned) } ?: planned
         wakeAt(context, am, at, pi)
         // Batching with the screen off: also a plain alarm at the next close that does not wake the phone. It goes off
         // as soon as the phone is awake anyway (the screen is turned on), so the short rules are back on their own
@@ -192,8 +194,6 @@ object AlertScheduler {
         }
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
-
-    fun canExact(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = true
 
     private fun pending(context: Context, code: Int): PendingIntent = PendingIntent.getBroadcast(
         context, code, Intent(context, AlertReceiver::class.java).setAction(ACTION_CHECK),
@@ -332,6 +332,12 @@ object AlertRunner {
                 }
             }.awaitAll()
         }.toMap()
+        AlertRetry.update(context, now, due.mapNotNull { r ->
+            val last = AlertTime.lastClosedOpen(r.interval, now)
+            val bars = fetched[r.symbol to r.interval]
+            if (bars != null && bars.isNotEmpty() && bars.last().openTime >= last) null
+            else AlertRetry.Miss(last, AlertTime.length(r.interval), answered = bars != null)
+        })
         // A batched chart that failed to download keeps the turn open: the next wake-up tries again, and the check that
         // succeeds looks back to this one (coverMs) instead of only one period, so its candles are not dropped.
         if (markShort && due.none { AlertBatch.batched(it.interval, periodMs) && fetched[it.symbol to it.interval] == null }) {

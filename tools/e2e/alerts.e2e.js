@@ -181,3 +181,87 @@ test('1.96 tidy: only ETH alerts that double a BTC one go (with a backup); an ET
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// ---- the browser's own watcher -------------------------------------------------------------------------------------------
+const FLAGS = { 'cf.alertProfileInitV129': 'true', 'cf.alertFast139': 'true', 'cf.alertDefaultsV165': 'true', 'cf.alertLeanV191': 'true', 'cf.alertMinimalV196': 'true' };
+const RULE = { id: 'v', symbol: 'ETHUSDT', interval: '5m', kind: 'vol', mult: 3, vlen: 20, minBody: 0, up: true, down: true, on: true, live: false };
+// 5m candles of 10 each up to the real clock; `spikes` (candles back from the newest closed one) trade 80
+function spiky(spikes) {
+  return (q, base) => {
+    const iv = q.interval === '5m' ? 3e5 : 9e5, cur = Math.floor(Date.now() / iv) * iv, out = [];
+    for (let i = 500; i >= 0; i--) {
+      const t = cur - i * iv, v = q.interval === '5m' && spikes.includes(i - 1) ? 80 : 10;
+      out.push([t, String(base), String(base * 1.003), String(base * 0.999), String(base * 1.002), String(v), t + iv - 1, '1', 10, String(v / 2), '1', '0']);
+    }
+    return out;
+  };
+}
+
+test('browser: alerts of a closed tab are listed quietly, only the newest candle speaks up; prices fit the coin', async () => {
+  const iv = 3e5, cur = Math.floor(Date.now() / iv) * iv;
+  if (cur + iv - Date.now() < 15000) await new Promise(r => setTimeout(r, cur + iv - Date.now() + 1000));     // not across a close
+  const now = Math.floor(Date.now() / iv) * iv;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [RULE], history: [], enabled: true, seen: { v: now - 30 * iv }, fired: [] }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage, klines: spiky([0, 22]) });
+  try {
+    await page.waitForFunction(() => window.__alerts.data().history.length >= 2);
+    const st = await page.evaluate(() => ({ h: window.__alerts.data().history, seen: JSON.parse(localStorage['cf.alertsDev']).seen, tick: document.getElementById('at_body').innerText }));
+    assert.deepStrictEqual(st.h.map(e => (now - e.t) / iv), [1, 23], 'newest first, each at its own candle');
+    assert.strictEqual(st.h[1].at, st.h[1].t + iv, 'a missed one is dated at its close');
+    assert.strictEqual(st.h[0].title, '거래량 8.0배');
+    assert.strictEqual(st.h[0].brief, '양봉 +0.20% · 3,106.2');
+    assert.strictEqual(st.seen.v, now - iv);
+    assert.match(st.tick, /ETH 5분 · 거래량 8.0배/);
+    // a reload does not fire them again
+    await page.reload(); await page.waitForTimeout(1500);
+    await page.evaluate(() => window.__alerts.check()); await page.waitForTimeout(400);
+    assert.strictEqual(await page.evaluate(() => window.__alerts.data().history.length), 2);
+
+    // a tap in the list goes to that coin, interval and candle in one go
+    await page.evaluate(() => { window.__alerts.openList(); Array.from(document.querySelectorAll('#sheet .row-opt')).filter(r => /거래량 8.0배/.test(r.innerText))[1].click(); });
+    await page.waitForFunction(() => window.CF.symbol() === 'ETHUSDT' && window.CF.interval() === '5m' && window.CF.candles().length > 100);
+    await page.waitForTimeout(800);
+    const pos = await page.evaluate(t => { const r = window.CF.chart.timeScale().getVisibleLogicalRange(); return { i: window.CF.indexOfTime(t / 1000), from: r.from, to: r.to }; }, now - 23 * iv);
+    assert.ok(pos.i > 0 && Math.abs(pos.to - 12 - pos.i) < 1.5, JSON.stringify(pos));
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: a real-time alert rings on the forming candle, once', async () => {
+  const iv = 3e5; let sock = null;
+  if (iv - Date.now() % iv < 15000) await new Promise(r => setTimeout(r, iv - Date.now() % iv + 1000));
+  const cur = Math.floor(Date.now() / iv) * iv;
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [Object.assign({}, RULE, { live: true, once: true })], history: [], enabled: true }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage, klines: spiky([]), ws: ws => { if (/ethusdt@kline_5m/.test(ws.url())) sock = ws; } });
+  try {
+    assert.ok(sock, 'one socket for the real-time rule');
+    const send = v => sock.send(JSON.stringify({ stream: 'ethusdt@kline_5m', data: { e: 'kline', s: 'ETHUSDT', k: { t: cur, i: '5m', o: '3100', h: '3115', l: '3099', c: '3110', v: String(v), V: '20', x: false } } }));
+    send(12); await page.waitForTimeout(900);
+    assert.strictEqual(await page.evaluate(() => window.__alerts.data().history.length), 0, 'not enough volume yet');
+    send(45); await page.waitForTimeout(900); send(50); await page.waitForTimeout(900);
+    const st = await page.evaluate(() => { const d = window.__alerts.data(); return { h: d.history, on: d.rules[0].on }; });
+    assert.strictEqual(st.h.length, 1);
+    assert.strictEqual(st.h[0].live, true);
+    assert.strictEqual(st.h[0].title, '거래량 4.5배');
+    assert.strictEqual(st.on, false, 'a one-shot alert is off afterwards');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('browser: a change made in another tab is not overwritten; an app-only coin says it has no alerts', async () => {
+  const storage = Object.assign({ 'cf.alertsDev': JSON.stringify({ rules: [RULE, Object.assign({}, RULE, { id: 'w', interval: '1h' })], history: [], enabled: true }) }, FLAGS);
+  const { browser, page, errors } = await open({ storage });
+  try {
+    const ids = await page.evaluate(() => {
+      window.__alerts.openForm(window.__alerts.data().rules[0]);
+      const d = JSON.parse(localStorage['cf.alertsDev']); d.rules = d.rules.filter(r => r.id !== 'w'); d.rules.push(Object.assign({}, d.rules[0], { id: 'other', interval: '4h' })); localStorage['cf.alertsDev'] = JSON.stringify(d);
+      document.querySelector('#sheet .ok').click();
+      return JSON.parse(localStorage['cf.alertsDev']).rules.map(r => r.id);
+    });
+    assert.deepStrictEqual(ids, ['v', 'other']);
+    await page.evaluate(() => window.loadSymbol('VAR-SOXL')); await page.waitForTimeout(500);
+    const txt = await page.evaluate(() => { window.__alerts.openList(); return document.getElementById('sheet').innerText; });
+    assert.match(txt, /SOXL 알람/); assert.match(txt, /이 종목은 알람을 쓸 수 없어요/); assert.doesNotMatch(txt, /알람 추가/);
+    assert.deepStrictEqual(errors.filter(e => !/VAR|variational/i.test(e)), []);
+  } finally { await browser.close(); }
+});

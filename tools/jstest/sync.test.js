@@ -30,14 +30,14 @@ test('the synced keys come out in a stable order, so an unchanged state compares
 });
 
 test('applying a sync keeps this device\'s keys and replaces the rest', function () {
-    var s = load.sync({ 'cf.ind': J({ old: 1 }), 'cf.cfg': J({ gone: 1 }), 'cf.interval': J('5m'), 'cf.liq.ETHUSDT': J([9]), 'cf.alertsDev': J({ rules: [], history: [7] }) });
+    var s = load.sync({ 'cf.ind': J({ old: 1 }), 'cf.cfg': J({ gone: 1 }), 'cf.interval': J('5m'), 'cf.liq.ETHUSDT': J([9]), 'cf.alertsDev': J({ rules: [], history: [7], enabled: false }) });
     s.api.applySync({ kind: 'coinfloat-settings', v: 1, ls: { ind: { new: 1 }, interval: '1d', theses: 'p' }, alerts: [{ id: 1 }] });
     assert.equal(s.store['cf.ind'], J({ new: 1 }));
     assert.equal(s.store['cf.cfg'], undefined, 'a setting the other device no longer has is removed');
     assert.equal(s.store['cf.interval'], J('5m'), 'the interval stays this device\'s');
     assert.equal(s.store['cf.liq.ETHUSDT'], J([9]));
     assert.equal(s.store['cf.theses'], J('p'));
-    assert.deepEqual(JSON.parse(s.store['cf.alertsDev']), { rules: [{ id: 1 }], history: [7] }, 'alert history stays');
+    assert.deepEqual(JSON.parse(s.store['cf.alertsDev']), { rules: [{ id: 1 }], history: [7], enabled: false }, 'alert history and the all-alerts switch stay');
     assert.equal(s.reloads, 1);
 });
 
