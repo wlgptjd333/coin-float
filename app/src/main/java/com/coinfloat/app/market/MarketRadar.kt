@@ -21,11 +21,14 @@ internal fun computeRadarItems(
     tickers: Map<String, MarketTicker>,
     fundingPct: Map<String, Double>
 ): List<RadarItem> {
+    // Finite figures only, like the market list (rankMarket): "NaN" and "Infinity" from the feed parse as numbers. A NaN
+    // change counts as the largest in maxByOrNull, so it took the strongest slot and hid the real leader (the slot then
+    // stayed empty), and an infinite funding rate was shown as "+Infinity%".
     val liquid = tickers.values.filter {
         Exchange.of(it.symbol) == Exchange.BINANCE &&
             it.symbol.endsWith("USDT") &&
             it.quoteVolume >= RADAR_MIN_QUOTE_VOL
-    }
+    }.map { if (it.changePercent?.isFinite() == false) it.copy(changePercent = null) else it }
     if (liquid.isEmpty()) return emptyList()
 
     val out = ArrayList<RadarItem>(3)
@@ -33,7 +36,7 @@ internal fun computeRadarItems(
 
     // 1. Most extreme funding rate (|rate| >= 0.03%) — backed by turn.js 4h funding extreme edge
     val fundCandidates = liquid.mapNotNull { t ->
-        val r = fundingPct[t.symbol] ?: return@mapNotNull null
+        val r = fundingPct[t.symbol]?.takeIf { it.isFinite() } ?: return@mapNotNull null
         t.symbol to r
     }.sortedByDescending { abs(it.second) }
 
@@ -50,7 +53,7 @@ internal fun computeRadarItems(
         )
     }
 
-    val btcChange = tickers["BTCUSDT"]?.changePercent ?: 0.0
+    val btcChange = tickers["BTCUSDT"]?.changePercent?.takeIf { it.isFinite() } ?: 0.0
     val rel = liquid.filter { it.symbol != "BTCUSDT" && it.changePercent != null && it.symbol !in used }
 
     // 2. Strongest relative strength vs BTC (+4%p or more ahead of BTC)

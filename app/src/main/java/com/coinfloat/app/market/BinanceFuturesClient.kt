@@ -85,6 +85,20 @@ class BinanceFuturesClient(
         fun subscriptionDelta(sent: Set<String>, wanted: Set<String>): Pair<List<String>, List<String>> =
             sent.filter { it !in wanted } to wanted.filter { it !in sent }
 
+        /**
+         * The messages that make a socket carrying [sent] carry [wanted], asking for every wanted stream again (the
+         * silence probe, see [silenceStep]; on a new socket [sent] is empty). A probe that came while a change waited for
+         * its turn ([SEND_GAP_MS]) used to mark everything as sent without the change's UNSUBSCRIBE, so a coin left behind
+         * (its trades, up to hundreds of messages a second) kept streaming until the next reconnect.
+         */
+        fun resubscribePayloads(sent: Set<String>, wanted: Set<String>, nextId: () -> Int): List<String> {
+            val out = ArrayList<String>(2)
+            val drop = sent.filter { it !in wanted }
+            if (drop.isNotEmpty()) out.add(streamsPayload("UNSUBSCRIBE", drop, nextId()))
+            if (wanted.isNotEmpty()) out.add(streamsPayload("SUBSCRIBE", wanted, nextId()))
+            return out
+        }
+
         fun streamsPayload(method: String, streams: Collection<String>, id: Int): String =
             JSONObject().put("method", method).put("params", JSONArray(streams)).put("id", id).toString()
 
@@ -158,14 +172,24 @@ class BinanceFuturesClient(
         }
     }
 
-    // Built on first use, not when the repository is created in Application.onCreate on the main thread (every
-    // process start, alarm wakeups included).
-    private val httpClient by lazy {
+    // The socket's client. Built on first use, not when the repository is created in Application.onCreate on the main
+    // thread (every process start, alarm wakeups included).
+    internal val httpClient by lazy {
         HttpClients.shared.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .pingInterval(20, TimeUnit.SECONDS)
             .build()
+    }
+
+    /**
+     * REST calls go through their own client: the socket's one pings every 20 s, and OkHttp pings an HTTP/2 connection
+     * with that interval for as long as it stays in the pool (5 minutes after the last call), so each refresh of the home
+     * screen or the market list kept the radio waking every 20 s for 5 minutes with nothing to fetch. It also limits the
+     * whole call ([HttpClients.REST_CALL_LIMIT_MS]).
+     */
+    internal val restHttp by lazy {
+        HttpClients.restClient(HttpClients.shared.newBuilder().readTimeout(10, TimeUnit.SECONDS).build())
     }
 
     @Volatile
@@ -200,7 +224,7 @@ class BinanceFuturesClient(
     /** One REST GET to fapi. Fails at once while Binance asked to wait (429/418); every answer is noted. */
     private suspend fun get(url: String): Response {
         HttpClients.binanceRest.check()
-        val response = httpClient.newCall(Request.Builder().url(url).get().build()).await()
+        val response = restHttp.newCall(Request.Builder().url(url).get().build()).await()
         noteServerDate(response.headers.getDate("Date")?.time, System.currentTimeMillis())
         noteHttp(response.code)
         HttpClients.binanceRest.note(response.code, response.header("Retry-After"))
@@ -324,6 +348,12 @@ class BinanceFuturesClient(
         }
     }
 
+    // Opens a socket (tests swap in a fake).
+    internal var openSocket: (Request, WebSocketListener) -> WebSocket = { request, listener -> httpClient.newWebSocket(request, listener) }
+
+    /** Whether the silence watchdog is running (tests). */
+    internal val watchdogRunning: Boolean get() = synchronized(lock) { watchdogJob?.isActive == true }
+
     private fun initiateConnection(force: Boolean = false) {
         val oldWs: WebSocket?
         val request = Request.Builder().url(WS_URL).build()
@@ -339,7 +369,7 @@ class BinanceFuturesClient(
             fun isCurrent() = generation == socketGeneration.get()
 
             Log.d(TAG, "Initiating WebSocket connection to $WS_URL")
-            webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
+            webSocket = openSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     synchronized(lock) {
                         if (!isCurrent() || isPaused) {
@@ -397,15 +427,20 @@ class BinanceFuturesClient(
         closeQuietly(oldWs)
     }
 
-    /** [silent]: the watchdog gave up on a socket that is open but says nothing; it is dropped now, so a late failure
-     *  of that socket cannot push the scheduled reconnect back. */
+    /**
+     * [silent]: the watchdog gave up on a socket that is open but says nothing. Either way the socket is dropped now, so
+     * a late failure of it cannot push the scheduled reconnect back. A socket that failed or closed used to stay attached
+     * with its watchdog running until the reconnect: every 5 s it checked the dead socket, after 15 s re-sent the
+     * subscriptions into it, and after 25 s gave up on it as silent, which put the reconnect off by a whole backoff step
+     * again (a 30 s wait became about a minute while the connection kept failing).
+     */
     private fun handleDisconnect(silent: Boolean = false, minDelayMs: Long = 0L) {
-        var stale: WebSocket? = null
+        val stale: WebSocket?
         synchronized(lock) {
             reconnectAttempt = if (silent) Reconnect.attemptAfterSilence(reconnectAttempt, openedAt, lastMessageAt)
             else Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
             openedAt = 0L
-            if (silent) stale = detachWebSocketLocked()
+            stale = detachWebSocketLocked()
             if (!isPaused) {
                 _connectionState.value = ConnectionState.RECONNECTING
                 scheduleReconnectLocked(minDelayMs)
@@ -450,7 +485,7 @@ class BinanceFuturesClient(
     /** Subscribes everything the socket should carry, in one message: every coin's streams and the mini chart's. */
     private fun subscribeAllLocked(ws: WebSocket) {
         val wanted = wantedStreamsLocked()
-        if (wanted.isNotEmpty()) ws.send(streamsPayload("SUBSCRIBE", wanted, requestId.getAndIncrement()))
+        resubscribePayloads(sentStreams, wanted) { requestId.getAndIncrement() }.forEach { ws.send(it) }
         sentStreams.clear()
         sentStreams.addAll(wanted)
         lastSendAt = System.currentTimeMillis()

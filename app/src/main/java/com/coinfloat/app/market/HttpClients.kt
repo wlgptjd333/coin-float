@@ -29,6 +29,21 @@ object HttpClients {
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
     }
+    /**
+     * The longest one exchange REST call may take, name lookup to last byte. OkHttp's own limits are per step (connect
+     * 10 s, each read 10-15 s), so an answer that trickled in (a weak signal, a captive portal) kept the call going for
+     * minutes, and with it the lock it was made under: the market list, the radar, the symbol list and a Hyperliquid
+     * group's 24 h stats each wait for the one download in flight, so every screen that asked for them waited too.
+     * Generous for the largest answer (exchangeInfo, about 1 MB, gzipped on the way); a list that fails keeps its disk copy.
+     */
+    const val REST_CALL_LIMIT_MS = 60_000L
+
+    fun restClient(base: OkHttpClient, limitMs: Long = REST_CALL_LIMIT_MS): OkHttpClient =
+        base.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).build()
+
+    /** The client for exchange REST calls (see [REST_CALL_LIMIT_MS]). */
+    val rest: OkHttpClient by lazy { restClient(shared) }
+
     /** How long the chart page waits for a request it hands the app (inst.js cbFetch): it gives up after this. */
     const val PAGE_PROXY_LIMIT_MS = 25_000L
 
