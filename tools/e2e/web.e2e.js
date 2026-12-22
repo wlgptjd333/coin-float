@@ -170,3 +170,66 @@ test('web: a stored interval is what the early request asks for when the address
     assert.strictEqual(/interval=(\w+)/.exec(r.kl[0])[1], '4h', 'and it was the first');
   } finally { await o.browser.close(); }
 });
+
+// ---- the price in the tab's title while the tab is in the background (its own small socket) ------------------------
+const hide = page => page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+// title sockets: the market stream opened while the page is hidden (the chart's own sockets are closed then)
+function titleSockets(mode) {
+  const list = [];
+  return { list, ws: ws => {
+    const rec = { url: ws.url(), msgs: [], closed: false, ws };
+    list.push(rec);
+    ws.onClose(() => { rec.closed = true; });
+    ws.onMessage(m => {
+      rec.msgs.push(String(m));
+      const j = JSON.parse(String(m));
+      if (j.method === 'SUBSCRIBE' && mode.answer !== false) ws.send(JSON.stringify({ result: null, id: j.id }));
+      if (j.method === 'SUBSCRIBE' && mode.drop) setTimeout(() => ws.close(), 50);       // takes the connection, then drops it
+    });
+  } };
+}
+// the title's socket asks for the coin's mini ticker and nothing else (the chart's own ask for candles too)
+const isTitle = r => r.msgs.length && /^\{"method":"SUBSCRIBE","params":\["\w+@miniTicker"\]/.test(r.msgs[0]);
+const T0 = Date.UTC(2026, 11, 5, 9, 0, 0);
+async function runFor(page, ms) { for (let t = 0; t < ms; t += 1000) { await page.clock.runFor(1000); await page.waitForTimeout(15); } }
+
+test('web: a background title socket that went silent is replaced', async () => {
+  const mode = { answer: true }, s = titleSockets(mode);
+  const o = await open({ clock: T0, ws: s.ws });
+  try {
+    await hide(o.page);
+    await runFor(o.page, 4000);
+    const title = () => s.list.filter(isTitle);
+    assert.strictEqual(title().filter(r => !r.closed).length, 1, 'one title socket while hidden');
+    mode.answer = false;                                   // the connection dies without a close: nothing answers any more
+    await runFor(o.page, 95000);
+    const t = title();
+    assert.ok(t[0].msgs.some(m => /LIST_SUBSCRIPTIONS/.test(m)), 'the quiet socket was asked');
+    assert.ok(t[0].closed, 'and dropped when no answer came: ' + JSON.stringify(t.map(r => [r.closed, r.msgs])));
+    assert.strictEqual(t.filter(r => !r.closed).length, 1, 'a new one in its place');
+  } finally { await o.browser.close(); }
+});
+
+test('web: a server that takes the title socket and drops it at once is not asked every second', async () => {
+  const s = titleSockets({ drop: true });
+  const o = await open({ clock: T0, ws: s.ws });
+  try {
+    await hide(o.page);
+    await runFor(o.page, 64000);
+    const n = s.list.filter(isTitle).length;
+    assert.ok(n <= 8, n + ' connections in a minute');
+  } finally { await o.browser.close(); }
+});
+
+test('web: back online in the background, the title socket reconnects without waiting out its retry', async () => {
+  const s = titleSockets({ drop: true });
+  const o = await open({ clock: T0, ws: s.ws });
+  try {
+    await hide(o.page);
+    await runFor(o.page, 40000);                           // several failures: the next try is many seconds away
+    const n = s.list.filter(isTitle).length;
+    await o.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await runFor(o.page, 1000);
+    assert.strictEqual(s.list.filter(isTitle).length, n + 1, 'connected again at once');
+  } finally { await o.browser.close(); }
+});

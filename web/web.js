@@ -26,7 +26,7 @@ function syncUrl() {
 // While the tab is visible, reuse the chart's own top-bar readout (#top_price / #top_chg) so zero extra WebSocket is kept
 // open. Only when the tab is hidden (chart sockets close) do we open the lightweight mini-ticker stream after a 2s delay.
 var WS_URL = 'wss://fstream.binance.com/market/stream';
-var tf = { sym: null, ws: null, delay: 1000, timer: 0, bgTimer: 0, ping: 0, shown: '', obs: null };
+var tf = { sym: null, ws: null, delay: 1000, upAt: 0, last: 0, probeAt: 0, timer: 0, bgTimer: 0, ping: 0, shown: '', obs: null };
 function setTitle(text) { if (text !== tf.shown) { tf.shown = text; document.title = text; } }
 function closeTitleWs() {
     if (tf.ws) { tf.ws.onclose = null; try { tf.ws.close(); } catch (e) { /* closing */ } tf.ws = null; }
@@ -69,13 +69,24 @@ function connectTitle() {
         try { ws = new WebSocket(hl ? HL_WS : WS_URL); } catch (e) { retryTitle(); return; }
         tf.ws = ws;
         ws.onopen = function () {
-            tf.delay = 1000;
-            if (hl) {
-                ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: coin } }));
-                tf.ping = setInterval(function () { try { ws.send('{"method":"ping"}'); } catch (e) { /* closing */ } }, 30000);
-            } else ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: [name], id: 1 }));
+            tf.upAt = tf.last = Date.now(); tf.probeAt = 0;
+            if (hl) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: coin } }));
+            else ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: [name], id: 1 }));
+            // A socket can die without a close event (a laptop waking up, a change of network): the title then showed the
+            // price from before for many minutes. Hyperliquid answers the ping every 30 s; Binance, quiet for 30 s, is asked
+            // a question. No word by the next look (30 s on) and the socket is replaced. (Hyperliquid also drops idle sockets.)
+            tf.ping = setInterval(function () {
+                var now = Date.now();
+                if (tf.ws !== ws) return;
+                if (hl ? now - tf.last >= 70000 : tf.probeAt && now - tf.probeAt >= 25000) { ws.onclose = null; try { ws.close(); } catch (e) { /* gone */ } dropTitleWs(ws); return; }
+                try {
+                    if (hl) ws.send('{"method":"ping"}');
+                    else if (now - tf.last >= 25000 && !tf.probeAt) { tf.probeAt = now; ws.send(JSON.stringify({ method: 'LIST_SUBSCRIPTIONS', id: 3 })); }
+                } catch (e) { /* closing */ }
+            }, 30000);
         };
         ws.onmessage = function (e) {
+            tf.last = Date.now(); tf.probeAt = 0;
             var m; try { m = JSON.parse(e.data); } catch (err) { return; }
             var d = hl ? m && m.channel === 'activeAssetCtx' && m.data && m.data.coin === coin && m.data.ctx && { c: +m.data.ctx.midPx || +m.data.ctx.markPx, o: +m.data.ctx.prevDayPx }
                 : m && m.stream === name && m.data;
@@ -86,18 +97,26 @@ function connectTitle() {
             var pct = open > 0 ? (close - open) / open * 100 : null;
             setTitle(price + (pct == null ? '' : ' ' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%') + ' ' + shortName(sym));
         };
-        ws.onclose = function () { clearInterval(tf.ping); tf.ping = 0; if (tf.ws === ws) { tf.ws = null; retryTitle(); } };
+        ws.onclose = function () { dropTitleWs(ws); };
     };
     if (hl && !hlNames[sym] && window.CF && typeof window.CF.hlCoin === 'function') {
         window.CF.hlCoin(sym).then(function (c) { hlNames[sym] = c; openWith(c); }, function () { openWith(hlGuess(sym)); });
     } else openWith(hlNames[sym] || hlGuess(sym));
 }
+function dropTitleWs(ws) { if (tf.ws !== ws) return; clearInterval(tf.ping); tf.ping = 0; tf.ws = null; retryTitle(); }
+// The wait grows while a connection keeps failing, and starts over only after one stayed up for a while: it used to start
+// over the moment a socket opened, so a server that took the connection and dropped it again was asked every second.
 function retryTitle() {
     clearTimeout(tf.timer);
     if (!document.hidden || !tf.sym) return;
-    tf.timer = setTimeout(function () { if (document.hidden && !tf.ws && tf.sym) connectTitle(); }, tf.delay);
-    tf.delay = Math.min(tf.delay * 2, 30000);
+    var d = window.CF && window.CF.nextDelay ? window.CF.nextDelay(tf, 30000) : 30000;
+    tf.timer = setTimeout(function () { if (document.hidden && !tf.ws && tf.sym) connectTitle(); }, d);
 }
+// back online while the tab is in the background: the title's price comes back now, not after the retry's wait
+window.addEventListener('online', function () {
+    if (!document.hidden || tf.ws || !tf.sym) return;
+    clearTimeout(tf.timer); tf.timer = 0; tf.delay = 1000; connectTitle();
+});
 document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
         clearTimeout(tf.bgTimer);
