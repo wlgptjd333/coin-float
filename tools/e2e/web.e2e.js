@@ -142,6 +142,34 @@ test('web: a coin typed into the address by hand (?s=eth) or a broken one opens 
   } finally { await o.browser.close(); }
 });
 
+test('web: a return visit does not download the first 1,500 candles that the chart\'s saved copy replaces', async () => {
+  // the full page takes a phone's round trip; the saved copy is read from this browser at once
+  const o = await open({ wait: 50, latency: url => /limit=1500/.test(url) ? 400 : 0 });
+  try {
+    const base = o.page.url().split('?')[0], ev = [];
+    const mine = u => /klines\?symbol=ETHUSDT&interval=1h&limit=1500$/.test(u);  // web.js's request (no time bounds)
+    o.ctx.on('requestfinished', r => { if (mine(r.url())) ev.push('done'); });
+    o.ctx.on('requestfailed', r => { if (mine(r.url())) ev.push('off ' + r.failure().errorText); });
+    const visit = async (q) => {
+      ev.length = 0;
+      await o.page.goto(base + q);
+      await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length >= 1500 && window.__cf.fresh, null, { timeout: 10000 });
+      await o.page.waitForTimeout(1200);
+      return o.page.evaluate(() => ({ left: !!window.__cfEarly, last: window.__cf.candles[window.__cf.candles.length - 1].time }));
+    };
+    const first = await visit('?s=ETHUSDT&i=1h');
+    assert.ok(ev[0] === 'done', 'the first visit uses it: ' + ev);
+    await o.page.waitForTimeout(1500);                       // the chart saves its copy 2 s after a load
+    const again = await visit('?s=ETHUSDT&i=1h');
+    assert.strictEqual(ev[0], 'off net::ERR_ABORTED', 'called off on the return visit: ' + ev);
+    assert.strictEqual(again.left, false);
+    assert.strictEqual(again.last, first.last, 'the same candles, up to date');
+    // another interval has no saved copy: asked for as before
+    await visit('?s=ETHUSDT&i=4h');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('web: coin search shows Binance\'s coins when Hyperliquid does not answer', async () => {
   // Hyperliquid answers only after 25 s (a stalled connection); Binance at once
   const o = await open({ wait: 50, latency: url => /hyperliquid/.test(url) ? 25000 : 0 });

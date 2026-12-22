@@ -415,7 +415,32 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
         fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) { clearTimeout(t); res(r); }, function (e) { clearTimeout(t); rej(e); });
     });
     p.catch(function () { /* chart.js asks again */ });
-    window.__cfEarly = { url: url, at: Date.now(), p: p };
+    var early = window.__cfEarly = { url: url, at: Date.now(), p: p };
+    // A return visit: chart.js paints its own saved copy of these candles (IndexedDB 'cf_bars') and asks only for the candles
+    // since, so this answer (1,500 candles, about 200 KB) went unused on every visit after the first. The copy is looked up
+    // here too, with chart.js's test for using it (a Binance coin, not monthly, at least 30 candles, at most TAIL_MAX = 500
+    // candles behind), and then the request is called off. No copy, or chart.js took the answer first: nothing changes.
+    if (iv === '1M' || !ctl || !window.indexedDB) return;
+    var SECS = { '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '8h': 28800, '12h': 43200, '1d': 86400, '3d': 259200, '1w': 604800 };
+    try {
+        var or = indexedDB.open('cf_bars', 1);
+        or.onupgradeneeded = function () { or.transaction.abort(); };   // no copies yet: creating the store is chart.js's
+        or.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); };
+        or.onsuccess = function () {
+            var db = or.result, q;
+            try { q = db.transaction('b').objectStore('b').get(firstSym + '|' + iv); } catch (e) { db.close(); return; }
+            q.onerror = function () { db.close(); };
+            q.onsuccess = function () {
+                db.close();
+                var rec = q.result, a = rec && rec.a, n = a && a.length / 10;   // 10 numbers per candle, its time (s) first
+                if (!(n >= 30) || window.__cfEarly !== early) return;
+                var missed = Math.ceil((Date.now() / 1000 - a[(n - 1) * 10]) / SECS[iv]);
+                if (!(missed >= 0 && missed <= 500) || (Date.now() - rec.t) / 1000 > SECS[iv] * 1000) return;
+                window.__cfEarly = null;
+                ctl.abort();
+            };
+        };
+    } catch (e) { /* no IndexedDB in this browser */ }
 })();
 
 window.addEventListener('load', function () {
