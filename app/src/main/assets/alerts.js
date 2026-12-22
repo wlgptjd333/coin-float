@@ -175,7 +175,9 @@ function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&
 function fmtAt(ms) {
     var d = new Date(ms), n = new Date(), utc = CF.S('chart').tz === 'utc';
     var day = function (x) { return utc ? (x.getUTCMonth() + 1) + '/' + x.getUTCDate() : (x.getMonth() + 1) + '/' + x.getDate(); };
-    if (day(d) !== day(n)) return day(d);
+    var year = function (x) { return utc ? x.getUTCFullYear() : x.getFullYear(); };
+    // the same date a year before is a date too, not today's clock
+    if (day(d) !== day(n) || year(d) !== year(n)) return day(d);
     return CF.pad2(utc ? d.getUTCHours() : d.getHours()) + ':' + CF.pad2(utc ? d.getUTCMinutes() : d.getMinutes());
 }
 // from the history list: take the chart to the candle an alert fired on, so the bell and the notification can be compared
@@ -696,8 +698,10 @@ function renderTicker() {
 CF.showTicker = function (item, slot) {
     if (!item || !item.id || tickerDismissed[item.id]) return;
     var s = slot === 'guard' ? 'guard' : 'alert';
+    var same = s === 'alert' && tickerSlots.alert && tickerSlots.alert.id === item.id;
     tickerSlots[s] = item;
-    if (s === 'alert') {
+    // the same alert shown again (the app's recent check runs every minute) keeps its first 2 minutes, not 2 more
+    if (s === 'alert' && !same) {
         clearTimeout(tickerExpire);
         tickerExpire = setTimeout(function () {
             if (tickerSlots.alert && tickerSlots.alert.id === item.id) { tickerSlots.alert = null; renderTicker(); }
@@ -1043,7 +1047,9 @@ function webDesktopNotify(e) {
 }
 function webTestNotify() {
     var sym = CF.symbol() || 'BTCUSDT';
-    var sample = { ruleId: 'test', symbol: sym, interval: CF.interval() || '12h', t: Date.now(), at: Date.now(),
+    // on the newest candle: "보기" on the ticker or the notification goes to a candle the chart has
+    var cs = CF.candles(), lastT = cs.length ? cs[cs.length - 1].time * 1000 : Date.now();
+    var sample = { ruleId: 'test', symbol: sym, interval: CF.interval() || '12h', t: lastT, at: Date.now(),
         title: '테스트 알림', brief: '알림이 잘 작동하고 있어요', dir: 0, live: false };
     showEventTicker(sample);
     var ok = webDesktopNotify(sample);
