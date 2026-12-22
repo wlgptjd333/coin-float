@@ -1,0 +1,42 @@
+package com.coinfloat.app
+
+import com.coinfloat.app.alerts.AlertCursor
+import com.coinfloat.app.alerts.AlertRule
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AlertCursorTest {
+    private val prev = JSONObject().put("last", 100L).put("keys", JSONArray().put("vol-300000"))
+
+    @Test fun anEditOfTheSameAlertKeepsWhatWasAlreadySent() {
+        val o = AlertCursor.reset(prev, 600_000L, keepKeys = true)
+        assertEquals(600_000L, o.getLong("last"))
+        assertEquals("vol-300000", o.getJSONArray("keys").getString(0))
+    }
+
+    @Test fun anotherTargetStartsClean() {
+        val o = AlertCursor.reset(prev, 600_000L, keepKeys = false)
+        assertFalse(o.has("keys"))
+        assertFalse(AlertCursor.reset(null, 1L, keepKeys = true).has("keys"))
+    }
+
+    @Test fun theSameTargetIsCoinIntervalAndKind() {
+        val a = AlertRule(id = "a", symbol = "ETHUSDT", interval = "5m", kind = "vol")
+        assertTrue(AlertCursor.sameTarget(a, a.copy(mult = 5.0)))
+        assertFalse(AlertCursor.sameTarget(a, a.copy(interval = "15m")))
+        assertFalse(AlertCursor.sameTarget(a, a.copy(kind = "brk")))
+        assertFalse(AlertCursor.sameTarget(null, a))
+    }
+
+    @Test fun aSwitchedOffLiveRuleIsLetGo() {
+        val live = AlertRule(id = "l", symbol = "ETHUSDT", interval = "1m", kind = "line", live = true)
+        val plain = AlertRule(id = "p", symbol = "ETHUSDT", interval = "1m", kind = "line")
+        assertTrue(AlertCursor.needsLiveRefresh(setOf("l"), listOf(live, plain)))
+        assertFalse(AlertCursor.needsLiveRefresh(setOf("p"), listOf(live, plain)))
+        assertFalse(AlertCursor.needsLiveRefresh(emptySet(), listOf(live)))
+    }
+}
