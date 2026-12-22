@@ -1425,7 +1425,7 @@ private class ChartBridge(
                 val changed = prev == null || (!prev.on && r.on) || prev.copy(on = r.on) != r
                 if (!st.has(r.id) || changed) {
                     st.put(r.id, com.coinfloat.app.alerts.AlertCursor.reset(st.optJSONObject(r.id),
-                        com.coinfloat.app.alerts.AlertTime.lastClosedOpen(r.interval, now), com.coinfloat.app.alerts.AlertCursor.sameTarget(prev, r)))
+                        com.coinfloat.app.alerts.AlertTime.lastClosedOpen(com.coinfloat.app.alerts.AlertTime.key(r.symbol, r.interval), now), com.coinfloat.app.alerts.AlertCursor.sameTarget(prev, r)))
                 }
             }
             store.saveRules(rules)
