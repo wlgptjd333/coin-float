@@ -27,6 +27,21 @@ object HttpClients {
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
     }
+    /** How long the chart page waits for a request it hands the app (inst.js cbFetch): it gives up after this. */
+    const val PAGE_PROXY_LIMIT_MS = 25_000L
+
+    /**
+     * The client for the chart page's Coinbase requests (only the page's allowed URL, no redirects). OkHttp's own limits
+     * are per step (connect 8 s, each read 15 s), so an answer that trickled in kept the call, a connection and a thread
+     * busy for minutes after the page had given up and thrown the answer away; the whole call now ends when the page does.
+     */
+    fun pageProxyClient(base: OkHttpClient): OkHttpClient = base.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(PAGE_PROXY_LIMIT_MS, TimeUnit.MILLISECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 }
 
 /**
