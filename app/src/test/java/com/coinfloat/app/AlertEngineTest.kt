@@ -55,6 +55,16 @@ class AlertEngineTest {
     }
 
     @Test
+    fun noPivotWhileTheWindowStillHasWarmUpNaN() {
+        val n = Double.NaN
+        // bar 3 is the lowest of the bars that have values, but the window [0, 6] starts in the warm-up
+        val s = doubleArrayOf(n, n, 4.0, 1.0, 2.0, 3.0, 4.0)
+        assertTrue(!AlertEngine.isPivot(s, 3, 3, 3, high = false))
+        assertTrue(!AlertEngine.isPivot(doubleArrayOf(1.0, 2.0, 3.0, 9.0, 3.0, n, 1.0), 3, 3, 3, high = true))
+        assertTrue(AlertEngine.isPivot(s, 3, 1, 3, high = false))        // window [2, 6] has no NaN
+    }
+
+    @Test
     fun volumeSpikeComparesWithThePreviousAverage() {
         val closes = List(22) { 100.0 }
         assertNotNull(AlertEngine.volumeSpike(bars(closes, vols = List(21) { 10.0 } + 35.0), 3.0))

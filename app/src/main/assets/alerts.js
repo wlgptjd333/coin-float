@@ -781,11 +781,13 @@ function wMacd(close) {
     for (i = 0; i < close.length; i++) line.push(isNaN(f[i]) || isNaN(s[i]) ? NaN : f[i] - s[i]);
     return [line, wEma(line, 9)];
 }
+// AlertEngine.isPivot: any NaN in the window (indicator warm-up) means no pivot, not one judged from fewer bars
 function wIsPivot(src, p, left, right, high) {
-    if (p - left < 0 || p + right >= src.length || isNaN(src[p])) return false;
+    if (p - left < 0 || p + right >= src.length) return false;
     var v = src[p], i;
+    for (i = p - left; i <= p + right; i++) if (isNaN(src[i])) return false;
     for (i = p - left; i <= p + right; i++) {
-        if (i === p || isNaN(src[i])) continue;
+        if (i === p) continue;
         if (high) { if (i < p ? src[i] > v : src[i] >= v) return false; }
         else { if (i < p ? src[i] < v : src[i] <= v) return false; }
     }
