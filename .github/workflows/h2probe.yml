@@ -1,0 +1,14 @@
+name: h2probe
+on: push
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for u in https://fapi.binance.com/fapi/v1/time https://api.hyperliquid.xyz/info; do
+            echo "== $u"
+            curl -s -o /dev/null -w 'http=%{http_version} connect=%{time_connect} tls=%{time_appconnect} total=%{time_total}\n' --http2 "$u" -X GET || true
+            curl -sI --http2 "$u" | head -3 || true
+          done
+          echo "== keepalive/idle"
+          curl -sv --http2 https://fapi.binance.com/fapi/v1/time -o /dev/null 2>&1 | grep -iE "ALPN|HTTP/2|keep-alive|alt-svc" | head
