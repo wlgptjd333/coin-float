@@ -167,10 +167,12 @@ class HyperliquidClient(
         private val restClient: OkHttpClient
             get() = HttpClients.shared
 
-        /** One info request (cancellable on coroutine timeout). */
+        /** One info request (cancellable on coroutine timeout). Fails at once while Hyperliquid asked to wait (429). */
         suspend fun post(body: String, http: OkHttpClient = restClient): String {
+            HttpClients.hyperliquidRest.check()
             val req = Request.Builder().url(INFO_URL).post(body.toRequestBody(JSON_TYPE)).build()
             http.newCall(req).await().use { r ->
+                HttpClients.hyperliquidRest.note(r.code, r.header("Retry-After"))
                 if (!r.isSuccessful) throw Exception("Hyperliquid HTTP ${r.code}")
                 return r.body?.string() ?: throw Exception("Empty body")
             }
@@ -353,14 +355,15 @@ class HyperliquidClient(
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     Log.e(TAG, "WebSocket failure: ${t.message}")
-                    if (isCurrent()) handleDisconnect()
+                    // a 429 on the handshake (too many connections): wait as long as the server asks
+                    if (isCurrent()) handleDisconnect(RateLimitGate.retryAfterMs(response?.code, response?.header("Retry-After")))
                 }
             })
         }
         runCatching { oldWs?.close(1000, "Normal closure") }
     }
 
-    private fun handleDisconnect() {
+    private fun handleDisconnect(minDelayMs: Long = 0L) {
         synchronized(lock) {
             reconnectAttempt = Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
             openedAt = 0L
@@ -371,7 +374,7 @@ class HyperliquidClient(
             _connectionState.value = ConnectionState.RECONNECTING
             cancelReconnectJobLocked()
             reconnectJob = scope.launch {
-                delay(Reconnect.delayMs(reconnectAttempt) + Random.nextLong(0, 500))
+                delay(maxOf(Reconnect.delayMs(reconnectAttempt) + Random.nextLong(0, 500), minDelayMs))
                 reconnectAttempt++
                 if (isActive) initiateConnection(force = true)
             }

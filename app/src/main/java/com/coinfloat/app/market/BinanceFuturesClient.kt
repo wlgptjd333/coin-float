@@ -81,6 +81,15 @@ class BinanceFuturesClient(
         if (isRegionBlock(code)) _regionBlocked.value = true else if (code in 200..299) _regionBlocked.value = false
     }
 
+    /** One REST GET to fapi. Fails at once while Binance asked to wait (429/418); every answer is noted. */
+    private suspend fun get(url: String): Response {
+        HttpClients.binanceRest.check()
+        val response = httpClient.newCall(Request.Builder().url(url).get().build()).await()
+        noteHttp(response.code)
+        HttpClients.binanceRest.note(response.code, response.header("Retry-After"))
+        return response
+    }
+
     private val _tradeEvents = MutableSharedFlow<AggTradeEvent>(
         replay = 0,
         extraBufferCapacity = 64,
@@ -253,7 +262,8 @@ class BinanceFuturesClient(
                             }
                             return
                         }
-                        handleDisconnect()
+                        // 429/418 on the handshake: too many connections from this IP; wait as long as Binance asks
+                        handleDisconnect(minDelayMs = RateLimitGate.retryAfterMs(response?.code, response?.header("Retry-After")))
                     }
                 }
             })
@@ -263,7 +273,7 @@ class BinanceFuturesClient(
 
     /** [silent]: the watchdog gave up on a socket that is open but says nothing; it is dropped now, so a late failure
      *  of that socket cannot push the scheduled reconnect back. */
-    private fun handleDisconnect(silent: Boolean = false) {
+    private fun handleDisconnect(silent: Boolean = false, minDelayMs: Long = 0L) {
         var stale: WebSocket? = null
         synchronized(lock) {
             reconnectAttempt = Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
@@ -271,7 +281,7 @@ class BinanceFuturesClient(
             if (silent) stale = detachWebSocketLocked()
             if (!isPaused) {
                 _connectionState.value = ConnectionState.RECONNECTING
-                scheduleReconnectLocked()
+                scheduleReconnectLocked(minDelayMs)
             } else {
                 _connectionState.value = ConnectionState.DISCONNECTED
             }
@@ -279,12 +289,12 @@ class BinanceFuturesClient(
         closeQuietly(stale)
     }
 
-    private fun scheduleReconnectLocked() {
+    private fun scheduleReconnectLocked(minDelayMs: Long) {
         cancelReconnectJobLocked()
         reconnectJob = scope.launch {
             val baseDelay = calculateBackoff(reconnectAttempt)
             val jitter = Random.nextLong(0, 500)
-            val totalDelay = baseDelay + jitter
+            val totalDelay = maxOf(baseDelay + jitter, minDelayMs)
             Log.d(TAG, "Reconnecting in ${totalDelay}ms (attempt $reconnectAttempt)")
             delay(totalDelay)
             reconnectAttempt++
@@ -513,13 +523,7 @@ class BinanceFuturesClient(
     }
 
     suspend fun fetchExchangeInfo(): List<SymbolInfo> = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(EXCHANGE_INFO_URL)
-            .get()
-            .build()
-
-        httpClient.newCall(request).await().use { response ->
-            noteHttp(response.code)
+        get(EXCHANGE_INFO_URL).use { response ->
             if (!response.isSuccessful) {
                 throw Exception("Failed to fetch exchangeInfo: HTTP ${response.code}")
             }
@@ -580,9 +584,7 @@ class BinanceFuturesClient(
         interval: String = "15m",
         limit: Int = 30
     ): List<KlineItem> = withContext(Dispatchers.IO) {
-        val url = "https://fapi.binance.com/fapi/v1/klines?symbol=${symbol.uppercase()}&interval=$interval&limit=$limit"
-        val request = Request.Builder().url(url).get().build()
-        httpClient.newCall(request).await().use { response ->
+        get("https://fapi.binance.com/fapi/v1/klines?symbol=${symbol.uppercase()}&interval=$interval&limit=$limit").use { response ->
             if (!response.isSuccessful) {
                 throw Exception("Failed to fetch klines: HTTP ${response.code}")
             }
@@ -611,11 +613,8 @@ class BinanceFuturesClient(
     }
 
     suspend fun fetch24hTicker(symbol: String): Ticker24h? = withContext(Dispatchers.IO) {
-        val url = "https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol.uppercase()}"
-        val request = Request.Builder().url(url).get().build()
         try {
-            httpClient.newCall(request).await().use { response ->
-                noteHttp(response.code)
+            get("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol.uppercase()}").use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val body = response.body?.string() ?: return@withContext null
                 parse24hTicker(body)
@@ -630,9 +629,7 @@ class BinanceFuturesClient(
 
     /** Every contract's 24 h price change and turnover in one request (the market list). */
     suspend fun fetchAllTickers(): List<MarketTicker> = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url("https://fapi.binance.com/fapi/v1/ticker/24hr").get().build()
-        httpClient.newCall(request).await().use { response ->
-            noteHttp(response.code)
+        get("https://fapi.binance.com/fapi/v1/ticker/24hr").use { response ->
             if (!response.isSuccessful) throw Exception("Failed to fetch tickers: HTTP ${response.code}")
             parseAllTickers(response.body?.string() ?: throw Exception("Empty body"))
         }
@@ -654,9 +651,7 @@ class BinanceFuturesClient(
 
     /** Every contract's current funding rate (in %, e.g. 0.01 = 0.01%) in one request, for the home market radar. */
     suspend fun fetchAllFundingRates(): Map<String, Double> = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url("https://fapi.binance.com/fapi/v1/premiumIndex").get().build()
-        httpClient.newCall(request).await().use { response ->
-            noteHttp(response.code)
+        get("https://fapi.binance.com/fapi/v1/premiumIndex").use { response ->
             if (!response.isSuccessful) throw Exception("Failed to fetch premiumIndex: HTTP ${response.code}")
             parseAllFundingRates(response.body?.string() ?: throw Exception("Empty body"))
         }
@@ -699,10 +694,8 @@ class BinanceFuturesClient(
     }
 
     suspend fun fetchFundingInfo(symbol: String): FundingInfo? = withContext(Dispatchers.IO) {
-        val url = "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol.uppercase()}"
-        val request = Request.Builder().url(url).get().build()
         try {
-            httpClient.newCall(request).await().use { response ->
+            get("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol.uppercase()}").use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val body = response.body?.string() ?: return@withContext null
                 parseFundingInfo(body)
