@@ -2365,7 +2365,12 @@ var DR = {
         });
         this.hist = { past: [], future: [], snap: JSON.stringify(this.list) };
         this.nextId = this.list.reduce(function (m, d) { return Math.max(m, d.id || 0); }, 0) + 1;
-        this.sel = null; this.draft = null; this.measure = null; this.redraw();
+        this.sel = null; this.draft = null; this.measure = null;
+        // the last coin's selection bar, armed delete-all and half-done gesture belong to drawings that are gone now
+        gesture = null;
+        if (trashArmed) { clearTimeout(trashArmed); trashArmed = null; }
+        if (this.tool) setTool(this.tool); else refreshRail();
+        this.redraw();
     },
     save: function (noHist) {
         // every change becomes a step that ↶ can take back (50 per coin)
