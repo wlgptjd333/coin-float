@@ -216,3 +216,22 @@ test('the Hyperliquid socket is reconnected once two pings went unanswered', fun
     assert.equal(ctx.resynced, 1, 'reopened: the candles missed are fetched');
     assert.ok(t0 > 0);
 });
+
+// ---- Hyperliquid coin names ---------------------------------------------------------------------------------------
+test('opening a Hyperliquid coin asks for the market list once, however many parts need the name at once', async function () {
+    var posts = [];
+    var n = net(function (url, o) {
+        posts.push(JSON.parse(o.body));
+        return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ universe: [{ name: 'BTC' }, { name: 'kPEPE' }] }); } });
+    });
+    vm.runInContext('var HL_INFO = "https://api.hyperliquid.xyz/info";' + slice('var hlCoins = {};', 'function symLabel') + '\nthis.hlCoin = hlCoin;', n);
+    var names = await Promise.all([n.hlCoin('HL-KPEPE'), n.hlCoin('HL-KPEPE'), n.hlCoin('HL-BTC'), n.hlCoin('HL-KPEPE')]);
+    assert.deepEqual(names, ['kPEPE', 'kPEPE', 'BTC', 'kPEPE']);
+    assert.equal(posts.length, 1);
+    assert.equal(await n.hlCoin('HL-KPEPE'), 'kPEPE'); assert.equal(posts.length, 1);       // known now
+    // a coin the list lacks: asked once, not on every call
+    assert.equal(await n.hlCoin('HL-GONE'), 'GONE'); assert.equal(await n.hlCoin('HL-GONE'), 'GONE');
+    assert.equal(posts.length, 2);
+    // another market (HIP-3 dex) has its own list
+    await n.hlCoin('HL-XYZ-TSLA'); assert.deepEqual(posts[2], { type: 'meta', dex: 'xyz' });
+});

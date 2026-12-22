@@ -4722,13 +4722,24 @@ function hlGuess(key) { var p = key.slice(3).split('-'); return p.length > 1 ? p
 function hlPost(body) {
     return netJson(HL_INFO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
+// The market's list (meta, tens of KB) is asked once at a time per market: opening a coin needs its name in 3-4 places at
+// once (title, candles, 24h figures, summary strip) and each used to post its own request. A coin the list does not
+// have is not asked about again for 10 minutes (it was asked on every call).
+var hlMeta = {}, hlMiss = {};
 function hlCoin(key) {
     if (hlCoins[key]) return Promise.resolve(hlCoins[key]);
     var guess = hlGuess(key), dex = guess.indexOf(':') > 0 ? guess.split(':')[0] : '';
-    return hlPost(dex ? { type: 'meta', dex: dex } : { type: 'meta' }).then(function (m) {
+    if (Date.now() - (hlMiss[key] || 0) < 600000) return Promise.resolve(guess);
+    var p = hlMeta[dex] || (hlMeta[dex] = hlPost(dex ? { type: 'meta', dex: dex } : { type: 'meta' }).then(function (m) {
+        delete hlMeta[dex];
         ((m && m.universe) || []).forEach(function (a) { if (a && a.name) hlCoins[hlKey(a.name)] = a.name; });
-        return hlCoins[key] || guess;
-    }, function () { return guess; });
+        return true;
+    }, function () { delete hlMeta[dex]; return false; }));
+    return p.then(function (listed) {
+        if (hlCoins[key]) return hlCoins[key];
+        if (listed) hlMiss[key] = Date.now();
+        return guess;
+    });
 }
 function symLabel(sym) {
     var v = venueOf(sym);
