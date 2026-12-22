@@ -21,9 +21,11 @@ object AlertRetry {
     /**
      * How long to wait before repeat number [count] (0 = the first), null for no repeat. Candles of an hour and up get all
      * three. Shorter ones have a next close soon: one repeat, and only when the connection worked, so an offline phone
-     * is not woken for them.
+     * is not woken for them. None when the candle before was missed too ([missedBefore]): a rule that can never get its
+     * candle (a delisted coin, a market without candles) would otherwise wake the phone three more times every hour.
      */
-    fun delayFor(misses: List<Miss>, count: Int): Long? {
+    fun delayFor(misses: List<Miss>, count: Int, missedBefore: Boolean = false): Long? {
+        if (missedBefore) return null
         val tries = when {
             misses.any { it.length >= LONG_MS } -> DELAYS.size
             misses.any { it.answered } -> 1
@@ -40,12 +42,17 @@ object AlertRetry {
             return
         }
         // the count belongs to the candle that is waited for: the longest one, so a 5m close does not restart a 4h count
-        val candle = misses.maxByOrNull { it.length }!!.candle
-        val count = if (p.getLong(KEY_CANDLE, -1L) == candle) p.getInt(KEY_COUNT, 0) else 0
-        val delay = delayFor(misses, count)
+        val longest = misses.maxByOrNull { it.length }!!
+        val candle = longest.candle
+        val stored = p.getLong(KEY_CANDLE, -1L)                      // cleared by every check that missed nothing
+        val count = if (stored == candle) p.getInt(KEY_COUNT, 0) else 0
+        val delay = delayFor(misses, count, missedBefore(stored, longest))
         p.edit().putLong(KEY_CANDLE, candle).putInt(KEY_COUNT, count + 1)
             .putLong(KEY_AT, if (delay == null) 0L else now + delay).commit()
     }
+
+    /** The candle before [miss] was missed as well and never came: [stored] is still the one before it. */
+    fun missedBefore(stored: Long, miss: Miss): Boolean = stored >= 0 && stored == miss.candle - miss.length
 
     /** When the planned repeat is due, null without one. */
     fun pending(context: Context, now: Long): Long? =
