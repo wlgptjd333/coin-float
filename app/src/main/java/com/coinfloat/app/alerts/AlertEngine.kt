@@ -392,10 +392,15 @@ object AlertEngine {
     /**
      * A price level or a line drawn on the chart: (t1, p1) - (t2, p2), times in ms, extended both ways; a horizontal line
      * has p1 == p2. Fires when the newest close is on the other side of the line than the close before it.
+     * `from` / `to` (ms, 0 = no end) keep it to the part that is drawn: a ray runs only one way from its start, a
+     * horizontal ray only right of its point. Both candles of the cross have to open inside.
      */
-    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, intervalMs: Long, up: Boolean, down: Boolean, label: String, log: Boolean = false, emaFilter: Boolean = false): Signal? {
+    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, intervalMs: Long, up: Boolean, down: Boolean, label: String, log: Boolean = false, emaFilter: Boolean = false,
+                  from: Long = 0L, to: Long = 0L): Signal? {
         val n = bars.size
         if (n < 2) return null
+        if (from > 0L && bars[n - 2].openTime < from) return null
+        if (to > 0L && bars[n - 1].openTime > to) return null
         fun at(t: Long): Double = when {
             t1 == t2 || p1 == p2 -> p1
             log && p1 > 0.0 && p2 > 0.0 -> p1 * Math.pow(p2 / p1, (t - t1).toDouble() / (t2 - t1).toDouble())

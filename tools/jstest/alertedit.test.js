@@ -46,3 +46,24 @@ test('a drawn line\'s alert follows the line, its log scale included', function 
     assert.ok(e.lineMove(r, Object.assign({}, l, { p2: 120, log: true })));
     assert.strictEqual(r.p2, 120);
 });
+
+test('the part of a drawing a line alert watches, as chart.js draws it', function () {
+    var e = edit(), span = function (d) { return JSON.parse(JSON.stringify(e.lineSpan(d))); };
+    var a = { time: 1000, price: 1 }, left = { time: 400, price: 2 }, right = { time: 1600, price: 2 };
+    assert.deepStrictEqual(span({ type: 'ray', a: a, b: right }), { from: 1000000, to: 0 });   // from a, through b, on to the right
+    assert.deepStrictEqual(span({ type: 'ray', a: a, b: left }), { from: 0, to: 1000000 });    // a ray drawn to the left ends at a
+    assert.deepStrictEqual(span({ type: 'ray', a: a, b: { time: 1000, price: 2 } }), { from: 0, to: 0 });
+    assert.deepStrictEqual(span({ type: 'hray', a: a }), { from: 1000000, to: 0 });            // right of its point
+    assert.deepStrictEqual(span({ type: 'hline', a: a }), { from: 0, to: 0 });
+    assert.deepStrictEqual(span({ type: 'trend', a: a, b: left }), { from: 0, to: 0 });         // trend lines: no ends (as before)
+});
+
+test('a moved ray carries the part that is drawn', function () {
+    var e = edit(), r = w({ t1: 1000, p1: 100, t2: 5000, p2: 110, log: false });
+    var l = { t1: 1000, p1: 100, t2: 5000, p2: 110, log: false, from: 0, to: 0 };
+    assert.ok(!e.lineMove(r, l));                                                  // an old rule without the fields: no ends
+    assert.ok(e.lineMove(r, Object.assign({}, l, { from: 1000 })));
+    assert.strictEqual(r.from, 1000);
+    assert.ok(e.lineMove(r, Object.assign({}, l, { to: 1000 })));                  // turned to the left
+    assert.deepStrictEqual([r.from, r.to], [0, 1000]);
+});

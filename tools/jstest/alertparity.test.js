@@ -60,6 +60,16 @@ test('exh with both sides and rsiFilter keeps the high when the low fails RSI (A
     assert.strictEqual(g.dir, -1);
 });
 
+test('a line alert stays on the part that is drawn (AlertEngineTest.lineCrossStaysOnThePartThatIsDrawn)', function () {
+    var e = engine(), m = 60000, bars = [100, 101, 102, 104].map(function (c, i, cs) {
+        var o = i ? cs[i - 1] : c; return { t: i * m, o: o, h: Math.max(o, c) + 0.1, l: Math.min(o, c) - 0.1, c: c, v: 10, tb: 5 };
+    });
+    var cross = function (from, to) { return !!e.run({ kind: 'line', interval: '1m', t1: 0, p1: 103, t2: 0, p2: 103, up: true, down: true, from: from, to: to }, bars); };
+    assert.deepStrictEqual([cross(0, 0), cross(2 * m, 0), cross(3 * m, 0), cross(10 * m, 0), cross(0, 3 * m), cross(0, 2 * m)],
+        [true, true, false, false, true, false]);
+    assert.strictEqual(!!e.run({ kind: 'line', interval: '1m', t1: 0, p1: 103, t2: 0, p2: 103, up: true, down: true }, bars), true);
+});
+
 test('prices in alert texts do not depend on the coin on the chart', function () {
     var e = engine();
     assert.deepStrictEqual([96821.25, 3261.8, 100, 1.5, 0.01234, 0.00000812].map(e.fmt), ['96,821.3', '3,261.8', '100', '1.5', '0.01234', '0.00000812']);
