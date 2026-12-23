@@ -165,6 +165,10 @@ CF.defineSettings('liqmap', {
 var OI_PERIOD = { '1m': '5m', '3m': '5m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '12h': '12h', '1d': '1d', '3d': '1d', '1w': '1d', '1M': '1d' };
 var PERIOD_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '12h': 43200, '1d': 86400 };
 var oi = { pts: [], lv: [], timer: null, seq: 0, lastT: 0, lastVal: null, prevVal: null, key: '', newest: 0, whole: false };
+// The pane's latest live open interest: the summary strip shows the same figure, and asked the same address itself every
+// minute while the pane polled it every 20-60 s. It takes this one when it is fresh enough (maxAge ms).
+var oiNow = null;
+CF.oiLast = function (sym, maxAge) { return oiNow && oiNow.sym === sym && Date.now() - oiNow.at < maxAge ? oiNow : null; };
 // Coming back to the app, the coin or the interval downloaded the 500 samples (and on short intervals up to 8 pages of
 // Bybit's older ones) every time. Binance adds one sample per period, stamped with the period's start: while the kept
 // history already holds the sample of the period we are in, the exchange has nothing newer, and it is used again.
@@ -353,6 +357,7 @@ CF.registerFeature('oi', {
             getJson(FAPI + '/fapi/v1/openInterest?symbol=' + sym).then(function (r) {
                 if (seq !== oi.seq || !oi.pts.length) return;
                 var t = candleStartOf(Date.now() / 1000), coin = +r.openInterest, px = lastPrice();
+                if (coin > 0) oiNow = { sym: sym, coin: coin, at: Date.now() };     // the summary strip reads it (CF.oiLast)
                 if (t == null || !(coin > 0) || !(px > 0)) return;
                 var usd = coin * px, last = oi.lv[oi.lv.length - 1];
                 if (last && last.time === t) { last.coin = coin; last.usd = usd; } else oi.lv.push({ time: t, coin: coin, usd: usd });
@@ -2252,16 +2257,24 @@ function fundLoad() {
     }
     fundPred();
 }
+// The predicted rate and the next funding time come from the mark price stream (pushed every 3 s, CF.markSub); the
+// minute poll asks premiumIndex only while that stream has said nothing for a while (it used to ask every minute).
 function fundPred() {
-    var sym = CF.symbol(), seq = fund.seq;
+    var sym = CF.symbol(), seq = fund.seq, v = CF.markLast && CF.markLast(sym);
+    if (v) { fundApply(sym, v.rate, v.next); return; }
     getJson(FAPI + '/fapi/v1/premiumIndex?symbol=' + sym).then(function (r) {
         if (seq !== fund.seq) return;
-        var was = fund.next;
-        fund.pred = +r.lastFundingRate; fund.next = +r.nextFundingTime;
-        if (was && fund.next !== was) { FUND_KEEP.del(sym); fund.expect = was; fund.tries = 0; fund.retryAt = Date.now() + 60000; fundLoad(); }   // a funding was settled: take it into the history
-        var o = CF.subSeries('fund'); if (o) CF.styleSubs();
-        CF.scheduleLegend();
+        fundApply(sym, +r.lastFundingRate, +r.nextFundingTime);
     }).catch(function () { /* next poll */ });
+}
+function fundApply(sym, rate, next) {
+    if (sym !== CF.symbol() || !isFinite(rate) || !(next > 0)) return;
+    var was = fund.next, shown = fund.pred == null ? '' : (fund.pred * 100).toFixed(4);
+    fund.pred = rate; fund.next = next;
+    if (was && fund.next !== was) { FUND_KEEP.del(sym); fund.expect = was; fund.tries = 0; fund.retryAt = Date.now() + 60000; fundLoad(); }   // a funding was settled: take it into the history
+    // the 예상 line is drawn again only when its figure changes (the stream pushes every 3 s, mostly the same 4 decimals)
+    if ((rate * 100).toFixed(4) !== shown) { var o = CF.subSeries('fund'); if (o) CF.styleSubs(); }
+    CF.scheduleLegend();
 }
 function fmtRate(v) { return (v >= 0 ? '+' : '') + v.toFixed(4) + '%'; }
 // legend text at a readable contrast, like every other legend colour (raw yellow was faint on the light theme)
@@ -2292,7 +2305,10 @@ CF.registerSub('fund', {
 });
 CF.registerFeature('fund', {
     start: function () {
-        fund.fails = 0; fundLoad();
+        fund.fails = 0;
+        var msym = CF.symbol();
+        if (CF.markSub) CF.markSub('fund', msym, function (v) { if (fund.timer) fundApply(msym, v.rate, v.next); });
+        fundLoad();
         fund.timer = setInterval(function () {
             if (document.hidden || !CF.active()) return;
             if (((fund.fails && !fund.list.length) || fund.expect) && Date.now() >= fund.retryAt) fundLoad(); else fundPred();
@@ -2300,6 +2316,7 @@ CF.registerFeature('fund', {
     },
     stop: function () {
         if (fund.list.length && fund.next) FUND_KEEP.set(fund.sym, { list: fund.list, hours: fund.hours, next: fund.next, pred: fund.pred });
+        if (CF.markUnsub) CF.markUnsub('fund');
         fund.seq++; clearInterval(fund.timer); fund.timer = 0; fund.list = []; fund.pred = null; fund.next = 0; fund.expect = 0;
     }
 });

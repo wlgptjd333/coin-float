@@ -15,7 +15,7 @@ function stripsCtx() {
               venueOf: function (s) { return /^HL-/.test(s) ? 'hl' : 'bn'; }, hlCoins: {}, hlGuess: function (s) { return s.slice(3); } };
     var CF = { _: _, C: { up: '#0f0', down: '#f00' }, LS: { get: function (k, d) { return d; }, set: noop },
         S: function (k) { return k === 'chart' ? { stats: true } : { mode: 'off', layout: 'row', show: 'both' }; }, setCfg: noop, defineSettings: noop,
-        streams: { market: { sub: noop, unsub: noop } }, hlCoin: never, hlPost: never, json: never, fetch: never,
+        streams: { market: { sub: noop, unsub: noop } }, markSub: noop, markUnsub: noop, markLast: function () { return null; }, hlCoin: never, hlPost: never, json: never, fetch: never,
         fmtPrice: String, fmtVol: String, pad2: function (n) { return (n < 10 ? '0' : '') + n; },
         noteRow: fakeEl, toast: noop, bridge: noop, openSettings: noop, active: function () { return true; }, symbol: function () { return 'HL-BTC'; } };
     var ctx = { window: { CF: CF, addEventListener: noop, innerWidth: 400 }, document: { hidden: false, createElement: fakeEl }, Math: Math, Date: Date,
