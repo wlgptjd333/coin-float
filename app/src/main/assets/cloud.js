@@ -26,15 +26,6 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 var session = null, idToken = null, idExpires = 0, pollTimer = 0;
 function loadSession() {
     if (!hasNativeAuth) return lsGet(SESSION_KEY);
-    // One-time seamless migration from legacy WebView localStorage into Android Keystore
-    var legacy = lsGet(SESSION_KEY);
-    if (legacy && legacy.uid && legacy.refresh) {
-        try {
-            if (B.authSessionSave(JSON.stringify({ uid: legacy.uid, email: legacy.email || '', refresh: legacy.refresh })) === '1') {
-                lsSet(SESSION_KEY, null);
-            }
-        } catch (e) { /* keep reading keystore below */ }
-    }
     var raw = '';
     try { raw = B.authSessionGet('') || ''; } catch (e) { raw = ''; }
     if (raw) {
@@ -484,8 +475,8 @@ var SETTLE_MS = 3000;
 function settled(st) { return !st.settleAt || Date.now() - st.settleAt >= SETTLE_MS; }
 function settle(doc, st, text, hash) {
     if (doc.name === 'chart' && CF._syncDirty) {
-        // the copy just taken was changed by this page as it started (a default changed since it was saved, DEFAULT_CHANGES,
-        // or a removed feature's leftovers, tidyRemoved, in chart.js): this device's result goes up instead of counting as the cloud's
+        // the copy just taken was changed by this page as it started (a default changed since it was saved, DEFAULT_CHANGES
+        // in chart.js): this device's result goes up instead of counting as the cloud's
         CF._syncDirty = false;
         var s = state.docs[doc.name] = { rev: st.rev, ut: st.ut, hash: '', base: st.base };
         saveState();

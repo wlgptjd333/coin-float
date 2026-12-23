@@ -10,12 +10,6 @@ import org.junit.Test
 
 /** The notification shows one short line under the title (1.92.0). */
 class AlertNotifyTextTest {
-    @Test fun olderDetailIsCutToOneLine() {
-        assertEquals("가격 저점 ↓ · RSI 저점 ↑", AlertEvent.oldBrief("가격 저점 ↓ · RSI 저점 ↑ (7봉 간격)"))
-        assertEquals("a · b", AlertEvent.oldBrief("a · b · c\nsecond line"))
-        assertEquals("RSI 65.0 → 71.2", AlertEvent.oldBrief("RSI 65.0 → 71.2"))
-    }
-
     /** The same strings as tools/jstest/alertnotify.test.js (alerts.js eventTitle / eventText). */
     @Test fun titleNamesCoinIntervalAndEvent() {
         val e = AlertEvent("r", "BTCUSDT", "5m", 0, 0, "거래량 4.5배", "+0.52% · 96,821.2")
@@ -38,16 +32,12 @@ class AlertNotifyTextTest {
         assertEquals("연장선", AlertEngine.lineName("연장선", flat = false))
     }
 
-    @Test fun olderEventsWithoutBrief() {
-        // stored before 1.92.0: a long detail and a marker, no brief
-        val old = AlertEvent.fromJson(JSONObject().put("ruleId", "r").put("symbol", "BTCUSDT").put("interval", "15m").put("title", "t")
-            .put("detail", "거래량 평균의 3배로 신저가 · RSI 30 · 🚫 추격 숏 금지\n되돌림 구간").put("marker", "m"))
-        assertEquals("거래량 평균의 3배로 신저가 · RSI 30", AlertNotifier.contentText(old))
-        val again = old.toJson()
-        assertFalse(again.has("detail")); assertFalse(again.has("marker"))
-        assertEquals(old, AlertEvent.fromJson(again))
-        // a brief wins over an old detail
-        val now = AlertEvent.fromJson(JSONObject(again.toString()).put("brief", "신저가 97,100 · 꼬리 45% 회복").put("detail", "x · y"))
-        assertEquals("신저가 97,100 · 꼬리 45% 회복", AlertNotifier.contentText(now))
+    @Test fun anEventKeepsOnlyItsOwnFields() {
+        val e = AlertEvent.fromJson(JSONObject().put("ruleId", "r").put("symbol", "BTCUSDT").put("interval", "15m").put("title", "t")
+            .put("brief", "신저가 97,100 · 꼬리 45% 회복").put("detail", "x · y"))
+        assertEquals("신저가 97,100 · 꼬리 45% 회복", AlertNotifier.contentText(e))
+        val again = e.toJson()
+        assertFalse(again.has("detail"))
+        assertEquals(e, AlertEvent.fromJson(again))
     }
 }
