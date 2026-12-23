@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.139] - 2026-12-23
+
+- 빌드: 곧 없어질 설정(resourceConfigurations)을 새 방식(localeFilters)으로 바꿈. 앱에는 한국어 글자만 그대로 들어가요.
+
 ## [1.99.138] - 2026-12-23
 
 ### 다듬음
