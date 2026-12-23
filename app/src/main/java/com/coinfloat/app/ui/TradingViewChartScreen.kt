@@ -1025,7 +1025,7 @@ private fun MarketRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (rank != null) {
-            Text("$rank", color = MutedText, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(28.dp))
+            Text("$rank", color = MutedText, fontSize = 12.sp, modifier = Modifier.width(28.dp))
         }
         com.coinfloat.app.ui.components.CoinAvatar(info?.baseAsset ?: Exchange.baseOf(symbol), size = 28)
         Spacer(Modifier.width(10.dp))
@@ -1053,7 +1053,7 @@ private fun MarketRow(
                 text = ticker?.let { PriceFormatter.formatPrice(java.math.BigDecimal.valueOf(it.price), info?.tickSize) } ?: "—",
                 color = MainText,
                 fontSize = 14.sp,
-                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 maxLines = 1
             )
             val change = ticker?.changePercent?.let(::shownPercent)
@@ -1070,7 +1070,7 @@ private fun MarketRow(
                 },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 maxLines = 1
             )
         }

@@ -21,9 +21,14 @@ object ChartInterval {
 
     fun isValid(interval: String): Boolean = interval in valid
 
-    /** Label as the chart's interval bar shows it: minutes/hours as is, days and weeks capitalised ("1D"), "1M" month. */
-    fun label(interval: String): String =
-        if (interval.endsWith("d") || interval.endsWith("w")) interval.uppercase() else interval
+    /** Label as the chart's interval bar shows it: "15m" → "15분", "1M" → "1달". */
+    fun label(interval: String): String = interval.dropLast(1) + when (interval.last()) {
+        'm' -> "분"
+        'h' -> "시간"
+        'd' -> "일"
+        'w' -> "주"
+        else -> "달"
+    }
 
     /** "04:12", "1:04:12", or "2일 03:15" for multi-day candles. Never negative. */
     fun formatTimeLeft(ms: Long): String {
