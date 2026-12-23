@@ -326,7 +326,7 @@ var interval = normInterval(LS.get('interval', '15m'));
 var chartType = LS.get('type', 'candle');                       // candle | ha | line | area
 var DEFAULT_IND = {
     vol: true, ma: false, ema: true, boll: false, rsi: true, macd: false,
-    cvd: true, oi: false, liq: true, trades: false, depth: false, heat: false, liqmap: false, bidask: false, vp: false,
+    cvd: true, oi: false, liq: true, depth: false, heat: false, liqmap: false, vp: false,
     vwap: true, st: false, fp: false, dom: false, xex: false, fund: false, lsr: false, whale: false, cbp: false, dvol: false,
     exh: true, levels: false, auto: false
 };
@@ -2679,7 +2679,7 @@ function axisViews() {
     return out;
 }
 // Paint the main series' last-price badge on the price axis's top pane layer so it stays above all indicator axis labels
-// (MA, auto-analysis S/R, bid/ask, etc.) while remaining below the crosshair badge.
+// (MA, auto-analysis S/R, etc.) while remaining below the crosshair badge.
 function drawLastPriceAxis(target) {
     if (!S('chart').lastLine || !candles.length) { lastPriceAxisY = null; return; }
     var ms = mainSeries(); if (!ms || ms !== layerSeries) { lastPriceAxisY = null; return; }
@@ -4542,7 +4542,7 @@ function renderLegend() {
 // crosshair candle); a tap on a row shows hide (eye), settings and remove. A hidden indicator keeps its row, dimmed.
 var legendSel = null, legendSelT = 0, legendItemHooks = [];
 var LEG_NAME = { ma: 'MA', ema: 'EMA', boll: 'BB', vwap: 'VWAP', st: 'Supertrend', vp: 'VP' };
-var FEAT_NAME = { fp: 'Footprint', bidask: 'Bid/Ask', trades: 'Big Trades', depth: 'Depth', heat: 'Heatmap', liqmap: 'Liq Map', dom: 'DOM',
+var FEAT_NAME = { fp: 'Footprint', depth: 'Depth', heat: 'Heatmap', liqmap: 'Liq Map', dom: 'DOM',
     xex: 'Multi-Ex', liq: 'Liquidations', fund: 'Funding', lsr: 'L/S Ratio', cbp: 'CB Prem', dvol: 'DVOL', oi: 'OI', cvd: 'CVD' };
 var EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 var EYE_OFF = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>';
@@ -4702,7 +4702,7 @@ function legendItems(i) {
         }
         out.push(builtinItem(k, name + (v ? ' ' + v : '')));
     });
-    // order-flow features drawn on the price chart (footprint, bid/ask, big trades, heatmap ...), with their own values
+    // order-flow features drawn on the price chart (footprint, heatmap, liquidation map ...), with their own values
     // where they have them; the ones in a pane of their own are handled by that pane's tag
     Object.keys(features).forEach(function (k) {
         var f = features[k]; if (!(k in ind)) return;
@@ -4833,7 +4833,7 @@ chart.subscribeCrosshairMove(function (param) {
     if (crossTime !== prevCrossTime) {
         var was = prevCrossTime; prevCrossTime = crossTime;
         // a bubble's amount shows while the crosshair is on its candle: repaint only when that candle has one
-        if ((ind.liq || ind.trades) && (!window.CF.bubbleHover || CF.bubbleHover(was) || CF.bubbleHover(crossTime))) needRedraw = true;
+        if (ind.liq && (!window.CF.bubbleHover || CF.bubbleHover(was) || CF.bubbleHover(crossTime))) needRedraw = true;
     }
     if (needRedraw) redrawLayers();
     scheduleLegend(); futureLabel(param);
@@ -4978,8 +4978,8 @@ function setPrecision(dec) {
 // ---- REST requests -------------------------------------------------------------------------------------------------
 // Every market-data request has a time limit. On a phone a request can hang for minutes on a connection that died
 // without saying so (a switch between Wi-Fi and mobile data), and whatever waited for it waited with it: the first
-// load's spinner, older history (never asked again while one page was "in flight"), the order book (never rebuilt),
-// the big-trade bubbles (never left their seeding step). read(r), when given, reads the body under the same limit.
+// load's spinner, older history (never asked again while one page was "in flight"), the order book (never rebuilt).
+// read(r), when given, reads the body under the same limit.
 // Binance answers 429 when an IP asks too much, and 418 when it went on asking after that: the ban then grows, from
 // 2 minutes up to 3 days. Every feature asked on its own schedule regardless, so one busy moment could turn into a
 // long ban for the whole app. Until the wait Binance gave (Retry-After) has passed, requests to that host now fail
@@ -5527,7 +5527,7 @@ function nextDelay(o, cap) {
     var d = o.delay || 1000; o.delay = Math.min(d * 2, cap); return d;
 }
 // "Close the order being put together ms after it began" (aggTrades of one market order share a time and a side): the
-// trade-size counter and the big-trade bubbles cleared and set a timer for every new order, so a busy market (50 trades
+// trade-size counter cleared and set a timer for every new order, so a busy market (50 trades
 // a second) cost a clearTimeout and a setTimeout per trade. One timer now stays armed; firing on an order that began
 // later, it waits out only what is left of that order's time. begin() when an order starts, cancel() to stop.
 function orderTimer(ms, flush) {
@@ -5600,7 +5600,7 @@ Stream.prototype.flush = function () {
     if (drop.length) { this.send('UNSUBSCRIBE', drop); drop.forEach(function (n) { delete self.live[n]; }); }
     if (add.length) { this.send('SUBSCRIBE', add); add.forEach(function (n) { self.live[n] = 1; }); }
 };
-// several features can listen to one stream (big trades and the trade engine both read aggTrade): a handler is removed
+// several features can listen to one stream (the day change and the watchlist strip both read miniTicker): a handler is removed
 // with unsub(name, handler); unsub(name) drops every listener
 Stream.prototype.sub = function (name, handler) {
     var list = this.subs[name];
@@ -5970,8 +5970,9 @@ function applyDefaultChanges() {
 // Boot
 // =====================================================================================================
 // What the removed features left on the phone (1.98.7 FVG · harmonics, 1.99.0 Pine Script, options expiry and levels,
-// bar stats): their settings, saved scripts, pane places and profile entries. Writes only when something is there.
-var GONE_IND = { bstat: 1, optexp: 1, optlv: 1 };
+// bar stats, large trades, best bid / ask): their settings, saved scripts, pane places and profile entries. Writes only
+// when something is there.
+var GONE_IND = { bstat: 1, optexp: 1, optlv: 1, trades: 1, bidask: 1 };
 function goneKey(k) { return !!GONE_IND[k] || /^p\d+$/.test(k) || REMOVED_PANES.indexOf(k) >= 0; }
 function tidyRemoved(sets) {
     ['pine', 'bstatJoinV1671'].forEach(function (k) { try { localStorage.removeItem('cf.' + k); } catch (e) { /* storage unavailable */ } });

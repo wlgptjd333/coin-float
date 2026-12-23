@@ -26,8 +26,8 @@ android {
         targetSdk = 36
         // A merge to main that changes versionName releases it (release.yml). A commit message holding "[skip ci]" (a squash
         // that swallowed such a commit, as 1.70.0 did) skips that: merge with a clean message.
-        versionCode = 382
-        versionName = "1.99.130"
+        versionCode = 383
+        versionName = "1.99.131"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

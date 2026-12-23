@@ -6,7 +6,7 @@ var load = require('./load');
 
 function lmCtx(serve) {
     var src = load.read('flow.js');
-    var a = src.indexOf('function lmHours('), b = src.indexOf('// Bid / Ask: best bid and best ask', a);
+    var a = src.indexOf('function lmHours('), b = src.indexOf('// Funding rate: past fundings', a);
     if (a < 0 || b < 0) throw new Error('marker not found in flow.js');
     var now = Date.UTC(2026, 11, 22, 9), timers = [], gets = [], feat = null, sym = 'BTCUSDT', model = [], own = null;
     var ctx = {

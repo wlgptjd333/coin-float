@@ -34,47 +34,6 @@ test('호가 벽: with no walls to show, the wall settings are not offered (they
     assert.ok(shown(def, { walls: 6, labels: false }).indexOf('font') < 0, 'the label size still follows the label switch');
 });
 
-// 최우선 호가선 (flow.js paintBidAsk) with chart.js sideBars as it is: the x of each price label drawn in the chart. Each
-// side bar set on drew its full width on the last paint, unless `drawn` says what it drew.
-function bidAskXs(label, ind, cfg, drawn) {
-    var xs = [], sbx = { ind: ind, S: function (k) { return cfg[k]; } };
-    vm.createContext(sbx);
-    vm.runInContext(cut(load.read('chart.js'), '// The strips the side bars take', 'function legendHit('), sbx);
-    ['depth', 'liqmap', 'vp'].forEach(function (k) {
-        var full = cfg[k] ? 400 * (k === 'vp' ? cfg[k].width : cfg[k].barW) / 100 : 0;
-        sbx.sideDrew(k, drawn ? drawn[k] || 0 : full);
-    });
-    var ctx = {
-        ba: { bid: 100, ask: 101, bq: 1, aq: 1 }, UP: function () { return '#0ECB81'; }, DOWN: function () { return '#F6465D'; },
-        tag: function (c, text, x) { xs.push(x); },
-        CF: {
-            ind: ind, yOf: function (p) { return 300 - p; }, fmtPrice: String, fmtVol: String, hexA: function () { return 'x'; }, sideBars: sbx.sideBars,
-            S: function (k) { return k === 'bidask' ? { label: label, lines: false, font: 10, textA: 80, qty: false, style: 'dotted' } : cfg[k]; }
-        }
-    };
-    vm.createContext(ctx);
-    vm.runInContext(cut(load.read('flow.js'), 'function paintBidAsk(', '// share of resting bid liquidity') + '\nthis.paint = paintBidAsk;', ctx);
-    var fake = { setLineDash: function () {}, beginPath: function () {}, moveTo: function () {}, lineTo: function () {}, stroke: function () {} };
-    ctx.paint(fake, 400, 300);
-    return xs;
-}
-
-test('최우선 호가선: labels in the chart keep clear of the side bars drawn on their own side only', function () {
-    var on = { depth: true }, left = { depth: { bars: true, side: 'left', barW: 15 } }, right = { depth: { bars: true, side: 'right', barW: 15 } };
-    assert.deepEqual(bidAskXs('right', on, right), [332, 332], 'right labels inside the right bars (400 - 60 - 8)');
-    assert.deepEqual(bidAskXs('right', on, left), [394, 394], 'bars on the left do not push the right labels in');
-    assert.deepEqual(bidAskXs('left', on, left), [68, 68], 'left labels sit past the left bars, not on them');
-    assert.deepEqual(bidAskXs('left', on, right), [6, 6]);
-    assert.deepEqual(bidAskXs('left', on, { depth: { bars: false, side: 'left', barW: 15 } }, {}), [6, 6], 'no bars, no walls drawn: at the edge');
-    assert.deepEqual(bidAskXs('left', on, { depth: { bars: false, side: 'left', barW: 15 } }), [68, 68], 'the bars off, the walls drawn: past the walls');
-    assert.deepEqual(bidAskXs('right', {}, right), [394, 394], 'depth off');
-    assert.deepEqual(bidAskXs('right', on, right, {}), [394, 394], 'on, but no bar drawn yet: at the edge');
-    var both = { depth: { bars: true, side: 'right', barW: 15 }, liqmap: { side: 'right', barW: 25 }, vp: { side: 'left', width: 20 } };
-    var all = { depth: true, liqmap: true, vp: true };
-    assert.deepEqual(bidAskXs('right', all, both), [292, 292], 'the widest bars on that side: 예상 청산맵 (400 - 100 - 8)');
-    assert.deepEqual(bidAskXs('left', all, both), [88, 88], '매물대 on the left (80 + 8)');
-});
-
 test('풋프린트: the per-candle POC outline is the theme\'s gold, like the volume profile\'s POC (raw yellow is faint on white)', function () {
     var src = cut(load.read('orderflow.js'), 'function paintFpText(', 'var fpOff = null');
     assert.ok(!/rgba\(240,\s*185,\s*11/.test(src), 'no fixed yellow in the footprint paint');

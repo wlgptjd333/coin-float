@@ -169,11 +169,11 @@ test('a Supertrend flip rebuilds its own line only: the other lines stay held', 
     assert.equal(s.sent[s.sent.length - 1], 119.8, 'Supertrend itself draws its next point after the rebuild');
 });
 
-// ---- the crosshair over the liquidation / large-trade bubbles ------------------------------------------------------------
+// ---- the crosshair over the liquidation bubbles -------------------------------------------------------------------------
 function crossSandbox(hoverAt) {
     var src = load.read('chart.js'), handler = null, calls = { redraw: 0 };
     var ctx = {
-        calls: calls, crossTime: null, prevCrossTime: null, crossY: null, ind: { liq: true, trades: false },
+        calls: calls, crossTime: null, prevCrossTime: null, crossY: null, ind: { liq: true },
         chart: { subscribeCrosshairMove: function (fn) { handler = fn; } },
         nearAxisBadge: function () { return false; }, redrawLayers: function () { calls.redraw++; },
         scheduleLegend: function () {}, futureLabel: function () {}
@@ -196,34 +196,30 @@ test('moving the crosshair repaints the chart only onto or off a candle with a b
     s.move(420);
     assert.equal(s.calls.redraw, 2);
     s.ctx.ind.liq = false; s.move(300);
-    assert.equal(s.calls.redraw, 2, 'neither feature on: nothing to repaint');
+    assert.equal(s.calls.redraw, 2, 'liquidations off: nothing to repaint');
 });
 
 test('the bubbles that can be labelled are known from the last paint', function () {
     var src = load.read('flow.js');
-    var cfg = { liq: { bubbles: true, lpos: 'hover', labelN: 0, font: 9 }, trades: { lpos: 'hover', labelN: 0, font: 9 } };
-    var drawn = { liq: [{ t: 120 }, { t: 610 }], big: [{ t: 905 }] };
+    var cfg = { liq: { bubbles: true, lpos: 'hover', labelN: 0, font: 9 } };
+    var drawn = [{ t: 120 }, { t: 610 }];
     var ctx = {
         CF: { S: function (k) { return cfg[k]; }, crossTime: function () { return null; }, legCol: String },
-        liq: { list: [1], hasMin: false }, big: { list: [1] },
-        liqItems: function (w, h, fn) { drawn.liq.forEach(function (e) { fn(e, 0, 0, 4, 1, cfg.liq, 0, 0); }); },
-        bigItems: function (w, h, fn) { drawn.big.forEach(function (e) { fn(e, 0, 0, 4, 1, cfg.trades, 0, 0); }); },
+        liq: { list: [1], hasMin: false },
+        liqItems: function (w, h, fn) { drawn.forEach(function (e) { fn(e, 0, 0, 4, 1, cfg.liq, 0, 0); }); },
         candleStartOf: function (t) { return Math.floor(t / 60) * 60; },              // 1m candles
         bubbleLabel: function () {}, fmtAmt: String, DOWN: String, UP: String
     };
     vm.createContext(ctx);
-    vm.runInContext(cut(src, '// The times of the bubbles that the last paint', '// ---- other exchanges') + '\n' +
-        cut(src, 'function paintBigLabels(', "CF.registerFeature('trades'"), ctx);
+    vm.runInContext(cut(src, '// The times of the bubbles that the last paint', '// ---- other exchanges'), ctx);
     var fake = {};
-    ctx.paintLiqLabels(fake, 400, 300); ctx.paintBigLabels(fake, 400, 300);
+    ctx.paintLiqLabels(fake, 400, 300);
     assert.equal(ctx.CF.bubbleHover(120), true, 'the candle 120..179 has a liquidation bubble');
     assert.equal(ctx.CF.bubbleHover(600), true);
-    assert.equal(ctx.CF.bubbleHover(900), true, 'and a large trade');
     assert.equal(ctx.CF.bubbleHover(180), false);
     assert.equal(ctx.CF.bubbleHover(null), false);
     cfg.liq.bubbles = false; ctx.paintLiqLabels(fake, 400, 300);
     assert.equal(ctx.CF.bubbleHover(120), false, 'bubbles turned off: the crosshair repaints nothing for them');
-    assert.equal(ctx.CF.bubbleHover(900), true);
 });
 
 // ---- held-back ticks do not copy the series options ----------------------------------------------------------------------
