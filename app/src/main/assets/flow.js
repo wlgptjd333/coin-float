@@ -270,21 +270,19 @@ function oiSearch(arr, end, limit) {
     while (lo <= hi) { var m = (lo + hi) >> 1; if (arr[m].time <= end) { best = m; lo = m + 1; } else hi = m - 1; }
     return best;
 }
-function oiAt(candleT) {                            // last OI sample at or before the candle's end (zero-allocation)
-    var end = candleT + CF.secs() - 1, lv = oi.lv, pts = oi.pts;
-    if (lv.length && end >= lv[0].time) {
-        var bi = oiSearch(lv, end);
-        if (bi >= 0) {
-            var prev = bi > 0 ? lv[bi - 1] : null;
-            if (!prev && pts.length) {
-                var pi = oiSearch(pts, lv[0].time - 1);
-                if (pi >= 0) prev = pts[pi];
-            }
-            return { cur: lv[bi], prev: prev };
-        }
-    }
+// last OI sample at or before `end` (seconds): the live ones from where they start, the history before them
+function oiFind(end) {
+    var lv = oi.lv, pts = oi.pts;
+    if (lv.length && end >= lv[0].time) return lv[oiSearch(lv, end)];
     var idx = oiSearch(pts, end);
-    return idx >= 0 ? { cur: pts[idx], prev: idx > 0 ? pts[idx - 1] : null } : null;
+    return idx >= 0 ? pts[idx] : null;
+}
+// the candle's OI (the last sample at or before its end) and the one it changed from: the sample before it, and never one
+// inside the same candle. On 3d / 1w / 1M candles (daily samples) the legend's change was the last day's while the
+// pane's bar showed the change from the candle before.
+function oiAt(candleT) {
+    var cur = oiFind(candleT + CF.secs() - 1);
+    return cur ? { cur: cur, prev: oiFind(Math.min(cur.time, candleT) - 1) } : null;
 }
 // per-candle change of the OI (the first candle of the history has none)
 function oiDeltas(pts) {
@@ -1712,6 +1710,7 @@ function paintDepth(ctx, w, h) {
     var list = visibleWalls(cfg, pBot, pTop).sort(function (a, b) { return (a.y != null ? a.y : CF.yOf(a.p)) - (b.y != null ? b.y : CF.yOf(b.p)); }), lastLabelY = -99;
     list.forEach(function (wl) {
         var y = wl.y != null ? wl.y : CF.yOf(wl.p); if (y == null || y < 4 || y > h - 4) return;
+        if (CF.sideDrew) CF.sideDrew('depth', maxW);                  // a wall bar takes the strip too, with the depth bars off
         var col = wl.bid ? upC : dnC, rk = wl.rank || (wl.top ? 1 : 2);
         var thick = rk === 1 ? 3.6 : rk === 2 ? 2.6 : 2.0;
         len = Math.max(6, Math.min(1, wl.v / ref) * maxW);
@@ -1791,7 +1790,8 @@ CF.registerFeature('depth', {
         var names = XB.names();
         return h + (names.indexOf('+') < 0 && cfg.xex ? ' <span style="color:' + CF.C.muted + '">· ' + names + '만</span>' : '');
     },
-    start: function () { walls.map.clear(); walls.step = 0; depthView.max = 1; depthView.t = 0; depthView.bins = null; Book.start(); XB.sync(); depthOff = CF.layer('top', paintDepth); },
+    // walls.t / ver from the last run held the first pick back for up to 1.5 s after a quick off / on
+    start: function () { walls.map.clear(); walls.step = 0; walls.t = 0; walls.ver = null; walls.visCache = null; depthView.max = 1; depthView.t = 0; depthView.bins = null; Book.start(); XB.sync(); depthOff = CF.layer('top', paintDepth); },
     stop: function () { if (depthOff) { depthOff(); depthOff = null; } walls.map.clear(); Book.stop(); XB.sync(); if (CF.sideDrew) CF.sideDrew('depth', 0); }
 });
 
@@ -2147,7 +2147,14 @@ function lmBarCol(cfg, c) {
 // price seen since the model was built clear the levels they swept, as step 1 of modelLiq does for the past.
 function lmSwept() {
     var cs = CF.candles(), last = cs.length ? cs[cs.length - 1] : null;
-    if (last && lmap.sym === CF.symbol()) { lmap.lo = Math.min(lmap.lo, last.close); lmap.hi = Math.max(lmap.hi, last.close); }   // the live price (a long candle's low may predate the model)
+    if (last && lmap.sym === CF.symbol()) {
+        lmap.lo = Math.min(lmap.lo, last.close); lmap.hi = Math.max(lmap.hi, last.close);   // the live price (a long candle's low may predate the model)
+        // what the forming candle's low / high reach past where they stood at the last look came after the model: on 4h or
+        // 1d a wick between two paints, which the close alone never showed, left its levels standing
+        var bk = lmap.sym + '|' + (CF.interval ? CF.interval() : '') + '|' + last.time, b = lmap.bar;
+        if (b && b.k === bk) { if (last.low < b.l) lmap.lo = Math.min(lmap.lo, last.low); if (last.high > b.h) lmap.hi = Math.max(lmap.hi, last.high); }
+        lmap.bar = { k: bk, l: last.low, h: last.high };
+    }
     var lo = lmap.lo, hi = lmap.hi;
     for (var i = cs.length - 1; i >= 0 && cs[i].time >= lmap.end; i--) { lo = Math.min(lo, cs[i].low); hi = Math.max(hi, cs[i].high); }
     return { lo: lo, hi: hi };
@@ -2246,10 +2253,12 @@ function paintLiqLevels(ctx, w, h, levels) {
     // the right edge's side bars as drawn (호가 벽 / 매물대 on the right): a full line stops short of them, and runs on when
     // they drew nothing (a guess from the switches alone stopped it beside an empty strip)
     var rightW = !R && cfg.lines === 'full' && CF.sideBars ? Math.max(4, CF.sideBars(w).r) : 4;
+    // the amounts start past every other bar drawn on this edge too (호가 벽 / 매물대 there): at bw + 5 they sat on them
+    var oth = CF.sideBars ? CF.sideBars(w, 'liqmap') : { l: 0, r: 0 }, edge = R ? oth.r : oth.l;
     tops.sort(function (a, b) { return a.rk - b.rk || b.v - a.v; });
     tops.forEach(function (t) {
         var tagCol = CF.legCol ? CF.legCol(t.col) : t.col, rk = t.rk;
-        var lx = R ? w - t.bw - 5 : t.bw + 5, endX = lx;
+        var lx = R ? w - Math.max(t.bw + 5, edge) : Math.max(t.bw + 5, edge), endX = lx;
         if (cfg.labels) {
             var tSize = rk === 1 ? 10 : rk === 2 ? 9 : 8.5;
             ctx.globalAlpha = rk === 1 ? 1 : rk === 2 ? 0.68 : 0.48;
@@ -2300,7 +2309,9 @@ function loadLiqMap() {
         // a paint between the request and its answer cached the old levels' sweep and ranking under the new seq: with the
         // price unchanged since (a quiet market) the keys matched again and the old model stayed on screen
         lmap.levels = modelLiq(oiRows, kl, ls); lmap.swKey = null; lmap.swRes = null; lmap.hotCache = null;
-        lmap.end = kl.length ? Math.max(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;
+        // candles that start where the model's data ends: after the last hour, or after now while that hour is still open
+        // (the later of the two left out the candles in between, and the sweeps in them)
+        lmap.end = kl.length ? Math.min(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym; lmap.bar = null;
         LM_KEEP.set(sym, { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end });
         CF.redraw();
     }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵을 불러오지 못했어요'); });
@@ -2340,7 +2351,7 @@ CF.registerFeature('liqmap', {
         var k = LM_KEEP.get(CF.symbol()), age = k ? Date.now() - k.at : Infinity;
         if (age >= 0 && age < LMAP_MS) {
             lmap.levels = k.levels; lmap.end = k.end; lmap.sym = k.sym;
-            lmap.lo = k.lo != null ? k.lo : Infinity; lmap.hi = k.hi != null ? k.hi : -Infinity;
+            lmap.lo = k.lo != null ? k.lo : Infinity; lmap.hi = k.hi != null ? k.hi : -Infinity; lmap.bar = null;
             CF.redraw();
         } else { loadLiqMap(); age = 0; }
         lmSchedule(LMAP_MS - age);

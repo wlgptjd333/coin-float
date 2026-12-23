@@ -122,9 +122,12 @@ function addBack(fn) {
     b.onclick = function () { goingBack = true; try { fn(); } finally { goingBack = false; } };
     h.insertBefore(b, h.firstChild);
 }
+// A sheet that saves when it closes (a drawing's settings, a note) and is replaced by another without a close first (the
+// app's header, a late reply) is finished as a close: its edits are saved and become a ↶ step, once.
+function endSheet() { var cb = sheetOnClose; sheetOnClose = null; if (cb) cb(); }
 // back: where ‹ leads (none: the sheet was opened from the chart itself, and only closes)
 function openSheet(title, rows, footer, back) {
-    keepY(); settingsKey = null; sheetOnClose = null;
+    endSheet(); keepY(); settingsKey = null;
     var bg = $('sheet_bg'), s = $('sheet');
     var wasOpen = bg.classList.contains('show');
     var prevTitle = sheetTitle();
@@ -168,7 +171,7 @@ function openSheet(title, rows, footer, back) {
         if (!on) return; on = false; g.classList.remove('drag');
         // let go near the bottom, or flicked down: it leaves from where the finger left it
         if (cur < h0 && (cur < 110 || (h0 - cur > 40 && vy > 0.6 && e.timeStamp - lt < 80))) { closeSheet(); return; }
-        if (Math.abs(cur - h0) < 1) return;
+        if (Math.abs(cur - h0) < 1) { applyH(); return; }                              // not a resize: the height it had
         LS.set('sheetH', Math.round(cur / bg.clientHeight * 1000) / 1000);
         mo.h = sheetHeight(); applyH(); sheetMotion();                                       // below the smallest height it glides back up to it
     }
@@ -575,7 +578,7 @@ function helpBox(text) {
 function helpTextOf(key) { return HELP[key] || ''; }
 function openSettings(key, back) {
     var def = SCHEMA[key]; if (!def) return;
-    sheetOnClose = null; keepY();
+    endSheet(); keepY();
     if (settingsKey !== key) tplOpenKey = null;
     var sheet = $('sheet'), keep = settingsKey === key ? sheet.scrollTop : 0;
     settingsKey = key; sheet.innerHTML = '';
@@ -980,12 +983,13 @@ CF.searchBox = function (ph) { return indSearchBox(ph, true); };
 CF._sheets = {
     openSheet: openSheet, closeSheet: closeSheet, syncSheetOpen: syncSheetOpen,
     setOnClose: function (fn) { sheetOnClose = fn; },
+    endSheet: endSheet,
     settingsKey: function () { return settingsKey; },
     openSettings: openSettings, openIndicators: openIndicators, indSearchBox: indSearchBox,
     fldRow: fldRow, swRow: swRow, labelHtml: labelHtml,
     openIntervalPicker: openIntervalPicker, ivFav: function () { return IV_FAV; },
     clearCurTpl: function (key) { if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); } },
-    IND_SETS: IND_SETS, BUILTIN_SETS: BUILTIN_SETS, applyIndSet: applyIndSet,
+    IND_SETS: IND_SETS, BUILTIN_SETS: BUILTIN_SETS, applyIndSet: applyIndSet, cfgTpl: function () { return CFG_TPL; },
     indSetGen: function () { return indSetGen; },
     markUndo: function () { undoAt = Date.now(); }
 };

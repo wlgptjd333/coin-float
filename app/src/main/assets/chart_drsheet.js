@@ -76,6 +76,7 @@ function openTextSheet(d, isNew, back) {
 function openDrawingSettings(d, tab) {
     if (!d) return;
     if (!drEdit || drEdit.d !== d) {
+        SH.endSheet();                                  // the sheet it replaces (another drawing's, a note) is finished first
         var snap = JSON.stringify(d);
         if (isFib(d)) { if (!d.fib) d.fib = JSON.parse(JSON.stringify(fibOf(d))); fibOf(d); }
         drEdit = { d: d, snap: snap, tab: 'style', colorFor: null, tpl: false };
@@ -335,6 +336,7 @@ CF._drsheet = {
     list: openDrawingList,
     text: openTextSheet,
     changed: function () { drChanged(); rerenderDr(); },
+    editing: function () { return !!drEdit; },
     names: DR_NAMES
 };
 })();

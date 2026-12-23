@@ -890,9 +890,11 @@ function deleteAccount() {
     }, function (e) {
         // Google wants a recent sign-in for this. The cloud settings are already gone; sign in once more to finish.
         if (!/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(e.message || '')) { deleting = false; CF.toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요'); return; }
-        afterSignIn = { uid: targetUid, fn: deleteAccount };
-        if (isApp) { CF.toast('본인 확인을 위해 다시 로그인해 주세요'); appSignIn(); return; }
+        var wait = { uid: targetUid, fn: deleteAccount };
+        if (isApp) { afterSignIn = wait; CF.toast('본인 확인을 위해 다시 로그인해 주세요'); appSignIn(); return; }
+        // opening the sheet finishes the one it replaces (this same sheet, after a second refusal): what waits is set after it
         CF.openSheet('본인 확인이 필요해요', [CF.noteRow('클라우드 설정은 삭제했어요. 계정까지 지우려면 Google로 한 번 더 로그인해 주세요.'), webButton()], null, function () { afterSignIn = null; deleting = false; reopen(); });
+        afterSignIn = wait;
         if (CF._sheets && CF._sheets.setOnClose) CF._sheets.setOnClose(function () {
             if (afterSignIn && afterSignIn.fn === deleteAccount) { afterSignIn = null; deleting = false; }
         });
