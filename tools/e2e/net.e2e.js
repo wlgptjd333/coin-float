@@ -331,3 +331,18 @@ test('in the app the footprint takes its tick from the app: no exchangeInfo down
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('a first load that failed while the app was open tries again when the chart comes back', async () => {
+  const net = { down: true };
+  const o = await open({ viewport: PHONE, app: true, fail: url => net.down && /klines/.test(url), wait: 1500 });
+  try {
+    const { page } = o;
+    assert.strictEqual(await page.$eval('#load_err', e => e.className), 'show', 'the failure is shown');
+    await page.evaluate(() => window.setActive(false));
+    net.down = false;                                                     // the network came back while the app was away
+    await page.evaluate(() => window.setActive(true));
+    await page.waitForFunction(() => window.__cf.candles.length > 100 && window.__cf.fresh, null, { timeout: 8000 });
+    assert.strictEqual(await page.$eval('#load_err', e => e.className), '', 'the message is gone');
+    assert.deepStrictEqual(o.errors.filter(e => !/503|Failed to load/.test(e)), []);
+  } finally { await o.browser.close(); }
+});

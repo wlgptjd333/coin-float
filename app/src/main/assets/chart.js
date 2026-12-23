@@ -5752,7 +5752,7 @@ window.setActive = function (on) {
                 if (!klineName && !klineHl && !rpActive()) subscribeKline();
             }
             streams.market.connect(); streams.pub.connect(); hlConnect(); syncFeatures();
-        }
+        } else if (loadRetryable) { showLoadError(''); reload(false); }   // the first load failed meanwhile (offline): back, it tries again
     } else {
         flushCfg(); bcSave();
         clearTimeout(dataRedrawT); dataRedrawT = 0; vpTrailStop();
