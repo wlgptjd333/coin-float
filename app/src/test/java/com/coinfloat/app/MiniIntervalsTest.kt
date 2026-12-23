@@ -40,4 +40,9 @@ class MiniIntervalsTest {
         assertEquals("1h", MiniIntervals.chipFor(" 1H "))
         assertEquals("1d", MiniIntervals.chipFor("1W"))
     }
+
+    @Test
+    fun `chips are named in words, like the chart page`() {
+        assertEquals(listOf("1분", "3분", "5분", "15분", "30분", "1시간", "4시간", "1일"), MiniIntervals.CHIPS.map(MiniIntervals::label))
+    }
 }

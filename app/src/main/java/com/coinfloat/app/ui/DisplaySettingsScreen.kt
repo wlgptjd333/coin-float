@@ -67,8 +67,6 @@ import com.coinfloat.app.ui.theme.Cf
 
 private val TEXT_COLORS = listOf("#65D69A", "#00E676", "#FFFFFF", "#FF5252", "#FFD600", "#40C4FF")
 private val BG_COLORS = listOf("#1E2024", "#0B0E11", "#131722", "#000000", "#181A20", "#1E293B", "#1A1D24", "#EDEFF2")
-// the mini chart's own chips (overlay/MiniIntervals.CHIPS), with their labels
-private val MINI_INTERVALS = listOf("1m" to "1분", "3m" to "3분", "5m" to "5분", "15m" to "15분", "30m" to "30분", "1h" to "1시간", "4h" to "4시간", "1d" to "1일")
 
 @Composable
 fun SettingsContent(
@@ -134,7 +132,7 @@ fun SettingsContent(
         Group {
             OverlayPreview(settings, Modifier.padding(12.dp), prices, symbolInfo)
             GroupDivider(startInset = 0)
-            ControlBlock("글자 크기", "${settings.fontSizeSp.roundToInt()}sp") {
+            ControlBlock("글자 크기", "${settings.fontSizeSp.roundToInt()}") {
                 SmoothSlider(settings.fontSizeSp, { onFontSizeChange(it.roundToInt().toFloat()) }, 3f..24f, steps = 20)
             }
             GroupDivider()
@@ -206,7 +204,7 @@ fun SettingsContent(
                 }
             }
             GroupDivider()
-            ControlBlock("여백", "${settings.paddingDp}dp") {
+            ControlBlock("여백", "${settings.paddingDp}") {
                 SmoothSlider(settings.paddingDp.toFloat(), { onPaddingChange(it.roundToInt()) }, 0f..16f, steps = 15)
             }
                 GroupDivider()
@@ -219,12 +217,12 @@ fun SettingsContent(
             )
             if (settings.isChartEnabled) {
                 GroupDivider()
-                ControlBlock("기본 봉 주기") {
+                ControlBlock("미니 차트 봉 주기") {
                     // wraps onto a second line instead of hiding chips past the edge
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MINI_INTERVALS.forEach { (value, label) ->
-                            Chip(label, com.coinfloat.app.overlay.MiniIntervals.chipFor(settings.defaultChartInterval) == value) { onChartIntervalChange(value) }
+                        com.coinfloat.app.overlay.MiniIntervals.CHIPS.forEach { value ->
+                            Chip(com.coinfloat.app.overlay.MiniIntervals.label(value), com.coinfloat.app.overlay.MiniIntervals.chipFor(settings.defaultChartInterval) == value) { onChartIntervalChange(value) }
                         }
                     }
                 }
@@ -240,7 +238,7 @@ fun SettingsContent(
                     onChange = onChartRefreshMsChange
                 )
                 GroupDivider()
-                ControlBlock("창 크기") {
+                ControlBlock("미니 차트 크기") {
                     Segmented(
                         options = listOf(ChartSizeProfile.SMALL to "작게", ChartSizeProfile.MEDIUM to "보통", ChartSizeProfile.LARGE to "크게", ChartSizeProfile.CUSTOM to "직접"),
                         selected = settings.chartSizeProfile,
@@ -249,11 +247,11 @@ fun SettingsContent(
                 }
                 if (settings.chartSizeProfile == ChartSizeProfile.CUSTOM) {
                     GroupDivider()
-                    ControlBlock("가로", "${settings.customChartWidthDp}dp") {
+                    ControlBlock("가로", "${settings.customChartWidthDp}") {
                         SmoothSlider(settings.customChartWidthDp.toFloat(), { onCustomChartSizeChange(it.roundToInt(), settings.customChartHeightDp) }, 160f..420f)
                     }
                     GroupDivider()
-                    ControlBlock("세로", "${settings.customChartHeightDp}dp") {
+                    ControlBlock("세로", "${settings.customChartHeightDp}") {
                         SmoothSlider(settings.customChartHeightDp.toFloat(), { onCustomChartSizeChange(settings.customChartWidthDp, it.roundToInt()) }, 110f..360f)
                     }
                 }
