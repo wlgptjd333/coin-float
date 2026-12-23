@@ -26,8 +26,8 @@ android {
         targetSdk = 36
         // A merge to main that changes versionName releases it (release.yml). A commit message holding "[skip ci]" (a squash
         // that swallowed such a commit, as 1.70.0 did) skips that: merge with a clean message.
-        versionCode = 387
-        versionName = "1.99.135"
+        versionCode = 388
+        versionName = "1.99.136"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -143,7 +143,7 @@ val robolectricJars = tasks.register<Copy>("robolectricJars") {
 }
 tasks.withType<Test>().configureEach {
     dependsOn(robolectricJars)
-    maxHeapSize = "2g"                      // screenshots of whole screens: the default 512 MB is not enough
+    maxHeapSize = "2g"                      // room for the whole-screen screenshots (the default is 512 MB)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-jars").get().asFile.absolutePath)
 }
