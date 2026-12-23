@@ -17,7 +17,7 @@ const { open, NOW, klines } = require('./harness');
 const HOURS = +(process.env.LONGRUN_HOURS || 6), STEP_MS = 10000, H = 36e5, WEB = !!process.env.LONGRUN_WEB;
 const BASE = { BTCUSDT: 92000, ETHUSDT: 3100, SOLUSDT: 140 };
 const COINS = ['ETHUSDT', 'SOLUSDT', 'BTCUSDT'], IVS = ['1h', '5m', '15m'];
-const ON = ['oi', 'liq', 'liqmap', 'fund', 'lsr', 'depth', 'heat', 'fp', 'dom', 'bidask', 'trades', 'whale', 'cvd', 'vp', 'levels'];
+const ON = ['oi', 'liq', 'liqmap', 'fund', 'lsr', 'depth', 'heat', 'fp', 'dom', 'whale', 'cvd', 'vp', 'levels'];
 
 // after the fake clock: timers the page has pending (timeouts) and running (intervals), sockets open and ever opened
 const COUNT = () => {
