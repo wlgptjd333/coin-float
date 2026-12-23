@@ -125,7 +125,7 @@ class AlertEngineTest {
         val s = AlertEngine.lineCross(b, 0L, 100.0, 600_000L, 110.0, 60_000L, up = true, down = true, label = "추세선")
         assertNotNull(s)                                       // 101.5 <= 103 before, 104.5 > 104 now
         val h = AlertEngine.lineCross(bars(listOf(100.0, 99.0, 98.0)), 0L, 98.5, 0L, 98.5, 60_000L, up = true, down = true, label = "98.5")
-        assertTrue(h!!.title.contains("아래로"))
+        assertTrue(h!!.title.contains("이탈"))
     }
 
     @Test

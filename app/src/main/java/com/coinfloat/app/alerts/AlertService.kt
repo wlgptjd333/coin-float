@@ -423,7 +423,7 @@ object AlertRunner {
         "sc" -> AlertEngine.climax(bars, rule.mult, low = rule.down, high = rule.up, len = rule.vlen, rsiFilter = rule.rsiFilter, emaFilter = rule.emaFilter, deltaWindow = deltaWindow(rule.interval))
         "ind" -> AlertEngine.indicatorCross(bars, rule.cond, rule.up, rule.down, rule.len, rule.lvl, rule.len2, rule.ma != "sma", rule.bbm)
         "line" -> AlertEngine.lineCross(bars, rule.t1, rule.p1, rule.t2, rule.p2, AlertTime.length(rule.interval), rule.up, rule.down,
-            rule.label.ifEmpty { if (rule.p1 == rule.p2) AlertEngine.fmtP(rule.p1) else "추세선" }, rule.log, rule.emaFilter, from = rule.from, to = rule.to)
+            AlertEngine.lineName(rule.label, rule.p1 == rule.p2), rule.log, rule.emaFilter, from = rule.from, to = rule.to)
         else -> null
     }
 
@@ -585,7 +585,6 @@ object AlertNotifier {
 
     fun post(context: Context, e: AlertEvent) {
         ensureChannel(context)
-        val base = com.coinfloat.app.market.Exchange.baseOf(e.symbol)
         val tap = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_TARGET_TAB, SettingsViewModel.TAB_CHART)
@@ -596,7 +595,7 @@ object AlertNotifier {
         val pi = PendingIntent.getActivity(context, id, tap, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("$base ${e.title}")
+            .setContentTitle(contentTitle(e))
             .setContentText(contentText(e))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -610,18 +609,23 @@ object AlertNotifier {
         runCatching { NotificationManagerCompat.from(context).notify(id, n) }
     }
 
-    /** "5분봉 · 양봉 +0.52% · 96,821.2"; the list on the chart shows the same line (alerts.js eventText). */
+    /** "BTC 5분 · 거래량 4.5배" over "+0.52% · 96,821.2"; the list on the chart shows the same (alerts.js eventTitle / eventText). */
+    fun contentTitle(e: AlertEvent): String =
+        "${com.coinfloat.app.market.Exchange.baseOf(e.symbol)} ${label(e.interval)} · ${e.title}"
+
+    /** The one line; an alert on a candle still forming starts with "마감 전". */
     fun contentText(e: AlertEvent): String =
-        listOf(label(e.interval) + if (e.live) " 진행 중" else "", notifyText(e)).filter { it.isNotEmpty() }.joinToString(" · ")
+        listOf(if (e.live) "마감 전" else "", notifyText(e)).filter { it.isNotEmpty() }.joinToString(" · ")
 
     fun notifyText(e: AlertEvent): String =
         e.brief.ifEmpty { Signal.shortLine(e.detail) }
 
+    /** The interval as the alert form's picker names it (alerts.js IV_LABEL): 5분, 4시간, 일봉. */
     fun label(interval: String) = when {
-        interval.endsWith("m") -> interval.dropLast(1) + "분봉"
-        interval.endsWith("h") -> interval.dropLast(1) + "시간봉"
         interval == "1d" -> "일봉"
         interval == "1w" -> "주봉"
+        interval.endsWith("m") -> interval.dropLast(1) + "분"
+        interval.endsWith("h") -> interval.dropLast(1) + "시간"
         else -> interval
     }
 }
