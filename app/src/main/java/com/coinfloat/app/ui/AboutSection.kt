@@ -19,6 +19,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,7 +72,7 @@ private fun DocText(body: String) {
                 DOC_HEADING.containsMatchIn(line) -> {
                     Text(
                         line.removePrefix("# ").removePrefix("■ "),
-                        Modifier.padding(top = if (gap > 0.dp) 22.dp else 0.dp, bottom = 4.dp),
+                        Modifier.padding(top = if (gap > 0.dp) 22.dp else 0.dp, bottom = 4.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 22.sp),
                         color = Cf.Text
                     )
