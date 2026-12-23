@@ -98,7 +98,9 @@ function nativeRefresh() {
             if (stale(s)) { rej(new Error('로그인을 확인하지 못했어요')); return; }
             if (!ok) {
                 if (j && j.invalid) forget();
-                rej(new Error('로그인을 확인하지 못했어요'));
+                var e = new Error('로그인을 확인하지 못했어요');
+                if (j && j.offline) e.offline = true;          // no connection, the same as the web's own fetch failing
+                rej(e);
                 return;
             }
             idToken = j.id_token; idExpires = Date.now() + (+j.expires_in || 3600) * 1000;
@@ -196,10 +198,21 @@ function now() { return Date.now() + skew; }
 // document's updateTime; cond.none: there was none) and Firestore refuses it when the document has moved on: the sync
 // then reads the newer copy and joins the two (merge below).
 var NEW_DOC = { none: true }, condOff = false;
+// Writes on their way. Deleting the account used to delete the documents while one was still going up (the chart settings,
+// up to 1 MB on a slow connection): the server took it after the deletion, and the settings stayed in the cloud with no
+// account left to reach them. The deletion now waits for them to end first.
+var writing = [];
+function tracked(p) {
+    writing.push(p);
+    var off = function () { var i = writing.indexOf(p); if (i >= 0) writing.splice(i, 1); };
+    p.then(off, off);
+    return p;
+}
+function writesDone() { return Promise.all(writing.map(function (p) { return p.catch(function () { /* ended all the same */ }); })); }
 function writeDoc(name, text, hash, keepalive, cond, tried) {
     var at = now(), from = isApp ? 'app' : 'web', sent = Date.now();
     var pre = condOff || !cond ? '' : cond.ut ? '&currentDocument.updateTime=' + encodeURIComponent(cond.ut) : cond.none ? '&currentDocument.exists=false' : '';
-    return api(docUrl(name) + '?mask.fieldPaths=at' + pre, {
+    return tracked(api(docUrl(name) + '?mask.fieldPaths=at' + pre, {
         method: 'PATCH', keepalive: !!keepalive, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fields: { json: { stringValue: text }, hash: { stringValue: hash }, at: { integerValue: String(at) }, from: { stringValue: from } } })
     }).then(function (r) {
@@ -223,7 +236,7 @@ function writeDoc(name, text, hash, keepalive, cond, tried) {
         var got = Date.now();
         return r.json().then(function (d) { noteSkew(sent, got, d && d.updateTime); return { at: at, ut: (d && d.updateTime) || '' }; },
             function () { return { at: at, ut: '' }; });     // saved all the same
-    });
+    }));
 }
 
 function plainRefusal(name, text, hash, keepalive, cond, status) {
@@ -357,7 +370,7 @@ function saveState() { lsSet(STATE_KEY, state); }
 // fetch() rejects with a TypeError ("Failed to fetch", "Load failed", "NetworkError ...") when there is no connection:
 // the browser's English words were shown as the sync status and in the toast
 // A request that ran out of time (CF.fetch's "timeout") is the same thing to the user.
-function offline(e) { return (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '')) || !!(e && e.message === 'timeout'); }
+function offline(e) { return (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '')) || !!(e && (e.message === 'timeout' || e.offline)); }
 // a full storage (the browser's own English words, like a lost connection's)
 function quotaFull(e) { return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22); }
 function errText(e) { return offline(e) ? '인터넷에 연결되지 않아 동기화하지 못했어요' : quotaFull(e) ? '저장 공간이 부족해 동기화하지 못했어요' : (e && e.message) || '동기화하지 못했어요'; }
@@ -878,7 +891,7 @@ function deleteAccount() {
     if (!session) return Promise.resolve();
     deleting = true;
     var targetUid = session.uid;
-    var p = Promise.resolve();
+    var p = writesDone();
     // the sign-in goes last: without it nobody could reach documents that failed to delete
     ['app', 'chart'].forEach(function (n) { p = p.then(function () { return api(docUrl(n), { method: 'DELETE' }).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('DOC_DELETE ' + r.status); }); }); });
     return p.then(token).then(function (t) { return json(AUTH + 'delete?key=' + API_KEY, { idToken: t }); }).then(function () {

@@ -131,6 +131,13 @@ class MarketDataRepository(
                 else -> emptyList()
             }
 
+        /**
+         * Whether the app's screens now want something else. Compared as sets: a watchlist with the same coin twice
+         * (or once in lower case) used to count as a change on every call, so every settings edit re-ran the reconcile.
+         */
+        fun appDemandChanged(wasActive: Boolean, active: Boolean, before: Set<String>, next: Set<String>): Boolean =
+            wasActive != active || next != before
+
         /** The market group of a key: "" for Binance and Hyperliquid's main market, the HIP-3 group ("HL-XYZ-TSLA" -> "XYZ"). */
         fun marketGroupOf(key: String): String {
             if (Exchange.of(key) != Exchange.HYPERLIQUID) return ""
@@ -484,7 +491,7 @@ class MarketDataRepository(
         val changed: Boolean
         synchronized(lock) {
             val next = appSymbols.map { it.uppercase() }.toSet()
-            changed = isAppActive != active || appSymbols.size != this.appSymbols.size || next != this.appSymbols
+            changed = appDemandChanged(isAppActive, active, this.appSymbols, next)
             isAppActive = active
             this.appSymbols.clear()
             this.appSymbols.addAll(next)

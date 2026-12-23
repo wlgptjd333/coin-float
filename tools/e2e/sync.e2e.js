@@ -153,6 +153,67 @@ test('Android Keystore auth migrates legacy cfauth, wipes localStorage, and refr
   } finally { await d.o.browser.close(); }
 });
 
+test('app: a token refresh with no connection reads as offline and is asked for once per sync, not once per document', async () => {
+  const d = await device({
+    app: true,
+    appBridge: () => {
+      let keystore = null;
+      window.__ks = { refreshes: 0, offline: false };
+      window.AndroidBridge.authSessionGet = () => keystore ? JSON.stringify({ uid: keystore.uid, email: keystore.email }) : '';
+      window.AndroidBridge.authSessionSave = json => { keystore = JSON.parse(json); return '1'; };
+      window.AndroidBridge.authSessionClear = () => { keystore = null; };
+      window.AndroidBridge.authRefresh = id => {
+        window.__ks.refreshes++;
+        Promise.resolve().then(() => window.__authRefreshDone(id, !window.__ks.offline, JSON.stringify(window.__ks.offline
+          ? { invalid: false, offline: true, error: 'Unable to resolve host' } : { id_token: 'native-id-tok', expires_in: 3600 })));
+      };
+    }
+  });
+  const warnings = [];
+  d.page.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()); });
+  try {
+    await d.page.evaluate(() => { window.__ks.offline = true; });
+    await d.page.clock.fastForward(3600 * 1000);          // the ID token has run out
+    const before = await d.page.evaluate(() => window.__ks.refreshes);
+    await d.page.evaluate(() => window.__cloud.syncAll());
+    const asked = await d.page.evaluate(() => window.__ks.refreshes) - before;
+    assert.strictEqual(asked, 1, 'one refresh, then the other documents are not tried (each asked again before)');
+    assert.ok(warnings.some(w => /인터넷에 연결되지 않아/.test(w)), 'the offline wording, as on the web: ' + warnings.join(' | '));
+    assert.ok(await d.page.evaluate(() => !!window.__cloud.session), 'still signed in');
+  } finally { await d.o.browser.close(); }
+});
+
+test('deleting the account waits for an upload on its way, so it cannot bring a deleted document back', async () => {
+  const d = await device();
+  try {
+    // a slow upload: the server takes the chart settings only when the last byte is in, after a DELETE sent meanwhile
+    // (an ID token handed out before the deletion is still taken by Firestore until its hour is up)
+    let release, gone = false, sending = false;
+    const held = new Promise(r => { release = r; });
+    await d.page.route(/firestore.*sync\/chart/, async r => {
+      if (r.request().method() === 'DELETE') { delete d.cloud.chart; return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
+      if (r.request().method() !== 'PATCH') return r.fallback();
+      sending = true;
+      await held;
+      d.cloud.chart = { at: 1, hash: 'late', json: r.request().postData() };
+      return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+    await d.page.route(/identitytoolkit.*accounts:delete/, r => { gone = true; return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+    await flipBoll(d.page);
+    for (let t = 0; t < 40000 && !sending; t += 5000) await d.run(5000);
+    assert.ok(sending, "the poll's upload is on its way");
+    await d.page.evaluate(() => window.CF.openSync());
+    await d.page.click('#sheet .row-opt:has-text("계정 삭제")');
+    await d.page.click('#sheet .row-opt:has-text("계정 삭제")');
+    await d.run(3000);
+    release();
+    await d.run(10000);
+    assert.ok(gone, 'the account was deleted');
+    assert.strictEqual(d.cloud.chart, undefined, 'no settings left in the cloud');
+    assert.strictEqual(await d.page.evaluate(() => window.__cloud.session), null, 'signed out');
+  } finally { await d.o.browser.close(); }
+});
+
 const J = JSON.stringify;
 const OLD = {
   'cf.indProfileInitV129': 'true', 'cf.alertProfileInitV129': 'true',
