@@ -257,7 +257,7 @@ test('long / short pane and predicted liquidation map on a 1h chart: the 500 hou
     const { page } = o, asks = [];
     page.on('request', r => { if (/globalLongShortAccountRatio/.test(r.url())) asks.push(r.url()); });
     await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await cycle(page, 3000);
-    const st = await page.evaluate(() => ({ lsr: window.__cf.features.lsr.running, lm: window.__cf.features.liqmap.running, n: window.__flow.lsr.acc.length, lv: window.__flow.lmap.ready }));
+    const st = await page.evaluate(() => ({ lsr: window.__cf.features.lsr.running, lm: window.__cf.features.liqmap.running, n: window.__flow.lsr.acc.length, lv: window.__flow.lmap.levels.length > 0 }));
     assert.ok(st.lsr && st.lm && st.n > 0 && st.lv, JSON.stringify(st));
     assert.strictEqual(asks.filter(u => /ETHUSDT/.test(u) && /period=1h&limit=500/.test(u)).length, 1, asks.join(' | '));
     assert.deepStrictEqual(o.errors, []);

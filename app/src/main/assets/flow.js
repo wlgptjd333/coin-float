@@ -247,7 +247,6 @@ function closeAt(cs, t) {                            // close of the candle that
     while (lo <= hi) { var m = (lo + hi) >> 1; if (cs[m].time <= t) { best = m; lo = m + 1; } else hi = m - 1; }
     return best >= 0 ? cs[best].close : 0;
 }
-CF.oiOlder = oiOlder;
 // The pane shares the time scale with the candles, so every sample is snapped onto the candle that contains it; samples
 // outside the loaded candles (or off the candle grid) would otherwise insert extra bars and shift all overlays.
 // History samples plus the live ones (one per candle, every 10 s while the chart is open), oldest first. On 1m / 3m charts
@@ -1380,7 +1379,7 @@ streams.pub.hooks.push(function () {                                          //
 // Bybit (1000 levels) and OKX (400 levels) books of the same perpetual, in Binance price / coin units. Added to the depth
 // bars, the walls, the heatmap and the ±% totals when "합산" is on: one exchange shows only part of the liquidity that
 // actually stops a move (BTC: Binance has a bit under half of it).
-var XB = { want: false, sym: null, books: {}, conns: {}, st: {}, ver: 0 };
+var XB = { sym: null, books: {}, conns: {}, st: {}, ver: 0 };
 function xbBook(id) { var b = XB.books[id]; if (!b) b = XB.books[id] = { bids: new Map(), asks: new Map(), ok: false }; return b; }
 function xbApply(map, rows, pm, qm) {
     if (!rows) return;
@@ -2134,7 +2133,7 @@ function modelLiq(oiRows, kl, lsRows) {
     lv.forEach(function (c) { if (c.L > 0 || c.S > 0) out.push(c); });
     return out.sort(function (a, b) { return a.price - b.price; });
 }
-var lmap = { levels: [], seq: 0, timer: null, off: null, ready: false };
+var lmap = { levels: [], seq: 0, timer: null, off: null };
 var LIQ_COL = '#38BDF8';
 function lmBarCol(cfg, c) {
     var pal = cfg.palette || 'cyan';
@@ -2300,7 +2299,7 @@ function loadLiqMap() {
         });
         // a paint between the request and its answer cached the old levels' sweep and ranking under the new seq: with the
         // price unchanged since (a quiet market) the keys matched again and the old model stayed on screen
-        lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true; lmap.swKey = null; lmap.swRes = null; lmap.hotCache = null;
+        lmap.levels = modelLiq(oiRows, kl, ls); lmap.swKey = null; lmap.swRes = null; lmap.hotCache = null;
         lmap.end = kl.length ? Math.max(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;
         LM_KEEP.set(sym, { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end });
         CF.redraw();
@@ -2340,7 +2339,7 @@ CF.registerFeature('liqmap', {
         lmap.off = CF.layer('top', paintLiqMap);
         var k = LM_KEEP.get(CF.symbol()), age = k ? Date.now() - k.at : Infinity;
         if (age >= 0 && age < LMAP_MS) {
-            lmap.levels = k.levels; lmap.end = k.end; lmap.sym = k.sym; lmap.ready = true;
+            lmap.levels = k.levels; lmap.end = k.end; lmap.sym = k.sym;
             lmap.lo = k.lo != null ? k.lo : Infinity; lmap.hi = k.hi != null ? k.hi : -Infinity;
             CF.redraw();
         } else { loadLiqMap(); age = 0; }

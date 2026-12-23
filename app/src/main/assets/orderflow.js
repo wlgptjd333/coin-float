@@ -25,7 +25,7 @@ var E = {
     lo: Infinity, hi: -Infinity, // the first and last minute held
     ver: 0,
     cov: [],                     // Binance aggTrade id ranges we hold completely: { a0, a1, t0, t1 (ms) }
-    liveFirst: 0, liveLast: 0, liveT: 0,
+    liveFirst: 0, liveLast: 0,
     dirty: new Set(), saveT: 0, handler: null,
     bf: { q: [], busy: false, timer: 0, done: 0, total: 0, pauseUntil: 0 },
     listeners: []                // fn(trade) for live consumers (tape, signals)
@@ -124,7 +124,7 @@ function onAgg(d) {
     addTrade('bn', T, price, qty, buy); sizeFeed('l', T, price, qty, buy);
     if (E.liveR && E.liveR.a1 === id - 1) { E.liveR.a1 = id; E.liveR.t1 = T; }       // the usual case: extend the live range
     else { E.liveLast = id; addCov(id, id, T, T); }
-    E.liveLast = id; E.liveT = T;
+    E.liveLast = id;
     for (var i = 0; i < E.listeners.length; i++) { try { E.listeners[i]({ src: 'bn', T: T, p: price, q: qty, buy: buy }); } catch (e) { console.error(e); } }
     // the chart pane shows trades only as footprint cells (zoomed in) and in the volume profile: with the engine running
     // for the DOM ladder, the whale CVD or a zoomed-out footprint, each trade repainted the pane 4 times a second for nothing
