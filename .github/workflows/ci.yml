@@ -67,6 +67,9 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
+      - name: Storage-full alert test repeated (temporary)
+        run: for i in $(seq 1 14); do node --test --test-name-pattern="storage full an alert that rang" tools/e2e/alerts.e2e.js 2>&1 | grep -E "^(ok|not ok)|error:" ; done
+
       - name: Chart browser tests
         run: node --test --test-concurrency=1 tools/e2e/*.e2e.js
       - name: Keep the settings screenshots
