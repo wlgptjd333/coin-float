@@ -674,3 +674,36 @@ test('app: a saved alert profile leaves the coin\'s price alert out, and applyin
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('app: "직접" for the screen-off check is forgotten once the sheet closes; a preset value shows as its preset again', async () => {
+  const { browser, page, errors } = await open({ app: true, iv: '15m' });
+  try {
+    await page.evaluate(() => {
+      const st = { rules: [{ id: 'v1', symbol: 'BTCUSDT', interval: '5m', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, on: true }],
+        history: [], enabled: true, notif: true, battOk: true, exact: true, liveOk: true, batchMin: 30 };
+      window.AndroidBridge.alertsGet = () => JSON.stringify(st);
+      window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+      window.AndroidBridge.alertsAction = a => { const m = /^batch:(\d+)$/.exec(a); if (m) st.batchMin = +m[1]; };
+    });
+    const settings = async () => {
+      await page.evaluate(() => window.__alerts.openList());
+      await page.waitForTimeout(200);
+      await page.evaluate(() => Array.from(document.querySelectorAll('#sheet > .row-opt, #sheet > button')).filter(x => x.innerText.indexOf('알람 설정') === 0)[0].click());
+      await page.waitForTimeout(200);
+    };
+    const seg = () => page.evaluate(() => {
+      const f = Array.from(document.querySelectorAll('#sheet .fld')).filter(x => x.innerText.indexOf('화면 꺼졌을 때 알람 확인') === 0)[0];
+      const b = f && f.querySelector('.seg button.on'); return b ? b.innerText : null;
+    });
+    await settings();
+    assert.strictEqual(await seg(), '30분');
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet .seg button')).filter(b => b.innerText === '직접')[0].click());
+    await page.waitForTimeout(200);
+    assert.strictEqual(await seg(), '직접', 'the custom field opens');
+    await page.evaluate(() => window.CF.closeSheet());
+    await page.waitForTimeout(200);
+    await settings();
+    assert.strictEqual(await seg(), '30분', 'reopened, the stored 30 shows as its preset');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});

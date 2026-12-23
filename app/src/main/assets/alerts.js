@@ -332,7 +332,7 @@ function redrawAlertPage() {
 }
 function openList() {
     var sb = document.getElementById('sheet_bg');
-    if (!sb || !sb.classList.contains('show')) { alertProfOpen = false; openCoin = null; histAll = false; }
+    if (!sb || !sb.classList.contains('show')) { alertProfOpen = false; openCoin = null; histAll = false; batchCustom = false; }
     load();
     var sym = CF.symbol(), rows = [], anyLive = data.rules.some(function (r) { return r.on && isLive(r); });
     // the one switch for every alert first; off, nothing else shows (like a phone's own notification settings)
