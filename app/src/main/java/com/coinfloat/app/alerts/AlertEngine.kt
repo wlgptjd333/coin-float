@@ -203,6 +203,19 @@ object AlertEngine {
             brief = "$move · ${fmtP(last.close)}", dir = if (green) 1 else -1)
     }
 
+    /** The closed candle moved at least [pct] percent from its open: "1.24% 상승" with "open → close". */
+    fun priceMove(bars: List<Bar>, pct: Double, up: Boolean = true, down: Boolean = true): Signal? {
+        if (bars.size < 2) return null
+        val last = bars[bars.size - 1]
+        if (!(pct > 0) || !(last.open > 0)) return null
+        val green = last.close >= last.open
+        if (green && !up || !green && !down) return null
+        val move = abs(last.close - last.open) / last.open * 100
+        if (move < pct) return null
+        return Signal(last.openTime, "move-${last.openTime}", "${fmt2(move)}% ${if (green) "상승" else "하락"}",
+            brief = "${fmtP(last.open)} → ${fmtP(last.close)}", dir = if (green) 1 else -1)
+    }
+
     private fun barDeltaPct(b: Bar): Double = if (b.volume > 0.0) (2.0 * b.takerBuy - b.volume) / b.volume else 0.0
 
     /**

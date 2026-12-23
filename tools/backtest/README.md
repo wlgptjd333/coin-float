@@ -27,6 +27,15 @@ Modes of `Bt.java`:
 Columns: mean return in the trade's direction after 5 m / 15 m / 1 h / 4 h with its t-statistic, then two races
 (A: 0.5 % / 0.5 % within 1 h, B: 1 % / 1 % within 4 h) as win % / loss % and the mean result after fees.
 
+## Price-move alarm (`move.js`)
+
+How often a candle that moved p % fires, and how much the next hour moves compared with an ordinary hour, for 5m to 1h
+candles, body and height, with the share the 5m volume alarm already sends (`results-2026-12-23-move.txt`):
+
+```
+node tools/backtest/move.js data BTCUSDT ETHUSDT SOLUSDT     # downloads Binance futures 1m months with curl + unzip
+```
+
 ## Pattern scan (`Analog.java`)
 
 The "닮은 흐름" method, and the wider scan some sites offer (look-alikes from every interval of the coin, or from many

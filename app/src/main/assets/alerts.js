@@ -19,9 +19,10 @@ var ALERT_PROFILES = LS.get('alertProfiles', []); if (!Array.isArray(ALERT_PROFI
 var BUILTIN_ALERT_PROFILES = [
     {
         n: '기본 (BTC)',
-        d: 'BTC 알람 7개',
+        d: 'BTC 알람 8개',
         rules: [
             { interval: '5m', kind: 'vol', mult: 3, vlen: 20, minBody: 0.4, up: true, down: true },
+            { interval: '15m', kind: 'move', minBody: 1, up: true, down: true },
             { interval: '15m', kind: 'exh', mult: 3, vlen: 20, range: 0.8, wick: 0.4, up: false, down: true },
             { interval: '4h', kind: 'brk', len: 50, volMult: 1.5, up: true, down: true, emaFilter: true },
             { interval: '4h', kind: 'ind', cond: 'bbsq', len: 20, bbm: 2, up: true, down: true },
@@ -64,7 +65,7 @@ function applyAlertProfile(prof, syms, silent) {
     if (!silent) CF.toast('"' + prof.n + '" 알람 프로필을 적용했어요');
     return true;
 }
-var VALID_KINDS = { vol: 1, sc: 1, exh: 1, div: 1, ind: 1, brk: 1, line: 1 };
+var VALID_KINDS = { vol: 1, move: 1, sc: 1, exh: 1, div: 1, ind: 1, brk: 1, line: 1 };
 function sanitizeRule(r) {
     // what the app drops (AlertRule.fromJson) goes here too, or the browser would check a rule the app never does
     if (!r || typeof r !== 'object' || r.symbol == null || IVS.indexOf(r.interval) < 0 || !VALID_KINDS[r.kind]) return null;
@@ -74,11 +75,13 @@ function sanitizeRule(r) {
     if (!r.id) r.id = uid();
     // numbers as the app reads them (AlertRule.fromJson): a number or a numeric string, else its default; clamped, and
     // whole where the app reads an Int (cut toward zero, like optInt). The browser then checks what the app checks.
+    var mp = ruleNum(r.minBody);                                       // "move": its own default (1 %) and floor (0.1 %)
     Object.keys(RULE_NUM).forEach(function (k) {
         var d = RULE_NUM[k], n = ruleNum(r[k]);
         n = isFinite(n) ? Math.max(d[1], Math.min(d[2], d[3] ? (n < 0 ? Math.ceil(n) : Math.floor(n)) : n)) : d[0];
         r[k] = n;
     });
+    if (r.kind === 'move') r.minBody = isFinite(mp) ? Math.max(0.1, Math.min(10, mp)) : 1;
     ['t1', 't2'].forEach(function (k) { var n = ruleNum(r[k]); r[k] = isFinite(n) ? (n < 0 ? Math.ceil(n) : Math.floor(n)) : 0; });
     ['from', 'to'].forEach(function (k) { var n = ruleNum(r[k]); r[k] = r.kind === 'line' && isFinite(n) && n > 0 ? Math.floor(n) : 0; });
     var p1 = ruleNum(r.p1), p2 = ruleNum(r.p2);
@@ -292,6 +295,7 @@ var openCoin = null, histAll = false;
 function shortName(r) {
     var ma = r.ma === 'sma' ? 'SMA' : 'EMA';
     if (r.kind === 'vol') return '거래량 ' + r.mult + '배';
+    if (r.kind === 'move') return '가격 ' + r.minBody + '% ' + (r.up && r.down ? '변동' : r.up ? '상승' : '하락');
     if (r.kind === 'exh') return dirText(r, '고점', '저점') + ' 소진';
     if (r.kind === 'sc') return dirText(r, '매수 폭발', '투매');
     if (r.kind === 'div') return SRC_LABEL[r.src] + ' ' + (r.hid && !r.reg ? '히든 ' : '') + '다이버전스';
@@ -504,6 +508,7 @@ var draft = null, formAdv = false, ivMore = false;
 var KINDS = [
     ['line', '가격', '정한 가격을 넘으면'],
     ['vol', '거래량', '거래가 평소보다 많아지면'],
+    ['move', '가격 변동', '봉 하나에 크게 움직이면'],
     ['brk', '최고가 · 최저가', '최근 최고가나 최저가를 넘으면'],
     ['ind', '이동평균 · 볼린저', '가격이 지표 선을 넘으면'],
     ['div', '다이버전스', '가격과 RSI가 다르게 움직이면'],
@@ -524,6 +529,7 @@ var EXH_AT = { '3m': [2, 1.2], '4h': [3, 2], '12h': [3, 3], '1d': [3, 4] };
 function exhAt(iv) { return EXH_AT[iv] || [3, 0.8]; }
 function kindDefaults(r, k) {
     r.kind = k;
+    if (k === 'move') Object.assign(r, { live: false, interval: '15m', minBody: 1 });
     if (k === 'sc') Object.assign(r, { live: false, interval: '12h', mult: 2, up: true, down: false, rsiFilter: true });
     if (k === 'exh') Object.assign(r, { live: false, interval: '15m', mult: 3, range: 0.8, wick: 0.4, up: false, down: true });
     if (k === 'brk') Object.assign(r, { live: false, interval: '4h', len: 50, volMult: 1.5, emaFilter: true });
@@ -562,6 +568,7 @@ function pick(r, both, up, down) { return r.up && r.down ? both : r.up ? up : do
 function sentence(r) {
     var over = function (what) { return what + pick(r, ' 위나 아래로 넘어가면', ' 위로 올라서면', ' 아래로 내려가면'); }, ma = r.ma === 'sma' ? 'SMA' : 'EMA', s;
     if (r.kind === 'vol') s = pick(r, '', '오르는 봉의 ', '내리는 봉의 ') + '거래량이 평소의 ' + r.mult + '배를 넘으면';
+    else if (r.kind === 'move') s = r.minBody + '% 넘게 ' + pick(r, '오르거나 내리면', '오르면', '내리면');
     else if (r.kind === 'sc') s = pick(r, '최고가나 최저가를 새로 쓰며 거래가 한쪽으로 몰리면', '최고가를 새로 쓰며 매수가 몰리면', '최저가를 새로 쓰며 매도가 몰리면');
     else if (r.kind === 'exh') s = pick(r, '급하게 움직였다가 되돌아오면', '급하게 올랐다가 되돌아오면', '급하게 내렸다가 되돌아오면');
     else if (r.kind === 'div') s = '가격과 ' + SRC_LABEL[r.src] + pick(r, '의 방향이 서로 다르면', '의 상승 다이버전스가 나오면', '의 하락 다이버전스가 나오면');
@@ -617,6 +624,9 @@ function renderForm() {
         adv.push(numField('배수 직접 입력', r.mult, function (n) { r.mult = Math.max(1.2, Math.min(50, n)); say.textContent = sentence(r); return r.mult; }, function () { redo.mult(); }));
         adv.push(choice('vlen', '비교할 이전 봉', [10, 20, 50, 100].map(bars)));
         adv.push(choice('minBody', '캔들 몸통 최소', [[0, '제한 없음']].concat([0.1, 0.2, 0.4, 0.5].map(pct))));
+    } else if (r.kind === 'move') {
+        rows.push(choice('minBody', '움직임', [0.5, 1, 1.5, 2, 3, 5].map(pct)));
+        rows.push(dir('방향', '둘 다', '상승', '하락'));
     } else if (r.kind === 'sc') {
         rows.push(dir('조건', '둘 다', '매수 폭발', '투매'));
         adv.push(choice('mult', '평소 거래량의', [1.5, 2, 2.5, 3].map(times)));
@@ -882,6 +892,13 @@ function webEvalRule(r, bars) {
         ratio = last.v / avg;
         return { t: last.t, key: 'vol-' + last.t, title: '거래량 ' + ratio.toFixed(1) + '배',
             brief: (gr ? '+' : '-') + body.toFixed(2) + '% · ' + wFmtP(last.c), dir: gr ? 1 : -1 };
+    }
+    if (r.kind === 'move') {
+        if (!(r.minBody > 0) || !(last.o > 0)) return null;
+        var mg = last.c >= last.o; if ((mg && !r.up) || (!mg && !r.down)) return null;
+        var mv = Math.abs(last.c - last.o) / last.o * 100; if (mv < r.minBody) return null;
+        return { t: last.t, key: 'move-' + last.t, title: mv.toFixed(2) + '% ' + (mg ? '상승' : '하락'),
+            brief: wFmtP(last.o) + ' → ' + wFmtP(last.c), dir: mg ? 1 : -1 };
     }
     if (r.kind === 'sc') {
         var sl = r.vlen || 20; if (n < Math.max(sl + 1, 31)) return null;

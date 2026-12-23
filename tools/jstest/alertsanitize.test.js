@@ -97,3 +97,12 @@ test('a line alert\'s drawn part (from / to) as the app reads it', function () {
     r = s(w({ from: 5, to: 9 }));
     assert.deepStrictEqual([r.from, r.to], [0, 0]);                              // only a line has them
 });
+
+test('a price-move rule keeps a move of at least 0.1 %, like AlertRule.fromJson', function () {
+    var s = sanitizer();
+    assert.strictEqual(s(w({ kind: 'move' })).minBody, 1);           // missing: 1 %
+    assert.strictEqual(s(w({ kind: 'move', minBody: 0 })).minBody, 0.1);   // 0 would fire at every candle
+    assert.strictEqual(s(w({ kind: 'move', minBody: '2.5' })).minBody, 2.5);
+    assert.strictEqual(s(w({ kind: 'move', minBody: 40 })).minBody, 10);
+    assert.strictEqual(s(w({ minBody: 0 })).minBody, 0);              // the volume rule still takes no body limit
+});
