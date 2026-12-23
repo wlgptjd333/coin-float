@@ -32,19 +32,31 @@ function navRow(title, value, onClick) {
     return b;
 }
 
-// ---- interval picker ------------------------------------------------------------------------------------------------
+// ---- interval picker: every interval one tap away (▾ on the bar), and which of them the bar shows ----------------------
 var IV_FAV = LS.get('ivFav', null);                                  // intervals shown in the bar (null = all)
 if (!Array.isArray(IV_FAV)) IV_FAV = null;
 function openIntervalPicker() {
+    var f = document.createElement('div'), g = document.createElement('div'); g.className = 'seg grid'; g.style.setProperty('--cols', 5);
+    f.className = 'fld';
+    INTERVALS.forEach(function (it) {
+        var b = document.createElement('button'), on = it[0] === CF.interval(); b.textContent = it[1]; b.className = on ? 'on' : '';
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.onclick = function () { closeSheet(); CF.changeInterval(it[0]); };
+        g.appendChild(b);
+    });
+    f.appendChild(g);
+    openSheet('봉 주기', [f, navRow('위쪽 줄에 보일 봉 주기', '', openIntervalBar)]);
+}
+function openIntervalBar() {
     var rows = [];
     INTERVALS.forEach(function (it) {
         rows.push(swRow(it[1], !IV_FAV || IV_FAV.indexOf(it[0]) >= 0, function (on) {
             var cur = IV_FAV ? IV_FAV.slice() : INTERVALS.map(function (x) { return x[0]; });
             if (on && cur.indexOf(it[0]) < 0) cur.push(it[0]); if (!on) cur = cur.filter(function (x) { return x !== it[0]; });
             IV_FAV = cur.length === INTERVALS.length ? null : cur; LS.set('ivFav', IV_FAV); _.buildIntervals();
-        }, function () { var y = $('sheet').scrollTop; openIntervalPicker(); $('sheet').scrollTop = y; }));
+        }, function () { var y = $('sheet').scrollTop; openIntervalBar(); $('sheet').scrollTop = y; }));
     });
-    openSheet('시간봉 고르기', rows);
+    openSheet('위쪽 줄에 보일 봉 주기', rows, null, openIntervalPicker);
 }
 
 // ---- sheets shell, drag resize & scroll anchor stability ------------------------------------------------------------
@@ -607,7 +619,7 @@ function openSettings(key, back) {
     var inApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
     if (key === 'chart') [
         ['위키', '', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }); }],
-        ['시세 줄', ({ off: '끔', fav: '내 목록', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
+        ['다른 코인 시세 줄', ({ off: '끔', fav: '내 목록', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
         ['바 리플레이', '', function () { if (CF._rp) CF._rp.pick(); }],
         ['차트 이미지 공유', '', function () { if (CF._rp) CF._rp.share(); }],
         inApp ? null : ['계정 · 동기화', '', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]

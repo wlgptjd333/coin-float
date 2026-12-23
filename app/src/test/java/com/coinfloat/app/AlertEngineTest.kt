@@ -449,4 +449,29 @@ class AlertEngineTest {
         assertEquals("0.13", AlertEngine.fmt2(0.125))       // exactly half: away from zero, like toFixed
         assertEquals("NaN", AlertEngine.fmtP(Double.NaN))
     }
+
+    @Test
+    fun priceMoveFiresOnTheCandlesMoveFromItsOpen() {
+        val b = listOf(Bar(0L, 100.0, 101.0, 99.0, 100.5, 10.0, 5.0), Bar(60_000L, 100.0, 101.5, 99.8, 101.2, 10.0, 5.0))
+        val s = AlertEngine.priceMove(b, 1.0)
+        assertNotNull(s)
+        assertEquals("1.20% 상승", s!!.title)
+        assertEquals("100 → 101.2", s.brief)
+        assertEquals(1, s.dir)
+        assertNull(AlertEngine.priceMove(b, 1.5))                       // smaller than asked
+        assertNull(AlertEngine.priceMove(b, 1.0, up = false))           // only falls asked
+        assertNull(AlertEngine.priceMove(b, 0.0))                        // no percent: never every candle
+        val fall = listOf(b[0], Bar(60_000L, 100.0, 100.0, 97.0, 98.0, 10.0, 5.0))
+        assertEquals("2.00% 하락", AlertEngine.priceMove(fall, 1.0, up = false)!!.title)
+        assertEquals(-1, AlertEngine.priceMove(fall, 1.0)!!.dir)
+    }
+
+    @Test
+    fun priceMoveRuleKeepsAtLeastATenthOfAPercent() {
+        fun read(extra: String) = AlertRule.fromJson(JSONObject("{\"id\":\"m\",\"symbol\":\"BTCUSDT\",\"interval\":\"15m\",\"kind\":\"move\"$extra}"))!!
+        assertEquals(1.0, read("").minBody, 0.0)
+        assertEquals(0.1, read(",\"minBody\":0").minBody, 0.0)
+        assertEquals(2.5, read(",\"minBody\":2.5").minBody, 0.0)
+        assertEquals(0.0, AlertRule.fromJson(JSONObject("{\"id\":\"v\",\"symbol\":\"BTCUSDT\",\"interval\":\"15m\",\"kind\":\"vol\"}"))!!.minBody, 0.0)
+    }
 }

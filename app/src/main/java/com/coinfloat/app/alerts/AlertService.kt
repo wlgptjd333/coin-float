@@ -67,6 +67,9 @@ class AlertStore(context: Context) {
             // among the busiest 10 % 64 % (BTC) / 53 % (ETH) of the time, 2.0 / 3.8 a day (results-2026-12-17-vola.txt).
             // No 3m rule: about once in 5 days for both coins, and a check every 3 min while the screen is on.
             AlertRule(id = "$id-vol5m", symbol = s, interval = "5m", kind = "vol", mult = 3.0, vlen = 20, minBody = 0.4),
+            // "look now" too: a 15m candle that moved 1 %. 2025-01..2026-11: about 3 times a week, the next hour moves 3.3x an
+            // ordinary hour, and 72 % of them are not sent by the 5m volume rule above (results-2026-12-23-move.txt)
+            AlertRule(id = "$id-move15m", symbol = s, interval = "15m", kind = "move", minBody = 1.0),
             // bounce candidate: 15m low flush absorbed at close
             AlertRule(id = "$id-exh15m", symbol = s, interval = "15m", kind = "exh", mult = 3.0, vlen = 20, range = 0.8, wick = 0.4, up = false, down = true),
             // S-tier #1: 4h 50-bar breakout confirmed by volume + EMA200 direction
@@ -412,6 +415,7 @@ object AlertRunner {
     /** Signals of one rule on the newest closed candle. */
     fun evaluate(rule: AlertRule, bars: List<Bar>): Signal? = when (rule.kind) {
         "vol" -> AlertEngine.volumeSpike(bars, rule.mult, rule.vlen, rule.up, rule.down, rule.minBody)
+        "move" -> AlertEngine.priceMove(bars, rule.minBody, rule.up, rule.down)
         "div" -> AlertEngine.divergence(
             bars,
             when (rule.src) { "macd" -> AlertEngine.Source.MACD; "cvd" -> AlertEngine.Source.CVD; "vol" -> AlertEngine.Source.VOLUME; else -> AlertEngine.Source.RSI },

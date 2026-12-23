@@ -191,7 +191,7 @@ function setDayChange(pct) {
 // ---- 시세 줄: other coins' prices while watching this one -----------------------------------------------------------
 var WATCH_DEF = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'SOXLUSDT'], WATCH_MAX = 20;
 defineSettings('watch', {
-    title: '시세 줄', onChange: function () { watchSync(); },
+    title: '다른 코인 시세 줄', onChange: function () { watchSync(); },
     fields: [
         { k: 'mode', t: 'sel', label: '보여줄 종목', def: 'off', opts: [['off', '끄기'], ['fav', '내 목록'], ['vol', '거래대금 순위'], ['up', '상승률 순위'], ['down', '하락률 순위']] },
         { t: 'custom', build: watchListBox, showIf: function (c) { return c.mode === 'fav'; } },
@@ -309,7 +309,7 @@ function watchShow(list) {
             box.appendChild(b);
             wt.el[s] = { b: b, p: b.querySelector('.wp'), c: b.querySelector('.wc') };
         });
-        if (!wt.side) { var e = document.createElement('button'); e.className = 'wedit'; e.setAttribute('aria-label', '시세 줄 설정'); e.textContent = '⋯'; e.onclick = openWatch; box.appendChild(e); }
+        if (!wt.side) { var e = document.createElement('button'); e.className = 'wedit'; e.setAttribute('aria-label', '다른 코인 시세 줄 설정'); e.textContent = '⋯'; e.onclick = openWatch; box.appendChild(e); }
         if (!list.length) { var nr = noteRow('설정에서 종목을 더해 주세요'); if (wt.side) box.appendChild(nr); else box.insertBefore(nr, box.lastChild); }
     }
     watchSubs(list); watchHl(); watchPaint();
