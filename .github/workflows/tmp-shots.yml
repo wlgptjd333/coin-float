@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew && ./gradlew testDebugUnitTest --tests '*SettingsShotTest' --info
+      - run: chmod +x gradlew && ./gradlew testDebugUnitTest --tests '*SettingsShotTest' --tests '*PriceLabel*' --tests '*MiniInterval*'
       - if: always()
         run: |
           pip install -q --break-system-packages pillow

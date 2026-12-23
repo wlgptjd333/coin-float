@@ -152,7 +152,8 @@ class MiniChartView(
             addView(tvSwitchHint, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
-        symbolContainer.addView(nameRow)
+        // only as wide as its text: filling the row, the name took the spare room and pushed the "›" away to the right
+        symbolContainer.addView(nameRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         symbolContainer.addView(tvPrice)
 
         setupMoveOrClickTouch(symbolContainer, onClick = { onSymbolToggleClicked() })
@@ -213,7 +214,7 @@ class MiniChartView(
 
         for (interval in MiniIntervals.CHIPS) {
             val btn = TextView(context).apply {
-                text = interval
+                text = MiniIntervals.label(interval)
                 textSize = 10f
                 minHeight = (22 * density).toInt()
                 setPadding(

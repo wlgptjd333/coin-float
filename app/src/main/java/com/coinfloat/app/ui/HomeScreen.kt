@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
@@ -164,12 +165,12 @@ fun HomeContent(
                 PillButton("권한 허용", onOpenOverlayPermission)
                 PillButton("허용이 안 될 때", onShowPermissionHelp, primary = false)
             }
-        } else if (!hasNotificationPermission && (alertsOn || isServiceActive)) {
+        } else if (!hasNotificationPermission && (alertsOn && alertsCount > 0 || isServiceActive)) {
             Spacer(Modifier.height(8.dp))
             Notice(
                 icon = Icons.Outlined.NotificationsNone,
                 // one line about what the permission is for here: the alarms, or the floating window's controls
-                title = if (alertsOn) "알림을 허용해야 알람이 울려요" else "알림을 허용하면 알림창에서 시세창을 끌 수 있어요",
+                title = if (alertsOn && alertsCount > 0) "알림을 허용해야 알람이 울려요" else "알림을 허용하면 알림창에서 시세창을 끌 수 있어요",
                 tint = Cf.Accent
             ) {
                 PillButton("알림 허용", onRequestNotificationPermission)
@@ -299,19 +300,19 @@ private fun MarketRadarCard(
                     .clickable { onOpenChart(item.symbol) }
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                CoinAvatar(base, size = 34)
-                Spacer(Modifier.width(12.dp))
+                CoinAvatar(base, size = 30)
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = base,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = Cf.Text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = item.tag,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelSmall,
                         color = Cf.TextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -409,7 +410,8 @@ private fun HeroCard(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     buildString {
-                        if (change == null) append("—") else {
+                        // nothing yet: the big price above already shows a dash (a space keeps the line's height)
+                        if (change == null) append(" ") else {
                             append(if (change >= 0f) "▲ " else "▼ ")
                             if (diff != null) append(PriceFormatter.formatPrice(java.math.BigDecimal.valueOf(kotlin.math.abs(diff)), info?.tickSize)).append(" (")
                             append(pct("%.2f%%", kotlin.math.abs(change)))
@@ -422,7 +424,7 @@ private fun HeroCard(
                     modifier = Modifier.semantics { contentDescription = changeSpoken(change) }
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("24시간", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
+                if (change != null) Text("24시간", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -567,7 +569,8 @@ private fun Watchlist(
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                Column(horizontalAlignment = Alignment.End) {
+                // as wide for a short price as for a long one, so the small charts stand in one column
+                Column(Modifier.widthIn(min = 80.dp), horizontalAlignment = Alignment.End) {
                     Text(
                         PriceFormatter.formatPrice(price, info?.tickSize),
                         // fixed-width digits: prices do not jitter as they tick
