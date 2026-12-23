@@ -3,7 +3,7 @@ package com.coinfloat.app.overlay
 /**
  * When the mini chart loads its candles again after a failed load: by itself after 3 s, 6 s, 12 s … at most a minute
  * apart, and at once the first time live data (a candle or a price of its coin) comes in meanwhile. That data shows the
- * network is back; before, "차트 로드 실패" stayed for up to a minute while the live candles were already arriving.
+ * network is back; before, the load error stayed for up to a minute while the live candles were already arriving.
  * Only once per run of failures, so a load that keeps failing while the stream works (a rate limit) is not repeated
  * with every message. Main thread only.
  */
