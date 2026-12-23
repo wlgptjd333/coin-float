@@ -157,7 +157,7 @@ test('app: a token refresh with no connection reads as offline and is asked for 
   const d = await device({
     app: true,
     appBridge: () => {
-      let keystore = null;
+      let keystore = { uid: 'u1', email: 'a@b.c', refresh: 'r' };   // signed in: the session is in the Keystore
       window.__ks = { refreshes: 0, offline: false };
       window.AndroidBridge.authSessionGet = () => keystore ? JSON.stringify({ uid: keystore.uid, email: keystore.email }) : '';
       window.AndroidBridge.authSessionSave = json => { keystore = JSON.parse(json); return '1'; };
