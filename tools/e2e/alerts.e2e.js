@@ -640,3 +640,37 @@ test('app: "알림이 꺼져도 확인" is one plain switch on the settings page
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('app: a saved alert profile leaves the coin\'s price alert out, and applying one keeps it', async () => {
+  const { browser, page, errors } = await open({ app: true, iv: '15m' });
+  try {
+    await page.evaluate(() => {
+      const st = { rules: [
+        { id: 'v1', symbol: 'BTCUSDT', interval: '5m', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, on: true },
+        { id: 'p1', symbol: 'BTCUSDT', interval: '15m', kind: 'line', p1: 90000, p2: 90000, t1: 0, t2: 0, up: true, down: true, once: true, on: true, drawing: '' }
+      ], history: [], enabled: true, notif: true, battOk: true, exact: true, liveOk: true, batchMin: 15 };
+      window.AndroidBridge.alertsGet = () => JSON.stringify(st);
+      window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+      window.__alertSt = st;
+      window.__alerts.openList();
+    });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet > .row-opt, #sheet > button')).filter(x => x.innerText.indexOf('알람 설정') === 0)[0].click());
+    await page.waitForTimeout(200);
+    await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150);
+    await page.fill('#sheet .tplbox input', '테스트');
+    await page.$eval('#sheet .tplbox .sv', e => e.click()); await page.waitForTimeout(150);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cf.alertProfiles')).filter(p => p.n === '테스트')[0]);
+    assert.ok(saved, 'the profile is saved');
+    assert.deepStrictEqual(saved.rules.map(r => r.kind), ['vol'], 'the price alert is not copied into it');
+    // apply it again: the price alert stays, the vol rule is replaced by the profile's copy
+    await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150);
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet .tplbox .tplrow .ap')).filter(b => /테스트/.test(b.innerText))[0].click());
+    await page.waitForTimeout(200);
+    const rules = await page.evaluate(() => window.__alertSt.rules.filter(r => r.symbol === 'BTCUSDT').map(r => r.kind + ':' + r.id));
+    assert.ok(rules.indexOf('line:p1') >= 0, 'the price alert stays: ' + rules.join(', '));
+    assert.strictEqual(rules.filter(r => /^vol:/.test(r)).length, 1, rules.join(', '));
+    assert.ok(rules.indexOf('vol:v1') < 0, 'the vol rule is the profile\'s new copy');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});

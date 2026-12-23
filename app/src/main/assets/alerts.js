@@ -49,8 +49,8 @@ function applyAlertProfile(prof, syms, silent) {
         next = prof.rules.map(function (r) { return Object.assign({}, JSON.parse(JSON.stringify(r)), { id: uid() }); });
     } else {
         var targets = Array.isArray(syms) && syms.length ? syms : [CF.symbol()];
-        // Keep other coins' rules and any drawn-line rules on the target coin
-        var kept = data.rules.filter(function (r) { return targets.indexOf(r.symbol) < 0 || !!r.drawing; });
+        // Keep other coins' rules and the target coin's line alerts (drawn lines and prices): a profile has none of them
+        var kept = data.rules.filter(function (r) { return targets.indexOf(r.symbol) < 0 || r.kind === 'line'; });
         var added = [];
         targets.forEach(function (s) {
             (prof.rules || []).forEach(function (tpl) { added.push(makeRule(s, tpl)); });
@@ -264,7 +264,7 @@ function alertProfilesBox() {
     var add = el('div', 'tplrow', '<input type="text" maxlength="24" placeholder="새 알람 프로필 이름"><button class="sv">저장</button>');
     var inp = add.querySelector('input');
     var saveProf = function () {
-        var mine = data.rules.filter(function (r) { return r.symbol === sym && !r.drawing; });
+        var mine = data.rules.filter(function (r) { return r.symbol === sym && r.kind !== 'line'; });   // a price is this coin's own
         if (!mine.length) { CF.toast('저장할 알람 규칙이 없어요'); return; }
         var name = inp.value.trim() || ('내 알람 ' + (ALERT_PROFILES.length + 1));
         var cleanRules = mine.map(function (r) {
