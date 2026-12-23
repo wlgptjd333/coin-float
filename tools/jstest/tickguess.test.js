@@ -4,12 +4,14 @@
 var test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 var load = require('./load');
 
-function ctx(bridge) {
+function ctx(bridge, page) {
     var src = load.read('orderflow.js');
     var a = src.indexOf('// A failed exchangeInfo used'), b = src.indexOf('var visHook = null;', a);
     var nice = /^var NICE = .*$/m.exec(src)[0];
     var now = 1767000000000, store = {}, asks = [], fail = true;
+    page = page || {};
     var c = {
+        localStorage: { removeItem: function (k) { delete page[k]; } },
         Math: Math, Promise: Promise, Error: Error,
         window: bridge ? { AndroidBridge: bridge } : {},
         Date: { now: function () { return now; } },
@@ -25,7 +27,7 @@ function ctx(bridge) {
     };
     vm.createContext(c);
     vm.runInContext(nice + '\n' + src.slice(a, b), c);
-    return { c: c, store: store, asks: asks, ok: function () { fail = false; }, tick: function (ms) { now += ms; } };
+    return { c: c, store: store, page: page, asks: asks, ok: function () { fail = false; }, tick: function (ms) { now += ms; } };
 }
 
 test('a failed exchangeInfo is not stored: the same guess for the session, the exchange asked again later', async function () {
@@ -120,4 +122,19 @@ test('a contract the app does not list (or an old app without the call): as on t
     var broken = ctx({ binanceTick: function () { throw new Error('bridge gone'); } }); broken.ok();
     assert.equal(await broken.c.tickFor('BTCUSDT'), 2);
     assert.equal(broken.asks.length, 1);
+});
+
+test('in the app the ticks map is not kept on the page: an old copy is dropped, a downloaded one lives for the session', async function () {
+    var old = { 'cf.ofTicks': '{"at":1,"m":{}}', 'cf.ofBin': '{}' };
+    var m = ctx({ binanceTick: function () { return ''; } }, old); m.ok();
+    assert.equal(old['cf.ofTicks'], undefined, 'the old copy is gone');
+    assert.equal(old['cf.ofBin'], '{}', 'nothing else touched');
+    assert.equal(await m.c.tickFor('BTCUSDT'), 2);
+    assert.equal(m.store.ofTicks, undefined, 'not written back');
+    m.tick(60000);
+    assert.ok(await m.c.tickFor('ETHUSDT') > 0);
+    assert.equal(m.asks.length, 1, 'the downloaded map is used for the next coin');
+    var web = { 'cf.ofTicks': '{"at":1,"m":{}}' };
+    ctx(null, web);
+    assert.equal(web['cf.ofTicks'], '{"at":1,"m":{}}', 'the web keeps its copy');
 });
