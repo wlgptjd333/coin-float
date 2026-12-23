@@ -767,8 +767,9 @@ CF.showTicker = function (item, slot) {
     // the same alert shown again (the app's recent check runs every minute) keeps its first 2 minutes, not 2 more
     if (s === 'alert' && !same) {
         clearTimeout(tickerExpire);
+        // expired counts as closed: the recent check (it looks back 3 minutes) would show it again with 2 fresh minutes
         tickerExpire = setTimeout(function () {
-            if (tickerSlots.alert && tickerSlots.alert.id === item.id) { tickerSlots.alert = null; renderTicker(); }
+            if (tickerSlots.alert && tickerSlots.alert.id === item.id) { tickerDismissed[item.id] = 1; tickerSlots.alert = null; renderTicker(); }
         }, 120000);
     }
     renderTicker();
