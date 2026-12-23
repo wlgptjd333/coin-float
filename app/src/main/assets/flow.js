@@ -1834,10 +1834,16 @@ function heatRegrid() {
     Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = []; Heat.savedCols = null;
     Heat.key = heatKey();
     Heat.last = 0;
-    var key = Heat.key, seq = ++Heat.seq;
+    heatResume();
+}
+// the stored map of Heat.key drawn, then sampling goes on. Its own sequence (Heat.lseq): a range change used to take a new
+// Heat.seq for its read, which is the running sampler's (heatTick, Heat.wake), and the heatmap stopped for good until the
+// feature was started again.
+function heatResume() {
+    var key = Heat.key, ls = Heat.lseq = (Heat.lseq || 0) + 1;
     Heat.loading = true;
     heatLoad(key).then(function (rec) {
-        if (Heat.seq !== seq || Heat.key !== key || !Heat.timer) return;
+        if (Heat.lseq !== ls || Heat.key !== key || !Heat.timer) return;      // stopped or switched meanwhile
         if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
         Heat.loading = false;
         if (Heat.wake) Heat.wake();
@@ -2061,10 +2067,9 @@ CF.registerFeature('heat', {
     start: function () {
         var seq = Heat.seq = (Heat.seq || 0) + 1;
         Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = [];
-        Heat.key = heatKey(); Heat.savedCols = null; Heat.loading = true;
+        Heat.key = heatKey(); Heat.savedCols = null;
         Heat.off = CF.layer('bottom', paintHeat);
         Heat.last = 0;                                                         // first column as soon as the book is ready, then every dt
-        var key = Heat.key;
         function heatTick() {
             if (!Heat.timer || !Heat.key || Heat.seq !== seq) return;
             var n = Date.now(), stepMs = Heat.dt * 1000, nextMs = stepMs;
@@ -2078,13 +2083,8 @@ CF.registerFeature('heat', {
             Heat.timer = setTimeout(heatTick, nextMs);
         }
         Heat.wake = function () { if (Heat.timer && Heat.seq === seq) { clearTimeout(Heat.timer); Heat.timer = setTimeout(heatTick, 100); } };
-        heatLoad(key).then(function (rec) {
-            if (Heat.seq !== seq || Heat.key !== key || !Heat.timer) return;     // stopped or switched meanwhile
-            if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
-            Heat.loading = false;
-            Heat.wake();
-        });
         Heat.timer = setTimeout(heatTick, 1000);
+        heatResume();
         Book.start();                                                          // after the timer: a book handed back settles the deep book (heatDeep) at once
         XB.sync();                                                             // the deep book for far prices
     },
