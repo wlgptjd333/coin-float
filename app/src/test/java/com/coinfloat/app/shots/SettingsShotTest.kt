@@ -4,16 +4,35 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.coinfloat.app.market.ConnectionState
+import com.coinfloat.app.market.Exchange
+import com.coinfloat.app.market.KlineItem
+import com.coinfloat.app.market.MarketPrice
+import com.coinfloat.app.market.RadarItem
+import com.coinfloat.app.market.SymbolInfo
+import com.coinfloat.app.overlay.MiniChartView
+import com.coinfloat.app.overlay.OverlayView
 import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.ui.ChartTheme
+import com.coinfloat.app.ui.HomeContent
 import com.coinfloat.app.ui.OverlayPreview
+import com.coinfloat.app.ui.SettingsContent
+import com.coinfloat.app.ui.SymbolsContent
 import com.coinfloat.app.ui.components.ControlBlock
 import com.coinfloat.app.ui.components.Group
 import com.coinfloat.app.ui.components.GroupDivider
@@ -22,6 +41,7 @@ import com.coinfloat.app.ui.components.Segmented
 import com.coinfloat.app.ui.components.SwitchRow
 import com.coinfloat.app.ui.theme.Cf
 import com.coinfloat.app.ui.theme.CoinFloatTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -30,8 +50,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.math.BigDecimal
 
-/** The settings building blocks and the floating-window preview, dark and light, to app/build/screens/. */
+/** The app's own screens (home, watchlist, settings), the floating windows and the settings building blocks, dark and light, to app/build/screens/. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h900dp-xxhdpi")
@@ -44,15 +65,120 @@ class SettingsShotTest {
 
     @Test fun light() = shoot("settings-light", Palettes.PAPER)
 
-    private fun shoot(name: String, palette: String) {
+    @Test fun homeDark() = shoot("home-dark", Palettes.DARK) { Home() }
+
+    @Test fun homeLight() = shoot("home-light", Palettes.PAPER) { Home() }
+
+    /** The first start: one coin, nothing loaded, no permissions. */
+    @Test fun homeFirst() = shoot("home-first", Palettes.DARK) { Home(first = true) }
+
+    @Test fun symbols() = shoot("symbols", Palettes.DARK) { Symbols("") }
+
+    @Test fun symbolsSearch() = shoot("symbols-search", Palettes.DARK) { Symbols("sol") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h2700dp-xhdpi")
+    fun settingsAll() = shoot("settings-all", Palettes.DARK, open = "세부 설정") { Settings() }
+
+    /** The floating windows themselves over a dark, a light and a see-through backdrop. */
+    @Test fun floating() = shoot("floating", Palettes.DARK) { Floating() }
+
+    private fun shoot(name: String, palette: String, open: String? = null, content: @Composable () -> Unit = { Screen() }) {
         ChartTheme.update(ApplicationProvider.getApplicationContext(), palette)
-        rule.setContent { CoinFloatTheme { Screen() } }
+        rule.setContent { CoinFloatTheme { Column(Modifier.fillMaxSize().background(Cf.Bg)) { content() } } }
         rule.waitForIdle()
+        if (open != null) {
+            rule.onNodeWithText(open).performClick()
+            rule.waitForIdle()
+        }
         val view = rule.activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
         val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bmp))
         val dir = File("build/screens").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private val info = listOf(
+        SymbolInfo("BTCUSDT", "BTCUSDT", "BTC", "USDT", "0.10", 1),
+        SymbolInfo("ETHUSDT", "ETHUSDT", "ETH", "USDT", "0.01", 2),
+        SymbolInfo("SOLUSDT", "SOLUSDT", "SOL", "USDT", "0.010", 2),
+        SymbolInfo("1000PEPEUSDT", "1000PEPEUSDT", "1000PEPE", "USDT", "0.0000001", 7),
+        SymbolInfo("HL-SOL", "SOL", "SOL", "USDC", "0.001", 3, Exchange.HYPERLIQUID),
+        SymbolInfo("HL-XYZ-TSLA", "xyz:TSLA", "TSLA", "USDC", "0.01", 2, Exchange.HYPERLIQUID, "주식", "Tesla")
+    ).associateBy { it.symbol }
+    private val coins = listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "1000PEPEUSDT", "HL-XYZ-TSLA")
+    private val prices = MutableStateFlow(
+        listOf(
+            Triple("BTCUSDT", "96821.2", "95200.0"), Triple("ETHUSDT", "3261.82", "3301.10"), Triple("SOLUSDT", "147.31", "140.02"),
+            Triple("1000PEPEUSDT", "0.0123456", "0.0131000"), Triple("HL-XYZ-TSLA", "431.27", "431.30")
+        ).associate { (s, p, o) -> s to MarketPrice(s, BigDecimal(p), 1L, BigDecimal(o)) }
+    )
+
+    private fun line(last: Float) = List(288) { i -> last * (1f + 0.02f * kotlin.math.sin((i - 287) / 40f) + 0.004f * kotlin.math.sin((i - 287) / 6f)) }
+
+    @Composable
+    private fun Home(first: Boolean = false) {
+        HomeContent(
+            settings = OverlaySettings(selectedSymbols = if (first) listOf("BTCUSDT") else coins),
+            isServiceActive = !first,
+            connectionState = if (first) ConnectionState.CONNECTING else ConnectionState.CONNECTED,
+            regionBlocked = false,
+            hasOverlayPermission = !first,
+            hasNotificationPermission = !first,
+            prices = if (first) MutableStateFlow(emptyMap()) else prices,
+            tickers = emptyMap(),
+            symbolInfo = if (first) emptyMap() else info,
+            onStopService = {}, onShowOverlay = {}, onOpenOverlayPermission = {}, onShowPermissionHelp = {},
+            onRequestNotificationPermission = {}, onOpenChart = {}, onEditSymbols = {}, onRefreshTickers = {},
+            sparklines = MutableStateFlow(if (first) emptyMap() else prices.value.mapValues { line(it.value.price!!.toFloat()) }),
+            radarItems = MutableStateFlow(
+                if (first) emptyList() else listOf(RadarItem("DOGEUSDT", "펀딩비 높음", "+0.0850%", true), RadarItem("XRPUSDT", "BTC보다 약함", "-6.20%", false))
+            ),
+            alertsCount = if (first) 0 else 8
+        )
+    }
+
+    @Composable
+    private fun Symbols(query: String) {
+        SymbolsContent(
+            onBack = {}, overlaySymbols = coins.take(2), onToggleOverlay = { _, _ -> }, selectedSymbols = coins, searchQuery = query,
+            searchResults = if (query.isEmpty()) emptyList() else info.values.filter { it.baseAsset == "SOL" }, isLoadingSymbols = false,
+            symbolInfo = info, onSearchQueryChange = {}, onAddSymbol = {}, onRemoveSymbol = {}, onMoveTo = { _, _ -> }
+        )
+    }
+
+    @Composable
+    private fun Settings() {
+        SettingsContent(
+            settings = OverlaySettings(selectedSymbols = coins), appVersion = "1.0.0", onSymbolDisplayModeChange = {}, onShow24hChangeChange = {},
+            onPriceColorByChangeChange = {}, onTextOutlineChange = {}, onFontSizeChange = {}, onTextColorChange = {}, onTextOpacityChange = {},
+            onBackgroundColorChange = {}, onBackgroundOpacityChange = {}, onPaddingChange = {}, onChartEnabledChange = {}, onChartIntervalChange = {},
+            onChartSizeProfileChange = {}, onCustomChartSizeChange = { _, _ -> }, onRefreshMsChange = {}, onChartRefreshMsChange = {},
+            onShowStabilityHelp = {}, onOpenAccount = {}, onShowLicenses = {}, onShowPrivacy = {}, themeName = "Soft Dark", upDownName = "Green / Red",
+            prices = prices, symbolInfo = info
+        )
+    }
+
+    @Composable
+    private fun Floating() {
+        // (window background, opacity, the app behind it)
+        listOf(Triple("#1E2024", 0.8f, 0xFF2B3A55), Triple("#EDEFF2", 0.95f, 0xFFF4F6FA), Triple("#1E2024", 0f, 0xFFFFFFFF)).forEach { (bg, a, behind) ->
+            Row(Modifier.fillMaxWidth().background(Color(behind)).padding(10.dp)) {
+                val s = OverlaySettings(selectedSymbols = coins.take(3), backgroundColorHex = bg, backgroundOpacity = a, show24hChange = true)
+                AndroidView({ c -> OverlayView(c).apply { applySettings(s, info); updatePrices(prices.value, info) } })
+                AndroidView({ c ->
+                    MiniChartView(c, {}, {}, {}, {}).apply {
+                        applyBackgroundStyle(bg, a)
+                        setActiveInterval("15m")
+                        setChartData(List(60) { i ->
+                            val o = 96000f + 900f * kotlin.math.sin(i / 9f); val e = 96000f + 900f * kotlin.math.sin((i + 1) / 9f)
+                            KlineItem(1_700_000_000_000L + i * 900_000L, o, maxOf(o, e) + 60f, minOf(o, e) - 60f, e, 10f)
+                        })
+                        updateHeader("BTCUSDT", BigDecimal("96821.2"), "0.10", 1.7f, true)
+                    }
+                }, Modifier.padding(start = 10.dp).size(200.dp, 180.dp))
+            }
+        }
     }
 
     @Composable
