@@ -7,6 +7,7 @@ import org.json.JSONObject
  * An alert the user set on the chart. Kinds:
  *  - "vol"  volume of a closed candle >= mult x the average of the previous `vlen` (20); optionally only green / red
  *           candles (up / down) and only with a body of at least `minBody` percent
+ *  - "move" a closed candle that moved at least `minBody` percent from its open (up / down)
  *  - "div"  divergence (src: rsi | macd | cvd | vol; reg / hid; bull / bear)
  *  - "brk"  close beyond the highest high / lowest low of the previous `len` candles
  *  - "line" close across a price level or a line drawn on the chart (t1, p1, t2, p2)
@@ -44,7 +45,7 @@ data class AlertRule(
     val len2: Int = 50,
     val ma: String = "ema",
     val bbm: Double = 2.0,
-    // "vol": average length and the smallest candle body (percent) that counts
+    // "vol": average length and the smallest candle body (percent) that counts; "move": the move (percent) that fires
     val vlen: Int = 20,
     val minBody: Double = 0.0,
     // also check the forming candle and notify the moment the condition is met (LiveAlertMonitor), not only at the close
@@ -71,7 +72,7 @@ data class AlertRule(
     }
 
     companion object {
-        val KINDS = setOf("vol", "div", "brk", "line", "ind", "exh", "sc")
+        val KINDS = setOf("vol", "move", "div", "brk", "line", "ind", "exh", "sc")
         val CONDS = setOf("rsi", "pma", "mama", "macd", "macd0", "bb", "bbsq")
         val SOURCES = setOf("rsi", "macd", "cvd", "vol")
         private val SYMBOL = Regex("^[A-Z0-9][A-Z0-9-]{1,39}$")
@@ -108,7 +109,9 @@ data class AlertRule(
                 len2 = o.optInt("len2", 50).coerceIn(2, 400), ma = if (o.optString("ma") == "sma") "sma" else "ema",
                 bbm = o.optDouble("bbm", 2.0).let { if (it.isFinite()) it.coerceIn(0.5, 5.0) else 2.0 },
                 vlen = o.optInt("vlen", 20).coerceIn(5, 200),
-                minBody = o.optDouble("minBody", 0.0).let { if (it.isFinite()) it.coerceIn(0.0, 10.0) else 0.0 },
+                // "move" reads its percent from minBody: at least 0.1, or every candle would fire
+                minBody = if (kind == "move") o.optDouble("minBody", 1.0).let { if (it.isFinite()) it.coerceIn(0.1, 10.0) else 1.0 }
+                    else o.optDouble("minBody", 0.0).let { if (it.isFinite()) it.coerceIn(0.0, 10.0) else 0.0 },
                 live = o.optBoolean("live", false) && kind != "div" && kind != "exh" && kind != "sc",
                 range = o.optDouble("range", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 20.0) else 0.4 },
                 wick = o.optDouble("wick", 0.4).let { if (it.isFinite()) it.coerceIn(0.1, 0.9) else 0.4 },
