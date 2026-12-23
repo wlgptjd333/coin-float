@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [0.0.0] - 2026-12-23
+## [1.99.123] - 2026-12-23
 
 - 접근성: 색 고르기 창의 기본 색들이 "색 1, 선택됨"처럼 읽히고, 색상 막대를 TalkBack에서 끌지 않고 조절할 수 있게 함. HEX 칸과 시세창 미리보기의 배경 바꾸기 버튼에도 이름을 붙임.
 
