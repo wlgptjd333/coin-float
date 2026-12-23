@@ -5628,6 +5628,31 @@ Stream.prototype.shutdown = function (reset) {
     if (this.ws) { try { this.ws.close(); } catch (e) { /* ignore */ } this.ws = null; }
 };
 var streams = { market: new Stream('market/stream'), pub: new Stream('public/stream') };
+// ---- mark price stream: a Binance contract's funding rate, next funding time and mark / index price ---------------------
+// The funding pane and the summary strip each polled premiumIndex every minute for these; the market socket pushes them
+// every 3 s for one small subscription, and both users share it (one stream, one handler each). markLast gives the latest
+// values of a coin to whoever starts after a message came.
+var markSubs = {}, markNow = {};
+function markSub(user, sym, cb) {
+    markUnsub(user);
+    if (!sym || venueOf(sym) !== 'bn') return;
+    var name = sym.toLowerCase() + '@markPrice', fn = function (d) {
+        if (!d || d.s !== sym) return;
+        var v = { rate: +d.r, next: +d.T, mark: +d.p, index: +d.i, at: Date.now() };
+        if (!isFinite(v.rate) || !(v.next > 0)) return;
+        markNow[sym] = v;
+        try { cb(v); } catch (e) { console.error(e); }
+    };
+    markSubs[user] = { name: name, fn: fn };
+    streams.market.sub(name, fn);
+}
+function markUnsub(user) {
+    var u = markSubs[user]; if (!u) return;
+    delete markSubs[user];
+    streams.market.unsub(u.name, u.fn);
+}
+// the latest values of a coin when younger than maxAge ms (the socket was up and pushing), else null
+function markLast(sym, maxAge) { var v = markNow[sym]; return v && Date.now() - v.at < (maxAge || 15000) ? v : null; }
 // back online: reconnect at once instead of waiting out the retry back-off, then fill in what was missed
 window.addEventListener('online', function () {
     if (!active) return;
@@ -5844,7 +5869,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // Public hooks for the order-flow feature scripts (flow.js)
 // =====================================================================================================
 window.CF = {
-    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay, orderTimer: orderTimer,
+    LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, markSub: markSub, markUnsub: markUnsub, markLast: markLast, netWait: netWait, nextDelay: nextDelay, orderTimer: orderTimer,
     candles: function () { return candles; }, dataVer: function () { return dataVer; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
