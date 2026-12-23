@@ -310,17 +310,21 @@ function load(sym, tick) {
 // and the list is asked for at most once a day, one request shared by every caller. A coin the map lacks (listed since)
 // asks again once the map is TICK_RETRY_MS old.
 // In the app the ticks are already on the phone (the app's own contract list, also kept for a day): they are asked from
-// there and the list is not downloaded at all. The app answers '' for a contract it does not list; then as on the web.
-var TICK_RETRY_MS = 10 * 60000, TICKS_MAX_AGE = 24 * 3600000, tickGuess = {}, ticksAsk = null;
+// there and the list is not downloaded at all. The app answers '' for a contract it does not list; then as on the web,
+// but the downloaded map is kept for the session only, and the map earlier versions kept on the page is dropped (it
+// stayed there, ~20 KB, for nothing).
+var TICK_RETRY_MS = 10 * 60000, TICKS_MAX_AGE = 24 * 3600000, tickGuess = {}, ticksAsk = null, ticksMem = null;
+var IN_APP = !!(window.AndroidBridge && typeof window.AndroidBridge.binanceTick === 'function');
+if (IN_APP) { try { localStorage.removeItem('cf.ofTicks'); } catch (e) { /* storage unavailable */ } }
 function appTick(sym) {
-    var B = window.AndroidBridge;
-    if (!B || typeof B.binanceTick !== 'function') return 0;
-    try { var t = +B.binanceTick(sym); return t > 0 ? t : 0; } catch (e) { return 0; }
+    if (!IN_APP) return 0;
+    try { var t = +window.AndroidBridge.binanceTick(sym); return t > 0 ? t : 0; } catch (e) { return 0; }
 }
+function keptTicks() { return IN_APP ? ticksMem : LS.get('ofTicks', null); }
 function exchangeTick(sym) {
     var a = appTick(sym);
     if (a) return Promise.resolve(a);
-    var c = LS.get('ofTicks', null), m = c && c.m, age = c ? Date.now() - (+c.at || 0) : Infinity;
+    var c = keptTicks(), m = c && c.m, age = c ? Date.now() - (+c.at || 0) : Infinity;
     if (m && age >= 0 && age < TICKS_MAX_AGE && (m[sym] || age < TICK_RETRY_MS)) {
         var t0 = +m[sym];
         return t0 > 0 ? Promise.resolve(t0) : Promise.reject(new Error('no tick'));
@@ -333,7 +337,7 @@ function exchangeTick(sym) {
                 if (x.symbol && f && +f.tickSize > 0) map[x.symbol] = f.tickSize;
             });
             if (!Object.keys(map).length) throw new Error('no ticks');
-            LS.set('ofTicks', { at: Date.now(), m: map });
+            if (IN_APP) ticksMem = { at: Date.now(), m: map }; else LS.set('ofTicks', { at: Date.now(), m: map });
             ticksAsk = null;
             return map;
         }, function (e) { ticksAsk = null; throw e; });
