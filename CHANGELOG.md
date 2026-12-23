@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.140] - 2026-12-23
+
+### 고침
+- VWAP: 봉 하나보다 짧거나 같은 초기화 기준은 고를 수 없어요(일봉의 매일, 주봉의 매일·매주). 예전에 그렇게 저장된 값은 고를 수 있는 가장 가까운 기준으로 계산돼요. 월봉은 매월만 남아요.
+
+---
+
 ## [1.99.139] - 2026-12-23
 
 - 빌드: 곧 없어질 설정(resourceConfigurations)을 새 방식(localeFilters)으로 바꿈. 앱에는 한국어 글자만 그대로 들어가요.
