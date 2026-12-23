@@ -205,7 +205,7 @@ CF.defineSettings('liqmap', {
 // =====================================================================================================
 var OI_PERIOD = { '1m': '5m', '3m': '5m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '12h': '12h', '1d': '1d', '3d': '1d', '1w': '1d', '1M': '1d' };
 var PERIOD_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '12h': 43200, '1d': 86400 };
-var oi = { pts: [], lv: [], timer: null, seq: 0, period: '15m', lastT: 0, lastVal: null, prevVal: null, key: '', newest: 0, whole: false };
+var oi = { pts: [], lv: [], timer: null, seq: 0, lastT: 0, lastVal: null, prevVal: null, key: '', newest: 0, whole: false };
 // Coming back to the app, the coin or the interval downloaded the 500 samples (and on short intervals up to 8 pages of
 // Bybit's older ones) every time. Binance adds one sample per period, stamped with the period's start: while the kept
 // history already holds the sample of the period we are in, the exchange has nothing newer, and it is used again.
@@ -330,7 +330,7 @@ CF.registerSub('oi', {
 CF.registerFeature('oi', {
     byInterval: true,
     start: function () {
-        var sym = CF.symbol(), seq = ++oi.seq, per = oi.period = OI_PERIOD[CF.interval()] || '1h', step = PERIOD_SEC[per] || 3600;
+        var sym = CF.symbol(), seq = ++oi.seq, per = OI_PERIOD[CF.interval()] || '1h', step = PERIOD_SEC[per] || 3600;
         var key = sym + '|' + per, k = OI_KEEP.get(key);
         oi.pts = []; oi.lv = []; oi.key = key; oi.newest = 0; oi.whole = false; oi.fails = 0; oi.retryAt = 0; oi.histBusy = false;
         if (k && k.newest === Math.floor(Date.now() / 1000 / step) * step) {
@@ -2572,7 +2572,7 @@ CF.defineSettings('lsr', {
         { k: 'taker', t: 'bool', label: '시장가 매수 / 매도 체결 비율', def: false }
     ]
 });
-var lsr = { acc: [], top: [], taker: [], period: '1h', timer: 0, seq: 0, of: '' };
+var lsr = { acc: [], top: [], taker: [], timer: 0, seq: 0, of: '' };
 function lsrPoints(list) {
     var out = [], lastT = null;
     list.forEach(function (p) { var t = candleStartOf(p.t); if (t == null) return; if (t === lastT) out[out.length - 1].value = p.v; else { out.push({ time: t, value: p.v }); lastT = t; } });
@@ -2582,14 +2582,26 @@ function lsrPoints(list) {
 // two new ones had come. It now asks only for the rows from the last one kept on, and keeps what the full answer would
 // hold: the newest LSR_ROWS of the last 30 days (Binance keeps no more).
 var LSR_ROWS = 500;
+// Coming back to the app (or to the coin, or the interval) restarted the pane with nothing, and all 1,500 rows were
+// downloaded again on every return. The rows of the last 4 coins and periods are kept: drawn at once on the way back,
+// completed by the rows since (as the refresh does), and not asked for at all while each line already holds the sample
+// of the period we are in (the exchange has nothing newer yet).
+var LSR_KEEP = keepBox(4);
 function lsrMerge(kept, rows, nowSec) {
     var from = rows.length ? rows[0].t : Infinity, cut = nowSec - 30 * 86400;
     var out = kept.filter(function (p) { return p.t < from && p.t >= cut; }).concat(rows);
     return out.length > LSR_ROWS ? out.slice(out.length - LSR_ROWS) : out;
 }
 function lsrLoad() {
-    var sym = CF.symbol(), seq = ++lsr.seq, per = lsr.period = OI_PERIOD[CF.interval()] || '1h', of = sym + '|' + per, step = PERIOD_SEC[per] || 3600;
-    if (lsr.of !== of) { lsr.of = of; lsr.acc = []; lsr.top = []; lsr.taker = []; }
+    var sym = CF.symbol(), seq = ++lsr.seq, per = OI_PERIOD[CF.interval()] || '1h', of = sym + '|' + per, step = PERIOD_SEC[per] || 3600;
+    if (lsr.of !== of) {
+        var k = LSR_KEEP.get(of), cur = Math.floor(Date.now() / 1000 / step) * step;
+        lsr.of = of; lsr.acc = k ? k.acc : []; lsr.top = k ? k.top : []; lsr.taker = k ? k.taker : [];
+        if (k) {
+            CF.refreshSub('lsr');
+            if (['acc', 'top', 'taker'].every(function (n) { var l = lsr[n]; return l.length && l[l.length - 1].t === cur; })) return;
+        }
+    }
     function get(path, key, field) {
         var kept = lsr[key], last = kept.length ? kept[kept.length - 1].t : 0, missed = last ? Math.ceil((Date.now() / 1000 - last) / step) : Infinity;
         var tail = missed >= 0 && missed < LSR_ROWS - 10;
@@ -2631,7 +2643,10 @@ CF.registerSub('lsr', {
 CF.registerFeature('lsr', {
     byInterval: true,
     start: function () { lsrLoad(); lsr.timer = setInterval(function () { if (!document.hidden && CF.active()) lsrLoad(); }, 5 * 60000); },
-    stop: function () { lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; lsr.of = ''; }
+    stop: function () {
+        if (lsr.of && (lsr.acc.length || lsr.top.length || lsr.taker.length)) LSR_KEEP.set(lsr.of, { acc: lsr.acc, top: lsr.top, taker: lsr.taker });
+        lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; lsr.of = '';
+    }
 });
 
 window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, fund: fund, fundLoad: fundLoad, lsr: lsr, lsrLoad: lsrLoad, lsrMerge: lsrMerge, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };

@@ -32,7 +32,9 @@ function ctx() {
               registerSub: function () {}, registerFeature: function () {}, styleSubs: function () {}, active: function () { return true; }, C: {}, S: function () { return {}; } }
     };
     vm.createContext(c);
-    vm.runInContext(src.slice(a, b) + '\nthis.lsr = lsr; this.lsrLoad = lsrLoad;', c);
+    var kb = src.indexOf('function keepBox'), ke = src.indexOf('\n}\n', kb) + 3;
+    c.CF.registerFeature = function (k, def) { if (k === 'lsr') c.feature = def; };
+    vm.runInContext(src.slice(kb, ke) + src.slice(a, b) + '\nthis.lsr = lsr; this.lsrLoad = lsrLoad;', c);
     return { c: c, urls: urls, tick: function (s) { now += s; }, full: function (path) { return answer('https://x/futures/data/' + path + '?limit=500'); } };
 }
 function flush() { return new Promise(function (r) { setImmediate(r); }); }
@@ -86,4 +88,25 @@ test('the first download is the shared one: the liquidation map asking for the s
     assert.match(lm, /lmRows\(raw\.ls, FAPI \+ '\/futures\/data\/globalLongShortAccountRatio\?symbol=' \+ sym \+ '&period=1h', sharedJson,/);
     assert.match(lm, /full\(url \+ '&limit=' \+ LM_ROWS\)/);
     assert.match(lm, /var LM_ROWS = 500\b/);
+});
+
+test('back on the pane: the kept rows are drawn at once, and only what is missing is asked for', async function () {
+    var m = ctx();
+    m.c.feature.start(); await flush();
+    assert.equal(m.urls.length, 3);
+    var drawn = m.c.lsr.acc.length;
+    m.c.feature.stop();
+    assert.equal(m.c.lsr.acc.length, 0);
+    m.urls.length = 0;
+    m.c.feature.start(); await flush();                             // the same period: the exchange has nothing newer
+    assert.equal(m.urls.length, 0, m.urls.join(' | '));
+    assert.equal(m.c.lsr.acc.length, drawn);
+    m.c.feature.stop(); m.tick(3 * 300); m.urls.length = 0;
+    m.c.feature.start(); await flush();                             // three periods later: the rows since, nothing more
+    assert.equal(m.urls.length, 3);
+    m.urls.forEach(function (u) { assert.match(u, /startTime=\d+/); assert.ok(+/limit=(\d+)/.exec(u)[1] <= 6, u); });
+    [['acc', 'globalLongShortAccountRatio', 'longShortRatio'], ['top', 'topLongShortPositionRatio', 'longShortRatio'], ['taker', 'takerlongshortRatio', 'buySellRatio']].forEach(function (e) {
+        var want = m.full(e[1]).map(function (r) { return { t: r.timestamp / 1000, v: +r[e[2]], long: 0.6 }; });
+        assert.deepEqual(JSON.parse(JSON.stringify(m.c.lsr[e[0]])), want, e[0]);
+    });
 });
