@@ -220,6 +220,12 @@ function spiky(spikes) {
 // settle window still takes the candle before as the newest closed one, so nothing rang until the next check (20 s),
 // after the test's 5 s wait. One second after the close failed whenever a run started in the last 15 s of a candle.
 const AFTER_CLOSE = 4000;
+// counts the page's 5-minute ETH candle requests and when each answered (for a failure message)
+const KLINE_ASKS = `;(() => { window.__klineAsks = []; const f = window.fetch; window.fetch = function (u) {
+  const p = f.apply(this, arguments);
+  if (/klines\\?symbol=ETHUSDT&interval=5m/.test(String(u))) { const e = { at: Date.now() }; window.__klineAsks.push(e); p.then(r => { e.ok = r.ok; e.done = Date.now(); }, () => { e.failed = Date.now(); }); }
+  return p;
+}; })()`;
 
 test('browser: alerts of a closed tab are listed quietly, only the newest candle speaks up; prices fit the coin', async () => {
   const iv = 3e5, cur = Math.floor(Date.now() / iv) * iv;
@@ -489,9 +495,14 @@ test('browser: with the storage full an alert that rang does not ring again afte
     if (!sessionStorage.__seed) { sessionStorage.__seed = 1; set.call(localStorage, 'cf.alertsDev', ${JSON.stringify(seed)}); set.call(localStorage, 'cf.alertProfileInitV129', 'true'); }
     S.setItem = function (k) { if (this === localStorage && k === 'cf.alertsDev') throw new DOMException('full', 'QuotaExceededError'); return set.apply(this, arguments); };
   })()`;
-  const { browser, page, errors } = await open({ init, klines: spiky([0]) });
+  const { browser, page, errors } = await open({ init: init + KLINE_ASKS, klines: spiky([0]) });
   try {
-    await page.waitForFunction(() => window.__notes.length >= 1, null, { timeout: 15000 });
+    // a rare miss in CI (no ring in 15 s): the failure says what the page saw, so the cause can be found
+    await page.waitForFunction(() => window.__notes.length >= 1, null, { timeout: 15000 }).catch(async e => {
+      const st = await page.evaluate(() => ({ leader: window.__alerts.leader(), seen: window.__alerts.data().seen, enabled: window.__alerts.data().enabled,
+        history: window.__alerts.data().history.length, asks: window.__klineAsks, at: Date.now() })).catch(() => null);
+      throw new Error(e.message + ' ' + JSON.stringify({ st, now, started: cur, errors }));
+    });
     await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
     await page.waitForTimeout(1500);
     await page.evaluate(() => { window.__alerts.load(); window.__alerts.check(); });
