@@ -555,7 +555,7 @@ function computeColors() {
         ['--strong', C.inkHi], ['--dim', C.inkDim], ['--faint', light ? mixHex(th.muted, th.bg, 0.25) : '#5d6574'],
         ['--field', light ? mixHex(th.bg, '#FFFFFF', 0.7) : mixHex(th.bg, '#000000', 0.12)], ['--track', light ? mixHex(th.bg, th.text, 0.22) : '#3A3F4B'],
         ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)],
-        ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)], ['--gold', C.goldInk], ['--up-fg', fgOn(C.up)],
+        ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)], ['--gold', C.goldInk], ['--up-fg', fgOn(C.up)], ['--down-fg', fgOn(C.down)],
         ['--up-rgb', rgbOf(C.up)], ['--down-rgb', rgbOf(C.down)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
@@ -1528,6 +1528,8 @@ SUBS.rsi = {
             (c.maOn && D.rsiMa[i] != null ? ' <span style="color:' + legCol(c.maColor) + '">' + D.rsiMa[i].toFixed(1) + '</span>' : '');
     }
 };
+// MACD's digits: one more than the price, on the pane's axis and in its legend alike (the legend showed one fewer)
+function macdDec() { return Math.min(8, precision + 1); }
 SUBS.macd = {
     create: function (pane, sid) {
         return {
@@ -1538,7 +1540,7 @@ SUBS.macd = {
     },
     style: function (o) {
         var c = S('macd');
-        var dec = Math.min(8, precision + 1), pf = { type: 'custom', minMove: Math.pow(10, -dec), formatter: function (v) { return v.toFixed(dec); } };
+        var dec = macdDec(), pf = { type: 'custom', minMove: Math.pow(10, -dec), formatter: function (v) { return v.toFixed(dec); } };
         o.macd.applyOptions({ color: c.cMacd, lineWidth: c.width, priceFormat: pf }); o.sig.applyOptions({ color: c.cSig, lineWidth: c.width, priceFormat: pf });
         o.hist.applyOptions({ visible: c.hist, priceFormat: pf });
     },
@@ -1548,8 +1550,8 @@ SUBS.macd = {
         if (m) { liveUpd(o.macd, m); var sg = ptAt(D.sig, i); if (sg) liveUpd(o.sig, sg); if (D.hist[i] != null) liveUpd(o.hist, { time: candles[i].time, value: D.hist[i], color: histColor(D.hist[i], D.hist[i - 1]) }); }
     },
     legend: function (i) {
-        var c = S('macd');
-        return D.macd[i] != null ? '<span style="color:' + legCol(c.cMacd) + '">MACD ' + D.macd[i].toFixed(precision) + '</span>' + (D.sig[i] != null ? ' <span style="color:' + legCol(c.cSig) + '">' + D.sig[i].toFixed(precision) + '</span>' : '') : '';
+        var c = S('macd'), dec = macdDec();
+        return D.macd[i] != null ? '<span style="color:' + legCol(c.cMacd) + '">MACD ' + D.macd[i].toFixed(dec) + '</span>' + (D.sig[i] != null ? ' <span style="color:' + legCol(c.cSig) + '">' + D.sig[i].toFixed(dec) + '</span>' : '') : '';
     }
 };
 SUBS.cvd = {
@@ -2607,7 +2609,7 @@ function makeLayerPrimitive(z) {
 }
 // Dates and times in the empty space right of the last candle. The engine only labels times it has bars for, so the
 // future part of the axis was blank; these labels continue its ticks there (same steps and wording as tickFmt), for
-// reading when an options expiry, a funding time or a drawn line's end falls.
+// reading when a funding time or a drawn line's end falls.
 var FUT_STEPS = [60, 300, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
 function futureTimeViews() {
     var n = candles.length; if (!n) return [];
@@ -4424,7 +4426,7 @@ function legendBox() {
     return lgBox;
 }
 // The legend's rows in pane coordinates (cached until legend layout or window size changes): labels drawn at the chart's
-// left edge skip or move off it, so max pain, wall sizes and level names no longer pile up on the O H L C line
+// left edge skip or move off it, so wall sizes and level names no longer pile up on the O H L C line
 var lgHitAt = 0, lgRects = [], lgDirty = true;
 window.addEventListener('resize', function () { lgDirty = true; if (lgBox) lgBox.lastPaneH = -1; });
 // Text marks drawn on the chart (wall amounts, level names, signal tags) claim their box for the current paint; a mark whose
@@ -4521,7 +4523,7 @@ function renderLegend() {
     var parts = [];
     if (open) {
         // the indicators themselves are rows of their own (legendRows); this line keeps what is not one
-        if (ind.vol && P.volMa && D.volMa[i] != null) parts.push('<span style="color:' + S('vol').maColor + '">Vol MA ' + fmtVol(D.volMa[i]) + '</span>');
+        if (ind.vol && P.volMa && D.volMa[i] != null) parts.push('<span style="color:' + legCol(S('vol').maColor) + '">Vol MA ' + fmtVol(D.volMa[i]) + '</span>');
         var cl = cmpLegend(i); if (cl) parts.push(cl);
     }
     var l2 = parts.length ? '<div class="row">' + parts.join(' &nbsp;') + '</div>' : '';
@@ -4544,8 +4546,8 @@ function gripHint() { toast('⠿를 누른 채 위아래로 끌어 옮겨요'); 
 // ✕ on a name: off at once, with a way back (TradingView has undo; a wrong tap here used to lose the indicator's place)
 function closeWithUndo(k, it) {
     var m = memberOf(k);
-    var name = LEG_NAME[k] || FEAT_NAME[k] || (m && m.name()) || (String((it && it.html) || '').match(/^<b[^>]*>(.*?)<\/b>/) || [, k])[1].replace(/<[^>]*>/g, '');
-    if (k === 'ma' || k === 'ema') name = k === 'ma' ? '이동평균선' : '지수이동평균선';
+    // the name the indicator list and its settings use (the legend's short English names read "Supertrend 껐어요")
+    var name = (SCHEMA[k] && SCHEMA[k].title) || LEG_NAME[k] || FEAT_NAME[k] || (m && m.name()) || (String((it && it.html) || '').match(/^<b[^>]*>(.*?)<\/b>/) || [, k])[1].replace(/<[^>]*>/g, '');
     var reopen = (it && it.reopen) || (m && m.reopen) || (k in ind ? function () { ind[k] = true; LS.set('ind', ind); applyIndicators(); } : null);
     try { if (it) it.close(); else if (m) m.close(); } catch (e) { console.error(e); }
     var gen = CF._sheets ? CF._sheets.indSetGen() : 0; if (CF._sheets) CF._sheets.markUndo();
@@ -4796,7 +4798,9 @@ function setLegendSel(k) {
 }
 $('legend').addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('button');
-    if (!t && e.target.closest && e.target.closest('#lg_r1')) t = $('lg_t');   // the whole price line toggles, not just the ▾
+    // the whole price line toggles, not just the ▾; with "시세만" there is no ▾ and nothing to unfold (a tap flipped the
+    // hidden fold state, so switching back to "시세 + 지표" came back unfolded or folded at random)
+    if (!t && e.target.closest && e.target.closest('#lg_r1') && S('chart').legend === 'full') t = $('lg_t');
     if (!t) return;
     if (t.id === 'lg_t') { legendOpen = !legendOpen; LS.set('legendOpen', legendOpen); setLegendSel(null); renderLegend(); return; }
     var k = t.getAttribute('data-k'), a = t.getAttribute('data-a'); if (!k) return;
