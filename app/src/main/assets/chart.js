@@ -5642,9 +5642,8 @@ function subscribeKline() {
     streams.market.sub(klineName, function (d) { var k = d && d.k; if (k && k.s === sym && k.i === intv) onKline(k); });
 }
 
-// fill the gap after a pause/reconnect with the most recent candles
-// (after a pause/reconnect): fetch every candle missed since the last one we have, so there is never a hole in the
-// series. Away longer than a full page of history: start over from the latest candles.
+// After a pause or a reconnect: every candle missed since the last one we have, so there is never a hole in the series.
+// Away longer than a full page of history: start over from the latest candles.
 var resyncAt = 0;
 function resync(fromHook) {
     if (rpActive()) return;                                          // replay: no live candles

@@ -249,7 +249,7 @@ function closeAt(cs, t) {                            // close of the candle that
 }
 // The pane shares the time scale with the candles, so every sample is snapped onto the candle that contains it; samples
 // outside the loaded candles (or off the candle grid) would otherwise insert extra bars and shift all overlays.
-// History samples plus the live ones (one per candle, every 10 s while the chart is open), oldest first. On 1m / 3m charts
+// History samples plus the live ones (one per candle, polled every 20-60 s while the chart is open), oldest first. On 1m / 3m charts
 // the history is 5-minute, so the live samples are what give those candles their own OI.
 function oiAll() {
     if (!oi.lv.length) return oi.pts;
@@ -1169,7 +1169,7 @@ CF.registerFeature('trades', {
             take(d);
         });
         // Seed with the last 1,000 trades: the automatic threshold is known at once and the last minutes' big orders
-        // show right away, instead of an empty chart until 200 orders have streamed in.
+        // show right away, instead of an empty chart until enough orders have streamed in.
         getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + encodeURIComponent(sym) + '&limit=1000')
             .then(function (rows) {
                 if (gen !== big.gen || !Array.isArray(rows)) return;
