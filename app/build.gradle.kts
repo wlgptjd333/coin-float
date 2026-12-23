@@ -143,6 +143,7 @@ val robolectricJars = tasks.register<Copy>("robolectricJars") {
 }
 tasks.withType<Test>().configureEach {
     dependsOn(robolectricJars)
+    maxHeapSize = "2g"                      // screenshots of whole screens: the default 512 MB is not enough
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-jars").get().asFile.absolutePath)
 }
