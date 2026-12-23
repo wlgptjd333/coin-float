@@ -177,12 +177,13 @@ test('saved alerts load as they are; a profile name that no longer exists reads 
   } finally { await browser.close(); }
 });
 
-test('a fresh start gets the one built-in profile: 7 BTC rules, 5m at the close, no ETH or 3m', async () => {
+test('a fresh start gets the one built-in profile: 8 BTC rules, 5m at the close, no ETH or 3m', async () => {
   const { browser, page, errors } = await open({});
   try {
     const rs = await page.evaluate(() => window.__alerts.data().rules.map(r => r.symbol + ' ' + r.interval + ' ' + r.kind + (r.live ? ' live' : '') + (r.kind === 'vol' && r.interval === '5m' ? ' ' + r.mult + '/' + r.minBody : '')));
-    assert.strictEqual(rs.length, 7, rs.join(', '));
+    assert.strictEqual(rs.length, 8, rs.join(', '));
     assert.ok(rs.includes('BTCUSDT 5m vol 3/0.4'), rs.join(', '));
+    assert.ok(rs.includes('BTCUSDT 15m move'), rs.join(', '));
     assert.ok(rs.includes('BTCUSDT 15m exh'), rs.join(', '));
     assert.ok(!rs.some(r => /ETHUSDT| 3m | live/.test(r)), rs.join(', '));
     assert.deepStrictEqual(errors, []);
@@ -367,7 +368,7 @@ test('알람 추가: 종류를 고르면 문장과 함께 열리고, 고른 대�
     await page.evaluate(() => window.__alerts.openList());
     await press('＋ 알람 추가');
     const kinds = await page.$$eval('#sheet .row-opt .rt', r => r.map(e => e.firstChild.textContent));
-    assert.strictEqual(kinds.length, 7);
+    assert.strictEqual(kinds.length, 8);
     for (const k of kinds) {
       await press(k);
       assert.strictEqual(await page.$eval('#sheet h3', h => h.innerText.replace(/[‹✕\n]/g, '').trim()), k + ' 알람');
@@ -377,6 +378,11 @@ test('알람 추가: 종류를 고르면 문장과 함께 열리고, 고른 대�
       assert.ok(!/undefined|NaN/.test(await page.$eval('#sheet', e => e.innerText)), k);
       await page.evaluate(() => document.querySelector('#sheet h3 .back').click());                 // back to the kinds
     }
+    await press('가격 변동');
+    assert.strictEqual(await say(), 'BTC 15분봉에서 1% 넘게 오르거나 내리면 울려요');
+    await press('2%'); await press('하락');
+    assert.strictEqual(await say(), 'BTC 15분봉에서 2% 넘게 내리면 울려요');
+    await page.evaluate(() => document.querySelector('#sheet h3 .back').click());
     await press('거래량'); await press('더 보기'); await press('30분'); await press('5배'); await press('오르는 봉');
     assert.strictEqual(await say(), 'BTC 30분봉에서 오르는 봉의 거래량이 평소의 5배를 넘으면 울려요');
     await press('알람 켜기');

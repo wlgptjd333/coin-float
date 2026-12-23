@@ -243,7 +243,7 @@ test('새로 시작: profiles, backups, drawings, alerts and their history go, h
     assert.strictEqual(k['cf.curIndProfile'], '기본');
     assert.ok(!k['cf.ind'].macd && k['cf.ind'].vp && k['cf.ind'].liqmap, 'the indicators of 기본');
     assert.ok(!k['cf.cfg'].vol && !(k['cf.cfg'].chart || {}).theme, 'settings back to the defaults');
-    assert.strictEqual(k['cf.alertsDev'].rules.length, 7);
+    assert.strictEqual(k['cf.alertsDev'].rules.length, 8);
     assert.ok(k['cf.alertsDev'].rules.every(r => r.symbol === 'BTCUSDT'));
     assert.deepStrictEqual(k['cf.alertsDev'].history, []);
     assert.strictEqual(k['cf.alertsDev'].enabled, false, 'all-alerts switch as it was');
