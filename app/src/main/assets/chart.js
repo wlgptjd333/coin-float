@@ -2792,7 +2792,10 @@ var DATA_REDRAW_MS = 250, dataRedrawT = 0, lastDataRedraw = 0, dataPainted = 0;
 function requestDataRedraw() {
     if (dataRedrawT || !active) return;
     dataPainted = 0;
-    var wait = Math.max(0, DATA_REDRAW_MS - (Date.now() - lastDataRedraw));
+    // while the live candle flows, its next repaint (every 캔들 갱신 간격) shows the new data anyway: asked again after
+    // 250 ms, the pane was drawn once more between every two candles. The timer then only covers a candle that stays away.
+    var now = Date.now(), gap = now - klineLast < 1500 ? Math.max(DATA_REDRAW_MS, Math.min(500, klineMinMs() + 100)) : DATA_REDRAW_MS;
+    var wait = Math.max(0, Math.min(gap, gap - (now - lastDataRedraw)));   // capped: a clock set back must not hold it for hours
     dataRedrawT = setTimeout(function () { dataRedrawT = 0; lastDataRedraw = Date.now(); redrawLayers(); }, wait);
 }
 // A repaint for any other reason (the live candle, several times a second; a pan; the clock) draws every layer from the
@@ -2801,9 +2804,10 @@ function requestDataRedraw() {
 // drawn since it was asked for; anything that changes after that asks again, and the 250 ms spacing counts from the
 // repaint that did the work.
 function layerPainted(z) {
-    if (!dataRedrawT) return;
     dataPainted |= z === 'top' ? 1 : 2;
-    if (dataPainted === 3) { clearTimeout(dataRedrawT); dataRedrawT = 0; lastDataRedraw = Date.now(); }
+    if (dataPainted !== 3) return;
+    dataPainted = 0; lastDataRedraw = Date.now();                       // also with nothing waiting: data right after it can wait too
+    clearTimeout(dataRedrawT); dataRedrawT = 0;
 }
 function addLayer(z, fn) { layers[z].push(fn); redrawLayers(); return function () { var i = layers[z].indexOf(fn); if (i >= 0) layers[z].splice(i, 1); redrawLayers(); }; }
 

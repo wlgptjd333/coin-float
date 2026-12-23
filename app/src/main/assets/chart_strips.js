@@ -268,22 +268,23 @@ function watchSync() {
     else watchRank(c.mode, c.n);
 }
 // Every watchSync asked for the whole 24h ticker list again (all contracts, a few hundred KB, request weight 40): each
-// step of the 순위 개수 slider, each change of layout or display, each return to the app. An answer younger than RANK_MS
-// (the ranking's own refresh) now serves them, one request at a time, and the next refresh comes when it falls due, so the
-// ranking is never older than before.
-var RANK_MS = 60000;
-function rankList() {
+// step of the 순위 개수 slider, each change of layout or display, each return to the app. An answer younger than the
+// ranking's own refresh now serves them, one request at a time, and the next refresh comes when it falls due.
+// The prices in the row are live streams; only the order needs the list, and the 24h turnover order moves slowly.
+var RANK_MS = 60000, RANK_VOL_MS = 300000;
+function rankEvery() { return S('watch').mode === 'vol' ? RANK_VOL_MS : RANK_MS; }
+function rankList(max) {
     var r = wt.rank, age = r ? Date.now() - r.at : Infinity;
-    if (r && (!r.at || (age >= 0 && age < RANK_MS))) return r;
+    if (r && (!r.at || (age >= 0 && age < max))) return r;
     var ent = { at: 0, p: null };
     ent.p = netJson('https://fapi.binance.com/fapi/v1/ticker/24hr').then(function (a) { ent.at = Date.now(); return a; }, function (e) { if (wt.rank === ent) wt.rank = null; throw e; });
     return (wt.rank = ent);
 }
 // the web's coin search asks for the same list: one download serves both (CF.tickers24h)
-CF.tickers24h = function () { return rankList().p; };
+CF.tickers24h = function () { return rankList(RANK_MS).p; };
 function watchRank(mode, n) {
     if (document.hidden || !CF.active()) return;
-    var my = wt.seq, r = rankList(), due = r.at ? Math.max(0, RANK_MS - (Date.now() - r.at)) : RANK_MS;
+    var my = wt.seq, every = rankEvery(), r = rankList(every), due = r.at ? Math.max(0, every - (Date.now() - r.at)) : every;
     r.p.then(function (a) {
         var c = S('watch'); if (my !== wt.seq || c.mode !== mode || !CF.active()) return;
         var fresh = Date.now() - 3600000;

@@ -828,7 +828,8 @@ function domLayout() {
 }
 function domSyncTimer() {
     if (!dom.on || dom.shut) { clearInterval(dom.timer); dom.timer = 0; dom.timerMs = 0; return; }
-    var ms = dom.fastOn ? 100 : 200;
+    // the ladder's book comes twice a second (빠른 갱신: ten times); drawn 5 times a second it cost more than the whole chart
+    var ms = dom.fastOn ? 100 : dom.tab === 'book' ? 400 : 200;
     if (dom.timer && dom.timerMs === ms) return;
     clearInterval(dom.timer); dom.timerMs = ms;
     dom.timer = setInterval(function () {
