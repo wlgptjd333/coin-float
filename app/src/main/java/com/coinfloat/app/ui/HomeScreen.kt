@@ -758,7 +758,7 @@ fun OverlayPreview(
                 .padding(8.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (lightWallpaper) Color(0xCC1B2333) else Color(0x99FFFFFF))
-                .clickable { lightWallpaper = !lightWallpaper }
+                .clickable(onClickLabel = "미리보기 배경 바꾸기") { lightWallpaper = !lightWallpaper }
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             Text(
