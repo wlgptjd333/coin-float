@@ -153,4 +153,8 @@ object AlertBatch {
         val lead = (sentAt + receivedAt) / 2 - serverDate - 1_000L
         return if (lead < 1_000L) 0L else lead
     }
+
+    /** The plain alarm that looks again for notifications switched back on (Android 8, see AlertScheduler.schedule). */
+    const val PROBE_MS = 3_600_000L
+    fun probeWhileMuted(sdk: Int, paused: Boolean): Boolean = paused && sdk < 28
 }

@@ -306,6 +306,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun checkNotificationPermission(): Boolean {
+        // the app's notifications switched off in the system settings count too (any Android): alerts pause then
+        if (!androidx.core.app.NotificationManagerCompat.from(getApplication<Application>()).areNotificationsEnabled()) return false
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 getApplication(),
