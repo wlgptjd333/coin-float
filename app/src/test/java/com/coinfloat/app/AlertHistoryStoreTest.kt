@@ -100,4 +100,48 @@ class AlertHistoryStoreTest {
         assertEquals(-1, com.coinfloat.app.alerts.AlertCursor.mutedStep(muted = false, paused = true))
         assertEquals(0, com.coinfloat.app.alerts.AlertCursor.mutedStep(muted = false, paused = false))
     }
+
+    @Test fun aRestoreSkipsOldCandlesOnceAndAFullDiskSkipsNothing() {
+        val store = AlertStore(ctx)
+        store.saveRules(listOf(com.coinfloat.app.alerts.AlertRule(id = "r", symbol = "BTCUSDT", interval = "5m", kind = "vol")), sync = true)
+        val marker = java.io.File(ctx.noBackupFilesDir, "alerts_here")
+        marker.delete()
+        val dir = ctx.noBackupFilesDir
+        fun last() = store.state().getJSONObject("r").getLong("last")
+        // the marker can't be written (storage full): no skip, or every check would skip every candle for good
+        store.saveState(org.json.JSONObject().put("r", org.json.JSONObject().put("last", 1_000L)), sync = true)
+        try {
+            dir.setWritable(false)
+            if (!dir.canWrite()) {                        // a root test runner writes anyway; nothing to show then
+                store.settleRestore(); store.settleRestore()
+                assertEquals(1_000L, last())
+                assertFalse(marker.exists())
+            }
+        } finally { dir.setWritable(true) }
+        // restored from a backup: candles that closed before count as seen, once
+        store.settleRestore()
+        assertTrue(marker.exists())
+        val skipped = last()
+        assertEquals(com.coinfloat.app.alerts.AlertTime.lastClosedOpen("5m", System.currentTimeMillis()), skipped)
+        store.saveState(org.json.JSONObject().put("r", org.json.JSONObject().put("last", 1_000L)), sync = true)
+        store.settleRestore()
+        assertEquals(1_000L, last())                      // the marker is there: nothing skipped again
+    }
+
+    @Test fun theMutedSwitchStartsOrEndsAPause() {
+        val p = ctx.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE)
+        val store = AlertStore(ctx)
+        store.enabled = true
+        store.saveRules(listOf(com.coinfloat.app.alerts.AlertRule(id = "m", symbol = "BTCUSDT", interval = "5m", kind = "vol")), sync = true)
+        try {
+            notifications(false)
+            store.checkMuted = true
+            store.checkMuted = false                      // off while nothing can be seen: checking pauses from here
+            assertTrue(p.getBoolean("mutedPause", false))
+            store.saveState(org.json.JSONObject().put("m", org.json.JSONObject().put("last", 1_000L)), sync = true)
+            store.checkMuted = true                       // on again: the candles of the pause are not sent at once
+            assertFalse(p.contains("mutedPause"))
+            assertEquals(com.coinfloat.app.alerts.AlertTime.lastClosedOpen("5m", System.currentTimeMillis()), store.state().getJSONObject("m").getLong("last"))
+        } finally { notifications(true); store.checkMuted = false; p.edit().remove("mutedPause").commit() }
+    }
 }
