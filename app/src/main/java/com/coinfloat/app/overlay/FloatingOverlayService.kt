@@ -490,7 +490,9 @@ class FloatingOverlayService : Service() {
         pendingOverlayVisibility = false
         syncFeed()
         // Play specialUse policy: do not keep an idle foreground service running when both overlay and live alerts are inactive.
-        val hasLiveRules = com.coinfloat.app.alerts.AlertStore(this).activeRules().any { it.live }
+        // the switched-on live rules, whether notifications reach the user now or not: the monitor pauses on its own while
+        // they are off, and a service stopped then never brought the live checks back once they were on again
+        val hasLiveRules = com.coinfloat.app.alerts.AlertStore(this).let { s -> s.enabled && s.rules().any { it.on && it.live } }
         if (!hasLiveRules) {
             // Stop only once "hidden" is saved, as handleStop does: stopSelf right away destroyed the service, and the
             // cancelled scope could drop the write (DataStore runs the edit in the caller's context). The window then

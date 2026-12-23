@@ -140,6 +140,9 @@ class AlertStore(context: Context) {
     fun activeRules(): List<AlertRule> =
         if (enabled && (checkMuted || AlertNotifier.reachable(app))) rules().filter { it.on } else emptyList()
 
+    /** Checks are paused for notifications that can't reach the user. */
+    val mutedPaused: Boolean get() = prefs.getBoolean("mutedPause", false)
+
     /** "알림 꺼져도 확인": keep checking (history, ticker) while notifications are off. Off by default. */
     var checkMuted: Boolean
         get() = prefs.getBoolean("checkMuted", false)
@@ -250,7 +253,14 @@ object AlertScheduler {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pending(context, 7301)
         val soft = pending(context, 7302, soft = true)
-        if (rules.isEmpty()) { am.cancel(pi); am.cancel(soft); return }
+        if (rules.isEmpty()) {
+            am.cancel(pi)
+            // Android 8 sends no broadcast when notifications are switched on again: a plain hourly alarm that never wakes
+            // the phone looks again, so the paused checks go on without the app being opened
+            if (AlertBatch.probeWhileMuted(Build.VERSION.SDK_INT, st.mutedPaused)) am.set(AlarmManager.RTC, System.currentTimeMillis() + AlertBatch.PROBE_MS, soft)
+            else am.cancel(soft)
+            return
+        }
         val now = System.currentTimeMillis()
         val intervals = rules.map { AlertTime.key(it.symbol, it.interval) }.toSet()
         val batchMs = AlertBatch.activeMs(context)
