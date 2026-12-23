@@ -25,6 +25,7 @@ function keepBox(max) {
         del: function (k) { var i = order.indexOf(k); if (i >= 0) { order.splice(i, 1); delete m[k]; } }
     };
 }
+CF.keepBox = keepBox;                                               // signals.js keeps its last coins the same way
 // a history that failed to download is asked again from its pane's poll, waiting 1, 2, 4 ... 30 minutes after each failure
 function failedOnce(o) { o.fails = (o.fails || 0) + 1; o.retryAt = Date.now() + Math.min(30 * 60000, 60000 * Math.pow(2, o.fails - 1)); }
 function fmtUsd(v) {
@@ -2026,12 +2027,24 @@ function heatSave() {
     for (var c = 0; c < n; c++) flat.set(Heat.buf[c], c * rows);
     var rec = { at: Date.now(), low: Heat.low, step: Heat.step, t0: Heat.t0, dt: Heat.dt, cols: n, med: Heat.med, rows: rows, buf: flat };
     heatDb().then(function (db) {
-        var st = db.transaction('maps', 'readwrite').objectStore('maps'), idx = CF.LS.get(HEAT_IDX, {}) || {};
-        st.put(rec, key); idx[key] = rec.at;
+        var idx = CF.LS.get(HEAT_IDX, {}) || {}, gone = [];
+        idx[key] = rec.at;
         Object.keys(idx).sort(function (a, b) { return idx[b] - idx[a]; }).forEach(function (k, j) {   // newest few, recent only
-            if (j >= HEAT_MAX_MAPS || rec.at - idx[k] > HEAT_KEEP_MS) { st.delete(k); delete idx[k]; }
+            if (j >= HEAT_MAX_MAPS || rec.at - idx[k] > HEAT_KEEP_MS) gone.push(k);
         });
-        CF.LS.set(HEAT_IDX, idx);
+        // The list is changed once the store has been: it was written at once, so a write that failed (the storage full)
+        // still took the maps it was to delete off the list while they stayed in the store, about 1.4 MB each, never
+        // deleted after that. The old maps go in a transaction of their own, before the new one is written, so a full
+        // storage still lets them go (and makes room). Read again at the end, so two saves that overlap both stay on it.
+        function listed(change) { return function () { var cur = CF.LS.get(HEAT_IDX, {}) || {}; change(cur); CF.LS.set(HEAT_IDX, cur); }; }
+        if (gone.length) {
+            var dt = db.transaction('maps', 'readwrite'), ds = dt.objectStore('maps');
+            gone.forEach(function (k) { ds.delete(k); });
+            dt.oncomplete = listed(function (cur) { gone.forEach(function (k) { delete cur[k]; }); });
+        }
+        var pt = db.transaction('maps', 'readwrite');
+        pt.objectStore('maps').put(rec, key);
+        pt.oncomplete = listed(function (cur) { cur[key] = rec.at; });
     }).catch(function () { /* storage unavailable: the map just starts empty next time */ });
 }
 function heatLoad(key) {

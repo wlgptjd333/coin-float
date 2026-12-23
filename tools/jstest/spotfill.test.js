@@ -72,3 +72,40 @@ test('the kept spot candles before the first loaded candle go once there are man
     sp.map.set(t0 - 60, { qv: 1, qb: 1 }); ctx.spotRefresh();
     assert.equal(sp.map.size, 1501);
 });
+
+// the spot CVD after a switch between two futures coins on one spot coin, and after a coin with no spot name
+test('the kept spot candles follow a switch to another futures coin on the same spot coin, and a coin with no spot name', async function () {
+    var asked = [];
+    var ctx = {
+        Math: Math, Map: Map, Date: Date, Array: Array, Promise: Promise, JSON: JSON,
+        S: function () { return { unit: 'usd', spot: true }; }, LS: { get: function (k, d) { return d; }, set: function () {} },
+        symbol: '1000PEPEUSDT', interval: '1h', ind: { cvd: true }, active: true, candles: [], subLive: {}, P: { cvdReset: 'none' },
+        cvdPeriod: function () { return 0; },
+        scheduleLegend: function () {}, spotLive: function () {}, setTimeout: setTimeout, clearTimeout: clearTimeout,
+        netFetch: function (url, o, read) {
+            asked.push(url);
+            var rows = []; for (var i = 0; i < 100; i++) rows.push([(t0 + i * 3600) * 1000, 0, 0, 0, 0, 0, 0, '10', 0, 0, '6']);
+            return Promise.resolve(read({ ok: true, status: 200, json: function () { return rows; } }));
+        }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(load.read('chart.js'), 'var spot = {', 'function spotLive(') + '\nthis.spot = spot; this.spotFill = spotFill; this.spotCvd = spotCvd; this.spotMine = spotMine;', ctx);
+    var t0 = 1.7e9, cs = [];
+    for (var i = 0; i < 100; i++) cs.push({ time: t0 + i * 3600 });
+    ctx.candles = cs;
+    ctx.spotFill(); await new Promise(function (r) { setImmediate(r); });
+    assert.equal(asked.length, 1);
+    assert.equal(ctx.spotCvd().length, 100);
+    ctx.symbol = 'PEPEUSDT';                                          // the same spot coin (PEPEUSDT)
+    ctx.spotFill(); await new Promise(function (r) { setImmediate(r); });
+    assert.ok(ctx.spotMine(), 'the kept spot candles are this coin\'s');
+    assert.equal(ctx.spotCvd().length, 100, 'the spot CVD is drawn');
+    assert.equal(asked.length, 1, 'nothing downloaded again');
+    ctx.symbol = '币安人生USDT';                                        // no spot name to read
+    ctx.spotFill();
+    assert.equal(ctx.spotCvd().length, 0);
+    ctx.symbol = 'PEPEUSDT';                                          // back
+    ctx.spotFill(); await new Promise(function (r) { setImmediate(r); });
+    assert.equal(ctx.spot.none, false, 'not left as having no spot market');
+    assert.equal(ctx.spotCvd().length, 100);
+});
