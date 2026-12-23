@@ -309,8 +309,17 @@ function load(sym, tick) {
 // one number. The ticks of all contracts are now kept as a small {symbol: tick} map on this device ('ofTicks', ~20 KB)
 // and the list is asked for at most once a day, one request shared by every caller. A coin the map lacks (listed since)
 // asks again once the map is TICK_RETRY_MS old.
+// In the app the ticks are already on the phone (the app's own contract list, also kept for a day): they are asked from
+// there and the list is not downloaded at all. The app answers '' for a contract it does not list; then as on the web.
 var TICK_RETRY_MS = 10 * 60000, TICKS_MAX_AGE = 24 * 3600000, tickGuess = {}, ticksAsk = null;
+function appTick(sym) {
+    var B = window.AndroidBridge;
+    if (!B || typeof B.binanceTick !== 'function') return 0;
+    try { var t = +B.binanceTick(sym); return t > 0 ? t : 0; } catch (e) { return 0; }
+}
 function exchangeTick(sym) {
+    var a = appTick(sym);
+    if (a) return Promise.resolve(a);
     var c = LS.get('ofTicks', null), m = c && c.m, age = c ? Date.now() - (+c.at || 0) : Infinity;
     if (m && age >= 0 && age < TICKS_MAX_AGE && (m[sym] || age < TICK_RETRY_MS)) {
         var t0 = +m[sym];
