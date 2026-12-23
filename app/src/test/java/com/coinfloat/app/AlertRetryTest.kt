@@ -38,4 +38,11 @@ class AlertRetryTest {
     }
 
     @Test fun nothingMissingNothingPlanned() { assertNull(AlertRetry.delayFor(emptyList(), 0)) }
+
+    @Test fun aCheckCutOffByTheTimeLimitIsLookedAtAgainSoon() {
+        val now = 1_000_000L
+        assertEquals(now + 30_000L, AlertRetry.afterTimeout(0L, now))
+        assertEquals(now + 30_000L, AlertRetry.afterTimeout(now - 5_000L, now))   // an old repeat that has passed
+        assertEquals(null, AlertRetry.afterTimeout(now + 60_000L, now))           // a repeat already planned stays
+    }
 }
