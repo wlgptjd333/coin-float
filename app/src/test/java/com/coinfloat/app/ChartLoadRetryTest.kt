@@ -33,4 +33,13 @@ class ChartLoadRetryTest {
         r.failed(0)
         assertEquals(1, r.onLiveData())
     }
+
+    @Test fun candlesFromTheRefreshDropTheDueRetry() {
+        val r = ChartLoadRetry()
+        assertEquals(false, r.recovered())    // no failure: nothing to cancel
+        r.failed(2)
+        assertEquals(true, r.recovered())     // the retry after failure 2 is cancelled
+        assertEquals(-1, r.onLiveData())      // and live data does not load again
+        assertEquals(false, r.recovered())
+    }
 }

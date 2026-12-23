@@ -834,6 +834,17 @@ class OverlayController(private val context: Context) {
         reloadAfterGap(force = true)
     }
 
+    /**
+     * Candles of the chart's coin came from the 5-minute refresh or a gap load while "차트를 불러올 수 없어요" waited for its
+     * retry: that retry is dropped (and a result of it already posted, by the new generation), so it neither loads
+     * once more nor puts the error back over these candles when it fails.
+     */
+    private fun chartDataRecovered() {
+        if (!chartRetry.recovered()) return
+        chartLoadGen.incrementAndGet()
+        chartLoadJob?.cancel(); chartLoadJob = null
+    }
+
     /** Live data for the chart's coin while it shows "차트를 불러올 수 없어요": try the load now, not at the end of the wait. */
     private fun retryOnLiveData() {
         if (suppressed || !isScreenOn) return
@@ -879,6 +890,7 @@ class OverlayController(private val context: Context) {
                 ) {
                     miniChartView?.setChartData(data)
                     chartCandlesFor = chartKey(symbol, interval, data)
+                    chartDataRecovered()
                 }
             }
         }
@@ -924,6 +936,7 @@ class OverlayController(private val context: Context) {
                             ) {
                                 miniChartView?.setChartData(klines)
                                 chartCandlesFor = chartKey(symbol, interval, klines)
+                                chartDataRecovered()
                             }
                         }
                     }

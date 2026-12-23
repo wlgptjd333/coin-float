@@ -92,10 +92,18 @@ object PriceFormatter {
         }
     }
 
-    /** As above, with exactly the decimals of the market's tick size when it is known (2.3512, not 2.35). */
-    fun formatLabelPrice(price: Float, tickSize: String?): String =
-        if (tickSize.isNullOrBlank()) formatLabelPrice(price)
-        else String.format(Locale.US, "%.${calculateScaleFromTickSize(tickSize)}f", price)
+    /**
+     * As above, with exactly the decimals of the market's tick size when it is known (2.3512, not 2.35). Rounded like
+     * [formatPrice] from the float's own digits, half up: the mini chart's header and the price box show the same price
+     * that way. String.format rounded the float's binary value instead, so a price between two ticks (a Hyperliquid mid
+     * price, 1.005 at a 0.01 tick) read 1.00 on the badge beside 1.01 in the header.
+     */
+    fun formatLabelPrice(price: Float, tickSize: String?): String {
+        if (tickSize.isNullOrBlank()) return formatLabelPrice(price)
+        val scale = calculateScaleFromTickSize(tickSize)
+        if (!price.isFinite()) return String.format(Locale.US, "%.${scale}f", price)
+        return BigDecimal(price.toString()).setScale(scale, RoundingMode.HALF_UP).toPlainString()
+    }
 
     /**
      * Shortens large volumes: 1_234_567 -> "1.23M", 2_500_000_000 -> "2.50B".
