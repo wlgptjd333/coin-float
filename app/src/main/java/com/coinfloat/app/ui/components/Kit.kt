@@ -48,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,7 +77,8 @@ fun ScreenHeader(
             BrandMark(28)
             Spacer(Modifier.width(10.dp))
         }
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = Cf.Text, modifier = Modifier.weight(1f))
+        // headings: TalkBack can jump from one to the next instead of reading every row
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = Cf.Text, modifier = Modifier.weight(1f).semantics { heading() })
         trailing()
     }
 }
@@ -88,7 +91,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composa
             .padding(start = 24.dp, end = 16.dp, top = 22.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.weight(1f))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.weight(1f).semantics { heading() })
         trailing()
     }
 }
