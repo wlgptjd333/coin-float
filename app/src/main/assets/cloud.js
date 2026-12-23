@@ -471,7 +471,8 @@ var SETTLE_MS = 3000;
 function settled(st) { return !st.settleAt || Date.now() - st.settleAt >= SETTLE_MS; }
 function settle(doc, st, text, hash) {
     if (doc.name === 'chart' && CF._syncDirty) {
-        // Local v1.65+ default upgrade replaced a pulled pre-v1.65 cloud setup: upload it instead of settling old data
+        // the copy just taken was changed by this page as it started (a default changed since it was saved, DEFAULT_CHANGES,
+        // or a removed feature's leftovers, tidyRemoved, in chart.js): this device's result goes up instead of counting as the cloud's
         CF._syncDirty = false;
         var s = state.docs[doc.name] = { rev: st.rev, ut: st.ut, hash: '', base: st.base };
         saveState();
