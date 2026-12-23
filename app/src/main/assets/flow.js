@@ -964,7 +964,7 @@ function liqXStart() {
     liqXStop();
     if (!CF.S('liq').xex) return;
     var sym = CF.symbol();
-    Object.keys(LIQ_X).forEach(function (id) { liq.st[id] = 'wait'; var c = LIQ_X[id](sym); if (c) { if (!liq.x[id]) liq.x[id] = c; } else liq.st[id] = 'none'; });
+    Object.keys(LIQ_X).forEach(function (id) { liq.st[id] = 'wait'; var c = LIQ_X[id](sym); if (c) liq.x[id] = c; else liq.st[id] = 'none'; });
 }
 function liqXStop() {
     Object.keys(liq.x).forEach(function (id) { try { liq.x[id].close(); } catch (e) { /* ignore */ } });
@@ -1482,7 +1482,7 @@ XB.sync = function () {
         if (!feeds[id]) return;
         if (XB.conns[id] || XB.st[id] === 'none' || XB.st[id] === 'mismatch') return;
         XB.st[id] = 'wait'; var c = XB_FEEDS[id](sym);
-        if (c) { if (!XB.conns[id]) XB.conns[id] = c; } else XB.st[id] = 'none';
+        if (c) XB.conns[id] = c; else XB.st[id] = 'none';
     });
 };
 XB.stop = function () {
@@ -1797,13 +1797,13 @@ CF.registerFeature('depth', {
 });
 
 // ---- heatmap ------------------------------------------------------------------------------------------------------------
-// Each ~1.5 s the resting liquidity per price cell is sampled into one pixel column of an off-screen canvas. The canvas
+// Every Heat.dt seconds the resting liquidity per price cell is sampled into one pixel column of an off-screen canvas. The canvas
 // is stretched over the chart (time → x, price → y), so panning/zooming is a single drawImage call. Raw intensities are
 // kept per column, so palette/sensitivity changes recolor the whole history, and a price re-centering keeps it too.
 // One column every 10 s whatever the candle interval, kept per coin (not per interval) for 12 hours: it used to take a
 // column every interval/30 (2 min on 1h) and start over on every interval switch, so a 1h chart showed only a sliver
 // next to the last candle. Binance has no order-book history: the map exists only for the time the chart was open.
-var Heat = { COLS: 4320, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 1.5, cols: 0, med: 0, timer: null, off: null, buf: [] };
+var Heat = { COLS: 4320, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 10, cols: 0, med: 0, timer: null, off: null, buf: [] };
 var HEAT_PAL = {
     fire: [[0.04, 24, 38, 105, 42], [0.28, 16, 118, 196, 105], [0.55, 0, 208, 198, 155], [0.8, 255, 205, 30, 205], [1, 255, 110, 48, 235]],
     violet: [[0.04, 48, 35, 115, 45], [0.3, 98, 52, 185, 115], [0.65, 178, 58, 225, 175], [1, 245, 155, 255, 235]],
@@ -1962,7 +1962,7 @@ function paintHeat(ctx, w, h) {
     var a = cfg.opacity / 100;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
     ctx.imageSmoothingEnabled = true;
-    var ext = cfg.ext || (cfg.extend === false ? 'off' : 'short');
+    var ext = cfg.ext;
     if (ext !== 'off' && x1 < w) {
         var rightW = CF.sideBars(w).r;                                       // the side bars drawn on the right
         var avail = ext === 'full' ? w - x1 : Math.max(0, w - rightW - x1);
@@ -1995,11 +1995,11 @@ function paintHeat(ctx, w, h) {
 }
 // ---- heatmap history across pauses and restarts ------------------------------------------------------------------------
 // The map only exists while the page records it (Binance has no order-book history), and leaving the chart stops the
-// order-book stream to save battery. It used to start empty again on every return and took minutes to fill (one column
-// per 1.5-20 s). Now the columns are kept on the device (IndexedDB) per coin and interval: the 6 most recent maps, up to
-// 6 hours old. On return the stored map is drawn at once and the time away is filled with empty columns, then live
-// columns continue. ≤ 384 KB per map (1200 columns × 320 rows, one byte per cell).
-function heatKey() { return CF.symbol() + '|10|' + CF.S('heat').range; }
+// order-book stream to save battery. It used to start empty again on every return and took minutes to fill. Now the
+// columns are kept on the device (IndexedDB) per coin and price range: the 6 most recent maps, up to 12 hours old. On
+// return the stored map is drawn at once and the time away is filled with empty columns, then live columns continue.
+// About 1.4 MB per full map (4320 columns × 320 rows, one byte per cell).
+function heatKey() { return CF.symbol() + '|' + Heat.dt + '|' + CF.S('heat').range; }
 var HEAT_KEEP_MS = 12 * 3600 * 1000, HEAT_MAX_MAPS = 6, HEAT_IDX = 'heatIdx', heatDbP = null;
 function heatDb() {
     if (!heatDbP) heatDbP = new Promise(function (res, rej) {
@@ -2060,7 +2060,6 @@ function heatRestore(rec) {
 // time), and the restart only saved the whole map (about 1.4 MB) to the phone's storage, read it back and rebuilt it.
 CF.registerFeature('heat', {
     start: function () {
-        Heat.dt = 10;
         var seq = Heat.seq = (Heat.seq || 0) + 1;
         Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = [];
         Heat.key = heatKey(); Heat.savedCols = null; Heat.loading = true;
