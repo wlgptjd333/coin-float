@@ -4437,11 +4437,12 @@ function claimBox(x0, y0, x1, y1, owner, prio) {
 // nothing in view): a strip was kept for the switch alone and pushed labels in, or hid them, beside nothing.
 var sideDrawn = { depth: 0, liqmap: 0, vp: 0 };
 function sideDrew(k, px) { sideDrawn[k] = px > 0 ? px : 0; }
-function sideBars(w) {
+// skip: a layer asking for the bars beside its own leaves itself out.
+function sideBars(w, skip) {
     var l = 0, r = 0, put = function (left, drawn) { if (!drawn) return; var px = drawn + 8; if (left) l = Math.max(l, px); else r = Math.max(r, px); };
-    if (ind.depth && S('depth').bars) put(S('depth').side === 'left', sideDrawn.depth);
-    if (ind.liqmap) put(S('liqmap').side !== 'right', sideDrawn.liqmap);
-    if (ind.vp) put(S('vp').side !== 'right', sideDrawn.vp);
+    if (ind.depth && skip !== 'depth') put(S('depth').side === 'left', sideDrawn.depth);          // the depth bars or the wall bars
+    if (ind.liqmap && skip !== 'liqmap') put(S('liqmap').side !== 'right', sideDrawn.liqmap);
+    if (ind.vp && skip !== 'vp') put(S('vp').side !== 'right', sideDrawn.vp);
     return { l: l, r: r };
 }
 function legendHit(x0, y0, x1, y1) {

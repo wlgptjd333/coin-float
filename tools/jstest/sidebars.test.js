@@ -56,6 +56,9 @@ test('a side bar strip counts only while its feature is on, on the side it is dr
     assert.deepEqual(JSON.parse(JSON.stringify(b.ctx.sideBars(400))), { l: 0, r: 0 }, '예상 청산맵 and 호가 벽 on, no data yet');
     b.ctx.sideDrew('liqmap', 56); b.ctx.sideDrew('depth', 60);
     assert.deepEqual(JSON.parse(JSON.stringify(b.ctx.sideBars(400))), { l: 64, r: 68 });
+    assert.deepEqual(JSON.parse(JSON.stringify(b.ctx.sideBars(400, 'liqmap'))), { l: 0, r: 68 }, 'a layer asking past the others leaves its own out');
     b.ctx.cfg.depth.bars = false;
-    assert.equal(b.ctx.sideBars(400).r, 0, 'walls without bars keep no strip');
+    assert.equal(b.ctx.sideBars(400).r, 68, 'with the bars off the walls report what they draw, and keep that strip');
+    b.ctx.sideDrew('depth', 0);
+    assert.equal(b.ctx.sideBars(400).r, 0, 'no wall drawn either: none');
 });

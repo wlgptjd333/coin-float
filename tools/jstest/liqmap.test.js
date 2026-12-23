@@ -40,3 +40,24 @@ test('a price tick that crosses no level keeps the ranking: the map does not sor
     last = 111; g.paintLiqLevels(ctx, 400, 400, levels);              // crossed the level at 110: it is under the price now
     assert.notStrictEqual(g.lmap.hotCache, first);
 });
+
+// flow.js lmSwept: the prices seen since the model was built, which clear the levels they ran through
+function swept(iv) {
+    var vm = require('vm'), cs = [], g = { CF: { candles: function () { return cs; }, symbol: function () { return 'BTCUSDT'; }, interval: function () { return g.iv; } },
+        lmap: { sym: 'BTCUSDT', end: 5000, lo: Infinity, hi: -Infinity, bar: null }, iv: iv, Math: Math, Infinity: Infinity };
+    vm.createContext(g);
+    vm.runInContext(src.slice(src.indexOf('function lmSwept('), src.indexOf('function lmLeft(')), g);
+    return { g: g, cs: cs, run: function () { return g.lmSwept(); } };
+}
+test('on 1d the forming candle\'s new low after the model counts, the low it had before does not', function () {
+    var s = swept('1d');
+    s.cs.push({ time: 0, open: 100, high: 110, low: 90, close: 100 });      // the day began before the model (end 5000)
+    var r = s.run();
+    assert.strictEqual(r.lo, 100, 'the day\'s low of 90 may predate the model: only the price now');
+    s.cs[0].low = 85; s.cs[0].close = 99;                                   // a wick to 85 between two paints, back at 99
+    r = s.run();
+    assert.strictEqual(r.lo, 85, 'the new low came after the model');
+    assert.strictEqual(r.hi, 100);
+    s.g.iv = '4h'; s.cs[0] = { time: 0, open: 100, high: 104, low: 80, close: 99 };   // another interval, the same start time
+    assert.strictEqual(s.run().lo, 85, 'a candle of another interval is no new low');
+});

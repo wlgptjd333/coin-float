@@ -65,7 +65,8 @@ test('최우선 호가선: labels in the chart keep clear of the side bars drawn
     assert.deepEqual(bidAskXs('right', on, left), [394, 394], 'bars on the left do not push the right labels in');
     assert.deepEqual(bidAskXs('left', on, left), [68, 68], 'left labels sit past the left bars, not on them');
     assert.deepEqual(bidAskXs('left', on, right), [6, 6]);
-    assert.deepEqual(bidAskXs('left', on, { depth: { bars: false, side: 'left', barW: 15 } }), [6, 6], 'no bars: at the edge');
+    assert.deepEqual(bidAskXs('left', on, { depth: { bars: false, side: 'left', barW: 15 } }, {}), [6, 6], 'no bars, no walls drawn: at the edge');
+    assert.deepEqual(bidAskXs('left', on, { depth: { bars: false, side: 'left', barW: 15 } }), [68, 68], 'the bars off, the walls drawn: past the walls');
     assert.deepEqual(bidAskXs('right', {}, right), [394, 394], 'depth off');
     assert.deepEqual(bidAskXs('right', on, right, {}), [394, 394], 'on, but no bar drawn yet: at the edge');
     var both = { depth: { bars: true, side: 'right', barW: 15 }, liqmap: { side: 'right', barW: 25 }, vp: { side: 'left', width: 20 } };
@@ -132,7 +133,9 @@ function sideBars(ind, cfg, w, drawn) {
 test('side bars: the strips the depth, liquidation-map and volume-profile bars take, on the edge each is set to', function () {
     var cfg = { depth: { bars: true, side: 'left', barW: 15 }, liqmap: { side: 'right', barW: 14 }, vp: { side: 'left', width: 20 } };
     assert.deepEqual(sideBars({ depth: true, liqmap: true, vp: true }, cfg, 400), { l: 88, r: 64 });
-    assert.deepEqual(sideBars({ depth: true }, { depth: { bars: false, side: 'left', barW: 15 } }, 400), { l: 0, r: 0 }, 'walls only: no bars');
+    assert.deepEqual(sideBars({ depth: true }, { depth: { bars: false, side: 'left', barW: 15 } }, 400), { l: 68, r: 0 }, 'walls only: the strip the walls drew');
+    assert.deepEqual(sideBars({ depth: true }, { depth: { bars: false, side: 'left', barW: 15 } }, 400, {}), { l: 0, r: 0 }, 'no wall drawn: none');
+    assert.deepEqual(sideBars({ depth: true, liqmap: true, vp: true }, cfg, 400, { liqmap: 56, depth: 60, vp: 80 }).l, 88);
     assert.deepEqual(sideBars({ vp: true }, { vp: { side: 'left', width: 14 } }, 400), { l: 64, r: 0 }, '매물대 on its default left');
     assert.deepEqual(sideBars({}, cfg, 400), { l: 0, r: 0 });
     assert.deepEqual(sideBars({ depth: true, liqmap: true, vp: true }, cfg, 400, {}), { l: 0, r: 0 }, 'on, but no bar drawn yet: no strip');
