@@ -31,7 +31,9 @@ function setup(store, opts) {
     var src = load.read('flow.js'), a = src.indexOf('var HEAT_KEEP_MS'), b = src.indexOf('function heatLoad(', a);
     vm.runInContext(src.slice(a, b) + '\nthis.heatSave = heatSave;', ctx);
     return {
-        save: function (key) { ctx.Heat.key = key; ctx.Heat.t0++; ctx.heatSave(); return new Promise(function (r) { setTimeout(r, 5); }); },
+        // a save runs over a few chained timers (open, transaction, complete): 5 ms was sometimes shorter than that
+        // on a busy CI machine, and the next save read the list before the last one had written it
+        save: function (key) { ctx.Heat.key = key; ctx.Heat.t0++; ctx.heatSave(); return new Promise(function (r) { setTimeout(r, 40); }); },
         idx: function () { return ctx.CF.LS.get('heatIdx', {}); },
         set full(v) { opts.full = v; }
     };
