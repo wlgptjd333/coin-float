@@ -299,6 +299,9 @@ class MarketDataRepository(
                     val prev = priceCache[event.symbol]
                     // Fast path: identical price string & dayOpen (40-70% of ticks) -> zero BigDecimal/MarketPrice allocations
                     if (prev?.price != null && lastPriceStr[event.symbol] == event.price && prev.dayOpen == dayOpen) {
+                        // the price shown is the latest again: a newer one waiting for its 24 h open is out of date
+                        // (it used to be shown once the open came, until the price moved again)
+                        if (!waitingForOpen.isEmpty()) waitingForOpen.remove(event.symbol)
                         return@collect
                     }
                     if (dayOpen != null && holdForFreshOpen(clock(), dayOpenAt[event.symbol])) {
