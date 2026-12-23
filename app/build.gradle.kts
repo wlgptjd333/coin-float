@@ -33,8 +33,10 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-        // the app is Korean only: the libraries' strings in 80 other languages stay out of the APK
-        resourceConfigurations += listOf("ko")
+    }
+    // the app is Korean only: the libraries' strings in 80 other languages stay out of the APK
+    androidResources {
+        localeFilters += listOf("ko")
     }
 
     signingConfigs {
