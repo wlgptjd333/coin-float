@@ -1644,8 +1644,13 @@ function spotRefresh() { clearTimeout(spot.updT); spot.updT = 0; spotTrim(); var
 // fetch what the loaded candles need (older pages too), 1,000 spot candles a request
 function spotFill() {
     if (!ind.cvd || !spotOn() || !candles.length || !active) return;
-    var sym = spotSymbol(); if (!sym) { spot.none = true; spotRefresh(); return; }
-    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.key = symbol + '|' + interval; spot.map = new Map(); spot.from = 0; spot.last = 0; spot.none = noSpot()[sym] === 1; spot.seq++; spot.busy = false; }
+    // no spot name to read (a coin named in other letters): the kept candles are let go too, or back on the last coin they
+    // were taken for its own with none set, and its spot CVD read 현물 없음 until the interval changed
+    var sym = spotSymbol(); if (!sym) { spot.sym = null; spot.none = true; spotRefresh(); return; }
+    if (spot.sym !== sym || spot.iv !== interval) { spot.sym = sym; spot.iv = interval; spot.map = new Map(); spot.from = 0; spot.last = 0; spot.none = noSpot()[sym] === 1; spot.seq++; spot.busy = false; }
+    // two futures coins on one spot coin (a 1000-unit contract next to the plain one): the same kept spot candles serve both, but the
+    // owner was only set on a reset, so after a switch between them the spot CVD stayed empty until the interval changed
+    spot.key = symbol + '|' + interval;
     if (spot.none) { spotRefresh(); return; }
     if (spot.busy) return;
     var first = candles[0].time;
