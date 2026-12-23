@@ -1,0 +1,11 @@
+name: TEMP move backtest
+on:
+  push:
+    branches: [claude/move-bt]
+jobs:
+  bt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p /tmp/mv && node --max-old-space-size=6000 tools/backtest/move.js /tmp/mv BTCUSDT ETHUSDT SOLUSDT
