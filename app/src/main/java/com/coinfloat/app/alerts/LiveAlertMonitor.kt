@@ -514,7 +514,7 @@ object LiveAlertMonitor {
                 while (sent.length() > 20) sent.remove(0)
                 st.put("keys", sent)
                 state.put(r.id, st)
-                events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, liveDetail(sig.detail), sig.marker, sig.dir, live = true, brief = liveDetail(sig.notifyText))
+                events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, liveDetail(sig.brief), sig.dir, live = true)
                 if (r.once) disable += r.id
             }
             if (events.isEmpty()) return
@@ -531,7 +531,7 @@ object LiveAlertMonitor {
     }
 
     /** The engine describes a closed candle ("... 위에서 마감"); a live signal is about the price right now. */
-    fun liveDetail(detail: String) = detail.replace("에서 마감", "에서 거래 중")
+    fun liveDetail(text: String) = text.replace("에서 마감", "에서 거래 중")
 
     /** Re-resolves Hyperliquid coin casing (e.g. KPEPE -> kPEPE) once the venue listing arrives after cold start. */
     @Synchronized

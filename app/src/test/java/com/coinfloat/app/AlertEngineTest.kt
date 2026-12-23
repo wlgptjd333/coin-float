@@ -103,7 +103,7 @@ class AlertEngineTest {
     fun lineCrossStaysOnThePartThatIsDrawn() {
         // a level at 103 crossed between the candles at 2 and 3 min
         val b = bars(listOf(100.0, 101.0, 102.0, 104.0))
-        fun cross(from: Long, to: Long) = AlertEngine.lineCross(b, 0L, 103.0, 0L, 103.0, 60_000L, up = true, down = true, label = "선", from = from, to = to)
+        fun cross(from: Long, to: Long) = AlertEngine.lineCross(b, 0L, 103.0, 0L, 103.0, up = true, down = true, label = "선", from = from, to = to)
         assertNotNull(cross(0L, 0L))                           // no ends: as before
         assertNotNull(cross(120_000L, 0L))                     // starts at the candle before the cross
         assertNull(cross(180_000L, 0L))                        // starts at the crossing candle: the one before is outside
@@ -122,9 +122,9 @@ class AlertEngineTest {
     fun lineCrossFollowsASlopedLine() {
         // line from (0, 100) to (10 min, 110): 1 per minute
         val b = bars(listOf(100.0, 101.0, 101.5, 104.5))
-        val s = AlertEngine.lineCross(b, 0L, 100.0, 600_000L, 110.0, 60_000L, up = true, down = true, label = "추세선")
+        val s = AlertEngine.lineCross(b, 0L, 100.0, 600_000L, 110.0, up = true, down = true, label = "추세선")
         assertNotNull(s)                                       // 101.5 <= 103 before, 104.5 > 104 now
-        val h = AlertEngine.lineCross(bars(listOf(100.0, 99.0, 98.0)), 0L, 98.5, 0L, 98.5, 60_000L, up = true, down = true, label = "98.5")
+        val h = AlertEngine.lineCross(bars(listOf(100.0, 99.0, 98.0)), 0L, 98.5, 0L, 98.5, up = true, down = true, label = "98.5")
         assertTrue(h!!.title.contains("이탈"))
     }
 
@@ -143,9 +143,8 @@ class AlertEngineTest {
         for (n in 45..b.size) {
             val s = AlertEngine.divergence(b.subList(0, n), AlertEngine.Source.RSI, regular = true, hidden = false, bull = true, bear = true)
             if (s != null) {
-                // the signal belongs to the candle that just closed (that is when the notification goes out), and points back at the pivot
+                // the signal belongs to the candle that just closed (that is when the notification goes out)
                 assertEquals(b[n - 1].openTime, s.candleTime)
-                assertTrue(s.refTime in 1 until s.candleTime)
                 assertEquals(if (s.title.contains("상승")) 1 else -1, s.dir)
             }
             if (s != null && s.title.contains("상승")) bull++
@@ -175,7 +174,7 @@ class AlertEngineTest {
         var golden = 0; var dead = 0
         for (n in 30..b.size) {
             val s = AlertEngine.indicatorCross(b.subList(0, n), "mama", up = true, down = true, len = 5, len2 = 20, useEma = false) ?: continue
-            if (s.marker == "골든") golden++ else dead++
+            if (s.key.startsWith("mama-up")) golden++ else dead++
         }
         assertEquals(1, golden); assertEquals(0, dead)
     }
@@ -273,12 +272,12 @@ class AlertEngineTest {
         // (0, 100) -> (4 min, 1600): evaluated at candle openTime (matching chart X-axis coordinates).
         // At t=1m (bar[1]): log=200, linear=475; at t=2m (bar[2]): log=400, linear=850
         val bLog = bars(listOf(100.0, 190.0, 410.0)) // bar[1] at t=1m (190 <= 200), bar[2] at t=2m (410 > 400)
-        assertNotNull(AlertEngine.lineCross(bLog, 0L, 100.0, 240_000L, 1600.0, 60_000L, up = true, down = true, label = "추세선", log = true))
-        assertNull(AlertEngine.lineCross(bLog, 0L, 100.0, 240_000L, 1600.0, 60_000L, up = true, down = true, label = "추세선", log = false))
+        assertNotNull(AlertEngine.lineCross(bLog, 0L, 100.0, 240_000L, 1600.0, up = true, down = true, label = "추세선", log = true))
+        assertNull(AlertEngine.lineCross(bLog, 0L, 100.0, 240_000L, 1600.0, up = true, down = true, label = "추세선", log = false))
 
         val bLin = bars(listOf(100.0, 460.0, 860.0)) // bar[1] at t=1m (460 <= 475), bar[2] at t=2m (860 > 850)
-        assertNotNull(AlertEngine.lineCross(bLin, 0L, 100.0, 240_000L, 1600.0, 60_000L, up = true, down = true, label = "추세선", log = false))
-        assertNull(AlertEngine.lineCross(bLin, 0L, 100.0, 240_000L, 1600.0, 60_000L, up = true, down = true, label = "추세선", log = true))
+        assertNotNull(AlertEngine.lineCross(bLin, 0L, 100.0, 240_000L, 1600.0, up = true, down = true, label = "추세선", log = false))
+        assertNull(AlertEngine.lineCross(bLin, 0L, 100.0, 240_000L, 1600.0, up = true, down = true, label = "추세선", log = true))
     }
 
     @Test
@@ -309,8 +308,8 @@ class AlertEngineTest {
         assertNull(AlertEngine.breakout(brkBars, 20, up = true, down = false, emaFilter = true))
 
         // Horizontal line cross up at 103 in same downtrend: blocked by emaFilter, allowed without
-        assertNotNull(AlertEngine.lineCross(brkBars, 0L, 103.0, 0L, 103.0, 60_000L, up = true, down = false, label = "선", emaFilter = false))
-        assertNull(AlertEngine.lineCross(brkBars, 0L, 103.0, 0L, 103.0, 60_000L, up = true, down = false, label = "선", emaFilter = true))
+        assertNotNull(AlertEngine.lineCross(brkBars, 0L, 103.0, 0L, 103.0, up = true, down = false, label = "선", emaFilter = false))
+        assertNull(AlertEngine.lineCross(brkBars, 0L, 103.0, 0L, 103.0, up = true, down = false, label = "선", emaFilter = true))
     }
 
     @Test
@@ -342,7 +341,6 @@ class AlertEngineTest {
         assertNotNull(buySig)
         assertEquals(1, buySig!!.dir)                   // flipped to LONG, NOT short!
         assertTrue(buySig.title, buySig.title.contains("매수 폭발"))
-        assertTrue(buySig.detail, buySig.detail.contains("RSI"))
         // Neutral delta on thrust candle should NOT fire
         assertNull(AlertEngine.climax(rising + thrust.copy(takerBuy = 12.5), mult = 2.0, low = false, high = true, rsiFilter = false))
 
@@ -393,7 +391,6 @@ class AlertEngineTest {
         val deepFlush = Bar(25 * 60_000L, 106.0, 106.2, 100.0, 103.5, 40.0, 15.0) // range 5.8%, wick 56%, RSI < 35
         val exhSig = AlertEngine.exhaustion(drop + deepFlush, 3.0, 3.0, 0.4, low = true, high = false, rsiFilter = true)
         assertNotNull(exhSig)
-        assertTrue(exhSig!!.detail, exhSig.detail.contains("RSI"))
 
         // Breakout with deltaFilter: requires bottom-10% delta on breakdown
         val prior = (0 until 40).map { i ->

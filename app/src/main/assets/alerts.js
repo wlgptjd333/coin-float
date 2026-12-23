@@ -235,7 +235,7 @@ function showEvent(e) {
 // (the app's AlertNotifier.contentTitle / contentText write the same)
 function eventTitle(e) { return base(e.symbol) + ' ' + (IV_LABEL[e.interval] || e.interval) + ' · ' + e.title; }
 function eventText(e) { return [e.live ? '마감 전' : '', briefOf(e)].filter(Boolean).join(' · '); }
-// the one line a notification shows; events from before 1.92.0 have only the long detail
+// the one line a notification shows; this browser's history from before 1.92.0 has only the long detail
 function briefOf(e) {
     return e.brief || String(e.detail || '').split('\n')[0].replace(/\s*\([^()]*\)$/, '').split(' · ').slice(0, 2).join(' · ');
 }
@@ -866,10 +866,11 @@ function wFmtP(v) {
     var a = Math.abs(v), p = v.toFixed(a >= 1000 ? 1 : a >= 1 ? 3 : a >= 0.01 ? 5 : 8).replace(/0+$/, '').replace(/\.$/, '').split('.');
     return p[0].replace(/\B(?=(\d{3})+$)/g, ',') + (p[1] ? '.' + p[1] : '');
 }
-// A drawn line's name in its alert title, as AlertEngine.lineName: a horizontal line's label used to carry its price
-// ("수평선 60,600"), which the text already shows, so a trailing number is dropped. Unnamed: "가격" or "추세선".
+// A drawn line's name in its alert title, as AlertEngine.lineName: the automatic label of a horizontal line used to carry
+// its price ("수평선 60,600"), which the text already shows, so that price is dropped; a name the user gave is kept whole.
+// Unnamed: "가격" or "추세선".
 function lineName(label, flat) {
-    var l = flat ? String(label || '').replace(/(^|\s+)[\d.,]+$/, '') : String(label || '');
+    var l = flat ? String(label || '').replace(/^(수평선|수평 레이) [\d.,]+$/, '$1') : String(label || '');
     return l || (flat ? '가격' : '추세선');
 }
 // The same conditions, titles and one-line texts as the app's AlertEngine.kt; tools/jstest/alertparity.test.js and
