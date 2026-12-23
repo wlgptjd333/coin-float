@@ -19,7 +19,7 @@ var ALERT_PROFILES = LS.get('alertProfiles', []); if (!Array.isArray(ALERT_PROFI
 var BUILTIN_ALERT_PROFILES = [
     {
         n: '기본 (BTC)',
-        d: 'BTC 7개 · 5분 거래량(3배·0.4%) · 15분 저점 소진 · 4시간/일봉 스윙 5종 ',
+        d: 'BTC 알람 7개',
         rules: [
             { interval: '5m', kind: 'vol', mult: 3, vlen: 20, minBody: 0.4, up: true, down: true },
             { interval: '15m', kind: 'exh', mult: 3, vlen: 20, range: 0.8, wick: 0.4, up: false, down: true },
@@ -231,9 +231,10 @@ function showEvent(e) {
         else window.loadSymbol(e.symbol);
     }
 }
-// a notification: "BTC 거래량 4.5배" over "5분봉 · 양봉 +0.52% · 96,821.2" (the app's AlertNotifier writes the same)
-function eventTitle(e) { return base(e.symbol) + ' ' + e.title; }
-function eventText(e) { return [ivBar(e.interval) + (e.live ? ' 진행 중' : ''), briefOf(e)].filter(Boolean).join(' · '); }
+// a notification: "BTC 5분 · 거래량 4.5배" over "+0.52% · 96,821.2", "마감 전 · " first on a candle still forming
+// (the app's AlertNotifier.contentTitle / contentText write the same)
+function eventTitle(e) { return base(e.symbol) + ' ' + (IV_LABEL[e.interval] || e.interval) + ' · ' + e.title; }
+function eventText(e) { return [e.live ? '마감 전' : '', briefOf(e)].filter(Boolean).join(' · '); }
 // the one line a notification shows; events from before 1.92.0 have only the long detail
 function briefOf(e) {
     return e.brief || String(e.detail || '').split('\n')[0].replace(/\s*\([^()]*\)$/, '').split(' · ').slice(0, 2).join(' · ');
@@ -276,7 +277,7 @@ function alertProfilesBox() {
         if (at >= 0) ALERT_PROFILES[at] = prof; else ALERT_PROFILES.push(prof);
         if (ALERT_PROFILES.length > 20) ALERT_PROFILES.shift();
         curAlertProfile = name; LS.set('curAlertProfile', curAlertProfile);
-        LS.set('alertProfiles', ALERT_PROFILES); CF.toast('"' + name + '" 알람 프로필 저장'); openSettings();
+        LS.set('alertProfiles', ALERT_PROFILES); CF.toast('"' + name + '" 저장했어요'); openSettings();
     };
     inp.onclick = function (e) { e.stopPropagation(); };
     inp.onkeydown = function (e) { if (e.key === 'Enter') saveProf(); };
@@ -404,14 +405,14 @@ function openSettings() {
     var nPerm = hasBridge ? 'app' : webNotifyPerm();
     // without the battery exemption Android picks the moment of a check (minutes late) and Doze cuts the network
     if (hasBridge && data.battOk === false) {
-        var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">배터리 제한 풀기<small>폰을 가만히 두어도 바로 울려요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
+        var br = el('div', 'row-opt', '<span style="flex:1;min-width:0">배터리 제한 풀기</span><button class="tag" style="color:var(--accent);white-space:nowrap">설정 열기</button>');
         br.onclick = function () { action('battery'); };
         rows.push(br);
     }
     var bo = hasBridge && batchOffer(data.rules);
     if (bo) rows.push(batchBox(bo));
     if (hasBridge && anyLive) {
-        var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면이 꺼져도 실시간으로 확인<small>끄면 봉이 마감할 때만 확인해요</small></span><span class="switch' + (so ? ' on' : '') + '"></span>');
+        var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면 꺼져도 실시간 확인</span><span class="switch' + (so ? ' on' : '') + '"></span>');
         lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openSettings(); };
         rows.push(lr);
     }
@@ -422,12 +423,12 @@ function openSettings() {
         rows.push(mr);
     }
     if (nPerm === 'granted') {
-        var gr = el('div', 'row-opt', '<span style="flex:1;min-width:0">웹 알람 테스트<small>탭을 닫으면 웹 알람도 멈춰요</small></span><button class="tag" style="color:var(--accent);white-space:nowrap">테스트</button>');
+        var gr = el('div', 'row-opt', '<span style="flex:1;min-width:0">웹 알람 테스트</span><button class="tag" style="color:var(--accent);white-space:nowrap">테스트</button>');
         gr.querySelector('button').onclick = function () { webTestNotify(); };
         rows.push(gr);
     }
     rows.push(alertProfilesBox());
-    rows.push(CF.noteRow('투자 조언이 아니에요.'));
+    rows.push(CF.noteRow('투자 조언이 아니에요'));
     CF.openSheet('알람 설정', rows, null, openList);
     shownPage(openSettings);
 }
@@ -709,7 +710,7 @@ function lineOf(d) {
     var span = lineSpan(d);
     return { t1: horiz ? 0 : Math.round(a.time * 1000), p1: a.price, t2: horiz ? 0 : Math.round(b.time * 1000), p2: horiz ? a.price : b.price,
         log: !horiz && !!(CF.S && CF.S('chart') && CF.S('chart').scale === 'log'), from: span.from, to: span.to,
-        label: horiz ? (d.type === 'hray' ? '수평 레이 ' : '수평선 ') + CF.fmtPrice(a.price) : (d.type === 'ray' ? '연장선' : '추세선') };
+        label: horiz ? (d.type === 'hray' ? '수평 레이' : '수평선') : (d.type === 'ray' ? '연장선' : '추세선') };
 }
 CF.onDrawingAlert(function (d) {
     var existing = data.rules.filter(function (r) { return r.symbol === CF.symbol() && r.drawing === String(d.id); })[0];
@@ -728,7 +729,7 @@ CF.onDrawingsSaved(function (sym, list) {
         var l = lineOf(d);
         if (lineMove(r, l)) {
             if (!hasBridge && r.kind === 'line') data.fired = webUnfire(data.fired, r.id);      // the moved line rings again
-            if (!r.label || /^(수평선 |수평 레이 |추세선$|연장선$)/.test(r.label)) r.label = l.label;
+            if (!r.label || /^(수평선|수평 레이|추세선|연장선)( |$)/.test(r.label)) r.label = l.label;
             changed = true;
         }
         return true;
@@ -785,7 +786,7 @@ function showEventTicker(e) {
         id: 'ev-' + e.ruleId + '-' + e.t,
         tone: tone,
         tag: '알람',
-        text: eventTitle(e) + ' · ' + ivBar(e.interval),
+        text: eventTitle(e),
         cta: '보기 ›',
         onClick: function () { showEvent(e); }
     }, 'alert');
@@ -865,6 +866,12 @@ function wFmtP(v) {
     var a = Math.abs(v), p = v.toFixed(a >= 1000 ? 1 : a >= 1 ? 3 : a >= 0.01 ? 5 : 8).replace(/0+$/, '').replace(/\.$/, '').split('.');
     return p[0].replace(/\B(?=(\d{3})+$)/g, ',') + (p[1] ? '.' + p[1] : '');
 }
+// A drawn line's name in its alert title, as AlertEngine.lineName: a horizontal line's label used to carry its price
+// ("수평선 60,600"), which the text already shows, so a trailing number is dropped. Unnamed: "가격" or "추세선".
+function lineName(label, flat) {
+    var l = flat ? String(label || '').replace(/(^|\s+)[\d.,]+$/, '') : String(label || '');
+    return l || (flat ? '가격' : '추세선');
+}
 // The same conditions, titles and one-line texts as the app's AlertEngine.kt; tools/jstest/alertparity.test.js and
 // AlertParityTest.kt hold both to one expected list.
 function webEvalRule(r, bars) {
@@ -879,7 +886,7 @@ function webEvalRule(r, bars) {
         if (r.minBody > 0 && body < r.minBody) return null;
         ratio = last.v / avg;
         return { t: last.t, key: 'vol-' + last.t, title: '거래량 ' + ratio.toFixed(1) + '배',
-            brief: (gr ? '양봉 +' : '음봉 -') + body.toFixed(2) + '% · ' + wFmtP(last.c), dir: gr ? 1 : -1 };
+            brief: (gr ? '+' : '-') + body.toFixed(2) + '% · ' + wFmtP(last.c), dir: gr ? 1 : -1 };
     }
     if (r.kind === 'sc') {
         var sl = r.vlen || 20; if (n < Math.max(sl + 1, 31)) return null;
@@ -898,12 +905,12 @@ function webEvalRule(r, bars) {
         if (r.up && last.h > hi && dp > 0 && dp >= dq[1]) {
             if (r.rsiFilter && (isNaN(r14) || r14 <= 70)) return null;
             return { t: last.t, key: 'sc-buy-' + last.t, title: '매수 폭발',
-                brief: sl + '봉 신고가 ' + wFmtP(last.h) + ' · 거래량 ' + ratio.toFixed(1) + '배', dir: 1 };
+                brief: '신고가 ' + wFmtP(last.h) + ' · 거래량 ' + ratio.toFixed(1) + '배', dir: 1 };
         }
         if (r.down && last.l < lo && dp < 0 && dp <= dq[0]) {
             if (r.rsiFilter && (isNaN(r14) || r14 >= 30)) return null;
             return { t: last.t, key: 'sc-sell-' + last.t, title: '투매',
-                brief: sl + '봉 신저가 ' + wFmtP(last.l) + ' · 거래량 ' + ratio.toFixed(1) + '배', dir: 1 };
+                brief: '신저가 ' + wFmtP(last.l) + ' · 거래량 ' + ratio.toFixed(1) + '배', dir: 1 };
         }
         return null;
     }
@@ -919,13 +926,13 @@ function webEvalRule(r, bars) {
         // with both sides on, a low that fails the RSI check still leaves the high side to look at
         if (r.down && last.l < lo && back >= (r.wick || 0.4) && (!r.rsiFilter || (!isNaN(r14) && r14 < 35))) {
             return { t: last.t, key: 'exh-low-' + last.t, title: '저점 소진',
-                brief: '신저가 ' + wFmtP(last.l) + ' 찍고 ' + Math.round(back * 100) + '% 되돌아옴', dir: 1 };
+                brief: wFmtP(last.l) + ' 찍고 ' + Math.round(back * 100) + '% 반등', dir: 1 };
         }
         var dn = r.up ? (last.h - last.c) / rng : 0;
         if (r.up && last.h > hi && dn >= (r.wick || 0.4)) {
             if (r.rsiFilter && (isNaN(r14) || r14 <= 65)) return null;
             return { t: last.t, key: 'exh-high-' + last.t, title: '고점 소진',
-                brief: '신고가 ' + wFmtP(last.h) + ' 찍고 ' + Math.round(dn * 100) + '% 되돌아옴', dir: -1 };
+                brief: wFmtP(last.h) + ' 찍고 ' + Math.round(dn * 100) + '% 반락', dir: -1 };
         }
         return null;
     }
@@ -978,12 +985,12 @@ function webEvalRule(r, bars) {
             trend = wEma(bars.map(function (b) { return b.c; }), 200)[n - 1];
             if (isNaN(trend)) return null;
         }
-        var nm = r.label || (r.p1 === p2 ? wFmtP(r.p1) : '추세선');
+        var nm = lineName(r.label, r.p1 === p2);
         if (r.up && prev.c <= lPrev && last.c > lNow && (isNaN(trend) || last.c > trend)) {
-            return { t: last.t, key: 'line-up-' + last.t, title: nm + ' 위로 돌파', brief: wFmtP(lNow) + ' 위에서 마감', dir: 1 };
+            return { t: last.t, key: 'line-up-' + last.t, title: nm + ' 돌파', brief: wFmtP(lNow) + ' 위에서 마감', dir: 1 };
         }
         if (r.down && prev.c >= lPrev && last.c < lNow && (isNaN(trend) || last.c < trend)) {
-            return { t: last.t, key: 'line-dn-' + last.t, title: nm + ' 아래로 이탈', brief: wFmtP(lNow) + ' 아래에서 마감', dir: -1 };
+            return { t: last.t, key: 'line-dn-' + last.t, title: nm + ' 이탈', brief: wFmtP(lNow) + ' 아래에서 마감', dir: -1 };
         }
         return null;
     }
@@ -992,16 +999,16 @@ function webEvalRule(r, bars) {
         var a = n - 2, z = n - 1, useEma = r.ma !== 'sma', maN = useEma ? 'EMA' : 'SMA';
         if (r.cond === 'rsi') {
             var rv = wRsi(closes, r.len || 14);
-            if (r.up && wCrossUp(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-up-' + last.t, title: 'RSI ' + r.lvl + ' 위로 돌파', brief: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: 1 };
-            if (r.down && wCrossDn(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-dn-' + last.t, title: 'RSI ' + r.lvl + ' 아래로 이탈', brief: 'RSI ' + rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: -1 };
+            if (r.up && wCrossUp(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-up-' + last.t, title: 'RSI ' + r.lvl + ' 돌파', brief: rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: 1 };
+            if (r.down && wCrossDn(rv[a], rv[z], r.lvl, r.lvl)) return { t: last.t, key: 'rsi-dn-' + last.t, title: 'RSI ' + r.lvl + ' 이탈', brief: rv[a].toFixed(1) + ' → ' + rv[z].toFixed(1), dir: -1 };
         } else if (r.cond === 'pma') {
             var mv = useEma ? wEma(closes, r.len || 200) : wSma(closes, r.len || 200);
-            if (r.up && wCrossUp(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-up-' + last.t, title: maN + r.len + ' 위로 돌파', brief: maN + r.len + ' ' + wFmtP(mv[z]) + ' 위에서 마감', dir: 1 };
-            if (r.down && wCrossDn(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-dn-' + last.t, title: maN + r.len + ' 아래로 이탈', brief: maN + r.len + ' ' + wFmtP(mv[z]) + ' 아래에서 마감', dir: -1 };
+            if (r.up && wCrossUp(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-up-' + last.t, title: maN + r.len + ' 돌파', brief: wFmtP(mv[z]) + ' 위에서 마감', dir: 1 };
+            if (r.down && wCrossDn(closes[a], closes[z], mv[a], mv[z])) return { t: last.t, key: 'pma-dn-' + last.t, title: maN + r.len + ' 이탈', brief: wFmtP(mv[z]) + ' 아래에서 마감', dir: -1 };
         } else if (r.cond === 'mama') {
             var fa = useEma ? wEma(closes, r.len || 50) : wSma(closes, r.len || 50), sa = useEma ? wEma(closes, r.len2 || 200) : wSma(closes, r.len2 || 200);
-            if (r.up && wCrossUp(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-up-' + last.t, title: '골든 크로스', brief: maN + r.len + ' ' + wFmtP(fa[z]) + ' · ' + maN + r.len2 + ' ' + wFmtP(sa[z]), dir: 1 };
-            if (r.down && wCrossDn(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-dn-' + last.t, title: '데드 크로스', brief: maN + r.len + ' ' + wFmtP(fa[z]) + ' · ' + maN + r.len2 + ' ' + wFmtP(sa[z]), dir: -1 };
+            if (r.up && wCrossUp(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-up-' + last.t, title: '골든 크로스', brief: maN + r.len + ' · ' + maN + r.len2 + ' · ' + wFmtP(fa[z]), dir: 1 };
+            if (r.down && wCrossDn(fa[a], fa[z], sa[a], sa[z])) return { t: last.t, key: 'mama-dn-' + last.t, title: '데드 크로스', brief: maN + r.len + ' · ' + maN + r.len2 + ' · ' + wFmtP(fa[z]), dir: -1 };
         } else if (r.cond === 'bb' || r.cond === 'bbsq') {
             // the deviation only where it is read: a and z, and for bbsq the 100 widths up to a (same sums, same order)
             var bLen = r.len || 20, bM = r.bbm || 2, mid = wSma(closes, bLen), upB = [], loB = [], j;
@@ -1019,13 +1026,13 @@ function webEvalRule(r, bars) {
                 if (!(sum > 0) || last.v < 1.5 * (sum / Math.min(20, z))) return null;
             }
             var lbl = r.cond === 'bbsq' ? '볼린저 스퀴즈' : '볼린저 밴드';
-            if (r.up && wCrossUp(closes[a], closes[z], upB[a], upB[z])) return { t: last.t, key: r.cond + '-up-' + last.t, title: lbl + ' 위로 돌파', brief: '상단 ' + wFmtP(upB[z]) + ' 위에서 마감', dir: 1 };
-            if (r.down && wCrossDn(closes[a], closes[z], loB[a], loB[z])) return { t: last.t, key: r.cond + '-dn-' + last.t, title: lbl + ' 아래로 이탈', brief: '하단 ' + wFmtP(loB[z]) + ' 아래에서 마감', dir: -1 };
+            if (r.up && wCrossUp(closes[a], closes[z], upB[a], upB[z])) return { t: last.t, key: r.cond + '-up-' + last.t, title: lbl + ' 돌파', brief: '상단 ' + wFmtP(upB[z]) + ' 위에서 마감', dir: 1 };
+            if (r.down && wCrossDn(closes[a], closes[z], loB[a], loB[z])) return { t: last.t, key: r.cond + '-dn-' + last.t, title: lbl + ' 이탈', brief: '하단 ' + wFmtP(loB[z]) + ' 아래에서 마감', dir: -1 };
         } else if (r.cond === 'macd' || r.cond === 'macd0') {
             var mc = wMacd(closes), ml = mc[0], ms = r.cond === 'macd' ? mc[1] : null;
             var rA = ms ? ms[a] : 0, rZ = ms ? ms[z] : 0, what = ms ? '시그널' : '0선';
-            if (r.up && wCrossUp(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-up-' + last.t, title: 'MACD ' + what + ' 위로 교차', brief: 'MACD ' + wFmtP(ml[z]), dir: 1 };
-            if (r.down && wCrossDn(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-dn-' + last.t, title: 'MACD ' + what + ' 아래로 교차', brief: 'MACD ' + wFmtP(ml[z]), dir: -1 };
+            if (r.up && wCrossUp(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-up-' + last.t, title: 'MACD ' + what + ' 돌파', brief: 'MACD ' + wFmtP(ml[z]), dir: 1 };
+            if (r.down && wCrossDn(ml[a], ml[z], rA, rZ)) return { t: last.t, key: r.cond + '-dn-' + last.t, title: 'MACD ' + what + ' 이탈', brief: 'MACD ' + wFmtP(ml[z]), dir: -1 };
         }
     }
     if (r.kind === 'div') {
@@ -1050,7 +1057,7 @@ function webEvalRule(r, bars) {
                 var hitB = r.src === 'vol' ? (r.reg && pLL && osc[p] < osc[q] ? '일반' : null)
                     : (r.reg && pLL && oHL ? '일반' : r.hid && !pLL && lows[p] > lows[q] && osc[p] < osc[q] ? '히든' : null);
                 if (hitB) return { t: last.t, key: 'div-bull-' + bars[q].t + '-' + bars[p].t, title: nm + (hitB === '히든' ? ' 히든' : '') + ' 상승 다이버전스',
-                    brief: r.src === 'vol' ? '가격 저점은 내렸고 거래량은 줄었어요' : '가격 저점은 ' + (pLL ? '내렸고 ' : '올랐고 ') + nm + ' 저점은 ' + (oHL ? '올랐어요' : '내렸어요'), dir: 1 };
+                    brief: r.src === 'vol' ? '가격 저점 하락 · 거래량 감소' : '가격 저점 ' + (pLL ? '하락' : '상승') + ' · ' + nm + ' 저점 ' + (oHL ? '상승' : '하락'), dir: 1 };
             }
         }
         if (r.down && wIsPivot(pHi, p, left, right, true)) {
@@ -1060,7 +1067,7 @@ function webEvalRule(r, bars) {
                 var hitS = r.src === 'vol' ? (r.reg && pHH && oLH ? '일반' : null)
                     : (r.reg && pHH && oLH ? '일반' : r.hid && !pHH && highs[p] < highs[q] && osc[p] > osc[q] ? '히든' : null);
                 if (hitS) return { t: last.t, key: 'div-bear-' + bars[q].t + '-' + bars[p].t, title: nm + (hitS === '히든' ? ' 히든' : '') + ' 하락 다이버전스',
-                    brief: r.src === 'vol' ? '가격 고점은 올랐고 거래량은 줄었어요' : '가격 고점은 ' + (pHH ? '올랐고 ' : '내렸고 ') + nm + ' 고점은 ' + (oLH ? '내렸어요' : '올랐어요'), dir: -1 };
+                    brief: r.src === 'vol' ? '가격 고점 상승 · 거래량 감소' : '가격 고점 ' + (pHH ? '상승' : '하락') + ' · ' + nm + ' 고점 ' + (oLH ? '하락' : '상승'), dir: -1 };
             }
         }
     }
@@ -1196,7 +1203,7 @@ function webFire(r, sig, live, at) {
     data.fired.push(fk);
     if (data.fired.length > 200) data.fired = data.fired.slice(-200);
     var ev = { ruleId: r.id, symbol: r.symbol, interval: r.interval, t: sig.t, at: at, title: sig.title,
-        brief: live ? sig.brief.replace('에서 마감', '에서 거래 중') : sig.brief, dir: sig.dir, live: live };
+        brief: live ? sig.brief.split('에서 마감').join('에서 거래 중') : sig.brief, dir: sig.dir, live: live };
     data.history.push(ev);
     data.history.sort(function (a, b) { return b.at - a.at; });
     if (data.history.length > 100) data.history.length = 100;

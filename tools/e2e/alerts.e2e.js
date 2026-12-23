@@ -32,7 +32,8 @@ test('알람 목록: 맨 위 전체 스위치, 한 줄씩, 탭하면 바로 수�
     const lines = rows.filter(r => /row-opt|reset/.test(r.c)).length;
     assert.strictEqual(lines, 1 + btc + 1 + 1 + 3 + 1 + 1, JSON.stringify(rows, null, 1));
     assert.strictEqual(rows.filter(r => /row-opt/.test(r.c))[0].t, '알람', 'the all-alerts switch comes first');
-    assert.strictEqual(await page.$$eval('#sheet .row-opt small', s => s.filter(x => /실시간|봉/.test(x.innerText)).length), btc + 3, 'a rule and a fired alert each say their interval');
+    assert.strictEqual(await page.$$eval('#sheet .row-opt small', s => s.filter(x => /실시간|봉/.test(x.innerText)).length), btc, 'a rule says its interval under its name');
+    assert.strictEqual(await page.$$eval('#sheet .al-hist', s => s.filter(x => /^(BTC|ETH) 4시간 · /.test(x.innerText)).length), 3, 'a fired alert says it in its title');
     assert.strictEqual(await page.$$eval('#sheet .row-opt button[aria-label="삭제"]', s => s.length), 0, 'no delete button in the list');
     assert.ok(!rows.some(r => /직전 \d+봉 평균/.test(r.t)), 'conditions stay folded');
 
@@ -232,9 +233,9 @@ test('browser: alerts of a closed tab are listed quietly, only the newest candle
     assert.deepStrictEqual(st.h.map(e => (now - e.t) / iv), [1, 23], 'newest first, each at its own candle');
     assert.strictEqual(st.h[1].at, st.h[1].t + iv, 'a missed one is dated at its close');
     assert.strictEqual(st.h[0].title, '거래량 8.0배');
-    assert.strictEqual(st.h[0].brief, '양봉 +0.20% · 3,106.2');
+    assert.strictEqual(st.h[0].brief, '+0.20% · 3,106.2');
     assert.strictEqual(st.seen.v, now - iv);
-    assert.match(st.tick, /ETH 거래량 8.0배 · 5분봉/);
+    assert.match(st.tick, /ETH 5분 · 거래량 8.0배/);
     // a reload does not fire them again
     await page.reload(); await page.waitForTimeout(1500);
     await page.evaluate(() => window.__alerts.check()); await page.waitForTimeout(400);
