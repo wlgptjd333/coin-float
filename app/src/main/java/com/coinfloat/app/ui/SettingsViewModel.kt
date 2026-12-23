@@ -51,6 +51,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val TAB_CHART = 1
         const val TAB_SYMBOLS = 2
         const val TAB_SETTINGS = 3
+        /** The full market radar, opened from home (not on the tab bar). */
+        const val TAB_RADAR = 4
     }
 
     private val settingsRepository = SettingsRepository.getInstance(application)
@@ -131,7 +133,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     // the tab and chart coin last open come back after the app restarts (an update used to reopen it on BTC)
     private val uiPrefs = application.getSharedPreferences("ui_state", Context.MODE_PRIVATE)
-    private val _selectedTabIndex = MutableStateFlow(uiPrefs.getInt("tab", 0).coerceIn(TAB_HOME, TAB_SETTINGS).let { if (it == TAB_SYMBOLS) TAB_HOME else it })
+    private val _selectedTabIndex = MutableStateFlow(uiPrefs.getInt("tab", 0).let { if (it == TAB_CHART || it == TAB_SETTINGS) it else TAB_HOME })
     val selectedTabIndex: StateFlow<Int> = _selectedTabIndex.asStateFlow()
 
     private val _activeChartSymbol = MutableStateFlow(uiPrefs.getString("chartSymbol", null) ?: "BTCUSDT")
@@ -154,8 +156,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectTab(index: Int) {
-        // 1.x builds had a separate "guide" tab (4); it now lives in the settings tab.
-        val tab = index.coerceIn(TAB_HOME, TAB_SETTINGS)
+        val tab = index.coerceIn(TAB_HOME, TAB_RADAR)
         _selectedTabIndex.value = tab
         uiPrefs.edit().putInt("tab", tab).apply()
         publishAppActive()
@@ -428,6 +429,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val marketFailed = marketDataRepository.marketFailed
     val symbolsFailed = marketDataRepository.symbolsFailed
     val radarItems = marketDataRepository.radarItems
+    val radarBoard = marketDataRepository.radarBoard
 
     /** The chart tab's market list is open: refresh its 24 h snapshot (at most every 20 s). */
     fun refreshMarketTickers() {
@@ -439,7 +441,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) { marketDataRepository.retryMarketList() }
     }
 
-    /** Home screen is visible: refresh the 3-row market radar (at most every 3 min). */
+    /** Home or the full radar is visible: refresh the market radar (at most every 3 min). */
     fun refreshMarketRadar() {
         viewModelScope.launch { marketDataRepository.loadMarketRadar() }
     }

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -29,6 +31,8 @@ import com.coinfloat.app.market.KlineItem
 import com.coinfloat.app.market.MarketPrice
 import com.coinfloat.app.market.MarketSort
 import com.coinfloat.app.market.MarketTicker
+import com.coinfloat.app.market.RadarBoard
+import com.coinfloat.app.market.RadarCoin
 import com.coinfloat.app.market.RadarItem
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.overlay.MiniChartView
@@ -39,6 +43,8 @@ import com.coinfloat.app.ui.ChartHeader
 import com.coinfloat.app.ui.ChartTheme
 import com.coinfloat.app.ui.HomeContent
 import com.coinfloat.app.ui.OverlayPreview
+import com.coinfloat.app.ui.RadarContent
+import com.coinfloat.app.ui.RadarList
 import com.coinfloat.app.ui.SettingsContent
 import com.coinfloat.app.ui.SymbolPicker
 import com.coinfloat.app.ui.SymbolsContent
@@ -78,6 +84,12 @@ class SettingsShotTest {
     @Test fun homeDark() = shoot("home-dark", Palettes.DARK) { Home() }
 
     @Test fun homeLight() = shoot("home-light", Palettes.PAPER) { Home() }
+
+    @Test fun radarDark() = shoot("radar-dark", Palettes.DARK) { Radar(RadarList.CONTRARY) }
+
+    @Test fun radarLight() = shoot("radar-light", Palettes.PAPER) { Radar(RadarList.STRONG) }
+
+    @Test fun radarLarge() = shoot("radar-large", Palettes.DARK) { LargeText { Radar(RadarList.CROWDED) } }
 
     /** The first start: one coin, nothing loaded, no permissions. */
     @Test fun homeFirst() = shoot("home-first", Palettes.DARK) { Home(first = true) }
@@ -146,7 +158,7 @@ class SettingsShotTest {
         val dot = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7A8494.toInt()) }.asImageBitmap()
         val memory = CoinIcons::class.java.getDeclaredField("memory").apply { isAccessible = true }.get(CoinIcons)
         val put = memory.javaClass.methods.first { it.name == "put" && it.parameterCount == 2 }
-        listOf("BTC", "ETH", "SOL", "PEPE", "TSLA", "DOGE", "XRP").forEach { put.invoke(memory, it, dot) }
+        listOf("BTC", "ETH", "SOL", "PEPE", "TSLA", "DOGE", "XRP", "BONK", "FARTCOIN", "ONDO", "WLD", "ARB", "OP").forEach { put.invoke(memory, it, dot) }
     }
 
     @Composable
@@ -169,6 +181,20 @@ class SettingsShotTest {
             ),
             alertsCount = if (first) 0 else 8
         )
+    }
+
+    @Composable
+    private fun Radar(list: RadarList) {
+        fun coin(name: String, change: Double, funding: Double) = RadarCoin("${name}USDT", change, change - 1.2, funding)
+        val strong = listOf(
+            coin("PEPE", 41.0, -0.12), coin("DOGE", 22.4, 0.031), coin("SOL", 14.9, 0.01), coin("1000BONK", 11.3, -0.021), coin("XRP", 9.0, 0.012),
+            coin("ETH", 7.7, 0.01), coin("TSLA", 6.0, 0.01)
+        )
+        val weak = listOf(coin("FARTCOIN", -18.0, 0.044), coin("ONDO", -9.5, 0.022), coin("WLD", -6.1, 0.01), coin("ARB", -4.8, 0.01), coin("OP", -3.9, 0.01))
+        val board = RadarBoard(84, 61, 22, (strong + weak).sortedByDescending { kotlin.math.abs(it.funding!!) }.take(5), strong, weak, listOf(strong[0], weak[0], strong[3]))
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            RadarContent(MutableStateFlow(board), emptyMap(), list, {}, {}, {}, {})
+        }
     }
 
     @Composable

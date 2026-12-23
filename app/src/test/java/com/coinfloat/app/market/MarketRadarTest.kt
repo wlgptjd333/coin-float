@@ -60,4 +60,38 @@ class MarketRadarTest {
         val noBtc = computeRadarItems(tickers + ("BTCUSDT" to MarketTicker("BTCUSDT", 95000.0, Double.NaN, 5_000_000_000.0)), emptyMap())
         assertEquals(listOf("SOLUSDT", "DOGEUSDT"), noBtc.map { it.symbol })
     }
+
+    private fun t(s: String, ch: Double?, vol: Double = 100_000_000.0) = s to MarketTicker(s, 1.0, ch, vol)
+
+    @Test
+    fun boardSortsCoinsIntoItsLists() {
+        val tickers = mapOf(
+            t("BTCUSDT", 1.0), t("AUSDT", 6.0), t("BUSDT", 12.0), t("CUSDT", -4.0), t("DUSDT", 0.0), t("EUSDT", null),
+            t("TSLAUSDT", 30.0), t("TINYUSDT", 50.0, 1_000.0)
+        )
+        val funding = mapOf("AUSDT" to -0.03, "BUSDT" to 0.05, "CUSDT" to 0.04, "DUSDT" to 0.01, "EUSDT" to Double.NaN)
+        val b = computeRadarBoard(tickers, funding, isCoin = { it != "TSLAUSDT" })!!
+        // the thermometer: coins with a figure, neither the stock, the illiquid one nor the one without a change
+        assertEquals(listOf(5, 3, 1), listOf(b.total, b.up, b.down))
+        assertEquals(listOf("BUSDT", "CUSDT", "AUSDT"), b.crowded.map { it.symbol })
+        assertEquals(listOf("BUSDT", "AUSDT"), b.strong.map { it.symbol })
+        assertEquals(listOf("CUSDT"), b.weak.map { it.symbol })
+        // C falls while longs crowd in, A rises on negative funding; B rises with its longs, so it is no contrarian
+        assertEquals(listOf("CUSDT", "AUSDT"), b.contrary.map { it.symbol })
+        assertTrue(computeRadarItems(tickers, funding, isCoin = { it != "TSLAUSDT" }).none { it.symbol == "TSLAUSDT" })
+        assertEquals(null, computeRadarBoard(emptyMap(), emptyMap()))
+    }
+
+    @Test
+    fun dotsKeepStrongAboveAndTheFurthestOnTheEdge() {
+        val tickers = mapOf(t("BTCUSDT", 0.0)) +
+            (1..9).associate { t("U${it}USDT", 4.0 + it) } + (1..3).associate { t("D${it}USDT", -5.0 * it) }
+        val dots = radarDots(computeRadarBoard(tickers, emptyMap())!!)
+        assertEquals(9, dots.size) // 6 of the strong ones, all 3 weak ones
+        assertTrue(dots.all { it.strong == it.y < 0f })
+        val far = dots.maxByOrNull { it.x * it.x + it.y * it.y }!!
+        assertEquals("D3USDT", far.coin.symbol)
+        assertEquals(1f, far.x * far.x + far.y * far.y, 0.001f)
+        assertTrue(radarDots(computeRadarBoard(mapOf(t("BTCUSDT", 1.0)), emptyMap())!!).isEmpty())
+    }
 }
