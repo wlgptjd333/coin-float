@@ -87,8 +87,8 @@ class WatchlistStoreTest {
         repo.updateOverlayVisible(false)
         repo.updateChartEnabled(false)
         repo.updateChartInterval("1h")
+        repo.updateCustomChartSize(300, 200)                 // picks 직접 (CUSTOM) as it sets the size
         repo.updateChartSizeProfile(ChartSizeProfile.LARGE)
-        repo.updateCustomChartSize(300, 200)
         repo.updateUpDownScheme(UpDownScheme.RED_BLUE)
         repo.updateShow24hChange(true)
         repo.updatePriceColorByChange(true)
