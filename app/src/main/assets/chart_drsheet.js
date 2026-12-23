@@ -54,10 +54,13 @@ function openTextSheet(d, isNew, back) {
     var ta = box.querySelector('textarea'); ta.value = d.text || '';
     var foot = document.createElement('div'); foot.className = 'dfoot';
     foot.innerHTML = '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">확인</button></div>';
-    var done = false;
+    var done = false, sym = CF.symbol();
     function finish(save, ret) {
         if (done) return; done = true;
         var t = ta.value.replace(/\s+$/, '');
+        // another coin came on screen while the sheet was open (the app's header): a new note placed at this coin's
+        // price and time is not put on that one's chart
+        if (isNew && CF.symbol() !== sym) save = false;
         if (save && t) { d.text = t; if (isNew) { DR.list.push(d); DR.sel = d.id; } DR.save(); }
         else if (isNew) { /* nothing written: no drawing */ }
         SH.setOnClose(null); closeSheet(); DR.redraw(); refreshRail();
@@ -251,8 +254,12 @@ function anchorRows(d, key, label, withPrice, withTime) {
         b.onclick = function () {
             // to the next / previous candle's open: a point inside a candle (a time between candles, or one drawn on a
             // finer interval) went two candles on when it was past the candle's middle
-            var l = logicalOfTime(pt.time), dt = +b.getAttribute('data-dt');
-            pt.time = timeOfLogical(dt > 0 ? Math.floor(l + 1e-6) + 1 : Math.ceil(l - 1e-6) - 1);
+            var l = logicalOfTime(pt.time), dt = +b.getAttribute('data-dt'), to = dt > 0 ? Math.floor(l + 1e-6) + 1 : Math.ceil(l - 1e-6) - 1;
+            // an anchored VWAP starts on a candle: stepped past the newest one it had none, was drawn nowhere and had no
+            // handle left to drag it back
+            var n = d.type === 'avwap' && CF.candles ? CF.candles().length : 0;
+            if (n) to = clampN(to, 0, n - 1);
+            pt.time = timeOfLogical(to);
             el.querySelector('.tval').textContent = crosshairTimeFmt(pt.time); drChanged();
         };
     });

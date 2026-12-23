@@ -42,3 +42,24 @@ test('picking a start candle (full history on screen) or no replay at all keeps 
     assert.deepEqual(none.ends, []);
     assert.equal(none.loadedKey, 'BTCUSDT|15m');
 });
+
+test('a replay shows no countdown to its last candle\'s close (it read 00:00 the whole replay); leaving it shows the live one again', function () {
+    var src = load.read('chart.js'), a = src.indexOf('var closeReported'), b = src.indexOf('var cdTimer', a);
+    var sent = [], cd = { textContent: '' }, rp = { on: true };
+    var ctx = { candles: [{ time: 1000 }], interval: '1m', immersive: true, nextOpen: function (t) { return t + 60; }, Date: Date, Math: Math,
+        bridge: function (k, v) { sent.push(v); }, $: function () { return cd; }, fmtLeft: function (s) { return String(s); },
+        rpActive: function () { return rp.on; } };
+    vm.createContext(ctx);
+    vm.runInContext(src.slice(a, b), ctx);
+    ctx.reportClose(); ctx.updateCountdown();
+    assert.deepEqual(sent, [], 'nothing new to report: the header keeps none');
+    assert.equal(cd.textContent, '');
+    rp.on = false;
+    ctx.reportClose(); ctx.updateCountdown();
+    assert.deepEqual(sent, ['1m|1060000']);
+    assert.notEqual(cd.textContent, '');
+});
+
+test('the price at the top follows the candles a replay puts on screen, and the full history after it', function () {
+    assert.match(load.read('chart.js'), /rebuildAfterReplay: function \(\) \{[^\n]*setAllData\(\); if \(candles\.length\) showPrice\(candles\[candles\.length - 1\]\.close, 0\); \}/);
+});

@@ -135,3 +135,12 @@ test('a failed long / short ratio refresh builds the model without it, as before
     assert.equal(m.model[2].ls.filter(function (v) { return v !== null; }).length, m.model[2].oi.length);
     assert.ok(m.model[2].oi.length >= 499);
 });
+
+test('a refreshed model drops the sweep and ranking worked out for the one before it', async function () {
+    var m = lmCtx();
+    m.feat.start(); await m.run(0);
+    m.lmap.swKey = (m.lmap.seq + 1) + '|100|100'; m.lmap.swRes = [{ price: 1, L: 1, S: 0 }]; m.lmap.hotCache = { k: 'old' };   // a paint during the refresh
+    await m.run(10 * 60000 + 1000);
+    assert.equal(m.gets.length, 6, 'refreshed');
+    assert.equal(m.lmap.swKey, null); assert.equal(m.lmap.swRes, null); assert.equal(m.lmap.hotCache, null);
+});

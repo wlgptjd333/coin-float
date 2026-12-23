@@ -319,3 +319,16 @@ test('a drag that starts on a locked drawing is left to the chart (it pans); a t
     s.onDown(ev(140));
     assert.equal(s.gesture.mode, 'move');
 });
+
+test('undo with a tool on drops the half-made drawing and asks for its first point again', function () {
+    var s = sandbox([['function undoDrawing(', 'function refreshUndo(']]);
+    s.DR.list = [hline(1, 90000)]; s.DR.save();
+    s.DR.tool = 'trend'; s.DR.draft = { id: 0, type: 'trend', a: { time: 1, price: 1 }, b: { time: 1, price: 1 }, awaiting: true };
+    s.undoDrawing(false);
+    assert.deepEqual(s.DR.list, []);
+    assert.equal(s.DR.draft, null);
+    assert.deepEqual(s.calls.tool, ['trend'], 'the tool is set again, so the hint is the first point\'s, not the end point\'s');
+    s.DR.tool = null; s.undoDrawing(true);
+    assert.deepEqual(s.DR.list.map(function (d) { return d.id; }), [1]);
+    assert.deepEqual(s.calls.tool, ['trend'], 'no tool on: none is switched on');
+});

@@ -33,7 +33,7 @@ function ctx() {
               candles: function () { return []; }, hexA: function (x) { return x; }, C: {}, S: function () { return {}; } }
     };
     vm.createContext(c);
-    vm.runInContext(src.slice(k0, k1) + src.slice(a, b) + '\nthis.fund = fund;', c);
+    vm.runInContext(src.slice(k0, k1) + src.slice(a, b) + '\nthis.fund = fund; this.fundPoints = fundPoints;', c);
     return { c: c, urls: urls, feats: feats, poll: function () { polls.forEach(function (p) { p(); }); },
              set now(v) { now = v; }, get now() { return now; }, set lag(v) { lag = v; }, full: function () { return answer('https://x/fapi/v1/fundingRate?limit=1000', true); } };
 }
@@ -71,4 +71,14 @@ test('back on a coin after a funding was settled: only the new ones, from the ke
     assert.equal(hist.length, 1); assert.match(hist[0], /startTime=/);
     var want = m.full().map(function (r) { return { t: r.fundingTime / 1000, r: +r.fundingRate }; });
     assert.deepEqual(JSON.parse(JSON.stringify(m.c.fund.list)), want);
+});
+
+test('a settled funding shows in the pane though the legend read the bars while it was being asked for', async function () {
+    var m = ctx();
+    m.feats.fund.start(); await settle();
+    m.c.CF.scheduleLegend = function () { m.c.fundPoints(); };         // the legend reads the bars right after the request goes
+    m.now += 15000; m.poll(); await settle();                         // 08:00:05: the 08:00 funding was settled
+    var pts = m.c.fundPoints(), list = m.c.fund.list;
+    assert.equal(list.length, 1000, 'a full list: same length as before');
+    assert.equal(pts[pts.length - 1].time, list[list.length - 1].t, 'the newest bar is the newest funding');
 });

@@ -58,6 +58,19 @@ class PriceLabelFormatterTest {
     }
 
     @Test
+    fun `a price between two ticks rounds like the header and the price box`() {
+        // the header formats a candle's close as PriceFormatter.formatPrice(close.toString(), tick)
+        for ((p, tick) in listOf(1.005f to "0.01", 3912.355f to "0.01", 0.0123455f to "0.000001", 104523.45f to "0.1", 0.5f to "1")) {
+            assertEquals(PriceFormatter.formatPrice(p.toString(), tick).replace(",", ""), PriceFormatter.formatLabelPrice(p, tick))
+        }
+        assertEquals("1.01", PriceFormatter.formatLabelPrice(1.005f, "0.01"))
+        assertEquals("3912.36", PriceFormatter.formatLabelPrice(3912.355f, "0.01"))
+        assertEquals("1", PriceFormatter.formatLabelPrice(0.5f, "1"))
+        assertEquals("0.00001000", PriceFormatter.formatLabelPrice(0.00001f, "0.00000001"))
+        assertEquals("118250", PriceFormatter.formatLabelPrice(118250f, "1"))
+    }
+
+    @Test
     fun `a change that rounds to zero is not shown as a fall`() {
         assertEquals("+0.00", String.format(java.util.Locale.US, "%+.2f", com.coinfloat.app.market.shownPercent(-0.003f)))
         assertEquals("-0.01", String.format(java.util.Locale.US, "%+.2f", com.coinfloat.app.market.shownPercent(-0.006f)))

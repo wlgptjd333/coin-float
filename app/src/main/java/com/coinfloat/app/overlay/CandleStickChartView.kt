@@ -113,7 +113,7 @@ class CandleStickChartView @JvmOverloads constructor(
         crosshairBadgeTextPaint.color = if (light) Color.parseColor("#181A20") else Color.WHITE
         readoutBgPaint.color = if (light) Color.argb(235, 0xF5, 0xF7, 0xFA) else Color.argb(225, 0x16, 0x1A, 0x21)
         readoutPaint.color = Color.parseColor(if (light) "#181A20" else "#D1D4DC")
-        invalidate()
+        repaint()
     }
 
     // Live updates (the candle stream every 250 ms, prices every refresh) are drawn at most once per [minFrameMs]: the
@@ -126,10 +126,23 @@ class CandleStickChartView @JvmOverloads constructor(
 
     /** Called with every frame that may show a new price, so the header changes together with the candle. */
     var onFrame: (() -> Unit)? = null
+    // The forming candle as the last frame showed it ([formingCandle]). Live data changes the candles at once but draws
+    // them at most once per [minFrameMs]; the header, asked with every coin's tick, read the newest candle and ran ahead
+    // of the candle and its badge by up to a frame interval (5 s with a 5 s chart interval).
+    private var frameCandle: KlineItem? = null
     private fun showFrame() {
-        lastFrameAt = SystemClock.uptimeMillis()
-        onFrame?.invoke()
+        takeFrame()
         if (touchedOpenTime == null) invalidate()       // the chart stands still while the finger inspects a candle
+    }
+    /** Draws the newest candles now (colors, tick size, the end of a touch), the header with them. */
+    private fun repaint() {
+        takeFrame()
+        invalidate()
+    }
+    private fun takeFrame() {
+        lastFrameAt = SystemClock.uptimeMillis()
+        frameCandle = if (isLoading || errorMessage != null) null else series.last
+        onFrame?.invoke()
     }
     private fun requestLiveFrame() {
         if (frameQueued) return
@@ -155,11 +168,11 @@ class CandleStickChartView @JvmOverloads constructor(
         downPaint.color = down; wickDownPaint.color = down
         volUpPaint.color = Color.argb(90, Color.red(up), Color.green(up), Color.blue(up))
         volDownPaint.color = Color.argb(90, Color.red(down), Color.green(down), Color.blue(down))
-        invalidate()
+        repaint()
     }
 
-    /** The forming candle, or null while none is shown (the header takes its price and color from it). */
-    fun formingCandle(): KlineItem? = if (isLoading || errorMessage != null) null else series.last
+    /** The forming candle as drawn, or null while none is shown (the header takes its price and color from it). */
+    fun formingCandle(): KlineItem? = frameCandle
 
     fun setInterval(interval: String) {
         intervalMs = intervalToMs(interval)
@@ -171,7 +184,7 @@ class CandleStickChartView @JvmOverloads constructor(
         if (tick == tickSize) return
         tickSize = tick
         labels.forEach { it.clear() }
-        invalidate()
+        repaint()
     }
 
     fun setData(items: List<KlineItem>) {
@@ -252,7 +265,7 @@ class CandleStickChartView @JvmOverloads constructor(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 touchedOpenTime = null
-                invalidate()
+                repaint()                               // the candles that came in meanwhile, the header with them
                 return true
             }
         }
