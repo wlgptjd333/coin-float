@@ -25,6 +25,7 @@ function keepBox(max) {
         del: function (k) { var i = order.indexOf(k); if (i >= 0) { order.splice(i, 1); delete m[k]; } }
     };
 }
+CF.keepBox = keepBox;                                               // signals.js keeps its last coins the same way
 // a history that failed to download is asked again from its pane's poll, waiting 1, 2, 4 ... 30 minutes after each failure
 function failedOnce(o) { o.fails = (o.fails || 0) + 1; o.retryAt = Date.now() + Math.min(30 * 60000, 60000 * Math.pow(2, o.fails - 1)); }
 function fmtUsd(v) {
