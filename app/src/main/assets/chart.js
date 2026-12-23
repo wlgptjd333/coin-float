@@ -176,7 +176,7 @@ defineSettings('chart', {
         { k: 'markA', adv: true, t: 'range', label: '차트 위 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표'], ['ohlc', '시세만'], ['off', '숨김']] },
-        { k: 'legendFold', adv: true, t: 'sel', label: '수치를 접었을 때', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']] },
+        { k: 'legendFold', adv: true, t: 'sel', label: '수치를 접었을 때', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']], showIf: function (c) { return c.legend === 'full'; } },
         { k: 'lgBack', adv: true, t: 'bool', label: '수치 뒤 어두운 배경', def: true, showIf: function (c) { return c.legend !== 'off'; } },
         { t: 'sec', label: '하단 지표 창' },
         { k: 'merge', t: 'bool', label: '하단 지표를 한 창에 합치기', def: false },
@@ -5731,6 +5731,9 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (started && next === symbol && candles.length) return;
     started = true;
     leaveReplay();
+    // a drawing's settings left open belong to this coin's drawing: closed here they are saved with it (later they were
+    // made to a drawing no longer in the list, and the close saved the next coin's list without them)
+    if (CF._drsheet && CF._drsheet.editing()) closeSheet();
     symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); if (CF._strips) CF._strips.onSymbol();
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
     DR.load(); reload(true);
@@ -5929,6 +5932,12 @@ function applyDefaultChanges() {
     var sets = CF._sheets ? CF._sheets.IND_SETS : [];
     var any = false; sets.forEach(function (x) { if (fix(x.cfg)) any = true; }); if (any) LS.set('indSets', sets);
     var prev = LS.get('indPrev', null); if (prev && fix(prev.cfg)) LS.set('indPrev', prev);
+    // an indicator's own saved templates (템플릿) are saved settings too
+    var tpl = CF._sheets ? CF._sheets.cfgTpl() : null, tplHit = false;
+    if (tpl) Object.keys(tpl).forEach(function (k) {
+        if (Array.isArray(tpl[k])) tpl[k].forEach(function (t) { var o = {}; o[k] = t && t.v; if (fix(o)) tplHit = true; });
+    });
+    if (tplHit) LS.set('cfgTpl', tpl);
     todo.forEach(function (d) { LS.set(d[0], true); });
     CF.markSyncDirty();
 }
