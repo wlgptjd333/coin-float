@@ -907,7 +907,12 @@ function setBarTint(owner, map, key) {
 }
 
 // push the complete data set into every series (initial load, type/indicator change, older history)
+// dataVer: bumped whenever a new candle array comes in (a load, a resync, older history, a trim). A resync can correct
+// closed candles without changing their count or times, so caches keyed by count and times alone (auto analysis, the
+// volume profile) also read this.
+var dataVer = 0, dataArr = null;
 function setAllData(skipSubs) {
+    if (candles !== dataArr) { dataArr = candles; dataVer++; }
     indReset();
     lastAxisW = ''; setTimeout(function () { applyAxisW(); }, 0);   // another coin: another price width
     candleSeries.setData(chartType === 'candle' || chartType === 'ha' ? mainData() : []);
@@ -2916,7 +2921,7 @@ function vpTrailFire() {
 function vpTrailStop() { clearTimeout(vpTrailT); vpTrailT = 0; vpHeld = []; }
 // low and high of the profile's candles before the forming one z (they stay the same while it forms)
 function vpRangeHL(a, z) {
-    var k = symbol + '|' + interval + '|' + a + '|' + z + '|' + candles[a].time + '|' + candles[z].time;
+    var k = symbol + '|' + interval + '|' + dataVer + '|' + a + '|' + z + '|' + candles[a].time + '|' + candles[z].time;
     if (vpHL.k === k) return vpHL;
     var lo = Infinity, hi = -Infinity;
     for (var i = a; i < z; i++) { if (candles[i].low < lo) lo = candles[i].low; if (candles[i].high > hi) hi = candles[i].high; }
@@ -2936,7 +2941,7 @@ function vpCompute() {
     // The forming candle rebuilds the profile at once only when it widens the profile's price range (its rows move);
     // a new high or low inside the range only shares its volume differently, so it waits like a volume change.
     var hl = touchesLive ? vpRangeHL(a, z) : null;
-    var base = symbol + '|' + interval + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows +
+    var base = symbol + '|' + interval + '|' + dataVer + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows +
         (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : '');
     var key = touchesLive ? (base + '|' + last.high + '|' + last.low + '|' + last.volume + '|' + tver) : base;
     if (vpCache.key === key) return vpCache.res;
@@ -3000,9 +3005,10 @@ addLayer('bottom', function (ctx, w, h) {
             ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke(); ctx.setLineDash([]);
             ctx.font = '600 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle';
             ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.textAlign = right ? 'right' : 'left';
-            var tx = right ? w - maxW - 6 : maxW + 6;
+            // past this profile's bars and past the depth / liq map bars on the same edge (they can be the wider ones)
+            var oth = sideBars(w, 'vp'), edge = Math.max(maxW + 6, right ? oth.r : oth.l), tx = right ? w - edge : edge;
             claimBox(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2, 'vp');   // other labels keep off it
-            if (!legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2) && !onCandle(right ? tx - 24 : tx, right ? tx : tx + 24, py - 13, py - 3)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend
+            if (edge + 26 <= w && !legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2) && !onCandle(right ? tx - 24 : tx, right ? tx : tx + 24, py - 13, py - 3)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend
             ctx.textAlign = 'start';
             CF.pocY = py - 8;
         }
@@ -3111,7 +3117,7 @@ function frvpOf(d) {
     var ia = Math.round(logicalOfTime(Math.min(d.a.time, d.b.time))), iz = Math.round(logicalOfTime(Math.max(d.a.time, d.b.time)));
     ia = clampN(ia, 0, n - 1); iz = clampN(iz, 0, n - 1); if (iz <= ia) return null;
     var rows = d.rows || 40, last = candles[iz], touchesLive = iz === n - 1;
-    var base = symbol + '|' + interval + '|' + ia + '|' + iz + '|' + candles[ia].time + '|' + candles[iz].time + '|' + rows;
+    var base = symbol + '|' + interval + '|' + dataVer + '|' + ia + '|' + iz + '|' + candles[ia].time + '|' + candles[iz].time + '|' + rows;
     var key = touchesLive ? (base + '|' + last.volume + '|' + last.close + '|' + (vpTradeHook ? vpTradeVer() : 0)) : base;
     var hit = frvpCache.get(d);
     if (hit && hit.key === key) return hit.res;
@@ -3174,7 +3180,7 @@ var posCache = new WeakMap();
 function positionOutcome(d) {
     var n = candles.length; if (!n) return null;
     var last = candles[n - 1];
-    var key = symbol + '|' + interval + '|' + d.type + '|' + d.a.time + '|' + d.a.price + '|' + d.b.time + '|' + d.b.price + '|' + d.c.price + '|' + n + '|' + last.high + '|' + last.low + '|' + last.close + '|' + candles[0].time;
+    var key = symbol + '|' + interval + '|' + dataVer + '|' + d.type + '|' + d.a.time + '|' + d.a.price + '|' + d.b.time + '|' + d.b.price + '|' + d.c.price + '|' + n + '|' + last.high + '|' + last.low + '|' + last.close + '|' + candles[0].time;
     var hit = posCache.get(d);
     if (hit && hit.key === key) return hit.res;
     // entered before the first loaded candle (drawn on 15m days ago, seen on 1m): a stop or target hit in the candles not
@@ -5831,7 +5837,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // =====================================================================================================
 window.CF = {
     LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay, orderTimer: orderTimer,
-    candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
+    candles: function () { return candles; }, dataVer: function () { return dataVer; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
     legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, sideDrew: sideDrew, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
