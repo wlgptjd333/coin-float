@@ -198,6 +198,34 @@ test('a new text note is not put on another coin that came on screen while its s
     assert.deepEqual(s.DR.list.map(function (d) { return d.text; }), ['ETH memo'], 'a note on the coin it was made on still goes in');
 });
 
+test('an edited text note is saved on its own coin when another coin came on screen while its sheet was open', function () {
+    var sym = 'BTCUSDT', opened = [], store = { 'dr.BTCUSDT': [{ id: 3, type: 'text', text: 'old', a: { time: 1, price: 90000 } }] };
+    var LS = { get: function (k, d) { return k in store ? JSON.parse(JSON.stringify(store[k])) : d; }, set: function (k, v) { store[k] = JSON.parse(JSON.stringify(v)); },
+        list: function (k) { var v = LS.get(k, null); return Array.isArray(v) ? v : []; } };
+    var btc = LS.list('dr.BTCUSDT'), s = drSheet(btc, '1h', { LS: LS, symbol: function () { return sym; }, openSheet: function (t, rows, foot) { opened.push({ rows: rows, foot: foot }); } });
+    function edit(d, words) {
+        s.text(d, false);
+        var o = opened[opened.length - 1];
+        o.rows[0].querySelector('textarea').value = words;
+        return o.foot.querySelector('.ok');
+    }
+    var ok = edit(btc[0], 'new');
+    sym = 'ETHUSDT'; s.DR.list = [{ id: 3, type: 'text', text: 'eth note', a: { time: 1, price: 3000 } }];   // DR.load() of ETH
+    var saves = s.calls.saves.length;
+    ok.onclick();
+    assert.equal(s.DR.list[0].text, 'eth note', 'ETH\'s note of the same id is untouched');
+    assert.equal(s.calls.saves.length, saves, 'ETH\'s list is not saved for a BTC edit');
+    assert.equal(store['dr.BTCUSDT'][0].text, 'new', 'the edit is on the BTC note');
+    // away and back on BTC before confirming: the list was read again, so the note on screen is another object
+    sym = 'BTCUSDT'; btc = s.DR.list = LS.list('dr.BTCUSDT');
+    ok = edit(btc[0], 'newer');
+    sym = 'ETHUSDT'; s.DR.list = [];
+    sym = 'BTCUSDT'; s.DR.list = LS.list('dr.BTCUSDT');
+    ok.onclick();
+    assert.equal(s.DR.list[0].text, 'newer', 'the note on screen shows the edit');
+    assert.equal(JSON.parse(s.calls.saves[s.calls.saves.length - 1])[0].text, 'newer', 'and it is saved');
+});
+
 test('the trend-based extension\'s settings have no 뒤집기 switch, which did nothing to it', function () {
     var src = load.read('chart.js');
     assert.match(src, /if \(d\.type === 'fibext' && d\.c\) \{[^}]*\n[^}]*return d\.c\.price \+ \(d\.b\.price - d\.a\.price\) \* lv;/, 'fibPrice: the extension never reads f.rev');

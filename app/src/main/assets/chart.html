@@ -34,6 +34,7 @@
     --accent-rgb: 41,98,255;
     --accent-fg: #fff;
     --up-fg: #0b0e11;
+    --down-fg: #fff;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -182,7 +183,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .tool { flex: 0 0 auto; width: 42px; height: 44px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted); font-size: 9.5px; }
 .tool svg { width: 20px; height: 20px; }
 .tool.active { color: var(--accent-fg, #fff); background: var(--accent); }
-.tool.danger.armed { color: #fff; background: var(--down); }
+.tool.danger.armed { color: var(--down-fg, #fff); background: var(--down); }
 .rail-sep { flex: 0 0 1px; width: 28px; background: var(--line); margin: 3px 0; }
 .tool { position: relative; }
 .tool.dim { opacity: .45; }
@@ -488,7 +489,7 @@ html.light #sheet_grip { box-shadow: 0 -6px 22px rgba(0, 0, 0, .12); }
 #replay_bar button { height: 32px; min-width: 38px; padding: 0 10px; border-radius: 8px; background: var(--line); color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; }
 #replay_bar .rp-sep { flex: 1; }
 #replay_bar .rp-long { background: var(--up, #0ECB81); color: var(--up-fg, #0b0e11); }
-#replay_bar .rp-short { background: var(--down, #F6465D); color: #fff; }
+#replay_bar .rp-short { background: var(--down, #F6465D); color: var(--down-fg, #fff); }
 #replay_bar .rp-close { background: var(--gold, #F0B90B); color: #0b0e11; }
 @media (max-width: 420px) {
     #replay_bar { right: 8px; padding: 7px 8px; }
@@ -499,9 +500,8 @@ html.light #sheet_grip { box-shadow: 0 -6px 22px rgba(0, 0, 0, .12); }
 #dr_bar .tag { white-space: nowrap; min-width: 26px; min-height: 24px; height: 24px; padding: 0 7px; border-radius: 6px; border: 0; font-size: 11.5px; color: var(--text); background: var(--line); display: flex; align-items: center; justify-content: center; }
 #dr_bar .vsep { width: 1px; height: 18px; background: var(--line); }
 /* drawing memo */
-textarea.code { display: block; width: 100%; height: 40vh; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; resize: none; -webkit-user-select: text; user-select: text; outline: none; }
-textarea.code:focus { border-color: var(--accent); }
-textarea.memo { height: 112px; font: 14px/1.55 inherit; white-space: pre-wrap; border-radius: 10px; border-color: var(--hair); }
+textarea.memo { display: block; width: 100%; height: 112px; background: var(--field); color: var(--text); border: 1px solid var(--hair); border-radius: 10px; padding: 10px; font-family: inherit; font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow: auto; resize: none; -webkit-user-select: text; user-select: text; outline: none; }
+textarea.memo:focus { border-color: var(--accent); }
 /* drawing settings */
 .dtabs { display: flex; gap: 18px; padding: 2px 16px 0; border-bottom: 1px solid var(--line); position: sticky; top: 38px; background: var(--panel); z-index: 2; }
 .dtabs button { padding: 8px 0; font-size: 13.5px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; }

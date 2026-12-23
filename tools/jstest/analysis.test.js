@@ -127,3 +127,30 @@ test('flat candles: no Fibonacci drawn on one price', function () {
     assert.strictEqual(A.bigFib(cs, 198, r.atr, false), null);
     assert.strictEqual(A.bigFib(cs, 198, r.atr, true), null);
 });
+
+test('a resync that corrects closed candles (same count and times) finds the lines again', function () {
+    var cs = zigzag(), ver = 1, noop = function () {}, ctx = {
+        window: {}, document: { getElementById: function () { return null; } }, Math: Math, JSON: JSON, Date: Date
+    };
+    ctx.window.CF = {
+        defineSettings: noop, onData: noop, legendItems: noop, S: function () { return { nSR: '2', nTL: '1', nOB: '1' }; },
+        interval: function () { return '15m'; }, symbol: function () { return 'BTCUSDT'; }, candles: function () { return cs; },
+        dataVer: function () { return ver; }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'analysis.js'), 'utf8'), ctx);
+    var A = ctx.window.__auto;
+    A.compute();
+    var r0 = A.st.r;
+    assert.ok(r0, 'lines found');
+    A.compute();
+    assert.strictEqual(A.st.r, r0, 'nothing new: not worked out again');
+    // the exchange's copy of the same candles, every closed price 5 % higher
+    cs = cs.map(function (c) { return { time: c.time, open: c.open * 1.05, high: c.high * 1.05, low: c.low * 1.05, close: c.close * 1.05, volume: 1 }; });
+    A.compute();
+    assert.strictEqual(A.st.r, r0, 'same count and times, same data version: kept (the key alone cannot tell)');
+    ver++;
+    A.compute();
+    assert.notStrictEqual(A.st.r, r0, 'a new data version: worked out again');
+    assert.ok(Math.abs(A.st.r.atr - r0.atr * 1.05) < 1e-9, 'from the corrected candles');
+});

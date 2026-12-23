@@ -108,7 +108,7 @@ CF.registerSub('whale', {
     },
     legend: function (i, c, open) {
         var cfg = CF.S('whale'), bf = OF.E.bf, row = c && wh.byTime[c.time];
-        var h = '<span style="color:' + CF.C.muted + '">크기별 CVD</span>';
+        var h = '<span style="color:' + CF.C.muted + '">고래 CVD</span>';
         if (row) {
             for (var k = CLS.length - 1; k >= 0; k--) if (cfg[CLS[k].k]) h += ' <span style="color:' + (CF.legCol ? CF.legCol(CLS[k].color) : CLS[k].color) + '">' + CLS[k].tag + ' ' + fmtS(row.cum[k]) + '</span>';
         } else if (!wh.rows.length) h += ' <span style="color:' + CF.C.muted + '">' + (bf.total ? '체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : CF.secs() > 3600 ? '1분~15분봉에서 볼 수 있어요' : '체결 모으는 중') + '</span>';

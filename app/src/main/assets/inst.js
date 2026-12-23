@@ -210,7 +210,7 @@ CF.registerSub('cbp', {
         if (!p) return muted('코인베이스 프리미엄 · 이 구간은 자료가 없어요');
         var h = '<span style="color:' + CF.legCol('#1652F0') + '">CB 프리미엄</span> <span class="' + (p.v >= 0 ? 'up' : 'down') + '">' + (p.v >= 0 ? '+' : '') + p.v.toFixed(3) + '%</span>' +
             ' <span style="color:' + CF.C.inkDim + '">' + (p.gap >= 0 ? '+$' : '−$') + CF.fmtPrice(Math.abs(p.gap)) + '</span>';
-        if (p.avg != null) h += ' <span style="color:' + CF.S('cbp').cLine + '">평균 ' + (p.avg >= 0 ? '+' : '') + p.avg.toFixed(3) + '%</span>';
+        if (p.avg != null) h += ' <span style="color:' + CF.legCol(CF.S('cbp').cLine) + '">평균 ' + (p.avg >= 0 ? '+' : '') + p.avg.toFixed(3) + '%</span>';
         return h;
     }
 });

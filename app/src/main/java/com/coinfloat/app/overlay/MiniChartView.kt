@@ -192,7 +192,6 @@ class MiniChartView(
         contentLayout.addView(headerLayout)
 
         // 2. Slim Interval Strip (dedicated full-width row so tabs never vanish on 160-200dp narrow charts)
-        val intervals = listOf("1m", "3m", "5m", "15m", "30m", "1h", "4h", "1d")
         scrollContainer = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -212,7 +211,7 @@ class MiniChartView(
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        for (interval in intervals) {
+        for (interval in MiniIntervals.CHIPS) {
             val btn = TextView(context).apply {
                 text = interval
                 textSize = 10f
@@ -419,6 +418,7 @@ class MiniChartView(
         val idleText = Color.parseColor(if (light) "#525B68" else "#848E9C")
 
         for ((interval, btn) in intervalButtons) {
+            btn.isSelected = interval == currentInterval      // TalkBack reads the picked interval as selected
             if (interval == currentInterval) {
                 btn.background = activeBg
                 btn.setTextColor(activeText)

@@ -48,9 +48,19 @@ function openDrawingList() {
     openSheet('그린 것 · ' + CF.symbol(), rows);
 }
 
+// An edited note that is no longer in the chart's list: another coin came on screen while its sheet was open (the app's
+// header), or this coin's list was read again. Saving the chart's list then wrote the other coin's drawings and lost the
+// edit; it goes to the note of the same id in its own coin's list instead (gone from there: nothing to edit).
+function saveAway(sym, id, t) {
+    var mine = sym === CF.symbol(), list = mine ? DR.list : LS.list('dr.' + sym), hit = null;
+    list.forEach(function (x) { if (x && x.id === id && x.type === 'text') hit = x; });
+    if (!hit) return;
+    hit.text = t;
+    if (mine) DR.save(); else LS.set('dr.' + sym, list);
+}
 function openTextSheet(d, isNew, back) {
     var box = document.createElement('div'); box.className = 'fld';
-    box.innerHTML = '<textarea class="code memo" rows="4" maxlength="500" placeholder="메모를 입력해 주세요"></textarea>';
+    box.innerHTML = '<textarea class="memo" rows="4" maxlength="500" placeholder="메모를 입력해 주세요"></textarea>';
     var ta = box.querySelector('textarea'); ta.value = d.text || '';
     var foot = document.createElement('div'); foot.className = 'dfoot';
     foot.innerHTML = '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">확인</button></div>';
@@ -61,7 +71,8 @@ function openTextSheet(d, isNew, back) {
         // another coin came on screen while the sheet was open (the app's header): a new note placed at this coin's
         // price and time is not put on that one's chart
         if (isNew && CF.symbol() !== sym) save = false;
-        if (save && t) { d.text = t; if (isNew) { DR.list.push(d); DR.sel = d.id; } DR.save(); }
+        if (save && t && !isNew && DR.list.indexOf(d) < 0) saveAway(sym, d.id, t);
+        else if (save && t) { d.text = t; if (isNew) { DR.list.push(d); DR.sel = d.id; } DR.save(); }
         else if (isNew) { /* nothing written: no drawing */ }
         SH.setOnClose(null); closeSheet(); DR.redraw(); refreshRail();
         if (ret && back) back();

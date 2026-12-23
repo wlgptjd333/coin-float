@@ -187,8 +187,8 @@ defineSettings('watch', {
         { k: 'mode', t: 'sel', label: '보여줄 종목', def: 'off', opts: [['off', '끄기'], ['fav', '내 목록'], ['vol', '거래대금 순위'], ['up', '상승률 순위'], ['down', '하락률 순위']] },
         { t: 'custom', build: watchListBox, showIf: function (c) { return c.mode === 'fav'; } },
         { k: 'n', t: 'range', label: '순위 개수', min: 3, max: 20, def: 8, showIf: function (c) { return c.mode !== 'off' && c.mode !== 'fav'; } },
-        { k: 'layout', t: 'sel', label: '모양', def: 'row', opts: [['row', '가로 한 줄'], ['side', '오른쪽 세로 목록']] },
-        { k: 'show', t: 'sel', label: '표시', def: 'both', opts: [['both', '가격 + 변동률'], ['chg', '변동률만'], ['price', '가격만']] }
+        { k: 'layout', t: 'sel', label: '모양', def: 'row', opts: [['row', '가로 한 줄'], ['side', '오른쪽 세로 목록']], showIf: function (c) { return c.mode !== 'off'; } },
+        { k: 'show', t: 'sel', label: '표시', def: 'both', opts: [['both', '가격 + 변동률'], ['chg', '변동률만'], ['price', '가격만']], showIf: function (c) { return c.mode !== 'off'; } }
     ]
 });
 var wt = { live: false, syms: [], key: '', subs: {}, px: {}, el: {}, rankT: 0, hlT: 0, paintT: 0, side: null, seq: 0, rank: null };

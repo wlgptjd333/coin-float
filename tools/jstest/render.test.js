@@ -277,7 +277,7 @@ test('the candle width is written to storage only when it changed', function () 
 function vpSandbox(rows) {
     var src = load.read('chart.js'), clock = { now: 1e12 }, timers = [], paints = { n: 0 };
     var ctx = {
-        candles: rows, symbol: 'BTCUSDT', interval: '1m', clock: clock, timers: timers, paints: paints,
+        candles: rows, symbol: 'BTCUSDT', interval: '1m', dataVer: 1, clock: clock, timers: timers, paints: paints,
         setTimeout: function (fn, ms) { timers.push({ fn: fn, at: clock.now + ms }); return timers.length; },
         clearTimeout: function (id) { if (id) timers[id - 1] = null; },
         active: true, document: { hidden: false }, frvpCache: new WeakMap(),
@@ -318,6 +318,20 @@ function runTimers(s) {
     s.timers.forEach(function (t, k) { if (t && t.at <= s.clock.now) { s.timers[k] = null; t.fn(); } });
 }
 function pending(s) { return s.timers.filter(Boolean).length; }
+
+test('a resync that corrects closed candles (same count and times) builds the profile again', function () {
+    var rows = bars(1500, 60), s = vpSandbox(rows);
+    var first = s.vpCompute(), hi = first.lo + first.rows * first.step;
+    // the exchange's copy: same candles and times, one closed candle reaching far higher (a new array, a new data version)
+    var fixed = rows.map(function (c) { return Object.assign({}, c); });
+    fixed[700].high = 150; fixed[700].volume = 50;
+    s.candles = fixed;
+    assert.equal(s.vpCompute(), first, 'same data version: the cache cannot tell');
+    s.dataVer++; s.clock.now += 100;
+    var again = s.vpCompute();
+    assert.notEqual(again, first, 'rebuilt at once, not after the next candle closes');
+    assert.ok(again.lo + again.rows * again.step > hi + 40, 'over the corrected range');
+});
 
 test('a change held by the profile\'s 1.5 s window is drawn when the window ends, even with no tick after it', function () {
     var rows = bars(1500, 60), s = vpSandbox(rows), last = rows[1499];

@@ -162,7 +162,7 @@ function geo(pieces, iv, list) {
     var code = cut(src, 'function logicalOfTime(', '// does a box (pane pixels)');
     (pieces || []).forEach(function (p) { code += '\n' + cut(src, p[0], p[1]); });
     var ctx = {
-        candles: list, interval: iv, symbol: 'BTCUSDT', MAGNET: 'weak', DR: { list: [], redraw: function () {} }, gesture: null,
+        candles: list, interval: iv, symbol: 'BTCUSDT', dataVer: 1, MAGNET: 'weak', DR: { list: [], redraw: function () {} }, gesture: null,
         curSec: function () { return SECS[ctx.interval]; }, nextOpen: function (t) { return t + SECS[ctx.interval]; },
         S: function () { return { scale: 'normal' }; },
         chart: {

@@ -430,12 +430,26 @@ class OverlayController(private val context: Context) {
         val marketPrice = latestPriceMap[currentChartSymbol]
         val info = latestSymbolInfoMap[currentChartSymbol]
         miniChartView?.updateHeader(
-            com.coinfloat.app.market.displaySymbol(currentChartSymbol, info),
+            headerName(currentChartSymbol, info),
             marketPrice?.price,
             info?.tickSize,
             marketPrice?.dayChangePercent(),
             canCycle = latestSettings.selectedSymbols.size > 1
         )
+    }
+
+    // The header's coin name, made again only when the coin or its details change: every coin's tick asks for it, and a
+    // Hyperliquid name ("xyz:TSLA (HL)") was a new string each time.
+    private var headerNameSymbol: String? = null
+    private var headerNameInfo: SymbolInfo? = null
+    private var headerNameText = ""
+    private fun headerName(symbol: String, info: SymbolInfo?): String {
+        if (symbol != headerNameSymbol || info != headerNameInfo) {
+            headerNameSymbol = symbol
+            headerNameInfo = info
+            headerNameText = com.coinfloat.app.market.displaySymbol(symbol, info)
+        }
+        return headerNameText
     }
 
     private fun updatePosition(x: Int, y: Int) {
@@ -594,7 +608,7 @@ class OverlayController(private val context: Context) {
             hideMiniChart()
         } else {
             currentChartSymbol = symbol
-            currentChartInterval = latestSettings.defaultChartInterval
+            currentChartInterval = MiniIntervals.chipFor(latestSettings.defaultChartInterval)
             showMiniChart()
         }
     }
@@ -625,8 +639,11 @@ class OverlayController(private val context: Context) {
             val view = MiniChartView(
                 context = context,
                 onIntervalSelected = { interval ->
-                    currentChartInterval = interval
-                    loadChartData()
+                    // the chip already showing its candles: nothing to do (it blanked the chart and loaded them again)
+                    if (interval != currentChartInterval || chartCandlesFor != "$currentChartSymbol $interval") {
+                        currentChartInterval = interval
+                        loadChartData()
+                    }
                 },
                 onSymbolToggleClicked = {
                     val symbols = latestSettings.selectedSymbols
