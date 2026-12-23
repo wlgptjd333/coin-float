@@ -183,6 +183,37 @@ test('app: a token refresh with no connection reads as offline and is asked for 
   } finally { await d.o.browser.close(); }
 });
 
+test('deleting the account waits for an upload on its way, so it cannot bring a deleted document back', async () => {
+  const d = await device();
+  try {
+    // a slow upload: the server takes the chart settings only when the last byte is in, after a DELETE sent meanwhile
+    // (an ID token handed out before the deletion is still taken by Firestore until its hour is up)
+    let release, gone = false, sending = false;
+    const held = new Promise(r => { release = r; });
+    await d.page.route(/firestore.*sync\/chart/, async r => {
+      if (r.request().method() === 'DELETE') { delete d.cloud.chart; return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
+      if (r.request().method() !== 'PATCH') return r.fallback();
+      sending = true;
+      await held;
+      d.cloud.chart = { at: 1, hash: 'late', json: r.request().postData() };
+      return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+    await d.page.route(/identitytoolkit.*accounts:delete/, r => { gone = true; return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+    await flipBoll(d.page);
+    for (let t = 0; t < 40000 && !sending; t += 5000) await d.run(5000);
+    assert.ok(sending, "the poll's upload is on its way");
+    await d.page.evaluate(() => window.CF.openSync());
+    await d.page.click('#sheet .row-opt:has-text("계정 삭제")');
+    await d.page.click('#sheet .row-opt:has-text("계정 삭제")');
+    await d.run(3000);
+    release();
+    await d.run(10000);
+    assert.ok(gone, 'the account was deleted');
+    assert.strictEqual(d.cloud.chart, undefined, 'no settings left in the cloud');
+    assert.strictEqual(await d.page.evaluate(() => window.__cloud.session), null, 'signed out');
+  } finally { await d.o.browser.close(); }
+});
+
 const J = JSON.stringify;
 const OLD = {
   'cf.indProfileInitV129': 'true', 'cf.alertProfileInitV129': 'true',
