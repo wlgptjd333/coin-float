@@ -41,7 +41,7 @@
 
 ```
 MainActivity ─► ui/SettingsScreen (탭 틀) ─┬─ 홈        ui/HomeScreen
-                ui/SettingsViewModel       ├─ 종목      ui/SymbolManagementScreen
+                ui/SettingsViewModel       ├─ 종목      ui/SymbolManagementScreen (홈에서 열림, 시장 레이더 ui/RadarScreen도)
                 (상태 · 설정 저장)          ├─ 차트      ui/TradingViewChartScreen ─ WebView(chart.html) + ChartBridge
                                            └─ 설정      ui/SettingsScreen · DisplaySettingsScreen
 

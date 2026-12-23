@@ -52,6 +52,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.coinfloat.app.ui.theme.Cf
+import kotlinx.coroutines.launch
 
 private data class NavTab(val label: String, val icon: ImageVector, val index: Int)
 
@@ -159,6 +161,10 @@ fun SettingsScreen(
     val homeScroll = rememberScrollState()
     val settingsScroll = rememberScrollState()
     val symbolsScroll = rememberScrollState()
+    // kept here so that Back from a coin's chart returns to the same list at the same place
+    val radarScroll = rememberScrollState()
+    var radarList by rememberSaveable { mutableStateOf(RadarList.CROWDED) }
+    val uiScope = rememberCoroutineScope()
     val cutoutHoriz = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
     // Registered before TradingViewChartScreen so chart sheets / immersive mode consume Back first,
     // then Back returns to Settings (if opened via 테마/계정) or Home instead of exiting the app immediately.
@@ -187,7 +193,7 @@ fun SettingsScreen(
                 ) {
                     TABS.forEach { tab ->
                         val sel = selectedTab == tab.index ||
-                            (tab.index == SettingsViewModel.TAB_HOME && selectedTab == SettingsViewModel.TAB_SYMBOLS)
+                            (tab.index == SettingsViewModel.TAB_HOME && (selectedTab == SettingsViewModel.TAB_SYMBOLS || selectedTab == SettingsViewModel.TAB_RADAR))
                         val tint by animateColorAsState(if (sel) barText else barFaint, tween(180), label = "tabTint")
                         val pill by animateColorAsState(if (sel) barIndicator else barIndicator.copy(alpha = 0f), tween(180), label = "tabPill")
                         Column(
@@ -267,6 +273,7 @@ fun SettingsScreen(
                 val tabScroll = when (selectedTab) {
                     SettingsViewModel.TAB_SYMBOLS -> symbolsScroll
                     SettingsViewModel.TAB_SETTINGS -> settingsScroll
+                    SettingsViewModel.TAB_RADAR -> radarScroll
                     else -> homeScroll
                 }
                 key(selectedTab) { Box(Modifier.fillMaxSize().tabEnter().windowInsetsPadding(cutoutHoriz).verticalScroll(tabScroll)) {
@@ -290,6 +297,18 @@ fun SettingsScreen(
                                 onMoveTo = viewModel::moveSymbolTo
                             )
                         }
+                        SettingsViewModel.TAB_RADAR -> RadarContent(
+                            board = viewModel.radarBoard,
+                            symbolInfo = symbolInfoMap,
+                            list = radarList,
+                            onList = { radarList = it },
+                            onRefresh = viewModel::refreshMarketRadar,
+                            onBack = ::goBack,
+                            onOpenChart = { sym ->
+                                returnTab = SettingsViewModel.TAB_RADAR
+                                viewModel.openChart(sym)
+                            }
+                        )
                         SettingsViewModel.TAB_SETTINGS -> SettingsContent(
                             settings = settings,
                             appVersion = appVersion,
@@ -368,6 +387,10 @@ fun SettingsScreen(
                                 onRefreshSparklines = { viewModel.refreshSparklines() },
                                 radarItems = viewModel.radarItems,
                                 onRefreshRadar = viewModel::refreshMarketRadar,
+                                onOpenRadar = {
+                                    uiScope.launch { radarScroll.scrollTo(0) }
+                                    viewModel.selectTab(SettingsViewModel.TAB_RADAR)
+                                },
                                 alertsOn = alertsOn,
                                 alertsCount = alertsCount,
                                 onAlertsChange = viewModel::setAlertsOn,
