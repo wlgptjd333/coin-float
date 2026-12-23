@@ -244,12 +244,14 @@ class OverlayController(private val context: Context) {
                 stopChartRefreshLoop()
                 if (isMiniChartShowing) onChartStreamChanged?.invoke(null, null)
             } else {
+                // Pressing the power key in the app stops it before SCREEN_OFF arrives, so isScreenOn may still say on:
+                // the prices below (a gap load, a retry) and the chart would load and subscribe its stream for a dark
+                // screen. isInteractive is already off then; the screen-on event that follows resumes the chart as usual.
+                if (!powerManager.isInteractive) isScreenOn = false
                 if (latestPriceMap.isNotEmpty()) {
                     applyPricesToViews(latestPriceMap, latestSymbolInfoMap)
                 }
-                // Pressing the power key in the app stops it before SCREEN_OFF arrives, so isScreenOn may still say on:
-                // the chart would load and subscribe its stream for a dark screen. isInteractive is already off then.
-                if (isMiniChartShowing && isScreenOn && powerManager.isInteractive) {
+                if (isMiniChartShowing && isScreenOn) {
                     resumeChartData()
                     startChartRefreshLoop()
                 }
@@ -388,6 +390,7 @@ class OverlayController(private val context: Context) {
                 miniChartView?.applyBackgroundStyle(settings.backgroundColorHex, settings.backgroundOpacity)
                 com.coinfloat.app.ui.UpDown.colors(context, settings).let { (u, d) -> miniChartView?.setUpDownColors(u, d) }
                 layoutMiniChart(settings)
+                updateMiniChartHeader()     // the "›" follows the coin list now, not with the next price (none while paused)
             }
         }
     }
@@ -473,6 +476,9 @@ class OverlayController(private val context: Context) {
             onPositionSavedListener?.invoke(params.x, params.y)
         }
 
+        // TalkBack's double tap is a click, not a touch: without a click listener the window did nothing for it
+        // (touches never reach it, the touch listener below takes them all)
+        view.setOnClickListener { handleOverlayClick(null) }
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {

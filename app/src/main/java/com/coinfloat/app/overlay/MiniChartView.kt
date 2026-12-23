@@ -276,6 +276,7 @@ class MiniChartView(
         val drag = DragGesture(touchSlop)
         var downTime = 0L
 
+        view.setOnClickListener { onClick() }          // TalkBack's double tap (touches go to the listener below)
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {

@@ -47,14 +47,16 @@ function fakeEl(tag) {
     };
 }
 function drSheet(list, iv, extra) {
-    var DR = { list: list, sel: null, save: function () {}, redraw: function () {} }, calls = { rail: 0, bar: 0, closed: 0 }, opened = [];
+    var calls = { rail: 0, bar: 0, closed: 0, saves: [] }, opened = [];
+    var DR = { list: list, sel: null, save: function () { calls.saves.push(JSON.stringify(DR.list)); }, redraw: function () {} };
     var ivGroup = function () { var u = iv.slice(-1); return u === 'm' ? 'm' : u === 'h' ? 'h' : u === 'd' ? 'd' : 'w'; };
     var CF = {
         C: { down: '#f00' }, LS: { get: function (k, d) { return d; }, set: function () {} },
         fmtPrice: String, logicalOfTime: Number, precision: function () { return 2; }, symbol: function () { return 'BTCUSDT'; },
         openSheet: function (t, rows) { opened.push(rows); }, closeSheet: function () { calls.closed++; },
         sectionTitle: fakeEl, noteRow: fakeEl, colorStrip: fakeEl, toast: function () {}, backState: function () {},
-        _sheets: { fldRow: fakeEl, swRow: fakeEl, labelHtml: function (t) { return t; }, syncSheetOpen: function () {}, setOnClose: function (fn) { calls.onClose = fn; } },
+        _sheets: { fldRow: fakeEl, swRow: fakeEl, labelHtml: function (t) { return t; }, syncSheetOpen: function () {}, setOnClose: function (fn) { calls.onClose = fn; },
+            endSheet: function () { var f = calls.onClose; calls.onClose = null; if (f) f(); } },
         _: {
             $: fakeEl, DR: DR, DR_TPL: {}, STYLE_KEYS: [], FIB_PRESETS: [], isFib: function () { return false; },
             drawingColor: function () { return '#fff'; }, escHtml: String, crosshairTimeFmt: String, TOOL_NAME: {},
@@ -64,7 +66,7 @@ function drSheet(list, iv, extra) {
     };
     Object.keys(extra || {}).forEach(function (k) { if (k === '_') Object.assign(CF._, extra._); else CF[k] = extra[k]; });
     run(load.read('chart_drsheet.js'), { window: { CF: CF }, document: { createElement: fakeEl }, JSON: JSON, Math: Math, String: String, Object: Object, isFinite: isFinite, setTimeout: setTimeout, requestAnimationFrame: function () {} });
-    return { DR: DR, calls: calls, open: function () { CF._drsheet.list(); return opened[opened.length - 1]; }, settings: function (d, tab) { CF._drsheet.open(d, tab); }, text: function (d, isNew) { CF._drsheet.text(d, isNew); } };
+    return { DR: DR, calls: calls, editing: function () { return CF._drsheet.editing(); }, open: function () { CF._drsheet.list(); return opened[opened.length - 1]; }, settings: function (d, tab) { CF._drsheet.open(d, tab); }, text: function (d, isNew) { CF._drsheet.text(d, isNew); } };
 }
 function hl(id, extra) { return Object.assign({ id: id, type: 'hline', a: { time: 1700000000, price: 100 } }, extra || {}); }
 
@@ -211,4 +213,63 @@ test('the trend-based extension\'s settings have no 뒤집기 switch, which did 
     assert.equal(names('fibext').indexOf('뒤집기 (0과 1 바꾸기)'), -1);
     assert.equal(names('fibext').indexOf('1은 첫 번째 점, 0은 두 번째 점이에요.'), -1, 'its 0 is the third point, not the second');
     assert.ok(names('fibext').indexOf('로그 스케일 기준') >= 0, 'log still works on it');
+});
+
+test('a sheet that saves when it closes is finished, once, when another sheet replaces it without a close', function () {
+    var src = load.read('chart_sheets.js');
+    var s = run(cut(src, 'function endSheet(', '// back: where'), { sheetOnClose: null });
+    var n = 0;
+    s.sheetOnClose = function () { n++; };
+    s.endSheet(); s.endSheet();
+    assert.equal(n, 1, 'runs once, and is gone after it');
+    assert.equal(s.sheetOnClose, null);
+    // every way a new sheet takes the place (a plain sheet, a settings sheet) goes through it first
+    assert.match(cut(src, 'function openSheet(', 'var bg = $'), /^function openSheet\([^)]*\) \{\n\s+endSheet\(\);/);
+    assert.match(cut(src, 'function openSettings(', 'if (settingsKey !== key)'), /if \(!def\) return;\n\s+endSheet\(\);/);
+    assert.doesNotMatch(src, /sheetOnClose = null; keepY|settingsKey = null; sheetOnClose = null/, 'no handler is dropped unrun');
+});
+
+test('a drawing\'s settings replaced by another drawing\'s are saved first (a ↶ step), not lost', function () {
+    var a = hl(1), b = hl(2), s = drSheet([a, b], '15m', { _: { $: function () { return fakeEl('sheet'); } } });
+    s.settings(a); a.w = 3;
+    assert.equal(s.calls.saves.length, 0);
+    s.settings(b);
+    assert.equal(s.calls.saves.length, 1, 'the first drawing\'s close ran: saved, and a step of the undo history');
+    assert.match(s.calls.saves[0], /"w":3/);
+    s.settings(b, 'coords');
+    assert.equal(s.calls.saves.length, 1, 'the same drawing drawn again (a tab, a change) is not a close');
+    s.calls.onClose();
+    assert.equal(s.calls.saves.length, 2);
+});
+
+test('a coin switch closes an open drawing settings sheet first, so it saves on its own coin', function () {
+    var src = load.read('chart.js'), body = cut(src, 'window.loadSymbol = function', 'var activeHooks');
+    assert.ok(body.indexOf('CF._drsheet.editing()) closeSheet();') >= 0 && body.indexOf('CF._drsheet.editing()') < body.indexOf('symbol = next') &&
+        body.indexOf('symbol = next') < body.indexOf('DR.load()'), 'closed before the symbol and the drawing list change');
+    var d = hl(1), s = drSheet([d], '15m', { _: { $: function () { return fakeEl('sheet'); } } });
+    assert.equal(s.editing(), false);
+    s.settings(d);
+    assert.equal(s.editing(), true);
+    s.calls.onClose();
+    assert.equal(s.editing(), false);
+});
+
+test('the account deletion still waits for the sign-in after its sheet is opened again', function () {
+    var src = load.read('cloud.js'), b = cut(src, 'CF.openSheet(\'본인 확인이 필요해요\'', 'function confirmDelete');
+    assert.ok(b.indexOf('afterSignIn = wait;') > 0, 'set after the sheet opens: opening it ends the one it replaces, which clears what waits');
+});
+
+test('a default change reaches the indicators\' own saved templates too', function () {
+    var src = load.read('chart.js'), fn = cut(src, 'function applyDefaultChanges(', '// Boot');
+    var store = { cfg: {}, flags: {} }, tpl = { liqmap: [{ n: 'a', v: { count: 6, side: 'left' } }, { n: 'b', v: { count: 9 } }], vol: [{ n: 'c', v: null }] };
+    var ctx = run(fn, {
+        DEFAULT_CHANGES: [['f1', 'liqmap', 'count', 6]], CFGS: {}, cfgCache: {},
+        LS: { get: function (k, d) { return k in store.flags ? store.flags[k] : d; }, set: function (k, v) { store.flags[k] = v; } },
+        CF: { _sheets: { IND_SETS: [], cfgTpl: function () { return tpl; } }, markSyncDirty: function () {} }, Object: Object, Array: Array
+    });
+    ctx.applyDefaultChanges();
+    assert.deepEqual(tpl.liqmap[0].v, { side: 'left' }, 'the old default is dropped, so the new one applies');
+    assert.deepEqual(tpl.liqmap[1].v, { count: 9 }, 'a value the user picked stays');
+    assert.equal(store.flags.cfgTpl, tpl, 'saved');
+    assert.equal(store.flags.f1, true);
 });
