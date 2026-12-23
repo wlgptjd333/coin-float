@@ -279,7 +279,7 @@ defineSettings('macd', {
 defineSettings('vwap', {
     title: 'VWAP', onChange: calcChanged,
     fields: [
-        { k: 'anchor', t: 'sel', label: '초기화 기준', def: 'day', opts: [['day', '매일'], ['week', '매주'], ['month', '매월']] },
+        { k: 'anchor', t: 'sel', label: '초기화 기준', def: 'day', opts: [['day', '매일'], ['week', '매주'], ['month', '매월']], optOk: vwResetOk },
         { k: 'color', t: 'color', label: '선 색', def: '#E879F9' },          // soft fuchsia: distinct from blue EMA 50 and cyan Liq Map
         { k: 'width', t: 'range', label: '선 두께', def: 1, min: 1, max: 4, step: 1, unit: 'px' },
         { t: 'sec', label: '표준편차 밴드' },
@@ -721,6 +721,10 @@ function fitPool(pool, n) {
 var CVD_RESET_SEC = { day: 86400, week: 604800, month: 28 * 86400 };   // the shortest each period can be
 // a reset period no longer than one candle does nothing on this interval, so the sheet does not offer it there
 function cvdResetOk(o) { return o[0] === 'none' || CVD_RESET_SEC[o[0]] > curSec(); }
+// VWAP the same way: a reset on every candle made the line each candle's own typical price. It has no 안 함, so 매월 stays
+// on monthly candles (the longest there is), and a stored period that is too short runs as the next one that is offered.
+function vwResetOk(o) { return CVD_RESET_SEC[o[0]] > curSec() || o[0] === 'month'; }
+function vwReset(a) { return vwResetOk([a]) ? a : CVD_RESET_SEC.week > curSec() ? 'week' : 'month'; }
 function newD() {
     P.ma = S('ma').lines; P.ema = S('ema').lines;
     fitPool(maS, P.ma.length); fitPool(emaS, P.ema.length);
@@ -733,7 +737,7 @@ function newD() {
     var r = S('rsi'); P.rsiMa = r.maOn ? r.maLen : 0; P.rsiMaE = r.maType === 'ema';
     P.oscS = m.oscType === 'sma'; P.sigS = m.sigType === 'sma';
     var vo = S('vol'); P.volMa = vo.maOn ? vo.maLen : 0;
-    var vw = S('vwap'); P.vwA = vw.anchor; P.vwM1 = vw.m1; P.vwM2 = vw.m2;
+    var vw = S('vwap'); P.vwA = vwReset(vw.anchor); P.vwM1 = vw.m1; P.vwM2 = vw.m2;
     var st = S('st'); P.stLen = st.period; P.stF = st.factor;
     return { cs: [], ma: P.ma.map(function () { return []; }), ema: P.ema.map(function () { return []; }), bMid: [], bUp: [], bLo: [], rsi: [], rsiG: [], rsiL: [], e12: [], e26: [], macd: [], sig: [], hist: [], cvd: [], delta: [], cvdX: [],
         rsiCs: [], rsiMa: [], mcs: [], vcs: [], volMa: [], vwPV: [], vwV: [], vwPV2: [], vw: [], vwU1: [], vwL1: [], vwU2: [], vwL2: [],

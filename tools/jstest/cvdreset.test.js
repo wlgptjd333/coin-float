@@ -29,3 +29,27 @@ test('the engine and the sheet use the same rule', function () {
     assert.match(src, /k: 'reset', t: 'sel'[^\n]*optOk: cvdResetOk/);
     assert.match(sh, /f\.optOk \? f\.opts\.filter\(f\.optOk\)/);
 });
+
+// VWAP 초기화 기준: same rule, but VWAP has no 안 함, so 매월 stays on monthly candles and a stored period that is too short
+// runs as the next one offered (the one the sheet shows for it).
+function vw(sec) {
+    var src = load.read('chart.js'), a = src.indexOf('var CVD_RESET_SEC'), b = src.indexOf('function newD()', a);
+    var ctx = { curSec: function () { return sec; } };
+    vm.createContext(ctx);
+    vm.runInContext(src.slice(a, b) + '\nthis.__ok = vwResetOk; this.__run = vwReset;', ctx);
+    return { ok: function (k) { return ctx.__ok([k]); }, run: ctx.__run };
+}
+
+test('VWAP reset: only periods longer than one candle, the next one runs for a stored short one', function () {
+    var ks = ['day', 'week', 'month'];
+    assert.deepEqual(ks.map(vw(14400).ok), [true, true, true], '4h: all');
+    assert.deepEqual(ks.map(vw(86400).ok), [false, true, true], '1d: no 매일');
+    assert.deepEqual(ks.map(vw(604800).ok), [false, false, true], '1w: 매월 only');
+    assert.deepEqual(ks.map(vw(2592000).ok), [false, false, true], '1M: 매월 stays');
+    assert.deepEqual(ks.map(vw(14400).run), ['day', 'week', 'month']);
+    assert.deepEqual(ks.map(vw(86400).run), ['week', 'week', 'month']);
+    assert.deepEqual(ks.map(vw(604800).run), ['month', 'month', 'month']);
+    var src = load.read('chart.js');
+    assert.match(src, /P\.vwA = vwReset\(vw\.anchor\)/);
+    assert.match(src, /k: 'anchor', t: 'sel'[^\n]*optOk: vwResetOk/);
+});
