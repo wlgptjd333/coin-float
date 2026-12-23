@@ -425,11 +425,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     val marketTickers = marketDataRepository.marketTickers
+    val marketFailed = marketDataRepository.marketFailed
+    val symbolsFailed = marketDataRepository.symbolsFailed
     val radarItems = marketDataRepository.radarItems
 
     /** The chart tab's market list is open: refresh its 24 h snapshot (at most every 20 s). */
     fun refreshMarketTickers() {
         viewModelScope.launch { marketDataRepository.loadMarketTickers() }
+    }
+
+    /** The market list's 다시 시도 after a failed download. */
+    fun retryMarketList() {
+        viewModelScope.launch(Dispatchers.IO) { marketDataRepository.retryMarketList() }
     }
 
     /** Home screen is visible: refresh the 3-row market radar (at most every 3 min). */
