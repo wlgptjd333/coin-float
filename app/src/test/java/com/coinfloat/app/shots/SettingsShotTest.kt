@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -24,15 +27,20 @@ import com.coinfloat.app.market.ConnectionState
 import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.KlineItem
 import com.coinfloat.app.market.MarketPrice
+import com.coinfloat.app.market.MarketSort
+import com.coinfloat.app.market.MarketTicker
 import com.coinfloat.app.market.RadarItem
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.overlay.MiniChartView
 import com.coinfloat.app.overlay.OverlayView
 import com.coinfloat.app.settings.OverlaySettings
+import com.coinfloat.app.ui.CandleClose
+import com.coinfloat.app.ui.ChartHeader
 import com.coinfloat.app.ui.ChartTheme
 import com.coinfloat.app.ui.HomeContent
 import com.coinfloat.app.ui.OverlayPreview
 import com.coinfloat.app.ui.SettingsContent
+import com.coinfloat.app.ui.SymbolPicker
 import com.coinfloat.app.ui.SymbolsContent
 import com.coinfloat.app.ui.components.CoinIcons
 import com.coinfloat.app.ui.components.ControlBlock
@@ -81,6 +89,20 @@ class SettingsShotTest {
     @Test
     @Config(qualifiers = "w360dp-h2700dp-xhdpi")
     fun settingsAll() = shoot("settings-all", Palettes.DARK, open = "세부 설정") { Settings() }
+
+    /** The three tabs with the phone's text set large. */
+    @Test fun homeLarge() = shoot("home-large", Palettes.DARK) { LargeText { Home() } }
+
+    @Test fun symbolsLarge() = shoot("symbols-large", Palettes.DARK) { LargeText { Symbols("") } }
+
+    @Test
+    @Config(qualifiers = "w360dp-h2700dp-xhdpi")
+    fun settingsLarge() = shoot("settings-large", Palettes.DARK) { LargeText { Settings() } }
+
+    /** The chart's header line and its coin picker. */
+    @Test fun picker() = shoot("picker", Palettes.DARK) { Picker(MarketSort.GAINERS.name) }
+
+    @Test fun pickerLight() = shoot("picker-light", Palettes.PAPER) { Picker("FAV") }
 
     /** The floating windows themselves over a dark, a light and a see-through backdrop. */
     @Test fun floating() = shoot("floating", Palettes.DARK) { Floating() }
@@ -150,6 +172,29 @@ class SettingsShotTest {
     }
 
     @Composable
+    private fun LargeText(content: @Composable () -> Unit) {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density, 1.3f), content = content)
+    }
+
+    @Composable
+    private fun Picker(tab: String) {
+        ChartHeader(
+            symbol = "BTC", livePrice = 96821.2, formattedPrice = "96,821.2", priceColor = Cf.Text, changePercent = 1.7f, ticker24h = null, fundingInfo = null,
+            tickSize = "0.10", statsExpanded = false, onToggleStats = {}, candleClose = CandleClose("15m", System.currentTimeMillis() + 500_000L),
+            onSymbolClick = {}, onRotate = {}, onFullscreen = {}
+        )
+        val tickers = prices.value.mapValues { (s, p) ->
+            MarketTicker(s, p.price!!.toDouble(), ((p.price!!.toDouble() / p.dayOpen!!.toDouble()) - 1) * 100, 1.2e9)
+        }
+        SymbolPicker(
+            selectedSymbols = coins.take(3), currentSymbol = "BTCUSDT", symbolInfoMap = info, marketTickers = MutableStateFlow(tickers),
+            marketFailed = MutableStateFlow(emptySet()), symbolsFailed = MutableStateFlow(false), onRefreshMarket = {}, onRetryMarket = {},
+            tab = tab, onTab = {}, venue = "", onVenue = {}, onSearchSymbols = { emptyList() }, onAddSymbolToWatchlist = {}, onRemoveFromWatchlist = {}, onPick = {}
+        )
+    }
+
+    @Composable
     private fun Symbols(query: String) {
         SymbolsContent(
             onBack = {}, overlaySymbols = coins.take(2), onToggleOverlay = { _, _ -> }, selectedSymbols = coins, searchQuery = query,
@@ -187,7 +232,7 @@ class SettingsShotTest {
                         })
                         updateHeader("BTCUSDT", BigDecimal("96821.2"), "0.10", 1.7f, true)
                     }
-                }, Modifier.padding(start = 10.dp).size(200.dp, 180.dp))
+                }, Modifier.padding(start = 10.dp).size(if (a == 0f) 160.dp else 200.dp, if (a == 0f) 110.dp else 180.dp)) // the last one at the smallest size
             }
         }
     }

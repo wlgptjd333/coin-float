@@ -298,7 +298,7 @@ private fun MarketRadarCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenChart(item.symbol) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
             ) {
                 CoinAvatar(base, size = 30)
                 Spacer(Modifier.width(10.dp))

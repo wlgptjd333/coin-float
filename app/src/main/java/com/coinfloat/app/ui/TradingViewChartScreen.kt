@@ -786,6 +786,60 @@ private fun SymbolSearchSheet(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // the chart changes at once behind the sheet, which slides away instead of vanishing
+    val pick: (String) -> Unit = { sym ->
+        onSelect(sym)
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = PanelBg,
+        contentColor = StrongText
+    ) {
+        SymbolPicker(
+            selectedSymbols = selectedSymbols,
+            currentSymbol = currentSymbol,
+            symbolInfoMap = symbolInfoMap,
+            marketTickers = marketTickers,
+            marketFailed = marketFailed,
+            symbolsFailed = symbolsFailed,
+            onRefreshMarket = onRefreshMarket,
+            onRetryMarket = onRetryMarket,
+            tab = tab,
+            onTab = onTab,
+            venue = venue,
+            onVenue = onVenue,
+            onSearchSymbols = onSearchSymbols,
+            onAddSymbolToWatchlist = onAddSymbolToWatchlist,
+            onRemoveFromWatchlist = onRemoveFromWatchlist,
+            onPick = pick
+        )
+    }
+}
+
+/** What the coin picker sheet shows: search, lists, venues and the markets. */
+@Composable
+internal fun SymbolPicker(
+    selectedSymbols: List<String>,
+    currentSymbol: String,
+    symbolInfoMap: Map<String, SymbolInfo>,
+    marketTickers: StateFlow<Map<String, MarketTicker>>,
+    marketFailed: StateFlow<Set<Exchange>>,
+    symbolsFailed: StateFlow<Boolean>,
+    onRefreshMarket: () -> Unit,
+    onRetryMarket: () -> Unit,
+    tab: String,
+    onTab: (String) -> Unit,
+    venue: String,
+    onVenue: (String) -> Unit,
+    onSearchSymbols: (String) -> List<SymbolInfo>,
+    onAddSymbolToWatchlist: (String) -> Unit,
+    onRemoveFromWatchlist: (String) -> Unit,
+    onPick: (String) -> Unit
+) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<SymbolInfo>>(emptyList()) }
     val symbolInfoCount = symbolInfoMap.size
@@ -821,121 +875,107 @@ private fun SymbolSearchSheet(
         }
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    // the chart changes at once behind the sheet, which slides away instead of vanishing
-    val pick: (String) -> Unit = { sym ->
-        onSelect(sym)
-        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-    }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = PanelBg,
-        contentColor = StrongText
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            Text("종목 선택", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = StrongText)
-            Spacer(Modifier.height(10.dp))
+        Text("종목 선택", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = StrongText)
+        Spacer(Modifier.height(10.dp))
 
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("종목 검색", color = MutedText) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MutedText) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = "지우기", tint = MutedText)
-                        }
-                    }
-                },
-                singleLine = true,
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = MainText, unfocusedTextColor = MainText, cursorColor = AccentColor,
-                    focusedBorderColor = AccentColor, unfocusedBorderColor = LineColor
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(10.dp))
-
-            if (!searching) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PickerChip("★ 즐겨찾기", tab == PICKER_FAVORITES) { onTab(PICKER_FAVORITES) }
-                    MarketSort.entries.forEach { s -> PickerChip(s.label, tab == s.name) { onTab(s.name) } }
-                }
-                Spacer(Modifier.height(6.dp))
-            }
-            if (searching || sort != null) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PickerChip("전체", venueFilter == null, small = true) { onVenue("") }
-                    Exchange.entries.forEach { e -> PickerChip(e.label, venueFilter == e, small = true) { onVenue(e.name) } }
-                }
-                Spacer(Modifier.height(6.dp))
-            }
-            if (!searching && sort != null) {
-                val note = buildString {
-                    append("24시간 기준 · 30초마다 갱신")
-                    if (sort != MarketSort.VOLUME) append(" · 거래대금 10만 달러 이상")
-                }
-                Text(note, fontSize = 10.5.sp, color = MutedText)
-                Spacer(Modifier.height(4.dp))
-            }
-
-            if (rows.isEmpty()) {
-                val rankVenue = if (sort != null) venueFilter else null
-                val empty = pickerEmpty(
-                    searching, symbolInfoCount, symbolListFailed, rankVenue,
-                    tickers.values.any { rankVenue == null || Exchange.of(it.symbol) == rankVenue }, failedVenues
-                )
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = when (empty) {
-                            PickerEmpty.LOADING_SYMBOLS -> "종목 목록을 불러오는 중…"
-                            PickerEmpty.NO_MATCH -> "검색 결과가 없어요"
-                            PickerEmpty.LOADING_MARKET -> "시세를 불러오는 중…"
-                            PickerEmpty.FAILED -> "불러오지 못했어요"
-                            PickerEmpty.NO_ROWS -> "종목이 없어요"
-                        },
-                        color = MutedText,
-                        fontSize = 13.sp
-                    )
-                    if (empty == PickerEmpty.FAILED) {
-                        TextButton(onClick = onRetryMarket) {
-                            Text("다시 시도", color = AccentColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("종목 검색", color = MutedText) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MutedText) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Clear, contentDescription = "지우기", tint = MutedText)
                     }
                 }
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
-                    itemsIndexed(rows, key = { _, s -> s }) { i, sym ->
-                        val favorite = sym in selectedSymbols
-                        val canToggleFavorite = !favorite || selectedSymbols.size > 1
-                        MarketRow(
-                            rank = if (!searching && sort != null) i + 1 else null,
-                            symbol = sym,
-                            info = symbolInfoMap[sym],
-                            ticker = tickers[sym],
-                            showVolume = !searching && sort == MarketSort.VOLUME,
-                            isFavorite = favorite,
-                            canToggleFavorite = canToggleFavorite,
-                            isCurrent = sym.equals(currentSymbol, true),
-                            onClick = { pick(sym) },
-                            onToggleFavorite = { if (favorite) onRemoveFromWatchlist(sym) else onAddSymbolToWatchlist(sym) }
-                        )
-                        HorizontalDivider(color = LineColor)
-                    }
-                }
+            },
+            singleLine = true,
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedTextColor = MainText, unfocusedTextColor = MainText, cursorColor = AccentColor,
+                focusedBorderColor = AccentColor, unfocusedBorderColor = LineColor
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(10.dp))
+
+        if (!searching) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PickerChip("★ 관심 종목", tab == PICKER_FAVORITES) { onTab(PICKER_FAVORITES) }
+                MarketSort.entries.forEach { s -> PickerChip(s.label, tab == s.name) { onTab(s.name) } }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(6.dp))
         }
+        if (searching || sort != null) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PickerChip("전체", venueFilter == null, small = true) { onVenue("") }
+                Exchange.entries.forEach { e -> PickerChip(e.label, venueFilter == e, small = true) { onVenue(e.name) } }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        if (!searching && sort != null) {
+            val note = buildString {
+                append("24시간 기준")
+                if (sort != MarketSort.VOLUME) append(" · 거래대금 10만 달러 이상")
+            }
+            Text(note, fontSize = 12.sp, color = MutedText)
+            Spacer(Modifier.height(4.dp))
+        }
+
+        if (rows.isEmpty()) {
+            val rankVenue = if (sort != null) venueFilter else null
+            val empty = pickerEmpty(
+                searching, symbolInfoCount, symbolListFailed, rankVenue,
+                tickers.values.any { rankVenue == null || Exchange.of(it.symbol) == rankVenue }, failedVenues
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = when (empty) {
+                        PickerEmpty.LOADING_SYMBOLS -> "종목 목록을 불러오는 중…"
+                        PickerEmpty.NO_MATCH -> "검색 결과가 없어요"
+                        PickerEmpty.LOADING_MARKET -> "시세를 불러오는 중…"
+                        PickerEmpty.FAILED -> "불러오지 못했어요"
+                        PickerEmpty.NO_ROWS -> "종목이 없어요"
+                    },
+                    color = MutedText,
+                    fontSize = 13.sp
+                )
+                if (empty == PickerEmpty.FAILED) {
+                    TextButton(onClick = onRetryMarket) {
+                        Text("다시 시도", color = AccentColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+                itemsIndexed(rows, key = { _, s -> s }) { i, sym ->
+                    val favorite = sym in selectedSymbols
+                    val canToggleFavorite = !favorite || selectedSymbols.size > 1
+                    MarketRow(
+                        rank = if (!searching && sort != null) i + 1 else null,
+                        symbol = sym,
+                        info = symbolInfoMap[sym],
+                        ticker = tickers[sym],
+                        showVolume = !searching && sort == MarketSort.VOLUME,
+                        isFavorite = favorite,
+                        canToggleFavorite = canToggleFavorite,
+                        isCurrent = sym.equals(currentSymbol, true),
+                        onClick = { onPick(sym) },
+                        onToggleFavorite = { if (favorite) onRemoveFromWatchlist(sym) else onAddSymbolToWatchlist(sym) }
+                    )
+                    HorizontalDivider(color = LineColor)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -954,7 +994,7 @@ private fun PickerChip(label: String, selected: Boolean, small: Boolean = false,
     ) {
         Text(
             text = label,
-            fontSize = if (small) 11.5.sp else 13.sp,
+            fontSize = if (small) 13.sp else 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) (if (small) StrongText else com.coinfloat.app.ui.theme.Cf.OnAccent) else MutedText,
             maxLines = 1
@@ -985,12 +1025,14 @@ private fun MarketRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (rank != null) {
-            Text("$rank", color = MutedText, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(28.dp))
+            Text("$rank", color = MutedText, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(28.dp))
         }
+        com.coinfloat.app.ui.components.CoinAvatar(info?.baseAsset ?: Exchange.baseOf(symbol), size = 28)
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = info?.baseAsset ?: Exchange.baseOf(symbol),
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isCurrent) AccentColor else StrongText,
                 maxLines = 1,
@@ -998,8 +1040,8 @@ private fun MarketRow(
             )
             val volume = if (showVolume && ticker != null) " · " + PriceFormatter.formatCompactVolume(ticker.quoteVolume.toFloat()) else ""
             Text(
-                text = com.coinfloat.app.market.subtitleOf(symbol, info) + volume,
-                fontSize = 11.sp,
+                text = com.coinfloat.app.market.shortSubtitleOf(symbol, info) + volume,
+                fontSize = 12.sp,
                 color = MutedText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1010,7 +1052,7 @@ private fun MarketRow(
             Text(
                 text = ticker?.let { PriceFormatter.formatPrice(java.math.BigDecimal.valueOf(it.price), info?.tickSize) } ?: "—",
                 color = MainText,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1
             )
@@ -1026,7 +1068,7 @@ private fun MarketRow(
                     change >= 0.0 -> updown.up
                     else -> updown.down
                 },
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1
@@ -1040,7 +1082,7 @@ private fun MarketRow(
             }
             Icon(
                 if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                contentDescription = if (isFavorite) "즐겨찾기에서 빼기" else "즐겨찾기",
+                contentDescription = if (isFavorite) "관심 종목에서 빼기" else "관심 종목에 추가",
                 tint = starTint,
                 modifier = Modifier.size(20.dp)
             )

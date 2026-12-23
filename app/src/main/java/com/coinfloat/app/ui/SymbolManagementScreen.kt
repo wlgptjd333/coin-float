@@ -182,7 +182,7 @@ fun SymbolsContent(
                 }
             }
         } else {
-            SectionLabel("내 종목 ${selectedSymbols.size}") {
+            SectionLabel("관심 종목 ${selectedSymbols.size}") {
                 Text("✓ 시세창에 표시", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(end = 4.dp))
             }
             // reorder by dragging the handle (≡); compact horizontal spacing keeps coin names wide on 360dp phones
