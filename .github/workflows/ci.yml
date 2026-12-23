@@ -43,6 +43,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: TEMP shots
+        if: always()
+        run: |
+          for f in radar-dark radar-light radar-large home-dark; do echo "SHOT $f"; base64 -w 4000 app/build/screens/$f.png || true; echo "ENDSHOT"; done
+
       - name: Lint
         run: ./gradlew lintDebug
 
