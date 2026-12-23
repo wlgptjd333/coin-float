@@ -598,7 +598,7 @@ test('browser: a Hyperliquid alert asks for 501 candles, as the app does', async
   } finally { await browser.close(); }
 });
 
-test('browser: the same alert shown again keeps its first two minutes on the ticker', async () => {
+test('browser: the same alert shown again keeps its first two minutes on the ticker, and does not come back after them', async () => {
   const { browser, page, errors } = await open({ clock: Date.now() });
   try {
     const shown = () => page.evaluate(() => (document.getElementById('alert_ticker') || {}).className || '');
@@ -608,6 +608,8 @@ test('browser: the same alert shown again keeps its first two minutes on the tic
     await page.evaluate(it => window.CF.showTicker(it, 'alert'), item);      // the app's recent check, a minute later
     await page.clock.runFor(61000);
     assert.ok(!/show/.test(await shown()), 'gone two minutes after it first showed');
+    await page.evaluate(it => window.CF.showTicker(it, 'alert'), item);      // the next recent check, still under 3 minutes
+    assert.ok(!/show/.test(await shown()), 'an expired alert does not come back');
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -635,6 +637,73 @@ test('app: "알림이 꺼져도 확인" is one plain switch on the settings page
     await page.waitForTimeout(200);
     assert.deepStrictEqual(await page.evaluate(() => window.__actions), ['checkMuted:1']);
     assert.strictEqual((await row()).on, true);
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('app: a saved alert profile leaves the coin\'s price alert out, and applying one keeps it', async () => {
+  const { browser, page, errors } = await open({ app: true, iv: '15m' });
+  try {
+    await page.evaluate(() => {
+      const st = { rules: [
+        { id: 'v1', symbol: 'BTCUSDT', interval: '5m', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, on: true },
+        { id: 'p1', symbol: 'BTCUSDT', interval: '15m', kind: 'line', p1: 90000, p2: 90000, t1: 0, t2: 0, up: true, down: true, once: true, on: true, drawing: '' }
+      ], history: [], enabled: true, notif: true, battOk: true, exact: true, liveOk: true, batchMin: 15 };
+      window.AndroidBridge.alertsGet = () => JSON.stringify(st);
+      window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+      window.__alertSt = st;
+      window.__alerts.openList();
+    });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet > .row-opt, #sheet > button')).filter(x => x.innerText.indexOf('알람 설정') === 0)[0].click());
+    await page.waitForTimeout(200);
+    await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150);
+    await page.fill('#sheet .tplbox input', '테스트');
+    await page.$eval('#sheet .tplbox .sv', e => e.click()); await page.waitForTimeout(150);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cf.alertProfiles')).filter(p => p.n === '테스트')[0]);
+    assert.ok(saved, 'the profile is saved');
+    assert.deepStrictEqual(saved.rules.map(r => r.kind), ['vol'], 'the price alert is not copied into it');
+    // apply it again: the price alert stays, the vol rule is replaced by the profile's copy (the menu stays open after a save)
+    if (!(await page.$('#sheet .tplbox .tplrow .ap'))) { await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150); }
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet .tplbox .tplrow .ap')).filter(b => /테스트/.test(b.innerText))[0].click());
+    await page.waitForTimeout(200);
+    const rules = await page.evaluate(() => window.__alertSt.rules.filter(r => r.symbol === 'BTCUSDT').map(r => r.kind + ':' + r.id));
+    assert.ok(rules.indexOf('line:p1') >= 0, 'the price alert stays: ' + rules.join(', '));
+    assert.strictEqual(rules.filter(r => /^vol:/.test(r)).length, 1, rules.join(', '));
+    assert.ok(rules.indexOf('vol:v1') < 0, 'the vol rule is the profile\'s new copy');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('app: "직접" for the screen-off check is forgotten once the sheet closes; a preset value shows as its preset again', async () => {
+  const { browser, page, errors } = await open({ app: true, iv: '15m' });
+  try {
+    await page.evaluate(() => {
+      const st = { rules: [{ id: 'v1', symbol: 'BTCUSDT', interval: '5m', kind: 'vol', mult: 4, vlen: 20, minBody: 0.2, up: true, down: true, on: true }],
+        history: [], enabled: true, notif: true, battOk: true, exact: true, liveOk: true, batchMin: 30 };
+      window.AndroidBridge.alertsGet = () => JSON.stringify(st);
+      window.AndroidBridge.alertsPut = a => { st.rules = JSON.parse(a); return 'ok'; };
+      window.AndroidBridge.alertsAction = a => { const m = /^batch:(\d+)$/.exec(a); if (m) st.batchMin = +m[1]; };
+    });
+    const settings = async () => {
+      await page.evaluate(() => window.__alerts.openList());
+      await page.waitForTimeout(200);
+      await page.evaluate(() => Array.from(document.querySelectorAll('#sheet > .row-opt, #sheet > button')).filter(x => x.innerText.indexOf('알람 설정') === 0)[0].click());
+      await page.waitForTimeout(200);
+    };
+    const seg = () => page.evaluate(() => {
+      const f = Array.from(document.querySelectorAll('#sheet .fld')).filter(x => x.innerText.indexOf('화면 꺼졌을 때 알람 확인') === 0)[0];
+      const b = f && f.querySelector('.seg button.on'); return b ? b.innerText : null;
+    });
+    await settings();
+    assert.strictEqual(await seg(), '30분');
+    await page.evaluate(() => Array.from(document.querySelectorAll('#sheet .seg button')).filter(b => b.innerText === '직접')[0].click());
+    await page.waitForTimeout(200);
+    assert.strictEqual(await seg(), '직접', 'the custom field opens');
+    await page.evaluate(() => window.CF.closeSheet());
+    await page.waitForTimeout(200);
+    await settings();
+    assert.strictEqual(await seg(), '30분', 'reopened, the stored 30 shows as its preset');
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
