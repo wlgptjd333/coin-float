@@ -18,7 +18,10 @@ function coinOf(v) {
     return s.length > 4 && /(USDT|USDC)$/.test(s) ? s : s + 'USDT';
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-function shortName(s) { return /^HL-/.test(s) ? (hlNames[s] || hlGuess(s)) : s.replace(/USDT$/, ''); }
+// a Hyperliquid coin's own name (kPEPE): the search list's, else the chart's once it has the market's list. The tab title
+// read KPEPE (the guess from the address) while the chart's own header said kPEPE.
+function hlName(s) { var cf = window.CF && window.CF._; return hlNames[s] || (cf && cf.hlCoins && cf.hlCoins[s]) || hlGuess(s); }
+function shortName(s) { return /^HL-/.test(s) ? hlName(s) : s.replace(/USDT$/, ''); }
 
 // coin and interval live in the address (?s=ETHUSDT&i=1h), preserving deep-link params like ?wiki=... or ?account=1
 function syncUrl() {
@@ -108,9 +111,11 @@ function connectTitle() {
         };
         ws.onclose = function () { dropTitleWs(ws); };
     };
+    // the chart's look-up keeps what the market's list says; with the list not reached it answers the guess, which was kept
+    // here for the rest of the visit, so a coin like kPEPE was asked for as KPEPE (no answer) on every reconnect
     if (hl && !hlNames[sym] && window.CF && typeof window.CF.hlCoin === 'function') {
-        window.CF.hlCoin(sym).then(function (c) { hlNames[sym] = c; openWith(c); }, function () { openWith(hlGuess(sym)); });
-    } else openWith(hlNames[sym] || hlGuess(sym));
+        window.CF.hlCoin(sym).then(openWith, function () { openWith(hlGuess(sym)); });
+    } else openWith(hl ? hlName(sym) : '');
 }
 function dropTitleWs(ws) { if (tf.ws !== ws) return; clearInterval(tf.ping); tf.ping = 0; tf.ws = null; retryTitle(); }
 // The wait grows while a connection keeps failing, and starts over only after one stayed up for a while: it used to start
