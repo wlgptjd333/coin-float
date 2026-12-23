@@ -279,6 +279,8 @@ function rankList() {
     ent.p = netJson('https://fapi.binance.com/fapi/v1/ticker/24hr').then(function (a) { ent.at = Date.now(); return a; }, function (e) { if (wt.rank === ent) wt.rank = null; throw e; });
     return (wt.rank = ent);
 }
+// the web's coin search asks for the same list: one download serves both (CF.tickers24h)
+CF.tickers24h = function () { return rankList().p; };
 function watchRank(mode, n) {
     if (document.hidden || !CF.active()) return;
     var my = wt.seq, r = rankList(), due = r.at ? Math.max(0, RANK_MS - (Date.now() - r.at)) : RANK_MS;
