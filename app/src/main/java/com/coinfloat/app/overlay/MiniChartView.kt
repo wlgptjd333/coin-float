@@ -49,7 +49,7 @@ class MiniChartView(
     private var shownCanCycle: Boolean? = null
     private var shownPrice: String? = null
     private var shownPriceColor: Int = 0
-    private var shownChange: Float? = null
+    private var shownChange = Float.NaN         // NaN: no change shown
     private var feedPrice: java.math.BigDecimal? = null
     private var tickSize: String? = null
     private var changePercent: Float? = null
@@ -369,13 +369,15 @@ class MiniChartView(
         val candle = chartView.formingCandle()
         val price = formattedPrice(candle)
         val color = if (candle != null) LiveColor.of(candle.open, candle.close, upColor, downColor) else titleColor()
-        val change = changePercent?.let { com.coinfloat.app.market.shownPercent(it) }
-        if (price == shownPrice && color == shownPriceColor && change == shownChange) return
+        // a plain float (NaN for none): this runs with every frame, and a Float? was a new box each time
+        val cp = changePercent
+        val change = if (cp != null) com.coinfloat.app.market.shownPercent(cp) else Float.NaN
+        if (price == shownPrice && color == shownPriceColor && (change == shownChange || change.isNaN() && shownChange.isNaN())) return
         shownPrice = price
         shownPriceColor = color
         shownChange = change
         tvPrice.setTextColor(color)
-        tvPrice.text = if (change == null) price else SpannableStringBuilder(price).apply {
+        tvPrice.text = if (change.isNaN()) price else SpannableStringBuilder(price).apply {
             append("  ")
             val start = length
             append(String.format(Locale.US, "%+.2f%%", change))

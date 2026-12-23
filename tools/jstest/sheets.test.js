@@ -64,7 +64,7 @@ function drSheet(list, iv, extra) {
     };
     Object.keys(extra || {}).forEach(function (k) { if (k === '_') Object.assign(CF._, extra._); else CF[k] = extra[k]; });
     run(load.read('chart_drsheet.js'), { window: { CF: CF }, document: { createElement: fakeEl }, JSON: JSON, Math: Math, String: String, Object: Object, isFinite: isFinite, setTimeout: setTimeout, requestAnimationFrame: function () {} });
-    return { DR: DR, calls: calls, open: function () { CF._drsheet.list(); return opened[opened.length - 1]; }, settings: function (d, tab) { CF._drsheet.open(d, tab); } };
+    return { DR: DR, calls: calls, open: function () { CF._drsheet.list(); return opened[opened.length - 1]; }, settings: function (d, tab) { CF._drsheet.open(d, tab); }, text: function (d, isNew) { CF._drsheet.text(d, isNew); } };
 }
 function hl(id, extra) { return Object.assign({ id: id, type: 'hline', a: { time: 1700000000, price: 100 } }, extra || {}); }
 
@@ -161,6 +161,39 @@ test('the 좌표 tab\'s ◀ ▶ step a point to the previous / next candle, also
     assert.equal(d.a.time, T + 3 * 3600, '◀ from 03:45 is 03:00');
     steps[0].onclick();
     assert.equal(d.a.time, T + 2 * 3600);
+});
+
+test('the 좌표 tab\'s ▶ never steps an anchored VWAP past the newest candle, where it was drawn nowhere', function () {
+    var T = 1700006400, els = {};
+    function page(id) { return els[id] || (els[id] = fakeEl(id)); }
+    var d = { id: 1, type: 'avwap', a: { time: T + 8 * 3600, price: 100 } };                // on the newest of 9 hourly candles
+    var s = drSheet([d], '1h', { logicalOfTime: function (t) { return (t - T) / 3600; }, candles: function () { return new Array(9); },
+        _: { $: page, clampN: function (v, a, b) { return Math.max(a, Math.min(b, v)); }, timeOfLogical: function (l) { return Math.round(T + l * 3600); } } });
+    s.settings(d, 'coords');
+    var steps = page('sheet').children.filter(function (c) { return c.innerHTML.indexOf('data-dt') >= 0; })[0].querySelectorAll('[data-dt]');
+    steps[1].onclick();
+    assert.equal(d.a.time, T + 8 * 3600, 'stays on the newest candle');
+    d.a.time = T; steps[0].onclick();
+    assert.equal(d.a.time, T, 'and on the first one going back');
+    steps[1].onclick();
+    assert.equal(d.a.time, T + 3600);
+});
+
+test('a new text note is not put on another coin that came on screen while its sheet was open', function () {
+    var sym = 'BTCUSDT', opened = [];
+    var s = drSheet([], '1h', { symbol: function () { return sym; }, openSheet: function (t, rows, foot) { opened.push({ rows: rows, foot: foot }); } });
+    function write(d, words) {
+        s.text(d, true);
+        var o = opened[opened.length - 1];
+        o.rows[0].querySelector('textarea').value = words;
+        return o.foot.querySelector('.ok');
+    }
+    var ok = write({ id: 7, type: 'text', a: { time: 1, price: 90000 } }, 'BTC memo');
+    sym = 'ETHUSDT';
+    ok.onclick();
+    assert.deepEqual(s.DR.list, [], 'the BTC note (at a BTC price) was added to ETH\'s drawings');
+    write({ id: 8, type: 'text', a: { time: 1, price: 3000 } }, 'ETH memo').onclick();
+    assert.deepEqual(s.DR.list.map(function (d) { return d.text; }), ['ETH memo'], 'a note on the coin it was made on still goes in');
 });
 
 test('the trend-based extension\'s settings have no 뒤집기 switch, which did nothing to it', function () {

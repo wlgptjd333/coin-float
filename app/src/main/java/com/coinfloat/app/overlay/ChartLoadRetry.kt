@@ -22,6 +22,17 @@ class ChartLoadRetry {
         failedAttempt = attempt
     }
 
+    /**
+     * Candles came in another way (the 5-minute refresh, a gap load): starts over like [reset], and true when a retry
+     * was still due, which the caller cancels. Before, that retry still ran once more, and showed the error again over
+     * the fresh candles when it failed.
+     */
+    fun recovered(): Boolean {
+        val due = failedAttempt >= 0
+        reset()
+        return due
+    }
+
     /** Live data came in: the attempt to load now, or -1 when none is due. */
     fun onLiveData(): Int {
         if (failedAttempt < 0 || liveUsed) return -1

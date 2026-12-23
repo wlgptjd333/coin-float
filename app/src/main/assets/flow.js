@@ -2245,7 +2245,9 @@ function paintLiqLevels(ctx, w, h, levels) {
             ctx.fillRect(x0, y - 0.8, bw, 1.6);
         }
     });
-    var depthW = (!R && CF.ind.depth && CF.S('depth').bars && CF.S('depth').side !== 'left') ? w * CF.S('depth').barW / 100 : 0;
+    // the right edge's side bars as drawn (호가 벽 / 매물대 on the right): a full line stops short of them, and runs on when
+    // they drew nothing (a guess from the switches alone stopped it beside an empty strip)
+    var rightW = !R && cfg.lines === 'full' && CF.sideBars ? Math.max(4, CF.sideBars(w).r) : 4;
     tops.sort(function (a, b) { return a.rk - b.rk || b.v - a.v; });
     tops.forEach(function (t) {
         var tagCol = CF.legCol ? CF.legCol(t.col) : t.col, rk = t.rk;
@@ -2261,7 +2263,7 @@ function paintLiqLevels(ctx, w, h, levels) {
         }
         if (cfg.lines && cfg.lines !== 'off' && rk <= 2) {
             var span = w * (cfg.lines === 'long' ? 0.38 : cfg.lines === 'full' ? 1 : (rk === 1 ? 0.10 : 0.06));
-            var toX = R ? Math.max(0, endX - span) : Math.min(cfg.lines === 'full' ? Math.max(endX, w - depthW - 4) : w, endX + span);
+            var toX = R ? Math.max(0, endX - span) : Math.min(cfg.lines === 'full' ? Math.max(endX, w - rightW) : w, endX + span);
             if (R ? endX > 8 : toX > endX + 4) {
                 var lg = ctx.createLinearGradient(endX, 0, toX, 0);
                 lg.addColorStop(0, CF.hexA(tagCol, rk === 1 ? 0.56 : 0.26)); lg.addColorStop(1, CF.hexA(tagCol, rk === 1 ? 0.06 : 0.03));
@@ -2297,7 +2299,9 @@ function loadLiqMap() {
             if (!k) return;
             oiRows.push(r); kl.push(k); ls.push(lsMap[r.t] != null ? lsMap[r.t] : null);
         });
-        lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true;
+        // a paint between the request and its answer cached the old levels' sweep and ranking under the new seq: with the
+        // price unchanged since (a quiet market) the keys matched again and the old model stayed on screen
+        lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true; lmap.swKey = null; lmap.swRes = null; lmap.hotCache = null;
         lmap.end = kl.length ? Math.max(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;
         LM_KEEP.set(sym, { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end });
         CF.redraw();
@@ -2359,10 +2363,10 @@ function paintBidAsk(ctx, w, h) {
     if (!cfg.lines && !inChart) return;
     var yb = CF.yOf(ba.bid), ya = CF.yOf(ba.ask);
     var dash = cfg.style === 'solid' ? [] : cfg.style === 'dashed' ? [6, 4] : [1.5, 3];
-    // clear of the depth bars when they grow in from the same edge (bars on the left covered the left labels, and pushed
-    // the right ones in for nothing)
-    var right = cfg.label === 'right', dc = CF.ind.depth && CF.S('depth'), dW = dc && dc.bars && (dc.side === 'left') !== right ? w * dc.barW / 100 : 0;
-    var x = right ? w - 6 - dW : 6 + dW;
+    // clear of the side bars drawn on the same edge (호가 벽, 예상 청산맵, 매물대: chart.js sideBars), and only of those drawn:
+    // a guess from the depth switch alone missed the other bars and pushed the labels in beside an empty strip
+    var right = cfg.label === 'right', sb = CF.sideBars ? CF.sideBars(w) : { l: 0, r: 0 };
+    var x = right ? w - Math.max(6, sb.r) : Math.max(6, sb.l);
     var off = cfg.font * 0.7 + 1;
     function one(y, col, text, above) {
         if (y == null || y < -4 || y > h + 4) return;
@@ -2442,7 +2446,9 @@ CF.defineSettings('fund', {
 });
 var fund = { list: [], pred: null, next: 0, hours: 8, timer: 0, seq: 0, cacheKey: '', pts: [], byTime: {}, sym: '' };
 function fundPoints() {
-    var cs = CF.candles(), key = fund.seq + '|' + fund.list.length + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0) + '|' + CF.interval() + '|' + UP() + '|' + DOWN();
+    // the newest funding's time too: a settled funding shifts a full list of FUND_ROWS without changing its length, and a
+    // legend asked between the request and its answer had cached the old bars under the request's seq
+    var cs = CF.candles(), nf = fund.list.length, key = fund.seq + '|' + nf + '|' + (nf ? fund.list[nf - 1].t : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0) + '|' + CF.interval() + '|' + UP() + '|' + DOWN();
     if (fund.cacheKey === key) return fund.pts;
     var m = {}, keys = [];
     fund.list.forEach(function (f) {
