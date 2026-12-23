@@ -49,11 +49,6 @@ jobs:
       - name: Release build (R8)
         run: ./gradlew assembleRelease
 
-      - name: APK locales (temporary)
-        run: |
-          A=$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
-          $ANDROID_HOME/build-tools/$A/aapt2 dump configurations app/build/outputs/apk/release/*.apk | grep -oE '^[a-z]{2}(-r[A-Z]{2})?' | sort -u | tr '\n' ' '; echo
-
       - name: APK size
         run: |
           apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
