@@ -161,6 +161,12 @@ class MarketDataRepository(
         }
 
         /**
+         * The venues whose market-list download brought nothing (offline, refused, every group failed). The coin picker
+         * says so with a retry instead of loading forever.
+         */
+        fun failedVenues(parts: Map<Exchange, List<MarketTicker>?>): Set<Exchange> = parts.filterValues { it.isNullOrEmpty() }.keys
+
+        /**
          * A 24 h open heard from longer ago than this belongs to an earlier connection: while a socket is up, a coin
          * whose price moves brings a fresh one every 0.5-1 s (Binance's mini ticker, Hyperliquid's context with the price).
          */
@@ -262,6 +268,10 @@ class MarketDataRepository(
 
     private val _isLoadingSymbols = MutableStateFlow(false)
     val isLoadingSymbols: StateFlow<Boolean> = _isLoadingSymbols.asStateFlow()
+
+    // the last symbol-list load ended with no list at all (see [retryMarketList])
+    private val _symbolsFailed = MutableStateFlow(false)
+    val symbolsFailed: StateFlow<Boolean> = _symbolsFailed.asStateFlow()
 
     private val _ticker24hMap = MutableStateFlow<Map<String, Ticker24h>>(emptyMap())
     val ticker24hMap: StateFlow<Map<String, Ticker24h>> = _ticker24hMap.asStateFlow()
@@ -557,6 +567,9 @@ class MarketDataRepository(
     private val marketMutex = kotlinx.coroutines.sync.Mutex()
     @Volatile
     private var marketLoadedAt = 0L
+    private val _marketFailed = MutableStateFlow<Set<Exchange>>(emptySet())
+    /** The venues whose last market-list download failed (see [failedVenues]). */
+    val marketFailed: StateFlow<Set<Exchange>> = _marketFailed.asStateFlow()
 
     /** Refreshes the snapshot unless it is younger than [maxAgeMs]. Each venue that fails keeps its previous rows. */
     suspend fun loadMarketTickers(maxAgeMs: Long = 20_000L) = marketMutex.withLock {
@@ -571,7 +584,22 @@ class MarketDataRepository(
         }
         val known = _symbolInfoCache.value
         _marketTickers.update { cur -> mergeMarketRows(cur, parts, known) }
+        _marketFailed.value = failedVenues(parts)
         if (parts.values.any { !it.isNullOrEmpty() }) marketLoadedAt = System.currentTimeMillis()
+    }
+
+    /**
+     * The coin picker's retry: the market list at once, and the symbol list too when there is none, without the usual
+     * wait after a failed try ([VENUE_RETRY_MS]). The failure marks are cleared first, so the picker shows it loading.
+     */
+    suspend fun retryMarketList() = coroutineScope {
+        if (_symbolInfoCache.value.isEmpty()) {
+            for (e in Exchange.entries) if (e !in loadedVenues) venueFailedAt.remove(e)
+            _symbolsFailed.value = false
+            launch { loadExchangeInfoIfNeeded() }
+        }
+        _marketFailed.value = emptySet()
+        launch { loadMarketTickers(maxAgeMs = 0L) }
     }
 
     // ---- home market radar: top 3 anomalies (funding extremes & relative strength vs BTC), fetched only while Home is open ----
@@ -673,6 +701,7 @@ class MarketDataRepository(
             }
         } finally {
             if (activeSymbolLoads.decrementAndGet() == 0) _isLoadingSymbols.value = false
+            _symbolsFailed.value = _symbolInfoCache.value.isEmpty()
         }
         return Exchange.BINANCE in loadedVenues
     }
