@@ -37,9 +37,8 @@ test('settings screenshots (phone size, light and dark)', async () => {
       };
       await shot('00-chart');
       await sheet('chart', '01-chart-settings');
-      await sheet('trades', '02-big-trades');
-      await sheet('dom', '03-dom');
-      await sheet('vwap', '04-vwap');
+      await sheet('dom', '02-dom');
+      await sheet('vwap', '03-vwap');
       await page.evaluate(() => {
         const st = { rules: window.__alerts.data().rules.slice(), notif: true, exact: true, liveOk: true, battOk: true, batchMin: 15, liveScreenOff: false, history: [] };
         window.AndroidBridge.alertsGet = () => JSON.stringify(st);
