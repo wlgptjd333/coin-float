@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -33,6 +34,7 @@ import com.coinfloat.app.ui.HomeContent
 import com.coinfloat.app.ui.OverlayPreview
 import com.coinfloat.app.ui.SettingsContent
 import com.coinfloat.app.ui.SymbolsContent
+import com.coinfloat.app.ui.components.CoinIcons
 import com.coinfloat.app.ui.components.ControlBlock
 import com.coinfloat.app.ui.components.Group
 import com.coinfloat.app.ui.components.GroupDivider
@@ -85,6 +87,7 @@ class SettingsShotTest {
 
     private fun shoot(name: String, palette: String, open: String? = null, content: @Composable () -> Unit = { Screen() }) {
         ChartTheme.update(ApplicationProvider.getApplicationContext(), palette)
+        plainLogos()
         rule.setContent { CoinFloatTheme { Column(Modifier.fillMaxSize().background(Cf.Bg)) { content() } } }
         rule.waitForIdle()
         if (open != null) {
@@ -115,6 +118,14 @@ class SettingsShotTest {
     )
 
     private fun line(last: Float) = List(288) { i -> last * (1f + 0.02f * kotlin.math.sin((i - 287) / 40f) + 0.004f * kotlin.math.sin((i - 287) / 6f)) }
+
+    /** Grey dots in place of the coin logos: loading them starts network threads, which abort the native graphics here. */
+    private fun plainLogos() {
+        val dot = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7A8494.toInt()) }.asImageBitmap()
+        val memory = CoinIcons::class.java.getDeclaredField("memory").apply { isAccessible = true }.get(CoinIcons)
+        val put = memory.javaClass.methods.first { it.name == "put" && it.parameterCount == 2 }
+        listOf("BTC", "ETH", "SOL", "PEPE", "TSLA", "DOGE", "XRP").forEach { put.invoke(memory, it, dot) }
+    }
 
     @Composable
     private fun Home(first: Boolean = false) {
