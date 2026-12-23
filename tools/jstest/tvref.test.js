@@ -211,3 +211,30 @@ test('CVD restarts on the same UTC boundaries, in coins and in USD', function ()
         });
     });
 });
+
+// Live: each candle opens flat, moves a few times and closes, one stepInd per tick (as pushLast does), from a single
+// loaded candle on. Every value of every candle must end where a full recompute over the same candles puts it.
+test('candle by candle, tick by tick, every indicator ends where a full recompute does', function () {
+    var cs = SETS[1].slice(0, 700);
+    [{}, { macd: { fast: 12, slow: 26, signal: 9, oscType: 'sma', sigType: 'sma' }, rsi: { period: 7, maOn: true, maLen: 9, maType: 'ema' },
+          cvd: { reset: 'week', unit: 'coin', xex: false }, vwap: { anchor: 'month', m1: 0.5, m2: 3 }, st: { period: 1, factor: 2 } },
+     { macd: { fast: 3, slow: 4, signal: 2, oscType: 'ema', sigType: 'sma' }, rsi: { period: 2, maOn: true, maLen: 2, maType: 'sma' },
+          boll: { period: 2, mult: 1 }, vol: { maOn: true, maLen: 2 } }].forEach(function (o, vi) {
+        var live = load.indicators(settings(o)), rows = [Object.assign({}, cs[0])], Dl = live.run(rows);
+        for (var i = 1; i < cs.length; i++) {
+            var f = cs[i], bar = Object.assign({}, f, { close: f.open, high: f.open, low: f.open, volume: 0, buy: 0, qv: 0, qb: 0 });
+            rows.push(bar); live.step(i);
+            Object.assign(bar, { close: f.high, high: f.high, volume: f.volume / 2, buy: f.buy / 3, qv: f.qv / 2, qb: f.qb / 3 }); live.step(i);
+            rows[i] = Object.assign({}, f); live.step(i);
+        }
+        var Df = run(cs, o);
+        Object.keys(Df).forEach(function (k) {
+            if (k === 'done') return;
+            (Array.isArray(Df[k][0]) ? Df[k] : [Df[k]]).forEach(function (want, q) {
+                var got = Array.isArray(Df[k][0]) ? Dl[k][q] : Dl[k];
+                if (typeof want[0] === 'boolean') { want.forEach(function (w, j) { assert.equal(got[j], w, vi + ' ' + k + ' @' + j); }); return; }
+                same(got, want, 1e-9, vi + ' ' + k + (Array.isArray(Df[k][0]) ? q : ''));
+            });
+        });
+    });
+});

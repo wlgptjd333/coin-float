@@ -270,21 +270,19 @@ function oiSearch(arr, end, limit) {
     while (lo <= hi) { var m = (lo + hi) >> 1; if (arr[m].time <= end) { best = m; lo = m + 1; } else hi = m - 1; }
     return best;
 }
-function oiAt(candleT) {                            // last OI sample at or before the candle's end (zero-allocation)
-    var end = candleT + CF.secs() - 1, lv = oi.lv, pts = oi.pts;
-    if (lv.length && end >= lv[0].time) {
-        var bi = oiSearch(lv, end);
-        if (bi >= 0) {
-            var prev = bi > 0 ? lv[bi - 1] : null;
-            if (!prev && pts.length) {
-                var pi = oiSearch(pts, lv[0].time - 1);
-                if (pi >= 0) prev = pts[pi];
-            }
-            return { cur: lv[bi], prev: prev };
-        }
-    }
+// last OI sample at or before `end` (seconds): the live ones from where they start, the history before them
+function oiFind(end) {
+    var lv = oi.lv, pts = oi.pts;
+    if (lv.length && end >= lv[0].time) return lv[oiSearch(lv, end)];
     var idx = oiSearch(pts, end);
-    return idx >= 0 ? { cur: pts[idx], prev: idx > 0 ? pts[idx - 1] : null } : null;
+    return idx >= 0 ? pts[idx] : null;
+}
+// the candle's OI (the last sample at or before its end) and the one it changed from: the sample before it, and never one
+// inside the same candle. On 3d / 1w / 1M candles (daily samples) the legend's change was the last day's while the
+// pane's bar showed the change from the candle before.
+function oiAt(candleT) {
+    var cur = oiFind(candleT + CF.secs() - 1);
+    return cur ? { cur: cur, prev: oiFind(Math.min(cur.time, candleT) - 1) } : null;
 }
 // per-candle change of the OI (the first candle of the history has none)
 function oiDeltas(pts) {

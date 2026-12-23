@@ -1685,7 +1685,12 @@ function spotLive(on) {
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         var k = m && m.k; if (!k || spot.wsKey !== key) return;
         var t = Math.floor(k.t / 1000); spot.map.set(t, { qv: +k.q, qb: +k.Q }); if (t > (spot.last || 0)) { spot.last = t; spotTrim(); }
-        var n = candles.length; if (!n || candles[n - 1].time !== t || !subLive.cvd || !spot.vals) return;
+        var n = candles.length; if (!n || !subLive.cvd || !spot.vals) return;
+        // A spot candle's closing update (sent every 2 s) can come after the futures candle after it has opened: it was
+        // dropped here, so the closed candle kept a running sum a few seconds short and every later value was summed from
+        // it (the line drifted from what a reload draws). The line is summed again from the kept candles, once per candle.
+        if (n > 1 && candles[n - 2].time === t) { spotRefresh(); return; }
+        if (candles[n - 1].time !== t) return;
         var prev = null, fresh = n > 1 && P.cvdReset !== 'none' && cvdPeriod(t) !== cvdPeriod(candles[n - 2].time);
         if (!fresh) {
             for (var pi = n - 2; pi >= 0; pi--) {
