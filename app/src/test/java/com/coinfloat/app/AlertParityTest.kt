@@ -42,7 +42,7 @@ class AlertParityTest {
                 if (r.kind == "line") r = r.copy(p1 = s.second * r.p1, p2 = s.second * r.p2)
                 for (n in 2..bars.size) {
                     val g = AlertRunner.evaluate(r, bars.subList(0, n)) ?: continue
-                    out += listOf(si, ri, n - 1, g.key, g.title, g.notifyText, g.dir).joinToString("|")
+                    out += listOf(si, ri, n - 1, g.key, g.title, g.brief, g.dir).joinToString("|")
                 }
             }
         }

@@ -127,27 +127,28 @@ data class AlertRule(
     }
 }
 
-/** A fired alert, kept for the history list and the chart markers. */
+/** A fired alert, kept for the history list and the chart markers; `brief` is the one line under its title. */
 data class AlertEvent(
     val ruleId: String, val symbol: String, val interval: String, val candleTime: Long, val at: Long,
-    val title: String, val detail: String, val marker: String, val dir: Int = 0,
+    val title: String, val brief: String, val dir: Int = 0,
     // fired on the forming candle (real-time), before it closed
-    val live: Boolean = false,
-    /** the one line the notification shows (1.92.0); older events have none and show the detail's first part */
-    val brief: String = ""
+    val live: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("ruleId", ruleId); put("symbol", symbol); put("interval", interval); put("t", candleTime); put("at", at)
-        put("title", title); put("detail", detail); put("marker", marker); put("dir", dir); put("live", live)
-        if (brief.isNotEmpty()) put("brief", brief)
+        put("title", title); put("brief", brief); put("dir", dir); put("live", live)
     }
 
     companion object {
         fun fromJson(o: JSONObject) = AlertEvent(
             o.optString("ruleId"), o.optString("symbol"), o.optString("interval"), o.optLong("t"), o.optLong("at"),
-            o.optString("title"), o.optString("detail"), o.optString("marker"), o.optInt("dir", 0), o.optBoolean("live", false),
-            o.optString("brief")
+            o.optString("title"), o.optString("brief").ifEmpty { oldBrief(o.optString("detail")) }, o.optInt("dir", 0),
+            o.optBoolean("live", false)
         )
+
+        /** Events from before 1.92.0 kept only a long detail: its first line, without a closing "(...)", two " · " parts at most. */
+        fun oldBrief(detail: String): String =
+            detail.substringBefore('\n').replace(Regex("""\s*\([^()]*\)$"""), "").split(" · ").take(2).joinToString(" · ")
     }
 }
 

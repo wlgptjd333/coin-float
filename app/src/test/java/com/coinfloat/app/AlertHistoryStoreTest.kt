@@ -20,7 +20,7 @@ class AlertHistoryStoreTest {
 
     @Test fun historyMovesOutOfTheStateFile() {
         val main = ctx.getSharedPreferences("cf_alerts", Context.MODE_PRIVATE)
-        val e = AlertEvent("r", "BTCUSDT", "5m", 1_000L, 2_000L, "거래량 3배", "d", "m", 1)
+        val e = AlertEvent("r", "BTCUSDT", "5m", 1_000L, 2_000L, "거래량 3배", "+0.52% · 97,300", 1)
         main.edit().putString("history", JSONArray().put(e.toJson()).toString()).commit()
         val store = AlertStore(ctx)
         assertEquals(listOf(1_000L), store.history().map { it.candleTime })
@@ -34,7 +34,7 @@ class AlertHistoryStoreTest {
     @Test fun aCatchUpCheckBooksItsNewestCandleFirst() {
         val store = AlertStore(ctx)
         store.clearHistory()
-        val e = AlertEvent("r", "BTCUSDT", "5m", 1_000L, 9_000L, "거래량 3배", "d", "m", 1)
+        val e = AlertEvent("r", "BTCUSDT", "5m", 1_000L, 9_000L, "거래량 3배", "+0.52% · 97,300", 1)
         // one check found three candles of one rule, oldest first
         store.addHistory(listOf(e, e.copy(candleTime = 2_000L), e.copy(candleTime = 3_000L)), sync = true)
         assertEquals(listOf(3_000L, 2_000L, 1_000L), AlertStore(ctx).history().map { it.candleTime })
