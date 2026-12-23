@@ -1363,7 +1363,8 @@ function webLiveHistory(f, gap) {
     });
 }
 function webLiveClosed(f, bar) {
-    if (!f.bars) { (f.pend = f.pend || []).push(bar); return; }       // kept until the first history arrives
+    // kept until the first history arrives (it may fail for a long time): the last 500, like the history itself
+    if (!f.bars) { (f.pend = f.pend || []).push(bar); if (f.pend.length > 500) f.pend.shift(); return; }
     var last = f.bars[f.bars.length - 1].t;
     if (bar.t <= last) return;
     // a hole (the download for the gap failed or is on its way): kept aside until the history comes, not appended
