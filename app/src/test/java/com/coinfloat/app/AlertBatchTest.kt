@@ -209,4 +209,12 @@ class AlertBatchTest {
         assertEquals(5_100L, AlertBatch.clockLead(sent, sent + 200, sent - 6_000))
         assertEquals(null, AlertBatch.clockLead(sent, sent + 200, null))
     }
+
+    @Test
+    fun android8LooksAgainForNotificationsSwitchedBackOn() {
+        // no broadcast there when notifications come back: a plain hourly alarm while the checks are paused
+        assertTrue(AlertBatch.probeWhileMuted(sdk = 27, paused = true))
+        assertFalse(AlertBatch.probeWhileMuted(sdk = 28, paused = true))      // the system tells the app itself
+        assertFalse(AlertBatch.probeWhileMuted(sdk = 27, paused = false))
+    }
 }
