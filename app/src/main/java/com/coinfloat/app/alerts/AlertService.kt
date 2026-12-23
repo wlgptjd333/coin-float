@@ -432,7 +432,7 @@ object AlertRunner {
         "exh" -> AlertEngine.exhaustion(bars, rule.mult, rule.range, rule.wick, low = rule.down, high = rule.up, len = rule.vlen, rsiFilter = rule.rsiFilter)
         "sc" -> AlertEngine.climax(bars, rule.mult, low = rule.down, high = rule.up, len = rule.vlen, rsiFilter = rule.rsiFilter, emaFilter = rule.emaFilter, deltaWindow = deltaWindow(rule.interval))
         "ind" -> AlertEngine.indicatorCross(bars, rule.cond, rule.up, rule.down, rule.len, rule.lvl, rule.len2, rule.ma != "sma", rule.bbm)
-        "line" -> AlertEngine.lineCross(bars, rule.t1, rule.p1, rule.t2, rule.p2, AlertTime.length(rule.interval), rule.up, rule.down,
+        "line" -> AlertEngine.lineCross(bars, rule.t1, rule.p1, rule.t2, rule.p2, rule.up, rule.down,
             AlertEngine.lineName(rule.label, rule.p1 == rule.p2), rule.log, rule.emaFilter, from = rule.from, to = rule.to)
         else -> null
     }
@@ -551,7 +551,7 @@ object AlertRunner {
                     if ((0 until sent.length()).any { sent.optString(it) == sig.key }) continue
                     sent.put(sig.key)
                     while (sent.length() > 20) sent.remove(0)
-                    events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, sig.detail, sig.marker, sig.dir, brief = sig.notifyText)
+                    events += AlertEvent(r.id, r.symbol, r.interval, sig.candleTime, now, sig.title, sig.brief, sig.dir)
                     if (res.disableOnce) { disable += r.id; break }
                 }
                 st.put("last", maxOf(AlertCursor.seen(st.optLong("last", 0L), AlertTime.key(r.symbol, r.interval), now), res.lastOpen))
@@ -625,10 +625,7 @@ object AlertNotifier {
 
     /** The one line; an alert on a candle still forming starts with "마감 전". */
     fun contentText(e: AlertEvent): String =
-        listOf(if (e.live) "마감 전" else "", notifyText(e)).filter { it.isNotEmpty() }.joinToString(" · ")
-
-    fun notifyText(e: AlertEvent): String =
-        e.brief.ifEmpty { Signal.shortLine(e.detail) }
+        listOf(if (e.live) "마감 전" else "", e.brief).filter { it.isNotEmpty() }.joinToString(" · ")
 
     /** The interval as the alert form's picker names it (alerts.js IV_LABEL): 5분, 4시간, 일봉. */
     fun label(interval: String) = when {

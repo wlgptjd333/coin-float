@@ -30,3 +30,18 @@ test('events from before 1.92.0 have only the long detail', function () {
     var old = { symbol: 'BTCUSDT', interval: '15m', title: 't', detail: '거래량 평균의 3배로 신저가 · RSI 30 · 🚫 추격 숏 금지\n되돌림 구간' };
     assert.strictEqual(n.text(old), '거래량 평균의 3배로 신저가 · RSI 30');
 });
+
+// AlertNotifyTextTest.lineNameDropsThePriceOfOlderHorizontalLabels holds AlertEngine.lineName to the same list
+test('line name: only the price of an older automatic label is dropped', function () {
+    var src = load.read('alerts.js'), a = src.indexOf('function lineName('), b = src.indexOf('\n}\n', a), ctx = {};
+    assert.ok(a > 0 && b > a);
+    vm.createContext(ctx);
+    vm.runInContext(src.slice(a, b + 2) + '\nthis.lineName = lineName;', ctx);
+    assert.strictEqual(ctx.lineName('수평선 60,600', true), '수평선');
+    assert.strictEqual(ctx.lineName('수평 레이 0.0000082', true), '수평 레이');
+    assert.strictEqual(ctx.lineName('1차 목표 2', true), '1차 목표 2');      // a name the user gave keeps its number
+    assert.strictEqual(ctx.lineName('98.5', true), '98.5');
+    assert.strictEqual(ctx.lineName('', true), '가격');
+    assert.strictEqual(ctx.lineName('', false), '추세선');
+    assert.strictEqual(ctx.lineName('연장선', false), '연장선');
+});

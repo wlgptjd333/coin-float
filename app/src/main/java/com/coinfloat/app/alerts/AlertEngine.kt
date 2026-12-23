@@ -17,23 +17,9 @@ data class Bar(
 
 /**
  * What fired: the candle it fired on (always the newest closed one, the one the notification is about), a short title
- * for the notification and a line of detail. `dir` is 1 for a bullish signal, -1 for a bearish one, 0 for neither;
- * `refTime` is the earlier candle the signal is about (a divergence's pivot), 0 when there is none.
+ * and the one line under it (`brief`). `dir` is 1 for a bullish signal, -1 for a bearish one, 0 for neither.
  */
-data class Signal(
-    val candleTime: Long, val key: String, val title: String, val detail: String, val marker: String,
-    val dir: Int = 0, val refTime: Long = 0,
-    /** One short line for the notification (the detail stays for the history); empty: the detail's first part. */
-    val brief: String = ""
-) {
-    val notifyText: String get() = brief.ifEmpty { shortLine(detail) }
-
-    companion object {
-        /** The detail's first line, without a closing "(...)" and with at most two " · " parts. */
-        fun shortLine(detail: String): String =
-            detail.substringBefore('\n').replace(Regex("""\s*\([^()]*\)$"""), "").split(" · ").take(2).joinToString(" · ")
-    }
-}
+data class Signal(val candleTime: Long, val key: String, val title: String, val brief: String, val dir: Int = 0)
 
 /**
  * Indicator math and the conditions, written like Pine's built-ins so the results match TradingView:
@@ -165,7 +151,7 @@ object AlertEngine {
                 if (hit != null) return Signal(
                     bars[n - 1].openTime, "div-bull-${bars[q].openTime}-${bars[p].openTime}",
                     "$name${if (hit == "히든") " 히든" else ""} 상승 다이버전스",
-                    bullText, "$name↑", dir = 1, refTime = bars[p].openTime, brief = bullText
+                    brief = bullText, dir = 1
                 )
             }
         }
@@ -185,7 +171,7 @@ object AlertEngine {
                 if (hit != null) return Signal(
                     bars[n - 1].openTime, "div-bear-${bars[q].openTime}-${bars[p].openTime}",
                     "$name${if (hit == "히든") " 히든" else ""} 하락 다이버전스",
-                    bearText, "$name↓", dir = -1, refTime = bars[p].openTime, brief = bearText
+                    brief = bearText, dir = -1
                 )
             }
         }
@@ -214,8 +200,7 @@ object AlertEngine {
         val ratio = last.volume / avg
         val move = "${if (green) "+" else "-"}${fmt2(body)}%"
         return Signal(last.openTime, "vol-${last.openTime}", "거래량 ${fmt1(ratio)}배",
-            "${if (green) "양봉" else "음봉"} $move · 직전 ${len}봉 평균 대비 ${fmt1(ratio)}배", "V×${fmt1(ratio)}", dir = if (green) 1 else -1,
-            brief = "$move · ${fmtP(last.close)}")
+            brief = "$move · ${fmtP(last.close)}", dir = if (green) 1 else -1)
     }
 
     private fun barDeltaPct(b: Bar): Double = if (b.volume > 0.0) (2.0 * b.takerBuy - b.volume) / b.volume else 0.0
@@ -265,22 +250,17 @@ object AlertEngine {
         val rng = last.high - last.low
         if (avg <= 0 || rng <= 0 || last.volume < mult * avg || last.open <= 0 || rng / last.open * 100 < minRange) return null
         val r14 = if (rsiFilter) rsi14Last(bars) else Double.NaN
-        val ratio = last.volume / avg
         val back = if (low) (last.close - last.low) / rng else 0.0
         // with both sides on, a low that fails the RSI check still leaves the high side to look at
         if (low && last.low < lo && back >= wick && (!rsiFilter || (!r14.isNaN() && r14 < 35.0))) {
-            val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
             return Signal(last.openTime, "exh-low-${last.openTime}", "저점 소진",
-                "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 찍고 꼬리 ${Math.round(back * 100)}% 회복해 ${fmtP(last.close)}에서 마감$rsiNote",
-                "소진↑", dir = 1, brief = "${fmtP(last.low)} 찍고 ${Math.round(back * 100)}% 반등")
+                brief = "${fmtP(last.low)} 찍고 ${Math.round(back * 100)}% 반등", dir = 1)
         }
         val down = if (high) (last.high - last.close) / rng else 0.0
         if (high && last.high > hi && down >= wick) {
             if (rsiFilter && (r14.isNaN() || r14 <= 65.0)) return null
-            val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
             return Signal(last.openTime, "exh-high-${last.openTime}", "고점 소진",
-                "거래량 평균의 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 찍고 꼬리 ${Math.round(down * 100)}% 밀려 ${fmtP(last.close)}에서 마감$rsiNote",
-                "소진↓", dir = -1, brief = "${fmtP(last.high)} 찍고 ${Math.round(down * 100)}% 반락")
+                brief = "${fmtP(last.high)} 찍고 ${Math.round(down * 100)}% 반락", dir = -1)
         }
         return null
     }
@@ -316,29 +296,18 @@ object AlertEngine {
         val trend = if (emaFilter) ema200Trend(bars) else Double.NaN
         // When emaFilter is enabled, fail closed if < 200 closed bars are available (matches edge.js).
         val emaOk = !emaFilter || (!trend.isNaN() && last.close > trend)
-        val emaNote = if (emaFilter && !trend.isNaN()) " · EMA200 위" else ""
 
         if (high && last.high > hi && dp > 0.0 && dp >= hi90) {
             if (rsiFilter && (r14.isNaN() || r14 <= 70.0)) return null
             if (!emaOk) return null
-            val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
-            return Signal(
-                last.openTime, "sc-buy-${last.openTime}",
-                "매수 폭발",
-                "델타 상위 10%(+${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신고가 ${fmtP(last.high)} 돌파$rsiNote$emaNote",
-                "매수폭발↑", dir = 1, brief = "신고가 ${fmtP(last.high)} · 거래량 ${fmt1(ratio)}배"
-            )
+            return Signal(last.openTime, "sc-buy-${last.openTime}", "매수 폭발",
+                brief = "신고가 ${fmtP(last.high)} · 거래량 ${fmt1(ratio)}배", dir = 1)
         }
         if (low && last.low < lo && dp < 0.0 && dp <= lo10) {
             if (rsiFilter && (r14.isNaN() || r14 >= 30.0)) return null
             if (!emaOk) return null
-            val rsiNote = if (rsiFilter) " · RSI ${Math.round(r14)}" else ""
-            return Signal(
-                last.openTime, "sc-sell-${last.openTime}",
-                "투매",
-                "델타 하위 10%(${Math.round(dp * 100)}%) · 거래량 ${fmt1(ratio)}배로 ${len}봉 신저가 ${fmtP(last.low)} 투매$rsiNote$emaNote",
-                "SC↑", dir = 1, brief = "신저가 ${fmtP(last.low)} · 거래량 ${fmt1(ratio)}배"
-            )
+            return Signal(last.openTime, "sc-sell-${last.openTime}", "투매",
+                brief = "신저가 ${fmtP(last.low)} · 거래량 ${fmt1(ratio)}배", dir = 1)
         }
         return null
     }
@@ -378,13 +347,11 @@ object AlertEngine {
         for (i in n - 2 - len until n - 2) { if (i < 0) continue; hiPrev = max(hiPrev, bars[i].high); loPrev = min(loPrev, bars[i].low) }
         if (up && last.close > hi && prev.close <= hiPrev && (!emaFilter || last.close > trend)) {
             if (dq != null && !(dp > 0.0 && dp >= dq.second)) return null
-            val extra = (if (emaFilter) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 상위 10%" else "")
-            return Signal(last.openTime, "brk-up-${last.openTime}", "${len}봉 최고가 돌파", "직전 ${len}봉 최고가 ${fmtP(hi)} 위에서 마감$extra", "돌파↑", dir = 1, brief = "${fmtP(hi)} 위에서 마감")
+            return Signal(last.openTime, "brk-up-${last.openTime}", "${len}봉 최고가 돌파", brief = "${fmtP(hi)} 위에서 마감", dir = 1)
         }
         if (down && last.close < lo && prev.close >= loPrev && (!emaFilter || last.close < trend)) {
             if (dq != null && !(dp < 0.0 && dp <= dq.first)) return null
-            val extra = (if (emaFilter) " · EMA200 순방향" else "") + (if (dq != null) " · 델타 하위 10%" else "")
-            return Signal(last.openTime, "brk-dn-${last.openTime}", "${len}봉 최저가 이탈", "직전 ${len}봉 최저가 ${fmtP(lo)} 아래에서 마감$extra", "이탈↓", dir = -1, brief = "${fmtP(lo)} 아래에서 마감")
+            return Signal(last.openTime, "brk-dn-${last.openTime}", "${len}봉 최저가 이탈", brief = "${fmtP(lo)} 아래에서 마감", dir = -1)
         }
         return null
     }
@@ -395,7 +362,7 @@ object AlertEngine {
      * `from` / `to` (ms, 0 = no end) keep it to the part that is drawn: a ray runs only one way from its start, a
      * horizontal ray only right of its point. Both candles of the cross have to open inside.
      */
-    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, intervalMs: Long, up: Boolean, down: Boolean, label: String, log: Boolean = false, emaFilter: Boolean = false,
+    fun lineCross(bars: List<Bar>, t1: Long, p1: Double, t2: Long, p2: Double, up: Boolean, down: Boolean, label: String, log: Boolean = false, emaFilter: Boolean = false,
                   from: Long = 0L, to: Long = 0L): Signal? {
         val n = bars.size
         if (n < 2) return null
@@ -415,22 +382,21 @@ object AlertEngine {
         val trend = if (emaFilter) ema200Trend(bars) else Double.NaN
         if (emaFilter && trend.isNaN()) return null
         if (up && prev.close <= lPrev && last.close > lNow && (!emaFilter || last.close > trend)) {
-            val extra = if (emaFilter) " · EMA200 순방향" else ""
-            return Signal(last.openTime, "line-up-${last.openTime}", "$label 돌파", "${fmtP(lNow)} 위에서 마감$extra", "선↑", dir = 1, brief = "${fmtP(lNow)} 위에서 마감")
+            return Signal(last.openTime, "line-up-${last.openTime}", "$label 돌파", brief = "${fmtP(lNow)} 위에서 마감", dir = 1)
         }
         if (down && prev.close >= lPrev && last.close < lNow && (!emaFilter || last.close < trend)) {
-            val extra = if (emaFilter) " · EMA200 순방향" else ""
-            return Signal(last.openTime, "line-dn-${last.openTime}", "$label 이탈", "${fmtP(lNow)} 아래에서 마감$extra", "선↓", dir = -1, brief = "${fmtP(lNow)} 아래에서 마감")
+            return Signal(last.openTime, "line-dn-${last.openTime}", "$label 이탈", brief = "${fmtP(lNow)} 아래에서 마감", dir = -1)
         }
         return null
     }
 
     /**
-     * A drawn line's name in its alert title. A horizontal line's label used to carry its price ("수평선 60,600"), which
-     * the body already shows: a trailing number is dropped. Unnamed: "가격" (horizontal) or "추세선". alerts.js lineName.
+     * A drawn line's name in its alert title. The automatic label of a horizontal line used to carry its price
+     * ("수평선 60,600"), which the body already shows: that price is dropped; a name the user gave is kept whole.
+     * Unnamed: "가격" (horizontal) or "추세선". alerts.js lineName.
      */
     fun lineName(label: String, flat: Boolean): String =
-        (if (flat) label.replace(Regex("""(^|\s+)[\d.,]+$"""), "") else label).ifEmpty { if (flat) "가격" else "추세선" }
+        (if (flat) label.replace(Regex("""^(수평선|수평 레이) [\d.,]+$"""), "$1") else label).ifEmpty { if (flat) "가격" else "추세선" }
 
     /**
      * Bollinger bands like ta.bb: SMA and the population standard deviation of the closes. The deviation is worked
@@ -472,31 +438,31 @@ object AlertEngine {
         when (cond) {
             "rsi" -> {
                 val r = rsi(close, len)
-                if (up && crossUp(r[a], r[z], lvl, lvl)) return Signal(t, "rsi-up-$t", "RSI ${fmtP(lvl)} 돌파", "RSI ${fmt1(r[a])} → ${fmt1(r[z])}", "RSI↑", dir = 1, brief = "${fmt1(r[a])} → ${fmt1(r[z])}")
-                if (down && crossDn(r[a], r[z], lvl, lvl)) return Signal(t, "rsi-dn-$t", "RSI ${fmtP(lvl)} 이탈", "RSI ${fmt1(r[a])} → ${fmt1(r[z])}", "RSI↓", dir = -1, brief = "${fmt1(r[a])} → ${fmt1(r[z])}")
+                if (up && crossUp(r[a], r[z], lvl, lvl)) return Signal(t, "rsi-up-$t", "RSI ${fmtP(lvl)} 돌파", brief = "${fmt1(r[a])} → ${fmt1(r[z])}", dir = 1)
+                if (down && crossDn(r[a], r[z], lvl, lvl)) return Signal(t, "rsi-dn-$t", "RSI ${fmtP(lvl)} 이탈", brief = "${fmt1(r[a])} → ${fmt1(r[z])}", dir = -1)
             }
             "pma" -> {
                 val m = avg(len)
-                if (up && crossUp(close[a], close[z], m[a], m[z])) return Signal(t, "pma-up-$t", "$maName$len 돌파", "$maName$len ${fmtP(m[z])} 위에서 마감", "$maName↑", dir = 1, brief = "${fmtP(m[z])} 위에서 마감")
-                if (down && crossDn(close[a], close[z], m[a], m[z])) return Signal(t, "pma-dn-$t", "$maName$len 이탈", "$maName$len ${fmtP(m[z])} 아래에서 마감", "$maName↓", dir = -1, brief = "${fmtP(m[z])} 아래에서 마감")
+                if (up && crossUp(close[a], close[z], m[a], m[z])) return Signal(t, "pma-up-$t", "$maName$len 돌파", brief = "${fmtP(m[z])} 위에서 마감", dir = 1)
+                if (down && crossDn(close[a], close[z], m[a], m[z])) return Signal(t, "pma-dn-$t", "$maName$len 이탈", brief = "${fmtP(m[z])} 아래에서 마감", dir = -1)
             }
             "mama" -> {
                 val f = avg(len)
                 val s = avg(len2)
-                if (up && crossUp(f[a], f[z], s[a], s[z])) return Signal(t, "mama-up-$t", "골든 크로스", "$maName$len ${fmtP(f[z])} · $maName$len2 ${fmtP(s[z])}", "골든", dir = 1, brief = "$maName$len · $maName$len2 · ${fmtP(f[z])}")
-                if (down && crossDn(f[a], f[z], s[a], s[z])) return Signal(t, "mama-dn-$t", "데드 크로스", "$maName$len ${fmtP(f[z])} · $maName$len2 ${fmtP(s[z])}", "데드", dir = -1, brief = "$maName$len · $maName$len2 · ${fmtP(f[z])}")
+                if (up && crossUp(f[a], f[z], s[a], s[z])) return Signal(t, "mama-up-$t", "골든 크로스", brief = "$maName$len · $maName$len2 · ${fmtP(f[z])}", dir = 1)
+                if (down && crossDn(f[a], f[z], s[a], s[z])) return Signal(t, "mama-dn-$t", "데드 크로스", brief = "$maName$len · $maName$len2 · ${fmtP(f[z])}", dir = -1)
             }
             "macd", "macd0" -> {
                 val (m, sg) = macd(close)
                 val ref = if (cond == "macd") sg else DoubleArray(n) { 0.0 }
                 val what = if (cond == "macd") "시그널" else "0선"
-                if (up && crossUp(m[a], m[z], ref[a], ref[z])) return Signal(t, "$cond-up-$t", "MACD $what 돌파", "MACD ${fmtP(m[z])}", "MACD↑", dir = 1)
-                if (down && crossDn(m[a], m[z], ref[a], ref[z])) return Signal(t, "$cond-dn-$t", "MACD $what 이탈", "MACD ${fmtP(m[z])}", "MACD↓", dir = -1)
+                if (up && crossUp(m[a], m[z], ref[a], ref[z])) return Signal(t, "$cond-up-$t", "MACD $what 돌파", brief = "MACD ${fmtP(m[z])}", dir = 1)
+                if (down && crossDn(m[a], m[z], ref[a], ref[z])) return Signal(t, "$cond-dn-$t", "MACD $what 이탈", brief = "MACD ${fmtP(m[z])}", dir = -1)
             }
             "bb" -> {
                 val (u, l) = bollinger(close, len, bbm, from = a)
-                if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bb-up-$t", "볼린저 밴드 돌파", "상단 ${fmtP(u[z])} 위에서 마감", "BB↑", dir = 1)
-                if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bb-dn-$t", "볼린저 밴드 이탈", "하단 ${fmtP(l[z])} 아래에서 마감", "BB↓", dir = -1)
+                if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bb-up-$t", "볼린저 밴드 돌파", brief = "상단 ${fmtP(u[z])} 위에서 마감", dir = 1)
+                if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bb-dn-$t", "볼린저 밴드 이탈", brief = "하단 ${fmtP(l[z])} 아래에서 마감", dir = -1)
             }
             "bbsq" -> {
                 if (n < max(len, 100) + 2) return null
@@ -517,8 +483,8 @@ object AlertEngine {
                 for (i in max(0, z - 20) until z) volSum += bars[i].volume
                 val avgVol = volSum / min(20, z)
                 if (avgVol <= 0 || bars[z].volume < 1.5 * avgVol) return null
-                if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bbsq-up-$t", "볼린저 스퀴즈 돌파", "변동성 수축 후 거래량 동반 상단 ${fmtP(u[z])} 위에서 마감", "스퀴즈↑", dir = 1, brief = "상단 ${fmtP(u[z])} 위에서 마감")
-                if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bbsq-dn-$t", "볼린저 스퀴즈 이탈", "변동성 수축 후 거래량 동반 하단 ${fmtP(l[z])} 아래에서 마감", "스퀴즈↓", dir = -1, brief = "하단 ${fmtP(l[z])} 아래에서 마감")
+                if (up && crossUp(close[a], close[z], u[a], u[z])) return Signal(t, "bbsq-up-$t", "볼린저 스퀴즈 돌파", brief = "상단 ${fmtP(u[z])} 위에서 마감", dir = 1)
+                if (down && crossDn(close[a], close[z], l[a], l[z])) return Signal(t, "bbsq-dn-$t", "볼린저 스퀴즈 이탈", brief = "하단 ${fmtP(l[z])} 아래에서 마감", dir = -1)
             }
         }
         return null
