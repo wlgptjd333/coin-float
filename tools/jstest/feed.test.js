@@ -122,7 +122,7 @@ test('order book: a chain that keeps breaking is asked for again further and fur
 
 test('data repaint: dropped when another repaint drew both layers meanwhile, kept when only one was drawn', function () {
     var c = clock(), redraws = 0;
-    var ctx = vm.createContext({ Date: c.Date, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout, Math: Math, active: true, layers: { bottom: [], top: [] } });
+    var ctx = vm.createContext({ Date: c.Date, setTimeout: c.setTimeout, clearTimeout: c.clearTimeout, Math: Math, active: true, layers: { bottom: [], top: [] }, klineLast: 0, klineMinMs: function () { return 400; } });
     vm.runInContext(between('chart.js', 'var DATA_REDRAW_MS', 'function addLayer(') + '\nthis.req = requestDataRedraw; this.painted = layerPainted;', ctx);
     ctx.redrawLayers = function () { redraws++; };
     ctx.req(); ctx.painted('bottom'); ctx.painted('top');               // a live candle repainted the chart
@@ -134,4 +134,13 @@ test('data repaint: dropped when another repaint drew both layers meanwhile, kep
     ctx.req(); ctx.painted('top');                                      // a light repaint of one layer only
     c.advance(1000);
     assert.equal(redraws, 2, 'kept when the other layer was not drawn');
+    // live candles every 400 ms and trades all the time: the candle's own repaint shows them, no extra one in between
+    for (var k = 0; k < 50; k++) {
+        if (k % 4 === 0) { ctx.klineLast = c.Date.now(); ctx.painted('bottom'); ctx.painted('top'); }
+        ctx.req(); c.advance(100);
+    }
+    assert.equal(redraws, 2, 'no repaint between two live candles');
+    c.advance(1000); assert.equal(redraws, 3, 'a candle that stays away: drawn by the timer');
+    ctx.klineMinMs = function () { return 2000; }; ctx.klineLast = c.Date.now(); ctx.req();
+    c.advance(500); assert.equal(redraws, 4, 'a slow candle setting never holds the data longer than half a second');
 });
