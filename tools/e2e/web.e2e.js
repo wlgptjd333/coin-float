@@ -170,6 +170,27 @@ test('web: a return visit does not download the first 1,500 candles that the cha
   } finally { await o.browser.close(); }
 });
 
+test('web: with the site\'s storage blocked (reading indexedDB or localStorage throws), the chart still loads', async () => {
+  const o = await open({ wait: 50, init: () => {
+    for (const k of ['indexedDB', 'localStorage', 'sessionStorage']) Object.defineProperty(window, k, { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });
+  } });
+  try {
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length >= 1500 && window.__cf.fresh, null, { timeout: 10000 });
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('web: an IndexedDB that never answers, or fails to open, still lets the chart load without its saved copy', async () => {
+  for (const init of [() => { indexedDB.open = function () { return {}; }; },
+    () => { indexedDB.open = function () { const r = {}; setTimeout(() => { r.error = new DOMException('denied', 'InvalidStateError'); if (r.onerror) r.onerror({ target: r, preventDefault() {} }); }, 5); return r; }; }]) {
+    const o = await open({ wait: 50, init });
+    try {
+      await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length >= 1500 && window.__cf.fresh, null, { timeout: 10000 });
+      assert.deepStrictEqual(o.errors, []);
+    } finally { await o.browser.close(); }
+  }
+});
+
 test('web: coin search shows Binance\'s coins when Hyperliquid does not answer', async () => {
   // Hyperliquid answers only after 25 s (a stalled connection); Binance at once
   const o = await open({ wait: 50, latency: url => /hyperliquid/.test(url) ? 25000 : 0 });

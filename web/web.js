@@ -429,9 +429,12 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
     // since, so this answer (1,500 candles, about 200 KB) went unused on every visit after the first. The copy is looked up
     // here too, with chart.js's test for using it (a Binance coin, not monthly, at least 30 candles, at most TAIL_MAX = 500
     // candles behind), and then the request is called off. No copy, or chart.js took the answer first: nothing changes.
-    if (iv === '1M' || !ctl || !window.indexedDB) return;
+    if (iv === '1M' || !ctl) return;
     var SECS = { '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '8h': 28800, '12h': 43200, '1d': 86400, '3d': 259200, '1w': 604800 };
+    // storage blocked for the site (Firefox with cookies off): even reading window.indexedDB throws. Outside this try it
+    // stopped the rest of web.js, so the chart never loaded at all.
     try {
+        if (!window.indexedDB) return;
         var or = indexedDB.open('cf_bars', 1);
         or.onupgradeneeded = function () { or.transaction.abort(); };   // no copies yet: creating the store is chart.js's
         or.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); };
