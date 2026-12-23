@@ -205,7 +205,7 @@ CF.defineSettings('liqmap', {
 // =====================================================================================================
 var OI_PERIOD = { '1m': '5m', '3m': '5m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '12h': '12h', '1d': '1d', '3d': '1d', '1w': '1d', '1M': '1d' };
 var PERIOD_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '12h': 43200, '1d': 86400 };
-var oi = { pts: [], lv: [], timer: null, seq: 0, period: '15m', lastT: 0, lastVal: null, prevVal: null, key: '', newest: 0, whole: false };
+var oi = { pts: [], lv: [], timer: null, seq: 0, lastT: 0, lastVal: null, prevVal: null, key: '', newest: 0, whole: false };
 // Coming back to the app, the coin or the interval downloaded the 500 samples (and on short intervals up to 8 pages of
 // Bybit's older ones) every time. Binance adds one sample per period, stamped with the period's start: while the kept
 // history already holds the sample of the period we are in, the exchange has nothing newer, and it is used again.
@@ -247,10 +247,9 @@ function closeAt(cs, t) {                            // close of the candle that
     while (lo <= hi) { var m = (lo + hi) >> 1; if (cs[m].time <= t) { best = m; lo = m + 1; } else hi = m - 1; }
     return best >= 0 ? cs[best].close : 0;
 }
-CF.oiOlder = oiOlder;
 // The pane shares the time scale with the candles, so every sample is snapped onto the candle that contains it; samples
 // outside the loaded candles (or off the candle grid) would otherwise insert extra bars and shift all overlays.
-// History samples plus the live ones (one per candle, every 10 s while the chart is open), oldest first. On 1m / 3m charts
+// History samples plus the live ones (one per candle, polled every 20-60 s while the chart is open), oldest first. On 1m / 3m charts
 // the history is 5-minute, so the live samples are what give those candles their own OI.
 function oiAll() {
     if (!oi.lv.length) return oi.pts;
@@ -330,7 +329,7 @@ CF.registerSub('oi', {
 CF.registerFeature('oi', {
     byInterval: true,
     start: function () {
-        var sym = CF.symbol(), seq = ++oi.seq, per = oi.period = OI_PERIOD[CF.interval()] || '1h', step = PERIOD_SEC[per] || 3600;
+        var sym = CF.symbol(), seq = ++oi.seq, per = OI_PERIOD[CF.interval()] || '1h', step = PERIOD_SEC[per] || 3600;
         var key = sym + '|' + per, k = OI_KEEP.get(key);
         oi.pts = []; oi.lv = []; oi.key = key; oi.newest = 0; oi.whole = false; oi.fails = 0; oi.retryAt = 0; oi.histBusy = false;
         if (k && k.newest === Math.floor(Date.now() / 1000 / step) * step) {
@@ -964,7 +963,7 @@ function liqXStart() {
     liqXStop();
     if (!CF.S('liq').xex) return;
     var sym = CF.symbol();
-    Object.keys(LIQ_X).forEach(function (id) { liq.st[id] = 'wait'; var c = LIQ_X[id](sym); if (c) { if (!liq.x[id]) liq.x[id] = c; } else liq.st[id] = 'none'; });
+    Object.keys(LIQ_X).forEach(function (id) { liq.st[id] = 'wait'; var c = LIQ_X[id](sym); if (c) liq.x[id] = c; else liq.st[id] = 'none'; });
 }
 function liqXStop() {
     Object.keys(liq.x).forEach(function (id) { try { liq.x[id].close(); } catch (e) { /* ignore */ } });
@@ -1170,7 +1169,7 @@ CF.registerFeature('trades', {
             take(d);
         });
         // Seed with the last 1,000 trades: the automatic threshold is known at once and the last minutes' big orders
-        // show right away, instead of an empty chart until 200 orders have streamed in.
+        // show right away, instead of an empty chart until enough orders have streamed in.
         getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + encodeURIComponent(sym) + '&limit=1000')
             .then(function (rows) {
                 if (gen !== big.gen || !Array.isArray(rows)) return;
@@ -1380,7 +1379,7 @@ streams.pub.hooks.push(function () {                                          //
 // Bybit (1000 levels) and OKX (400 levels) books of the same perpetual, in Binance price / coin units. Added to the depth
 // bars, the walls, the heatmap and the ±% totals when "합산" is on: one exchange shows only part of the liquidity that
 // actually stops a move (BTC: Binance has a bit under half of it).
-var XB = { want: false, sym: null, books: {}, conns: {}, st: {}, ver: 0 };
+var XB = { sym: null, books: {}, conns: {}, st: {}, ver: 0 };
 function xbBook(id) { var b = XB.books[id]; if (!b) b = XB.books[id] = { bids: new Map(), asks: new Map(), ok: false }; return b; }
 function xbApply(map, rows, pm, qm) {
     if (!rows) return;
@@ -1482,7 +1481,7 @@ XB.sync = function () {
         if (!feeds[id]) return;
         if (XB.conns[id] || XB.st[id] === 'none' || XB.st[id] === 'mismatch') return;
         XB.st[id] = 'wait'; var c = XB_FEEDS[id](sym);
-        if (c) { if (!XB.conns[id]) XB.conns[id] = c; } else XB.st[id] = 'none';
+        if (c) XB.conns[id] = c; else XB.st[id] = 'none';
     });
 };
 XB.stop = function () {
@@ -1797,13 +1796,13 @@ CF.registerFeature('depth', {
 });
 
 // ---- heatmap ------------------------------------------------------------------------------------------------------------
-// Each ~1.5 s the resting liquidity per price cell is sampled into one pixel column of an off-screen canvas. The canvas
+// Every Heat.dt seconds the resting liquidity per price cell is sampled into one pixel column of an off-screen canvas. The canvas
 // is stretched over the chart (time → x, price → y), so panning/zooming is a single drawImage call. Raw intensities are
 // kept per column, so palette/sensitivity changes recolor the whole history, and a price re-centering keeps it too.
 // One column every 10 s whatever the candle interval, kept per coin (not per interval) for 12 hours: it used to take a
 // column every interval/30 (2 min on 1h) and start over on every interval switch, so a 1h chart showed only a sliver
 // next to the last candle. Binance has no order-book history: the map exists only for the time the chart was open.
-var Heat = { COLS: 4320, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 1.5, cols: 0, med: 0, timer: null, off: null, buf: [] };
+var Heat = { COLS: 4320, ROWS: 320, cv: null, cx: null, low: 0, high: 0, step: 0, t0: 0, dt: 10, cols: 0, med: 0, timer: null, off: null, buf: [] };
 var HEAT_PAL = {
     fire: [[0.04, 24, 38, 105, 42], [0.28, 16, 118, 196, 105], [0.55, 0, 208, 198, 155], [0.8, 255, 205, 30, 205], [1, 255, 110, 48, 235]],
     violet: [[0.04, 48, 35, 115, 45], [0.3, 98, 52, 185, 115], [0.65, 178, 58, 225, 175], [1, 245, 155, 255, 235]],
@@ -1835,10 +1834,16 @@ function heatRegrid() {
     Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = []; Heat.savedCols = null;
     Heat.key = heatKey();
     Heat.last = 0;
-    var key = Heat.key, seq = ++Heat.seq;
+    heatResume();
+}
+// the stored map of Heat.key drawn, then sampling goes on. Its own sequence (Heat.lseq): a range change used to take a new
+// Heat.seq for its read, which is the running sampler's (heatTick, Heat.wake), and the heatmap stopped for good until the
+// feature was started again.
+function heatResume() {
+    var key = Heat.key, ls = Heat.lseq = (Heat.lseq || 0) + 1;
     Heat.loading = true;
     heatLoad(key).then(function (rec) {
-        if (Heat.seq !== seq || Heat.key !== key || !Heat.timer) return;
+        if (Heat.lseq !== ls || Heat.key !== key || !Heat.timer) return;      // stopped or switched meanwhile
         if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
         Heat.loading = false;
         if (Heat.wake) Heat.wake();
@@ -1962,7 +1967,7 @@ function paintHeat(ctx, w, h) {
     var a = cfg.opacity / 100;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
     ctx.imageSmoothingEnabled = true;
-    var ext = cfg.ext || (cfg.extend === false ? 'off' : 'short');
+    var ext = cfg.ext;
     if (ext !== 'off' && x1 < w) {
         var rightW = CF.sideBars(w).r;                                       // the side bars drawn on the right
         var avail = ext === 'full' ? w - x1 : Math.max(0, w - rightW - x1);
@@ -1995,11 +2000,11 @@ function paintHeat(ctx, w, h) {
 }
 // ---- heatmap history across pauses and restarts ------------------------------------------------------------------------
 // The map only exists while the page records it (Binance has no order-book history), and leaving the chart stops the
-// order-book stream to save battery. It used to start empty again on every return and took minutes to fill (one column
-// per 1.5-20 s). Now the columns are kept on the device (IndexedDB) per coin and interval: the 6 most recent maps, up to
-// 6 hours old. On return the stored map is drawn at once and the time away is filled with empty columns, then live
-// columns continue. ≤ 384 KB per map (1200 columns × 320 rows, one byte per cell).
-function heatKey() { return CF.symbol() + '|10|' + CF.S('heat').range; }
+// order-book stream to save battery. It used to start empty again on every return and took minutes to fill. Now the
+// columns are kept on the device (IndexedDB) per coin and price range: the 6 most recent maps, up to 12 hours old. On
+// return the stored map is drawn at once and the time away is filled with empty columns, then live columns continue.
+// About 1.4 MB per full map (4320 columns × 320 rows, one byte per cell).
+function heatKey() { return CF.symbol() + '|' + Heat.dt + '|' + CF.S('heat').range; }
 var HEAT_KEEP_MS = 12 * 3600 * 1000, HEAT_MAX_MAPS = 6, HEAT_IDX = 'heatIdx', heatDbP = null;
 function heatDb() {
     if (!heatDbP) heatDbP = new Promise(function (res, rej) {
@@ -2060,13 +2065,11 @@ function heatRestore(rec) {
 // time), and the restart only saved the whole map (about 1.4 MB) to the phone's storage, read it back and rebuilt it.
 CF.registerFeature('heat', {
     start: function () {
-        Heat.dt = 10;
         var seq = Heat.seq = (Heat.seq || 0) + 1;
         Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = [];
-        Heat.key = heatKey(); Heat.savedCols = null; Heat.loading = true;
+        Heat.key = heatKey(); Heat.savedCols = null;
         Heat.off = CF.layer('bottom', paintHeat);
         Heat.last = 0;                                                         // first column as soon as the book is ready, then every dt
-        var key = Heat.key;
         function heatTick() {
             if (!Heat.timer || !Heat.key || Heat.seq !== seq) return;
             var n = Date.now(), stepMs = Heat.dt * 1000, nextMs = stepMs;
@@ -2080,13 +2083,8 @@ CF.registerFeature('heat', {
             Heat.timer = setTimeout(heatTick, nextMs);
         }
         Heat.wake = function () { if (Heat.timer && Heat.seq === seq) { clearTimeout(Heat.timer); Heat.timer = setTimeout(heatTick, 100); } };
-        heatLoad(key).then(function (rec) {
-            if (Heat.seq !== seq || Heat.key !== key || !Heat.timer) return;     // stopped or switched meanwhile
-            if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
-            Heat.loading = false;
-            Heat.wake();
-        });
         Heat.timer = setTimeout(heatTick, 1000);
+        heatResume();
         Book.start();                                                          // after the timer: a book handed back settles the deep book (heatDeep) at once
         XB.sync();                                                             // the deep book for far prices
     },
@@ -2135,7 +2133,7 @@ function modelLiq(oiRows, kl, lsRows) {
     lv.forEach(function (c) { if (c.L > 0 || c.S > 0) out.push(c); });
     return out.sort(function (a, b) { return a.price - b.price; });
 }
-var lmap = { levels: [], seq: 0, timer: null, off: null, ready: false };
+var lmap = { levels: [], seq: 0, timer: null, off: null };
 var LIQ_COL = '#38BDF8';
 function lmBarCol(cfg, c) {
     var pal = cfg.palette || 'cyan';
@@ -2301,7 +2299,7 @@ function loadLiqMap() {
         });
         // a paint between the request and its answer cached the old levels' sweep and ranking under the new seq: with the
         // price unchanged since (a quiet market) the keys matched again and the old model stayed on screen
-        lmap.levels = modelLiq(oiRows, kl, ls); lmap.ready = true; lmap.swKey = null; lmap.swRes = null; lmap.hotCache = null;
+        lmap.levels = modelLiq(oiRows, kl, ls); lmap.swKey = null; lmap.swRes = null; lmap.hotCache = null;
         lmap.end = kl.length ? Math.max(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym;
         LM_KEEP.set(sym, { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end });
         CF.redraw();
@@ -2341,7 +2339,7 @@ CF.registerFeature('liqmap', {
         lmap.off = CF.layer('top', paintLiqMap);
         var k = LM_KEEP.get(CF.symbol()), age = k ? Date.now() - k.at : Infinity;
         if (age >= 0 && age < LMAP_MS) {
-            lmap.levels = k.levels; lmap.end = k.end; lmap.sym = k.sym; lmap.ready = true;
+            lmap.levels = k.levels; lmap.end = k.end; lmap.sym = k.sym;
             lmap.lo = k.lo != null ? k.lo : Infinity; lmap.hi = k.hi != null ? k.hi : -Infinity;
             CF.redraw();
         } else { loadLiqMap(); age = 0; }
@@ -2573,7 +2571,7 @@ CF.defineSettings('lsr', {
         { k: 'taker', t: 'bool', label: '시장가 매수 / 매도 체결 비율', def: false }
     ]
 });
-var lsr = { acc: [], top: [], taker: [], period: '1h', timer: 0, seq: 0, of: '' };
+var lsr = { acc: [], top: [], taker: [], timer: 0, seq: 0, of: '' };
 function lsrPoints(list) {
     var out = [], lastT = null;
     list.forEach(function (p) { var t = candleStartOf(p.t); if (t == null) return; if (t === lastT) out[out.length - 1].value = p.v; else { out.push({ time: t, value: p.v }); lastT = t; } });
@@ -2583,14 +2581,26 @@ function lsrPoints(list) {
 // two new ones had come. It now asks only for the rows from the last one kept on, and keeps what the full answer would
 // hold: the newest LSR_ROWS of the last 30 days (Binance keeps no more).
 var LSR_ROWS = 500;
+// Coming back to the app (or to the coin, or the interval) restarted the pane with nothing, and all 1,500 rows were
+// downloaded again on every return. The rows of the last 4 coins and periods are kept: drawn at once on the way back,
+// completed by the rows since (as the refresh does), and not asked for at all while each line already holds the sample
+// of the period we are in (the exchange has nothing newer yet).
+var LSR_KEEP = keepBox(4);
 function lsrMerge(kept, rows, nowSec) {
     var from = rows.length ? rows[0].t : Infinity, cut = nowSec - 30 * 86400;
     var out = kept.filter(function (p) { return p.t < from && p.t >= cut; }).concat(rows);
     return out.length > LSR_ROWS ? out.slice(out.length - LSR_ROWS) : out;
 }
 function lsrLoad() {
-    var sym = CF.symbol(), seq = ++lsr.seq, per = lsr.period = OI_PERIOD[CF.interval()] || '1h', of = sym + '|' + per, step = PERIOD_SEC[per] || 3600;
-    if (lsr.of !== of) { lsr.of = of; lsr.acc = []; lsr.top = []; lsr.taker = []; }
+    var sym = CF.symbol(), seq = ++lsr.seq, per = OI_PERIOD[CF.interval()] || '1h', of = sym + '|' + per, step = PERIOD_SEC[per] || 3600;
+    if (lsr.of !== of) {
+        var k = LSR_KEEP.get(of), cur = Math.floor(Date.now() / 1000 / step) * step;
+        lsr.of = of; lsr.acc = k ? k.acc : []; lsr.top = k ? k.top : []; lsr.taker = k ? k.taker : [];
+        if (k) {
+            CF.refreshSub('lsr');
+            if (['acc', 'top', 'taker'].every(function (n) { var l = lsr[n]; return l.length && l[l.length - 1].t === cur; })) return;
+        }
+    }
     function get(path, key, field) {
         var kept = lsr[key], last = kept.length ? kept[kept.length - 1].t : 0, missed = last ? Math.ceil((Date.now() / 1000 - last) / step) : Infinity;
         var tail = missed >= 0 && missed < LSR_ROWS - 10;
@@ -2632,7 +2642,10 @@ CF.registerSub('lsr', {
 CF.registerFeature('lsr', {
     byInterval: true,
     start: function () { lsrLoad(); lsr.timer = setInterval(function () { if (!document.hidden && CF.active()) lsrLoad(); }, 5 * 60000); },
-    stop: function () { lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; lsr.of = ''; }
+    stop: function () {
+        if (lsr.of && (lsr.acc.length || lsr.top.length || lsr.taker.length)) LSR_KEEP.set(lsr.of, { acc: lsr.acc, top: lsr.top, taker: lsr.taker });
+        lsr.seq++; clearInterval(lsr.timer); lsr.timer = 0; lsr.acc = []; lsr.top = []; lsr.taker = []; lsr.of = '';
+    }
 });
 
 window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, big: big, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, fund: fund, fundLoad: fundLoad, lsr: lsr, lsrLoad: lsrLoad, lsrMerge: lsrMerge, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
