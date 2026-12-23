@@ -98,7 +98,9 @@ function nativeRefresh() {
             if (stale(s)) { rej(new Error('로그인을 확인하지 못했어요')); return; }
             if (!ok) {
                 if (j && j.invalid) forget();
-                rej(new Error('로그인을 확인하지 못했어요'));
+                var e = new Error('로그인을 확인하지 못했어요');
+                if (j && j.offline) e.offline = true;          // no connection, the same as the web's own fetch failing
+                rej(e);
                 return;
             }
             idToken = j.id_token; idExpires = Date.now() + (+j.expires_in || 3600) * 1000;
@@ -357,7 +359,7 @@ function saveState() { lsSet(STATE_KEY, state); }
 // fetch() rejects with a TypeError ("Failed to fetch", "Load failed", "NetworkError ...") when there is no connection:
 // the browser's English words were shown as the sync status and in the toast
 // A request that ran out of time (CF.fetch's "timeout") is the same thing to the user.
-function offline(e) { return (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '')) || !!(e && e.message === 'timeout'); }
+function offline(e) { return (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '')) || !!(e && (e.message === 'timeout' || e.offline)); }
 // a full storage (the browser's own English words, like a lost connection's)
 function quotaFull(e) { return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22); }
 function errText(e) { return offline(e) ? '인터넷에 연결되지 않아 동기화하지 못했어요' : quotaFull(e) ? '저장 공간이 부족해 동기화하지 못했어요' : (e && e.message) || '동기화하지 못했어요'; }

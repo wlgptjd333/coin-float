@@ -267,8 +267,19 @@ object SecureAuthStore {
                 )
             }
         } catch (e: Exception) {
-            // Network errors must never sign the user out.
-            RefreshResult(false, JSONObject().put("invalid", false).put("error", e.message ?: "NETWORK").toString())
+            RefreshResult(false, failurePayload(e))
         }
     }
+
+    /**
+     * A token exchange that did not get an answer. It never signs the user out. A lost or timed-out connection is marked
+     * `offline`, as the page's own fetch failures are (cloud.js offline()): the app's sync used to read it as any other
+     * failure, so it showed "로그인을 확인하지 못했어요" where the web says it is offline, and went on to ask for a token
+     * once more for each document still to sync.
+     */
+    internal fun failurePayload(e: Exception): String = JSONObject()
+        .put("invalid", false)
+        .put("offline", e is java.io.IOException)
+        .put("error", e.message ?: "NETWORK")
+        .toString()
 }
