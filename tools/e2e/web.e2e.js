@@ -463,3 +463,21 @@ test('web: a Hyperliquid coin\'s own name (kPEPE) is in the tab title and in the
     assert.match(t[t.length - 1].msgs[0], /"coin":"kPEPE"/, t.map(r => r.msgs[0]).join(' '));
   } finally { await o.browser.close(); }
 });
+
+test('펀딩비: the predicted rate follows the mark price stream; premiumIndex is asked only while the stream is silent', async () => {
+  const socks = [];
+  const o = await open({ app: true, clock: T0, ws: ws => { if (/market\/stream|fstream/.test(ws.url())) socks.push(ws); } });
+  try {
+    const reqs = recorder(o.ctx), n = () => reqs.filter(r => /premiumIndex/.test(r.url)).length;
+    const next = Math.floor(T0 / 288e5) * 288e5 + 288e5;
+    const push = r => { const m = JSON.stringify({ stream: 'btcusdt@markPrice', data: { e: 'markPriceUpdate', s: 'BTCUSDT', p: '50000', i: '49990', r: String(r), T: next } }); socks.forEach(ws => { try { ws.send(m); } catch (e) { /* closed */ } }); };
+    await o.page.evaluate(() => window.CF.setInd('fund', true));
+    await runFor(o.page, 2000);
+    const first = n();
+    for (let i = 0; i < 50; i++) { push(0.00025); await runFor(o.page, 3000); }
+    assert.strictEqual(n(), first, 'no premiumIndex request while the stream speaks');
+    assert.strictEqual(await o.page.evaluate(() => window.__flow.fund.pred), 0.00025, 'the stream\'s rate is the one shown');
+    await runFor(o.page, 80000);
+    assert.ok(n() > first, 'asked again once the stream went quiet');
+  } finally { await o.browser.close(); }
+});

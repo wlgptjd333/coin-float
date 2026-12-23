@@ -9,6 +9,7 @@ var LS = CF.LS, S = CF.S, setCfg = CF.setCfg, defineSettings = CF.defineSettings
 var hlCoin = CF.hlCoin, hlPost = CF.hlPost, fmtPrice = CF.fmtPrice, fmtVol = CF.fmtVol, pad2 = CF.pad2;
 var noteRow = CF.noteRow, toast = CF.toast, bridge = CF.bridge, openSettings = CF.openSettings;
 var venueOf = _.venueOf, hlCoins = _.hlCoins, hlGuess = _.hlGuess;
+var markSub = CF.markSub, markUnsub = CF.markUnsub, markLast = CF.markLast;
 var netJson = CF.json, netFetch = CF.fetch;                       // requests with a time limit
 
 // ---- market summary strip under the full-screen / web bar -----------------------------------------------------------
@@ -38,7 +39,8 @@ function syncStrip() {
     var sym = want ? CF.symbol() : null;
     if (sym === ms.sym) return;
     clearTimeout(ms.timer); ms.timer = 0;
-    ms.sym = sym; ms.next = 0; ms.fr = null; ms.lo = ms.hi = 0;
+    markUnsub('strip'); ms.markSym = null;
+    ms.sym = sym; ms.next = 0; ms.fr = null; ms.lo = ms.hi = 0; ms.oiCoin = 0;
     ['ms_rng', 'ms_fund', 'ms_oi', 'ms_vol', 'ms_kp'].forEach(function (id) { msShow(id, false); });
     clearTimeout(kp.timer); kp.timer = 0; kp.sym = sym; ms.last = 0;
     if (sym && venueOf(sym) === 'bn') stripPoll(sym);
@@ -121,13 +123,20 @@ function stripRangeHl(sym) {
     clearTimeout(ms.timer);
     ms.timer = setTimeout(function () { if (ms.sym === sym) stripRangeHl(sym); }, 60000);
 }
+// Funding and the mark price come from the mark price stream, shared with the funding pane (markSub); open interest from
+// the OI pane's own poll when it is on (CF.oiLast). Each is asked for here only when no fresh one is at hand: with the OI
+// pane on and the socket up, the minute poll makes no request at all (it asked premiumIndex and openInterest every minute).
 function stripPoll(sym) {
     if (document.hidden || !CF.active()) return;
+    if (ms.markSym !== sym) { ms.markSym = sym; markSub('strip', sym, function (v) { if (ms.sym === sym) { stripFund(v.rate, v.next); if (ms.oiCoin > 0 && v.mark > 0) stripOi(ms.oiCoin * v.mark); } }); }
     var get = function (u) { return netJson('https://fapi.binance.com' + u); };
-    Promise.all([get('/fapi/v1/premiumIndex?symbol=' + sym), get('/fapi/v1/openInterest?symbol=' + sym)]).then(function (r) {
+    var mk = markLast(sym), own = CF.oiLast && CF.oiLast(sym, 70000);
+    Promise.all([mk ? { lastFundingRate: mk.rate, nextFundingTime: mk.next, markPrice: mk.mark } : get('/fapi/v1/premiumIndex?symbol=' + sym),
+                 own ? { openInterest: own.coin } : get('/fapi/v1/openInterest?symbol=' + sym)]).then(function (r) {
         if (ms.sym !== sym) return;
+        ms.oiCoin = +r[1].openInterest;
         stripFund(+r[0].lastFundingRate, +r[0].nextFundingTime);
-        stripOi(+r[1].openInterest * (+r[0].markPrice || 0));
+        stripOi(ms.oiCoin * (+r[0].markPrice || 0));
     }, function () { /* keep last values */ });
     clearTimeout(ms.timer);
     ms.timer = setTimeout(function () { if (ms.sym === sym) stripPoll(sym); }, 60000);
