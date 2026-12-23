@@ -41,7 +41,7 @@ data class ChartPalette(
     )
 
     companion object {
-        /** 상승 / 하락 색 › 테마 색 (the page sent "Theme" before 1.91.7; a saved palette may still hold it). */
+        /** 상승 / 하락 색 › 테마 색 */
         const val THEME_UPDOWN = "테마 색"
 
         val Default = ChartPalette(
@@ -113,7 +113,7 @@ object ChartTheme {
         val isDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         if (cur.light != isDark) return
         val base = if (isDark) ChartPalette.SoftDark else ChartPalette.Paper
-        val next = if (cur.upDownName == ChartPalette.THEME_UPDOWN || cur.upDownName == "Theme" || cur.up == null || cur.down == null) {
+        val next = if (cur.upDownName == ChartPalette.THEME_UPDOWN || cur.up == null || cur.down == null) {
             base
         } else {
             base.copy(up = cur.up, down = cur.down, upDownName = cur.upDownName)

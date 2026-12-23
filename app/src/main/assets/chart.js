@@ -1100,10 +1100,9 @@ function sidOpt(sid) { return sid ? { priceScaleId: sid } : {}; }
 // Panes can be reordered, merged, split, maximized or collapsed, and the layout (order, grouping, heights) is kept.
 // A member that is switched off keeps its place, so switching it back on puts it where it was.
 var subMembers = {}, mounted = [], visGroups = [];
-var REMOVED_PANES = ['bfx', 'bstat'];                            // panes of indicators that are gone (1.98, 1.99)
 var DEFAULT_PANE_LAY = { groups: [['rsi'], ['cvd', 'liq']], main: [], h: { rsi: 0.18, cvd: 0.16, liq: 0.16 }, col: { cvd: true, liq: true }, mainH: 1, max: null, auto: true };
 var paneLay = (function () {
-    var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string' && REMOVED_PANES.indexOf(k) < 0 && !/^p\d+$/.test(k); }) : []; };   // p1, p2 ...: Pine scripts (gone in 1.99)
+    var l = LS.get('paneLay', null) || DEFAULT_PANE_LAY, arr = function (a) { return Array.isArray(a) ? a.filter(function (k) { return typeof k === 'string'; }) : []; };
     return { groups: (Array.isArray(l.groups) ? l.groups : []).map(arr).filter(function (g) { return g.length; }), main: arr(l.main),
         h: l.h && typeof l.h === 'object' ? l.h : {}, col: l.col && typeof l.col === 'object' ? l.col : {}, mainH: +l.mainH || 1,
         max: typeof l.max === 'string' ? l.max : null,
@@ -5992,15 +5991,7 @@ window.CF = {
 // reset profiles one by one). A stored value equal to the OLD default is taken as "never chosen" and removed, so the new
 // default applies; any other value was the user's own choice and stays. One line per change: [flag, settings key, field, old].
 var DEFAULT_CHANGES = [
-    ['liqCountV200', 'liqmap', 'count', 6],      // 6 -> 12 bars (user, 2026-12-22: more than 6)
-    // 2026-12-22: the settings' defaults are now the 기본 profile itself. Not listed: a stored liqmap side 'left' and
-    // levels.dopen, which the 고급 profile sets on purpose.
-    ['defaultsV200', 'liqmap', 'mode', 'all'],   // the 12 largest areas instead of the whole distribution
-    ['defaultsV200', 'liqmap', 'opacity', 34],
-    ['defaultsV200', 'vol', 'opacity', 38], ['defaultsV200', 'vol', 'height', 18],
-    ['defaultsV200', 'vp', 'width', 16], ['defaultsV200', 'vp', 'opacity', 24],
-    ['defaultsV200', 'exh', 'tags', true],
-    ['defaultsV200', 'rsi', 'mid', true], ['defaultsV200', 'rsi', 'maOn', true]
+    // none yet: add [flag, settings key, field, old default] here when a default changes
 ];
 function applyDefaultChanges() {
     var todo = DEFAULT_CHANGES.filter(function (d) { return !LS.get(d[0], false); });
@@ -6025,46 +6016,8 @@ function applyDefaultChanges() {
 }
 // Boot
 // =====================================================================================================
-// What the removed features left on the phone (1.98.7 FVG · harmonics, 1.99.0 Pine Script, options expiry and levels,
-// bar stats, large trades, best bid / ask): their settings, saved scripts, pane places and profile entries. Writes only
-// when something is there.
-var GONE_IND = { bstat: 1, optexp: 1, optlv: 1, trades: 1, bidask: 1 };
-function goneKey(k) { return !!GONE_IND[k] || /^p\d+$/.test(k) || REMOVED_PANES.indexOf(k) >= 0; }
-function tidyRemoved(sets) {
-    ['pine', 'bstatJoinV1671'].forEach(function (k) { try { localStorage.removeItem('cf.' + k); } catch (e) { /* storage unavailable */ } });
-    var cfgHit = false;
-    Object.keys(GONE_IND).forEach(function (k) { if (CFGS[k]) { delete CFGS[k]; delete cfgCache[k]; cfgHit = true; } });
-    var au = CFGS.auto;
-    if (au && ('nFVG' in au || 'harm' in au)) { delete au.nFVG; delete au.harm; delete cfgCache.auto; cfgHit = true; }
-    if (cfgHit) LS.set('cfg', CFGS);
-    var hidHit = false;
-    Object.keys(hiddenInd).forEach(function (k) { if (goneKey(k)) { delete hiddenInd[k]; hidHit = true; } });
-    if (hidHit) saveHidden();
-    var keys = function (o) { var hit = false; if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { if (goneKey(k)) { delete o[k]; hit = true; } }); return hit; };
-    if (keys(paneLay.h) | keys(paneLay.col)) savePaneLay();
-    var setHit = false;
-    (sets || []).forEach(function (x) {
-        if (!x || typeof x !== 'object') return;
-        if ('pine' in x) { delete x.pine; setHit = true; }
-        if (keys(x.ind)) setHit = true;
-        if (x.cfg && typeof x.cfg === 'object') Object.keys(GONE_IND).forEach(function (k) { if (x.cfg[k]) { delete x.cfg[k]; setHit = true; } });
-        var l = x.lay;
-        if (l && typeof l === 'object') {
-            if (Array.isArray(l.groups)) {
-                var g2 = l.groups.map(function (g) { return Array.isArray(g) ? g.filter(function (k) { return !goneKey(k); }) : g; }).filter(function (g) { return !Array.isArray(g) || g.length; });
-                if (JSON.stringify(g2) !== JSON.stringify(l.groups)) { l.groups = g2; setHit = true; }
-            }
-            if (Array.isArray(l.main)) { var m2 = l.main.filter(function (k) { return !goneKey(k); }); if (m2.length !== l.main.length) { l.main = m2; setHit = true; } }
-            if (keys(l.h) | keys(l.col)) setHit = true;
-            if ('pineWith' in l) { delete l.pineWith; setHit = true; }
-        }
-    });
-    if (setHit) LS.set('indSets', sets);
-    if (cfgHit || setHit) CF.markSyncDirty();
-}
 function boot() {
     var SH = CF._sheets, IND_SETS = SH.IND_SETS, BUILTIN_SETS = SH.BUILTIN_SETS;
-    tidyRemoved(IND_SETS);
     buildRail(); buildIntervals(); refreshTypeBtn();
     $('app').classList.toggle('rail-closed', !railOpen);
     document.documentElement.style.setProperty('--bg', C.bg);

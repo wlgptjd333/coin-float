@@ -213,7 +213,6 @@ class AlertEngineTest {
         assertNull(AlertRule.fromJson(JSONObject("""{"id":"a","symbol":"btc usdt","interval":"15m","kind":"vol"}""")))
         assertNull(AlertRule.fromJson(JSONObject("""{"id":"a","symbol":"BTCUSDT","interval":"3d","kind":"vol"}""")))
         assertNull(AlertRule.fromJson(JSONObject("""{"id":"a","symbol":"BTCUSDT","interval":"15m","kind":"line","p1":0}""")))
-        assertNull(AlertRule.fromJson(JSONObject("""{"id":"a","symbol":"VAR-SOXL","interval":"15m","kind":"vol"}""")))   // Variational, removed
         val r = AlertRule.fromJson(JSONObject("""{"id":"a","symbol":"btcusdt","interval":"15m","kind":"vol","mult":999}"""))
         assertEquals("BTCUSDT", r!!.symbol)
         assertEquals(50.0, r.mult, 0.0)

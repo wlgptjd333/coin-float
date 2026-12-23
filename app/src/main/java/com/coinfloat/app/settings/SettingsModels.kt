@@ -14,18 +14,6 @@ enum class ChartSizeProfile(val label: String, val widthDp: Int, val heightDp: I
 }
 
 /** The fixed choices of versions up to 1.88: read from old settings and old synced backups only. */
-enum class RefreshRateProfile(val intervalMs: Long) {
-    FPS_10(100L),
-    FPS_5(200L),
-    FPS_2(500L),
-    FPS_1(1000L);
-
-    companion object {
-        /** The old choice closest to [ms], sent along for devices still on an older version. */
-        fun nearest(ms: Long): RefreshRateProfile = values().minByOrNull { kotlin.math.abs(it.intervalMs - ms) } ?: FPS_2
-    }
-}
-
 /**
  * How often the floating window redraws its prices, in milliseconds, picked by the user (presets or typed).
  *

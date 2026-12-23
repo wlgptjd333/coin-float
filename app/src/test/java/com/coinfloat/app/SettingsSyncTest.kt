@@ -53,15 +53,8 @@ class SettingsSyncTest {
     }
 
     @Test
-    fun `a backup from an older version brings its fixed refresh choice`() {
-        val merged = SettingsSync.merge(OverlaySettings(), JSONObject("""{"refresh":"FPS_1"}"""))
-        assertEquals(1_000L, merged.refreshMs)
-    }
-
-    @Test
-    fun `older versions get the closest fixed refresh choice`() {
-        assertEquals("FPS_1", SettingsSync.toJson(OverlaySettings(refreshMs = 15_000L)).getString("refresh"))
-        assertEquals("FPS_5", SettingsSync.toJson(OverlaySettings(refreshMs = 250L)).getString("refresh"))
+    fun `only today's fields are sent`() {
+        assertEquals(false, SettingsSync.toJson(OverlaySettings()).has("refresh"))
     }
 
     @Test

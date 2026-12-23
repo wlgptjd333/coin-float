@@ -124,11 +124,8 @@ test('a contract the app does not list (or an old app without the call): as on t
     assert.equal(broken.asks.length, 1);
 });
 
-test('in the app the ticks map is not kept on the page: an old copy is dropped, a downloaded one lives for the session', async function () {
-    var old = { 'cf.ofTicks': '{"at":1,"m":{}}', 'cf.ofBin': '{}' };
-    var m = ctx({ binanceTick: function () { return ''; } }, old); m.ok();
-    assert.equal(old['cf.ofTicks'], undefined, 'the old copy is gone');
-    assert.equal(old['cf.ofBin'], '{}', 'nothing else touched');
+test('in the app the ticks map is not kept on the page: a downloaded one lives for the session', async function () {
+    var m = ctx({ binanceTick: function () { return ''; } }, {}); m.ok();
     assert.equal(await m.c.tickFor('BTCUSDT'), 2);
     assert.equal(m.store.ofTicks, undefined, 'not written back');
     m.tick(60000);

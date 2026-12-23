@@ -201,8 +201,7 @@ defineSettings('watch', {
     ]
 });
 var wt = { live: false, syms: [], key: '', subs: {}, px: {}, el: {}, rankT: 0, hlT: 0, paintT: 0, side: null, seq: 0, rank: null };
-// VAR-: Variational, removed in 1.99.49
-function watchKey(s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s) && !/^VAR-/.test(s); }
+function watchKey(s) { return typeof s === 'string' && /^[A-Z0-9-]{2,40}$/.test(s); }
 function watchList() {
     var a = LS.get('watch', null);
     if (Array.isArray(a)) return a.filter(watchKey).slice(0, WATCH_MAX);

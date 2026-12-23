@@ -86,10 +86,7 @@ class AlertStore(context: Context) {
     }
     /** The one switch for every alert: defaults to off on fresh installs (opt-in) so Doze is never woken unasked. */
     var enabled: Boolean
-        get() {
-            if (!prefs.contains("enabled")) settleEnabled()
-            return prefs.getBoolean("enabled", false)
-        }
+        get() = prefs.getBoolean("enabled", false)
         set(on) {
             synchronized(LOCK) {
                 if (on && !enabled) skipPastCandles()
@@ -122,20 +119,6 @@ class AlertStore(context: Context) {
         val st = state()
         rules().forEach { r -> st.put(r.id, (st.optJSONObject(r.id) ?: JSONObject()).put("last", AlertTime.lastClosedOpen(AlertTime.key(r.symbol, r.interval), now))) }
         saveState(st)
-    }
-
-    /**
-     * Until 1.94 alerts were on without the switch ever being stored; 1.95.0 changed the default to off, which silenced
-     * phones that had been using them. A phone that had the app before 1.95.0 and never touched the switch is on again.
-     */
-    private fun settleEnabled() {
-        synchronized(LOCK) {
-            if (prefs.contains("enabled")) return
-            val installed = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).firstInstallTime }.getOrDefault(Long.MAX_VALUE)
-            val on = prefs.contains("rules") && installed < OPT_IN_SINCE
-            if (on) skipPastCandles()
-            prefs.edit().putBoolean("enabled", on).apply()
-        }
     }
 
     /**
@@ -220,7 +203,6 @@ class AlertStore(context: Context) {
         const val HISTORY_PREFS = "cf_alerts_history"
         fun newestFirst(events: List<AlertEvent>): List<AlertEvent> =
             events.sortedWith(compareByDescending<AlertEvent> { it.at }.thenByDescending { it.candleTime })
-        private const val OPT_IN_SINCE = 1_797_785_504_000L      // when 1.95.0 was released (2026-12-20 UTC)
         /** The close check and the live monitor both read-modify-write the state and history. */
         val LOCK = Any()
     }

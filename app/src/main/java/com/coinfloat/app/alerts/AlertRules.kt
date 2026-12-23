@@ -82,8 +82,7 @@ data class AlertRule(
             val symbol = o.optString("symbol").uppercase()
             val interval = o.optString("interval")
             val kind = o.optString("kind")
-            // "VAR-" keys: Variational, removed in 1.99.49
-            if (!SYMBOL.matches(symbol) || symbol.startsWith("VAR-") || !AlertTime.supported(interval) || kind !in KINDS) return null
+            if (!SYMBOL.matches(symbol) || !AlertTime.supported(interval) || kind !in KINDS) return null
             val id = o.optString("id").filter { it.isLetterOrDigit() || it == '-' }.take(40).ifEmpty { return null }
             val p1 = o.optDouble("p1", 0.0)
             val p2 = o.optDouble("p2", p1)
@@ -145,13 +144,9 @@ data class AlertEvent(
     companion object {
         fun fromJson(o: JSONObject) = AlertEvent(
             o.optString("ruleId"), o.optString("symbol"), o.optString("interval"), o.optLong("t"), o.optLong("at"),
-            o.optString("title"), o.optString("brief").ifEmpty { oldBrief(o.optString("detail")) }, o.optInt("dir", 0),
+            o.optString("title"), o.optString("brief"), o.optInt("dir", 0),
             o.optBoolean("live", false)
         )
-
-        /** Events from before 1.92.0 kept only a long detail: its first line, without a closing "(...)", two " · " parts at most. */
-        fun oldBrief(detail: String): String =
-            detail.substringBefore('\n').replace(Regex("""\s*\([^()]*\)$"""), "").split(" · ").take(2).joinToString(" · ")
     }
 }
 

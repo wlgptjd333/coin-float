@@ -311,11 +311,9 @@ function load(sym, tick) {
 // asks again once the map is TICK_RETRY_MS old.
 // In the app the ticks are already on the phone (the app's own contract list, also kept for a day): they are asked from
 // there and the list is not downloaded at all. The app answers '' for a contract it does not list; then as on the web,
-// but the downloaded map is kept for the session only, and the map earlier versions kept on the page is dropped (it
-// stayed there, ~20 KB, for nothing).
+// but the downloaded map is kept for the session only.
 var TICK_RETRY_MS = 10 * 60000, TICKS_MAX_AGE = 24 * 3600000, tickGuess = {}, ticksAsk = null, ticksMem = null;
 var IN_APP = !!(window.AndroidBridge && typeof window.AndroidBridge.binanceTick === 'function');
-if (IN_APP) { try { localStorage.removeItem('cf.ofTicks'); } catch (e) { /* storage unavailable */ } }
 function appTick(sym) {
     if (!IN_APP) return 0;
     try { var t = +window.AndroidBridge.binanceTick(sym); return t > 0 ? t : 0; } catch (e) { return 0; }

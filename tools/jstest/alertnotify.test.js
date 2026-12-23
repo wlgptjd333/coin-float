@@ -25,12 +25,6 @@ test('title: coin, interval as the form names it, what happened; text: the one l
     assert.strictEqual(n.title({ symbol: 'BTCUSDT', interval: '1w', title: '골든 크로스' }), 'BTC 주봉 · 골든 크로스');
 });
 
-test('events from before 1.92.0 have only the long detail', function () {
-    var n = notify();
-    var old = { symbol: 'BTCUSDT', interval: '15m', title: 't', detail: '거래량 평균의 3배로 신저가 · RSI 30 · 🚫 추격 숏 금지\n되돌림 구간' };
-    assert.strictEqual(n.text(old), '거래량 평균의 3배로 신저가 · RSI 30');
-});
-
 // AlertNotifyTextTest.lineNameDropsThePriceOfOlderHorizontalLabels holds AlertEngine.lineName to the same list
 test('line name: only the price of an older automatic label is dropped', function () {
     var src = load.read('alerts.js'), a = src.indexOf('function lineName('), b = src.indexOf('\n}\n', a), ctx = {};

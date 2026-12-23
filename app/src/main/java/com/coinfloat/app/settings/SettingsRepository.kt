@@ -54,7 +54,6 @@ class SettingsRepository(
         private val KEY_CHART_SIZE_PROFILE = stringPreferencesKey("chart_size_profile")
         private val KEY_CUSTOM_CHART_WIDTH_DP = intPreferencesKey("custom_chart_width_dp")
         private val KEY_CUSTOM_CHART_HEIGHT_DP = intPreferencesKey("custom_chart_height_dp")
-        private val KEY_REFRESH_RATE_PROFILE = stringPreferencesKey("refresh_rate_profile")
         private val KEY_REFRESH_MS = longPreferencesKey("refresh_ms")
         private val KEY_CHART_REFRESH_MS = longPreferencesKey("chart_refresh_ms")
         private val KEY_UPDOWN_SCHEME = stringPreferencesKey("updown_scheme")
@@ -87,15 +86,12 @@ class SettingsRepository(
             ChartSizeProfile.CUSTOM
         }
 
-        // since 1.88.2 any interval in ms; before, one of four fixed choices (kept for those who picked one)
-        val refreshMs = preferences[KEY_REFRESH_MS]?.let { RefreshInterval.clamp(it) }
-            ?: runCatching { RefreshRateProfile.valueOf(preferences[KEY_REFRESH_RATE_PROFILE] ?: "").intervalMs }.getOrNull()
-            ?: RefreshInterval.DEFAULT_MS
+        val refreshMs = preferences[KEY_REFRESH_MS]?.let { RefreshInterval.clamp(it) } ?: RefreshInterval.DEFAULT_MS
 
         return OverlaySettings(
             selectedSymbols = symbols,
             symbolDisplayMode = mode,
-            fontSizeSp = (preferences[KEY_FONT_SIZE_SP] ?: 9f).coerceIn(3f, 24f), // the slider's range (an older sync allowed 40)
+            fontSizeSp = (preferences[KEY_FONT_SIZE_SP] ?: 9f).coerceIn(3f, 24f), // the slider's range
             textColorHex = preferences[KEY_TEXT_COLOR] ?: "#65D69A",
             textOpacity = preferences[KEY_TEXT_OPACITY] ?: 1.0f,
             backgroundColorHex = preferences[KEY_BACKGROUND_COLOR] ?: "#1E2024",
@@ -278,7 +274,7 @@ class SettingsRepository(
         val symbolsStr = preferences[KEY_SELECTED_SYMBOLS] ?: "BTCUSDT,ETHUSDT"
         return symbolsStr.split(",")
             .map { it.trim().uppercase() }
-            .filter { it.isNotEmpty() && !it.startsWith("VAR-") }   // Variational was removed in 1.99.49
+            .filter { it.isNotEmpty() }
             .distinct()                                               // one row per coin, even from an old list
             .ifEmpty { listOf("BTCUSDT", "ETHUSDT") }
     }

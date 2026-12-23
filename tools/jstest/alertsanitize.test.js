@@ -67,7 +67,6 @@ test('rules the app drops are dropped here too', function () {
     assert.strictEqual(s(w({ symbol: 'B' })), null);
     assert.strictEqual(s(w({ symbol: 'BTC/USDT' })), null);
     assert.strictEqual(s(w({ symbol: '-BTC' })), null);
-    assert.strictEqual(s(w({ symbol: 'VAR-BTC' })), null);
     assert.strictEqual(s(w({ kind: 'line', p1: 0, p2: 0 })), null);
     assert.strictEqual(s(w({ kind: 'line', p1: 100, p2: -1 })), null);
     assert.strictEqual(s(w({ kind: 'line', p1: 'abc' })), null);
