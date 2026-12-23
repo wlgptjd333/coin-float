@@ -154,7 +154,8 @@ defineSettings('chart', {
         { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', '테마 색'], ['gr', '초록 / 빨강'], ['kr', '빨강 / 파랑'], ['cb', '파랑 / 주황'], ['mono', '모노'], ['custom', '직접 지정']] },
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
-        { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
+        // the line, area and baseline charts draw no candle bodies, and the bar chart draws no hollow ones
+        { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false, showIf: function () { return chartType === 'candle' || chartType === 'ha'; } },
         { k: 'live', t: 'sel', label: '캔들 갱신 간격', def: 400, opts: [[250, '0.25초'], [400, '0.4초'], [1000, '1초'], [2000, '2초']] },
         { t: 'sec', label: '가격 축 · 이동' },
         { k: 'scale', t: 'sel', label: '스케일', def: 'normal', opts: [['normal', '일반'], ['log', '로그'], ['pct', '퍼센트']] },
@@ -171,8 +172,10 @@ defineSettings('chart', {
         { k: 'grid', t: 'sel', label: '격자', def: 'both', opts: [['both', '가로·세로'], ['horz', '가로만'], ['none', '없음']] },
         { k: 'cross', t: 'sel', label: '십자선', def: 'free', opts: [['free', '자유'], ['magnet', '캔들에 붙이기']] },
         { k: 'tz', t: 'sel', label: '시간대', def: 'local', opts: [['local', '휴대폰 시간'], ['utc', 'UTC']] },
-        { k: 'sep', adv: true, t: 'bool', label: '날짜 구분선', def: false },
-        { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true },
+        // the separators mark day and week starts, which every candle of 1w and longer already is (not drawn there)
+        { k: 'sep', adv: true, t: 'bool', label: '날짜 구분선', def: false, showIf: function () { return curSec() < 604800; } },
+        // marked on the highs and lows of the bars, which the line, area and baseline charts do not draw
+        { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true, showIf: function () { return !isValueType(); } },
         { k: 'markA', adv: true, t: 'range', label: '차트 위 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표'], ['ohlc', '시세만'], ['off', '숨김']] },
@@ -552,7 +555,7 @@ function computeColors() {
         ['--strong', C.inkHi], ['--dim', C.inkDim], ['--faint', light ? mixHex(th.muted, th.bg, 0.25) : '#5d6574'],
         ['--field', light ? mixHex(th.bg, '#FFFFFF', 0.7) : mixHex(th.bg, '#000000', 0.12)], ['--track', light ? mixHex(th.bg, th.text, 0.22) : '#3A3F4B'],
         ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)],
-        ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)], ['--gold', C.goldInk], ['--up-fg', fgOn(C.up)],
+        ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)], ['--gold', C.goldInk], ['--up-fg', fgOn(C.up)], ['--down-fg', fgOn(C.down)],
         ['--up-rgb', rgbOf(C.up)], ['--down-rgb', rgbOf(C.down)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
@@ -904,7 +907,12 @@ function setBarTint(owner, map, key) {
 }
 
 // push the complete data set into every series (initial load, type/indicator change, older history)
+// dataVer: bumped whenever a new candle array comes in (a load, a resync, older history, a trim). A resync can correct
+// closed candles without changing their count or times, so caches keyed by count and times alone (auto analysis, the
+// volume profile) also read this.
+var dataVer = 0, dataArr = null;
 function setAllData(skipSubs) {
+    if (candles !== dataArr) { dataArr = candles; dataVer++; }
     indReset();
     lastAxisW = ''; setTimeout(function () { applyAxisW(); }, 0);   // another coin: another price width
     candleSeries.setData(chartType === 'candle' || chartType === 'ha' ? mainData() : []);
@@ -1520,6 +1528,8 @@ SUBS.rsi = {
             (c.maOn && D.rsiMa[i] != null ? ' <span style="color:' + legCol(c.maColor) + '">' + D.rsiMa[i].toFixed(1) + '</span>' : '');
     }
 };
+// MACD's digits: one more than the price, on the pane's axis and in its legend alike (the legend showed one fewer)
+function macdDec() { return Math.min(8, precision + 1); }
 SUBS.macd = {
     create: function (pane, sid) {
         return {
@@ -1530,7 +1540,7 @@ SUBS.macd = {
     },
     style: function (o) {
         var c = S('macd');
-        var dec = Math.min(8, precision + 1), pf = { type: 'custom', minMove: Math.pow(10, -dec), formatter: function (v) { return v.toFixed(dec); } };
+        var dec = macdDec(), pf = { type: 'custom', minMove: Math.pow(10, -dec), formatter: function (v) { return v.toFixed(dec); } };
         o.macd.applyOptions({ color: c.cMacd, lineWidth: c.width, priceFormat: pf }); o.sig.applyOptions({ color: c.cSig, lineWidth: c.width, priceFormat: pf });
         o.hist.applyOptions({ visible: c.hist, priceFormat: pf });
     },
@@ -1540,8 +1550,8 @@ SUBS.macd = {
         if (m) { liveUpd(o.macd, m); var sg = ptAt(D.sig, i); if (sg) liveUpd(o.sig, sg); if (D.hist[i] != null) liveUpd(o.hist, { time: candles[i].time, value: D.hist[i], color: histColor(D.hist[i], D.hist[i - 1]) }); }
     },
     legend: function (i) {
-        var c = S('macd');
-        return D.macd[i] != null ? '<span style="color:' + legCol(c.cMacd) + '">MACD ' + D.macd[i].toFixed(precision) + '</span>' + (D.sig[i] != null ? ' <span style="color:' + legCol(c.cSig) + '">' + D.sig[i].toFixed(precision) + '</span>' : '') : '';
+        var c = S('macd'), dec = macdDec();
+        return D.macd[i] != null ? '<span style="color:' + legCol(c.cMacd) + '">MACD ' + D.macd[i].toFixed(dec) + '</span>' + (D.sig[i] != null ? ' <span style="color:' + legCol(c.cSig) + '">' + D.sig[i].toFixed(dec) + '</span>' : '') : '';
     }
 };
 SUBS.cvd = {
@@ -2604,7 +2614,7 @@ function makeLayerPrimitive(z) {
 }
 // Dates and times in the empty space right of the last candle. The engine only labels times it has bars for, so the
 // future part of the axis was blank; these labels continue its ticks there (same steps and wording as tickFmt), for
-// reading when an options expiry, a funding time or a drawn line's end falls.
+// reading when a funding time or a drawn line's end falls.
 var FUT_STEPS = [60, 300, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
 function futureTimeViews() {
     var n = candles.length; if (!n) return [];
@@ -2918,7 +2928,7 @@ function vpTrailFire() {
 function vpTrailStop() { clearTimeout(vpTrailT); vpTrailT = 0; vpHeld = []; }
 // low and high of the profile's candles before the forming one z (they stay the same while it forms)
 function vpRangeHL(a, z) {
-    var k = symbol + '|' + interval + '|' + a + '|' + z + '|' + candles[a].time + '|' + candles[z].time;
+    var k = symbol + '|' + interval + '|' + dataVer + '|' + a + '|' + z + '|' + candles[a].time + '|' + candles[z].time;
     if (vpHL.k === k) return vpHL;
     var lo = Infinity, hi = -Infinity;
     for (var i = a; i < z; i++) { if (candles[i].low < lo) lo = candles[i].low; if (candles[i].high > hi) hi = candles[i].high; }
@@ -2938,7 +2948,7 @@ function vpCompute() {
     // The forming candle rebuilds the profile at once only when it widens the profile's price range (its rows move);
     // a new high or low inside the range only shares its volume differently, so it waits like a volume change.
     var hl = touchesLive ? vpRangeHL(a, z) : null;
-    var base = symbol + '|' + interval + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows +
+    var base = symbol + '|' + interval + '|' + dataVer + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows +
         (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : '');
     var key = touchesLive ? (base + '|' + last.high + '|' + last.low + '|' + last.volume + '|' + tver) : base;
     if (vpCache.key === key) return vpCache.res;
@@ -3002,9 +3012,10 @@ addLayer('bottom', function (ctx, w, h) {
             ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke(); ctx.setLineDash([]);
             ctx.font = '600 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle';
             ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.textAlign = right ? 'right' : 'left';
-            var tx = right ? w - maxW - 6 : maxW + 6;
+            // past this profile's bars and past the depth / liq map bars on the same edge (they can be the wider ones)
+            var oth = sideBars(w, 'vp'), edge = Math.max(maxW + 6, right ? oth.r : oth.l), tx = right ? w - edge : edge;
             claimBox(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2, 'vp');   // other labels keep off it
-            if (!legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2) && !onCandle(right ? tx - 24 : tx, right ? tx : tx + 24, py - 13, py - 3)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend
+            if (edge + 26 <= w && !legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2) && !onCandle(right ? tx - 24 : tx, right ? tx : tx + 24, py - 13, py - 3)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend
             ctx.textAlign = 'start';
             CF.pocY = py - 8;
         }
@@ -3113,7 +3124,7 @@ function frvpOf(d) {
     var ia = Math.round(logicalOfTime(Math.min(d.a.time, d.b.time))), iz = Math.round(logicalOfTime(Math.max(d.a.time, d.b.time)));
     ia = clampN(ia, 0, n - 1); iz = clampN(iz, 0, n - 1); if (iz <= ia) return null;
     var rows = d.rows || 40, last = candles[iz], touchesLive = iz === n - 1;
-    var base = symbol + '|' + interval + '|' + ia + '|' + iz + '|' + candles[ia].time + '|' + candles[iz].time + '|' + rows;
+    var base = symbol + '|' + interval + '|' + dataVer + '|' + ia + '|' + iz + '|' + candles[ia].time + '|' + candles[iz].time + '|' + rows;
     var key = touchesLive ? (base + '|' + last.volume + '|' + last.close + '|' + (vpTradeHook ? vpTradeVer() : 0)) : base;
     var hit = frvpCache.get(d);
     if (hit && hit.key === key) return hit.res;
@@ -3176,7 +3187,7 @@ var posCache = new WeakMap();
 function positionOutcome(d) {
     var n = candles.length; if (!n) return null;
     var last = candles[n - 1];
-    var key = symbol + '|' + interval + '|' + d.type + '|' + d.a.time + '|' + d.a.price + '|' + d.b.time + '|' + d.b.price + '|' + d.c.price + '|' + n + '|' + last.high + '|' + last.low + '|' + last.close + '|' + candles[0].time;
+    var key = symbol + '|' + interval + '|' + dataVer + '|' + d.type + '|' + d.a.time + '|' + d.a.price + '|' + d.b.time + '|' + d.b.price + '|' + d.c.price + '|' + n + '|' + last.high + '|' + last.low + '|' + last.close + '|' + candles[0].time;
     var hit = posCache.get(d);
     if (hit && hit.key === key) return hit.res;
     // entered before the first loaded candle (drawn on 15m days ago, seen on 1m): a stop or target hit in the candles not
@@ -4348,8 +4359,11 @@ function markInterval() {
 function changeInterval(i) {
     if (i === interval) return;
     leaveReplay();
-    interval = i; LS.set('interval', i); markInterval(); dropHiddenSel(); reload(false);
+    interval = i; LS.set('interval', i); markInterval(); dropHiddenSel(); reload(false); settingsFollow();
 }
+// an open settings sheet offers only what works on this interval and exchange (showIf, optOk): drawn again when they change.
+// The chart type needs no call: it is picked on its own sheet, which replaces the settings sheet.
+function settingsFollow() { if (CF._sheets) CF._sheets.refreshSettings(); }
 
 // ---- sheets, settings, indicator catalog & profiles -> moved to chart_sheets.js -------------------------------------
 var indSearchHooks = [];
@@ -4417,7 +4431,7 @@ function legendBox() {
     return lgBox;
 }
 // The legend's rows in pane coordinates (cached until legend layout or window size changes): labels drawn at the chart's
-// left edge skip or move off it, so max pain, wall sizes and level names no longer pile up on the O H L C line
+// left edge skip or move off it, so wall sizes and level names no longer pile up on the O H L C line
 var lgHitAt = 0, lgRects = [], lgDirty = true;
 window.addEventListener('resize', function () { lgDirty = true; if (lgBox) lgBox.lastPaneH = -1; });
 // Text marks drawn on the chart (wall amounts, level names, signal tags) claim their box for the current paint; a mark whose
@@ -4514,7 +4528,7 @@ function renderLegend() {
     var parts = [];
     if (open) {
         // the indicators themselves are rows of their own (legendRows); this line keeps what is not one
-        if (ind.vol && P.volMa && D.volMa[i] != null) parts.push('<span style="color:' + S('vol').maColor + '">Vol MA ' + fmtVol(D.volMa[i]) + '</span>');
+        if (ind.vol && P.volMa && D.volMa[i] != null) parts.push('<span style="color:' + legCol(S('vol').maColor) + '">Vol MA ' + fmtVol(D.volMa[i]) + '</span>');
         var cl = cmpLegend(i); if (cl) parts.push(cl);
     }
     var l2 = parts.length ? '<div class="row">' + parts.join(' &nbsp;') + '</div>' : '';
@@ -4537,8 +4551,8 @@ function gripHint() { toast('⠿를 누른 채 위아래로 끌어 옮겨요'); 
 // ✕ on a name: off at once, with a way back (TradingView has undo; a wrong tap here used to lose the indicator's place)
 function closeWithUndo(k, it) {
     var m = memberOf(k);
-    var name = LEG_NAME[k] || FEAT_NAME[k] || (m && m.name()) || (String((it && it.html) || '').match(/^<b[^>]*>(.*?)<\/b>/) || [, k])[1].replace(/<[^>]*>/g, '');
-    if (k === 'ma' || k === 'ema') name = k === 'ma' ? '이동평균선' : '지수이동평균선';
+    // the name the indicator list and its settings use (the legend's short English names read "Supertrend 껐어요")
+    var name = (SCHEMA[k] && SCHEMA[k].title) || LEG_NAME[k] || FEAT_NAME[k] || (m && m.name()) || (String((it && it.html) || '').match(/^<b[^>]*>(.*?)<\/b>/) || [, k])[1].replace(/<[^>]*>/g, '');
     var reopen = (it && it.reopen) || (m && m.reopen) || (k in ind ? function () { ind[k] = true; LS.set('ind', ind); applyIndicators(); } : null);
     try { if (it) it.close(); else if (m) m.close(); } catch (e) { console.error(e); }
     var gen = CF._sheets ? CF._sheets.indSetGen() : 0; if (CF._sheets) CF._sheets.markUndo();
@@ -4789,7 +4803,9 @@ function setLegendSel(k) {
 }
 $('legend').addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('button');
-    if (!t && e.target.closest && e.target.closest('#lg_r1')) t = $('lg_t');   // the whole price line toggles, not just the ▾
+    // the whole price line toggles, not just the ▾; with "시세만" there is no ▾ and nothing to unfold (a tap flipped the
+    // hidden fold state, so switching back to "시세 + 지표" came back unfolded or folded at random)
+    if (!t && e.target.closest && e.target.closest('#lg_r1') && S('chart').legend === 'full') t = $('lg_t');
     if (!t) return;
     if (t.id === 'lg_t') { legendOpen = !legendOpen; LS.set('legendOpen', legendOpen); setLegendSel(null); renderLegend(); return; }
     var k = t.getAttribute('data-k'), a = t.getAttribute('data-a'); if (!k) return;
@@ -5735,7 +5751,7 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (force && SEC[force] && force !== interval) {                    // opened from an alert: show its interval
         leaveReplay();
         interval = force; LS.set('interval', force); markInterval(); dropHiddenSel();
-        if (started && next === symbol && candles.length) { reload(false); return; }
+        if (started && next === symbol && candles.length) { reload(false); settingsFollow(); return; }
     }
     if (defaultInterval && !started && !LS.get('interval', null)) { interval = normInterval(defaultInterval); markInterval(); }
     if (started && next === symbol && candles.length) return;
@@ -5746,7 +5762,7 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (CF._drsheet && CF._drsheet.editing()) closeSheet();
     symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); if (CF._strips) CF._strips.onSymbol();
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
-    DR.load(); reload(true);
+    DR.load(); reload(true); settingsFollow();
 };
 // modules that hold something past their features' stop (a book kept a moment for the next user) or wait for the
 // chart to be on screen hear each change here, after the features have followed it
@@ -5830,7 +5846,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // =====================================================================================================
 window.CF = {
     LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, netWait: netWait, nextDelay: nextDelay, orderTimer: orderTimer,
-    candles: function () { return candles; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
+    candles: function () { return candles; }, dataVer: function () { return dataVer; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
     legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, sideDrew: sideDrew, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,

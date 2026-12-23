@@ -14,6 +14,7 @@ function pctS(v, d) { return (v >= 0 ? '+' : '') + v.toFixed(d == null ? 2 : d) 
 function col(v) { return v > 0 ? CF.C.up : v < 0 ? CF.C.down : CF.C.inkDim; }
 function span(c, t) { return '<span style="color:' + c + '">' + t + '</span>'; }
 function muted(t) { return span(CF.C.muted, t); }
+function dv() { return CF.dataVer ? CF.dataVer() : 0; }
 // bars that make up an hour and four hours on this chart (at least one)
 function horizons() { var s = CF.secs(); return [Math.max(1, Math.round(3600 / s)), Math.max(1, Math.round(14400 / s))]; }
 function hName(k) { var s = CF.secs(); return s <= 3600 ? (k ? '4h' : '1h') : (k ? '4봉' : '1봉'); }
@@ -38,7 +39,7 @@ CF.defineSettings('exh', {
         { k: 'sc', t: 'bool', label: '투매 (보라색 점)', def: true, showIf: function () { return CF.venue() === 'bn'; } },
         { k: 'low', t: 'bool', label: '저점 소진 (노란색 세모)', def: true },
         { k: 'high', t: 'bool', label: '고점 소진', def: false },
-        { k: 'tags', t: 'bool', label: '이름 표시', def: false },
+        { k: 'tags', t: 'bool', label: '이름 표시', def: false, showIf: function (c) { return (c.sc && CF.venue() === 'bn') || c.low || c.high; } },
         // the conditions are for 저점 · 고점 소진 only (투매 has its own): with both off they changed nothing
         { t: 'sec', label: '조건', showIf: function (c) { return c.low || c.high; } },
         { k: 'auto', t: 'bool', label: '자동', def: true, showIf: function (c) { return c.low || c.high; } },
@@ -55,7 +56,8 @@ function exhParams() {
 }
 function exhCompute() {
     var cs = CF.candles(), n = cs.length, p = exhParams();
-    var key = CF.symbol() + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : 0) + '|' + CF.interval() + '|' + JSON.stringify(p);
+    // dataVer: a resync can correct closed candles without changing their count or times
+    var key = CF.symbol() + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : 0) + '|' + CF.interval() + '|' + dv() + '|' + JSON.stringify(p);
     if (key === exh.key) return;
     exh.key = key; exh.list = []; exh.byTime = {};
     var hz = horizons(), len = p.len, i, j, volSum = 0;
@@ -188,7 +190,7 @@ function sortedPut(a, x) { a.splice(sortedAt(a, x), 0, x); }
 function sortedDrop(a, x) { var k = sortedAt(a, x); if (a[k] === x) a.splice(k, 1); }
 function scCompute() {
     var cs = CF.candles(), n = cs.length, hs = sc.hours;
-    var key = hs.length + '|' + (hs.length ? hs[hs.length - 1].t : 0) + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval();
+    var key = hs.length + '|' + (hs.length ? hs[hs.length - 1].t : 0) + '|' + n + '|' + (n ? cs[0].time + ':' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + dv();
     if (key === sc.key) return;
     sc.key = key; sc.list = []; sc.byTime = {};
     if (sc.hitsOf !== hs) { sc.hitsOf = hs; sc.hits = scHits(hs); }
@@ -220,6 +222,7 @@ function bsIdx(cs, t) { var lo = 0, hi = cs.length; while (lo < hi) { var m = (l
 function tagText(ctx, text, x, y, color) {
     ctx.font = '600 9px -apple-system, Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     var tw = ctx.measureText(text).width; if (CF.legendHit && CF.legendHit(x - tw / 2, y, x + tw / 2, y + 11)) return;   // not on the legend
+    if (CF.onCandle && CF.onCandle(x - tw / 2, x + tw / 2, y, y + 11)) return;                                        // nor on a candle
     if (CF.claimBox && !CF.claimBox(x - tw / 2 - 1, y, x + tw / 2 + 1, y + 11, 'marks')) return;                          // nor on another label
     var ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, (+(CF.S('chart').markA) || 60) / 100);
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y); ctx.fillStyle = CF.txtCol ? CF.txtCol(color, ctx.globalAlpha) : color; ctx.fillText(text, x, y);
@@ -301,8 +304,8 @@ CF.defineSettings('levels', {
         { k: 'wopen', t: 'bool', label: '이번 주 시작 가격 (WO)', def: false },
         // DO and WO are always drawn dotted: the line style is for the highs and lows
         { k: 'style', t: 'sel', label: '선 모양', def: 'dashed', opts: [['dashed', '점선'], ['dotted', '미세 점'], ['solid', '실선'], ['dashdot', '일점쇄선']], showIf: function (c) { return c.day || c.week; } },
-        { k: 'labels', t: 'bool', label: '이름 표시', def: true },
-        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'axis', opts: [['axis', '가격 축'], ['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels; } },
+        { k: 'labels', t: 'bool', label: '이름 표시', def: true, showIf: function (c) { return c.day || c.week || c.dopen || c.wopen; } },
+        { k: 'lpos', t: 'sel', label: '이름 위치', def: 'axis', opts: [['axis', '가격 축'], ['right', '오른쪽'], ['center', '가운데'], ['left', '왼쪽']], showIf: function (c) { return c.labels && (c.day || c.week || c.dopen || c.wopen); } },
         { k: 'cDay', t: 'color', label: '하루 선 색', def: '#8FA3BF', showIf: function (c) { return c.day || c.dopen; } },
         { k: 'cWeek', t: 'color', label: '한 주 선 색', def: '#D4A853', showIf: function (c) { return c.week || c.wopen; } }
     ]

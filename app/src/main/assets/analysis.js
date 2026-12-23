@@ -297,7 +297,8 @@ function compute() {
     bigChFetch();
     // the last candle is still forming: it is left out, so the lines only change when a candle closes
     var cs = CF.candles(), n = cs.length, last = n - 2;
-    var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + CF.symbol();
+    // dataVer: a resync can correct closed candles without changing their count or times
+    var key = n + '|' + (n ? cs[0].time + '|' + cs[n - 1].time : '') + '|' + CF.interval() + '|' + CF.symbol() + '|' + (CF.dataVer ? CF.dataVer() : 0);
     if (key === st.key && st.r) { st.show = pick(); return; }
     st.key = key; st.r = last > 30 ? analyze(cs, last, TL_LOG) : null;
     st.p = last > 60 && CF.patterns ? CF.patterns.find(cs, last, LOOK, TL_LOG) : null;
@@ -586,5 +587,5 @@ CF.legendItems(function () {
     if (CF.ind.auto && !st.off) sync(true);
     return [CF.builtinItem('auto', '<b>Auto S/R</b>' + (CF.ind.auto ? ' ' + legend() : ''))];
 });
-window.__auto = { bigFetch: bigFetch, closeOf: closeOf, bigChannel: bigChannel, bigCh: function () { return bch; }, analyze: analyze, bigFib: bigFib, nowFib: nowFib, tlAt: tlAt, st: st, big: big };
+window.__auto = { compute: compute, bigFetch: bigFetch, closeOf: closeOf, bigChannel: bigChannel, bigCh: function () { return bch; }, analyze: analyze, bigFib: bigFib, nowFib: nowFib, tlAt: tlAt, st: st, big: big };
 })();

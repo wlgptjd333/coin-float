@@ -48,7 +48,7 @@ function openIntervalPicker() {
 }
 
 // ---- sheets shell, drag resize & scroll anchor stability ------------------------------------------------------------
-var settingsKey = null, helpTab = {}, advOpen = {}, thMore = false, sheetOnClose = null, setsOpen = false;
+var settingsKey = null, settingsBack = null, helpTab = {}, advOpen = {}, thMore = false, sheetOnClose = null, setsOpen = false;
 var applySheetH = function () {};
 // How the sheet moves. Everything reads the end state at once (.show, sizes, scroll); the moves are only transforms the
 // browser runs by itself, so nothing is laid out again per frame:
@@ -576,12 +576,16 @@ function helpBox(text) {
     return box;
 }
 function helpTextOf(key) { return HELP[key] || ''; }
+// a section header whose fields are all hidden in this state (showIf) heads nothing, so it is left out too
+function headedRows(rows) { return rows.filter(function (r, i) { return r.className !== 'sec' || (i + 1 < rows.length && rows[i + 1].className !== 'sec'); }); }
+// the open settings sheet drawn again for what changed under it (the interval, the coin's exchange): what it offers there
+function refreshSettings() { var bg = $('sheet_bg'); if (settingsKey && bg.classList.contains('show') && bg.classList.contains('cfg')) openSettings(settingsKey, settingsBack); }
 function openSettings(key, back) {
     var def = SCHEMA[key]; if (!def) return;
     endSheet(); keepY();
     if (settingsKey !== key) tplOpenKey = null;
     var sheet = $('sheet'), keep = settingsKey === key ? sheet.scrollTop : 0;
-    settingsKey = key; sheet.innerHTML = '';
+    settingsKey = key; settingsBack = back; sheet.innerHTML = '';
     var h = document.createElement('h3');
     h.innerHTML = '<span>' + def.title + '</span><button class="x" aria-label="닫기">✕</button>';
     h.querySelector('.x').onclick = closeSheet;
@@ -610,12 +614,14 @@ function openSettings(key, back) {
     ].filter(Boolean).forEach(function (a) {
         sheet.appendChild(navRow(a[0], a[1], a[2]));
     });
-    var adv = [], inAdv = false;
+    var main = [], adv = [], inAdv = false;
     def.fields.forEach(function (f) {
         if (f.t === 'sec') inAdv = !!f.adv;
         var r = buildField(key, f, rerender); if (!r) return;
-        if (inAdv || f.adv) adv.push(r); else sheet.appendChild(r);
+        (inAdv || f.adv ? adv : main).push(r);
     });
+    main = headedRows(main); adv = headedRows(adv);
+    main.forEach(function (r) { sheet.appendChild(r); });
     var advFields = adv.filter(function (r) { return r.className !== 'sec'; });
     if (advFields.length) {
         var ab = document.createElement('button'); ab.className = 'advb' + (advOpen[key] ? ' on' : '');
@@ -984,7 +990,7 @@ CF._sheets = {
     openSheet: openSheet, closeSheet: closeSheet, syncSheetOpen: syncSheetOpen,
     setOnClose: function (fn) { sheetOnClose = fn; },
     endSheet: endSheet,
-    settingsKey: function () { return settingsKey; },
+    settingsKey: function () { return settingsKey; }, refreshSettings: refreshSettings,
     openSettings: openSettings, openIndicators: openIndicators, indSearchBox: indSearchBox,
     fldRow: fldRow, swRow: swRow, labelHtml: labelHtml,
     openIntervalPicker: openIntervalPicker, ivFav: function () { return IV_FAV; },
