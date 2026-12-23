@@ -69,7 +69,7 @@ function sanitizeRule(r) {
     // what the app drops (AlertRule.fromJson) goes here too, or the browser would check a rule the app never does
     if (!r || typeof r !== 'object' || r.symbol == null || IVS.indexOf(r.interval) < 0 || !VALID_KINDS[r.kind]) return null;
     r.symbol = String(r.symbol).toUpperCase();
-    if (!/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(r.symbol) || /^VAR-/.test(r.symbol)) return null;   // VAR-: Variational, removed in 1.99.49
+    if (!/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(r.symbol)) return null;
     r.id = typeof r.id === 'string' || typeof r.id === 'number' ? String(r.id).replace(/[^A-Za-z0-9-]/g, '').slice(0, 40) : '';
     if (!r.id) r.id = uid();
     // numbers as the app reads them (AlertRule.fromJson): a number or a numeric string, else its default; clamped, and
@@ -235,10 +235,8 @@ function showEvent(e) {
 // (the app's AlertNotifier.contentTitle / contentText write the same)
 function eventTitle(e) { return base(e.symbol) + ' ' + (IV_LABEL[e.interval] || e.interval) + ' · ' + e.title; }
 function eventText(e) { return [e.live ? '마감 전' : '', briefOf(e)].filter(Boolean).join(' · '); }
-// the one line a notification shows; this browser's history from before 1.92.0 has only the long detail
-function briefOf(e) {
-    return e.brief || String(e.detail || '').split('\n')[0].replace(/\s*\([^()]*\)$/, '').split(' · ').slice(0, 2).join(' · ');
-}
+// the one line a notification shows
+function briefOf(e) { return e.brief || ''; }
 function alertProfilesBox() {
     var box = el('div', 'tplbox'), sym = CF.symbol();
     var bar = el('div', 'drow', '<button class="tplb">알람 프로필 · ' + esc(curAlertProfile) + ' ' + (alertProfOpen ? '▴' : '▾') + '</button><span style="flex:1"></span>');

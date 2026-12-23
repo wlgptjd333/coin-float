@@ -133,12 +133,11 @@ test('merging panes while one is maximized restarts the feeds it hid; a removed 
   // an existing install (every one-time migration done), so the saved indicators are used as they are
   const done = {};
   ['indProfileInitV129'].forEach(k => { done['cf.' + k] = 'true'; });
-  const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ oi: true, bfx: true }), 'cf.paneLay': JSON.stringify({ groups: [['rsi'], ['oi'], ['bfx']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
+  const o = await open({ app: true, storage: Object.assign(done, { 'cf.ind': JSON.stringify({ oi: true, bfx: true }), 'cf.paneLay': JSON.stringify({ groups: [['rsi'], ['oi']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) }) });
   try {
     const { page } = o;
     await page.waitForTimeout(800);
     assert.strictEqual(await page.evaluate(() => 'bfx' in window.__cf.ind), false);
-    assert.strictEqual(await page.evaluate(() => JSON.stringify(window.__cf.paneLay).indexOf('bfx')), -1);
     const running = () => page.evaluate(() => !!(window.__cf.features.oi && window.__cf.features.oi.running));
     const state = () => page.evaluate(() => JSON.stringify({ oi: window.__cf.ind.oi, lay: window.__cf.paneLay, n: window.__cf.candles.length, fresh: window.__cf.fresh, f: Object.keys(window.__cf.features) }));
     await page.waitForFunction(() => window.__cf.features.oi && window.__cf.features.oi.running, null, { timeout: 8000 }).catch(() => {});
@@ -180,22 +179,11 @@ test('an existing install keeps the indicators and settings it has', async () =>
   } finally { await o.browser.close(); }
 });
 
-test('기본 is the settings\' own defaults; old stored defaults move to today\'s, own choices and 고급 stay', async () => {
-  let o = await open({ app: true });
+test('기본 is the settings\' own defaults', async () => {
+  const o = await open({ app: true });
   try {
     const r = await o.page.evaluate(() => { const b = CF._sheets.BUILTIN_SETS; return { cfg: b[0].cfg, stored: Object.keys(CF._.getCFGS()).filter(k => k !== 'chart' && k !== 'watch'), mode: CF.S('liqmap').mode, n: CF.S('liqmap').count, vp: CF.S('vp').opacity }; });
     assert.deepStrictEqual(r, { cfg: {}, stored: [], mode: 'top', n: 12, vp: 14 });
-  } finally { await o.browser.close(); }
-  const cfg = { liqmap: { side: 'left', mode: 'all', opacity: 60 }, levels: { dopen: true }, vp: { opacity: 24, width: 30 }, rsi: { maOn: true } };
-  const flags = {}; ['indProfileInitV129', 'liqCountV200'].forEach(k => { flags['cf.' + k] = 'true'; });
-  o = await open({ app: true, storage: Object.assign(flags, { 'cf.ind': JSON.stringify({ vol: true, vp: true }), 'cf.cfg': JSON.stringify(cfg), 'cf.indSets': JSON.stringify([{ n: '내 것', ind: { vp: true }, cfg }]) }) });
-  try {
-    const r = await o.page.evaluate(() => ({ cfg: JSON.parse(localStorage['cf.cfg']), set: JSON.parse(localStorage['cf.indSets']) }));
-    const want = { liqmap: { side: 'left', opacity: 60 }, levels: { dopen: true }, vp: { width: 30 }, rsi: {} };
-    delete r.cfg.chart;
-    assert.deepStrictEqual(r.cfg, want);
-    assert.strictEqual(r.set.length, 1, 'saved profiles stay');
-    assert.deepStrictEqual(r.set[0].cfg, want);
   } finally { await o.browser.close(); }
 });
 
@@ -917,7 +905,7 @@ test('back in the app, a lower pane stretched by hand earlier fits its new data 
 // a set-up phone with these indicators on and this pane layout, past every one-time migration
 function paneStorage(ind, groups) {
   const s = { 'cf.ind': JSON.stringify(ind), 'cf.paneLay': JSON.stringify({ groups, main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) };
-  ['indProfileInitV129', 'liqCountV200'].forEach(k => { s['cf.' + k] = 'true'; });
+  ['indProfileInitV129'].forEach(k => { s['cf.' + k] = 'true'; });
   return s;
 }
 
@@ -966,43 +954,6 @@ test('quiet indicators are not blown up to the whole pane', async () => {
     assert.ok(r.oi >= 0.0095, 'OI pane covers at least about 1 %: ' + r.oi);
     assert.ok(r.rsi[0] <= 30 && r.rsi[1] >= 70, 'RSI keeps 30-70 in view: ' + r.rsi);
     assert.ok(Math.abs(r.zero) < 1e-6, 'delta bars: the zero line is in the middle');
-  } finally { await o.browser.close(); }
-});
-
-test('an install with settings from removed features (Pine, bar stats, options, FVG, harmonics) opens cleanly and tidies them', async () => {
-  const done = {};
-  ['indProfileInitV129'].forEach(k => { done['cf.' + k] = 'true'; });
-  const old = {
-    'cf.ind': JSON.stringify({ vol: true, cvd: true, bstat: true, optexp: true, optlv: true }),
-    'cf.paneLay': JSON.stringify({ groups: [['cvd'], ['bstat'], ['p1']], main: ['p2'], h: { cvd: 0.2, bstat: 0.3, p1: 0.2 }, col: { p1: true }, mainH: 1, max: null, auto: false }),
-    'cf.cfg': JSON.stringify({ bstat: { delta: true }, optexp: { on: 1 }, optlv: { exp: 'next' }, auto: { nFVG: '3', harm: true, ch: true } }),
-    'cf.pine': JSON.stringify([{ id: 1, src: '//@version=5' }]),
-    'cf.bstatJoinV1671': 'true',
-    'cf.indHidden': JSON.stringify({ bstat: true }),
-    'cf.indSets': JSON.stringify([{ n: '옛 프로필', ind: { cvd: true, bstat: true }, cfg: { bstat: {} }, pine: [{ id: 2 }], lay: { groups: [['bstat', 'p3'], ['cvd']], main: [], h: { bstat: 0.3 }, col: {}, mainH: 1, pineWith: { p3: 'bstat' } } }])
-  };
-  const o = await open({ app: true, storage: Object.assign(done, old) });
-  try {
-    const { page } = o;
-    await page.waitForTimeout(1200);
-    const st = await page.evaluate(() => {
-      const g = k => { const v = localStorage.getItem('cf.' + k); return v == null ? null : JSON.parse(v); };
-      return { pine: g('pine'), flag: g('bstatJoinV1671'), cfg: g('cfg'), lay: g('paneLay'), sets: g('indSets'), hidden: g('indHidden'), ind: Object.keys(window.__cf.ind) };
-    });
-    assert.strictEqual(st.pine, null, 'saved Pine scripts are gone');
-    assert.strictEqual(st.flag, null);
-    assert.ok(!st.cfg.bstat && !st.cfg.optexp && !st.cfg.optlv, 'settings of removed indicators: ' + JSON.stringify(st.cfg));
-    assert.ok(!('nFVG' in st.cfg.auto) && !('harm' in st.cfg.auto) && st.cfg.auto.ch === true, 'auto analysis keeps its own settings: ' + JSON.stringify(st.cfg.auto));
-    assert.strictEqual(JSON.stringify(st.lay).search(/bstat|"p\d/), -1, 'pane layout: ' + JSON.stringify(st.lay));
-    assert.strictEqual(JSON.stringify(st.sets).search(/bstat|pine|"p\d/), -1, 'saved profiles: ' + JSON.stringify(st.sets));
-    assert.deepStrictEqual(st.hidden, {});
-    assert.ok(!st.ind.includes('bstat') && !st.ind.includes('optexp') && !st.ind.includes('optlv'), 'indicator switches: ' + st.ind);
-    // the indicator sheet has no Pine tab, and the old profile still applies
-    await page.click('#ind_btn'); await page.waitForTimeout(400);
-    assert.strictEqual(await page.$$eval('#sheet .ind-tabs button', bs => bs.map(b => b.textContent).join('|')).then(t => /파인/.test(t)), false);
-    await page.evaluate(() => { const S = window.CF._sheets; S.applyIndSet(S.IND_SETS.filter(x => x.n === '옛 프로필')[0], true); }); await page.waitForTimeout(600);
-    assert.ok(await page.evaluate(() => window.__cf.ind.cvd), 'the old profile turned CVD on');
-    assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
 

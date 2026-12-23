@@ -98,11 +98,11 @@ test('관심 종목: the app\'s list and the web\'s ★ favourites are one list 
   } finally { await d.o.browser.close(); }
 });
 
-test('Android Keystore auth migrates legacy cfauth, wipes localStorage, and refreshes natively', async () => {
+test('Android Keystore auth: the session lives in the Keystore, localStorage keeps none, refreshes go native', async () => {
   const d = await device({
     app: true,
     appBridge: () => {
-      let keystore = null;
+      let keystore = { uid: 'u1', email: 'a@b.c', refresh: 'r' };
       window.__ks = { get: () => keystore, refreshes: 0, failInvalid: false, cleared: 0 };
       window.AndroidBridge.authSessionGet = () => keystore ? JSON.stringify({ uid: keystore.uid, email: keystore.email }) : '';
       window.AndroidBridge.authSessionSave = json => {
@@ -132,9 +132,9 @@ test('Android Keystore auth migrates legacy cfauth, wipes localStorage, and refr
       ks: window.__ks.get(),
       refreshes: window.__ks.refreshes
     }));
-    assert.strictEqual(state.lsCfauth, null, 'legacy cfauth must be wiped from localStorage after migration');
+    assert.strictEqual(state.lsCfauth, null, 'no session copy in localStorage');
     assert.deepStrictEqual(state.session, { uid: 'u1', email: 'a@b.c' }, 'JS session keeps only uid and email');
-    assert.strictEqual(state.ks.refresh, 'r', 'refresh token moved into native Keystore');
+    assert.strictEqual(state.ks.refresh, 'r', 'refresh token stays in the native Keystore');
     assert.ok(state.refreshes >= 1, 'token refresh went through native AndroidBridge.authRefresh');
 
     // Expire token and simulate revoked refresh token -> must clear Keystore and sign out
@@ -272,22 +272,3 @@ test('새로 시작 on another device: a page still open here takes it over, eve
   } finally { await d.o.browser.close(); }
 });
 
-test('a backup file from an old version: the defaults changed since then reach its settings and profiles at the next start', async () => {
-  const o = await open({ wait: 1500 });
-  try {
-    const file = { kind: 'coinfloat-settings', v: 1, at: '2026-12-01T10:00:00Z', from: 'app', alerts: [],
-      ls: { cfg: { liqmap: { count: 6, opacity: 50 }, vol: { opacity: 38 } }, indSets: [{ name: '내 설정', ind: { ma: true }, cfg: { liqmap: { count: 6 }, rsi: { maOn: true } } }] } };
-    await Promise.all([o.page.waitForEvent('load'), o.page.evaluate(f => { window.confirm = () => true; window.CF.syncData.importText(JSON.stringify(f)); }, file)]);
-    await o.page.waitForTimeout(1500);
-    const r = await o.page.evaluate(() => ({ cfg: JSON.parse(localStorage.getItem('cf.cfg')), sets: JSON.parse(localStorage.getItem('cf.indSets')),
-      flags: [localStorage.getItem('cf.liqCountV200'), localStorage.getItem('cf.defaultsV200')] }));
-    assert.deepStrictEqual(r.cfg.liqmap, { opacity: 50 }, 'the old default count goes (12 now); a value chosen by hand stays');
-    assert.ok(!r.cfg.vol || !('opacity' in r.cfg.vol), 'an old default in another setting goes too');
-    const mine = r.sets.filter(x => x && x.name === '내 설정')[0];
-    assert.ok(mine, 'the profile came in');
-    assert.ok(!mine.cfg.liqmap || !('count' in mine.cfg.liqmap), 'in the profile too');
-    assert.ok(!mine.cfg.rsi || !('maOn' in mine.cfg.rsi));
-    assert.deepStrictEqual(r.flags, ['true', 'true'], 'done once');
-    assert.deepStrictEqual(o.errors, []);
-  } finally { await o.browser.close(); }
-});

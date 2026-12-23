@@ -2,9 +2,12 @@ package com.coinfloat.app
 
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
+import com.coinfloat.app.settings.ChartSizeProfile
 import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.settings.RemovedSymbol
 import com.coinfloat.app.settings.SettingsRepository
+import com.coinfloat.app.settings.SymbolDisplayMode
+import com.coinfloat.app.settings.UpDownScheme
 import com.coinfloat.app.settings.dataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -69,5 +72,38 @@ class WatchlistStoreTest {
         assertEquals(listOf("SOLUSDT"), s.overlaySymbols)
         assertNull(repo.removeSymbol("SOLUSDT"))
         assertNull(repo.removeSymbol("NOPEUSDT"))
+
+        // every setting on screen is stored and comes back as it was for a new start (a new repository reads the file)
+        repo.addSymbol("ETHUSDT"); repo.addSymbol("HL-HYPE", onOverlay = false)
+        repo.updateSymbolDisplayMode(SymbolDisplayMode.SHORT)
+        repo.updateFontSize(14f)
+        repo.updateTextColor("#FFAA00")
+        repo.updateTextOpacity(0.8f)
+        repo.updateBackgroundColor("#112233")
+        repo.updateBackgroundOpacity(0.4f)
+        repo.updatePadding(6)
+        repo.updateOverlayPosition(120, 340)
+        repo.updateServiceEnabled(true)
+        repo.updateOverlayVisible(false)
+        repo.updateChartEnabled(false)
+        repo.updateChartInterval("1h")
+        repo.updateChartSizeProfile(ChartSizeProfile.LARGE)
+        repo.updateCustomChartSize(300, 200)
+        repo.updateUpDownScheme(UpDownScheme.RED_BLUE)
+        repo.updateShow24hChange(true)
+        repo.updatePriceColorByChange(true)
+        repo.updateTextOutline(true)
+        repo.updateRefreshMs(2_000L)
+        repo.updateChartRefreshMs(1_000L)
+        val want = OverlaySettings(
+            selectedSymbols = listOf("SOLUSDT", "ETHUSDT", "HL-HYPE"), symbolDisplayMode = SymbolDisplayMode.SHORT, fontSizeSp = 14f,
+            textColorHex = "#FFAA00", textOpacity = 0.8f, backgroundColorHex = "#112233", backgroundOpacity = 0.4f, paddingDp = 6,
+            show24hChange = true, priceColorByChange = true, textOutline = true, overlayX = 120, overlayY = 340,
+            isServiceEnabled = true, isOverlayVisible = false, isChartEnabled = false, defaultChartInterval = "1h",
+            chartSizeProfile = ChartSizeProfile.LARGE, customChartWidthDp = 300, customChartHeightDp = 200,
+            refreshMs = 2_000L, chartRefreshMs = 1_000L, upDownScheme = UpDownScheme.RED_BLUE, hiddenOverlaySymbols = setOf("HL-HYPE")
+        )
+        assertEquals(want, repo.waitFor("all saved") { it == want })
+        assertEquals(want, SettingsRepository(ctx).waitFor("read again") { it == want })
     }
 }

@@ -8,7 +8,7 @@ const PHONE = { width: 360, height: 780 };
 // the CVD pane on (with its spot line, the default), past every first-run migration
 function paneStorage(ind, groups) {
   const s = { 'cf.ind': JSON.stringify(ind), 'cf.paneLay': JSON.stringify({ groups, main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) };
-  ['indProfileInitV129', 'liqCountV200'].forEach(k => { s['cf.' + k] = 'true'; });
+  ['indProfileInitV129'].forEach(k => { s['cf.' + k] = 'true'; });
   return s;
 }
 const CVD = paneStorage({ vol: true, cvd: true }, [['cvd']]);
