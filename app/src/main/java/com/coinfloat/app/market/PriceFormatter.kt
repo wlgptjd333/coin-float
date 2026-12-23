@@ -79,7 +79,7 @@ object PriceFormatter {
     fun formatLabelPrice(price: Float): String {
         val abs = abs(price)
         return when {
-            abs >= 1000f -> String.format(Locale.US, "%.1f", price)
+            abs >= 1000f -> String.format(Locale.US, "%,.1f", price)
             abs >= 1f -> String.format(Locale.US, "%.2f", price)
             abs >= 0.01f -> String.format(Locale.US, "%.4f", price)
             abs == 0f -> "0"
@@ -102,7 +102,20 @@ object PriceFormatter {
         if (tickSize.isNullOrBlank()) return formatLabelPrice(price)
         val scale = calculateScaleFromTickSize(tickSize)
         if (!price.isFinite()) return String.format(Locale.US, "%.${scale}f", price)
-        return BigDecimal(price.toString()).setScale(scale, RoundingMode.HALF_UP).toPlainString()
+        return grouped(BigDecimal(price.toString()).setScale(scale, RoundingMode.HALF_UP).toPlainString())
+    }
+
+    /** "118250.5" → "118,250.5", as the header, the price box and the chart page write it. */
+    private fun grouped(plain: String): String {
+        val start = if (plain.startsWith("-")) 1 else 0
+        val end = plain.indexOf('.').let { if (it < 0) plain.length else it }
+        if (end - start <= 3) return plain
+        return buildString(plain.length + 4) {
+            for (i in plain.indices) {
+                if (i in (start + 1) until end && (end - i) % 3 == 0) append(',')
+                append(plain[i])
+            }
+        }
     }
 
     /**

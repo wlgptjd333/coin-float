@@ -191,7 +191,8 @@ fun CfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
         onCheckedChange = onCheckedChange,
         enabled = enabled,
         colors = SwitchDefaults.colors(
-            checkedThumbColor = Cf.OnAccent,
+            // white like the chart page's switches; a near-white accent keeps its dark one
+            checkedThumbColor = if (Cf.Accent.luminance() > 0.6f) Cf.OnAccent else Color.White,
             checkedTrackColor = Cf.Accent,
             checkedBorderColor = Cf.Accent,
             uncheckedThumbColor = Cf.TextMuted,

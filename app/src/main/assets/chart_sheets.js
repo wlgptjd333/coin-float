@@ -619,7 +619,7 @@ function openSettings(key, back) {
     var inApp = !!(window.AndroidBridge && typeof window.AndroidBridge.alertsGet === 'function');
     if (key === 'chart') [
         ['위키', '', function () { if (CF.openGuide) CF.openGuide(function () { openSettings('chart', back); }); }],
-        ['다른 코인 시세 줄', ({ off: '끔', fav: '내 목록', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
+        ['다른 코인 시세 줄', ({ off: '끔', fav: '관심 종목', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
         ['바 리플레이', '', function () { if (CF._rp) CF._rp.pick(); }],
         ['차트 이미지 공유', '', function () { if (CF._rp) CF._rp.share(); }],
         inApp ? null : ['계정 · 동기화', '', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]
@@ -921,26 +921,22 @@ function openIndicators() {
         rows.push(sectionTitle('기본'));
         sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     } else if (indTab === 'flow') {
-        rows.push(sectionTitle('사고파는 힘'));
+        rows.push(sectionTitle('체결 · 호가'));
         sp.flowCore.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('고급'));
         sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     } else if (indTab === 'tools') {
-        rows.push(sectionTitle('분석'));
-        sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         rows.push(sectionTitle('도구'));
         rows = rows.concat(toolNavRows());
+        sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     } else {
         rows.push(sectionTitle('도구'));
         rows = rows.concat(toolNavRows());
+        sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         rows.push(sectionTitle('기본'));
         sp.basic.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('사고파는 힘'));
+        rows.push(sectionTitle('체결 · 호가'));
         sp.flowCore.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('고급'));
         sp.flowPro.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
-        rows.push(sectionTitle('분석'));
-        sp.tools.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
     }
     openSheet('지표', rows);
     if (!q0) return;

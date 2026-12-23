@@ -82,11 +82,11 @@ class ChartIntervalTest {
 
     @Test
     fun labelsMatchTheChartBar() {
-        assertEquals("15m", ChartInterval.label("15m"))
-        assertEquals("4h", ChartInterval.label("4h"))
-        assertEquals("1D", ChartInterval.label("1d"))
-        assertEquals("1W", ChartInterval.label("1w"))
-        assertEquals("1M", ChartInterval.label("1M"))
+        assertEquals("15분", ChartInterval.label("15m"))
+        assertEquals("4시간", ChartInterval.label("4h"))
+        assertEquals("1일", ChartInterval.label("1d"))
+        assertEquals("1주", ChartInterval.label("1w"))
+        assertEquals("1달", ChartInterval.label("1M"))
     }
 
     @Test

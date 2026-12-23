@@ -49,6 +49,7 @@ class MiniChartView(
     private var shownCanCycle: Boolean? = null
     private var shownPrice: String? = null
     private var shownPriceColor: Int = 0
+    private var headerRoom = 0                  // px for the price line; 0 until laid out
     private var shownChange = Float.NaN         // NaN: no change shown
     private var feedPrice: java.math.BigDecimal? = null
     private var tickSize: String? = null
@@ -152,11 +153,17 @@ class MiniChartView(
             addView(tvSwitchHint, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
-        symbolContainer.addView(nameRow)
+        // only as wide as its text: filling the row, the name took the spare room and pushed the "›" away to the right
+        symbolContainer.addView(nameRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         symbolContainer.addView(tvPrice)
 
         setupMoveOrClickTouch(symbolContainer, onClick = { onSymbolToggleClicked() })
         headerLayout.addView(symbolContainer)
+        // a resized window: the 24 h change may fit now, or no longer
+        symbolContainer.addOnLayoutChangeListener { v, l, _, r, _, oldL, _, oldR, _ ->
+            val room = r - l - v.paddingLeft - v.paddingRight
+            if (r - l != oldR - oldL) v.post { headerRoom = room; shownPrice = null; renderHeader() }
+        }
 
         // Expand button (⛶)
         val btnMinSize = (30 * density).toInt()
@@ -213,7 +220,7 @@ class MiniChartView(
 
         for (interval in MiniIntervals.CHIPS) {
             val btn = TextView(context).apply {
-                text = interval
+                text = MiniIntervals.label(interval)
                 textSize = 10f
                 minHeight = (22 * density).toInt()
                 setPadding(
@@ -377,10 +384,12 @@ class MiniChartView(
         shownPriceColor = color
         shownChange = change
         tvPrice.setTextColor(color)
-        tvPrice.text = if (change.isNaN()) price else SpannableStringBuilder(price).apply {
-            append("  ")
+        // a small window has no room for both: the price alone, not a change cut to "+1…"
+        val changeText = if (change.isNaN()) "" else "  " + String.format(Locale.US, "%+.2f%%", change)
+        val fits = headerRoom <= 0 || tvPrice.paint.measureText(price + changeText) <= headerRoom
+        tvPrice.text = if (changeText.isEmpty() || !fits) price else SpannableStringBuilder(price).apply {
             val start = length
-            append(String.format(Locale.US, "%+.2f%%", change))
+            append(changeText)
             setSpan(ForegroundColorSpan(if (change >= 0f) upColor else downColor), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }

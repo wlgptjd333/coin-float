@@ -10,8 +10,8 @@ class PriceLabelFormatterTest {
 
     @Test
     fun labelPriceKeepsSensibleDecimalsForNormalPrices() {
-        assertEquals("118250.5", PriceFormatter.formatLabelPrice(118250.5f))
-        assertEquals("3240.2", PriceFormatter.formatLabelPrice(3240.2f))
+        assertEquals("118,250.5", PriceFormatter.formatLabelPrice(118250.5f))
+        assertEquals("3,240.2", PriceFormatter.formatLabelPrice(3240.2f))
         assertEquals("2.35", PriceFormatter.formatLabelPrice(2.3512f))
         assertEquals("0.1234", PriceFormatter.formatLabelPrice(0.1234f))
     }
@@ -53,7 +53,7 @@ class PriceLabelFormatterTest {
     @Test
     fun `uses the market's own decimals when the tick size is known`() {
         assertEquals("2.3512", PriceFormatter.formatLabelPrice(2.3512f, "0.0001"))
-        assertEquals("118250.5", PriceFormatter.formatLabelPrice(118250.5f, "0.10"))
+        assertEquals("118,250.5", PriceFormatter.formatLabelPrice(118250.5f, "0.10"))
         assertEquals("2.35", PriceFormatter.formatLabelPrice(2.3512f, null))
     }
 
@@ -61,13 +61,15 @@ class PriceLabelFormatterTest {
     fun `a price between two ticks rounds like the header and the price box`() {
         // the header formats a candle's close as PriceFormatter.formatPrice(close.toString(), tick)
         for ((p, tick) in listOf(1.005f to "0.01", 3912.355f to "0.01", 0.0123455f to "0.000001", 104523.45f to "0.1", 0.5f to "1")) {
-            assertEquals(PriceFormatter.formatPrice(p.toString(), tick).replace(",", ""), PriceFormatter.formatLabelPrice(p, tick))
+            assertEquals(PriceFormatter.formatPrice(p.toString(), tick), PriceFormatter.formatLabelPrice(p, tick))
         }
         assertEquals("1.01", PriceFormatter.formatLabelPrice(1.005f, "0.01"))
-        assertEquals("3912.36", PriceFormatter.formatLabelPrice(3912.355f, "0.01"))
+        assertEquals("3,912.36", PriceFormatter.formatLabelPrice(3912.355f, "0.01"))
         assertEquals("1", PriceFormatter.formatLabelPrice(0.5f, "1"))
+        assertEquals("-1,234,567.0", PriceFormatter.formatLabelPrice(-1234567f, "0.1"))
+        assertEquals("999.5", PriceFormatter.formatLabelPrice(999.5f, "0.1"))
         assertEquals("0.00001000", PriceFormatter.formatLabelPrice(0.00001f, "0.00000001"))
-        assertEquals("118250", PriceFormatter.formatLabelPrice(118250f, "1"))
+        assertEquals("118,250", PriceFormatter.formatLabelPrice(118250f, "1"))
     }
 
     @Test

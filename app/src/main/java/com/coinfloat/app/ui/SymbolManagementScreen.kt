@@ -67,7 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.SymbolInfo
-import com.coinfloat.app.market.subtitleOf
+import com.coinfloat.app.market.shortSubtitleOf
 import com.coinfloat.app.ui.components.Caption
 import com.coinfloat.app.ui.components.CoinAvatar
 import com.coinfloat.app.ui.components.Group
@@ -182,7 +182,7 @@ fun SymbolsContent(
                 }
             }
         } else {
-            SectionLabel("내 종목 ${selectedSymbols.size}") {
+            SectionLabel("관심 종목 ${selectedSymbols.size}") {
                 Text("✓ 시세창에 표시", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(end = 4.dp))
             }
             // reorder by dragging the handle (≡); compact horizontal spacing keeps coin names wide on 360dp phones
@@ -241,7 +241,7 @@ fun SymbolsContent(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    subtitleOf(symbol, info),
+                                    shortSubtitleOf(symbol, info),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Cf.TextMuted,
                                     maxLines = 1,
