@@ -663,8 +663,8 @@ test('app: a saved alert profile leaves the coin\'s price alert out, and applyin
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cf.alertProfiles')).filter(p => p.n === '테스트')[0]);
     assert.ok(saved, 'the profile is saved');
     assert.deepStrictEqual(saved.rules.map(r => r.kind), ['vol'], 'the price alert is not copied into it');
-    // apply it again: the price alert stays, the vol rule is replaced by the profile's copy
-    await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150);
+    // apply it again: the price alert stays, the vol rule is replaced by the profile's copy (the menu stays open after a save)
+    if (!(await page.$('#sheet .tplbox .tplrow .ap'))) { await page.$eval('#sheet .tplbox .tplb', e => e.click()); await page.waitForTimeout(150); }
     await page.evaluate(() => Array.from(document.querySelectorAll('#sheet .tplbox .tplrow .ap')).filter(b => /테스트/.test(b.innerText))[0].click());
     await page.waitForTimeout(200);
     const rules = await page.evaluate(() => window.__alertSt.rules.filter(r => r.symbol === 'BTCUSDT').map(r => r.kind + ':' + r.id));
