@@ -50,3 +50,18 @@ test('the coin\'s own rules are replaced, so they do not count against the limit
     assert.strictEqual(c.data.rules.length, 100);
     assert.deepStrictEqual(c.toasts, []);
 });
+
+test('the coin\'s line alerts (a price or a drawn line) stay when a profile is applied', function () {
+    var rules = [
+        { id: 'p', symbol: 'BTCUSDT', interval: '15m', kind: 'line', p1: 90000, p2: 90000, t1: 0, t2: 0, drawing: '' },
+        { id: 'd', symbol: 'BTCUSDT', interval: '1h', kind: 'line', p1: 90000, p2: 91000, t1: 1, t2: 2, drawing: '7' },
+        { id: 'v', symbol: 'BTCUSDT', interval: '5m', kind: 'vol' }
+    ];
+    var c = profiles(rules);
+    assert.strictEqual(c.applyAlertProfile(prof, ['BTCUSDT'], true), true);
+    var ids = c.data.rules.map(function (r) { return r.id; });
+    assert.ok(ids.indexOf('p') >= 0, 'the price alert stays');
+    assert.ok(ids.indexOf('d') >= 0, 'the drawn-line alert stays');
+    assert.ok(ids.indexOf('v') < 0, 'the profile replaces the other rules');
+    assert.strictEqual(c.data.rules.length, 2 + prof.rules.length);
+});
