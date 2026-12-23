@@ -430,6 +430,10 @@ class FloatingOverlayService : Service() {
             } else {
                 startForeground(CoinFloatNotification.NOTIFICATION_ID, initialNotification)
             }
+            // This post skips what updateNotification knows (the state between pulses, a hide still being saved): the
+            // next update must post again, even when its text equals the one it posted last. Before, a start or show
+            // while running could leave "일시정지" up in pulse mode until a price changed.
+            lastNotificationKey = null
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to startForeground: ${e.message}", e)
@@ -445,14 +449,15 @@ class FloatingOverlayService : Service() {
     // startForegroundService, Android counted the service ending before its startForeground as a crash of the app.
     private var lastStartId = 0
 
-    private fun handleStart() {
+    /** [visible] false: a hide came while the start was still loading the settings, and live alert rules need the service (see [handleHide]). */
+    private fun handleStart(visible: Boolean = true) {
         Log.d(TAG, "handleStart: starting foreground service and overlay")
         stopJob?.cancel(); stopJob = null
         startJob?.cancel()
         _isServiceActive.value = true
         overlayAllowed = true                           // onStartCommand checked it
-        feedOverlayVisible = true
-        pendingOverlayVisibility = true
+        feedOverlayVisible = visible
+        pendingOverlayVisibility = visible
         feedRunning = null
 
         startJob = serviceScope.launch {
@@ -460,8 +465,8 @@ class FloatingOverlayService : Service() {
             // so settingsFlow's placeholder defaults never flash at (-1, -1) with BTC/ETH.
             val saved = settingsRepository.awaitSettings()
             settingsRepository.updateServiceEnabled(true)
-            settingsRepository.updateOverlayVisible(true)
-            val currentSettings = saved.copy(isServiceEnabled = true, isOverlayVisible = true)
+            settingsRepository.updateOverlayVisible(visible)
+            val currentSettings = saved.copy(isServiceEnabled = true, isOverlayVisible = visible)
             lastSubscribedSymbols = currentSettings.overlaySymbols
             isServiceRunning = true
             marketDataRepository.setPriceFeed(com.coinfloat.app.settings.RefreshInterval.priceFeed(currentSettings.refreshMs))
@@ -473,7 +478,7 @@ class FloatingOverlayService : Service() {
             marketDataRepository.setOverlayRunning(true, currentSettings.overlaySymbols, paused = !shouldRun)
             feedRunning = shouldRun
             updatePulse(currentSettings.refreshMs, currentSettings.chartRefreshMs)
-            showOverlay(currentSettings)
+            if (visible) showOverlay(currentSettings)
             startPriceObserving()
             com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(feedScreenOn)
             com.coinfloat.app.alerts.LiveAlertMonitor.start(this@FloatingOverlayService)
@@ -507,6 +512,12 @@ class FloatingOverlayService : Service() {
                     if (isActive && !_isServiceActive.value && !isServiceRunning) stopSelf(lastStartId)
                 }
             }
+            return
+        }
+        if (wasStarting && !isServiceRunning) {
+            // Hidden while the start still waited for the settings: the start never finished, so the live alerts were
+            // never started and the service sat in the foreground for nothing until the next show. Finish it hidden.
+            handleStart(visible = false)
             return
         }
         serviceScope.launch {
