@@ -464,13 +464,23 @@ test('the price axis is as wide as its numbers, per coin (no empty column)', asy
   } finally { await o.browser.close(); }
 });
 
-test('interval picker (⋯): each switch hides and brings back its interval chip, without errors', async () => {
+test('interval picker (▾): always in reach, one tap changes the interval; its second page picks which the bar shows', async () => {
   const o = await open({ viewport: PHONE, app: true });
   try {
     const { page } = o;
+    const more = await page.evaluate(() => { const b = document.querySelector('#intervals .chip.more').getBoundingClientRect(), r = document.getElementById('intervals').getBoundingClientRect(); return { right: b.right, box: r.right, hit: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2).className }; });
+    assert.ok(Math.abs(more.right - more.box) < 1.5 && /more/.test(more.hit), 'pinned at the right edge: ' + JSON.stringify(more));
+    await page.click('#intervals .chip.more'); await page.waitForTimeout(300);
+    assert.strictEqual(await page.$$eval('#sheet .seg.grid button.on', b => b.map(x => x.innerText).join()), '15분');
+    await page.locator('#sheet .seg.grid button', { hasText: /^1일$/ }).click(); await page.waitForTimeout(500);
+    assert.strictEqual(await page.evaluate(() => window.CF.interval()), '1d');
+    assert.ok(!(await page.evaluate(() => document.getElementById('sheet_bg').classList.contains('show'))), 'the sheet closes');
+    const act = await page.evaluate(() => { const a = document.querySelector('#intervals .chip.active').getBoundingClientRect(), m = document.querySelector('#intervals .chip.more').getBoundingClientRect(); return { r: a.right, m: m.left, l: a.left, box: document.getElementById('intervals').getBoundingClientRect().left }; });
+    assert.ok(act.l >= act.box - 1 && act.r <= act.m, 'the chosen chip is in view, clear of ▾: ' + JSON.stringify(act));
     const chips = () => page.$$eval('#intervals .chip', b => b.map(x => x.innerText).join(' '));
     const before = await chips();
     await page.click('#intervals .chip.more'); await page.waitForTimeout(300);
+    await page.locator('#sheet .row-opt.nav').click(); await page.waitForTimeout(300);
     const row = () => page.locator('#sheet .fld', { hasText: '3분' });
     await row().click(); await page.waitForTimeout(300);
     assert.ok(!(await row().locator('.switch.on').count()), 'switch shows off');
@@ -478,6 +488,29 @@ test('interval picker (⋯): each switch hides and brings back its interval chip
     await row().click(); await page.waitForTimeout(300);
     assert.ok(await row().locator('.switch.on').count(), 'switch back on');
     assert.strictEqual(await chips(), before);
+    await page.evaluate(() => window.cfBack()); await page.waitForTimeout(300);
+    assert.strictEqual(await page.locator('#sheet .seg.grid button').count(), 15, 'Back returns to the picker');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('an axis number partly under a level badge (PDH ...) is left out whole, the others stay', async () => {
+  const o = await open({ viewport: PHONE, app: true });
+  try {
+    // light (digit-coloured) pixels in the right half of the axis, past the badge's own name, at a price
+    const digits = p => o.page.evaluate(p => {
+      const cf = window.__cf, s = cf.chart.panes()[0].getSeries()[0], r = document.getElementById('chart').getBoundingClientRect(), x0 = r.left + cf.chart.paneSize(0).width, w = cf.chart.priceScale('right', 0).width();
+      const cv = document.elementsFromPoint(x0 + w / 2, r.top + 200).filter(e => e.tagName === 'CANVAS').pop(), k = cv.width / cv.getBoundingClientRect().width, y = s.priceToCoordinate(p);
+      const d = cv.getContext('2d').getImageData(Math.round(w * 0.5 * k), Math.round((y - 5) * k), Math.round((w * 0.5 - 1) * k), Math.round(10 * k)).data; let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 105) n++; return n;
+    }, p);
+    const show = async on => { await o.page.evaluate(v => window.CF.setInd('levels', v), on); await o.page.waitForTimeout(600); };
+    await show(false);
+    assert.ok(await digits(97600) > 0, 'without the badge the number is drawn');
+    await show(true);
+    assert.ok(await digits(97200) > 0, 'a number away from the badges stays');
+    const scraps = await digits(97600);
+    assert.strictEqual(scraps, 0, 'no digits beside the PDH badge');
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });

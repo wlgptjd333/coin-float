@@ -344,7 +344,9 @@ function spot(tw, y, a, b, pos, w) {
     }
     return null;
 }
+var held = null;                                                         // names waiting until every line is drawn
 function word(ctx, text, x, y, col, align, span) {
+    if (held) { held.push([ctx, text, x, y, col, align, span]); return; }
     ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = align || 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     var tw = ctx.measureText(text).width, al = ctx.textAlign, x0 = al === 'right' ? x - tw : al === 'center' ? x - tw / 2 : x;
     if (span) {                                                         // [a, b, pos]: the stretch of line the label may go on
@@ -420,6 +422,7 @@ function paintTop(ctx, w, h) {
     var n = CF.candles().length, used = [], sb = CF.sideBars ? CF.sideBars(w) : { l: 0, r: 0 };
     free = { l: sb.l, r: w - sb.r };
     ctx.save(); clip(ctx, w, h);
+    held = [];                                                           // a trend line used to run through a name drawn before it
     var c = CF.S('auto'), pos = c.pos || 'center', srW = +c.srW || 1, srA = (c.srA != null ? c.srA : 50) / 100;
     var srDash = c.srStyle === 'solid' ? [] : c.srStyle === 'dotted' ? [2, 3] : [6, 4];
     var srDotR = Math.max(1.8, Math.min(2.6, 1.4 + srW * 0.6));
@@ -513,6 +516,8 @@ function paintTop(ctx, w, h) {
         var x = xi(o.i), y = CF.yOf(o.up ? o.bot : o.top); if (x == null || y == null) return;
         word(ctx, 'OB', Math.max(4, x + 4), y + (o.up ? 7 : -7), CF.hexA(o.up ? CF.C.up : CF.C.down, T.label * 0.85), 'left', [x, w, 'left']);
     });
+    var names = held; held = null;
+    names.forEach(function (a) { word.apply(null, a); });
     ctx.restore();
 }
 function axis() {

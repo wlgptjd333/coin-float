@@ -470,7 +470,7 @@ window.addEventListener('load', function () {
         if (!b.title) b.title = b.getAttribute('aria-label') || '';
     });
     var price = document.getElementById('top_price');
-    if (price) price.title = '탭하면 시세 요약 줄을 접거나 펼쳐요';
+    if (price) price.title = '탭하면 정보 줄을 접거나 펼쳐요';
     window.setImmersive(true);
     window.loadSymbol(s, i || '15m', i);
     setTimeout(syncUrl, 0);

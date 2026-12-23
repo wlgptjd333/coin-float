@@ -177,7 +177,7 @@ defineSettings('chart', {
         // marked on the highs and lows of the bars, which the line, area and baseline charts do not draw
         { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true, showIf: function () { return !isValueType(); } },
         { k: 'markA', adv: true, t: 'range', label: '차트 위 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
-        { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
+        { k: 'stats', t: 'bool', label: '정보 줄 (펀딩비 · 미결제약정 · 거래대금)', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표'], ['ohlc', '시세만'], ['off', '숨김']] },
         { k: 'legendFold', adv: true, t: 'sel', label: '수치를 접었을 때', def: 'all', opts: [['all', '지표 줄까지 모두 숨김'], ['values', '지표 이름은 남기고 수치만 숨김']], showIf: function (c) { return c.legend === 'full'; } },
         { k: 'lgBack', adv: true, t: 'bool', label: '수치 뒤 어두운 배경', def: true, showIf: function (c) { return c.legend !== 'off'; } },
@@ -574,8 +574,10 @@ var sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr
 // (97,600 not 97,600.00; the live price label keeps its full precision)
 var lastAxisW = '', axisHighW = 0, appliedAxisT = 0, lastUserAxisPx = 0, axDragging = false, curAxisFont = 11;
 var lastGripLeft = '', lastGripH = '', lastInsetAw = 0;
+var tickSets = [];                       // the prices last numbered on the axes, newest first (see tidyTicks)
 function tickNums(ps) {
     if (!ps.length) return ps;
+    tickSets.unshift(Array.prototype.slice.call(ps)); if (tickSets.length > 12) tickSets.length = 12;
     var m = 0, st = Infinity;
     for (var i = 0; i < ps.length; i++) { m = Math.max(m, Math.abs(ps[i])); if (i) { var d = Math.abs(ps[i] - ps[i - 1]); if (d > 0) st = Math.min(st, d); } }
     if (m >= 1e6) return ps.map(function (v) { return (v < 0 ? '-' : '') + fmtVol(Math.abs(v)); });
@@ -2584,6 +2586,9 @@ function makeLayerPrimitive(z) {
     var cachedAx = [], cachedFut = [];
     var lastPriceAxisView = { zOrder: function () { return 'top'; }, renderer: function () { return lastPriceAxisRenderer; } };
     var lastPriceAxisRenderer = { draw: function (target) { drawLastPriceAxis(target); } };
+    var tidyView = { zOrder: function () { return 'normal'; }, renderer: function () { return tidyRenderer; } };
+    var tidyRenderer = { draw: function (target) { tidyTicks(target); } };
+    var axisPaneViews = z === 'top' ? [tidyView, lastPriceAxisView] : [];
     var prim = {
         _req: null,
         attached: function (p) { prim._req = p.requestUpdate; },
@@ -2592,7 +2597,7 @@ function makeLayerPrimitive(z) {
         autoscaleInfo: function (a, b) { return z === 'top' ? cmpAutoscale(a, b) : null; },   // the compare lines are in the price axis range
         paneViews: function () { return [view]; },
         priceAxisViews: function () { return z === 'top' ? cachedAx : []; },
-        priceAxisPaneViews: function () { return z === 'top' ? [lastPriceAxisView] : []; },
+        priceAxisPaneViews: function () { return axisPaneViews; },
         timeAxisViews: function () { return z === 'top' ? cachedFut : []; }
     };
     var view = { zOrder: function () { return z; }, renderer: function () { return renderer; } };
@@ -2677,6 +2682,32 @@ function axisViews() {
     });
     axisBadgeYs = ys;
     return out;
+}
+// The main pane's axis numbers: the newest set that lies inside the pane and reaches both its ends. The other panes (RSI,
+// OI) and an earlier zoom are numbered through the same formatter, and their prices do not fit this pane like that.
+function mainTickYs(h) {
+    for (var i = 0; i < tickSets.length; i++) {
+        var ys = tickSets[i].map(function (p) { return layerSeries.priceToCoordinate(p); });
+        if (ys.length < 2 || ys.some(function (y) { return y == null || !isFinite(y) || y < -2 || y > h + 2; })) continue;
+        ys.sort(function (a, b) { return a - b; });
+        var gap = 0; for (var k = 1; k < ys.length; k++) gap = Math.max(gap, ys[k] - ys[k - 1]);
+        if (ys[0] <= gap * 1.5 && ys[ys.length - 1] >= h - gap * 1.5) return ys;
+    }
+    return [];
+}
+// An axis number partly under a badge read as scraps of digits beside or above it ("PDH 0"): such a number is left out
+// whole. Drawn between the numbers and the badges.
+function tidyTicks(target) {
+    if (!layerSeries) return;
+    var ys = axisBadgeYs.concat(lastPriceAxisY == null ? [] : [lastPriceAxisY]).filter(function (y) { return !underCross(y); });
+    if (!ys.length) return;
+    target.useMediaCoordinateSpace(function (sc) {
+        var ctx = sc.context, w = sc.mediaSize.width, h = sc.mediaSize.height, half = curAxisFont * 0.6 + 1, near = half + curAxisFont * 0.7;
+        ctx.fillStyle = C.bg;
+        mainTickYs(h).forEach(function (t) {
+            if (ys.some(function (y) { return Math.abs(y - t) < near; })) ctx.fillRect(2, t - half, w - 2, half * 2);
+        });
+    });
 }
 // Paint the main series' last-price badge on the price axis's top pane layer so it stays above all indicator axis labels
 // (MA, auto-analysis S/R, etc.) while remaining below the crosshair badge.
@@ -4344,7 +4375,7 @@ function buildIntervals() {
         b.onclick = function () { changeInterval(it[0]); };
         box.appendChild(b);
     });
-    var more = document.createElement('button'); more.className = 'chip more'; more.textContent = '⋯'; more.setAttribute('aria-label', '시간봉 고르기');
+    var more = document.createElement('button'); more.className = 'chip more'; more.textContent = '▾'; more.setAttribute('aria-label', '봉 주기 모두 보기');
     more.onclick = function () { if (CF._sheets) CF._sheets.openIntervalPicker(); }; box.appendChild(more);
     markInterval();
 }
