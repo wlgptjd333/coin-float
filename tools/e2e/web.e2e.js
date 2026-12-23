@@ -481,3 +481,16 @@ test('펀딩비: the predicted rate follows the mark price stream; premiumIndex 
     assert.ok(n() > first, 'asked again once the stream went quiet');
   } finally { await o.browser.close(); }
 });
+
+test('web: the coin search uses the 시세 줄 ranking\'s 24h list when it is fresh (one download for both)', async () => {
+  const o = await open({ wait: 50 });
+  try {
+    const reqs = recorder(o.ctx), n = () => reqs.filter(r => /fapi\/v1\/ticker\/24hr/.test(r.url)).length;
+    await o.page.evaluate(() => window.CF.setCfg('watch', 'mode', 'vol'));
+    await o.page.waitForTimeout(1500);
+    assert.strictEqual(n(), 1, 'the ranking asked once');
+    await o.page.click('#sym_btn');
+    await o.page.waitForFunction(() => document.querySelectorAll('#sheet .row-opt[role="button"]').length > 0, null, { timeout: 10000 });
+    assert.strictEqual(n(), 1, 'the search showed the same list');
+  } finally { await o.browser.close(); }
+});

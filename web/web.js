@@ -187,7 +187,8 @@ function loadTickers() {
     return tickersAsk;
 }
 function askTickers() {
-    var bn = timedFetch(TICKERS).then(function (a) {
+    // the 시세 줄 ranking's list when it is under a minute old (CF.tickers24h), so the two never download it twice
+    var bn = (window.CF.tickers24h ? window.CF.tickers24h() : timedFetch(TICKERS)).then(function (a) {
         return (Array.isArray(a) ? a : []).filter(function (t) { return /USDT$/.test(t.symbol) && +t.quoteVolume > 0; })
             .map(function (t) { return { symbol: t.symbol, name: t.symbol.replace(/USDT$/, ''), venue: 'Binance', lastPrice: +t.lastPrice, quoteVolume: +t.quoteVolume, priceChangePercent: +t.priceChangePercent }; });
     }, function () { return []; });
