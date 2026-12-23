@@ -801,7 +801,7 @@ class OverlayController(private val context: Context) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load klines: ${e.message}")
-                onResult { chartRetry.failed(attempt); chartCandlesFor = null; it.setChartError("차트 로드 실패") }
+                onResult { chartRetry.failed(attempt); chartCandlesFor = null; it.setChartError("차트를 불러올 수 없어요") }
                 // try again by itself: 3 s, 6 s, 12 s ... at most a minute apart (stops when the chart closes or hides),
                 // or at once when live data shows the network works again (retryOnLiveData)
                 delay(ChartLoadRetry.delayMs(attempt))
@@ -834,7 +834,7 @@ class OverlayController(private val context: Context) {
         reloadAfterGap(force = true)
     }
 
-    /** Live data for the chart's coin while it shows "차트 로드 실패": try the load now, not at the end of the wait. */
+    /** Live data for the chart's coin while it shows "차트를 불러올 수 없어요": try the load now, not at the end of the wait. */
     private fun retryOnLiveData() {
         if (suppressed || !isScreenOn) return
         val attempt = chartRetry.onLiveData()
