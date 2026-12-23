@@ -66,18 +66,14 @@ internal object LiveBars {
     fun loadNow(barOpen: Long, triedGapOpen: Long, now: Long, lastLoad: Long, retryMs: Long): Boolean =
         barOpen != triedGapOpen || now - lastLoad >= retryMs
 
-    /**
-     * A downloaded history together with the candles that closed while it was on its way (the download drops the
-     * forming candle; if that one closed meanwhile it is kept, not lost until the next reload).
-     */
+    /** A live signal still to be booked: not the one this feed already booked for the rule. */
+    fun unbooked(booked: String?, key: String): Boolean = booked != key
+
     /**
      * How long a venue's socket may stay silent before it is reconnected: [base] at first, doubling with every silent
      * reconnect in a row (a coin delisted from the futures stream is accepted but never sends), up to half an hour.
      * A candle frame brings it back to [base].
      */
-    /** A live signal still to be booked: not the one this feed already booked for the rule. */
-    fun unbooked(booked: String?, key: String): Boolean = booked != key
-
     fun silenceLimit(strikes: Int, base: Long): Long = (base shl strikes.coerceIn(0, 4)).coerceAtMost(30 * 60_000L)
 
     /**
@@ -88,6 +84,10 @@ internal object LiveBars {
         if (isHl) o.optString("channel") == "candle" && o.optJSONObject("data") != null
         else o.optJSONObject("data")?.optJSONObject("k") != null
 
+    /**
+     * A downloaded history together with the candles that closed while it was on its way (the download drops the
+     * forming candle; if that one closed meanwhile it is kept, not lost until the next reload).
+     */
     fun merge(fetched: List<Bar>, current: List<Bar>, max: Int = 500): List<Bar> {
         if (fetched.isEmpty()) return current
         val lastOpen = fetched.last().openTime

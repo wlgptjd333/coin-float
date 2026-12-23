@@ -78,8 +78,8 @@ object AlertBatch {
 
     /**
      * How far back a screen-off check has to look: one batch period, or longer when the last batched check is further
-     * back (a download failed, or the phone slept through a boundary), up to four periods, so a long outage does not
-     * end in a flood of old alerts.
+     * back (a download failed, or the phone slept through a boundary), up to four periods. The candles a rule has not
+     * seen yet are looked at too, up to 48 (catchUpSince), the larger of the two counts.
      */
     fun coverMs(lastShort: Long, now: Long, batchMs: Long): Long =
         if (batchMs <= 0) 0L else (now - lastShort).coerceIn(batchMs, 4 * batchMs)

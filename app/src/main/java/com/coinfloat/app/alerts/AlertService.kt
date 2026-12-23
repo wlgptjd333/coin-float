@@ -102,12 +102,15 @@ class AlertStore(context: Context) {
      */
     fun settleRestore() {
         val marker = java.io.File(app.noBackupFilesDir, "alerts_here")
-        val here = marker.exists()
-        if (AlertCursor.restored(here, prefs.contains("rules"))) synchronized(LOCK) {
+        if (marker.exists()) return
+        // the marker first: when it can't be written (storage full) the skip is left out, or every check skipped every
+        // candle for good; the worst case is now one check of old candles
+        runCatching { marker.createNewFile() }
+        if (!marker.exists()) return
+        if (AlertCursor.restored(false, prefs.contains("rules"))) synchronized(LOCK) {
             skipPastCandles()
             prefs.edit().remove("lastShortCheck").remove("retryAt").remove("retryCount").remove("retryCandle").commit()
         }
-        if (!here) runCatching { marker.createNewFile() }
     }
 
     /** Back on: only candles that close from now on count (no burst of alerts for what happened meanwhile). */
@@ -323,7 +326,10 @@ class AlertReceiver : BroadcastReceiver() {
         }
         val done = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try { withTimeoutOrNull(8_000L) { AlertRunner.run(app) } }
+            try {
+                // a check cut off by the receiver's time limit (a slow network) saved nothing: looked at again shortly
+                if (withTimeoutOrNull(8_000L) { AlertRunner.run(app); true } == null) AlertRetry.timedOut(app, System.currentTimeMillis())
+            }
             catch (e: Exception) { Log.e("AlertReceiver", "check failed", e) }
             finally { AlertScheduler.schedule(app); done.finish() }
         }
@@ -344,15 +350,16 @@ object AlertRunner {
     private const val FIRST_ALONE_MS = 1_500L
 
     /** How far the phone's clock ran ahead of the exchange's at the last answer (ms, < 0 behind); null if not measured. */
-    @Volatile var clockAhead: Long? = null
-        private set
+    /** The phone's lead seen by this run's downloads (the lowest; Long.MAX_VALUE = none), downloads run in parallel. */
+    private val lead = java.util.concurrent.atomic.AtomicLong(Long.MAX_VALUE)
+    val clockAhead: Long? get() = lead.get().takeIf { it != Long.MAX_VALUE }
     /**
      * Measured when the answer's headers arrived, half the round trip back (not after reading a 500-candle body, which
      * on a slow network looked like a lead of seconds); the lowest of a run's downloads counts, the one least delayed.
      */
     private fun noteClock(r: okhttp3.Response, server: Long?) {
         val lead = AlertBatch.clockLead(r.sentRequestAtMillis, r.receivedResponseAtMillis, server) ?: return
-        clockAhead = clockAhead?.let { minOf(it, lead) } ?: lead
+        this.lead.accumulateAndGet(lead) { a, b -> minOf(a, b) }
     }
 
     /**
@@ -447,7 +454,7 @@ object AlertRunner {
         // would otherwise stay stored and stop the next miss from being repeated (AlertRetry.missedBefore)
         if (rules.isEmpty()) { AlertRetry.update(context, System.currentTimeMillis(), emptyList()); return }
         val now = System.currentTimeMillis()
-        clockAhead = null
+        lead.set(Long.MAX_VALUE)
         val snapshot = store.state()
         // rules whose interval closed a candle they have not seen yet, grouped so each chart is fetched once
         val unseen = rules.filter { r ->

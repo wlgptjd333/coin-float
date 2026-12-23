@@ -57,4 +57,14 @@ object AlertRetry {
     /** When the planned repeat is due, null without one. */
     fun pending(context: Context, now: Long): Long? =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_AT, 0L).takeIf { it > now }
+
+    /** A check that ran out of time: a repeat in 30 s unless one is planned (the count and candle stay as they are). */
+    fun timedOut(context: Context, now: Long) {
+        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val at = afterTimeout(p.getLong(KEY_AT, 0L), now)
+        if (at != null) p.edit().putLong(KEY_AT, at).commit()
+    }
+
+    /** When to look again after a check that ran out of time; null when a repeat is already planned. */
+    fun afterTimeout(plannedAt: Long, now: Long): Long? = if (plannedAt > now) null else now + DELAYS[0]
 }
