@@ -122,6 +122,22 @@ test('trades the chart pane does not show (DOM ladder only, no footprint or volu
   } finally { f.stop(); await o.browser.close(); }
 });
 
+test('heatmap: another price range starts the map over and it goes on sampling', async () => {
+  const f = feed();
+  const o = await open({ app: true, iv: '1m', ws: f.ws, klines: klinesNow });
+  try {
+    const { page } = o;
+    await page.evaluate(() => window.CF.setInd('heat', true));
+    const base = await page.evaluate(() => { const a = window.__cf.candles; return a[a.length - 1].close; });
+    f.start(base);
+    await page.waitForFunction(() => window.__flow.Heat.cols >= 1, null, { timeout: 8000 });
+    await page.evaluate(() => window.CF.setCfg('heat', 'range', '5'));
+    assert.strictEqual(await page.evaluate(() => window.__flow.Heat.cols), 0, 'the old grid is gone');
+    await page.waitForFunction(() => window.__flow.Heat.cols >= 1 && /\|5$/.test(window.__flow.Heat.key), null, { timeout: 8000 });
+    assert.deepStrictEqual(o.errors, []);
+  } finally { f.stop(); await o.browser.close(); }
+});
+
 test('interval switches with the heatmap on: the order book and the heatmap go on as they are (no new snapshot, no reload)', async () => {
   const f = feed();
   let depth = 0;

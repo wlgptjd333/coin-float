@@ -243,6 +243,37 @@ test('web: an early request that fails on the way is asked again by the chart, w
   } finally { await o.browser.close(); }
 });
 
+test('web: an early request whose body stops coming is given up after the time limit and asked again', async () => {
+  // the first answer's headers come, then its body stalls for good (a connection that died mid-download)
+  const stall = () => {
+    window.__kl = [];
+    const f = window.fetch;
+    window.fetch = function (u, opt) {
+      const url = String(u);
+      if (/\/klines\?/.test(url)) window.__kl.push({ url, at: performance.now() });
+      if (/symbol=SOLUSDT&interval=4h&limit=1500$/.test(url) && !window.__stalled) {
+        window.__stalled = 1;
+        const body = new ReadableStream({ start(c) {
+          c.enqueue(new TextEncoder().encode('[['));
+          if (opt && opt.signal) opt.signal.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')));
+        } });
+        return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }));
+      }
+      return f.apply(this, arguments);
+    };
+  };
+  const o = await open({ wait: 50, init: stall });
+  try {
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=SOLUSDT&i=4h');
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3 && window.__cf.fresh && window.CF.symbol() === 'SOLUSDT', null, { timeout: 35000 });
+    const r = await o.page.evaluate(() => ({ kl: window.__kl.filter(k => /symbol=SOLUSDT&interval=4h&limit=1500$/.test(k.url)).length, err: document.getElementById('load_err').textContent, n: window.__cf.candles.length }));
+    assert.strictEqual(r.kl, 2, 'asked once more after the stalled one');
+    assert.strictEqual(r.err, '');
+    assert.strictEqual(r.n, 1500);
+  } finally { await o.browser.close(); }
+});
+
 test('web: a stored interval is what the early request asks for when the address has none', async () => {
   const o = await open({ wait: 50, init: fetchLog, storage: { 'cf.interval': '"4h"' } });
   try {

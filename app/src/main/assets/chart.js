@@ -5046,11 +5046,11 @@ function getKlines(sym, iv, q) {
     if (v === 'bn') {
         var url = REST + '?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&limit=' + q.limit + (q.endTime ? '&endTime=' + q.endTime : '') + (q.startTime ? '&startTime=' + q.startTime : '');
         // web.js asked for the first page while the scripts were loading: taken once, if it is this same request and recent;
-        // if it failed on the way, this asks again as usual
+        // if it failed on the way (its body too: web.js's time limit stops a body that stopped coming), this asks again
         // (a short request completing a cached copy goes first on a return visit: it leaves the early answer for the full page)
         var early = window.__cfEarly;
         if (early && early.url === url) window.__cfEarly = null;
-        if (early && early.url === url && Date.now() - early.at < 10000) return early.p.then(function (r) { netNote(netHost(url), r); if (!r.ok) throw netErr(r.status); return r.json(); }, function () { return netJson(url); });
+        if (early && early.url === url && Date.now() - early.at < 10000) return early.p.then(function (r) { netNote(netHost(url), r); if (!r.ok) throw netErr(r.status); return r.json().catch(function () { return netJson(url); }); }, function () { return netJson(url); });
         return netJson(url);
     }
     if (!HL_IV[iv]) return Promise.reject(new Error('nointerval'));
@@ -5642,9 +5642,8 @@ function subscribeKline() {
     streams.market.sub(klineName, function (d) { var k = d && d.k; if (k && k.s === sym && k.i === intv) onKline(k); });
 }
 
-// fill the gap after a pause/reconnect with the most recent candles
-// (after a pause/reconnect): fetch every candle missed since the last one we have, so there is never a hole in the
-// series. Away longer than a full page of history: start over from the latest candles.
+// After a pause or a reconnect: every candle missed since the last one we have, so there is never a hole in the series.
+// Away longer than a full page of history: start over from the latest candles.
 var resyncAt = 0;
 function resync(fromHook) {
     if (rpActive()) return;                                          // replay: no live candles
@@ -5752,7 +5751,7 @@ window.setActive = function (on) {
                 if (!klineName && !klineHl && !rpActive()) subscribeKline();
             }
             streams.market.connect(); streams.pub.connect(); hlConnect(); syncFeatures();
-        }
+        } else if (loadRetryable) { showLoadError(''); reload(false); }   // the first load failed meanwhile (offline): back, it tries again
     } else {
         flushCfg(); bcSave();
         clearTimeout(dataRedrawT); dataRedrawT = 0; vpTrailStop();

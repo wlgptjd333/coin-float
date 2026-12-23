@@ -416,9 +416,12 @@ var firstSym = (function () { var p = new URLSearchParams(location.search); retu
     var iv = IVS.test(i) ? i : stored != null ? norm(stored) : norm(i || '15m');
     var url = 'https://fapi.binance.com/fapi/v1/klines?symbol=' + encodeURIComponent(firstSym) + '&interval=' + iv + '&limit=1500';   // chart.js REST, PAGE
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    // The limit covers the body too, as chart.js's own requests do: it was cleared once the headers came, so a connection
+    // that died while the 200 KB of candles came in left the first load waiting on the body for good (no error, no retry).
+    // Aborted then, chart.js's read of the body fails and it asks again. Over a body already read, the abort does nothing.
     var p = new Promise(function (res, rej) {
         var t = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, 20000);   // chart.js's own limit
-        fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) { clearTimeout(t); res(r); }, function (e) { clearTimeout(t); rej(e); });
+        fetch(url, ctl ? { signal: ctl.signal } : {}).then(res, function (e) { clearTimeout(t); rej(e); });
     });
     p.catch(function () { /* chart.js asks again */ });
     var early = window.__cfEarly = { url: url, at: Date.now(), p: p };

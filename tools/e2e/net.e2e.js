@@ -257,7 +257,7 @@ test('long / short pane and predicted liquidation map on a 1h chart: the 500 hou
     const { page } = o, asks = [];
     page.on('request', r => { if (/globalLongShortAccountRatio/.test(r.url())) asks.push(r.url()); });
     await page.evaluate(() => window.loadSymbol('ETHUSDT', '', '')); await cycle(page, 3000);
-    const st = await page.evaluate(() => ({ lsr: window.__cf.features.lsr.running, lm: window.__cf.features.liqmap.running, n: window.__flow.lsr.acc.length, lv: window.__flow.lmap.ready }));
+    const st = await page.evaluate(() => ({ lsr: window.__cf.features.lsr.running, lm: window.__cf.features.liqmap.running, n: window.__flow.lsr.acc.length, lv: window.__flow.lmap.levels.length > 0 }));
     assert.ok(st.lsr && st.lm && st.n > 0 && st.lv, JSON.stringify(st));
     assert.strictEqual(asks.filter(u => /ETHUSDT/.test(u) && /period=1h&limit=500/.test(u)).length, 1, asks.join(' | '));
     assert.deepStrictEqual(o.errors, []);
@@ -329,5 +329,20 @@ test('in the app the footprint takes its tick from the app: no exchangeInfo down
     assert.ok(got.tick > 0 && Math.abs(got.tick / 0.1 - Math.round(got.tick / 0.1)) < 1e-6, 'a multiple of the 0.10 tick: ' + got.tick);
     assert.deepStrictEqual(asked, [], 'no exchangeInfo request');
     assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('a first load that failed while the app was open tries again when the chart comes back', async () => {
+  const net = { down: true };
+  const o = await open({ viewport: PHONE, app: true, fail: url => net.down && /klines/.test(url), wait: 1500 });
+  try {
+    const { page } = o;
+    assert.strictEqual(await page.$eval('#load_err', e => e.className), 'show', 'the failure is shown');
+    await page.evaluate(() => window.setActive(false));
+    net.down = false;                                                     // the network came back while the app was away
+    await page.evaluate(() => window.setActive(true));
+    await page.waitForFunction(() => window.__cf.candles.length > 100 && window.__cf.fresh, null, { timeout: 8000 });
+    assert.strictEqual(await page.$eval('#load_err', e => e.className), '', 'the message is gone');
+    assert.deepStrictEqual(o.errors.filter(e => !/503|Failed to load/.test(e)), []);
   } finally { await o.browser.close(); }
 });
