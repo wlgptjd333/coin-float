@@ -334,13 +334,13 @@ function openList() {
     var sb = document.getElementById('sheet_bg');
     if (!sb || !sb.classList.contains('show')) { alertProfOpen = false; openCoin = null; histAll = false; batchCustom = false; }
     load();
-    var sym = CF.symbol(), rows = [], anyLive = data.rules.some(function (r) { return r.on && isLive(r); });
+    var sym = CF.symbol(), rows = [];
     // the one switch for every alert first; off, nothing else shows (like a phone's own notification settings)
     var master = el('div', 'row-opt', '<span style="flex:1;min-width:0">알람</span><span class="switch' + (allOn() ? ' on' : '') + '"></span>');
     master.setAttribute('role', 'button');
     master.onclick = function () { setAllOn(!allOn()); openList(); };
     rows.push(master);
-    if (!allOn()) { rows.push(CF.noteRow('모든 알람이 꺼져 있어요')); CF.openSheet('알람', rows); shownPage(openList); return; }
+    if (!allOn()) { CF.openSheet('알람', rows); shownPage(openList); return; }
     // only what is wrong shows above the list
     if (!data.notif) rows.push(warnRow('알림 꺼짐', '켜기', 'notif'));
     var nPerm = hasBridge ? 'app' : webNotifyPerm();
@@ -356,8 +356,6 @@ function openList() {
         };
         rows.push(wr);
     } else if (nPerm === 'denied') rows.push(CF.noteRow('브라우저 알림이 꺼져 있어요'));
-    if (hasBridge && data.liveOk === false && anyLive)
-        rows.push(CF.noteRow('시세창을 켜면 실시간 알람이 바로 울려요'));
 
     rows.push(CF.sectionTitle(base(sym) + ' 알람'));
     var mine = data.rules.filter(function (r) { return r.symbol === sym; });
@@ -437,9 +435,6 @@ function openSettings() {
 var BATCH_PRESETS = [10, 15, 30, 60], BATCH_MIN = 10, BATCH_MAX = 240, batchCustom = false;
 function ivMin(iv) { var m = /^(\d+)([mhdw])$/.exec(iv || ''); return m ? +m[1] * ({ m: 1, h: 60, d: 1440, w: 10080 })[m[2]] : 0; }
 function batchLabel(n) { return n >= 60 && n % 60 === 0 ? (n / 60) + '시간' : n + '분'; }
-function batchNote(n) {
-    return n ? batchLabel(n) + '마다 모아서 확인해요' : '봉이 마감될 때마다 확인해요';
-}
 // The app batches a rule only when its candles are shorter than the period (AlertBatch.batched): a period up to the
 // shortest switched-on rule's candle changes nothing, so it is not offered. Null: no period up to the most would batch any.
 function batchOffer(rules) {
@@ -467,11 +462,10 @@ function batchBox(bo) {
             var n = Math.round(parseFloat(inp.value));
             if (!isFinite(n)) { inp.value = cur > 0 ? cur : start; return; }
             n = Math.max(bo.min, Math.min(BATCH_MAX, n));
-            inp.value = n; set(n); var nt = box.querySelector('.note'); if (nt) nt.textContent = batchNote(n);
+            inp.value = n; set(n);
         };
         box.appendChild(f);
     }
-    box.appendChild(CF.noteRow(batchNote(cur)));
     return box;
 }
 // yellow text: the darker gold on light themes (plain #F0B90B is barely readable on white)
@@ -488,10 +482,9 @@ function seg(label, opts, cur, set) {
     opts.forEach(function (o) { var b = el('button', o[0] === cur ? 'on' : '', esc(o[1])); b.onclick = function () { set(o[0]); }; s.appendChild(b); });
     return f;
 }
-// the editor's explanations, folded behind one row so the form shows only its controls
-function toggle(label, on, set, sub) {
-    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') +
-        '</span><span class="switch' + (on ? ' on' : '') + '"></span></div>');
+// a switch with its name only, like a phone's settings
+function toggle(label, on, set) {
+    var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + '</span><span class="switch' + (on ? ' on' : '') + '"></span></div>');
     f.onclick = function () { set(!on); };
     return f;
 }
@@ -588,7 +581,7 @@ function renderForm() {
     var dir = function (label, both, up, down) {
         return seg(label, [['b', both], ['u', up], ['d', down]], r.up && r.down ? 'b' : r.up ? 'u' : 'd', function (v) { r.up = v !== 'd'; r.down = v !== 'u'; rr(); });
     };
-    var opt = function (key, label, sub) { return toggle(label, !!r[key], function (v) { r[key] = v; rr(); }, sub); };
+    var opt = function (key, label) { return toggle(label, !!r[key], function (v) { r[key] = v; rr(); }); };
     var redo = {};          // key: draws its preset row again in place (a number typed in for the same key)
     var choice = function (key, label, opts) {
         var given = opts.slice();
@@ -627,14 +620,14 @@ function renderForm() {
     } else if (r.kind === 'sc') {
         rows.push(dir('조건', '둘 다', '매수 폭발', '투매'));
         adv.push(choice('mult', '평소 거래량의', [1.5, 2, 2.5, 3].map(times)));
-        adv.push(opt('rsiFilter', 'RSI도 확인', '매수 폭발은 70 초과, 투매는 30 미만'));
+        adv.push(opt('rsiFilter', 'RSI도 확인'));
         adv.push(opt('emaFilter', 'EMA200 위에서만'));
     } else if (r.kind === 'exh') {
         rows.push(dir('위치', '둘 다', '고점', '저점'));
         adv.push(choice('mult', '평소 거래량의', [2, 2.5, 3, 4, 6, 8].map(times)));
         adv.push(choice('range', '캔들 높이 최소', [0.6, 0.8, 1.2, 2, 3, 4, 6].map(pct)));
         adv.push(seg('되돌아온 정도', [[0.3, '30%'], [0.4, '40%'], [0.5, '50%']], r.wick, function (v) { r.wick = v; rr(); }));
-        adv.push(opt('rsiFilter', 'RSI도 확인', '저점은 35 미만, 고점은 65 초과'));
+        adv.push(opt('rsiFilter', 'RSI도 확인'));
     } else if (r.kind === 'div') {
         rows.push(dir('방향', '둘 다', '상승', '하락'));
         if (r.src !== 'vol') adv.push(seg('종류', [['b', '둘 다'], ['h', '히든'], ['r', '일반']], r.reg && r.hid ? 'b' : r.hid ? 'h' : 'r', function (v) { r.hid = v !== 'r'; r.reg = v !== 'h'; rr(); }));
@@ -658,16 +651,16 @@ function renderForm() {
         rows.push(choice('len', '기간', [20, 50, 100, 200].map(bars)));
         rows.push(dir('조건', '둘 다', '최고가', '최저가'));
         adv.push(seg('거래량도 확인', [[0, '끄기'], [1.5, '1.5배'], [2, '2배']], r.volMult || 0, function (v) { r.volMult = v; rr(); }));
-        adv.push(opt('emaFilter', 'EMA200 방향만', '위에서는 최고가, 아래에서는 최저가만'));
-        if (!isHl || r.deltaFilter) adv.push(opt('deltaFilter', '델타도 확인', '상위 · 하위 10%일 때만'));
+        adv.push(opt('emaFilter', 'EMA200 방향만'));
+        if (!isHl || r.deltaFilter) adv.push(opt('deltaFilter', '델타도 확인'));
     } else if (r.kind === 'line') {
         rows.push(dir('방향', '둘 다', '위로', '아래로'));
         if (sloped) {
-            adv.push(opt('log', '로그 눈금', '로그 차트에서 그린 선이면 켜요'));
-            adv.push(opt('emaFilter', 'EMA200 방향만', '위에서는 위로, 아래에서는 아래로만'));
+            adv.push(opt('log', '로그 눈금'));
+            adv.push(opt('emaFilter', 'EMA200 방향만'));
         }
     }
-    if (canLive(r)) rows.push(opt('live', '실시간', hasBridge ? '시세창이 켜져 있으면 봉 마감 전에 울려요' : '봉 마감 전에 울려요'));
+    if (canLive(r)) rows.push(opt('live', '실시간'));
     rows.push(opt('once', '한 번만 울리기'));
     if (adv.length) {
         var ab = el('button', 'advb' + (formAdv ? ' on' : ''), '세부 설정 ' + (formAdv ? '▴' : '▾'));
@@ -678,7 +671,7 @@ function renderForm() {
     var foot = el('div', 'dfoot', '<div class="drow"><button class="cancel">취소</button><span style="flex:1"></span><button class="ok">' + (draft.orig ? '저장' : '알람 켜기') + '</button></div>');
     foot.querySelector('.cancel').onclick = function () { if (draft.back) openList(); else CF.closeSheet(); draft = null; };
     foot.querySelector('.ok').onclick = function () {
-        var rule = draft.r; rule.on = true;
+        var rule = draft.r, edited = !!draft.orig; rule.on = true;
         if (rule.kind === 'line' && (rule.t1 === rule.t2 || rule.p1 === rule.p2)) rule.emaFilter = false;
         readStore();
         var before = ruleById(rule.id);
@@ -688,7 +681,7 @@ function renderForm() {
         else data.rules.push(rule);
         webRebase(rule.id);
         store(); draft = null; openList();
-        CF.toast('알람을 켰어요');
+        CF.toast(edited ? '저장했어요' : '알람을 켰어요');
     };
     if (draft.orig) {
         var del = el('button', 'reset', '이 알람 삭제'), armed = false;
