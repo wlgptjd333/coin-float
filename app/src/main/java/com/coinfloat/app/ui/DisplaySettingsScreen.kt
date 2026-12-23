@@ -67,6 +67,7 @@ import com.coinfloat.app.ui.theme.Cf
 
 private val TEXT_COLORS = listOf("#65D69A", "#00E676", "#FFFFFF", "#FF5252", "#FFD600", "#40C4FF")
 private val BG_COLORS = listOf("#1E2024", "#0B0E11", "#131722", "#000000", "#181A20", "#1E293B", "#1A1D24", "#EDEFF2")
+// the mini chart's own chips (overlay/MiniIntervals.CHIPS), with their labels
 private val MINI_INTERVALS = listOf("1m" to "1분", "3m" to "3분", "5m" to "5분", "15m" to "15분", "30m" to "30분", "1h" to "1시간", "4h" to "4시간", "1d" to "1일")
 
 @Composable
@@ -223,7 +224,7 @@ fun SettingsContent(
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         MINI_INTERVALS.forEach { (value, label) ->
-                            Chip(label, settings.defaultChartInterval == value) { onChartIntervalChange(value) }
+                            Chip(label, com.coinfloat.app.overlay.MiniIntervals.chipFor(settings.defaultChartInterval) == value) { onChartIntervalChange(value) }
                         }
                     }
                 }

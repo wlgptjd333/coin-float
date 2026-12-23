@@ -87,6 +87,13 @@ class CandleStickChartView @JvmOverloads constructor(
     private val readoutDate = Date()
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.US)
     private val dateFmt = SimpleDateFormat("MM/dd", Locale.US)
+    // The formatters keep the time zone they were made in: after a time-zone change (a flight, a manual change) an open
+    // chart's readout kept showing the old zone's times. Read again once per touch, not per frame (getDefault() copies).
+    private fun followTimeZone() {
+        val tz = java.util.TimeZone.getDefault()
+        timeFmt.timeZone = tz
+        dateFmt.timeZone = tz
+    }
 
     private val series = CandleSeries(MAX_CANDLES)
     private val klines: List<KlineItem> get() = series.items
@@ -251,6 +258,7 @@ class CandleStickChartView @JvmOverloads constructor(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) followTimeZone()
                 parent?.requestDisallowInterceptTouchEvent(true)
                 val start = visibleStart()
                 val count = klines.size - start
