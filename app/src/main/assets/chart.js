@@ -154,7 +154,8 @@ defineSettings('chart', {
         { k: 'palette', t: 'sel', label: '상승 / 하락 색', def: 'theme', opts: [['theme', '테마 색'], ['gr', '초록 / 빨강'], ['kr', '빨강 / 파랑'], ['cb', '파랑 / 주황'], ['mono', '모노'], ['custom', '직접 지정']] },
         { k: 'up', t: 'color', label: '상승 색', def: '#0ECB81', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'down', t: 'color', label: '하락 색', def: '#F6465D', showIf: function (c) { return c.palette === 'custom'; } },
-        { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false },
+        // the line, area and baseline charts draw no candle bodies, and the bar chart draws no hollow ones
+        { k: 'hollow', t: 'bool', label: '상승 캔들 속 비우기', def: false, showIf: function () { return chartType === 'candle' || chartType === 'ha'; } },
         { k: 'live', t: 'sel', label: '캔들 갱신 간격', def: 400, opts: [[250, '0.25초'], [400, '0.4초'], [1000, '1초'], [2000, '2초']] },
         { t: 'sec', label: '가격 축 · 이동' },
         { k: 'scale', t: 'sel', label: '스케일', def: 'normal', opts: [['normal', '일반'], ['log', '로그'], ['pct', '퍼센트']] },
@@ -171,8 +172,10 @@ defineSettings('chart', {
         { k: 'grid', t: 'sel', label: '격자', def: 'both', opts: [['both', '가로·세로'], ['horz', '가로만'], ['none', '없음']] },
         { k: 'cross', t: 'sel', label: '십자선', def: 'free', opts: [['free', '자유'], ['magnet', '캔들에 붙이기']] },
         { k: 'tz', t: 'sel', label: '시간대', def: 'local', opts: [['local', '휴대폰 시간'], ['utc', 'UTC']] },
-        { k: 'sep', adv: true, t: 'bool', label: '날짜 구분선', def: false },
-        { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true },
+        // the separators mark day and week starts, which every candle of 1w and longer already is (not drawn there)
+        { k: 'sep', adv: true, t: 'bool', label: '날짜 구분선', def: false, showIf: function () { return curSec() < 604800; } },
+        // marked on the highs and lows of the bars, which the line, area and baseline charts do not draw
+        { k: 'hilo', t: 'bool', label: '화면 최고가 · 최저가 표시', def: true, showIf: function () { return !isValueType(); } },
         { k: 'markA', adv: true, t: 'range', label: '차트 위 표시 진하기', def: 60, min: 20, max: 100, step: 5, unit: '%' },
         { k: 'stats', t: 'bool', label: '시세 요약 줄', def: true },
         { k: 'legend', t: 'sel', label: '상단 수치 표시', def: 'full', opts: [['full', '시세 + 지표'], ['ohlc', '시세만'], ['off', '숨김']] },
@@ -4343,8 +4346,11 @@ function markInterval() {
 function changeInterval(i) {
     if (i === interval) return;
     leaveReplay();
-    interval = i; LS.set('interval', i); markInterval(); dropHiddenSel(); reload(false);
+    interval = i; LS.set('interval', i); markInterval(); dropHiddenSel(); reload(false); settingsFollow();
 }
+// an open settings sheet offers only what works on this interval and exchange (showIf, optOk): drawn again when they change.
+// The chart type needs no call: it is picked on its own sheet, which replaces the settings sheet.
+function settingsFollow() { if (CF._sheets) CF._sheets.refreshSettings(); }
 
 // ---- sheets, settings, indicator catalog & profiles -> moved to chart_sheets.js -------------------------------------
 var indSearchHooks = [];
@@ -5730,7 +5736,7 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (force && SEC[force] && force !== interval) {                    // opened from an alert: show its interval
         leaveReplay();
         interval = force; LS.set('interval', force); markInterval(); dropHiddenSel();
-        if (started && next === symbol && candles.length) { reload(false); return; }
+        if (started && next === symbol && candles.length) { reload(false); settingsFollow(); return; }
     }
     if (defaultInterval && !started && !LS.get('interval', null)) { interval = normInterval(defaultInterval); markInterval(); }
     if (started && next === symbol && candles.length) return;
@@ -5741,7 +5747,7 @@ window.loadSymbol = function (sym, defaultInterval, force) {
     if (CF._drsheet && CF._drsheet.editing()) closeSheet();
     symbol = next; $('sym_name').textContent = symLabel(next); syncDayTicker(); if (CF._strips) CF._strips.onSymbol();
     if (venueOf(next) === 'hl') hlCoin(next).then(function () { if (symbol === next) $('sym_name').textContent = symLabel(next); });
-    DR.load(); reload(true);
+    DR.load(); reload(true); settingsFollow();
 };
 // modules that hold something past their features' stop (a book kept a moment for the next user) or wait for the
 // chart to be on screen hear each change here, after the features have followed it
