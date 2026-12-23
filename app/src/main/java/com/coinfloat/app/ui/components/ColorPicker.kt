@@ -3,7 +3,6 @@ package com.coinfloat.app.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -55,6 +54,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import com.coinfloat.app.ui.theme.Cf
 
 /** Picker state in HSV, so the saturation/brightness pad and the hue bar move independently. */
@@ -143,6 +149,12 @@ fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
                 .fillMaxWidth()
                 .height(36.dp)
                 .onSizeChanged { barSize = it }
+                // TalkBack cannot drag: the hue is a slider it can step with volume keys or swipes
+                .semantics {
+                    contentDescription = "색상"
+                    progressBarRangeInfo = ProgressBarRangeInfo(state.hue, 0f..360f, steps = 35)
+                    setProgress { v -> st.hue = v.coerceIn(0f, 360f); if (st.sat < 0.05f) st.sat = 1f; if (st.value < 0.05f) st.value = 1f; true }
+                }
                 .pointerInput(Unit) { detectTapGestures { setHue(it) } }
                 .pointerInput(Unit) {
                     detectDragGestures(onDragStart = { setHue(it) }) { change, _ ->
@@ -212,7 +224,7 @@ fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = Cf.Text, fontFamily = FontFamily.Monospace),
                     cursorBrush = SolidColor(Cf.Accent),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "HEX 색 코드" }
                 )
             }
         }
@@ -220,14 +232,16 @@ fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
 
         // presets (40dp hit target with 30dp visual swatch)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            presets.forEach { hex ->
+            presets.forEachIndexed { i, hex ->
                 val c = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
                 val on = state.hex.equals(hex, ignoreCase = true)
                 Box(
                     Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .clickable { state.setHex(hex) }
+                        // read as "색 3, 선택됨" instead of an unlabeled button
+                        .selectable(selected = on, role = Role.RadioButton, onClick = { state.setHex(hex) })
+                        .semantics { contentDescription = "색 ${i + 1}" }
                         .padding(5.dp)
                         .clip(CircleShape)
                         .border(2.dp, if (on) Cf.Accent else Color.Transparent, CircleShape)
