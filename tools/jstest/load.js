@@ -54,4 +54,12 @@ function sync(initial) {
     return { api: CF.syncData, store: store, get reloads() { return reloads; } };
 }
 
-module.exports = { read: read, ASSETS: ASSETS, indicators: indicators, sync: sync };
+// flow.js keepBox (CF.keepBox): what a feature kept for its last few coins
+function keepBox(max) {
+    var src = read('flow.js'), a = src.indexOf('function keepBox('), b = src.indexOf('\n}\n', a) + 3, ctx = {};
+    vm.createContext(ctx);
+    vm.runInContext(src.slice(a, b) + '\nthis.keepBox = keepBox;', ctx);
+    return ctx.keepBox(max);
+}
+
+module.exports = { read: read, ASSETS: ASSETS, indicators: indicators, sync: sync, keepBox: keepBox };

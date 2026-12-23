@@ -170,6 +170,27 @@ test('web: a return visit does not download the first 1,500 candles that the cha
   } finally { await o.browser.close(); }
 });
 
+test('web: with the site\'s storage blocked (reading indexedDB or localStorage throws), the chart still loads', async () => {
+  const o = await open({ wait: 50, init: () => {
+    for (const k of ['indexedDB', 'localStorage', 'sessionStorage']) Object.defineProperty(window, k, { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });
+  } });
+  try {
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length >= 1500 && window.__cf.fresh, null, { timeout: 10000 });
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('web: an IndexedDB that never answers, or fails to open, still lets the chart load without its saved copy', async () => {
+  for (const init of [() => { indexedDB.open = function () { return {}; }; },
+    () => { indexedDB.open = function () { const r = {}; setTimeout(() => { r.error = new DOMException('denied', 'InvalidStateError'); if (r.onerror) r.onerror({ target: r, preventDefault() {} }); }, 5); return r; }; }]) {
+    const o = await open({ wait: 50, init });
+    try {
+      await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length >= 1500 && window.__cf.fresh, null, { timeout: 10000 });
+      assert.deepStrictEqual(o.errors, []);
+    } finally { await o.browser.close(); }
+  }
+});
+
 test('web: coin search shows Binance\'s coins when Hyperliquid does not answer', async () => {
   // Hyperliquid answers only after 25 s (a stalled connection); Binance at once
   const o = await open({ wait: 50, latency: url => /hyperliquid/.test(url) ? 25000 : 0 });
@@ -396,5 +417,49 @@ test('web: the coin search opened again while its list is on the way waits for t
     await o.page.click('#sym_btn');
     await o.page.waitForFunction(() => document.querySelectorAll('#sheet .row-opt[role="button"]').length > 0, null, { timeout: 10000 });
     assert.strictEqual(n(), 1, 'one list download');
+  } finally { await o.browser.close(); }
+});
+
+// ---- Hyperliquid on the web: a coin whose name is not the address's upper case (kPEPE) ---------------------------------
+// Hyperliquid's info answers: the main market's list (meta) fails while metaUp() is false; candles for the listed names only
+function hlInfo(metaUp) {
+  return async route => {
+    let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* none */ }
+    const ok = body => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+    if (b.type === 'meta') return metaUp() ? ok({ universe: [{ name: 'BTC' }, { name: 'kPEPE' }] }) : route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, body: 'busy' });
+    if (b.type === 'candleSnapshot' && /^(BTC|kPEPE)$/.test(b.req.coin)) {
+      const out = [], iv = 36e5;
+      for (let t = Math.ceil(b.req.startTime / iv) * iv; t <= Math.min(b.req.endTime, NOW); t += iv) out.push({ t, T: t + iv - 1, s: b.req.coin, i: b.req.interval, o: '1', c: '1.01', h: '1.02', l: '0.99', v: '100', n: 10 });
+      return ok(out);
+    }
+    return ok(b.type === 'candleSnapshot' ? [] : {});
+  };
+}
+test('web: a Hyperliquid coin\'s own name (kPEPE) is in the tab title and in the background title socket once its market list comes', async () => {
+  let up = true;
+  const socks = [];
+  const o = await open({ wait: 50, ws: ws => { const r = { url: ws.url(), msgs: [], closed: false, ws }; socks.push(r); ws.onMessage(m => r.msgs.push(String(m))); ws.onClose(() => { r.closed = true; }); } });
+  try {
+    await o.ctx.route(/api\.hyperliquid\.xyz\/info/, hlInfo(() => up));
+    const base = o.page.url().split('?')[0];
+    await o.page.goto(base + '?s=HL-KPEPE&i=1h');
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 100 && window.__cf.fresh, null, { timeout: 10000 });
+    await o.page.waitForFunction(() => /kPEPE/.test(document.title), null, { timeout: 5000 });
+    // another visit with the market list down: the title socket in the background can only guess (KPEPE) ...
+    up = false; socks.length = 0;
+    await o.page.goto(base + '?s=HL-KPEPE&i=1h');
+    await o.page.waitForTimeout(1500);
+    await hide(o.page);
+    const title = () => socks.filter(r => /hyperliquid/.test(r.url) && r.msgs.length && r.msgs.every(m => /activeAssetCtx|"ping"/.test(m)));
+    for (let i = 0; i < 40 && !title().length; i++) await o.page.waitForTimeout(250);
+    assert.ok(title().length, 'a title socket while hidden');
+    assert.match(title()[0].msgs[0], /"coin":"KPEPE"/);
+    // ... the list is back and the socket drops: the next one asks for the coin by its own name
+    up = true;
+    title()[0].ws.close();
+    for (let i = 0; i < 40 && title().length < 2; i++) await o.page.waitForTimeout(250);
+    const t = title();
+    assert.ok(t.length >= 2, 'reconnected');
+    assert.match(t[t.length - 1].msgs[0], /"coin":"kPEPE"/, t.map(r => r.msgs[0]).join(' '));
   } finally { await o.browser.close(); }
 });

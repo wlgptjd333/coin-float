@@ -14,6 +14,7 @@ function load(secs, cs, env) {
     };
     var ctx = { window: { CF: CF }, setInterval: noop, fetch: env.fetch || function () { return new Promise(function () {}); }, Math: Math, JSON: JSON,
                 Date: env.Date || Date, document: { hidden: false } };
+    CF.keepBox = require('./load').keepBox;
     Object.keys(env.cf || {}).forEach(function (k) { CF[k] = env.cf[k]; });
     // the chart's request helpers (CF.fetch / CF.json, chart.js) go through the context's fetch here
     CF.fetch = function (u, o, read) { return ctx.fetch(u, o).then(function (r) { return read ? read(r) : r; }); };

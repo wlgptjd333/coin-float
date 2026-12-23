@@ -89,6 +89,7 @@ test('Sell Climax on a 1h chart reads the chart\'s own 1,500 hours and downloads
     };
     var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: { now: function () { return clock; } }, document: { hidden: false } };
     vm.createContext(ctx);
+    CF.keepBox = load.keepBox;
     vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
     var S = ctx.window.__sig;
     own = cs;
@@ -179,6 +180,7 @@ test('Sell Climax: back to a coin before another hour closed downloads nothing; 
     };
     var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: { now: function () { return clock; } }, document: { hidden: false } };
     vm.createContext(ctx);
+    CF.keepBox = load.keepBox;
     vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
     var S = ctx.window.__sig;
     S.scLoad(); await tick();
@@ -260,6 +262,7 @@ test('key levels: not downloaded again until a new day starts, and kept for the 
     };
     var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: Object.assign(function (t) { return new Date(t); }, { now: function () { return clock; }, UTC: Date.UTC }), document: { hidden: false } };
     vm.createContext(ctx);
+    CF.keepBox = load.keepBox;
     vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
     var S = ctx.window.__sig;
     S.lvLoad(); await tick();
@@ -288,6 +291,7 @@ test('key levels: an answer from before the new day began is asked again 10 minu
     };
     var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: Object.assign(function (t) { return new Date(t); }, { now: function () { return clock; }, UTC: Date.UTC }), document: { hidden: false } };
     vm.createContext(ctx);
+    CF.keepBox = load.keepBox;
     vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
     var S = ctx.window.__sig;
     S.lvLoad(); await tick();
@@ -312,6 +316,7 @@ test('key levels: a failed download is asked again after a short wait, not at ev
     };
     var ctx = { window: { CF: CF }, setInterval: noop, Math: Math, JSON: JSON, Date: Object.assign(function (t) { return new Date(t); }, { now: function () { return clock; }, UTC: Date.UTC }), document: { hidden: false } };
     vm.createContext(ctx);
+    CF.keepBox = load.keepBox;
     vm.runInContext(fs.readFileSync(path.join(load.ASSETS, 'signals.js'), 'utf8'), ctx);
     var S = ctx.window.__sig;
     S.lvLoad(); await tick();

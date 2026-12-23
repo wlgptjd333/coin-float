@@ -101,13 +101,8 @@ function exhCompute() {
 var PURPLE = '#B388FF';
 var sc = { sym: '', at: 0, seq: 0, hours: [], key: '', list: [], byTime: {}, hitsOf: null, hits: [] };
 // the closed hours of the last 4 coins: switching back and forth downloaded each coin's 1,500 hours every time
-var SC_KEEP = { m: {}, order: [] }, SC_HOURS = 1499;                 // the closed hours of a 1,500-candle answer
-function scKept(sym) { var h = SC_KEEP.m[sym]; return h && h.length ? h : null; }
-function scKeep(sym, hours) {
-    var o = SC_KEEP.order, i = o.indexOf(sym); if (i >= 0) o.splice(i, 1);
-    o.push(sym); SC_KEEP.m[sym] = hours;
-    while (o.length > 4) delete SC_KEEP.m[o.shift()];
-}
+var SC_KEEP = CF.keepBox(4), SC_HOURS = 1499;                        // the closed hours of a 1,500-candle answer
+function scKept(sym) { var h = SC_KEEP.get(sym); return h && h.length ? h : null; }
 function scLoad() {
     var sym = CF.symbol();
     // off: the hours are dropped, so switching it back on must fetch at once (it waited up to 5 minutes with no marks)
@@ -138,7 +133,7 @@ function scLoad() {
     var seq = ++sc.seq; sc.sym = sym; sc.at = Date.now();
     if (own) {
         sc.hours = own.slice(0, -1).map(function (c) { return { t: c.time, h: c.high, l: c.low, v: c.volume, b: c.buy, q: c.qv }; });
-        sc.key = ''; scKeep(sym, sc.hours);
+        sc.key = ''; SC_KEEP.set(sym, sc.hours);
         return;                                                       // exhSync computes the marks right after this
     }
     // Each new closed hour downloaded all 1,500 again (about 200 KB an hour on any chart but 1h, with the default marks
@@ -156,7 +151,7 @@ function scLoad() {
                 var all = base.concat(add);
                 sc.hours = all.length > SC_HOURS ? all.slice(all.length - SC_HOURS) : all;
             } else sc.hours = rows.slice(0, -1).map(hr);              // closed hours
-            sc.key = ''; scKeep(sym, sc.hours); exhSync();
+            sc.key = ''; SC_KEEP.set(sym, sc.hours); exhSync();
         }, function () {
             // asked again in RETRY_MS: clearing the time asked for the 1,500 hours again at every candle open (every
             // minute on 1m) for as long as the network or the exchange was down
@@ -327,19 +322,14 @@ function lvBars(iv) {
 // the day (or the week) is over. They were downloaded again every 10 minutes all day (at each candle open), and on every
 // return to a coin. Once both current candles are in, the levels are kept until the next one starts (the last 4 coins);
 // a coin with no previous day yet, or an answer from before the new day began, is asked again every 10 minutes.
-var LV_KEEP = { m: {}, order: [] };
+var LV_KEEP = CF.keepBox(4);
 function lvWhole(d, w, now) { return !!(d && w && d.cur.t <= now && now < d.cur.t + 86400000 && w.cur.t <= now && now < w.cur.t + 7 * 86400000); }
-function lvKeep(sym, e) {
-    var o = LV_KEEP.order, i = o.indexOf(sym); if (i >= 0) o.splice(i, 1);
-    o.push(sym); LV_KEEP.m[sym] = e;
-    while (o.length > 4) delete LV_KEEP.m[o.shift()];
-}
 function lvLoad() {
     var sym = CF.symbol(), now = Date.now(), today = new Date(now).toISOString().slice(0, 10);
     if (lv.sym === sym && lv.day === today && (lvWhole(lv.d, lv.w, now) || now - lv.at < 600000)) return;
     if (lv.sym !== sym) {
         lv.d = lv.w = null;                                           // another coin: never draw the last one's levels
-        var k = LV_KEEP.m[sym];
+        var k = LV_KEEP.get(sym);
         if (k && lvWhole(k.d, k.w, now)) { lv.seq++; lv.sym = sym; lv.day = today; lv.at = now; lv.d = k.d; lv.w = k.w; CF.redrawNow(); CF.scheduleLegend(); return; }
     }
     var seq = ++lv.seq;
@@ -349,7 +339,7 @@ function lvLoad() {
         // [previous, current] of each
         lv.d = r[0].length === 2 ? { prev: r[0][0], cur: r[0][1] } : null;
         lv.w = r[1].length === 2 ? { prev: r[1][0], cur: r[1][1] } : null;
-        if (lvWhole(lv.d, lv.w, Date.now())) lvKeep(sym, { d: lv.d, w: lv.w });
+        if (lvWhole(lv.d, lv.w, Date.now())) LV_KEEP.set(sym, { d: lv.d, w: lv.w });
         CF.redrawNow(); CF.scheduleLegend();
     }, function () {
         // a failed download is asked again in RETRY_MS: clearing the time asked again at every candle open (every minute
