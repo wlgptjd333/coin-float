@@ -67,6 +67,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -163,7 +164,10 @@ fun TradingViewChartScreen(
     onAddSymbolToWatchlist: (String) -> Unit = {},
     onRemoveFromWatchlist: (String) -> Unit = {},
     marketTickers: StateFlow<Map<String, MarketTicker>> = MutableStateFlow(emptyMap()),
+    marketFailed: StateFlow<Set<Exchange>> = MutableStateFlow(emptySet()),
+    symbolsFailed: StateFlow<Boolean> = MutableStateFlow(false),
     onRefreshMarket: () -> Unit = {},
+    onRetryMarket: () -> Unit = {},
     onRefreshTicker: (String) -> Unit = {},
     onRefreshFunding: (String) -> Unit = {},
     isFullscreen: Boolean = false,
@@ -336,7 +340,10 @@ fun TradingViewChartScreen(
             currentSymbol = currentSymbol,
             symbolInfoMap = symbolInfoMap,
             marketTickers = marketTickers,
+            marketFailed = marketFailed,
+            symbolsFailed = symbolsFailed,
             onRefreshMarket = onRefreshMarket,
+            onRetryMarket = onRetryMarket,
             tab = pickerTab,
             onTab = { pickerTab = it },
             venue = pickerVenue,
@@ -765,7 +772,10 @@ private fun SymbolSearchSheet(
     currentSymbol: String,
     symbolInfoMap: Map<String, SymbolInfo>,
     marketTickers: StateFlow<Map<String, MarketTicker>>,
+    marketFailed: StateFlow<Set<Exchange>>,
+    symbolsFailed: StateFlow<Boolean>,
     onRefreshMarket: () -> Unit,
+    onRetryMarket: () -> Unit,
     tab: String,
     onTab: (String) -> Unit,
     venue: String,
@@ -780,6 +790,8 @@ private fun SymbolSearchSheet(
     var results by remember { mutableStateOf<List<SymbolInfo>>(emptyList()) }
     val symbolInfoCount = symbolInfoMap.size
     val tickers by marketTickers.collectAsState()
+    val failedVenues by marketFailed.collectAsState()
+    val symbolListFailed by symbolsFailed.collectAsState()
 
     // symbolInfoCount re-runs the search once the exchange info finishes loading; offloaded off Main.
     val searchFn by rememberUpdatedState(onSearchSymbols)
@@ -875,20 +887,31 @@ private fun SymbolSearchSheet(
             }
 
             if (rows.isEmpty()) {
-                Box(
+                val rankVenue = if (sort != null) venueFilter else null
+                val empty = pickerEmpty(
+                    searching, symbolInfoCount, symbolListFailed, rankVenue,
+                    tickers.values.any { rankVenue == null || Exchange.of(it.symbol) == rankVenue }, failedVenues
+                )
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = when {
-                            searching && symbolInfoCount == 0 -> "종목 목록을 불러오는 중…"
-                            searching -> "검색 결과가 없어요"
-                            tickers.isEmpty() -> "시세를 불러오는 중…"
-                            else -> "종목이 없어요"
+                        text = when (empty) {
+                            PickerEmpty.LOADING_SYMBOLS -> "종목 목록을 불러오는 중…"
+                            PickerEmpty.NO_MATCH -> "검색 결과가 없어요"
+                            PickerEmpty.LOADING_MARKET -> "시세를 불러오는 중…"
+                            PickerEmpty.FAILED -> "불러오지 못했어요"
+                            PickerEmpty.NO_ROWS -> "종목이 없어요"
                         },
                         color = MutedText,
                         fontSize = 13.sp
                     )
+                    if (empty == PickerEmpty.FAILED) {
+                        TextButton(onClick = onRetryMarket) {
+                            Text("다시 시도", color = AccentColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             } else {
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
