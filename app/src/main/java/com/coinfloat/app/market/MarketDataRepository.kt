@@ -97,6 +97,9 @@ class MarketDataRepository(
         /** How long the radar's last funding rates stand in for a funding download that failed. */
         const val RADAR_FUNDING_KEEP_MS = 30 * 60_000L
 
+        /** Funding rates move slowly: the radar downloads them again only after this long, not with every price refresh. */
+        const val RADAR_FUNDING_FRESH_MS = 14 * 60_000L
+
         /**
          * The funding rates a radar refresh uses: the ones it just got, else the last ones that came within
          * [RADAR_FUNDING_KEEP_MS] ([kept]). A failed funding download (one 429 or timeout) used to work the radar out with
@@ -623,6 +626,10 @@ class MarketDataRepository(
     private var radarFailedAt = 0L
     // the last funding rates that came, for a refresh whose funding download failed (they change slowly)
     private val keptFunding = Expiring<Map<String, Double>>(RADAR_FUNDING_KEEP_MS)
+    private val freshFunding = Expiring<Map<String, Double>>(RADAR_FUNDING_FRESH_MS)
+    private val _radarBoard = MutableStateFlow<RadarBoard?>(null)
+    /** The full radar screen, from the same download as [radarItems]. */
+    val radarBoard: StateFlow<RadarBoard?> = _radarBoard.asStateFlow()
 
     suspend fun loadMarketRadar(maxAgeMs: Long = 180_000L) = radarMutex.withLock {
         val now = System.currentTimeMillis()
@@ -636,19 +643,22 @@ class MarketDataRepository(
                 runCatching { binanceClient.fetchAllTickers() }
                     .onFailure { if (it is CancellationException) throw it }.getOrNull()
             }
-            val fDef = async {
+            val fDef = if (freshFunding.get() != null) null else async {
                 runCatching { binanceClient.fetchAllFundingRates() }
                     .onFailure { if (it is CancellationException) throw it }.getOrNull()
             }
             // an empty answer is no answer: it used to blank the radar for 3 minutes
-            tDef?.await()?.takeIf { it.isNotEmpty() } to fDef.await()?.takeIf { it.isNotEmpty() }
+            tDef?.await()?.takeIf { it.isNotEmpty() } to fDef?.await()?.takeIf { it.isNotEmpty() }
         }
         val hasBnTickers = fetchedRows != null || _marketTickers.value.values.any { Exchange.of(it.symbol) == Exchange.BINANCE }
         if (!hasBnTickers || (!useCachedTickers && fetchedRows == null && fetchedFunding == null)) {
             radarFailedAt = System.currentTimeMillis()
             return@withLock
         }
-        if (fetchedFunding != null) keptFunding.put(fetchedFunding)
+        if (fetchedFunding != null) {
+            keptFunding.put(fetchedFunding)
+            freshFunding.put(fetchedFunding)
+        }
         val bnTickers = if (fetchedRows != null) {
             val known = _symbolInfoCache.value
             val hasBn = known.values.any { it.exchange == Exchange.BINANCE }
@@ -658,8 +668,12 @@ class MarketDataRepository(
         } else {
             _marketTickers.value
         }
-        val items = computeRadarItems(bnTickers, radarFunding(fetchedFunding, keptFunding.get()))
-        _radarItems.value = items
+        val funding = radarFunding(fetchedFunding, keptFunding.get())
+        // stocks, metals and currencies trade there too; a contract the symbol list does not know yet counts as a coin
+        val infos = _symbolInfoCache.value
+        val isCoin = { s: String -> infos[s]?.group.isNullOrEmpty() }
+        _radarItems.value = computeRadarItems(bnTickers, funding, isCoin)
+        _radarBoard.value = computeRadarBoard(bnTickers, funding, isCoin = isCoin)
         radarLoadedAt = System.currentTimeMillis()
     }
 

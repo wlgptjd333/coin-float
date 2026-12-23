@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,6 +98,7 @@ fun HomeContent(
     onRefreshSparklines: () -> Unit = {},
     radarItems: StateFlow<List<com.coinfloat.app.market.RadarItem>>,
     onRefreshRadar: () -> Unit = {},
+    onOpenRadar: () -> Unit = {},
     alertsOn: Boolean = true,
     alertsCount: Int = 0,
     onAlertsChange: (Boolean) -> Unit = {},
@@ -270,7 +272,10 @@ fun HomeContent(
         }
         if (radar.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
-            SectionLabel("시장 레이더")
+            // the whole line opens the full radar
+            SectionLabel("시장 레이더", Modifier.clickable(role = Role.Button, onClick = onOpenRadar)) {
+                Text("전체 ›", style = MaterialTheme.typography.labelLarge, color = Cf.Accent, modifier = Modifier.padding(horizontal = 10.dp))
+            }
             MarketRadarCard(radar, symbolInfo, onOpenChart)
         }
         Spacer(Modifier.height(24.dp))
@@ -293,41 +298,7 @@ private fun MarketRadarCard(
                 false -> updown.down
                 null -> Cf.TextMuted
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenChart(item.symbol) }
-                    .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
-            ) {
-                CoinAvatar(base, size = 30)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = base,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Cf.Text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = item.tag,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Cf.TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = item.value,
-                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.SemiBold,
-                    color = valColor,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            RadarRow(base, item.tag, item.value, valColor) { onOpenChart(item.symbol) }
         }
     }
 }
