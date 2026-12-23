@@ -345,7 +345,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             if (announce) android.widget.Toast.makeText(context, "시세창을 켰어요", android.widget.Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             android.util.Log.e("SettingsViewModel", "Failed to start service: ${e.message}", e)
-            android.widget.Toast.makeText(context, "시세창 시작 실패: ${e.localizedMessage}", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(context, "시세창을 열 수 없어요", android.widget.Toast.LENGTH_LONG).show()
         } finally {
             viewModelScope.launch {
                 kotlinx.coroutines.delay(1000L)
