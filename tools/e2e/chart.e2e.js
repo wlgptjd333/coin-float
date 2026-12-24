@@ -179,6 +179,24 @@ test('a lower pane indicator is hidden and shown again with the eye in its name 
   } finally { await o.browser.close(); }
 });
 
+test('로그 and 퍼센트 are for the price only: the lower panes stay on a plain scale with their own margins', async () => {
+  // the engine passes the price pane's mode and margins on: CVD on a log scale lay flat on top and fell to the floor below zero
+  const o = await open({ app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': JSON.stringify({ cvd: true, oi: true, rsi: true }), 'cf.cfg': JSON.stringify({ chart: { scale: 'log' } }),
+    'cf.paneLay': JSON.stringify({ groups: [['cvd', 'oi', 'rsi']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) } });
+  try {
+    const { page } = o;
+    const st = () => page.evaluate(() => { const c = window.__cf.chart; return c.panes().map((_, i) => { const x = c.priceScale('right', i).options(); return [x.mode, i ? x.scaleMargins.bottom : 0]; }); });
+    assert.deepStrictEqual(await st(), [[1, 0], [0, 0.06]], 'opened with 로그 on');
+    await page.evaluate(() => window.__cf.paneAct('rsi', 'split'));
+    assert.deepStrictEqual(await st(), [[1, 0], [0, 0.06], [0, 0.06]], 'a new pane');
+    await page.evaluate(() => document.getElementById('log_btn').click()); await page.waitForTimeout(200);
+    assert.deepStrictEqual((await st()).map(x => x[0]), [0, 0, 0], 'L off');
+    await page.evaluate(() => document.getElementById('log_btn').click()); await page.waitForTimeout(200);
+    assert.deepStrictEqual(await st(), [[1, 0], [0, 0.06], [0, 0.06]], 'L on again');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('an existing install keeps the indicators and settings it has', async () => {
   const done = {};
   ['indProfileInitV129'].forEach(k => { done['cf.' + k] = 'true'; });
