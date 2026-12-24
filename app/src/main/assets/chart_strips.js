@@ -284,7 +284,9 @@ function rankList(max) {
 CF.tickers24h = function () { return rankList(RANK_MS).p; };
 function watchRank(mode, n) {
     if (document.hidden || !CF.active()) return;
-    var my = wt.seq, every = rankEvery(), r = rankList(every), due = r.at ? Math.max(0, every - (Date.now() - r.at)) : every;
+    // a list still on its way is looked at again after a minute: if that download fails, the 5-minute turnover
+    // refresh would leave the row empty that long (a list that came is served from memory then, no new request)
+    var my = wt.seq, every = rankEvery(), r = rankList(every), due = r.at ? Math.max(0, every - (Date.now() - r.at)) : RANK_MS;
     r.p.then(function (a) {
         var c = S('watch'); if (my !== wt.seq || c.mode !== mode || !CF.active()) return;
         var fresh = Date.now() - 3600000;
@@ -303,7 +305,7 @@ function watchShow(list) {
         wt.key = key; wt.syms = list; wt.el = {};
         var box = wt.side ? $('wside') : $('wstrip'), other = wt.side ? $('wstrip') : $('wside');
         other.innerHTML = ''; box.innerHTML = '';
-        if (wt.side) { var h = document.createElement('div'); h.className = 'wh'; h.innerHTML = '<span>' + ({ fav: '★ 관심 종목', vol: '거래대금', up: '상승률', down: '하락률' }[S('watch').mode] || '') + '</span><button aria-label="시세 줄 설정">⚙</button>'; h.querySelector('button').onclick = openWatch; box.appendChild(h); }
+        if (wt.side) { var h = document.createElement('div'); h.className = 'wh'; h.innerHTML = '<span>' + ({ fav: '★ 관심 종목', vol: '거래대금', up: '상승률', down: '하락률' }[S('watch').mode] || '') + '</span><button aria-label="다른 코인 시세 줄 설정">⚙</button>'; h.querySelector('button').onclick = openWatch; box.appendChild(h); }
         list.forEach(function (s) {
             var b = document.createElement('button'); b.className = 'wi';
             b.innerHTML = '<b></b><span class="wc"></span><span class="wp"></span>';
