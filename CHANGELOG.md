@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.145] - 2026-12-23
+
+- 웹 홈 화면 아이콘 파일이 배포본에 빠져 있던 걸 고쳤어요.
+
 ## [1.99.144] - 2026-12-23
 
 ### 고침
