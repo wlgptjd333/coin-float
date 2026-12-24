@@ -13,7 +13,6 @@ enum class ChartSizeProfile(val label: String, val widthDp: Int, val heightDp: I
     CUSTOM("커스텀 프로필", 260, 170)
 }
 
-/** The fixed choices of versions up to 1.88: read from old settings and old synced backups only. */
 /**
  * How often the floating window redraws its prices, in milliseconds, picked by the user (presets or typed).
  *
