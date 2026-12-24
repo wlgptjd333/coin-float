@@ -19,6 +19,7 @@ function webPage(html) {
         ['<title>CoinFloat Chart</title>', '<title>CoinFloat</title>\n' +
             '<meta name="description" content="코인 선물 차트와 지표, 알람. 거래소 계정 없이 바로 써요.">\n' +
             '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg">\n' +
+            '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n' +
             '<meta name="theme-color" content="#131722">'],
         [LWC + '\n</head>', '<style>#app.web #exit_btn { display: none !important; }</style>\n</head>'],
         ['<div id="app" class="rail-closed">', '<div id="app" class="rail-closed web immersive">'],
