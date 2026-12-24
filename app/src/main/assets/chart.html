@@ -344,6 +344,8 @@ body.pane-max #legend { display: none; }
 .ptag .pbtn { display: none; color: var(--muted); font-size: 11px; padding: 0 5px; height: 16px; }
 .ptag.open .pbtn { display: inline-block; }
 /* ⠿ drag handle (pane names and lower-pane indicators laid over the candles): no scrolling or zooming starts on it */
+.ptag.off .pname { opacity: .45; }
+.ptag .pbtn svg { display: block; }
 .ptag .pbtn.grip, #legend .li-b .grip { touch-action: none; cursor: grab; display: none; align-items: center; }
 .ptag.open .pbtn.grip { display: inline-flex; }
 #legend .li.sel .li-b .grip { display: inline-flex; }

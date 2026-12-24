@@ -198,7 +198,7 @@ CF.registerSub('cbp', {
         o.pl.push(o.bars.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
         return o;
     },
-    style: function (o) { var c = CF.S('cbp'); o.ma.applyOptions({ visible: +c.ma > 0, color: c.cLine }); },
+    style: function (o) { var c = CF.S('cbp'); o.ma.applyOptions({ visible: +c.ma > 0, color: c.cLine, lineWidth: CF.subWidth('cbp', 2) }); },
     setData: function (o) { o.bars.setData(cbpPoints()); o.ma.setData(+CF.S('cbp').ma > 0 ? cbp.avg : []); },
     legend: function (i) {
         var c = CF.candles()[i]; if (!c) return '';
@@ -312,7 +312,7 @@ CF.registerSub('dvol', {
     create: function (pane, sid) {
         return { line: chart.addSeries(LW.LineSeries, Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 1, minMove: 0.1 }, autoscaleInfoProvider: CF.atLeast(4) }, sid ? { priceScaleId: sid } : {}), pane) };
     },
-    style: function (o) { o.line.applyOptions({ color: CF.S('dvol').color }); },
+    style: function (o) { o.line.applyOptions({ color: CF.S('dvol').color, lineWidth: CF.subWidth('dvol', 2) }); },
     setData: function (o) { o.line.setData(dvPoints()); },
     legend: function (i) {
         var c = CF.candles()[i], cfg = CF.S('dvol'); if (!c) return '';

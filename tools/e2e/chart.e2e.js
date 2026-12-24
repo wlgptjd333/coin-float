@@ -163,6 +163,22 @@ test('a folded lower pane still shows the OI number, without opening the spot st
   } finally { await o.browser.close(); }
 });
 
+test('a lower pane indicator is hidden and shown again with the eye in its name row', async () => {
+  const o = await open({ app: true, storage: { 'cf.indProfileInitV129': 'true', 'cf.ind': JSON.stringify({ cvd: true, oi: true, rsi: true }),
+    'cf.paneLay': JSON.stringify({ groups: [['cvd', 'oi', 'rsi']], main: [], h: {}, col: {}, mainH: 1, max: null, auto: true }) } });
+  try {
+    const { page } = o;
+    const tap = (k, a) => page.evaluate(([k, a]) => document.querySelector(`#pane_tags [data-k="${k}"][data-a="${a}"]`).click(), [k, a]);
+    const st = () => page.evaluate(() => ({ live: Object.keys(window.__cf.live).sort().join(), tags: Array.from(document.querySelectorAll('#pane_tags .pname')).map(e => e.getAttribute('data-k')).join(),
+      off: document.querySelectorAll('#pane_tags .ptag.off').length, oi: window.__cf.features.oi.running }));
+    await tap('oi', 'name'); await tap('oi', 'eye'); await page.waitForTimeout(400);
+    assert.deepStrictEqual(await st(), { live: 'cvd,rsi', tags: 'cvd,oi,rsi', off: 1, oi: false });
+    await tap('oi', 'eye'); await page.waitForTimeout(400);
+    assert.deepStrictEqual(await st(), { live: 'cvd,oi,rsi', tags: 'cvd,oi,rsi', off: 0, oi: true });
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
 test('an existing install keeps the indicators and settings it has', async () => {
   const done = {};
   ['indProfileInitV129'].forEach(k => { done['cf.' + k] = 'true'; });

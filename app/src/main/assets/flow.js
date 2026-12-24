@@ -267,7 +267,7 @@ CF.registerSub('oi', {
     },
     style: function (o) {
         var c = CF.S('oi');
-        o.line.applyOptions({ color: c.color, lineWidth: c.width, visible: c.mode !== 'delta' });
+        o.line.applyOptions({ color: c.color, lineWidth: CF.subWidth('oi', c.width), visible: c.mode !== 'delta' });
         o.bars.applyOptions({ visible: c.mode !== 'line' });
         try { o.bars.priceScale().applyOptions({ scaleMargins: c.mode === 'delta' ? { top: 0.1, bottom: 0.1 } : { top: 0.55, bottom: 0 } }); } catch (e) { /* ignore */ }
     },
@@ -2389,7 +2389,7 @@ CF.registerSub('lsr', {
         o.pl.push(o.acc.createPriceLine({ price: 1, color: 'rgba(132,142,156,.45)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
         return o;
     },
-    style: function (o) { var c = CF.S('lsr'); o.acc.applyOptions({ visible: c.acc }); o.top.applyOptions({ visible: c.top }); o.taker.applyOptions({ visible: c.taker, lineWidth: 1 }); },
+    style: function (o) { var c = CF.S('lsr'); var w = CF.subWidth('lsr', 2); o.acc.applyOptions({ visible: c.acc, lineWidth: w }); o.top.applyOptions({ visible: c.top, lineWidth: w }); o.taker.applyOptions({ visible: c.taker, lineWidth: 1 }); },
     setData: function (o) { o.acc.setData(lsrPoints(lsr.acc)); o.top.setData(lsrPoints(lsr.top)); o.taker.setData(lsrPoints(lsr.taker)); },
     legend: function (i) {
         var c = CF.candles()[i], cfg = CF.S('lsr'); if (!c) return '';

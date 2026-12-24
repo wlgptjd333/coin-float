@@ -408,7 +408,7 @@ test('a pane value ticking at the same length does not measure its row again', f
     var ctx = {
         paneTagEls: [tag], paneRowEls: [row], candles: [1, 2, 3], openTag: null, thinPane: {}, lastLegendI: -1,
         memberOf: function () { return { legend: function () { return '<span style="color:#7E57C2">RSI ' + value + '</span>'; }, name: function () { return 'RSI'; } }; },
-        S: function () { return { paneNames: 'full' }; }, escHtml: String,
+        S: function () { return { paneNames: 'full' }; }, escHtml: String, isHid: function () { return false; },
         setTimeout: function (fn) { fits++; fn(); return 0; }
     };
     vm.createContext(ctx);
