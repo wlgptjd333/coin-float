@@ -1325,6 +1325,16 @@ function foldLabels() {
     });
 }
 var paneHolders = [], mountedSig = '';                  // an unseen line keeps a pane open when all its indicators are hidden
+// The engine hands the price pane's mode and margins to the lower panes as well. With 로그 on, CVD was drawn on a log
+// scale: every positive value lay flat along the top and the candles where it was below zero dropped to the floor
+// (user, 2026-12-24). 로그 and 퍼센트 are for prices: the lower panes are always plain, with margins of their own.
+function plainLowerScales() {
+    var n = chart.panes().length;
+    for (var i = 1; i < n; i++) {
+        try { chart.priceScale('right', i).applyOptions({ mode: LW.PriceScaleMode.Normal, scaleMargins: PANE_MARGINS }); } catch (e) { /* older engine */ }
+    }
+    paneTagRoom = {};
+}
 // tear every member down and build the panes again from the layout (cheap: a handful of series)
 function relayout(keepHeights) {
     if (!keepHeights) readPaneHeights();
@@ -1358,11 +1368,8 @@ function relayout(keepHeights) {
     });
     mountedSig = paneSig();
     applyPaneHeights();
-    var ps = chart.panes();
-    for (var i = 1; i < ps.length; i++) {
-        try { chart.priceScale('right', i).applyOptions({ scaleMargins: PANE_MARGINS }); } catch (e) { /* older engine */ }
-    }
-    scaleBase = {}; paneTagRoom = {};
+    plainLowerScales();
+    scaleBase = {};
     savePaneLay(); scheduleTags(); scheduleLegend(); redrawLayers();
     axisHighW = 0; lastAxisW = ''; lastInsetAw = 0; applyAxisW();   // new panes take a fresh axis width
 }
@@ -2299,6 +2306,7 @@ function applyChartCfg() {
         mode: c.scale === 'log' ? LW.PriceScaleMode.Logarithmic : c.scale === 'pct' ? LW.PriceScaleMode.Percentage : LW.PriceScaleMode.Normal,
         scaleMargins: { top: c.top / 100, bottom: c.bottom / 100 }
     });
+    plainLowerScales(); fitPaneTags();
     candleSeries.applyOptions({
         upColor: c.hollow ? 'rgba(0,0,0,0)' : C.up, downColor: C.down, borderVisible: !!c.hollow, borderUpColor: C.up, borderDownColor: C.down,
         wickUpColor: C.up, wickDownColor: C.down, priceLineVisible: c.lastLine, lastValueVisible: c.lastLine, wickVisible: true

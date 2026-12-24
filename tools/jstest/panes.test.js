@@ -60,7 +60,7 @@ function panes(ind, store) {
         cvd: { color: '#26C6DA', width: 2, delta: true, unit: 'usd', reset: 'none', spot: true, spotColor: '#CBD5E1', spotAxis: 'own', xex: true } };
     var el = function () { return { getBoundingClientRect: function () { return { height: H, top: 0 }; } }; };
     var ctx = {
-        chart: chart, LW: { LineSeries: 'line', HistogramSeries: 'hist' }, console: console, Math: Math, JSON: JSON, Object: Object, Date: Date, cfg: cfg,
+        chart: chart, LW: { LineSeries: 'line', HistogramSeries: 'hist', PriceScaleMode: { Normal: 0 } }, console: console, Math: Math, JSON: JSON, Object: Object, Date: Date, cfg: cfg,
         S: function (k) { return cfg[k] || {}; },
         LS: { get: function (k, d) { return k in store ? JSON.parse(store[k]) : d; }, set: function (k, v) { store[k] = JSON.stringify(v); } },
         candles: [{ time: 1 }], ind: Object.assign({}, ind), hiddenInd: {}, saveHidden: noop, $: el,
