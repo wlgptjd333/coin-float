@@ -43,6 +43,7 @@ Thumbs.db
 # Screenshots / test dumps
 *.png
 !app/src/main/**/*.png
+!web/*.png
 
 # local signing material
 keystore.properties
