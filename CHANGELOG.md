@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.99.143] - 2026-12-23
+
+- 웹을 홈 화면에 추가하면 아이폰과 안드로이드 모두 앱 아이콘이 제대로 보여요.
+
 ## [1.99.142] - 2026-12-23
 
 ### 배터리

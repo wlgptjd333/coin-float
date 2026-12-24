@@ -57,6 +57,10 @@ test('the install manifest: Korean, valid icon purposes, icons that exist', func
         assert.ok(['any', 'maskable', 'monochrome'].indexOf(ic.purpose || 'any') >= 0, 'purpose ' + ic.purpose);
     });
     assert.ok(man.icons.some(function (ic) { return (ic.purpose || 'any') === 'any'; }), 'an icon for plain use');
+    // Android's installed app (WebAPK) takes PNG icons only, and the iPhone's home screen reads apple-touch-icon
+    ['192x192', '512x512'].forEach(function (z) { assert.ok(man.icons.some(function (ic) { return ic.type === 'image/png' && ic.sizes === z; }), 'a PNG icon ' + z); });
+    var html = fs.readFileSync(path.join(site, 'index.html'), 'utf8'), m = /<link rel="apple-touch-icon" href="([^"]+)">/.exec(html);
+    assert.ok(m && fs.existsSync(path.join(site, m[1])), 'the home screen icon for iPhone');
 });
 
 test('the web page is not deployed without its web parts when chart.html changes under it', function () {
