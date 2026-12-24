@@ -63,7 +63,7 @@ function panes(ind, store) {
         chart: chart, LW: { LineSeries: 'line', HistogramSeries: 'hist' }, console: console, Math: Math, JSON: JSON, Object: Object, Date: Date, cfg: cfg,
         S: function (k) { return cfg[k] || {}; },
         LS: { get: function (k, d) { return k in store ? JSON.parse(store[k]) : d; }, set: function (k, v) { store[k] = JSON.stringify(v); } },
-        candles: [{ time: 1 }], ind: Object.assign({}, ind), $: el,
+        candles: [{ time: 1 }], ind: Object.assign({}, ind), hiddenInd: {}, saveHidden: noop, $: el,
         openSettings: noop, SCHEMA: {}, ungate: noop, scheduleTags: noop, scheduleLegend: noop, redrawLayers: noop, applyAxisW: noop, syncFeatures: noop,
         closeSheet: noop, openSheet: noop, paneTagColor: function () { return '#fff'; }, hexA: function () { return 'rgba(0,0,0,.5)'; }, fmtVol: String, C: { text: '#888' },
         setTimeout: function () { return 0; }, clearTimeout: noop, cancelAnimationFrame: noop, toast: noop, setActivePane: noop,
@@ -82,7 +82,7 @@ function panes(ind, store) {
         cut(src, 'var paneTagRoom = {}', 'var openTag = null') +
         '\nthis.__x = { get lay() { return paneLay; }, get vis() { return visGroups; } };', ctx);
     ['oi', 'liq'].forEach(function (k) {
-        ctx.SUBS[k] = { create: function (pane, sid) { return { line: chart.addSeries('line', sid ? { priceScaleId: sid } : {}, pane) }; }, setData: noop };
+        ctx.SUBS[k] = { create: function (pane, sid) { return { line: chart.addSeries('line', sid ? { priceScaleId: sid } : {}, pane) }; }, style: noop, setData: noop };
     });
     ctx.relayout();
     return {
@@ -123,7 +123,7 @@ test('a folded pane dragged open by its border shows its lines again (the CVD li
     var fresh = panes({ rsi: true, cvd: true, liq: true });
     fresh.ctx.paneAct('cvd', 'col');                      // opened from the menu: the pane is rebuilt
     var want = lines(fresh, 2);
-    assert.equal(want, 'V- V- VL VL');
+    assert.equal(want, 'V- V- VL V-');                 // only the axis owner (CVD) puts its value on the axis
     // the border handle (applyPaneResize): unfold, then the styles, no rebuild
     var g = s.x.vis[1].g; s.ctx.unfold(g); s.ctx.applySubs();
     assert.equal(lines(s, 2), want, 'the CVD line and the liquidation bars were left hidden, the CVD value off the axis');
@@ -134,7 +134,7 @@ test('a setting that hides a line still hides it after the pane is opened', func
     s.ctx.cfg.cvd.delta = false;
     s.ctx.applySubs();
     s.ctx.unfold(s.x.vis[1].g); s.ctx.applySubs();
-    assert.equal(lines(s, 2), 'h- V- VL VL', 'delta bars off by setting');
+    assert.equal(lines(s, 2), 'h- V- VL V-', 'delta bars off by setting');
 });
 
 test('merging every pane into one keeps it open when one of them was open', function () {
@@ -183,4 +183,39 @@ test('a CVD setting change leaves the spot line\'s scale where the name row put 
     assert.equal(spot.scaleMargins.top, 0.06);
     s.ctx.cfg.cvd.width = 3; s.ctx.applySubs();           // the ⚙ sheet
     assert.equal(spot.scaleMargins.top, 0.06, 'the spot line\'s scale went back to 0.1 at the top until the next rebuild');
+});
+
+test('the eye hides one indicator of a shared pane: its place stays, the axis goes to the next one', function () {
+    var s = panes({ cvd: true, oi: true, rsi: true }, { paneLay: JSON.stringify({ groups: [['cvd', 'oi', 'rsi']], main: [], h: {}, col: {}, mainH: 1, auto: true }) });
+    s.ctx.setHid('cvd', true);
+    assert.equal(s.ctx.ind.cvd, false, 'off, so nothing is asked for it');
+    assert.deepEqual(Array.from(s.x.vis[0].keys), ['cvd', 'oi', 'rsi'], 'the names keep their order');
+    assert.ok(!s.ctx.subLive.cvd);
+    assert.equal(s.ctx.subLive.oi.line.opts.priceScaleId, 'right');
+    s.ctx.setHid('cvd', false);
+    assert.equal(s.ctx.subLive.cvd.line.opts.priceScaleId, 'right');
+    assert.equal(s.ctx.subLive.oi.line.opts.priceScaleId, 'm_oi');
+});
+
+test('with everything in a pane hidden only its name row is left, and it comes back at its height', function () {
+    var s = panes({ rsi: true }, { paneLay: JSON.stringify({ groups: [['rsi']], main: [], h: {}, col: {}, mainH: 1, auto: true }) });
+    var was = s.sf();
+    s.ctx.setHid('rsi', true);
+    assert.equal(s.chart._panes.length, 2, 'the pane is still there');
+    assert.ok(s.sf()[1] < 0.05, 'one row tall');
+    s.ctx.setHid('rsi', false);
+    assert.deepEqual(s.sf(), was);
+    assert.equal(s.chart._panes[1].series.filter(function (x) { return !x.opts.visible; }).length, 0, 'the unseen line is gone');
+});
+
+test('a shared pane: only the axis owner puts its value on the axis, and the futures and spot CVD use one height', function () {
+    var s = panes({ cvd: true, oi: true, rsi: true }, { paneLay: JSON.stringify({ groups: [['cvd', 'oi', 'rsi']], main: [], h: {}, col: {}, mainH: 1, auto: true }) });
+    var on = s.chart._panes[1].series.filter(function (x) { return x.opts.lastValueVisible; });
+    assert.deepEqual(on.map(function (x) { return x.opts.priceScaleId; }), ['right']);
+    s.ctx.paneRowEls = [{ getAttribute: function () { return '1'; } }];
+    s.ctx.paneTagRoom = {}; s.ctx.fitPaneTags();
+    var sc = s.chart._panes[1].scales;
+    assert.deepEqual(Object.assign({}, sc.cvd_spot.scaleMargins), Object.assign({}, sc.right.scaleMargins));
+    assert.ok(sc.right.scaleMargins.top > 0.06, 'the name row is clear of the lines');
+    assert.equal(s.ctx.subLive.cvd.line.opts.lineWidth, 1.25);
 });

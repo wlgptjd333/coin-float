@@ -98,8 +98,8 @@ CF.registerSub('whale', {
         var cfg = CF.S('whale'), own = cfg.axis === 'own';
         CLS.forEach(function (c, k) {
             var se = o['l' + k], id = whScaleId(o.sid, k, own);
-            se.applyOptions({ visible: !!cfg[c.k], lineWidth: cfg.width, priceScaleId: id, lastValueVisible: !own || k === MAIN });
-            if (id !== 'right' && id !== o.sid) { try { se.priceScale().applyOptions({ visible: false, scaleMargins: { top: 0.14, bottom: 0.1 } }); } catch (e) { /* older engine */ } }
+            se.applyOptions({ visible: !!cfg[c.k], lineWidth: CF.subWidth('whale', cfg.width), priceScaleId: id, lastValueVisible: !own || k === MAIN });
+            if (id !== 'right' && id !== o.sid) { try { se.priceScale().applyOptions({ visible: false, scaleMargins: { top: 0.06, bottom: 0.06 } }); } catch (e) { /* older engine */ } }
         });
     },
     setData: function (o) {
