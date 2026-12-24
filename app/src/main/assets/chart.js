@@ -6025,7 +6025,7 @@ function applyDefaultChanges() {
 // Boot
 // =====================================================================================================
 function boot() {
-    var SH = CF._sheets, IND_SETS = SH.IND_SETS, BUILTIN_SETS = SH.BUILTIN_SETS;
+    var SH = CF._sheets, BUILTIN_SETS = SH.BUILTIN_SETS;
     buildRail(); buildIntervals(); refreshTypeBtn();
     $('app').classList.toggle('rail-closed', !railOpen);
     document.documentElement.style.setProperty('--bg', C.bg);
