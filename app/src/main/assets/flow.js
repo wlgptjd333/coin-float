@@ -1256,14 +1256,16 @@ XB_FEEDS.okd = function (sym) {
     var sp = liqSplit(sym); if (!sp) return null;
     var inst = sp.base + '-USDT-SWAP', b = xbBook('okd'), dead = false, timer = 0, ct = 0;
     function poll() {
-        if (dead || document.hidden || !CF.active()) return;
-        getJson('https://www.okx.com/api/v5/market/books-full?instId=' + inst + '&sz=5000').then(function (j) {
-            var r = j && j.data && j.data[0]; if (dead || !r) return;
-            b.bids = new Map(); b.asks = new Map();
-            xbApply(b.bids, r.bids, sp.mult, ct / sp.mult); xbApply(b.asks, r.asks, sp.mult, ct / sp.mult);
-            b.ok = true; XB.st.okd = 'live';
-            if (xbSane('okd', b)) xbChanged();
-        }).catch(function () { /* next poll */ });
+        if (dead) return;
+        if (!document.hidden && CF.active()) {
+            getJson('https://www.okx.com/api/v5/market/books-full?instId=' + inst + '&sz=5000').then(function (j) {
+                var r = j && j.data && j.data[0]; if (dead || !r) return;
+                b.bids = new Map(); b.asks = new Map();
+                xbApply(b.bids, r.bids, sp.mult, ct / sp.mult); xbApply(b.asks, r.asks, sp.mult, ct / sp.mult);
+                b.ok = true; XB.st.okd = 'live';
+                if (xbSane('okd', b)) xbChanged();
+            }).catch(function () { /* next poll */ });
+        }
         timer = setTimeout(poll, 20000);
     }
     okxCt(inst).then(function (c) {

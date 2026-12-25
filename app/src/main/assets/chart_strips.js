@@ -233,7 +233,7 @@ function watchListBox(key, rerender) {
         inp.onclick = function (e) { e.stopPropagation(); };
         var addSym = function (v) {
             v = String(v || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (!v) return;
-            if (venueOf(v) === 'bn' && !/USDT$/.test(v)) v += 'USDT';
+            if (venueOf(v) === 'bn' && !/USD[TC]$/.test(v)) v += 'USDT';
             if (list.indexOf(v) >= 0) { toast('이미 목록에 있어요'); return; }
             var ok = venueOf(v) !== 'bn' ? Promise.resolve(true)
                 : netFetch('https://fapi.binance.com/fapi/v1/ticker/price?symbol=' + encodeURIComponent(v)).then(function (r) { return r.ok; }, function () { return true; });
@@ -247,7 +247,7 @@ function watchListBox(key, rerender) {
         add.querySelector('.sv').onclick = function () { addSym(inp.value); };
         inp.onkeydown = function (e) { if (e.key === 'Enter') addSym(inp.value); };
         [symbol].concat(WATCH_DEF).filter(function (s, k, a) { return s && a.indexOf(s) === k && list.indexOf(s) < 0; }).forEach(function (s) {
-            var c = document.createElement('button'); c.textContent = '＋ ' + watchName(s) + (s === symbol ? ' (지금 차트)' : ''); c.onclick = function () { addSym(s); }; seg.appendChild(c);
+            var c = document.createElement('button'); c.textContent = '＋ ' + watchName(s) + (s === symbol ? ' · 지금 차트' : ''); c.onclick = function () { addSym(s); }; seg.appendChild(c);
         });
         box.appendChild(add);
     }
@@ -379,7 +379,6 @@ CF._strips = {
     setDayChange: setDayChange,
     watchList: watchList,
     watchSync: watchSync,
-    watchPaint: watchPaint,
     onSymbol: function () { syncStrip(); if (wt.live) watchPaint(); else watchSync(); }
 };
 })();
