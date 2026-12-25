@@ -12,7 +12,7 @@ internal data class DayRange(val low: BigDecimal, val high: BigDecimal, val posi
  * Null when the snapshot has no range (Hyperliquid reports none) or there is no price yet.
  */
 internal fun dayRange(low: Float, high: Float, price: BigDecimal?): DayRange? {
-    if (price == null || price.signum() <= 0 || !(low > 0f) || !(high > low)) return null
+    if (price == null || price.signum() <= 0 || !low.isFinite() || !high.isFinite() || !(low > 0f) || !(high > low)) return null
     val lo = low.toBigDecimal().min(price)
     val hi = high.toBigDecimal().max(price)
     val pos = ((price.toDouble() - lo.toDouble()) / (hi.toDouble() - lo.toDouble())).toFloat().coerceIn(0f, 1f)

@@ -171,8 +171,8 @@ fun HomeContent(
             Spacer(Modifier.height(8.dp))
             Notice(
                 icon = Icons.Outlined.NotificationsNone,
-                // one line about what the permission is for here: the alarms, or the floating window's controls
-                title = if (alertsOn && alertsCount > 0) "알림을 허용해야 알람이 울려요" else "알림을 허용하면 알림창에서 시세창을 끌 수 있어요",
+                title = if (alertsOn && alertsCount > 0) "알림 권한이 꺼져 있어요" else "알림 권한이 필요해요",
+                body = if (alertsOn && alertsCount > 0) "알림을 허용해야 알람이 울려요." else "알림을 허용하면 알림창에서 시세창을 끌 수 있어요.",
                 tint = Cf.Accent
             ) {
                 PillButton("알림 허용", onRequestNotificationPermission)
@@ -189,7 +189,7 @@ fun HomeContent(
             SwitchRow(
                 title = "시세창",
                 subtitle = when {
-                    overlayOn -> "코인 ${settings.overlaySymbols.size}개 표시 중"
+                    overlayOn -> "종목 ${settings.overlaySymbols.size}개 표시 중"
                     isServiceActive && hasOverlayPermission -> "숨겨 둠"
                     else -> "다른 앱 위에 가격을 띄워요"
                 },
@@ -331,7 +331,7 @@ private fun HeroCard(
     val change = (mp?.dayChangePercent() ?: tickers[symbol]?.priceChangePercent)?.let(::shownPercent)
     val diff = run {
         val p = mp?.price?.toDouble(); val o = mp?.dayOpen?.toDouble()
-        if (p != null && o != null) (p - o) else tickers[symbol]?.priceChange?.toDouble()
+        (if (p != null && o != null) (p - o) else tickers[symbol]?.priceChange?.toDouble())?.takeIf { it.isFinite() }
     }
     val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     val dirColor = when {
@@ -359,7 +359,7 @@ private fun HeroCard(
                 Text("차트 ›", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted)
             }
             Spacer(Modifier.height(4.dp))
-            val priceText = PriceFormatter.formatPrice(mp?.price ?: line?.lastOrNull()?.toBigDecimal(), info?.tickSize)
+            val priceText = PriceFormatter.formatPrice(mp?.price ?: line?.lastOrNull()?.takeIf { it.isFinite() }?.toBigDecimal(), info?.tickSize)
             val heroSize = when {
                 priceText.length > 12 -> 26.sp
                 priceText.length > 10 -> 30.sp
@@ -383,10 +383,12 @@ private fun HeroCard(
                     buildString {
                         // nothing yet: the big price above already shows a dash (a space keeps the line's height)
                         if (change == null) append(" ") else {
+                            // Omit a negative price diff when shownPercent rounded -0.004% to +0.00% (avoids green "▲ 4.00 (0.00%)").
+                            val showDiff = diff != null && (change > 0f && diff >= 0.0 || change < 0f && diff <= 0.0 || change == 0f && diff == 0.0)
                             append(if (change >= 0f) "▲ " else "▼ ")
-                            if (diff != null) append(PriceFormatter.formatPrice(java.math.BigDecimal.valueOf(kotlin.math.abs(diff)), info?.tickSize)).append(" (")
+                            if (showDiff) append(PriceFormatter.formatPrice(java.math.BigDecimal.valueOf(kotlin.math.abs(diff!!)), info?.tickSize)).append(" (")
                             append(pct("%.2f%%", kotlin.math.abs(change)))
-                            if (diff != null) append(")")
+                            if (showDiff) append(")")
                         }
                     },
                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
@@ -514,7 +516,7 @@ private fun Watchlist(
             val info = symbolInfo[upper]
             val base = info?.baseAsset ?: Exchange.baseOf(upper)
             // no live tick yet (some markets trade rarely): the last 5-minute close instead of a blank
-            val price = prices[upper]?.price ?: lines[upper]?.lastOrNull()?.toBigDecimal()
+            val price = prices[upper]?.price ?: lines[upper]?.lastOrNull()?.takeIf { it.isFinite() }?.toBigDecimal()
             val change = (prices[upper]?.dayChangePercent() ?: tickers[upper]?.priceChangePercent)?.let(::shownPercent)
             Row(
                 modifier = Modifier
@@ -651,42 +653,33 @@ fun OverlayPreview(
     ) {
         Box(
             modifier = Modifier
-                .padding(12.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 36.dp, bottom = 12.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(bg)
                 .border(1.dp, stroke, RoundedCornerShape(6.dp))
                 .padding(horizontal = (settings.paddingDp * 1.5f + 4f).dp, vertical = (settings.paddingDp + 2f).dp)
         ) {
             Column {
-                val real = settings.overlaySymbols.mapNotNull { sym ->
+                val previewSymbols = settings.overlaySymbols.ifEmpty { listOf("BTCUSDT") }
+                previewSymbols.take(3).forEach { sym ->
                     val key = sym.uppercase()
-                    val mp = live[key] ?: return@mapNotNull null
-                    val p = mp.price ?: return@mapNotNull null
+                    val mp = live[key]
+                    val livePrice = mp?.price
                     val info = symbolInfo[key]
-                    Triple(key, info?.baseAsset ?: Exchange.baseOf(key), PriceFormatter.formatPrice(p, info?.tickSize)) to (mp.dayChangePercent()?.let(::shownPercent) ?: 0f)
-                }
-                // before the first prices: the user's own coins with a price-shaped blank, not made-up BTC / ETH prices (a lone
-                // dash looked like a broken window when names are hidden)
-                val waiting = real.isEmpty()
-                val rows = real.ifEmpty {
-                    settings.overlaySymbols.ifEmpty { listOf("BTCUSDT") }.map { sym ->
-                        val key = sym.uppercase()
-                        Triple(key, symbolInfo[key]?.baseAsset ?: Exchange.baseOf(key), "--,---.--") to 0f
-                    }
-                }
-                rows.take(3).forEach { (row, change) ->
-                    val (full, short, p) = row
+                    val short = info?.baseAsset ?: Exchange.baseOf(key)
+                    val p = if (livePrice != null) PriceFormatter.formatPrice(livePrice, info?.tickSize) else "--,---.--"
+                    val change = if (livePrice != null) mp.dayChangePercent()?.let(::shownPercent) else null
                     val label = when (settings.symbolDisplayMode) {
-                        SymbolDisplayMode.FULL -> "$full "
+                        SymbolDisplayMode.FULL -> "$key "
                         SymbolDisplayMode.SHORT -> "$short "
                         SymbolDisplayMode.HIDDEN -> ""
                     }
                     val line = buildAnnotatedString {
                         append(label)
-                        if (settings.priceColorByChange && !waiting) {
+                        if (settings.priceColorByChange && change != null) {
                             withStyle(SpanStyle(color = (if (change >= 0f) updown.up else updown.down).copy(alpha = text.alpha))) { append(p) }
                         } else append(p)
-                        if (settings.show24hChange && !waiting) {
+                        if (settings.show24hChange && change != null) {
                             withStyle(SpanStyle(color = (if (change >= 0f) updown.up else updown.down).copy(alpha = text.alpha))) {
                                 append(pct(" %+.2f%%", change))
                             }
@@ -716,9 +709,9 @@ fun OverlayPreview(
                         )
                     }
                 }
-                if (rows.size > 3) {
+                if (previewSymbols.size > 3) {
                     Text(
-                        "+${rows.size - 3}개 더",
+                        "+${previewSymbols.size - 3}개 더",
                         color = text.copy(alpha = (text.alpha * 0.72f).coerceAtLeast(0.35f)),
                         fontSize = 11.sp,
                         modifier = Modifier.padding(top = 2.dp)

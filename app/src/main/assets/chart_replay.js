@@ -250,11 +250,16 @@ function shareChart() {
     if (!cs.length) { toast('공유할 차트 데이터가 없어요'); return; }
     var c = cs[cs.length - 1], now = new Date();
     var symbol = CF.symbol(), interval = CF.interval();
-    g.font = '700 ' + Math.round(14 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = C.ink;
-    var title = symbol + ' · ' + interval + ' · ' + fmtPrice(c.close);
-    g.fillText(title, 10 * dpr, head / 2);
-    g.font = '500 ' + Math.round(11 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.fillStyle = C.muted; g.textAlign = 'right';
-    g.fillText(now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' · CoinFloat', cv.width - 10 * dpr, head / 2);
+    var ivLbl = interval;
+    if (_.INTERVALS) for (var ii = 0; ii < _.INTERVALS.length; ii++) if (_.INTERVALS[ii][0] === interval) { ivLbl = _.INTERVALS[ii][1]; break; }
+    var symLbl = (window.__webSymLabel && window.__webSymLabel(symbol)) || symbol.replace(/^HL-(?:[A-Z0-9]+-)?/, '').replace(/USDT$/, '');
+    var stamp = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' · CoinFloat';
+    g.font = '500 ' + Math.round(11 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = C.text; g.textAlign = 'right';
+    var stampW = g.measureText(stamp).width;
+    g.fillText(stamp, cv.width - 10 * dpr, head / 2);
+    g.font = '700 ' + Math.round(14 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.fillStyle = C.ink; g.textAlign = 'left';
+    var title = symLbl + ' · ' + ivLbl + ' · ' + fmtPrice(c.close);
+    g.fillText(title, 10 * dpr, head / 2, Math.max(80 * dpr, cv.width - stampW - 28 * dpr));
     var data = cv.toDataURL('image/png');
     if (window.AndroidBridge && typeof window.AndroidBridge.shareImage === 'function') bridge('shareImage', data.slice(data.indexOf(',') + 1));
     else {

@@ -117,7 +117,8 @@ CF.defineSettings('auto', {
     title: '자동 분석', onChange: function (c, k) {
         if (!CF.ind.auto) return;
         if (k && STYLE_ONLY_KEYS[k]) { CF.redrawNow(); CF.scheduleLegend(); return; }
-        st.key = ''; compute(); CF.redrawNow(); CF.scheduleLegend();
+        if (k == null || k === 'fibBase') st.key = '';
+        compute(); CF.redrawNow(); CF.scheduleLegend();
     },
     fields: [
         { t: 'sec', label: '개수' },
@@ -364,7 +365,9 @@ function clip(ctx, w, h) {
     if (!st.anim) return;
     var t = Math.min(1, (Date.now() - st.anim) / 450);
     ctx.beginPath(); ctx.rect(0, 0, w * ease(t), h); ctx.clip();
-    if (t < 1) requestAnimationFrame(CF.redrawNow); else st.anim = 0;
+    if (t < 1) {
+        if (!st.animRaf) st.animRaf = requestAnimationFrame(function () { st.animRaf = 0; CF.redrawNow(); });
+    } else st.anim = 0;
 }
 function paintBottom(ctx, w, h) {
     var s = st.show; if (!s) return;

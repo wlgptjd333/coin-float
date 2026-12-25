@@ -29,7 +29,7 @@ set('auto', '자동 분석 (Auto S/R)', '중요한 선을 자동으로 그려요
 set('cvd', 'CVD · 델타', '시장가 매수에서 매도를 뺀 누적이에요.', ['오를 때: 매수 우세', '내릴 때: 매도 우세', '막대: 봉 하나의 차이']);
 set('whale', '고래 CVD', '주문 크기별로 나눈 CVD예요.');
 set('fp', '풋프린트 (Footprint)', '봉 안에서 가격별로 거래된 양이에요.', ['왼쪽: 매도', '오른쪽: 매수', '봉 두 번 탭: 표로 보기']);
-set('depth', '호가 벽 (Depth)', '체결을 기다리는 큰 주문이에요.', ['초록: 매수', '빨강: 매도']);
+set('depth', '호가 벽 (Depth)', '체결을 기다리는 큰 주문이에요.', ['상승색: 매수', '하락색: 매도']);
 set('heat', '호가 히트맵 (Heatmap)', '기다리는 주문을 색으로 나타내요.', ['밝은색: 주문이 많음'], '차트를 켜 둔 동안 기록돼요.');
 set('dom', '호가 · 체결 패널 (DOM)', '실시간 호가와 체결이에요.', ['가격 탭: 선이나 알람 만들기']);
 set('xex', '거래소 합산 (Multi-Exchange)', '다른 거래소의 체결을 더해요.', [], '켠 뒤부터 더해요.');
@@ -38,7 +38,7 @@ set('xex', '거래소 합산 (Multi-Exchange)', '다른 거래소의 체결을 �
 set('oi', '미결제약정 (OI)', '아직 열려 있는 선물 거래의 양이에요.', ['늘 때: 새 거래가 들어옴', '줄 때: 거래를 정리함']);
 set('fund', '펀딩비 (Funding Rate)', '롱과 숏이 주고받는 비용이에요.', ['플러스: 롱이 숏에게 냄', '마이너스: 숏이 롱에게 냄']);
 set('lsr', '롱숏 비율 (Long/Short)', '롱과 숏의 비율이에요.', ['1보다 클 때: 롱이 많음', '1보다 작을 때: 숏이 많음']);
-set('liq', '실시간 청산 (Liquidations)', '거래소가 강제로 정리한 거래예요.', ['빨강: 롱 청산', '초록: 숏 청산'], '차트를 켜 둔 동안 기록돼요.');
+set('liq', '실시간 청산 (Liquidations)', '거래소가 강제로 정리한 거래예요.', ['하락색: 롱 청산', '상승색: 숏 청산'], '차트를 켜 둔 동안 기록돼요.');
 set('liqmap', '예상 청산맵 (Liq Map)', '청산이 몰릴 것으로 추정한 가격이에요.', ['현재가 위: 숏 청산', '현재가 아래: 롱 청산']);
 set('cbp', '코인베이스 프리미엄', '코인베이스와 바이낸스의 가격 차이예요.', ['플러스: 코인베이스가 비쌈', '마이너스: 바이낸스가 비쌈']);
 set('dvol', '예상 변동성 (DVOL)', '옵션 시장이 예상한 30일 변동성이에요.', [], 'BTC와 ETH만 있어요.');
@@ -63,7 +63,7 @@ var GUIDES = [
         '라이선스', '',
         '• 차트: TradingView Lightweight Charts™ (Apache-2.0)\u2028© TradingView, Inc.\u2028https://www.tradingview.com',
         '• 글씨체: Pretendard (SIL OFL 1.1)\u2028© Kil Hyung-jin',
-        '• CoinFloat: AGPL-3.0\u2028github.com/wlgptjd333\u2028/coin-float']]
+        '• CoinFloat: AGPL-3.0\u2028github.com/wlgptjd333/coin-float']]
 ];
 // The front page, top to bottom: pages ("g:") and indicators by their settings key.
 var SECTIONS = [
@@ -87,7 +87,8 @@ function wikiEntries() {
             var m = /^(.+?)\s*\(([^()]+)\)$/.exec(text.split('\n')[0]);
             var e = { id: g ? id : 'h:' + id, sec: sec[0], title: g ? g[1] : m ? m[1] : text.split('\n')[0], sub: !g && m ? m[2] : '', text: text };
             e.lcTitle = (e.title + ' ' + e.sub).toLowerCase();
-            e.words = (e.lcTitle + ' ' + (g ? g[2] : id)).split(/[^0-9a-z가-힣%]+/);
+            var kw = g ? g[2] : (id + ' ' + ((CF._sheets && CF._sheets.IND_KW && CF._sheets.IND_KW[id]) || ''));
+            e.words = (e.lcTitle + ' ' + kw.toLowerCase()).split(/[^0-9a-z가-힣%]+/);
             e.lcText = text.toLowerCase();
             wikiCache.push(e);
         });

@@ -45,8 +45,8 @@ data class ChartPalette(
         const val THEME_UPDOWN = "테마 색"
 
         val Default = ChartPalette(
-            bg = Color(0xFF131722), panel = Color(0xFF1E222D), line = Color(0xFF2A2E39), text = Color(0xFFD1D4DC),
-            muted = Color(0xFF848E9C), accent = Color(0xFF2962FF), strong = Color.White, light = false
+            bg = Color(0xFF1A1E26), panel = Color(0xFF232831), line = Color(0xFF30363F), text = Color(0xFFD6DBE3),
+            muted = Color(0xFFAFB5BC), accent = Color(0xFF6E8FEF), strong = Color.White, light = false
         )
 
         val SoftDark = ChartPalette(

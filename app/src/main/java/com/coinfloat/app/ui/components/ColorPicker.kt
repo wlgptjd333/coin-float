@@ -172,6 +172,7 @@ fun ColorPickerPanel(state: HsvColor, original: String, presets: List<String>) {
                     .background(Brush.horizontalGradient(HUES))
             ) {
                 Canvas(Modifier.fillMaxSize()) {
+                    if (size.width <= size.height) return@Canvas
                     val r = size.height / 2f - 1.5.dp.toPx()
                     val cx = (state.hue / 360f * size.width).coerceIn(size.height / 2f, size.width - size.height / 2f)
                     val center = Offset(cx, size.height / 2f)

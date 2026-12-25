@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.padding
@@ -72,6 +74,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -218,21 +221,30 @@ fun TradingViewChartScreen(
     // The page stops its sockets/timers (and the WebView itself is frozen) when the activity actually backgrounds
     // (ON_STOP), not on transient ON_PAUSE dialogs like Google Sign-In, the Share Sheet, or the File Picker.
     DisposableEffect(lifecycleOwner) {
+        var stopped = false
         val observer = LifecycleEventObserver { source, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> webViewHolder.view?.let { view ->
-                    view.evaluateJavascript("window.setActive && window.setActive(false);") {
-                        if (!source.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                            view.onPause()
-                            view.pauseTimers()
+                Lifecycle.Event.ON_STOP -> {
+                    stopped = true
+                    webViewHolder.view?.let { view ->
+                        view.evaluateJavascript("window.setActive && window.setActive(false);") {
+                            if (!source.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                view.onPause()
+                                view.pauseTimers()
+                            }
                         }
                     }
                 }
-                Lifecycle.Event.ON_START -> webViewHolder.view?.let { view ->
-                    view.onResume()
-                    view.resumeTimers()
-                    view.syncNetworkState()
-                    view.evaluateJavascript("window.setActive && window.setActive(true);", null)
+                Lifecycle.Event.ON_START -> {
+                    if (stopped) {
+                        stopped = false
+                        webViewHolder.view?.let { view ->
+                            view.onResume()
+                            view.resumeTimers()
+                            view.syncNetworkState()
+                            view.evaluateJavascript("window.setActive && window.setActive(true);", null)
+                        }
+                    }
                 }
                 else -> Unit
             }
@@ -391,23 +403,27 @@ private fun LiveChartHeader(
     val liveChange = marketPrice?.dayChangePercent() ?: ticker24h?.priceChangePercent
     val formattedPrice = PriceFormatter.formatPrice(currentPrice, tickSize)
 
-    // Synchronous direction check with BigDecimal avoids Float precision loss and eliminates the 2nd recomposition per tick.
     val tickTracker = remember(symbol, StrongText, updown) {
         object {
             var lastPrice: BigDecimal? = null
             var color: Color = StrongText
         }
     }
-    if (currentPrice != null && currentPrice.signum() > 0) {
+    val priceColor = if (currentPrice != null && currentPrice.signum() > 0) {
         val prev = tickTracker.lastPrice
-        if (prev != null) {
-            val cmp = currentPrice.compareTo(prev)
-            if (cmp > 0) tickTracker.color = updown.up
-            else if (cmp < 0) tickTracker.color = updown.down
+        when {
+            prev == null -> tickTracker.color
+            currentPrice > prev -> updown.up
+            currentPrice < prev -> updown.down
+            else -> tickTracker.color
         }
-        tickTracker.lastPrice = currentPrice
+    } else tickTracker.color
+    SideEffect {
+        if (currentPrice != null && currentPrice.signum() > 0) {
+            tickTracker.color = priceColor
+            tickTracker.lastPrice = currentPrice
+        }
     }
-    val priceColor = tickTracker.color
     // The color switches at once, like the floating window. A fade here ran ~14 animation frames a second (the price
     // flips direction several times a second), and every one of them redrew the whole window, the chart WebView included.
     ChartHeader(
@@ -649,12 +665,12 @@ private fun StatsRow(ticker24h: Ticker24h?, fundingInfo: FundingInfo?, tickSize:
             // Hyperliquid reports no 24 h high / low
             val low = ticker24h.lowPrice
             val high = ticker24h.highPrice
-            val range = dayRange(low, high, livePrice?.let { BigDecimal.valueOf(it) })
+            val range = dayRange(low, high, livePrice?.takeIf { it.isFinite() }?.let { BigDecimal.valueOf(it) })
             if (range != null) {
                 RangeStat(range, tickSize)
             } else {
-                if (high > 0f) Stat("24h 고가", PriceFormatter.formatPrice(high.toBigDecimal(), tickSize))
-                if (low > 0f) Stat("24h 저가", PriceFormatter.formatPrice(low.toBigDecimal(), tickSize))
+                if (high.isFinite() && high > 0f) Stat("24시간 고가", PriceFormatter.formatPrice(high.toBigDecimal(), tickSize))
+                if (low.isFinite() && low > 0f) Stat("24시간 저가", PriceFormatter.formatPrice(low.toBigDecimal(), tickSize))
             }
             if (ticker24h.quoteVolume > 0f) {
                 val unit = if (com.coinfloat.app.market.Exchange.of(ticker24h.symbol) == com.coinfloat.app.market.Exchange.BINANCE) " USDT" else " USD"
@@ -686,7 +702,7 @@ private fun Stat(label: String, value: String) {
 private fun RangeStat(range: DayRange, tickSize: String?) {
     val pos = range.position
     Column {
-        Text("24h 범위", color = MutedText, fontSize = 10.sp)
+        Text("24시간 범위", color = MutedText, fontSize = 10.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(PriceFormatter.formatPrice(range.low, tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
             Box(
@@ -707,34 +723,37 @@ private val RangeTrack: Color get() = ChartTheme.palette.line
 @Composable
 private fun FundingStat(info: FundingInfo) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(lifecycleOwner) {
+    var now by remember(info.nextFundingTime) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lifecycleOwner, info.nextFundingTime) {
+        if (info.nextFundingTime <= 0L) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 now = System.currentTimeMillis()
+                if (info.nextFundingTime - now <= 0L) break
                 delay(1000L)
             }
         }
     }
-    val ratePct = info.fundingRate * 100f
-    val positive = ratePct >= 0f
+    val rawPct = if (info.fundingRate.isFinite()) info.fundingRate * 100f else 0f
+    val shownPct = kotlin.math.round(rawPct * 10_000f) / 10_000f
+    val positive = shownPct >= 0f
     val diff = (info.nextFundingTime - now).coerceAtLeast(0L)
     val countdown = String.format(
         Locale.US, "%02d:%02d:%02d",
         diff / 3_600_000L, (diff % 3_600_000L) / 60_000L, (diff % 60_000L) / 1000L
     )
     Column {
-        Text("펀딩 / 남은 시간", color = MutedText, fontSize = 10.sp)
+        Text("펀딩비 · 남은 시간", color = MutedText, fontSize = 10.sp)
         Row {
             Text(
-                text = String.format(Locale.US, "%s%.4f%%", if (positive) "+" else "", ratePct),
+                text = String.format(Locale.US, "%s%.4f%%", if (positive) "+" else "", shownPct),
                 color = if (positive) com.coinfloat.app.ui.theme.LocalUpDown.current.up else com.coinfloat.app.ui.theme.LocalUpDown.current.down,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 fontFamily = FontFamily.Monospace
             )
             // who pays whom at the next settlement: a positive rate is paid by longs to shorts
-            if (ratePct != 0f) {
+            if (shownPct != 0f) {
                 Text(
                     text = if (positive) " 롱 지급" else " 숏 지급",
                     color = MutedText,
@@ -878,6 +897,8 @@ internal fun SymbolPicker(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .imePadding()
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Text("종목 선택", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = StrongText)
@@ -1050,7 +1071,7 @@ private fun MarketRow(
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = ticker?.let { PriceFormatter.formatPrice(java.math.BigDecimal.valueOf(it.price), info?.tickSize) } ?: "—",
+                text = ticker?.takeIf { it.price.isFinite() }?.let { PriceFormatter.formatPrice(java.math.BigDecimal.valueOf(it.price), info?.tickSize) } ?: "—",
                 color = MainText,
                 fontSize = 14.sp,
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -1179,17 +1200,34 @@ class ChartWebHolder {
     var generation by mutableIntStateOf(0)
         private set
     private val crashes = ArrayDeque<Long>()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var crashRebuild: Runnable? = null
+    private var destroyed = false
 
     /** Android reclaims renderers now and then, so a rebuild always follows; three deaths in a minute (a crash loop) make it wait. */
     fun rebuildAfterCrash() {
+        if (destroyed) return
         val now = android.os.SystemClock.elapsedRealtime()
         crashes.addLast(now)
         while (now - crashes.first() > 60_000L) crashes.removeFirst()
-        if (crashes.size < 3) generation++
-        else android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (view == null) generation++ }, 30_000L)
+        crashRebuild?.let { mainHandler.removeCallbacks(it) }
+        crashRebuild = null
+        if (crashes.size < 3) {
+            generation++
+        } else {
+            val r = Runnable {
+                crashRebuild = null
+                if (!destroyed && view == null) generation++
+            }
+            crashRebuild = r
+            mainHandler.postDelayed(r, 30_000L)
+        }
     }
 
     fun destroy() {
+        destroyed = true
+        crashRebuild?.let { mainHandler.removeCallbacks(it) }
+        crashRebuild = null
         runCatching { view?.resumeTimers() }
         view?.destroyChart()
         view = null
@@ -1275,8 +1313,13 @@ private fun ChartWebView(
         holder.onGoogleSignIn = signIn@{ done ->
             val act = activity ?: return@signIn done(false, "Google 로그인을 열 수 없어요")
             signInScope.launch {
-                runCatching { com.coinfloat.app.sync.GoogleSignIn.idToken(act) }
-                    .fold({ done(true, it) }, { done(false, it.message?.takeIf { m -> m.any { c -> c in '가'..'힣' } } ?: "Google 로그인에 실패했어요") })
+                try {
+                    done(true, com.coinfloat.app.sync.GoogleSignIn.idToken(act))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    done(false, t.message?.takeIf { m -> m.any { c -> c in '가'..'힣' } } ?: "Google 로그인에 실패했어요")
+                }
             }
         }
     }
@@ -1637,7 +1680,11 @@ private class ChartBridge(
         if (id.isEmpty()) return
         webView.post {
             onGoogleSignIn { ok, text ->
-                webView.post { webView.evaluateJavascript("window.__authDone && window.__authDone('$id', $ok, ${org.json.JSONObject.quote(text)});", null) }
+                webView.post {
+                    runCatching {
+                        webView.evaluateJavascript("window.__authDone && window.__authDone('$id', $ok, ${org.json.JSONObject.quote(text)});", null)
+                    }
+                }
             }
         }
     }

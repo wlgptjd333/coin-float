@@ -36,7 +36,7 @@ function navRow(title, value, onClick) {
 var IV_FAV = LS.get('ivFav', null);                                  // intervals shown in the bar (null = all)
 if (!Array.isArray(IV_FAV)) IV_FAV = null;
 function openIntervalPicker() {
-    var f = document.createElement('div'), g = document.createElement('div'); g.className = 'seg grid'; g.style.setProperty('--cols', 5);
+    var f = document.createElement('div'), g = document.createElement('div'); g.className = 'seg grid'; g.setAttribute('data-cols', '5'); g.style.setProperty('--cols', 5);
     f.className = 'fld';
     INTERVALS.forEach(function (it) {
         var b = document.createElement('button'), on = it[0] === CF.interval(); b.textContent = it[1]; b.className = on ? 'on' : '';
@@ -274,7 +274,7 @@ $('sheet').addEventListener('scroll', function () {
     else if (needed < curH) pad.style.height = needed + 'px';
 }, { passive: true });
 $('sheet').addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('button, input, label, .top');
+    var b = e.target.closest && e.target.closest('button, input, label, .top, .switch');
     tapAnchor = b && !b.closest('#sheet > h3, .dtabs, .ind-tabs, .dfoot, .tplb, .advb, .thmore, .disc-btn, .chip-dot') ? anchorOf(b) : null;
 }, true);
 $('sheet').addEventListener('click', function () { if (tapAnchor) requestAnimationFrame(holdAnchor); });
@@ -286,9 +286,15 @@ function fitSegs() {
     var segs = $('sheet').querySelectorAll('.seg');
     for (var i = 0; i < segs.length; i++) {
         var sg = segs[i]; if (sg.classList.contains('acts')) continue;
+        var wantCols = +sg.getAttribute('data-cols') || 0;
         sg.classList.remove('stack', 'grid'); sg.style.removeProperty('--cols');
         var bs = sg.querySelectorAll(':scope > button');
         sg.classList.add('probe');
+        if (wantCols >= 2) {
+            sg.classList.add('grid'); sg.style.setProperty('--cols', wantCols);
+            if (fits(bs)) { sg.classList.remove('probe'); continue; }
+            sg.classList.remove('grid'); sg.style.removeProperty('--cols');
+        }
         var ok = fits(bs);
         if (ok) { sg.classList.remove('probe'); continue; }
         sg.classList.add('grid');
@@ -358,7 +364,12 @@ function switchRow(text, sub, key, gear, showStar) {
         ind[key] = !ind[key]; LS.set('ind', ind);
         _.clearHiddenKey(key);
         b.querySelector('.switch').classList.toggle('on', ind[key]);
-        if (key === 'xex' && ind.xex && !ind.fp && !ind.dom && !(ind.cvd && S('cvd').xex)) toast('CVD, 풋프린트, 호가 · 체결 패널에서 보여요', 'CVD 켜기', function () { ind.cvd = true; LS.set('ind', ind); _.applyIndicators(); });
+        if (key === 'xex' && ind.xex && !ind.fp && !ind.dom && !(ind.cvd && S('cvd').xex)) {
+            toast('CVD, 풋프린트, 호가 · 체결 패널에서 보여요', ind.cvd ? 'CVD 합산 켜기' : 'CVD 켜기', function () {
+                ind.cvd = true; LS.set('ind', ind); _.clearHiddenKey('cvd'); setCfg('cvd', 'xex', true); _.applyIndicators();
+                if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
+            });
+        }
         _.applyIndicators();
     };
     return b;
@@ -531,7 +542,7 @@ function templateBox(key, rerender) {
                 CUR_TPL[key] = t.n; LS.set('cfgTplCur', CUR_TPL);
                 tplOpenKey = null;
                 var d = SCHEMA[key]; if (d.onChange) d.onChange(S(key), null);
-                rerender(); toast('"' + t.n + '" 적용');
+                rerender(); toast('"' + t.n + '" 적용했어요');
             };
             r.querySelector('.rm').onclick = function () {
                 if (CUR_TPL[key] === t.n) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); }
@@ -543,14 +554,14 @@ function templateBox(key, rerender) {
         add.innerHTML = '<input type="text" maxlength="24" placeholder="이 설정만 따로 저장"><button class="sv">저장</button>';
         var inp = add.querySelector('input');
         var doSave = function () {
-            var name = inp.value.trim() || ('템플릿 ' + (list.length + 1));
+            var name = inp.value.trim() || nextFreeName(list, '템플릿 ');
             var v = JSON.parse(JSON.stringify(_.getCFGS()[key] || {})), at = -1;
             list.forEach(function (t, i) { if (t.n === name) at = i; });
             if (at >= 0) list[at].v = v; else list.push({ n: name, v: v });
             if (list.length > 20) list.shift();
             CFG_TPL[key] = list; LS.set('cfgTpl', CFG_TPL);
             CUR_TPL[key] = name; LS.set('cfgTplCur', CUR_TPL);
-            rerender(); toast('"' + name + '" 저장');
+            rerender(); toast('"' + name + '" 저장했어요');
         };
         inp.onclick = function (e) { e.stopPropagation(); };
         inp.onkeydown = function (e) { if (e.key === 'Enter') doSave(); };
@@ -565,7 +576,11 @@ function templateBox(key, rerender) {
     box.appendChild(bar);
     return box;
 }
-// An explanation: the first paragraph is the title (a "(...)" at its end becomes a subtitle), the next one the lead. Lines that
+function nextFreeName(list, prefix) {
+    var used = {}; list.forEach(function (x) { if (x && x.n) used[x.n] = 1; });
+    for (var k = 1; k <= 99; k++) { var nm = prefix + k; if (!used[nm]) return nm; }
+    return prefix + (list.length + 1);
+}
 // start with "•" are rows of one rounded card, "label: meaning" with the label on the left. A paragraph after a card is a quiet
 // side note. U+2028 breaks a line inside a row.
 function helpBox(text) {
@@ -780,7 +795,7 @@ function setsBox() {
         var r = document.createElement('div'); r.className = 'tplrow';
         var isCur = curIndProfile === st.n;
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
-        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:var(--gold)">● </span>' : '') + escHtml(st.n) + '<small style="display:block;color:var(--muted);font-size:13px">' + escHtml(st.d || (Object.keys(st.ind || {}).filter(function (k) { return st.ind[k]; }).length + '개 지표')) + '</small>';
+        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:var(--gold)">● </span>' : '') + escHtml(st.n) + '<small>' + escHtml(st.d || (Object.keys(st.ind || {}).filter(function (k) { return st.ind[k]; }).length + '개 지표')) + '</small>';
         r.querySelector('.ap').onclick = onApply || function () { setsOpen = false; applyIndSet(st); openIndicators(); };
         if (mine) r.querySelector('.rm').onclick = function () {
             if (!window.confirm('"' + st.n + '" 프로필을 지울까요?')) return;
@@ -799,13 +814,13 @@ function setsBox() {
     var inp = add.querySelector('input');
     var saveProf = function () {
         _.readPaneHeights();
-        var name = inp.value.trim() || ('내 프로필 ' + (IND_SETS.length + 1));
+        var name = inp.value.trim() || nextFreeName(IND_SETS, '내 프로필 ');
         var st = snapshotSet(name), at = -1;
         IND_SETS.forEach(function (x, j) { if (x.n === name) at = j; });
         if (at >= 0) IND_SETS[at] = st; else IND_SETS.push(st);
         if (IND_SETS.length > 20) IND_SETS.shift();
         curIndProfile = name; LS.set('curIndProfile', curIndProfile);
-        LS.set('indSets', IND_SETS); toast('"' + name + '" 프로필 저장'); openIndicators();
+        LS.set('indSets', IND_SETS); toast('"' + name + '" 프로필을 저장했어요'); openIndicators();
     };
     inp.onclick = function (e) { e.stopPropagation(); };
     inp.onkeydown = function (e) { if (e.key === 'Enter') saveProf(); };
@@ -865,11 +880,10 @@ function openIndicators() {
     var sp = indSpecs(), flowAll = sp.flowCore.concat(sp.flowPro), allSpecs = sp.basic.concat(flowAll, sp.tools);
     var cmpNames = _.cmpSyms().map(function (s) { return s.replace(/USDT$/, ''); }).join(' · ');
     var toolNavRows = function () {
-        return [
-            navRow('시장 브리핑', '', function () { if (CF.openBrief) CF.openBrief(false, openIndicators); }),
-            navRow('코인 비교', cmpNames, function () { _.openCompare(openIndicators); }),
-            navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); })
-        ];
+        var r1 = navRow('시장 브리핑', '', function () { if (CF.openBrief) CF.openBrief(false, openIndicators); }); r1.setAttribute('data-kw', 'brief briefing 브리핑 시장 요약');
+        var r2 = navRow('코인 비교', cmpNames, function () { _.openCompare(openIndicators); }); r2.setAttribute('data-kw', 'compare 비교 오버레이');
+        var r3 = navRow('위키', '', function () { if (CF.openGuide) CF.openGuide(openIndicators); }); r3.setAttribute('data-kw', 'wiki guide 위키 도움말 설명 용어');
+        return [r1, r2, r3];
     };
     var hasOn = function (arr) { return arr.some(function (x) { return !!ind[x[2]]; }); };
     var tabHas = { basic: hasOn(sp.basic), flow: hasOn(flowAll), tools: hasOn(sp.tools) };
@@ -907,10 +921,10 @@ function openIndicators() {
     if (indTab === 'fav') {
         var favs = allSpecs.filter(function (x) { return isIndFav(x[2]); });
         if (favs.length) {
-            rows.push(sectionTitle('즐겨찾기 (' + favs.length + ')'));
+            rows.push(sectionTitle('즐겨찾기 · ' + favs.length));
             favs.forEach(function (x) { rows.push(switchRow(x[0], x[1], x[2], true, true)); });
         } else {
-            rows.push(noteRow('☆을 누르면 여기에 모여요.'));
+            rows.push(noteRow('☆를 누르면 여기에 모여요'));
         }
         var onNow = allSpecs.filter(function (x) { return ind[x[2]] && !isIndFav(x[2]); });
         if (onNow.length) {
@@ -946,17 +960,20 @@ function openIndicators() {
 function indSearchBox(placeholder, noHooks, crossTab) {
     var w = document.createElement('div'); w.className = 'isearch';
     w.innerHTML = '<input type="search" placeholder="' + escHtml(placeholder || '지표 검색') + '" autocomplete="off" spellcheck="false">';
-    var inp = w.querySelector('input'), extra = document.createElement('div'), seq = 0;
-    extra.className = 'card-wrap';
+    var inp = w.querySelector('input'), extra = document.createElement('div'), hookBox = document.createElement('div'), seq = 0;
+    extra.className = 'card-wrap'; hookBox.className = 'card-wrap';
     inp.onfocus = function () { $('sheet_bg').classList.add('find'); $('sheet').scrollTop = 0; };
-    inp.onblur = function () { if (!inp.value.trim()) $('sheet_bg').classList.remove('find'); };
+    inp.onblur = function () {
+        setTimeout(function () { if (document.activeElement !== inp && !inp.value.trim()) $('sheet_bg').classList.remove('find'); }, 250);
+    };
     inp.oninput = function () {
         var q = inp.value.trim().toLowerCase().replace(/\s+/g, ' '), my = ++seq, sheet = $('sheet');
         if (!extra.parentNode) w.parentNode.insertBefore(extra, w.nextSibling);
-        extra.innerHTML = '';
+        if (!hookBox.parentNode) sheet.appendChild(hookBox);
+        extra.innerHTML = ''; hookBox.innerHTML = '';
         var useCross = !!(q && crossTab && indTab !== 'all'), shownCount = 0;
         Array.prototype.forEach.call(sheet.children, function (c) {
-            if (c === w || c === extra || c.tagName === 'H3') return;
+            if (c === w || c === extra || c === hookBox || c.tagName === 'H3') return;
             if (!q) { c.style.display = ''; return; }
             if (useCross) { c.style.display = 'none'; return; }
             var hay = ((c.textContent || '') + ' ' + (c.getAttribute('data-kw') || '')).toLowerCase();
@@ -968,13 +985,13 @@ function indSearchBox(placeholder, noHooks, crossTab) {
         var emptyEl = null;
         function syncEmpty() {
             if (!q) { if (emptyEl && emptyEl.parentNode) emptyEl.remove(); emptyEl = null; return; }
-            var hasAny = shownCount > 0 || extra.querySelector('.row-opt');
+            var hasAny = shownCount > 0 || extra.querySelector('.row-opt') || hookBox.querySelector('.row-opt');
             if (!hasAny && !emptyEl) { emptyEl = noteRow('찾는 지표가 없어요'); extra.appendChild(emptyEl); }
             else if (hasAny && emptyEl) { emptyEl.remove(); emptyEl = null; }
         }
         if (!q || noHooks) { syncEmpty(); return; }
         _.indSearchHooks.forEach(function (h) {
-            try { h(q, function (rows) { if (my === seq && rows && rows.length) { rows.forEach(function (r) { extra.appendChild(r); shownCount++; }); syncEmpty(); } }); } catch (e) { console.error(e); }
+            try { h(q, function (rows) { if (my === seq && rows && rows.length) { rows.forEach(function (r) { hookBox.appendChild(r); shownCount++; }); syncEmpty(); } }); } catch (e) { console.error(e); }
         });
         syncEmpty();
     };
@@ -1000,7 +1017,7 @@ CF._sheets = {
     endSheet: endSheet,
     settingsKey: function () { return settingsKey; }, refreshSettings: refreshSettings,
     openSettings: openSettings, openIndicators: openIndicators, indSearchBox: indSearchBox,
-    fldRow: fldRow, swRow: swRow, labelHtml: labelHtml,
+    fldRow: fldRow, swRow: swRow, labelHtml: labelHtml, IND_KW: IND_KW,
     openIntervalPicker: openIntervalPicker, ivFav: function () { return IV_FAV; },
     clearCurTpl: function (key) { if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); } },
     IND_SETS: IND_SETS, BUILTIN_SETS: BUILTIN_SETS, applyIndSet: applyIndSet, cfgTpl: function () { return CFG_TPL; },

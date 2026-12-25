@@ -165,7 +165,7 @@ object AlertTime {
         if (interval == "1w" && symbol.startsWith("HL-", ignoreCase = true)) WEEK_EPOCH else interval
     private const val MONDAY = 4 * 86_400_000L          // 1970-01-01 was a Thursday; weekly candles open on Mondays
 
-    fun supported(interval: String) = interval in ms
+    fun supported(interval: String) = interval != WEEK_EPOCH && interval in ms
     fun length(interval: String): Long = ms[interval] ?: 60_000L
 
     /** Open time of the candle that is forming at `now`. */
@@ -221,7 +221,7 @@ object AlertCursor {
 
     /** Same chart and kind; for a line alert also the same line (a moved line's crossing is a new signal). */
     fun sameTarget(a: AlertRule?, b: AlertRule): Boolean = a != null && a.symbol == b.symbol && a.interval == b.interval && a.kind == b.kind &&
-        (b.kind != "line" || (a.t1 == b.t1 && a.p1 == b.p1 && a.t2 == b.t2 && a.p2 == b.p2))
+        (b.kind != "line" || (a.t1 == b.t1 && a.p1 == b.p1 && a.t2 == b.t2 && a.p2 == b.p2 && a.log == b.log && a.from == b.from && a.to == b.to))
 
     /** A one-shot rule that the close check switched off was also watched live: the live monitor has to let it go. */
     fun needsLiveRefresh(disabled: Set<String>, rules: List<AlertRule>): Boolean = rules.any { it.id in disabled && it.live }

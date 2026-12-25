@@ -5,7 +5,7 @@ var test = require('node:test'), assert = require('node:assert/strict'), fs = re
 var ROOT = path.join(__dirname, '..', '..');
 
 function assemble() {
-    var yml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8');
+    var yml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8').replace(/\r\n/g, '\n');
     var m = /- name: Assemble site\n\s+run: \|\n((?:\s{10}.*\n)+)/.exec(yml);
     assert.ok(m, 'the Assemble site step');
     var script = m[1].split('\n').map(function (l) { return l.replace(/^ {10}/, ''); }).join('\n');
@@ -71,7 +71,7 @@ test('the web page is not deployed without its web parts when chart.html changes
 
 test('a chart.html checked out with Windows line ends makes the same page', function () {
     var webPage = require('../site/page.js').webPage, html = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'assets', 'chart.html'), 'utf8');
-    assert.equal(webPage(html.replace(/\r?\n/g, '\r\n')), webPage(html));
+    assert.equal(webPage(html.replace(/\r?\n/g, '\r\n')), webPage(html.replace(/\r\n/g, '\n')));
 });
 
 test('a script that changes gets a new address; the others keep theirs', function (t) {

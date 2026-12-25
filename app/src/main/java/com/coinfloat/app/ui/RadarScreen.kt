@@ -159,10 +159,12 @@ private fun CoinRow(c: RadarCoin, list: RadarList, name: String, onClick: () -> 
         return
     }
     val ch = c.change ?: 0.0
+    val chShown = kotlin.math.round(ch * 10.0) / 10.0
+    val chUp = chShown >= 0.0
     val tag = if (list == RadarList.CONTRARY) "$side · 펀딩비 $funding" else String.format(Locale.US, "BTC보다 %+.1f%%p", c.vsBtc ?: 0.0)
     RadarRow(
-        name, tag, String.format(Locale.US, if (ch >= 0) "▲ %.1f%%" else "▼ %.1f%%", abs(ch)),
-        if (ch >= 0) updown.up else updown.down, onClick
+        name, tag, String.format(Locale.US, if (chUp) "▲ %.1f%%" else "▼ %.1f%%", abs(chShown)),
+        if (chUp) updown.up else updown.down, onClick
     )
 }
 
@@ -197,8 +199,13 @@ private fun RoundRadar(dots: List<RadarDot>, nameOf: (String) -> String, onOpenC
     val ring = Cf.Line
     val middle = Cf.Text
     val open by rememberUpdatedState(onOpenChart)
-    val spoken = "가운데 BTC. 강세 " + dots.filter { it.strong }.joinToString { nameOf(it.coin.symbol) } +
-        ". 약세 " + dots.filter { !it.strong }.joinToString { nameOf(it.coin.symbol) }
+    val strongNames = dots.filter { it.strong }.joinToString { nameOf(it.coin.symbol) }
+    val weakNames = dots.filter { !it.strong }.joinToString { nameOf(it.coin.symbol) }
+    val spoken = buildString {
+        append("가운데 BTC")
+        if (strongNames.isNotEmpty()) append(". 강세 ").append(strongNames)
+        if (weakNames.isNotEmpty()) append(". 약세 ").append(weakNames)
+    }
     Group {
         Canvas(
             Modifier
@@ -207,9 +214,15 @@ private fun RoundRadar(dots: List<RadarDot>, nameOf: (String) -> String, onOpenC
                 .semantics { contentDescription = spoken }
                 .pointerInput(dots) {
                     detectTapGestures { p ->
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
                         val r = radarRadius(size.width.toFloat(), size.height.toFloat(), density)
-                        val hit = dots.minByOrNull { (it.at(size.width / 2f, size.height / 2f, r) - p).getDistance() }
-                        if (hit != null && (hit.at(size.width / 2f, size.height / 2f, r) - p).getDistance() <= 28.dp.toPx()) open(hit.coin.symbol)
+                        val maxDist = 28.dp.toPx()
+                        val btcDist = (Offset(cx, cy) - p).getDistance()
+                        val hit = dots.minByOrNull { (it.at(cx, cy, r) - p).getDistance() }
+                        val hitDist = hit?.let { (it.at(cx, cy, r) - p).getDistance() } ?: Float.POSITIVE_INFINITY
+                        if (btcDist <= maxDist && btcDist <= hitDist) open("BTCUSDT")
+                        else if (hit != null && hitDist <= maxDist) open(hit.coin.symbol)
                     }
                 }
         ) {
@@ -254,7 +267,7 @@ private fun RoundRadar(dots: List<RadarDot>, nameOf: (String) -> String, onOpenC
     Caption("멀리 있을수록 BTC와 다르게 움직여요.")
 }
 
-private fun radarRadius(w: Float, h: Float, density: Float): Float = min(w / 2 - 30 * density, h / 2 - 20 * density)
+private fun radarRadius(w: Float, h: Float, density: Float): Float = min(w / 2 - 30 * density, h / 2 - 20 * density).coerceAtLeast(1f)
 
 private fun RadarDot.at(cx: Float, cy: Float, r: Float) = Offset(cx + x * r, cy + y * r)
 

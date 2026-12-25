@@ -30,7 +30,7 @@ import com.coinfloat.app.ui.theme.Cf
 enum class InfoSheet { LICENSES, PRIVACY, STABILITY, PERMISSION }
 
 // "# " starts a heading, "• " a bullet, an empty line a new paragraph (see DocText).
-const val STABILITY_HELP = """폰의 절전 기능이 시세창을 끌 수 있어요. 아래 설정을 한 번만 해 두세요.
+const val STABILITY_HELP = """폰의 절전 기능이 시세창을 끌 수 있어요. 아래 설정을 한 번만 해 두시면 돼요.
 
 # 배터리 제한 없애기
 앱 정보 › 배터리 › 제한 없음
@@ -57,7 +57,7 @@ const val PERMISSION_HELP = """'다른 앱 위에 표시' 스위치가 회색이
 오른쪽 위 ⋮ › 제한된 설정 허용
 
 # 3. 권한 켜기
-홈으로 돌아와 '권한 허용'을 누르고 '다른 앱 위에 표시'를 켜세요."""
+홈으로 돌아와 '권한 허용'을 누르고 '다른 앱 위에 표시'를 켜 주세요."""
 
 private val DOC_HEADING = Regex("^(# |■ |\\d+\\. )")
 
@@ -101,7 +101,7 @@ fun InfoDialog(sheet: InfoSheet, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val (title, body) = when (sheet) {
         InfoSheet.STABILITY -> "시세창이 자꾸 꺼질 때" to STABILITY_HELP
-        InfoSheet.PERMISSION -> "권한이 안 켜질 때" to PERMISSION_HELP
+        InfoSheet.PERMISSION -> "허용이 안 될 때" to PERMISSION_HELP
         InfoSheet.LICENSES, InfoSheet.PRIVACY -> {
             val asset = when (sheet) {
                 InfoSheet.PRIVACY -> "privacy.txt"

@@ -535,16 +535,19 @@ class MarketDataRepository(
      * candles are downloaded and appended (see [CandleTail]), and everything only when that does not line up.
      */
     suspend fun recentKlines(symbol: String, interval: String, count: Int): List<KlineItem> {
+        // Normalize Hyperliquid-unsupported intervals (e.g. "6h" -> "4h") before CandleTail so step/cache keys match fetched bars.
+        val exchange = Exchange.of(symbol)
+        val normInterval = if (exchange == Exchange.HYPERLIQUID) HyperliquidClient.supportedInterval(interval) else interval
         // one list per length: the home screen's 289 five-minute candles and a 5m mini chart's 80 of the same coin
         // would otherwise replace each other, and each would download everything after the other had asked
-        val key = symbol.uppercase() + "|" + interval + "|" + count
+        val key = symbol.uppercase() + "|" + normInterval + "|" + count
         val now = System.currentTimeMillis()
         recentCandles.entries.removeIf { now - it.value.first > RECENT_CANDLES_KEEP_MS }
         val cached = recentCandles[key]?.second
-        val ivMs = HyperliquidClient.intervalMs(interval)
-        val tail = CandleTail.limit(cached, ivMs, exchangeNow(Exchange.of(symbol), now), count)
-        val merged = if (cached != null && tail != null) CandleTail.merge(cached, klinesSource(symbol, interval, tail), ivMs, count) else null
-        val out = merged ?: klinesSource(symbol, interval, count)
+        val ivMs = HyperliquidClient.intervalMs(normInterval)
+        val tail = CandleTail.limit(cached, ivMs, exchangeNow(exchange, now), count)
+        val merged = if (cached != null && tail != null) CandleTail.merge(cached, klinesSource(symbol, normInterval, tail), ivMs, count) else null
+        val out = merged ?: klinesSource(symbol, normInterval, count)
         if (out.size >= count) recentCandles[key] = System.currentTimeMillis() to out else recentCandles.remove(key)
         return out
     }

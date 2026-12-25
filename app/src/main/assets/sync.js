@@ -46,9 +46,9 @@ function collectSync() {
 }
 
 function validate(o) {
-    if (!o || o.kind !== KIND || typeof o.ls !== 'object' || !o.ls || Array.isArray(o.ls)) throw new Error('CoinFloat 설정 파일이 아니에요');
-    if (typeof o.v !== 'number' || !isFinite(o.v) || o.v < 1) throw new Error('CoinFloat 설정 파일이 아니에요');
-    if (o.v > VERSION) throw new Error('더 새 버전에서 만든 파일이에요. 앱을 업데이트해 주세요');
+    if (!o || o.kind !== KIND || typeof o.ls !== 'object' || !o.ls || Array.isArray(o.ls)) throw new Error('CoinFloat 설정 형식이 아니에요');
+    if (typeof o.v !== 'number' || !isFinite(o.v) || o.v < 1) throw new Error('CoinFloat 설정 형식이 아니에요');
+    if (o.v > VERSION) throw new Error(isApp ? '더 새 버전에서 만든 설정이에요. 앱을 업데이트해 주세요' : '더 새 버전에서 만든 설정이에요. 페이지를 새로고침해 주세요');
     return o;
 }
 
@@ -78,13 +78,15 @@ function startOver() {
 }
 function confirmStartOver() {
     var signedIn = !!(window.CF_CLOUD && window.CF_CLOUD.signedIn && window.CF_CLOUD.signedIn());
+    var go = row('새로 시작', '', startOver); go.classList.add('down');
+    var ch = go.querySelector('.chev'); if (ch) ch.remove();
     CF.openSheet('새로 시작할까요?', [
         CF.sectionTitle('지워요'),
-        CF.noteRow('저장한 프로필과 백업, 지표와 차트 설정, 그린 선, 알람과 울린 기록' + (signedIn ? '. 클라우드에 저장된 것도 지워요.' : '')),
+        CF.noteRow('지표 · 차트 설정, 저장한 프로필, 그린 선, 알람과 기록' + (signedIn ? '. 클라우드 설정도 지워요.' : '.')),
         CF.sectionTitle('그대로 둬요'),
         CF.noteRow(['관심 종목'].concat(isApp ? ['플로팅 시세창'] : [], signedIn ? ['로그인'] : []).join(', ')),
         CF.sectionTitle('되돌릴 수 없어요'),
-        row('새로 시작', '', startOver),
+        go,
         row('취소', '', function () { CF.openSync(syncBack); })
     ], null, function () { CF.openSync(syncBack); });
 }
@@ -142,14 +144,21 @@ function apply(o, keepDeviceKeys) {
     location.reload();
 }
 
-function importText(text) {
-    if (!text) { CF.toast('파일을 읽지 못했어요'); return; }
-    if (text.length > MAX_BYTES) { CF.toast('파일이 너무 커요'); return; }
+function fmtLocalAt(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + CF.pad2(d.getMonth() + 1) + '-' + CF.pad2(d.getDate()) + ' ' + CF.pad2(d.getHours()) + ':' + CF.pad2(d.getMinutes());
+}
+function importText(text, fromClip) {
+    if (!text) { CF.toast(fromClip ? '클립보드가 비어 있어요' : '설정을 읽지 못했어요'); return; }
+    if (text.length > MAX_BYTES) { CF.toast('설정 데이터가 너무 커요'); return; }
     var o;
-    try { o = validate(JSON.parse(text)); } catch (e) { CF.toast(e instanceof SyntaxError ? '파일을 읽지 못했어요' : e.message); return; }
-    var n = Object.keys(o.ls).length, when = String(o.at || '').slice(0, 16).replace('T', ' ');
+    try { o = validate(JSON.parse(text)); } catch (e) { CF.toast(e instanceof SyntaxError ? '설정을 읽지 못했어요' : e.message); return; }
+    var n = Object.keys(o.ls).length, when = fmtLocalAt(o.at);
     var aCnt = Array.isArray(o.alerts) ? o.alerts.length : 0;
-    if (!window.confirm('이 기기의 차트 설정과 알람을 파일 내용으로 바꿀까요?\n\n' + (o.from === 'app' ? '앱' : '웹') + '에서 ' + when + ' 저장 · 항목 ' + n + '개 · 알람 ' + aCnt + '개')) return;
+    var src = (o.from === 'app' ? '앱' : '웹') + '에서' + (when ? ' ' + when : '') + ' 저장';
+    if (!window.confirm('이 기기의 차트 설정과 알람을 가져온 내용으로 바꿀까요?\n\n' + src + ' · 항목 ' + n + '개 · 알람 ' + aCnt + '개')) return;
     apply(o);
 }
 
@@ -181,8 +190,8 @@ function copyText() {
 }
 
 function pasteText() {
-    if (isApp && typeof B.readClipboard === 'function') { var t = ''; try { t = B.readClipboard('') || ''; } catch (e) { t = ''; } if (t) importText(t); else CF.toast('클립보드가 비어 있어요'); return; }
-    if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { if (t) importText(t); else CF.toast('클립보드가 비어 있어요'); }, function () { CF.toast('클립보드를 읽지 못했어요'); });
+    if (isApp && typeof B.readClipboard === 'function') { var t = ''; try { t = B.readClipboard('') || ''; } catch (e) { t = ''; } if (t) importText(t, true); else CF.toast('클립보드가 비어 있어요'); return; }
+    if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { if (t) importText(t, true); else CF.toast('클립보드가 비어 있어요'); }, function () { CF.toast('클립보드를 읽지 못했어요'); });
     else CF.toast('이 브라우저는 붙여넣기를 지원하지 않아요');
 }
 
@@ -198,13 +207,13 @@ CF.openSync = function (backFn) {
     var rows = cloud.concat([
         CF.sectionTitle('내보내기'),
         row('파일로 저장', '', exportFile),
-        row('복사', '', copyText),
+        row('클립보드로 복사', '', copyText),
         CF.sectionTitle('가져오기'),
         row('파일 열기', '', pickFile),
-        row('붙여넣기', '', pasteText),
+        row('클립보드에서 붙여넣기', '', pasteText),
         CF.noteRow('가져오면 이 기기의 설정이 바뀌어요.'),
         CF.sectionTitle('초기화'),
-        row('새로 시작', '차트와 알람을 처음 상태로', confirmStartOver)
+        (function () { var r = row('새로 시작', '차트와 알람을 처음 상태로', confirmStartOver); r.classList.add('down'); return r; })()
     ]);
     CF.openSheet('계정 · 설정 동기화', rows, null, backFn);
 };

@@ -173,7 +173,8 @@ function cbpPoll() {
 // premium per candle (%), and the gap in dollars for the legend
 function cbpPoints() {
     var cs = CF.candles(), cfg = CF.S('cbp'), n = +cfg.ma || 0;
-    var key = cbp.seq + '|' + cbp.cb.length + '|' + cbp.bn.length + '|' + (cbp.cb.length ? cbp.cb[cbp.cb.length - 1][1] : 0) + '|' + (cbp.bn.length ? cbp.bn[cbp.bn.length - 1][1] : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0) + '|' + n + '|' + CF.C.up + CF.C.down;
+    var cbLast = cbp.cb.length ? cbp.cb[cbp.cb.length - 1] : null, bnLast = cbp.bn.length ? cbp.bn[cbp.bn.length - 1] : null;
+    var key = cbp.seq + '|' + cbp.cb.length + '|' + cbp.bn.length + '|' + (cbLast ? cbLast[0] + ':' + cbLast[1] : 0) + '|' + (bnLast ? bnLast[0] + ':' + bnLast[1] : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time + ':' + cs[cs.length - 1].time : 0) + '|' + n + '|' + CF.C.up + CF.C.down;
     if (cbp.key === key) return cbp.pts;
     var bnBy = {}; cbp.bn.forEach(function (r) { bnBy[r[0]] = r[1]; });
     var pos = { i: -1 }, pts = [], avg = [], byT = {}, win = [], sum = 0, maxAge = Math.max(cbp.g, CF.secs());
@@ -195,10 +196,10 @@ CF.registerSub('cbp', {
         var pf = { type: 'custom', minMove: 0.001, formatter: function (v) { return v.toFixed(3) + '%'; } };
         var o = { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: true, priceFormat: pf, autoscaleInfoProvider: CF.aroundZero(0.02) }, sid ? { priceScaleId: sid } : {}), pane),
                   ma: chart.addSeries(LW.LineSeries, Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf }, sid ? { priceScaleId: sid } : {}), pane), pl: [] };
-        o.pl.push(o.bars.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
+        if (!sid || sid === 'right') o.pl.push(o.bars.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
         return o;
     },
-    style: function (o) { var c = CF.S('cbp'); o.ma.applyOptions({ visible: +c.ma > 0, color: c.cLine, lineWidth: CF.subWidth('cbp', 2) }); },
+    style: function (o) { var c = CF.S('cbp'); o.ma.applyOptions({ visible: +c.ma > 0, color: CF.lineInk ? CF.lineInk(c.cLine) : c.cLine, lineWidth: CF.subWidth('cbp', 2) }); },
     setData: function (o) { o.bars.setData(cbpPoints()); o.ma.setData(+CF.S('cbp').ma > 0 ? cbp.avg : []); },
     legend: function (i) {
         var c = CF.candles()[i]; if (!c) return '';
@@ -297,7 +298,8 @@ function dvPoll() {
 }
 function dvPoints() {
     var cs = CF.candles();
-    var key = dv.seq + '|' + dv.rows.length + '|' + (dv.rows.length ? dv.rows[dv.rows.length - 1][1] : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time : 0);
+    var dLast = dv.rows.length ? dv.rows[dv.rows.length - 1] : null;
+    var key = dv.seq + '|' + dv.rows.length + '|' + (dLast ? dLast[0] + ':' + dLast[1] : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time + ':' + cs[cs.length - 1].time : 0);
     if (dv.key === key) return dv.pts;
     var pos = { i: -1 }, pts = [], byT = {}, maxAge = Math.max(dv.step, CF.secs());
     for (var i = 0; i < cs.length; i++) {
@@ -312,7 +314,7 @@ CF.registerSub('dvol', {
     create: function (pane, sid) {
         return { line: chart.addSeries(LW.LineSeries, Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 1, minMove: 0.1 }, autoscaleInfoProvider: CF.atLeast(4) }, sid ? { priceScaleId: sid } : {}), pane) };
     },
-    style: function (o) { o.line.applyOptions({ color: CF.S('dvol').color, lineWidth: CF.subWidth('dvol', 2) }); },
+    style: function (o) { var col = CF.S('dvol').color; o.line.applyOptions({ color: CF.lineInk ? CF.lineInk(col) : col, lineWidth: CF.subWidth('dvol', 2) }); },
     setData: function (o) { o.line.setData(dvPoints()); },
     legend: function (i) {
         var c = CF.candles()[i], cfg = CF.S('dvol'); if (!c) return '';

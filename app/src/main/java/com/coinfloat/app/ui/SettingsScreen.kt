@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -188,7 +189,8 @@ fun SettingsScreen(
                         .background(navBg)
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .windowInsetsPadding(cutoutHoriz)
-                        .heightIn(min = 54.dp),
+                        .heightIn(min = 54.dp)
+                        .selectableGroup(),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
                     TABS.forEach { tab ->
@@ -219,7 +221,7 @@ fun SettingsScreen(
                             Text(
                                 tab.label,
                                 color = tint,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 2.dp)

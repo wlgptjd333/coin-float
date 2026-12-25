@@ -46,7 +46,7 @@ class AlertParityTest {
                 }
             }
         }
-        val want = File(dir, "alert-signals.txt").readText().trim().split("\n")
+        val want = File(dir, "alert-signals.txt").readLines().filter { it.isNotEmpty() }
         want.zip(out).forEach { (w, g) -> assertEquals(w, g) }
         assertEquals(want.size, out.size)
     }
