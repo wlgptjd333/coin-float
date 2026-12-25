@@ -396,13 +396,14 @@ class HyperliquidClient(
             if (old == next) return
             candleStream = next
             if (!sendableLocked()) return                // onOpen subscribes the current one
-            old?.let { sendLocked("unsubscribe", candleSubscription(it)) }
+            old?.let { sendLocked("unsubscribe", candleUnsubscription(it)) }
             next?.let { sendLocked("subscribe", candleSubscription(it)) }
         }
     }
 
     // The coin name each key was last subscribed under, to tell whether a guessed name has to be corrected.
     internal val sentCoins = ConcurrentHashMap<String, String>()
+    private var sentCandleCoin: String? = null
 
     internal fun ctxSubscription(key: String): JSONObject {
         val c = coin(key)
@@ -421,14 +422,26 @@ class HyperliquidClient(
     /** The listing arrived: reconnect only if a subscription went out under a guessed name that was wrong ("kPEPE"). */
     fun listingLoaded() {
         val wrong = synchronized(lock) {
-            activeSymbols.any { k ->
+            val ctxWrong = activeSymbols.any { k ->
                 val sent = sentCoins[k]
                 sent != null && coinOf(k)?.let { it != sent } == true
             }
+            val cs = candleStream
+            val candleWrong = cs != null && sentCandleCoin != null && coinOf(cs.key)?.let { it != sentCandleCoin } == true
+            ctxWrong || candleWrong
         }
         if (wrong) reconnectNow()
     }
-    private fun candleSubscription(s: CandleStream) = JSONObject().put("type", "candle").put("coin", coin(s.key)).put("interval", s.hlInterval)
+    private fun candleSubscription(s: CandleStream): JSONObject {
+        val c = coin(s.key)
+        sentCandleCoin = c
+        return JSONObject().put("type", "candle").put("coin", c).put("interval", s.hlInterval)
+    }
+    private fun candleUnsubscription(s: CandleStream): JSONObject {
+        val c = sentCandleCoin ?: coin(s.key)
+        sentCandleCoin = null
+        return JSONObject().put("type", "candle").put("coin", c).put("interval", s.hlInterval)
+    }
 
     /**
      * Whether changes go out now. Not before the socket is open: a message sent then waits in OkHttp's queue and goes out
@@ -567,6 +580,7 @@ class HyperliquidClient(
     private fun detachWebSocketLocked(): WebSocket? {
         socketGeneration.incrementAndGet()
         openedAt = 0L
+        sentCandleCoin = null
         pingJob?.cancel()
         pingJob = null
         val old = webSocket
@@ -587,7 +601,8 @@ class HyperliquidClient(
             "activeAssetCtx" -> {
                 val d = o.optJSONObject("data") ?: return
                 val ctx = d.optJSONObject("ctx") ?: return
-                val key = Exchange.hyperliquidKey(d.optString("coin"))
+                val coin = d.optString("coin").takeIf { it.isNotEmpty() } ?: return
+                val key = Exchange.hyperliquidKey(coin)
                 val price = num(ctx, "midPx") ?: num(ctx, "markPx")
                 val now = System.currentTimeMillis()
                 if (price != null) _tradeEvents.tryEmit(AggTradeEvent("ctx", now, key, price, now))

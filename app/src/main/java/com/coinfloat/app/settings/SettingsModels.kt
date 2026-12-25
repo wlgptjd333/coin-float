@@ -6,11 +6,11 @@ enum class SymbolDisplayMode {
     HIDDEN
 }
 
-enum class ChartSizeProfile(val label: String, val widthDp: Int, val heightDp: Int) {
-    SMALL("작은 사이즈 (200x135)", 200, 135),
-    MEDIUM("보통 사이즈 (260x170)", 260, 170),
-    LARGE("큰 사이즈 (320x220)", 320, 220),
-    CUSTOM("커스텀 프로필", 260, 170)
+enum class ChartSizeProfile(val widthDp: Int, val heightDp: Int) {
+    SMALL(200, 135),
+    MEDIUM(260, 170),
+    LARGE(320, 220),
+    CUSTOM(260, 170)
 }
 
 /**

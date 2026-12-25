@@ -216,7 +216,7 @@ $('sheet_bg').addEventListener('pointerup', function (e) {
     closeSheet();
 });
 
-var tapAnchor = null, holdAnchorAt = 0, inHoldAnchor = false, ANCHOR_ROWS = '.fld, .row-opt, .ma-row, .tplrow, .drow, .li, .dr-row';
+var tapAnchor = null, holdAnchorAt = 0, inHoldAnchor = false, ANCHOR_ROWS = '.fld, .row-opt, .tplrow, .drow, .li, .dr-row';
 function rowHead(r) {
     var t = r.querySelector('.top span') || r.querySelector('span') || r;
     return (t.textContent || '').trim().slice(0, 40);

@@ -148,7 +148,7 @@ function classic(cs, z, last, A) {
                 for (var j = s2.i + 1; j <= last; j++) if (tp ? cs[j].high > hd.p : cs[j].low < hd.p) { ok2 = false; break; }
                 var bj = brkAfter(s2.i, function (i) { return at(neck, i); }, tp);
                 if (ok2) out.push({ k: tp ? 'hs' : 'ihs', top: tp, pts: [s1, n1, hd, n2, s2], neck: neck, from: s1.i, h: hh, brk: bj,
-                    target: bj >= 0 ? at(neck, bj) - sg * hh : null, stop: tp ? s2.p : s2.p });
+                    target: bj >= 0 ? at(neck, bj) - sg * hh : null, stop: s2.p });
             }
         }
     }

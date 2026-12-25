@@ -400,8 +400,6 @@ body.pdragging, body.pdragging * { cursor: grabbing !important; user-select: non
 #sheet.page-in > *:not(h3):not(.dfoot) { animation: page-in .18s ease-out; }
 @keyframes page-in { from { opacity: 0; } }
 #sheet_bg.live { background: transparent; }
-/* settings: a tap above the sheet closes it (as every sheet), and nothing behind it can be dragged or resized */
-#sheet_bg.cfg #sheet, #sheet_bg.cfg #sheet_grip { pointer-events: auto; }
 /* the grey bar on top is a real handle: drag it to make the sheet taller or shorter, far down to close */
 #sheet_grip { flex: 0 0 auto; width: 100%; max-width: 440px; height: 20px; background: var(--sheet, var(--panel)); border-radius: 20px 20px 0 0; border-top: 1px solid var(--hair); box-shadow: 0 -8px 26px rgba(0, 0, 0, .32); touch-action: none; cursor: ns-resize; position: relative; z-index: 1; }
 html.light #sheet_grip { box-shadow: 0 -6px 22px rgba(0, 0, 0, .12); }
@@ -437,9 +435,6 @@ html.light #sheet_grip { box-shadow: 0 -6px 22px rgba(0, 0, 0, .12); }
 .note { padding: 8px 16px 4px; font-size: 11.5px; color: var(--muted); line-height: 1.45; white-space: pre-line; }
 .gear { color: var(--muted); font-size: 16px; padding: 4px 10px; border-radius: 6px; }
 .gear:active { background: var(--line); }
-.ma-row { padding-top: 7px; padding-bottom: 7px; }
-.ma-row .dot { width: 12px; height: 12px; border-radius: 6px; flex: 0 0 12px; }
-.ma-row input { width: 72px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--strong); font-size: 14px; padding: 6px 8px; text-align: right; -webkit-user-select: text; user-select: text; }
 .fld { padding: 8px 16px; font-size: 13.5px; }
 .fld .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
 .fld .val { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
@@ -569,7 +564,7 @@ html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
 .fld { padding: 9px 16px; font-size: 15px; }
 .fld small { font-size: 13px; line-height: 1.45; margin-top: 2px; }
 .fld .top { min-height: 32px; }
-.fld input[type=number], .fibcell input, .ma-row input, .hex, .isearch input, .tplrow input { border-radius: 10px; background: var(--field); border-color: rgba(var(--fg-rgb), .1); }
+.fld input[type=number], .fibcell input, .hex, .isearch input, .tplrow input { border-radius: 10px; background: var(--field); border-color: rgba(var(--fg-rgb), .1); }
 .fld input[type=number] { height: 36px; font-size: 15px; width: 96px; }
 .ln input[type=number] { width: 70px; }
 .seg { gap: 6px; margin-top: 8px; }
@@ -660,24 +655,23 @@ html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
 /* ---- design system (1.52.0 + 1.84.0): rounded cards even inside .card-wrap, crisp light theme tokens ---------------- */
 :root { --card: rgba(var(--fg-rgb), .055); --card-press: rgba(var(--fg-rgb), .1); --hair: rgba(var(--fg-rgb), .07); }
 html.light { --card: #fff; --card-press: rgba(var(--fg-rgb), .06); --hair: rgba(var(--fg-rgb), .09); }
-#sheet > .row-opt, #sheet > .fld, #sheet > .ma-row,
-#sheet > .card-wrap > .row-opt, #sheet > .card-wrap > .fld, #sheet > .card-wrap > .ma-row { width: calc(100% - 32px); box-sizing: border-box; margin: 0 16px; background: var(--card); padding-left: 16px; padding-right: 14px; }
+#sheet > .row-opt, #sheet > .fld,
+#sheet > .card-wrap > .row-opt, #sheet > .card-wrap > .fld { width: calc(100% - 32px); box-sizing: border-box; margin: 0 16px; background: var(--card); padding-left: 16px; padding-right: 14px; }
 #sheet > .row-opt:active, #sheet > .card-wrap > .row-opt:active { background: var(--card-press); }
-#sheet > :is(.row-opt, .fld, .ma-row):not(:is(.row-opt, .fld, .ma-row) + *),
-#sheet > .card-wrap > :is(.row-opt, .fld, .ma-row):not(:is(.row-opt, .fld, .ma-row) + *) { border-top-left-radius: 16px; border-top-right-radius: 16px; margin-top: 6px; }
-#sheet > :is(.row-opt, .fld, .ma-row):not(:has(+ :is(.row-opt, .fld, .ma-row))),
-#sheet > .card-wrap > :is(.row-opt, .fld, .ma-row):not(:has(+ :is(.row-opt, .fld, .ma-row))) { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; margin-bottom: 4px; }
-#sheet > :is(.row-opt, .fld, .ma-row) + :is(.row-opt, .fld, .ma-row),
-#sheet > .card-wrap > :is(.row-opt, .fld, .ma-row) + :is(.row-opt, .fld, .ma-row) { position: relative; }
-#sheet > :is(.row-opt, .fld, .ma-row) + :is(.row-opt, .fld, .ma-row)::before,
-#sheet > .card-wrap > :is(.row-opt, .fld, .ma-row) + :is(.row-opt, .fld, .ma-row)::before { content: ''; position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: var(--hair); }
+#sheet > :is(.row-opt, .fld):not(:is(.row-opt, .fld) + *),
+#sheet > .card-wrap > :is(.row-opt, .fld):not(:is(.row-opt, .fld) + *) { border-top-left-radius: 16px; border-top-right-radius: 16px; margin-top: 6px; }
+#sheet > :is(.row-opt, .fld):not(:has(+ :is(.row-opt, .fld))),
+#sheet > .card-wrap > :is(.row-opt, .fld):not(:has(+ :is(.row-opt, .fld))) { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; margin-bottom: 4px; }
+#sheet > :is(.row-opt, .fld) + :is(.row-opt, .fld),
+#sheet > .card-wrap > :is(.row-opt, .fld) + :is(.row-opt, .fld) { position: relative; }
+#sheet > :is(.row-opt, .fld) + :is(.row-opt, .fld)::before,
+#sheet > .card-wrap > :is(.row-opt, .fld) + :is(.row-opt, .fld)::before { content: ''; position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: var(--hair); }
 #sheet_bg.find #sheet > .row-opt, #sheet_bg.find #sheet > .card-wrap > .row-opt { border-radius: 14px; margin-top: 6px; }
 #sheet_bg.find #sheet .row-opt::before { display: none; }
 #sheet > .sec, #sheet > .card-wrap > .sec { padding: 24px 24px 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 #sheet > h3 + .sec, #sheet > .dtabs + .sec, #sheet > .isearch + .sec { padding-top: 10px; }
 #sheet > .note, #sheet > .card-wrap > .note { padding: 8px 24px 2px; font-size: 13px; color: var(--muted); }
 .row-opt { min-height: 52px; }
-.row-opt small { color: var(--muted); }
 .row-opt.nav { gap: 8px; }
 /* alerts: the sentence on top of a form, the time at the end of a fired one */
 #sheet > .al-say, #sheet > .card-wrap > .al-say { padding: 4px 24px 12px; font-size: 18px; font-weight: 600; line-height: 1.45; color: var(--strong); word-break: keep-all; overflow-wrap: anywhere; }
@@ -686,7 +680,6 @@ html.light { --card: #fff; --card-press: rgba(var(--fg-rgb), .06); --hair: rgba(
 .row-opt.nav .rt { flex: 1 1 auto; min-width: 0; }
 .row-opt.nav .rv { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chev { flex: 0 0 8px; width: 8px; height: 8px; margin: 0 2px 0 2px; border: solid var(--faint); border-width: 2px 2px 0 0; transform: rotate(45deg); opacity: .9; }
-.gear { color: var(--muted); }
 .fld { padding-top: 12px; padding-bottom: 12px; }
 .fld .val { color: var(--accent); font-size: 13px; font-weight: 600; }
 /* single choices: a segmented control on a track (action bars opt out via .seg.acts) */
@@ -703,9 +696,6 @@ html.light .seg:not(.acts) > button.on { background: #fff; }
 .isearch input { border-radius: 12px; border: 0; background: var(--card); }
 .dtabs { gap: 0; }
 .dtabs button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; padding: 9px 0 10px; border-bottom-width: 2px; }
-.dtabs.scroll { gap: 16px; overflow-x: auto; scrollbar-width: none; }
-.dtabs.scroll::-webkit-scrollbar { display: none; }
-.dtabs.scroll button { flex: 0 0 auto; overflow: visible; text-overflow: clip; padding: 9px 2px 10px; }
 /* ---- reading scale of the sheets: 20 title, 16 body, 14 everything quieter. Nothing in a sheet goes under 13 --------- */
 #sheet h3 { font-size: 20px; line-height: 1.3; padding: 14px 20px 12px; }
 #sheet > h3 .back { margin-left: -6px; }

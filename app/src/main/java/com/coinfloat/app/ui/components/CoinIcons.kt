@@ -100,8 +100,8 @@ object CoinIcons {
         val file = File(dir, "$name.png")
         val miss = File(dir, "$name.miss")
         val now = System.currentTimeMillis()
-        if (file.exists() && now - file.lastModified() < MAX_AGE_MS) decode(file)?.let { return@withContext it }
-        if (miss.exists() && now - miss.lastModified() < MISS_RETRY_MS) return@withContext null
+        if (file.exists() && com.coinfloat.app.market.ageWithin(file.lastModified(), now, MAX_AGE_MS)) decode(file)?.let { return@withContext it }
+        if (miss.exists() && com.coinfloat.app.market.ageWithin(miss.lastModified(), now, MISS_RETRY_MS)) return@withContext null
         val urls = listOf(
             "https://bin.bnbstatic.com/static/assets/logos/$name.png",
             "https://assets.coincap.io/assets/icons/${name.lowercase()}@2x.png"
@@ -149,15 +149,23 @@ object CoinIcons {
                     null
                 }
             } ?: continue
-            val written = runCatching {
+            val img = runCatching {
                 val tmp = File(dir, "$name.tmp")
                 tmp.writeBytes(bytes)
-                tmp.renameTo(file) || run { file.delete(); tmp.renameTo(file) }
-            }.getOrDefault(false)
-            if (written) {
-                miss.delete()
-                decode(file)?.let { return@withContext it }
-            }
+                val decoded = decode(tmp)
+                if (decoded != null) {
+                    if (tmp.renameTo(file) || run { file.delete(); tmp.renameTo(file) }) {
+                        miss.delete()
+                    } else {
+                        tmp.delete()
+                    }
+                    decoded
+                } else {
+                    tmp.delete()
+                    null
+                }
+            }.getOrNull()
+            if (img != null) return@withContext img
         }
         // keep an expired logo rather than nothing when the servers are unreachable
         if (file.exists()) decode(file)?.let { return@withContext it }

@@ -910,11 +910,12 @@ function domDraw(force) {
         dom.bkCache = { k: bk, asks: asks, bids: bids, med: med, sumA: sumA, sumB: sumB, max: max };
     }
     // liquidity a second or two ago, per row, to show what was added or pulled since
-    var nowMs = Date.now(), ref = null, cur = new Map();
+    var nowMs = Date.now(), ref = null;
     dom.snaps = dom.snaps || [];
+    var needSnap = !dom.snaps.length || nowMs - dom.snaps[dom.snaps.length - 1].t >= 700, cur = needSnap ? new Map() : null;
     for (i = 0; i < dom.snaps.length; i++) if (dom.snaps[i].step === step && nowMs - dom.snaps[i].t >= 1500) ref = dom.snaps[i];
     // traded in the last 5 minutes, per row: cached per trade version & grid so 100ms book diffs don't rescan E.min
-    var tBuy, tSell, tmax = 0;
+    var tBuy = null, tSell = null, tmax = 0;
     if (cfg.traded && E.tick > 0) {
         var nowSec = Math.floor(nowMs / 1000), minBucket = nowSec - (nowSec % 60), sKey = srcKey();
         var trk = E.ver + '|' + minBucket + '|' + step + '|' + a0 + '|' + b0 + '|' + n + '|' + sKey;
@@ -943,8 +944,6 @@ function domDraw(force) {
             }
             dom.trCache = { k: trk, b: tBuy, s: tSell, m: tmax };
         }
-    } else {
-        tBuy = new Float64Array(n * 2); tSell = new Float64Array(n * 2);
     }
     var up = CF.C.up, dn = CF.C.down, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), TW = cfg.traded ? (W < 120 ? 8 : 16) : 2;
     // price and size must never touch: shrink the digits until the widest price and size fit with a gap, and in a very
@@ -952,18 +951,24 @@ function domDraw(force) {
     var pxW = function (px, f) { ctx.font = '700 ' + f + 'px ui-monospace, monospace'; return ctx.measureText(px).width; };
     var hiP = (a0 + n) * step, nf = numFmt(dec), pfull = function (v) { return nf.format(v); };
     var cut = 0, FS = W < 100 ? 9 : W < 130 ? 10 : 11;
-    var fits = function () { return TW + 2 + pxW(ptxt(hiP), FS) + 6 + pxW('9.99K', FS) + 4 <= W; };
     function ptxt(v) { var t = pfull(v); if (!cut) return t; t = t.replace(/,/g, ''); var ip = t.split('.')[0]; return ip.length > cut ? t.slice(ip.length - cut) : t; }
-    while (!fits() && FS > 8) FS--;
-    if (!fits()) { var il = String(Math.floor(hiP)).length; for (cut = il; cut > 2 && !fits(); cut--) { /* fewer leading digits */ } }
+    var fitKey = W + '|' + step + '|' + a0 + '|' + n + '|' + TW;
+    if (dom.fitCache && dom.fitCache.k === fitKey) {
+        FS = dom.fitCache.FS; cut = dom.fitCache.cut;
+    } else {
+        var fits = function () { return TW + 2 + pxW(ptxt(hiP), FS) + 6 + pxW('9.99K', FS) + 4 <= W; };
+        while (!fits() && FS > 8) FS--;
+        if (!fits()) { var il = String(Math.floor(hiP)).length; for (cut = il; cut > 2 && !fits(); cut--) { /* fewer leading digits */ } }
+        dom.fitCache = { k: fitKey, FS: FS, cut: cut };
+    }
     ctx.textBaseline = 'middle';
     dom.geo = [];
     function row(y, price, qty, single, isAsk, idx) {
         var big = med > 0 && single >= med * 3, key = Math.round(price / step);
-        cur.set(key, single); dom.geo.push({ y0: y, y1: y + rowH, price: price });
+        if (cur) cur.set(key, single); dom.geo.push({ y0: y, y1: y + rowH, price: price });
         var bw = qty / max * (W - 4);
         ctx.fillStyle = CF.hexA(isAsk ? dn : up, big ? 0.4 : 0.17); ctx.fillRect(W - bw, y + 1, bw, rowH - 2);
-        if (cfg.traded && tmax > 0) {                    // own column on the left: buys on top, sells below
+        if (cfg.traded && tmax > 0 && tBuy && tSell) {                    // own column on the left: buys on top, sells below
             ctx.fillStyle = CF.hexA(up, 0.85); ctx.fillRect(2, y + 3, tBuy[idx] / tmax * (TW - 4), (rowH - 7) / 2);
             ctx.fillStyle = CF.hexA(dn, 0.85); ctx.fillRect(2, y + 4 + (rowH - 7) / 2, tSell[idx] / tmax * (TW - 4), (rowH - 7) / 2);
         }
@@ -1004,7 +1009,7 @@ function domDraw(force) {
     ctx.textAlign = 'left'; ctx.font = '700 ' + mf + 'px ui-monospace, monospace'; ctx.fillStyle = last ? (last.buy ? up : dn) : CF.C.ink;
     ctx.fillText(mt, 4, top + midH / 2);
     if (stTxt && 4 + ctx.measureText(mt).width + 6 + stW - 8 <= W - 4) { ctx.textAlign = 'right'; ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = CF.hexA(CF.C.inkDim, 0.9); ctx.fillText(stTxt, W - 4, top + midH / 2); }
-    if (!dom.snaps.length || nowMs - dom.snaps[dom.snaps.length - 1].t >= 700) {
+    if (cur) {
         dom.snaps.push({ t: nowMs, step: step, m: cur });
         while (dom.snaps.length && nowMs - dom.snaps[0].t > 3500) dom.snaps.shift();
     }

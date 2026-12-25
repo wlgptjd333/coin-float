@@ -109,7 +109,7 @@ function openDrawingSettings(d, tab) {
     body.forEach(function (el) { if (el) sheet.appendChild(el); });
     sheet.appendChild(drFooter(d));
     SH.setOnClose(function () { DR.save(); drEdit = null; dropIfHidden(d); refreshRail(); DR.redraw(); });
-    $('sheet_bg').classList.remove('cfg'); $('sheet_bg').classList.add('show', 'live');
+    $('sheet_bg').classList.remove('cfg', 'find'); $('sheet_bg').classList.add('show', 'live');
     syncSheetOpen();
     sheet.scrollTop = keep;
     backState();
@@ -166,6 +166,11 @@ function drStyle(d) {
         out.push(ed);
         return out;
     }
+    if (t === 'frvp') {
+        return [segRow('가격 구간 수', [[24, '24'], [40, '40'], [60, '60'], [100, '100']], d.rows || 40, function (v) { d.rows = v; }),
+            rangeRow('막대 길이 (범위 폭 대비)', 15, 100, 5, '%', d.pw || 40, function (v) { d.pw = v; }),
+            noteRow('고른 구간에서 가격별로 거래된 양이에요. 노란 선은 거래가 가장 많았던 가격이에요.')];
+    }
     out.push(colorRow(t === 'rect' ? '테두리 색' : '선 색', 'line', col, function (c) { d.col = c; }));
     out.push(segRow('두께', WIDTHS, Math.max(1, Math.round(d.w || 1.6)), function (v) { d.w = v; }));
     out.push(segRow('선 모양', DASHES, d.ds || 0, function (v) { d.ds = v; }));
@@ -180,11 +185,6 @@ function drStyle(d) {
         out.push(swRow('표준편차 밴드 (±1σ)', !!d.bands, function (v) { d.bands = v; }));
         out.push(swRow('현재 값 라벨', d.lbl !== false, function (v) { d.lbl = v; }));
         out.push(noteRow('고른 봉부터 거래된 평균 가격이에요. 손잡이로 시작 봉을 옮겨요.'));
-    }
-    if (t === 'frvp') {
-        return [segRow('가격 구간 수', [[24, '24'], [40, '40'], [60, '60'], [100, '100']], d.rows || 40, function (v) { d.rows = v; }),
-            rangeRow('막대 길이 (범위 폭 대비)', 15, 100, 5, '%', d.pw || 40, function (v) { d.pw = v; }),
-            noteRow('고른 구간에서 가격별로 거래된 양이에요. 노란 선은 거래가 가장 많았던 가격이에요.')];
     }
     if (t === 'trend') {
         out.push(segRow('연장', [['none', '안 함'], ['left', '왼쪽'], ['right', '오른쪽'], ['both', '양쪽']], d.ext || 'none', function (v) { d.ext = v; }));
@@ -221,7 +221,7 @@ function fibStyle(d) {
     });
     out.push(grid);
     var ci = drEdit.colorFor && drEdit.colorFor.indexOf('lv') === 0 ? +drEdit.colorFor.slice(2) : -1;
-    if (ci >= 0) {
+    if (ci >= 0 && f.levels[ci]) {
         var pick = document.createElement('div'); pick.className = 'fld';
         pick.innerHTML = '<div class="top"><span>레벨 ' + fmtLevel(f.levels[ci].v) + ' 색</span></div>';
         pick.appendChild(colorStrip(f.levels[ci].c, function (c) {
@@ -266,7 +266,9 @@ function anchorRows(d, key, label, withPrice, withTime) {
         b.onclick = function () {
             // to the next / previous candle's open: a point inside a candle (a time between candles, or one drawn on a
             // finer interval) went two candles on when it was past the candle's middle
-            var l = logicalOfTime(pt.time), dt = +b.getAttribute('data-dt'), to = dt > 0 ? Math.floor(l + 1e-6) + 1 : Math.ceil(l - 1e-6) - 1;
+            var l = logicalOfTime(pt.time);
+            if (l == null || !isFinite(l)) return;
+            var dt = +b.getAttribute('data-dt'), to = dt > 0 ? Math.floor(l + 1e-6) + 1 : Math.ceil(l - 1e-6) - 1;
             // an anchored VWAP starts on a candle: stepped past the newest one it had none, was drawn nowhere and had no
             // handle left to drag it back
             var n = d.type === 'avwap' && CF.candles ? CF.candles().length : 0;
@@ -323,7 +325,7 @@ function drFooter(d) {
         }]);
         items.forEach(function (it) {
             var b = document.createElement('button'); b.innerHTML = it[0] + '<small>' + it[1] + '</small>';
-            b.onclick = function () { if (!drEdit) return; it[2](); drEdit.tpl = false; drChanged(); rerenderDr(); };
+            b.onclick = function () { if (!drEdit) return; it[2](); drEdit.tpl = false; drEdit.colorFor = null; drChanged(); rerenderDr(); };
             menu.appendChild(b);
         });
         ft.appendChild(menu);
@@ -347,7 +349,6 @@ CF._drsheet = {
     list: openDrawingList,
     text: openTextSheet,
     changed: function () { drChanged(); rerenderDr(); },
-    editing: function () { return !!drEdit; },
-    names: DR_NAMES
+    editing: function () { return !!drEdit; }
 };
 })();

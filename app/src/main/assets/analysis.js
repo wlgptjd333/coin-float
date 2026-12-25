@@ -346,8 +346,8 @@ function spot(tw, y, a, b, pos, w) {
     return null;
 }
 var held = null;                                                         // names waiting until every line is drawn
-function word(ctx, text, x, y, col, align, span) {
-    if (held) { held.push([ctx, text, x, y, col, align, span]); return; }
+function word(ctx, text, x, y, col, align, span, alpha) {
+    if (held) { held.push([ctx, text, x, y, col, align, span, alpha]); return; }
     ctx.font = '600 10px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.textAlign = align || 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     var tw = ctx.measureText(text).width, al = ctx.textAlign, x0 = al === 'right' ? x - tw : al === 'center' ? x - tw / 2 : x;
     if (span) {                                                         // [a, b, pos]: the stretch of line the label may go on
@@ -359,7 +359,8 @@ function word(ctx, text, x, y, col, align, span) {
     if (y < 7 || (CF.legendHit && CF.legendHit(x0 - 1, y - 6, x0 + tw + 1, y + 6))) { ctx.textAlign = 'start'; return; }
     if (CF.claimBox && !CF.claimBox(x0 - 1, y - 6, x0 + tw + 1, y + 6, 'auto')) { ctx.textAlign = 'start'; return; }   // another label is there
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y);
-    ctx.fillStyle = CF.txtCol ? CF.txtCol(col, ctx.globalAlpha) : col; ctx.fillText(text, x, y); ctx.textAlign = 'start';
+    var a = alpha != null ? alpha : 1, lifted = CF.txtCol ? CF.txtCol(col, a * ctx.globalAlpha) : col;
+    ctx.fillStyle = a < 1 ? CF.hexA(lifted, a) : lifted; ctx.fillText(text, x, y); ctx.textAlign = 'start';
 }
 function clip(ctx, w, h) {
     if (!st.anim) return;
@@ -429,9 +430,9 @@ function paintTop(ctx, w, h) {
     var c = CF.S('auto'), pos = c.pos || 'center', srW = +c.srW || 1, srA = (c.srA != null ? c.srA : 50) / 100;
     var srDash = c.srStyle === 'solid' ? [] : c.srStyle === 'dotted' ? [2, 3] : [6, 4];
     var srDotR = Math.max(1.8, Math.min(2.6, 1.4 + srW * 0.6));
-    var tag = function (text, y, col, x) {
+    var tag = function (text, y, col, x, alpha) {
         var ty = used.every(function (u) { return Math.abs(u - (y - 8)) >= 12; }) ? y - 8 : y + 9;
-        used.push(ty); word(ctx, text, w - 6, ty, col, 'right', [x || 0, w, pos]);
+        used.push(ty); word(ctx, text, w - 6, ty, col, 'right', [x || 0, w, pos], alpha);
     };
     [[s.sup, CF.C.up, '지지'], [s.res, CF.C.down, '저항']].forEach(function (g) {
         g[0].forEach(function (l, k) {
@@ -441,18 +442,21 @@ function paintTop(ctx, w, h) {
             ctx.strokeStyle = CF.hexA(g[1], al); ctx.lineWidth = l.big ? Math.min(3, srW + 0.5) : srW; ctx.setLineDash(srDash);
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
             dots(ctx, l.pts, CF.hexA(g[1], Math.min(0.9, al * 1.15)), srDotR);
-            if (!k) tag(g[2], y, CF.hexA(g[1], Math.min(T.label, Math.max(0.55, srA * 1.25))), x);
+            if (!k) tag(g[2], y, g[1], x, Math.min(T.label, Math.max(0.55, srA * 1.25)));
         });
     });
-    s.big.forEach(function (b) {                                         // 큰 흐름: sleek right-anchored fading hairline
-        var y = CF.yOf(b.price); if (y == null) return;
-        y = Math.round(y) + 0.5;
+    if (s.big.length) {
         var ba = Math.min(0.75, srA * 1.05), bg = ctx.createLinearGradient(0, 0, w, 0);
         bg.addColorStop(0, CF.hexA(CF.C.inkDim, ba * 0.22)); bg.addColorStop(1, CF.hexA(CF.C.inkDim, ba));
-        ctx.strokeStyle = bg; ctx.lineWidth = Math.min(2, srW + 0.25); ctx.setLineDash(srDash);
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
-        tag((TF_NAME[big.iv] || '') + ' ' + (b.sup ? '지지' : '저항'), y, CF.hexA(CF.C.inkDim, Math.min(0.95, Math.max(0.55, srA * 1.25))));
-    });
+        var bigLabelA = Math.min(0.95, Math.max(0.55, srA * 1.25));
+        s.big.forEach(function (b) {                                         // 큰 흐름: sleek right-anchored fading hairline
+            var y = CF.yOf(b.price); if (y == null) return;
+            y = Math.round(y) + 0.5;
+            ctx.strokeStyle = bg; ctx.lineWidth = Math.min(2, srW + 0.25); ctx.setLineDash(srDash);
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
+            tag((TF_NAME[big.iv] || '') + ' ' + (b.sup ? '지지' : '저항'), y, CF.C.inkDim, 0, bigLabelA);
+        });
+    }
     s.lines.forEach(function (L) {
         var col = L.up ? CF.C.up : CF.C.down, f = function (i) { return tlAt(L, i); };
         ctx.strokeStyle = CF.hexA(col, T.key); ctx.lineWidth = 1.25; ctx.setLineDash([]);
@@ -474,7 +478,7 @@ function paintTop(ctx, w, h) {
             ctx.setLineDash([4, 4]); ctx.strokeStyle = CF.hexA(ac, T.ctx); ctx.beginPath(); if (projEnd > n - 1 && trace(ctx, f, n - 1, projEnd)) ctx.stroke(); ctx.setLineDash([]);
             // the name sits just right of the last candle, above the top side, where there are no candles to cover
             var xn = xi(n - 1 + 2), pn = P.at(ln, n - 1 + 2), yn = pn > 0 ? CF.yOf(pn) : null;
-            if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.max(free.l, Math.min(xn, free.r - 52)), yn - 10, CF.hexA(ac, T.label), 'left');
+            if (!k && xn != null && yn != null && yn > 12 && yn < h - 10) word(ctx, CH_NAME[L.kind], Math.max(free.l, Math.min(xn, free.r - 52)), yn - 10, ac, 'left', null, T.label);
         });
         dots(ctx, L.pts, CF.hexA(ac, T.key));
     }
@@ -512,12 +516,12 @@ function paintTop(ctx, w, h) {
             y = Math.round(y) + 0.5;
             ctx.strokeStyle = CF.hexA(gold, l.r === 0.786 ? T.ctx + 0.12 : T.ctx); ctx.lineWidth = 1; ctx.setLineDash(l.r === 0.786 ? [] : [2, 4]);
             ctx.beginPath(); ctx.moveTo(fx0, y); ctx.lineTo(w, y); ctx.stroke(); ctx.setLineDash([]);
-            word(ctx, String(l.r), fx0 + 4, y - 6, CF.hexA(gold, T.label), 'left', [fx0, w, pos]);
+            word(ctx, String(l.r), fx0 + 4, y - 6, gold, 'left', [fx0, w, pos], T.label);
         });
     }
     s.obs.forEach(function (o) {
         var x = xi(o.i), y = CF.yOf(o.up ? o.bot : o.top); if (x == null || y == null) return;
-        word(ctx, 'OB', Math.max(4, x + 4), y + (o.up ? 7 : -7), CF.hexA(o.up ? CF.C.up : CF.C.down, T.label * 0.85), 'left', [x, w, 'left']);
+        word(ctx, 'OB', Math.max(4, x + 4), y + (o.up ? 7 : -7), o.up ? CF.C.up : CF.C.down, 'left', [x, w, 'left'], T.label * 0.85);
     });
     var names = held; held = null;
     names.forEach(function (a) { word.apply(null, a); });
@@ -578,7 +582,10 @@ function sync(animate) {
     if (on) {
         compute();
         if (!st.off) { st.off = CF.layer('bottom', paintBottom); st.offT = CF.layer('top', paintTop); st.offAx = CF.axisLabels(axis); if (animate && !CF.reducedMotion()) st.anim = Date.now(); }
-    } else if (st.off) { st.off(); st.offT(); st.offAx(); st.off = st.offT = st.offAx = null; st.show = null; }
+    } else if (st.off) {
+        st.off(); st.offT(); st.offAx(); st.off = st.offT = st.offAx = null; st.show = null;
+        st.anim = 0; if (st.animRaf) { cancelAnimationFrame(st.animRaf); st.animRaf = 0; }
+    } else return;
     CF.redrawNow(); CF.scheduleLegend();
 }
 if (btn) btn.onclick = function () {

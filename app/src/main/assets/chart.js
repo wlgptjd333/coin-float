@@ -2263,9 +2263,9 @@ function applyStyles() {
     fitPool(maS, m.lines.length); fitPool(emaS, e.lines.length);
     maS.forEach(function (s, k) { var l = m.lines[k]; if (l) s.applyOptions({ color: ink(l.c), lineWidth: l.w, lastValueVisible: m.labels }); });
     emaS.forEach(function (s, k) { var l = e.lines[k]; if (l) s.applyOptions({ color: ink(l.c), lineWidth: l.w }); });
-    bUpS.applyOptions({ color: b.cBand, lineWidth: b.width }); bLoS.applyOptions({ color: b.cBand, lineWidth: b.width });
-    bMidS.applyOptions({ color: b.cMid, lineWidth: b.width });
-    volMaS.applyOptions({ color: S('vol').maColor });
+    bUpS.applyOptions({ color: ink(b.cBand), lineWidth: b.width }); bLoS.applyOptions({ color: ink(b.cBand), lineWidth: b.width });
+    bMidS.applyOptions({ color: ink(b.cMid), lineWidth: b.width });
+    volMaS.applyOptions({ color: ink(S('vol').maColor) });
     var vw = S('vwap'), st = S('st');
     vwS.applyOptions({ color: ink(vw.color), lineWidth: vw.width });
     [vwU1, vwL1].forEach(function (x) { x.applyOptions({ lineWidth: 1 }); });
@@ -2926,7 +2926,7 @@ function paint(ctx, d, selected, w, h) {
             ctx.fillStyle = hexA(rows[i].c, f.bga / 100); ctx.fillRect(fr.x1, rows[i - 1].y, fr.x2 - fr.x1, rows[i].y - rows[i - 1].y);
         }
         ctx.lineWidth = f.w + (selected ? 0.4 : 0); ctx.setLineDash(dashOf(f.ds));
-        rows.forEach(function (r) { ctx.strokeStyle = r.c; ctx.beginPath(); ctx.moveTo(fr.x1, r.y); ctx.lineTo(fr.x2, r.y); ctx.stroke(); });
+        rows.forEach(function (r) { ctx.strokeStyle = r.c.toUpperCase() === '#787B86' ? C.inkDim : ink(r.c); ctx.beginPath(); ctx.moveTo(fr.x1, r.y); ctx.lineTo(fr.x2, r.y); ctx.stroke(); });
         ctx.setLineDash([]);
         if (f.lvl !== 'off' || f.price) rows.forEach(function (r) {
             var lt = f.lvl === 'val' ? fmtLevel(r.v) : f.lvl === 'pct' ? fmtLevel(r.v * 100) + '%' : '';
@@ -3119,7 +3119,7 @@ function rayEnd(a, b, w, h) {
     var k = 4 * (w + h) / Math.max(1e-6, Math.hypot(dx, dy));
     return { x: a.x + dx * k, y: a.y + dy * k };
 }
-function drawingColor(d) { return ink(d.col) || (d.type === 'hline' || d.type === 'hray' ? C.gold : d.type === 'avwap' ? '#E040FB' : C.accent); }
+function drawingColor(d) { return ink(d.col) || (d.type === 'hline' || d.type === 'hray' ? C.goldInk : d.type === 'avwap' ? ink('#E040FB') : C.accent); }
 // ---- tools added in 1.23: trend-based Fibonacci extension, anchored VWAP, fixed range volume profile -----------------
 function isFib(d) { return d.type === 'fib' || d.type === 'fibext'; }
 // anchored VWAP from the anchor candle on: (high + low + close) / 3 weighted by volume, with a one-sigma band
@@ -4796,8 +4796,8 @@ function legendItems(i) {
         if (ind[k]) {
             if (k === 'ma' || k === 'ema') {
                 // each period in its line's colour: which line is which can be read even with the values folded
-                name = '<b>' + (k === 'ma' ? 'MA' : 'EMA') + ' ' + S(k).lines.filter(function (m) { return m.on; }).map(function (m) { return '<span style="color:' + ink(m.c) + '">' + m.p + '</span>'; }).join(' ') + '</b>';
-                v = S(k).lines.map(function (m, j) { if (!m.on) return ''; var x = val((k === 'ma' ? D.ma : D.ema)[j], i); return x ? '<span style="color:' + ink(m.c) + '">' + x + '</span>' : ''; }).filter(Boolean).join(' ');
+                name = '<b>' + (k === 'ma' ? 'MA' : 'EMA') + ' ' + S(k).lines.filter(function (m) { return m.on; }).map(function (m) { return '<span style="color:' + legCol(m.c) + '">' + m.p + '</span>'; }).join(' ') + '</b>';
+                v = S(k).lines.map(function (m, j) { if (!m.on) return ''; var x = val((k === 'ma' ? D.ma : D.ema)[j], i); return x ? '<span style="color:' + legCol(m.c) + '">' + x + '</span>' : ''; }).filter(Boolean).join(' ');
             } else if (k === 'boll' && D.bMid[i] != null) {
                 var bc = S('boll'); name = '<b><span style="color:' + legCol(bc.cMid) + '">BB</span> ' + bc.period + ' ' + bc.mult + '</b>';
                 v = '<span style="color:' + legCol(bc.cMid) + '">' + fmtPrice(D.bMid[i]) + '</span> <span style="color:' + legCol(bc.cBand) + '">' + fmtPrice(D.bUp[i]) + ' ' + fmtPrice(D.bLo[i]) + '</span>';
@@ -6137,6 +6137,5 @@ function boot() {
     setTimeout(function () { if (!started) window.loadSymbol(symbol); }, window.AndroidBridge ? 5000 : 700);
 }
 window.addEventListener('DOMContentLoaded', boot);
-window.__fibPrice = function (d, lv) { return fibPrice(fibOf(d), d, lv); }; window.__avwapOf = avwapOf; window.__frvpOf = frvpOf; window.__undo = undoDrawing;
 window.__cf = { mergePanes: mergeAllPanes, gate: gate, vol: volSeries, moveRead: moveRead, moveLines: moveLines, get emaS() { return emaS; }, chart: chart, DR: DR, get candles() { return candles; }, get interval() { return interval; }, setTool: setTool, ind: ind, get D() { return D; }, features: features, subs: SUBS, get live() { return subLive; }, S: S, P: P, paneAct: paneAct, get paneLay() { return paneLay; }, openPaneMenu: openPaneMenu, openSettings: openSettings, get cmp() { return cmp; }, openCompare: openCompare, get fresh() { return !provisional; }, bc: BC, pf: PF };
 })();

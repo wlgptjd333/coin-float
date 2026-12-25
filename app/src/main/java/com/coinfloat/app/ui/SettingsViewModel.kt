@@ -320,6 +320,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     private var isStartingService = false
+    private var startingResetJob: kotlinx.coroutines.Job? = null
 
     /** [announce]: show the "starting" toast; off when the app silently restores a window that was already on. */
     fun startService(announce: Boolean = true) {
@@ -339,8 +340,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val intent = Intent(context, FloatingOverlayService::class.java).apply {
             action = FloatingOverlayService.ACTION_START
         }
+        var started = false
         try {
             context.startForegroundService(intent)
+            started = true
             viewModelScope.launch {
                 settingsRepository.updateServiceEnabled(true)
                 settingsRepository.updateOverlayVisible(true)
@@ -349,15 +352,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         } catch (e: Exception) {
             android.util.Log.e("SettingsViewModel", "Failed to start service: ${e.message}", e)
             android.widget.Toast.makeText(context, "시세창을 열 수 없어요", android.widget.Toast.LENGTH_LONG).show()
-        } finally {
-            viewModelScope.launch {
+        }
+        startingResetJob?.cancel()
+        if (started) {
+            startingResetJob = viewModelScope.launch {
                 kotlinx.coroutines.delay(1000L)
                 isStartingService = false
             }
+        } else {
+            isStartingService = false
         }
     }
 
     fun stopService() {
+        startingResetJob?.cancel()
+        startingResetJob = null
+        isStartingService = false
         val context: Context = getApplication()
         val intent = Intent(context, FloatingOverlayService::class.java).apply {
             action = FloatingOverlayService.ACTION_STOP

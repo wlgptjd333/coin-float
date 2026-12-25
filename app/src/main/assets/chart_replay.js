@@ -78,11 +78,13 @@ function moveRead(d) {
     };
     if (ssym && _.noSpot()[ssym] !== 1 && i1 - i0 < 1000) {
         var spot = _.spot, own = spot.sym === ssym && spot.iv === iv;
-        if (!(own && spotSum(function (t) { return spot.map.get(t); }))) {
+        if (own && spotSum(function (t) { return spot.map.get(t); })) done();
+        else {
             CF.fetch('https://api.binance.com/api/v3/klines?symbol=' + ssym + '&interval=' + iv + '&startTime=' + a * 1000 + '&endTime=' + (z * 1000 + 999) + '&limit=1000', null, function (r) {
                 if (r.status === 400) { _.markNoSpot(ssym); return null; }
                 return r.ok ? r.json() : null;
             }).then(function (rows) {
+                if (DR.measure !== d || CF.symbol() !== sym || CF.interval() !== iv) return;
                 if (!Array.isArray(rows)) return;
                 var m = new Map(); rows.forEach(function (k) { m.set(Math.floor(k[0] / 1000), { qv: +k[7], qb: +k[10] }); });
                 if (spotSum(function (t) { return m.get(t); })) done();
@@ -95,6 +97,7 @@ function moveRead(d) {
     for (i = 0; i < OI_PERIODS.length; i++) if (span / OI_PERIODS[i][1] <= 480) { per = OI_PERIODS[i]; break; }
     if (!per) return;
     CF.fetch('https://fapi.binance.com/futures/data/openInterestHist?symbol=' + sym + '&period=' + per[0] + '&startTime=' + (a - per[1]) * 1000 + '&endTime=' + end * 1000 + '&limit=500', null, function (r) { return r.ok ? r.json() : null; }).then(function (rows) {
+        if (DR.measure !== d || CF.symbol() !== sym || CF.interval() !== iv) return;
         if (!Array.isArray(rows) || !rows.length) return;
         var at = function (t) { var v = null; for (var j = 0; j < rows.length; j++) { if (+rows[j].timestamp <= t * 1000) v = +rows[j].sumOpenInterest; else break; } return v; };
         var o0 = at(a), o1 = at(end);
@@ -147,6 +150,7 @@ function replayStep() {
 function replayPlay() {
     if (!RP) return;
     if (RP.timer) { replayPause(); return; }
+    if (RP.k >= RP.full.length) { toast('마지막 봉까지 재생했어요'); return; }
     RP.timer = setInterval(replayStep, RP_SPEEDS[RP.speed][0]);
     replayBar();
     backState();
@@ -240,19 +244,19 @@ function el2(tag, cls, html) { var e = document.createElement(tag); e.className 
 // ---- chart image to share -------------------------------------------------------------------------------------------
 function shareChart() {
     closeSheet();
+    var cs = CF.candles();
+    if (!cs.length) { toast('공유할 차트 데이터가 없어요'); return; }
     var shot; try { shot = chart.takeScreenshot(); } catch (e) { toast('이미지를 만들지 못했어요'); return; }
     var dpr = shot.width / Math.max(1, _.chartEl.clientWidth), head = Math.round(34 * dpr), cv = document.createElement('canvas');
     cv.width = shot.width; cv.height = shot.height + head;
     var g = cv.getContext('2d');
     g.fillStyle = C.bg; g.fillRect(0, 0, cv.width, cv.height);
     g.drawImage(shot, 0, head);
-    var cs = CF.candles();
-    if (!cs.length) { toast('공유할 차트 데이터가 없어요'); return; }
     var c = cs[cs.length - 1], now = new Date();
     var symbol = CF.symbol(), interval = CF.interval();
     var ivLbl = interval;
     if (_.INTERVALS) for (var ii = 0; ii < _.INTERVALS.length; ii++) if (_.INTERVALS[ii][0] === interval) { ivLbl = _.INTERVALS[ii][1]; break; }
-    var symLbl = (window.__webSymLabel && window.__webSymLabel(symbol)) || symbol.replace(/^HL-(?:[A-Z0-9]+-)?/, '').replace(/USDT$/, '');
+    var symLbl = (_.hlCoins && _.hlCoins[symbol]) || symbol.replace(/^HL-(?:[A-Z0-9]+-)?/, '').replace(/USDT$/, '');
     var stamp = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' · CoinFloat';
     g.font = '500 ' + Math.round(11 * dpr) + 'px -apple-system, Roboto, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = C.text; g.textAlign = 'right';
     var stampW = g.measureText(stamp).width;

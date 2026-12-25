@@ -193,7 +193,10 @@ function askTickers() {
             .map(function (t) { return { symbol: t.symbol, name: t.symbol.replace(/USDT$/, ''), venue: 'Binance', lastPrice: +t.lastPrice, quoteVolume: +t.quoteVolume, priceChangePercent: +t.priceChangePercent }; });
     }, function () { return []; });
     // Hyperliquid's list takes two rounds (the market groups, then each group): the deadline is for the whole of it
-    var hl = new Promise(function (res) { loadHl().then(res, function () { res([]); }); setTimeout(function () { res([]); }, LIST_WAIT); });
+    var hl = new Promise(function (res) {
+        var hlT = setTimeout(function () { res([]); }, LIST_WAIT);
+        loadHl().then(function (v) { clearTimeout(hlT); res(v); }, function () { clearTimeout(hlT); res([]); });
+    });
     return Promise.all([bn, hl]).then(function (r) {
         var byVol = function (x, y) { return y.quoteVolume - x.quoteVolume; };
         var combined = r[0].sort(byVol).concat(r[1].sort(byVol));
@@ -320,7 +323,7 @@ function openSearch() {
     }
     inp.onfocus = function () { var bg = document.getElementById('sheet_bg'), sh = document.getElementById('sheet'); if (bg) bg.classList.add('find'); if (sh) sh.scrollTop = 0; };
     inp.onblur = function () {
-        setTimeout(function () { var bg = document.getElementById('sheet_bg'); if (bg && document.activeElement !== inp && !inp.value.trim()) bg.classList.remove('find'); }, 250);
+        setTimeout(function () { var bg = document.getElementById('sheet_bg'); if (bg && inp.isConnected && document.activeElement !== inp && !inp.value.trim()) bg.classList.remove('find'); }, 250);
     };
     inp.oninput = render;
     // the keyboard: ↓ from the box goes down the list, ↑ from its first row back to the box, Enter picks (the first row from the box)
@@ -377,7 +380,10 @@ function syncHistory() {
     if (leaving) return;                                               // history.back() is under way: popstate calls this again
     var has = !!(history.state && history.state.cfOpen);
     if (pageOpen && !has) history.pushState({ cfOpen: 1 }, '', location.href);
-    else if (!pageOpen && has) { leaving = true; history.back(); }
+    else if (!pageOpen && has) {
+        if (history.length > 1) { leaving = true; history.back(); }
+        else history.replaceState(null, '', location.href);
+    }
 }
 function queueHistory() { if (!histTimer) histTimer = setTimeout(syncHistory, 0); }      // a sheet replacing another: no change
 window.addEventListener('popstate', function () {
