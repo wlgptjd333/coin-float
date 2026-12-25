@@ -111,7 +111,7 @@ function wikiFind(q) {
 // back to where it was opened from, or to the front page.
 CF.openGuide = function (backFn, guide, entryId) {
     var query = '', homeY = 0;
-    var direct = entryId || (guide ? (wikiEntries().some(function (x) { return x.id === 'g:' + guide; }) ? 'g:' + guide : 'h:' + guide) : null);
+    var direct = entryId || (guide ? 'g:' + guide : null);
     function sheetEl() { return document.getElementById('sheet'); }
     function article(id, back) {
         var e = wikiEntries().filter(function (x) { return x.id === id; })[0];

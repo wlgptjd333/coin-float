@@ -251,7 +251,7 @@ function alertProfilesBox() {
         var mine = i >= BUILTIN_ALERT_PROFILES.length, r = el('div', 'tplrow');
         var isCur = curAlertProfile === prof.n;
         r.innerHTML = '<button class="ap"></button>' + (mine ? '<button class="rm" aria-label="삭제">✕</button>' : '');
-        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:' + gold() + '">● </span>' : '') + esc(prof.n) + (prof.d ? '<small>' + esc(prof.d) + '</small>' : '');
+        r.querySelector('.ap').innerHTML = (isCur ? '<span style="color:' + gold() + '">● </span>' : '') + esc(prof.n);
         // read first: a one-shot alert the app switched off while the menu was open stays off
         r.querySelector('.ap').onclick = function () { alertProfOpen = false; readStore(); applyAlertProfile(prof, [sym]); openSettings(); };
         if (mine) r.querySelector('.rm').onclick = function () {
@@ -425,7 +425,7 @@ function openSettings() {
         rows.push(mr);
     }
     if (nPerm === 'granted') {
-        var gr = el('div', 'row-opt', '<span style="flex:1;min-width:0">알림 테스트</span><button class="tag" style="color:var(--accent);white-space:nowrap">테스트</button>');
+        var gr = el('div', 'row-opt', '<span style="flex:1;min-width:0">웹 알람 테스트</span><button class="tag" style="color:var(--accent);white-space:nowrap">테스트</button>');
         gr.onclick = function () { webTestNotify(); };
         rows.push(gr);
     }
