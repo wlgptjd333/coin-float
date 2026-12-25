@@ -822,8 +822,6 @@ function renderBrief(d, base) {
     rows.push(CF.noteRow(CF.pad2(t.getHours()) + ':' + CF.pad2(t.getMinutes()) + ' 기준 · 투자 조언이 아니에요'));
     CF.openSheet('시장 브리핑 · ' + esc(base), rows, null, briefBack);
 }
-var btn = document.getElementById('brief_btn');
-if (btn) btn.onclick = openBrief;
 CF.openBrief = openBrief;
 CF.openAdv = function (dir) { briefTab = 'adv'; advDir = dir === 'short' ? 'short' : 'long'; openBrief(); };
 

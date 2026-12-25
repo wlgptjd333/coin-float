@@ -10,9 +10,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.coinfloat.app.ui.SettingsScreen
 import com.coinfloat.app.ui.SettingsViewModel
 import com.coinfloat.app.ui.theme.CoinFloatTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -70,10 +73,14 @@ class MainActivity : ComponentActivity() {
         com.coinfloat.app.ui.ChartTheme.syncSystemDark(this)
         viewModel.refreshPermissions()
         // notifications may have been switched on in the system settings: alerts paused for them start again
-        val alerts = com.coinfloat.app.alerts.AlertStore(this)
-        if (alerts.enabled && !alerts.checkMuted) {
-            com.coinfloat.app.alerts.AlertScheduler.schedule(applicationContext)
-            com.coinfloat.app.alerts.LiveAlertMonitor.refresh(applicationContext)
+        val app = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            val alerts = com.coinfloat.app.alerts.AlertStore(app)
+            if (alerts.enabled && !alerts.checkMuted) {
+                val needLiveRefresh = alerts.mutedPaused != !com.coinfloat.app.alerts.AlertNotifier.reachable(app)
+                com.coinfloat.app.alerts.AlertScheduler.schedule(app)
+                if (needLiveRefresh) com.coinfloat.app.alerts.LiveAlertMonitor.refresh(app)
+            }
         }
     }
 

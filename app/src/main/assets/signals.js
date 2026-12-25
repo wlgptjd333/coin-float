@@ -115,7 +115,7 @@ function scLoad() {
     var hs = sc.hours;
     if (sc.sym === sym && hs.length && Date.now() < (hs[hs.length - 1].t + 2 * 3600) * 1000 + 20000) return;
     if (sc.sym !== sym) {
-        sc.hours = []; sc.key = '';                                   // the last coin's hours must not be marked on this one
+        sc.hours = []; sc.key = ''; sc.sym = ''; sc.at = 0; sc.seq++;  // the last coin's hours must not be marked on this one
         // back to one of the last few coins before another hour closed: its hours are still all there are
         var kh = scKept(sym);
         if (kh && Date.now() < (kh[kh.length - 1].t + 2 * 3600) * 1000 + 20000) { sc.seq++; sc.sym = sym; sc.at = Date.now(); sc.hours = kh; return; }
@@ -261,7 +261,7 @@ function exhPaint(ctx, w, h) {
 function scLegend(i) {
     var c = CF.candles()[i], m = c && sc.byTime[c.time];
     if (!m) return '';
-    return span(purpleCol(), 'SC Sell Climax · Δ ' + (m.dp * 100).toFixed(0) + '% · Vol ' + m.vr.toFixed(1) + '× · $' + CF.fmtVol(m.usd)) + ' ' + muted('(1시간봉 기준)');
+    return span(purpleCol(), 'SC Sell Climax · Δ ' + (m.dp * 100).toFixed(0) + '% · Vol ' + m.vr.toFixed(1) + '× · $' + CF.fmtVol(m.usd)) + ' ' + muted('· 1시간봉 기준');
 }
 function exhLegend(i) {
     var cs = CF.candles(), c = cs[i], m = c && exh.byTime[c.time], scH = scLegend(i);
@@ -469,7 +469,7 @@ function lvAxisLabels() {
         } else {
             var isW = l.n === 'WO';
             bg = (isW ? defWeek : defDay) ? (light ? '#64748B' : '#263042') : l.col;
-            if (isW ? defWeek : defDay) fg = '#CBD5E1';
+            if (isW ? defWeek : defDay) fg = light ? '#F8FAFC' : '#CBD5E1';
         }
         out.push(fg ? { y: y, text: l.n, bg: bg, fg: fg } : { y: y, text: l.n, bg: bg });
     });
@@ -497,7 +497,6 @@ function candleAt(cs, t) {
 
 // ---- wiring --------------------------------------------------------------------------------------------------------
 CF.onData(function (kind) {
-    if (kind === 'new' && CF.ind.levels) lvLoad();                     // a new day or week starts on a candle open
     if (kind === 'last') return;
     exhSync(); lvSync();
 });

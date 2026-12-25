@@ -440,7 +440,7 @@ fun PillButton(text: String, onClick: () -> Unit, primary: Boolean = true, modif
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (primary) Cf.Accent else Cf.SurfaceHigh)
-            .clickable(onClick = onClick)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {

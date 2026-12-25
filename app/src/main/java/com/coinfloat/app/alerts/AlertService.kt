@@ -103,13 +103,16 @@ class AlertStore(context: Context) {
     fun settleRestore() {
         val marker = java.io.File(app.noBackupFilesDir, "alerts_here")
         if (marker.exists()) return
-        // the marker first: when it can't be written (storage full) the skip is left out, or every check skipped every
-        // candle for good; the worst case is now one check of old candles
-        runCatching { marker.createNewFile() }
-        if (!marker.exists()) return
-        if (AlertCursor.restored(false, prefs.contains("rules"))) synchronized(LOCK) {
-            skipPastCandles()
-            prefs.edit().remove("lastShortCheck").remove("retryAt").remove("retryCount").remove("retryCandle").commit()
+        synchronized(LOCK) {
+            if (marker.exists()) return
+            // the marker first: when it can't be written (storage full) the skip is left out, or every check skipped every
+            // candle for good; the worst case is now one check of old candles
+            runCatching { marker.createNewFile() }
+            if (!marker.exists()) return
+            if (AlertCursor.restored(false, prefs.contains("rules"))) {
+                skipPastCandles()
+                prefs.edit().remove("lastShortCheck").remove("retryAt").remove("retryCount").remove("retryCandle").commit()
+            }
         }
     }
 
@@ -150,9 +153,11 @@ class AlertStore(context: Context) {
      * after the main switch (no burst of the alerts of the pause).
      */
     fun settleMuted() {
-        val step = AlertCursor.mutedStep(muted = enabled && !checkMuted && !AlertNotifier.reachable(app), paused = prefs.getBoolean("mutedPause", false))
-        if (step == 0) return
+        val quick = AlertCursor.mutedStep(muted = enabled && !checkMuted && !AlertNotifier.reachable(app), paused = prefs.getBoolean("mutedPause", false))
+        if (quick == 0) return
         synchronized(LOCK) {
+            val step = AlertCursor.mutedStep(muted = enabled && !checkMuted && !AlertNotifier.reachable(app), paused = prefs.getBoolean("mutedPause", false))
+            if (step == 0) return
             if (step > 0) prefs.edit().putBoolean("mutedPause", true).apply()
             else { skipPastCandles(); prefs.edit().remove("mutedPause").apply() }
         }
@@ -316,7 +321,9 @@ class AlertReceiver : BroadcastReceiver() {
                 if (withTimeoutOrNull(8_000L) { AlertRunner.run(app); true } == null) AlertRetry.timedOut(app, System.currentTimeMillis())
             }
             catch (e: Exception) { Log.e("AlertReceiver", "check failed", e) }
-            finally { AlertScheduler.schedule(app); done.finish() }
+            finally {
+                try { AlertScheduler.schedule(app) } finally { done.finish() }
+            }
         }
     }
 }
