@@ -311,7 +311,7 @@ function openSearch() {
                 var retry = document.createElement('button'); retry.className = 'reset'; retry.textContent = '다시 시도';
                 retry.onclick = function () { fetchList(); };
                 list.appendChild(retry);
-            } else list.appendChild(CF.noteRow(!tickers ? '불러오는 중…' : !tokens.length && sort === 'fav' ? '☆를 눌러 관심 종목을 모아 두세요' : '찾는 종목이 없어요'));
+            } else list.appendChild(CF.noteRow(!tickers ? '불러오는 중…' : !tokens.length && sort === 'fav' ? (fav.length ? '관심 종목 정보를 불러오지 못했어요' : '☆를 누르면 여기에 모여요') : '찾는 종목이 없어요'));
         }
     }
     function fetchList() {
@@ -319,7 +319,9 @@ function openSearch() {
         loadTickers().then(render, function () { loadErr = true; render(); });
     }
     inp.onfocus = function () { var bg = document.getElementById('sheet_bg'), sh = document.getElementById('sheet'); if (bg) bg.classList.add('find'); if (sh) sh.scrollTop = 0; };
-    inp.onblur = function () { if (!inp.value.trim()) { var bg = document.getElementById('sheet_bg'); if (bg) bg.classList.remove('find'); } };
+    inp.onblur = function () {
+        setTimeout(function () { var bg = document.getElementById('sheet_bg'); if (bg && document.activeElement !== inp && !inp.value.trim()) bg.classList.remove('find'); }, 250);
+    };
     inp.oninput = render;
     // the keyboard: ↓ from the box goes down the list, ↑ from its first row back to the box, Enter picks (the first row from the box)
     function step(row, d) {

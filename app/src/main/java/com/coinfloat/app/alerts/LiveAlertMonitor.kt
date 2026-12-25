@@ -333,9 +333,11 @@ object LiveAlertMonitor {
     /** [gapOpen]: the forming candle after a gap; it counts as handled only once the download succeeds. */
     private fun loadHistory(f: Feed, force: Boolean = false, gapOpen: Long? = null) {
         val now = System.currentTimeMillis()
-        if (f.loading || (!force && now - f.lastLoad < HISTORY_GAP_MS)) return
-        f.loading = true
-        f.lastLoad = now
+        synchronized(f.lock) {
+            if (f.loading || (!force && now - f.lastLoad < HISTORY_GAP_MS)) return
+            f.loading = true
+            f.lastLoad = now
+        }
         scope?.launch {
             try {
                 val bars = AlertRunner.fetchBars(f.symbol, f.interval, System.currentTimeMillis())
@@ -347,8 +349,10 @@ object LiveAlertMonitor {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "history ${f.symbol} ${f.interval}: ${e.message}")
-            } finally { f.loading = false }
-        } ?: run { f.loading = false }
+            } finally {
+                synchronized(f.lock) { f.loading = false }
+            }
+        } ?: synchronized(f.lock) { f.loading = false }
     }
 
     private fun openSockets() {

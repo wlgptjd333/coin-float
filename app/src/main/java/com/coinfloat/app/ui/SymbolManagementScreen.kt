@@ -149,11 +149,11 @@ fun SymbolsContent(
                 }
                 // found elsewhere, just not on the picked venue: say so, instead of "no match" for a coin that exists
                 shown.isEmpty() && searchResults.isNotEmpty() -> Caption("'$searchQuery' 종목이 이 거래소에는 없어요.")
-                shown.isEmpty() -> Caption("'$searchQuery'와 일치하는 종목이 없어요.")
+                shown.isEmpty() -> Caption("'$searchQuery' 검색 결과가 없어요.")
                 else -> {
                     Group {
                         shown.take(40).forEachIndexed { i, info ->
-                            val added = selectedSymbols.contains(info.symbol)
+                            val added = selectedSymbols.any { it.equals(info.symbol, ignoreCase = true) }
                             ListRow(
                                 title = info.baseAsset,
                                 subtitle = info.subtitle(),

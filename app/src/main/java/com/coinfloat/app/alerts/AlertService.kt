@@ -369,8 +369,11 @@ object AlertRunner {
         if (com.coinfloat.app.market.Exchange.of(symbol) == com.coinfloat.app.market.Exchange.HYPERLIQUID) {
             return fetchHyperliquidBars(symbol, interval, now, limit)
         }
+        val gate = com.coinfloat.app.market.HttpClients.binanceRest
+        gate.check()
         val url = "https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=$limit"
         com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).get().build())).use { r ->
+            gate.note(r.code, r.header("Retry-After"))
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
             val a = JSONArray(r.body?.string() ?: "[]")
             val server = r.headers.getDate("Date")?.time
@@ -399,8 +402,11 @@ object AlertRunner {
         val iv = interval
         // the exchange's clock decides what has closed, as for Binance: with a phone clock a few seconds fast the check
         // ran before the real close and took the forming candle for a closed one (and never checked it again)
+        val hlGate = com.coinfloat.app.market.HttpClients.hyperliquidRest
+        hlGate.check()
         val req = Request.Builder().url(HL_INFO).post(hl.candleSnapshotBody(coin, iv, now - hl.intervalMs(iv) * limit, now).toRequestBody(JSON)).build()
         val (body, serverNow) = com.coinfloat.app.market.awaitCall(http.newCall(req)).use { r ->
+            hlGate.note(r.code, r.header("Retry-After"))
             if (!r.isSuccessful) throw IllegalStateException("Hyperliquid HTTP ${r.code}")
             noteClock(r, r.headers.getDate("Date")?.time)
             (r.body?.string() ?: "[]") to r.headers.getDate("Date")?.time

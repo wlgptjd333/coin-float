@@ -480,7 +480,7 @@ class FloatingOverlayService : Service() {
             updatePulse(currentSettings.refreshMs, currentSettings.chartRefreshMs)
             if (visible) showOverlay(currentSettings)
             startPriceObserving()
-            com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(feedScreenOn)
+            com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(feedScreenOn && !keyguardLocked)
             com.coinfloat.app.alerts.LiveAlertMonitor.start(this@FloatingOverlayService)
         }
     }
@@ -618,7 +618,7 @@ class FloatingOverlayService : Service() {
             feedOverlayVisible = effectiveVisible && overlayAllowed
             syncFeed()
         }
-        if (effectiveVisible) {
+        if (effectiveVisible && overlayAllowed) {
             if (!overlayController.isShowing()) {
                 showOverlay(settings)
             } else {

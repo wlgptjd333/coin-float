@@ -166,7 +166,11 @@ class OverlayController(private val context: Context) {
                 if (rightX != null) latestSettings.copy(overlayX = rightX, overlayY = savedY) else latestSettings
             )
             updatePosition(posX, posY)
-            if (rightX != null) onPositionSavedListener?.invoke(rightX, savedY)
+            if (rightX != null) {
+                lastAppliedOverlayX = rightX
+                lastAppliedOverlayY = savedY
+                onPositionSavedListener?.invoke(rightX, savedY)
+            }
             if (moved) layoutMiniChart(latestSettings, besideBox = true)
         }
     }
@@ -278,6 +282,8 @@ class OverlayController(private val context: Context) {
             this.latestSymbolInfoMap = symbolInfoMap
             this.latestPriceMap = prices
             this.onPositionSavedListener = onPositionChanged
+            lastAppliedOverlayX = settings.overlayX
+            lastAppliedOverlayY = settings.overlayY
             val (posX, posY) = getSafePosition(settings)
 
             val currentView = overlayView
@@ -487,6 +493,8 @@ class OverlayController(private val context: Context) {
             isDragging = false
             pulledInside = false                        // put here by hand: saved here
             snapToEdge(view, params)
+            lastAppliedOverlayX = params.x
+            lastAppliedOverlayY = params.y
             onPositionSavedListener?.invoke(params.x, params.y)
         }
 
@@ -581,7 +589,10 @@ class OverlayController(private val context: Context) {
             return
         }
         pulledInside = false
-        onPositionSavedListener?.invoke(x, latestSettings.overlayY.takeIf { it >= 0 } ?: params.y)
+        val savedY = latestSettings.overlayY.takeIf { it >= 0 } ?: params.y
+        lastAppliedOverlayX = x
+        lastAppliedOverlayY = savedY
+        onPositionSavedListener?.invoke(x, savedY)
     }
 
     /** The box got wider or narrower: one snapped to the right side stays flush against it (see [EdgeSnap.keepRight]). */
@@ -596,7 +607,11 @@ class OverlayController(private val context: Context) {
             return
         }
         // shown again after a restart, it is flush there too; a box only pulled against the side keeps its saved spot
-        if (!pulledInside) onPositionSavedListener?.invoke(params.x, params.y)
+        if (!pulledInside) {
+            lastAppliedOverlayX = params.x
+            lastAppliedOverlayY = params.y
+            onPositionSavedListener?.invoke(params.x, params.y)
+        }
     }
 
     private fun handleOverlayClick(tappedSymbol: String?) {

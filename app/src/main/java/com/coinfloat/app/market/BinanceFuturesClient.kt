@@ -693,6 +693,7 @@ class BinanceFuturesClient(
             val extra = synchronized(lock) { extraStream }
             val needFullKline = extra != null && (JsonText.string(text, "stream")?.let { it == extra } ?: true)
             val candlePrices = priceFeed == RefreshInterval.Feed.CANDLE
+            if (!needFullKline && !candlePrices) return
             if (!needFullKline && candlePrices) {
                 val sym = JsonText.string(text, "s")
                 val kPos = text.indexOf("\"k\":")

@@ -286,10 +286,11 @@ class CandleStickChartView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
 
+        val statusBaseY = h / 2f - (statusPaint.ascent() + statusPaint.descent()) / 2f
         when {
-            isLoading -> { canvas.drawText("차트 불러오는 중…", w / 2f, h / 2f + 4f * density, statusPaint); return }
-            errorMessage != null -> { canvas.drawText(errorMessage ?: "오류", w / 2f, h / 2f + 4f * density, statusPaint); return }
-            klines.isEmpty() -> { canvas.drawText("데이터 없음", w / 2f, h / 2f + 4f * density, statusPaint); return }
+            isLoading -> { canvas.drawText("차트 불러오는 중…", w / 2f, statusBaseY, statusPaint); return }
+            errorMessage != null -> { canvas.drawText(errorMessage ?: "오류", w / 2f, statusBaseY, statusPaint); return }
+            klines.isEmpty() -> { canvas.drawText("데이터 없음", w / 2f, statusBaseY, statusPaint); return }
         }
 
         val padTop = 8f * density
@@ -306,8 +307,8 @@ class CandleStickChartView @JvmOverloads constructor(
             if (k.high > maxPrice) maxPrice = k.high
         }
         if (minPrice >= maxPrice) { val pad = flatPad(minPrice); minPrice -= pad; maxPrice += pad }
-        // measured at the current scale, taken back to full size (text width grows with its size)
-        val maxLblW = max(textPaint.measureText(measureMax.of(maxPrice)), textPaint.measureText(measureMin.of(minPrice))) / axisTextScale
+        // Measure with bold badgeTextPaint (wider than textPaint) so right-axis live price badges never clip.
+        val maxLblW = max(badgeTextPaint.measureText(measureMax.of(maxPrice)), badgeTextPaint.measureText(measureMin.of(minPrice))) / axisTextScale
         val maxPad = w * 0.34f
         val scale = CandleGeometry.axisTextScale(maxLblW, 10f * density, maxPad)
         setAxisTextScale(scale)
@@ -340,18 +341,24 @@ class CandleStickChartView @JvmOverloads constructor(
 
         val highY = y(maxPrice)
         val lowY = y(minPrice)
+        val midY = (highY + lowY) / 2f
         canvas.drawLine(padLeft, highY, padLeft + cw, highY, gridPaint)
+        val savedGridAlpha = gridPaint.alpha
+        gridPaint.alpha = (savedGridAlpha * 0.45f).toInt()
+        canvas.drawLine(padLeft, midY, padLeft + cw, midY, gridPaint)
+        gridPaint.alpha = savedGridAlpha
         canvas.drawLine(padLeft, lowY, padLeft + cw, lowY, gridPaint)
         // the badge (live price, or the touched candle's close) covers the axis: a high / low label it would cut through
         // is left out, as TradingView does. Before, the badge hid half of the label and the rest stuck out around it.
         val touchIdx = touchedOpenTime?.let { t -> klines.indexOfFirst { it.openTime == t } } ?: -1
         val badgeY = if (touchIdx >= start) y(klines[touchIdx].close) else y(klines.last().close).coerceIn(padTop, padTop + candleH)
         val labelHalf = textPaint.textSize * 0.4f
+        val axisMidOff = -(textPaint.ascent() + textPaint.descent()) / 2f
         if (CandleGeometry.clearOfBadge(highY, badgeY, BADGE_H_DP * density, labelHalf)) {
-            canvas.drawText(axisMax.of(maxPrice), padLeft + cw + 4f * density, highY + 3f * density, textPaint)
+            canvas.drawText(axisMax.of(maxPrice), padLeft + cw + 4f * density, highY + axisMidOff, textPaint)
         }
         if (CandleGeometry.clearOfBadge(lowY, badgeY, BADGE_H_DP * density, labelHalf)) {
-            canvas.drawText(axisMin.of(minPrice), padLeft + cw + 4f * density, lowY + 3f * density, textPaint)
+            canvas.drawText(axisMin.of(minPrice), padLeft + cw + 4f * density, lowY + axisMidOff, textPaint)
         }
 
         val slot = CandleGeometry.slot(cw, fit())
@@ -394,17 +401,19 @@ class CandleStickChartView @JvmOverloads constructor(
     private fun drawBadge(canvas: Canvas, text: String, cy: Float, cw: Float, paint: Paint, txtPaint: Paint = badgeTextPaint) {
         val bw = padRight - 4f * density
         val bh = BADGE_H_DP * density
+        val clampedCy = cy.coerceIn(bh / 2f, (height.toFloat() - bh / 2f).coerceAtLeast(bh / 2f))
         val left = padLeft + cw + 2f * density
-        badgeRect.set(left, cy - bh / 2f, left + bw, cy + bh / 2f)
+        badgeRect.set(left, clampedCy - bh / 2f, left + bw, clampedCy + bh / 2f)
         canvas.drawRoundRect(badgeRect, 3f * density, 3f * density, paint)
         if (txtPaint === badgeTextPaint) {
             val c = paint.color
             val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
             txtPaint.color = if (lum > 0.56) BADGE_DARK_TEXT else Color.WHITE
         }
+        val textBaseY = clampedCy - (txtPaint.ascent() + txtPaint.descent()) / 2f
         canvas.save()
         canvas.clipRect(badgeRect)
-        canvas.drawText(text, left + 3f * density, cy + 3.5f * density, txtPaint)
+        canvas.drawText(text, left + 3f * density, textBaseY, txtPaint)
         canvas.restore()
     }
 

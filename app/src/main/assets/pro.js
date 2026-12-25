@@ -95,10 +95,13 @@ CF.registerSub('whale', {
         return o;
     },
     style: function (o) {
-        var cfg = CF.S('whale'), own = cfg.axis === 'own';
+        var cfg = CF.S('whale'), own = cfg.axis === 'own', li = CF.lineInk || function (x) { return x; };
+        var mainK = cfg[CLS[MAIN].k] ? MAIN : -1;
+        if (mainK < 0) for (var j = CLS.length - 1; j >= 0; j--) if (cfg[CLS[j].k]) { mainK = j; break; }
+        if (mainK < 0) mainK = MAIN;
         CLS.forEach(function (c, k) {
-            var se = o['l' + k], id = whScaleId(o.sid, k, own);
-            se.applyOptions({ visible: !!cfg[c.k], lineWidth: CF.subWidth('whale', cfg.width), priceScaleId: id, lastValueVisible: !own || k === MAIN });
+            var se = o['l' + k], id = own ? (k === mainK ? (o.sid || 'right') : (o.sid || 'wh') + '_' + k) : (o.sid || 'right');
+            se.applyOptions({ visible: !!cfg[c.k], color: li(c.color), lineWidth: CF.subWidth('whale', cfg.width), priceScaleId: id, lastValueVisible: (!own || k === mainK) && id === 'right' });
             if (id !== 'right' && id !== o.sid) { try { se.priceScale().applyOptions({ visible: false, scaleMargins: { top: 0.06, bottom: 0.06 } }); } catch (e) { /* older engine */ } }
         });
     },
@@ -111,7 +114,7 @@ CF.registerSub('whale', {
         var h = '<span style="color:' + CF.C.muted + '">고래 CVD</span>';
         if (row) {
             for (var k = CLS.length - 1; k >= 0; k--) if (cfg[CLS[k].k]) h += ' <span style="color:' + (CF.legCol ? CF.legCol(CLS[k].color) : CLS[k].color) + '">' + CLS[k].tag + ' ' + fmtS(row.cum[k]) + '</span>';
-        } else if (!wh.rows.length) h += ' <span style="color:' + CF.C.muted + '">' + (bf.total ? '체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : CF.secs() > 3600 ? '1분~15분봉에서 볼 수 있어요' : '체결 모으는 중') + '</span>';
+        } else if (!wh.rows.length) h += ' <span style="color:' + CF.C.muted + '">' + (bf.total ? '체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : CF.secs() >= 14400 ? '4시간봉 이상 · 실시간만' : '체결 모으는 중') + '</span>';
         if (open) {
             var span = wh.rows.length ? (Date.now() / 1000 - wh.rows[0].time) / 3600 : 0;
             h += ' <span style="color:' + CF.C.muted + '">· 최근 ' + (span >= 1 ? span.toFixed(1) + '시간' : Math.round(span * 60) + '분') + (bf.total ? ' · 과거 채우는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : '') + '</span>';
@@ -734,8 +737,13 @@ function renderBrief(d, base) {
                 if (t.r1h != null) rets.push('1시간 <b class="' + cls(t.r1h) + '">' + pctS(t.r1h, 1) + '</b>');
                 if (t.r4h != null) rets.push('4시간 <b class="' + cls(t.r4h) + '">' + pctS(t.r4h, 1) + '</b>');
                 if (t.r24h != null) rets.push('24시간 <b class="' + cls(t.r24h) + '">' + pctS(t.r24h, 1) + '</b>');
+                var pxStr = t.sym === CF.symbol() ? CF.fmtPrice(t.px) : (function (v) {
+                    if (!(v > 0)) return '0';
+                    var dec = v >= 1000 ? 1 : v >= 10 ? 2 : v >= 1 ? 3 : v >= 0.01 ? 4 : 6;
+                    return v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+                })(+t.px);
                 var card = el('div', 'bf-card',
-                    '<div class="ct"><span><span class="' + (t.dir === 'long' ? 'up' : 'down') + '">' + (t.dir === 'long' ? '롱' : '숏') + '</span> ' + esc(t.sym.replace(/USDT$/, '')) + ' · ' + CF.fmtPrice(t.px) + '</span><span>' + badge + ' <button class="bf-del" aria-label="삭제">✕</button></span></div>' +
+                    '<div class="ct"><span><span class="' + (t.dir === 'long' ? 'up' : 'down') + '">' + (t.dir === 'long' ? '롱' : '숏') + '</span> ' + esc(t.sym.replace(/USDT$/, '')) + ' · ' + pxStr + '</span><span>' + badge + ' <button class="bf-del" aria-label="삭제">✕</button></span></div>' +
                     '<div class="cs">' + ts + (t.iv ? ' · ' + esc(t.iv) : '') + (t.rsi != null ? ' · RSI ' + esc(t.rsi) : '') + (t.fund != null && isFinite(+t.fund) ? ' · 펀딩 ' + (+t.fund).toFixed(3) + '%' : '') + '</div>' +
                     (rets.length ? '<div class="bf-ret">' + rets.join('<span>·</span>') + '</div>' : ''));
                 card.querySelector('.bf-del').onclick = function () {
@@ -879,7 +887,9 @@ function scanGuardTicker() {
     if (guardAsk.sym === sym || (guardAsk.failSym === sym && now - guardAsk.failAt < GUARD_RETRY_MS)) return;
     var seq = ++guardSeq;
     guardAsk.sym = sym;
-    soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499')).then(function (k4all) {
+    var live4 = CF.liveBars && CF.liveBars(sym, '4h', 499);
+    var p4 = live4 ? Promise.resolve(live4) : soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499'));
+    p4.then(function (k4all) {
         if (guardAsk.sym === sym) guardAsk.sym = '';
         if (!Array.isArray(k4all) || !k4all.length) { guardAsk.failSym = sym; guardAsk.failAt = Date.now(); return; }
         if (guardAsk.failSym === sym) guardAsk.failSym = '';

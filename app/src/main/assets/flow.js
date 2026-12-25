@@ -50,19 +50,20 @@ function candleAt(t) {
 }
 function candleStartOf(t) { var c = candleAt(t); return c ? c.time : null; }
 // small text with a halo in the background colour instead of a filled pill, so labels never hide the bars they describe
-function tag(ctx, text, x, y, color, align, size) {
-    ctx.font = '600 ' + (size || 10) + 'px -apple-system, Roboto, sans-serif';
+function tag(ctx, text, x, y, color, align, size, weight) {
+    ctx.font = (weight || '600') + ' ' + (size || 10) + 'px -apple-system, Roboto, sans-serif';
     if (CF.legendHit) {                                  // a tag on the legend's lines is left out (it said nothing readable there)
         var tw = ctx.measureText(text).width, tx0 = align === 'right' ? x - tw : align === 'center' ? x - tw / 2 : x;
-        if (CF.legendHit(tx0, y - 7, tx0 + tw, y + 7)) return;
-        if (CF.onCandle && CF.onCandle(tx0 - 1, tx0 + tw + 1, y - 5, y + 5)) return;   // amounts never sit on the candles
-        if (CF.claimBox && !CF.claimBox(tx0 - 1, y - 6, tx0 + tw + 1, y + 6, 'flow', 1)) return;   // another label is already there
+        if (CF.legendHit(tx0, y - 7, tx0 + tw, y + 7)) return false;
+        if (CF.onCandle && CF.onCandle(tx0 - 1, tx0 + tw + 1, y - 5, y + 5)) return false;   // amounts never sit on the candles
+        if (CF.claimBox && !CF.claimBox(tx0 - 1, y - 6, tx0 + tw + 1, y + 6, 'flow', 1)) return false;   // another label is already there
     }
     var ga = ctx.globalAlpha; ctx.globalAlpha = ga * markA();          // one setting makes every number on the chart quieter
     ctx.textAlign = align === 'right' ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo; ctx.strokeText(text, x, y);
     ctx.fillStyle = CF.txtCol ? CF.txtCol(color, ctx.globalAlpha) : color; ctx.fillText(text, x, y);
     ctx.textAlign = 'start'; ctx.globalAlpha = ga;
+    return true;
 }
 function markA() { var v = +(CF.S('chart').markA); return v > 0 ? Math.min(1, v / 100) : 0.6; }
 function lastPrice() { var c = CF.candles(); return c.length ? c[c.length - 1].close : 0; }
@@ -244,7 +245,7 @@ function oiFind(end) {
 // inside the same candle. On 3d / 1w / 1M candles (daily samples) the legend's change was the last day's while the
 // pane's bar showed the change from the candle before.
 function oiAt(candleT) {
-    var cur = oiFind(candleT + CF.secs() - 1);
+    var cur = oiFind((CF.nextOpen ? CF.nextOpen(candleT) : candleT + CF.secs()) - 1);
     return cur ? { cur: cur, prev: oiFind(Math.min(cur.time, candleT) - 1) } : null;
 }
 // per-candle change of the OI (the first candle of the history has none)
@@ -258,7 +259,7 @@ function oiDeltas(pts) {
 }
 CF.registerSub('oi', {
     create: function (pane, sid) {
-        var o = { line: chart.addSeries(LW.LineSeries, Object.assign({ color: '#FFB300', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: CF.compactFormat,
+        var o = { sid: sid || '', line: chart.addSeries(LW.LineSeries, Object.assign({ color: '#FFB300', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: CF.compactFormat,
             autoscaleInfoProvider: CF.atLeast(function (lo, hi) { return 0.01 * Math.abs(lo + hi) / 2; }) }, sid ? { priceScaleId: sid } : {}), pane) };   // at least 1 % of the OI tall
         // the bars get their own (hidden) scale: billions of OI and millions of change do not share an axis
         o.bars = chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: CF.compactFormat, priceScaleId: (sid || 'oi') + 'd', autoscaleInfoProvider: CF.aroundZero(function () { return 0.001 * Math.abs(oi.lastVal || 0); }) }, pane);
@@ -266,10 +267,11 @@ CF.registerSub('oi', {
         return o;
     },
     style: function (o) {
-        var c = CF.S('oi');
-        o.line.applyOptions({ color: c.color, lineWidth: CF.subWidth('oi', c.width), visible: c.mode !== 'delta' });
-        o.bars.applyOptions({ visible: c.mode !== 'line' });
-        try { o.bars.priceScale().applyOptions({ scaleMargins: c.mode === 'delta' ? { top: 0.1, bottom: 0.1 } : { top: 0.55, bottom: 0 } }); } catch (e) { /* ignore */ }
+        var c = CF.S('oi'), deltaOnly = c.mode === 'delta';
+        var barSid = deltaOnly ? (o.sid || 'right') : (o.sid || 'oi') + 'd';
+        o.line.applyOptions({ color: CF.lineInk ? CF.lineInk(c.color) : c.color, lineWidth: CF.subWidth('oi', c.width), visible: !deltaOnly });
+        o.bars.applyOptions({ visible: c.mode !== 'line', priceScaleId: barSid, lastValueVisible: deltaOnly && barSid === 'right' });
+        try { o.bars.priceScale().applyOptions({ visible: barSid === 'right', scaleMargins: deltaOnly ? { top: 0.1, bottom: 0.1 } : { top: 0.55, bottom: 0 } }); } catch (e) { /* ignore */ }
     },
     setData: function (o) {
         var p = oiPoints();
@@ -695,7 +697,7 @@ function paintLiqLabels(ctx, w, h) {
         var hov = ct != null && candleStartOf(e.t) === ct;
         if (hov) hovShown++;
         if ((cfg.lpos !== 'hover' && rank < cfg.labelN) || (hov && hovShown <= 2)) {
-            bubbleLabel(ctx, x, y, r, '◇' + fmtAmt(e.usd), fade, fs, CF.legCol(e.side === 'L' ? DOWN() : UP()),
+            bubbleLabel(ctx, x, y, r, (cfg.shape === 'circle' ? '○' : '◇') + fmtAmt(e.usd), fade, fs, CF.legCol(e.side === 'L' ? DOWN() : UP()),
                 { cfg: cfg, tSec: e.t, bar: bar, upSide: e.side !== 'L', h: h, hovered: hov });
         }
     });
@@ -1096,6 +1098,7 @@ var Book = {
             self.buf = []; self.syncing = false; self.has = true; self.best = null; self.ver++;
             if (CF.ind.depth) CF.redraw();
         }).catch(function () {
+            if (seq !== self.seq || self.users === 0) return;
             // offline, or refused for good (451 in a blocked region): every 3 s forever kept the radio awake for nothing.
             // 3 s, 6 s, 12 s ... up to a minute; the socket coming back asks again at once (hook below).
             var wait = Math.min(60000, 3000 * Math.pow(2, Math.min(5, self.fails++)));
@@ -1107,7 +1110,8 @@ var Book = {
         if (this.syncing) return;
         this.syncing = true; this.buf = [];
         var self = this, seq = this.seq, wait = Math.max(0, 1500 - (Date.now() - this.snapAt));   // never hammer the REST endpoint
-        setTimeout(function () { if (seq === self.seq && self.users) self.snapshot(); }, wait);
+        clearTimeout(this.retryT);
+        this.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && self.users) self.snapshot(); }, wait);
     },
     onDiff: function (d) {
         if (!d || d.s !== this.sym) return;
@@ -1547,13 +1551,16 @@ function paintDepth(ctx, w, h) {
             var text = cfg.lstyle === 'full' ? (wl.bid ? '매수벽 ' : '매도벽 ') + fmtUsd(wl.v) + ' · ' + CF.fmtPrice(wl.p) + ' (' + pct + ')'
                 : cfg.lstyle === 'dist' ? amt + ' ' + pct : amt;
             var tSize = rk === 1 ? size : rk === 2 ? Math.max(8, size - 1) : Math.max(8, size - 1.5);
-            ctx.font = (rk === 1 ? '700 ' : '600 ') + tSize + 'px -apple-system, Roboto, sans-serif';
+            var tWeight = rk === 1 ? '700' : '600';
+            ctx.font = tWeight + ' ' + tSize + 'px -apple-system, Roboto, sans-serif';
             var tw = ctx.measureText(text).width;
             ctx.globalAlpha = rk === 1 ? 1 : rk === 2 ? 0.68 : 0.48;                 // 3-tier quietness: #1 pops, #2-3 subtle, #4+ whisper
-            tag(ctx, text, xr, y, col, L ? 'left' : 'right', tSize);
+            var drew = tag(ctx, text, xr, y, col, L ? 'left' : 'right', tSize, tWeight);
             ctx.globalAlpha = 1;
-            lastLabelY = y;
-            xl = L ? xr + tw + 6 : xr - tw - 6;
+            if (drew) {
+                lastLabelY = y;
+                xl = L ? xr + tw + 6 : xr - tw - 6;
+            }
         }
         if (cfg.lines !== 'off' && rk <= 2 && (L ? xl < w - 8 : xl > 8)) {
             var span = w * (cfg.lines === 'long' ? 0.38 : cfg.lines === 'full' ? 1 : (rk === 1 ? 0.10 : 0.06));
@@ -1629,7 +1636,7 @@ function heatInit(mid) {
     Heat.cx = Heat.cv.getContext('2d');
     Heat.colImg = null;
     Heat.step = mid * heatRange() * 2 / Heat.ROWS; Heat.low = mid - Heat.step * Heat.ROWS / 2; Heat.high = Heat.low + Heat.step * Heat.ROWS;
-    Heat.cols = 0; Heat.t0 = 0; Heat.med = 0; Heat.buf = [];
+    Heat.cols = 0; Heat.t0 = 0; Heat.med = 0; Heat.buf = []; Heat.light = CF.C.light;
 }
 // q: cell liquidity relative to the book's 90th-percentile cell, ×64 (0..255). Only cells well above that (real walls)
 // get warm colors; the dense band right around the price no longer saturates the whole map.
@@ -1697,6 +1704,7 @@ function heatRecolor() {
     }
     Heat.cx.clearRect(0, 0, Heat.COLS, rows);
     Heat.cx.putImageData(img, 0, 0);
+    Heat.light = CF.C.light;
 }
 // price moved towards the edge of the grid: slide the grid (same row size) instead of throwing the history away
 function heatRecenter(mid) {
@@ -2081,11 +2089,13 @@ function paintLiqLevels(ctx, w, h, levels) {
         if (cfg.labels) {
             var tSize = rk === 1 ? 10 : rk === 2 ? 9 : 8.5;
             ctx.globalAlpha = rk === 1 ? 1 : rk === 2 ? 0.68 : 0.48;
-            tag(ctx, fmtAmt(t.v), lx, t.y, tagCol, R ? 'right' : 'left', tSize);
+            var lDrew = tag(ctx, fmtAmt(t.v), lx, t.y, tagCol, R ? 'right' : 'left', tSize);
             ctx.globalAlpha = 1;
-            ctx.font = '600 ' + tSize + 'px -apple-system, Roboto, sans-serif';
-            var tw = ctx.measureText(fmtAmt(t.v)).width;
-            endX = R ? lx - tw - 6 : lx + tw + 6;
+            if (lDrew) {
+                ctx.font = '600 ' + tSize + 'px -apple-system, Roboto, sans-serif';
+                var tw = ctx.measureText(fmtAmt(t.v)).width;
+                endX = R ? lx - tw - 6 : lx + tw + 6;
+            }
         }
         if (cfg.lines && cfg.lines !== 'off' && rk <= 2) {
             var span = w * (cfg.lines === 'long' ? 0.38 : cfg.lines === 'full' ? 1 : (rk === 1 ? 0.10 : 0.06));
@@ -2287,8 +2297,9 @@ CF.registerSub('fund', {
     },
     style: function (o) {
         o.pl.forEach(function (l) { try { o.bars.removePriceLine(l); } catch (e) { /* gone */ } }); o.pl = [];
-        o.pl.push(o.bars.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
-        if (CF.S('fund').pred && fund.pred != null) o.pl.push(o.bars.createPriceLine({ price: fund.pred * 100, color: '#F0B90B', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '예상' }));
+        var sid = o.bars.options && o.bars.options().priceScaleId, merged = !!(sid && sid !== 'right');
+        if (!merged) o.pl.push(o.bars.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
+        if (CF.S('fund').pred && fund.pred != null) o.pl.push(o.bars.createPriceLine({ price: fund.pred * 100, color: CF.lineInk ? CF.lineInk('#F0B90B') : '#F0B90B', lineWidth: 1, lineStyle: 2, axisLabelVisible: !merged, title: merged ? '' : '예상' }));
     },
     setData: function (o) { o.bars.setData(fundPoints()); },
     legend: function (i) {
@@ -2377,7 +2388,7 @@ function lsrLoad() {
         .then(function () { if (seq === lsr.seq) CF.refreshSub('lsr'); });
 }
 function lsrAt(list, t) {
-    var end = t + CF.secs() - 1, lo = 0, hi = list.length - 1, best = -1;
+    var end = (CF.nextOpen ? CF.nextOpen(t) : t + CF.secs()) - 1, lo = 0, hi = list.length - 1, best = -1;
     while (lo <= hi) { var m = (lo + hi) >> 1; if (list[m].t <= end) { best = m; lo = m + 1; } else hi = m - 1; }
     return best >= 0 ? list[best] : null;
 }
@@ -2386,10 +2397,15 @@ CF.registerSub('lsr', {
     create: function (pane, sid) {
         var opt = function (c) { return Object.assign({ color: c, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'price', precision: 2, minMove: 0.01 }, autoscaleInfoProvider: CF.atLeast(0.2) }, sid ? { priceScaleId: sid } : {}); };
         var o = { acc: chart.addSeries(LW.LineSeries, opt('#F0B90B'), pane), top: chart.addSeries(LW.LineSeries, opt('#E040FB'), pane), taker: chart.addSeries(LW.LineSeries, opt('#00BCD4'), pane), pl: [] };
-        o.pl.push(o.acc.createPriceLine({ price: 1, color: 'rgba(132,142,156,.45)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
+        if (!sid || sid === 'right') o.pl.push(o.acc.createPriceLine({ price: 1, color: 'rgba(132,142,156,.45)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
         return o;
     },
-    style: function (o) { var c = CF.S('lsr'); var w = CF.subWidth('lsr', 2); o.acc.applyOptions({ visible: c.acc, lineWidth: w }); o.top.applyOptions({ visible: c.top, lineWidth: w }); o.taker.applyOptions({ visible: c.taker, lineWidth: 1 }); },
+    style: function (o) {
+        var c = CF.S('lsr'), w = CF.subWidth('lsr', 2), li = CF.lineInk || function (x) { return x; };
+        o.acc.applyOptions({ visible: c.acc, lineWidth: w, color: li('#F0B90B') });
+        o.top.applyOptions({ visible: c.top, lineWidth: w, color: li('#E040FB') });
+        o.taker.applyOptions({ visible: c.taker, lineWidth: 1, color: li('#00BCD4') });
+    },
     setData: function (o) { o.acc.setData(lsrPoints(lsr.acc)); o.top.setData(lsrPoints(lsr.top)); o.taker.setData(lsrPoints(lsr.taker)); },
     legend: function (i) {
         var c = CF.candles()[i], cfg = CF.S('lsr'); if (!c) return '';

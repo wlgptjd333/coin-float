@@ -575,10 +575,14 @@ function fpSync(force) {
 }
 // the last-price label takes the newest bar's color, which is see-through in footprint mode: give it the candle's color
 function lastLabel() {
-    var cs = CF.candles(), c = cs[cs.length - 1], col = fp.active && c ? (c.close >= c.open ? UP() : DOWN()) : '';
-    if (col !== fp.plc) { fp.plc = col; CF.mainSeries().applyOptions({ priceLineColor: col }); }
+    var ms = CF.mainSeries(), cs = CF.candles(), c = cs[cs.length - 1], col = fp.active && c ? (c.close >= c.open ? UP() : DOWN()) : '';
+    if (fp.plcSeries && fp.plcSeries !== ms) {
+        try { fp.plcSeries.applyOptions({ priceLineColor: '' }); } catch (e) { /* gone */ }
+        fp.plcSeries = null; fp.plc = '';
+    }
+    if (col !== fp.plc) { fp.plc = col; fp.plcSeries = col ? ms : null; ms.applyOptions({ priceLineColor: col }); }
 }
-CF.onData(function () { if (fp.active) lastLabel(); });
+CF.onData(function (kind) { if (kind === 'all' && fp.on) fpSync(false); else if (fp.active) lastLabel(); });
 function srcKey() { return liveSources().join(','); }
 function paintFpCells(ctx, w, h) {
     if (!fp.active) return;
@@ -869,6 +873,8 @@ var numFmts = {};
 function numFmt(dec) { return numFmts[dec] || (numFmts[dec] = new Intl.NumberFormat('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })); }
 function domDraw(force) {
     if (!dom.on || !dom.el || dom.shut || document.hidden || !CF.active()) return;
+    var tk = CF.C.bg + '|' + CF.C.up + '|' + CF.C.down + '|' + CF.C.inkHi;
+    if (dom.themeKey !== tk) { dom.themeKey = tk; force = true; }
     if (dom.tab === 'tape') { tapeDraw(force); return; }
     var B = FL.Book;
     if (!B.has) return;
@@ -962,16 +968,19 @@ function domDraw(force) {
             ctx.fillStyle = CF.hexA(dn, 0.85); ctx.fillRect(2, y + 4 + (rowH - 7) / 2, tSell[idx] / tmax * (TW - 4), (rowH - 7) / 2);
         }
         ctx.textAlign = 'left'; ctx.fillStyle = isAsk ? dn : up; ctx.font = (big ? '700 ' : '') + FS + 'px ui-monospace, monospace';
-        ctx.fillText(ptxt(price), TW + 2, y + rowH / 2);
+        var pStr = ptxt(price), pRight = TW + 2 + ctx.measureText(pStr).width;
+        ctx.fillText(pStr, TW + 2, y + rowH / 2);
+        var qStr = qty > 0 ? fmtQ(qty) : '', qW = qStr ? ctx.measureText(qStr).width : 0;
         ctx.textAlign = 'right'; ctx.fillStyle = big ? CF.C.inkHi : CF.hexA(CF.C.ink, 0.85);
-        if (qty > 0) ctx.fillText(fmtQ(qty), W - 4, y + rowH / 2);
+        if (qStr) ctx.fillText(qStr, W - 4, y + rowH / 2);
         if (!ref || !cfg.chg) return;
         var was = ref.m.get(key) || 0, d = single - was;
         if (!d || Math.abs(d) < med * 0.5 || Math.abs(d) < 0.3 * Math.max(single, was)) return;
         var col = d > 0 ? (isAsk ? dn : up) : (CF.C.goldInk || '#F0B90B');   // added: the side's color, pulled: amber (darker on light themes)
         if (W >= 150) {
             ctx.font = '600 ' + (FS - 1) + 'px ui-monospace, monospace'; ctx.fillStyle = col;
-            ctx.fillText((d > 0 ? '+' : '−') + fmtQ(Math.abs(d)), W - 8 - ctx.measureText(qty > 0 ? fmtQ(qty) : '').width - 4, y + rowH / 2);
+            var dStr = (d > 0 ? '+' : '−') + fmtQ(Math.abs(d)), dX = W - 8 - qW - 4;
+            if (dX - ctx.measureText(dStr).width > pRight + 4) ctx.fillText(dStr, dX, y + rowH / 2);
         }
         ctx.fillStyle = col; ctx.fillRect(W - 3, y + 2, 3, rowH - 4);
     }
@@ -988,11 +997,13 @@ function domDraw(force) {
     // middle: last trade price and the row step
     var last = dom.orders[dom.orders.length - 1] || dom.pend, lp = last ? (last.p || last.pq / last.q) : (q.bid + q.ask) / 2;
     ctx.fillStyle = CF.hexA(CF.C.ink, 0.06); ctx.fillRect(0, top, W, midH);
-    var mf = FS + 3, mt = CF.fmtPrice(lp);
-    while (mf > 8 && pxW(mt, mf) > W - 6) mf--;                          // the full last price always fits the panel
+    var mf = FS + 3, mt = CF.fmtPrice(lp), stTxt = W >= 130 ? ('±' + CF.fmtPrice(step)) : '';
+    ctx.font = '10px ui-monospace, monospace';
+    var stW = stTxt ? ctx.measureText(stTxt).width + 8 : 0;
+    while (mf > 8 && pxW(mt, mf) > W - 8 - (mf > 9 ? stW : 0)) mf--;      // the full last price always fits the panel
     ctx.textAlign = 'left'; ctx.font = '700 ' + mf + 'px ui-monospace, monospace'; ctx.fillStyle = last ? (last.buy ? up : dn) : CF.C.ink;
     ctx.fillText(mt, 4, top + midH / 2);
-    if (W >= 130) { ctx.textAlign = 'right'; ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = CF.hexA(CF.C.inkDim, 0.9); ctx.fillText('±' + CF.fmtPrice(step), W - 4, top + midH / 2); }
+    if (stTxt && 4 + ctx.measureText(mt).width + 6 + stW - 8 <= W - 4) { ctx.textAlign = 'right'; ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = CF.hexA(CF.C.inkDim, 0.9); ctx.fillText(stTxt, W - 4, top + midH / 2); }
     if (!dom.snaps.length || nowMs - dom.snaps[dom.snaps.length - 1].t >= 700) {
         dom.snaps.push({ t: nowMs, step: step, m: cur });
         while (dom.snaps.length && nowMs - dom.snaps[0].t > 3500) dom.snaps.shift();
