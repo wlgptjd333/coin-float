@@ -28,7 +28,9 @@ class OutlinedTextView(context: Context) : TextView(context) {
         if (color == outlineColor && widthPx == outlineWidth) return
         outlineColor = color; outlineWidth = widthPx; cache = null; lastTextRef = null
         val pad = kotlin.math.ceil(widthPx / 2f).toInt().coerceAtLeast(0)
-        if (paddingLeft != pad || paddingRight != pad) setPadding(pad, 0, pad, 0)
+        if (paddingLeft != pad || paddingTop != pad || paddingRight != pad || paddingBottom != pad) {
+            setPadding(pad, pad, pad, pad)
+        }
         invalidate()
     }
 

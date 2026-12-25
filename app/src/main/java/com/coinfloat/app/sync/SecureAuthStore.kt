@@ -161,16 +161,25 @@ object SecureAuthStore {
         clear(AndroidBackend(context))
     }
 
-    internal fun readSession(backend: Backend): AuthSession? = synchronized(lock) {
-        val blob = backend.readBlob() ?: return null
+    private sealed interface ReadResult {
+        data class Ok(val session: AuthSession) : ReadResult
+        data object Empty : ReadResult
+        data object KeystoreUnavailable : ReadResult
+    }
+
+    internal fun readSession(backend: Backend): AuthSession? =
+        (readSessionResult(backend) as? ReadResult.Ok)?.session
+
+    private fun readSessionResult(backend: Backend): ReadResult = synchronized(lock) {
+        val blob = backend.readBlob() ?: return ReadResult.Empty
         // A Keystore that fails to hand out the key (busy right after boot, a one-off error) is not a broken session:
         // keep the blob and try again next time, instead of signing the user out for good.
-        val key = runCatching { backend.getOrCreateKey() }.getOrNull() ?: return null
+        val key = runCatching { backend.getOrCreateKey() }.getOrNull() ?: return ReadResult.KeystoreUnavailable
         val plain = runCatching { AesGcmCodec.decrypt(key, blob) }.getOrNull()
         if (plain == null) {
             // Corrupted ciphertext or invalidated Keystore key: wipe safely so the user can sign in cleanly.
             backend.writeBlob(null)
-            return null
+            return ReadResult.Empty
         }
         val o = runCatching { JSONObject(plain) }.getOrNull()
         val uid = o?.optNonNullString("uid").orEmpty().trim()
@@ -178,9 +187,9 @@ object SecureAuthStore {
         val refresh = o?.optNonNullString("refresh").orEmpty().trim()
         if (uid.isEmpty() || refresh.isEmpty()) {
             backend.writeBlob(null)
-            return null
+            return ReadResult.Empty
         }
-        AuthSession(uid, email, refresh)
+        ReadResult.Ok(AuthSession(uid, email, refresh))
     }
 
     internal fun saveSession(backend: Backend, session: AuthSession): Boolean = synchronized(lock) {
@@ -226,8 +235,14 @@ object SecureAuthStore {
      */
     fun refreshToken(context: Context): RefreshResult = synchronized(refreshLock) {
         val backend = AndroidBackend(context)
-        val session = readSession(backend)
-            ?: return RefreshResult(false, JSONObject().put("invalid", true).toString())
+        val session = when (val r = readSessionResult(backend)) {
+            is ReadResult.Ok -> r.session
+            ReadResult.Empty -> return RefreshResult(false, JSONObject().put("invalid", true).toString())
+            ReadResult.KeystoreUnavailable -> return RefreshResult(
+                false,
+                JSONObject().put("invalid", false).put("error", "KEYSTORE").toString()
+            )
+        }
         val form = FormBody.Builder()
             .add("grant_type", "refresh_token")
             .add("refresh_token", session.refresh)

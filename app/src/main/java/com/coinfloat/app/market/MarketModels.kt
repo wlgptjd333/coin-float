@@ -123,12 +123,12 @@ fun rankMarket(
 ): List<MarketTicker> {
     val pool = tickers.asSequence()
         .filter { venue == null || Exchange.of(it.symbol) == venue }
-        .filter { it.price > 0.0 }
+        .filter { it.price.isFinite() && it.price > 0.0 }
     return when (sort) {
-        MarketSort.VOLUME -> pool.filter { it.quoteVolume > 0.0 }.sortedByDescending { it.quoteVolume }
+        MarketSort.VOLUME -> pool.filter { it.quoteVolume.isFinite() && it.quoteVolume > 0.0 }.sortedByDescending { it.quoteVolume }
         // finite only: a "NaN" from the feed parses as a number and sorted above every real gainer
-        MarketSort.GAINERS -> pool.filter { it.changePercent?.isFinite() == true && it.quoteVolume >= minVolume }.sortedByDescending { it.changePercent }
-        MarketSort.LOSERS -> pool.filter { it.changePercent?.isFinite() == true && it.quoteVolume >= minVolume }.sortedBy { it.changePercent }
+        MarketSort.GAINERS -> pool.filter { it.changePercent?.isFinite() == true && it.quoteVolume.isFinite() && it.quoteVolume >= minVolume }.sortedByDescending { it.changePercent }
+        MarketSort.LOSERS -> pool.filter { it.changePercent?.isFinite() == true && it.quoteVolume.isFinite() && it.quoteVolume >= minVolume }.sortedBy { it.changePercent }
     }.take(limit).toList()
 }
 
@@ -142,9 +142,6 @@ fun displaySymbol(symbol: String, info: SymbolInfo?): String = when (Exchange.of
 fun shortSubtitleOf(symbol: String, info: SymbolInfo?): String =
     if (info == null) Exchange.of(symbol).label
     else listOf(info.exchange.label, info.group).filter { it.isNotEmpty() }.joinToString(" · ")
-
-/** Subtitle for a key whose details are not loaded yet. */
-fun subtitleOf(symbol: String, info: SymbolInfo?): String = info?.subtitle() ?: Exchange.of(symbol).label
 
 data class AggTradeEvent(
     val eventType: String,

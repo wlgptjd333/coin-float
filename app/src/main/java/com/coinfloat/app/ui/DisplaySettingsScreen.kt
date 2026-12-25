@@ -133,7 +133,7 @@ fun SettingsContent(
             OverlayPreview(settings, Modifier.padding(12.dp), prices, symbolInfo)
             GroupDivider(startInset = 0)
             ControlBlock("글자 크기", "${settings.fontSizeSp.roundToInt()}") {
-                SmoothSlider(settings.fontSizeSp, { onFontSizeChange(it.roundToInt().toFloat()) }, 3f..24f, steps = 20)
+                SmoothSlider(settings.fontSizeSp, { v -> val r = v.roundToInt().toFloat(); if (r != settings.fontSizeSp) onFontSizeChange(r) }, 3f..24f, steps = 20)
             }
             GroupDivider()
             ControlBlock("종목 이름") {
@@ -181,7 +181,7 @@ fun SettingsContent(
             }
             GroupDivider()
             ControlBlock("글자 진하기", "${(settings.textOpacity * 100).roundToInt()}%") {
-                SmoothSlider(settings.textOpacity, { onTextOpacityChange(wholePercent(it)) }, 0.1f..1f)
+                SmoothSlider(settings.textOpacity, { v -> val r = wholePercent(v); if (r != settings.textOpacity) onTextOpacityChange(r) }, 0.1f..1f)
             }
             GroupDivider()
             SwitchRow(
@@ -191,7 +191,7 @@ fun SettingsContent(
             )
             GroupDivider()
             ControlBlock("배경 진하기", "${(settings.backgroundOpacity * 100).roundToInt()}%") {
-                SmoothSlider(settings.backgroundOpacity, { onBackgroundOpacityChange(wholePercent(it)) }, 0f..1f)
+                SmoothSlider(settings.backgroundOpacity, { v -> val r = wholePercent(v); if (r != settings.backgroundOpacity) onBackgroundOpacityChange(r) }, 0f..1f)
             }
             // at 0 % there is no background, so a colour would change nothing: the row comes with the background,
             // under the slider so nothing moves under the finger while it is dragged up from 0
@@ -205,7 +205,7 @@ fun SettingsContent(
             }
             GroupDivider()
             ControlBlock("여백", "${settings.paddingDp}") {
-                SmoothSlider(settings.paddingDp.toFloat(), { onPaddingChange(it.roundToInt()) }, 0f..16f, steps = 15)
+                SmoothSlider(settings.paddingDp.toFloat(), { v -> val r = v.roundToInt(); if (r != settings.paddingDp) onPaddingChange(r) }, 0f..16f, steps = 15)
             }
                 GroupDivider()
             RefreshIntervalBlock(settings.refreshMs, onRefreshMsChange)
@@ -248,11 +248,11 @@ fun SettingsContent(
                 if (settings.chartSizeProfile == ChartSizeProfile.CUSTOM) {
                     GroupDivider()
                     ControlBlock("가로", "${settings.customChartWidthDp}") {
-                        SmoothSlider(settings.customChartWidthDp.toFloat(), { onCustomChartSizeChange(it.roundToInt(), settings.customChartHeightDp) }, 160f..420f)
+                        SmoothSlider(settings.customChartWidthDp.toFloat(), { v -> val r = v.roundToInt(); if (r != settings.customChartWidthDp) onCustomChartSizeChange(r, settings.customChartHeightDp) }, 160f..420f)
                     }
                     GroupDivider()
                     ControlBlock("세로", "${settings.customChartHeightDp}") {
-                        SmoothSlider(settings.customChartHeightDp.toFloat(), { onCustomChartSizeChange(settings.customChartWidthDp, it.roundToInt()) }, 110f..360f)
+                        SmoothSlider(settings.customChartHeightDp.toFloat(), { v -> val r = v.roundToInt(); if (r != settings.customChartHeightDp) onCustomChartSizeChange(settings.customChartWidthDp, r) }, 110f..360f)
                     }
                 }
             }
@@ -416,7 +416,7 @@ internal fun wholePercent(v: Float): Float = (v * 100).roundToInt() / 100f
 
 internal fun refreshIntervalNote(ms: Long): String = when {
     ms < 200L -> "체결될 때마다 바로 바뀌어요."
-    ms < RefreshInterval.PULSE_FROM_MS -> "가격이 바뀌면 ${RefreshInterval.label(ms)} 안에 보여줘요."
+    ms < RefreshInterval.PULSE_FROM_MS -> "가격이 바뀌면 ${RefreshInterval.label(ms)} 안에 보여 줘요."
     else -> "${RefreshInterval.label(ms)}마다 잠깐 연결해 새 가격을 받아요."
 }
 

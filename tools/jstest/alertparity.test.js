@@ -46,7 +46,7 @@ test('alerts fire like in the app: same candle, title and text', function () {
     });
     var text = out.join('\n') + '\n', file = path.join(DIR, 'alert-signals.txt');
     if (process.env.UPDATE) fs.writeFileSync(file, text);
-    assert.strictEqual(text, fs.readFileSync(file, 'utf8'));
+    assert.strictEqual(text, fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
     rules.forEach(function (r, ri) { assert.ok(out.some(function (l) { return l.split('|')[1] === String(ri); }), 'rule never fires: ' + JSON.stringify(r)); });
 });
 

@@ -3,7 +3,7 @@
 var fs = require('fs'), path = require('path'), vm = require('vm');
 var ASSETS = path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets');
 
-function read(name) { return fs.readFileSync(path.join(ASSETS, name), 'utf8'); }
+function read(name) { return fs.readFileSync(path.join(ASSETS, name), 'utf8').replace(/\r\n/g, '\n'); }
 
 // the source between two markers of chart.js (start included, end excluded); fails loudly when a marker moves
 function slice(src, start, end) {

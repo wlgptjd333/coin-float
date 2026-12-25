@@ -1,7 +1,7 @@
 // Which bars of the estimated liquidation map are drawn (flow.js lmPick): node --test tools/jstest/*.test.js
 'use strict';
 var test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
-var src = fs.readFileSync(path.join(__dirname, '../../app/src/main/assets/flow.js'), 'utf8');
+var src = require('./load').read('flow.js');
 var a = src.indexOf('function lmPick('), b = src.indexOf('\n}\n', a);
 var lmPick = new Function(src.slice(a, b + 2) + ' return lmPick;')();
 var yOf = function (p) { return 1000 - p; };

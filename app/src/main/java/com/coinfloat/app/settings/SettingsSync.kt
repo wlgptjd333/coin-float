@@ -29,7 +29,7 @@ object SettingsSync {
         .put("refreshMs", s.refreshMs)
         .put("chartMs", s.chartRefreshMs)
         .put("upDown", s.upDownScheme.name)
-        .put("hidden", JSONArray(s.hiddenOverlaySymbols.toList()))
+        .put("hidden", JSONArray(s.hiddenOverlaySymbols.sorted()))
 
     // Binance contracts ("BTCUSDT") and Hyperliquid's prefixed keys ("HL-XYZ-TSLA")
     private val SYMBOL = Regex("^[A-Z0-9][A-Z0-9-]{1,39}$")

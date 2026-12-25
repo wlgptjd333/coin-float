@@ -145,12 +145,14 @@ internal fun computeRadarItems(
         val ch = t.changePercent ?: return@let
         if (ch - btcChange >= RADAR_REL_GAP) {
             used.add(t.symbol)
+            val shown = kotlin.math.round(ch * 10.0) / 10.0
+            val up = shown >= 0.0
             out.add(
                 RadarItem(
                     symbol = t.symbol,
                     tag = "BTC 대비 강세",
-                    value = String.format(Locale.US, if (ch >= 0) "▲ %.1f%%" else "▼ %.1f%%", abs(ch)),
-                    positive = ch >= 0
+                    value = String.format(Locale.US, if (up) "▲ %.1f%%" else "▼ %.1f%%", abs(shown)),
+                    positive = up
                 )
             )
         }
@@ -161,12 +163,14 @@ internal fun computeRadarItems(
         val ch = t.changePercent ?: return@let
         if (ch - btcChange <= -RADAR_REL_GAP) {
             used.add(t.symbol)
+            val shown = kotlin.math.round(ch * 10.0) / 10.0
+            val up = shown >= 0.0
             out.add(
                 RadarItem(
                     symbol = t.symbol,
                     tag = "BTC 대비 약세",
-                    value = String.format(Locale.US, if (ch >= 0) "▲ %.1f%%" else "▼ %.1f%%", abs(ch)),
-                    positive = ch >= 0
+                    value = String.format(Locale.US, if (up) "▲ %.1f%%" else "▼ %.1f%%", abs(shown)),
+                    positive = up
                 )
             )
         }

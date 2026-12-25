@@ -17,7 +17,6 @@ object AlertBatch {
     const val MIN = 10
     const val MAX = 240
     const val DEFAULT = 15
-    val PRESETS = listOf(10, 15, 30, 60)
 
     /** Minutes; 0 = check every close with the screen off too. */
     fun minutes(context: Context): Int =

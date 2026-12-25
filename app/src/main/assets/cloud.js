@@ -687,7 +687,7 @@ function chooseCopy(metas) {
     var uid = session.uid, mine = function () { return !busy && !!session && session.uid === uid; };
     var newest = metas.reduce(function (a, x) { return Math.max(a, x.meta ? x.meta.at : 0); }, 0);
     var when = newest ? new Date(newest - skew).toLocaleString() : '';    // on this device's clock
-    var note = CF.noteRow('클라우드 설정은 ' + esc(when) + '에 저장됐어요. 고르지 않은 쪽은 덮어써져요.');
+    var note = CF.noteRow((when ? '클라우드 설정은 ' + when + '에 저장됐어요. ' : '') + '고르지 않은 쪽은 지워져요.');
     choiceRow = note;
     CF.openSheet('이 계정에 저장된 설정이 있어요', [
         note,
@@ -695,7 +695,7 @@ function chooseCopy(metas) {
             if (!mine()) return;
             carryOut(metas, takeCloud, '클라우드 설정으로 바꿨어요');
         }),
-        row('이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 덮어써요', function () {
+        row('이 기기 설정 쓰기', '클라우드를 이 기기의 설정으로 바꿔요', function () {
             if (!mine()) return;
             carryOut(metas, keepMine, '이 기기 설정을 클라우드에 저장했어요');
         })
@@ -878,20 +878,22 @@ function signOut() {
 }
 
 // ---- deleting the account: the documents, then the sign-in itself ---------------------------------------------------
+var deleteBusy = false;
 function deleteAccount() {
-    if (!session) return Promise.resolve();
-    deleting = true;
+    if (!session || deleteBusy) return Promise.resolve();
+    deleting = true; deleteBusy = true;
     var targetUid = session.uid;
     var p = writesDone();
     // the sign-in goes last: without it nobody could reach documents that failed to delete
     ['app', 'chart'].forEach(function (n) { p = p.then(function () { return api(docUrl(n), { method: 'DELETE' }).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('DOC_DELETE ' + r.status); }); }); });
     return p.then(token).then(function (t) { return json(AUTH + 'delete?key=' + API_KEY, { idToken: t }); }).then(function () {
-        deleting = false;
+        deleting = false; deleteBusy = false;
         forget();
         if (isApp && typeof B.googleSignOut === 'function') { try { B.googleSignOut(''); } catch (e) { /* gone anyway */ } }
         CF.toast('계정을 삭제했어요. 이 기기의 설정은 그대로 남아요');
         reopen();
     }, function (e) {
+        deleteBusy = false;
         // Google wants a recent sign-in for this. The cloud settings are already gone; sign in once more to finish.
         if (!/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(e.message || '')) { deleting = false; CF.toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요'); return; }
         var wait = { uid: targetUid, fn: deleteAccount };
@@ -905,9 +907,12 @@ function deleteAccount() {
     });
 }
 function confirmDelete() {
+    var delBtn = row('계정 삭제', '', function () { if (deleteBusy) return; delBtn.querySelector('.rt').textContent = '삭제 중…'; deleteAccount(); });
+    delBtn.classList.add('down');
+    var ch = delBtn.querySelector('.chev'); if (ch) ch.remove();
     CF.openSheet('계정을 삭제할까요?', [
-        CF.noteRow(esc(session.email) + ' 계정과 클라우드에 저장된 설정이 영구히 삭제돼요. 이 기기의 설정은 그대로 남아요.'),
-        row('계정 삭제', '', deleteAccount),
+        CF.noteRow(session.email + ' 계정과 클라우드에 저장된 설정이 영구히 삭제돼요. 이 기기의 설정은 그대로 남아요.'),
+        delBtn,
         row('취소', '', reopen)
     ], null, reopen);
 }
@@ -938,12 +943,13 @@ window.CF_CLOUD = {
         if (!session) {
             return [CF.sectionTitle('Google 계정'), CF.noteRow('앱과 웹의 설정을 똑같이 맞춰요.'), isApp ? row('Google로 계속하기', '', appSignIn) : webButton()];
         }
-        statusRow = row('지금 동기화', statusText(), function () { noteEdits(); syncAll().then(function () { CF.toast(lastError || '동기화했어요'); }); });
+        statusRow = row('지금 동기화', statusText(), function () { noteEdits(); syncAll().then(function () { if (!choosing) CF.toast(lastError || '동기화했어요'); }); });
+        var delRow = row('계정 삭제', '', confirmDelete); delRow.classList.add('down');
         return [
-            CF.sectionTitle('Google 계정 · ' + esc(session.email)),
+            CF.sectionTitle('Google 계정 · ' + session.email),
             statusRow,
             row('로그아웃', '', signOut),
-            row('계정 삭제', '', confirmDelete)
+            delRow
         ];
     }
 };
