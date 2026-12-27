@@ -527,7 +527,12 @@ function syncDoc(doc, quiet, again) {
         // The version the upload when the page hides names (see writeDoc). A device whose sync state predates it (an update
         // from 1.99.82 or older), or whose last write came back without it, had none, and only a sync that found something
         // to send learnt it: until then that upload went up without a condition and overwrote other devices' edits.
-        if (meta && !cloudMoved && meta.ut && st.ut !== meta.ut) { st.ut = meta.ut; saveState(); }
+        if (meta && !cloudMoved) {
+            var fix = false;
+            if (meta.ut && st.ut !== meta.ut) { st.ut = meta.ut; fix = true; }
+            if (!localMoved && !st.base) { st.base = baseOf(doc.name, text); fix = true; }
+            if (fix) saveState();
+        }
         if (meta && noRoom[doc.name] === meta.at + '|' + hash) { lastError = errText({ name: 'QuotaExceededError' }); return null; }
         // the cloud already holds exactly this (another tab of this browser uploaded the same settings, or an upload whose
         // answer was lost went through): nothing to send. Both moving used to upload the same text once more.
