@@ -302,7 +302,7 @@ function openSearch() {
             row.onclick = pick;
             row.onkeydown = function (e) {
                 if (e.target !== row) return;                              // the ★ inside answers Enter for itself
-                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); pick(); }
                 else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(row, e.key === 'ArrowDown' ? 1 : -1); }
             };
             list.appendChild(row);

@@ -156,11 +156,12 @@ function pump() {
     var wait = Math.max(0, (bf.last || 0) + REQ_GAP_MS - Date.now(), bf.pauseUntil - Date.now(), CF.netWait(FAPI));   // Binance's ban (429/418) first
     bf.timer = setTimeout(function () {
         bf.timer = 0;
+        if (!E.users || E.histUsers === 0) return;
         var job = bf.q.shift(); if (!job) return;
         bf.busy = true; bf.cur = job; bf.last = Date.now();
-        var gen = E.gen, sym = E.sym;
+        var gen = E.gen, hgen = E.histGen || 0, sym = E.sym;
         getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + sym + '&fromId=' + job.from + '&limit=' + Math.min(1000, job.to - job.from + 1)).then(function (rows) {
-            if (gen !== E.gen || !Array.isArray(rows)) return;
+            if (gen !== E.gen || hgen !== (E.histGen || 0) || E.histUsers === 0 || !Array.isArray(rows)) return;
             var t0 = Infinity, t1 = -Infinity, n = 0;
             rows.forEach(function (d) {
                 if (d.a < job.from || d.a > job.to || isCovered(d.a)) return;
@@ -176,7 +177,7 @@ function pump() {
             if (rows.length && +rows[0].T < histFloor()) dropOlder(job.from);
             CF.redraw(); CF.scheduleLegend();
         }).catch(function (err) {
-            if (gen === E.gen) {
+            if (gen === E.gen && hgen === (E.histGen || 0) && E.histUsers !== 0) {
                 if (err && err.status === 451) { bf.q = []; bf.done = bf.total = 0; return; }
                 if (typeof navigator !== 'undefined' && navigator.onLine === false) {
                     bf.q.push(job); bf.q.sort(function (p, q) { return q.to - p.to; });
@@ -192,8 +193,9 @@ function pump() {
                 }
             }
         }).then(function () {
+            if (gen !== E.gen || hgen !== (E.histGen || 0)) return;
             bf.busy = false; bf.cur = null;
-            if (gen === E.gen) { if (!bf.q.length) { bf.done = bf.total = 0; saveSoon(); CF.scheduleLegend(); } pump(); }
+            if (E.histUsers !== 0) { if (!bf.q.length) { bf.done = bf.total = 0; saveSoon(); CF.scheduleLegend(); } pump(); }
         });
     }, wait);
 }
@@ -211,11 +213,11 @@ function startHistory(firstLive) {
     if (E.histInFlight || E.histUsers === 0 || CF.secs() >= 14400 || Date.now() < (E.histRetryAt || 0)) return;
     E.histStarted = true;
     E.histInFlight = true;
-    var gen = E.gen, from = histFloor();
+    var gen = E.gen, hgen = E.histGen || 0, from = histFloor();
     getJson(FAPI + '/fapi/v1/aggTrades?symbol=' + E.sym + '&startTime=' + from + '&limit=1').then(function (r) {
-        if (gen === E.gen) E.histInFlight = false;
-        if (gen !== E.gen || !Array.isArray(r) || !r.length) return;
-        var cur = r[0].a, end = firstLive - 1;
+        if (gen === E.gen && hgen === (E.histGen || 0)) E.histInFlight = false;
+        if (gen !== E.gen || hgen !== (E.histGen || 0) || E.histUsers === 0 || !Array.isArray(r) || !r.length) return;
+        var cur = r[0].a, end = (E.liveLast || firstLive) - 1;
         var busy = E.cov.map(function (rg) { return { a0: rg.a0, a1: rg.a1 }; });
         for (var qi = 0; qi < E.bf.q.length; qi++) busy.push({ a0: E.bf.q[qi].from, a1: E.bf.q[qi].to });
         if (E.bf.cur) busy.push({ a0: E.bf.cur.from, a1: E.bf.cur.to });
@@ -226,7 +228,7 @@ function startHistory(firstLive) {
             cur = Math.max(cur, rg.a1 + 1);
         });
         if (cur <= end) queueIds(cur, end);
-    }).catch(function () { if (gen === E.gen) { E.histInFlight = false; E.histStarted = false; E.histRetryAt = Date.now() + 30000; } /* transient failure: retry later */ });
+    }).catch(function () { if (gen === E.gen && hgen === (E.histGen || 0)) { E.histInFlight = false; E.histStarted = false; E.histRetryAt = Date.now() + 30000; } /* transient failure: retry later */ });
 }
 
 // ---- IndexedDB -------------------------------------------------------------------------------------------------------
@@ -412,7 +414,8 @@ function engineRelease(history) {
     if (history) {
         E.histUsers = Math.max(0, (E.histUsers || 0) - 1);
         if (E.histUsers === 0) {
-            clearTimeout(E.bf.timer); E.bf.timer = 0; E.bf.q = []; E.bf.cur = null; E.bf.done = E.bf.total = 0;
+            E.histGen = (E.histGen || 0) + 1;
+            clearTimeout(E.bf.timer); E.bf.timer = 0; E.bf.busy = false; E.bf.q = []; E.bf.cur = null; E.bf.done = E.bf.total = 0;
             E.histStarted = false; E.histInFlight = false;
             CF.scheduleLegend();
         }
@@ -603,8 +606,10 @@ function lastLabel() {
     if (col !== fp.plc) { fp.plc = col; fp.plcSeries = col ? ms : null; ms.applyOptions({ priceLineColor: col }); }
 }
 CF.onData(function (kind) {
-    if (kind === 'all' && fp.on) fpSync(false);
-    else if (fp.active) {
+    if (kind === 'all') {
+        if (fp.on) fpSync(false);
+        else if (E.histUsers > 0 && E.liveFirst && !E.histStarted && CF.secs() < 14400) startHistory(E.liveLast || E.liveFirst);
+    } else if (fp.active) {
         var cs = CF.candles(), c = cs[cs.length - 1], lu = c ? (c.close >= c.open ? 1 : 0) : -1;
         if (lu !== fp.lastUp && fp.tc && fp.tc.on[cs.length - 1]) fpSync(false);
         else lastLabel();
@@ -1273,7 +1278,7 @@ function xApply() {
 }
 
 // ---- the other exchanges' CVD: taker buys and sells per minute and exchange (coins and dollars), kept 48 hours -----------
-var XC = { sym: null, min: new Map(), dirty: new Set(), saveT: 0, lo: Infinity, hi: -Infinity, loading: false };
+var XC = { sym: null, gen: 0, min: new Map(), dirty: new Set(), saveT: 0, lo: Infinity, hi: -Infinity, loading: false };
 var xdbP = null;
 function xdb() {
     if (xdbP) return xdbP;
@@ -1281,7 +1286,7 @@ function xdb() {
         try {
             var r = indexedDB.open('cf_xcvd', 1);
             r.onupgradeneeded = function () { if (!r.result.objectStoreNames.contains('min')) r.result.createObjectStore('min'); };
-            r.onsuccess = function () { var d = r.result; d.onversionchange = function () { d.close(); xdbP = null; }; res(d); };
+            r.onsuccess = function () { var d = r.result; d.onversionchange = function () { d.close(); xdbP = null; }; d.onclose = function () { xdbP = null; }; res(d); };
             r.onerror = r.onblocked = function () { xdbP = null; res(null); };
         } catch (e) { xdbP = null; res(null); }
     });
@@ -1292,17 +1297,18 @@ function xcSpan(mt) { if (mt < XC.lo) XC.lo = mt; if (mt > XC.hi) XC.hi = mt; }
 function xcOpen(sym) {
     if (XC.sym === sym) return;
     xcSave();
+    var gen = ++XC.gen;
     XC.sym = sym; XC.min = new Map(); XC.dirty = new Set(); XC.lo = Infinity; XC.hi = -Infinity; XC.loading = true;
     var cut = xcCut();
     xdb().then(function (d) {
-        if (!d || XC.sym !== sym) { if (XC.sym === sym) XC.loading = false; return; }
+        if (!d || XC.gen !== gen) { if (XC.gen === gen) XC.loading = false; return; }
         try {
             var tx = d.transaction('min', 'readwrite'), got = 0;
             tx.objectStore('min').openCursor(IDBKeyRange.bound(keyOf(sym, '0000000000'), keyOf(sym, '9999999999'))).onsuccess = function (e) {
                 var c = e.target.result; if (!c) return;
                 var mt = +String(c.key).split('|')[1];
                 if (mt < cut) c.delete();
-                else if (XC.sym === sym && c.value) {
+                else if (XC.gen === gen && c.value) {
                     // a minute that is also live again (left and came back within it): the two halves add up
                     var m = XC.min.get(mt), v = c.value;
                     if (!m) { XC.min.set(mt, v); xcSpan(mt); }
@@ -1312,13 +1318,13 @@ function xcOpen(sym) {
                 c.continue();
             };
             tx.oncomplete = function () {
-                if (XC.sym !== sym) return;
+                if (XC.gen !== gen) return;
                 XC.loading = false;
                 if (got) xcChanged();
                 if (XC.dirty.size && !XC.saveT) XC.saveT = setTimeout(xcSave, 30000);
             };
-            tx.onerror = function () { if (XC.sym === sym) XC.loading = false; };
-        } catch (e) { if (XC.sym === sym) XC.loading = false; /* storage gone: live trades still add up */ }
+            tx.onerror = function () { if (XC.gen === gen) XC.loading = false; };
+        } catch (e) { if (XC.gen === gen) XC.loading = false; /* storage gone: live trades still add up */ }
     });
 }
 function xcAdd(src, T, p, q, buy) {
