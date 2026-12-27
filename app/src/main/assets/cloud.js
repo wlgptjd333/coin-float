@@ -776,7 +776,8 @@ pollOn();
 // token refresh (signed in again at the next visit), and after a deletion wrote documents into the account just emptied.
 // A tab now follows the others: signed out there, signed out here; another account there, that account here.
 if (!hasNativeAuth && typeof window.addEventListener === 'function') window.addEventListener('storage', function (e) {
-    if (e.storageArea !== localStorage || (e.key != null && e.key !== SESSION_KEY)) return;
+    var ls; try { ls = typeof localStorage !== 'undefined' ? localStorage : null; } catch (err) { ls = null; }
+    if (!ls || e.storageArea !== ls || (e.key != null && e.key !== SESSION_KEY)) return;
     var next = lsGet(SESSION_KEY);
     if (!(next && next.uid && next.refresh)) next = null;
     if (next && session && next.uid === session.uid) { session.refresh = next.refresh; session.email = next.email || session.email; return; }

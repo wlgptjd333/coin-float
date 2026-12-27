@@ -24,7 +24,7 @@ function openDrawingList() {
     var rows = [];
     if (!DR.list.length) rows.push(noteRow('그린 것이 없어요. 왼쪽 도구로 그려 보세요.'));
     DR.list.slice().reverse().forEach(function (d) {
-        var r = document.createElement('div'); r.className = 'row-opt';
+        var r = document.createElement('div'); r.className = 'row-opt'; if (r.setAttribute) r.setAttribute('role', 'button'); r.tabIndex = 0;
         var info = d.type === 'hline' || d.type === 'hray' ? fmtPrice(d.a.price) : d.type === 'text' ? String(d.text || '').split('\n')[0].slice(0, 18) : crosshairTimeFmt(d.a.time);
         r.innerHTML = '<span style="flex:1;min-width:0"><span style="color:' + escHtml(drawingColor(d)) + '">●</span> ' + escHtml(DR_NAMES[d.type] || TOOL_NAME[d.type] || d.type) + '<small>' + escHtml(info) + '</small></span>' +
             '<button class="tag lk" aria-label="잠금">' + (d.lock ? '🔒' : '🔓') + '</button><button class="tag ey" aria-label="보이기">' + (d.hide ? '숨김' : '보임') + '</button><button class="tag rm down" aria-label="삭제">✕</button>';

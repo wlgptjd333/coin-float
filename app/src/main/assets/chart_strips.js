@@ -179,7 +179,13 @@ function stripClock() {
     msSet('ms_fcd', Math.floor(s / 3600) + ':' + pad2(Math.floor(s / 60) % 60) + ':' + pad2(s % 60));
 }
 function toggleStrip() { setCfg('chart', 'stats', !S('chart').stats); }
-['top_price', 'top_chg'].forEach(function (id) { var e = $(id); if (e) e.onclick = toggleStrip; });
+['top_price', 'top_chg'].forEach(function (id) {
+    var e = $(id); if (!e) return;
+    if (e.setAttribute) e.setAttribute('role', 'button');
+    e.tabIndex = 0;
+    e.onclick = toggleStrip;
+    if (e.addEventListener) e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleStrip(); } });
+});
 function setDayChange(pct) {
     var el = $('top_chg'); if (!el) return;
     var ok = pct != null && isFinite(pct), txt = ok ? (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%' : '';

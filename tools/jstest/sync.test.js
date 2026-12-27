@@ -10,7 +10,7 @@ var load = require('./load');
 var SYNCED = ['alertProfileInitV129', 'alertProfiles', 'alertsDev', 'liqCountV200', 'defaultsV200', 'resetAt', 'cfg', 'cfgTpl', 'cfgTplCur', 'compare', 'compareCol', 'curAlertProfile',
     'curIndProfile', 'dr.', 'drHidden', 'drTpl', 'ind', 'indFav', 'indHidden', 'indProfileInitV129', 'indSets', 'ivFav', 'magnet',
     'paneLay', 'theses', 'type', 'watch', 'web.fav'];
-var DEVICE = ['barSpacing', 'domShut', 'domTab', 'heatIdx', 'indPrev', 'indTab', 'interval', 'legendOpen', 'liq.', 'liq.m.', 'noSpot',
+var DEVICE = ['barSpacing', 'domShut', 'domTab', 'heatIdx', 'indPrev', 'indTab', 'interval', 'legendOpen', 'liq.', 'liq.idx', 'liq.m.', 'noSpot',
     'ofBin', 'ofTicks', 'rail', 'railCur', 'sheetH', 'web.last', 'web.sort'];
 
 function J(v) { return JSON.stringify(v); }

@@ -167,10 +167,10 @@ function emaLast(close, len) {
     for (i = len; i < close.length; i++) e = e + a * (close[i] - e);
     return e;
 }
-function analyze4hGuard(k4) {
+function analyze4hGuard(k4, qWin) {
     var g = { ema200_4h: null, rsi4h: null, buyThrust4h: null, sellClimax4h: null, exhLow4h: null, deltaBreakDown4h: null, bigVol4h: null, barTime4h: 0 };
     if (!Array.isArray(k4) || k4.length < 60) return g;
-    var c4 = k4.length - 1, closes4 = [], dps4 = [], j;
+    var c4 = k4.length - 1, closes4 = [], dps4 = [], j, qw = qWin || 300;
     g.barTime4h = +k4[c4 - 1][0] || 0;
     for (j = 0; j < c4; j++) {
         closes4.push(+k4[j][4]);
@@ -179,13 +179,13 @@ function analyze4hGuard(k4) {
     }
     g.ema200_4h = emaLast(closes4, 200);
     g.rsi4h = rsi(closes4, 14);
-    var qEnd = c4 - 2, qArr = dps4.slice(0, qEnd).sort(function (a, b) { return a - b; });
-    var lo10 = null, hi90 = null;
-    if (qArr.length >= 30) {
-        var a10 = qArr[Math.floor((qArr.length - 1) * 0.10)], a90 = qArr[Math.floor((qArr.length - 1) * 0.90)];
-        if (a90 > a10 + 1e-6) { lo10 = a10; hi90 = a90; }
-    }
     for (var bi = c4 - 1; bi >= Math.max(20, c4 - 2); bi--) {
+        var qArr = dps4.slice(Math.max(0, bi - qw), bi).sort(function (a, b) { return a - b; });
+        var lo10 = null, hi90 = null;
+        if (qArr.length >= 30) {
+            var a10 = qArr[Math.floor((qArr.length - 1) * 0.10)], a90 = qArr[Math.floor((qArr.length - 1) * 0.90)];
+            if (a90 > a10 + 1e-6) { lo10 = a10; hi90 = a90; }
+        }
         var row4 = k4[bi], op4 = +row4[1], hi4 = +row4[2], lo4 = +row4[3], cl4 = +row4[4], vol4 = +row4[5], dp4 = dps4[bi];
         var hi20 = -Infinity, lo20 = Infinity, vSum20 = 0;
         for (j = bi - 20; j < bi; j++) {
@@ -197,7 +197,8 @@ function analyze4hGuard(k4) {
         var vAvg20 = vSum20 / 20, vr4 = vAvg20 > 0 ? vol4 / vAvg20 : 0;
         var rng4 = op4 > 0 ? (hi4 - lo4) / op4 * 100 : 0;
         var lw4 = hi4 > lo4 ? (cl4 - lo4) / (hi4 - lo4) : 0;
-        var rsiB = rsi(closes4.slice(0, bi + 1), 14);
+        var rsiB = bi === c4 - 1 ? g.rsi4h : rsi(closes4.slice(0, bi + 1), 14);
+        var emaB = bi === c4 - 1 ? g.ema200_4h : emaLast(closes4.slice(0, bi + 1), 200);
         var ago = c4 - 1 - bi;
         if (bi === c4 - 1 && vr4 >= 4.0 && op4 > 0 && Math.abs(cl4 - op4) / op4 * 100 >= 0.2) {
             g.bigVol4h = { dir: cl4 >= op4 ? 1 : -1, vRatio: vr4, t: +row4[0] };
@@ -211,7 +212,7 @@ function analyze4hGuard(k4) {
         if (!g.exhLow4h && lo4 < lo20 && vr4 >= 3.0 && rng4 >= 2.0 && lw4 >= 0.4 && rsiB != null && rsiB < 35) {
             g.exhLow4h = { vRatio: vr4, wick: lw4, rsi: rsiB, barsAgo: ago, t: +row4[0] };
         }
-        if (!g.deltaBreakDown4h && lo10 != null && cl4 < lo20 && dp4 < 0 && dp4 <= lo10 && g.ema200_4h != null && cl4 < g.ema200_4h) {
+        if (!g.deltaBreakDown4h && lo10 != null && cl4 < lo20 && dp4 < 0 && dp4 <= lo10 && emaB != null && cl4 < emaB) {
             g.deltaBreakDown4h = { dp: dp4, barsAgo: ago, t: +row4[0] };
         }
     }
@@ -289,7 +290,7 @@ function briefData(sym, forceRefresh) {
         // 1d delta breakdown + EMA200 below -> soft counter-trend caution (edge.js ok:false, so not a hard block)
         d.deltaBreakDown1d = null;
         if (Array.isArray(k1d) && k1d.length >= 210) {
-            var g1d = analyze4hGuard(k1d);
+            var g1d = analyze4hGuard(k1d, 150);
             if (g1d.deltaBreakDown4h) d.deltaBreakDown1d = g1d.deltaBreakDown4h;
         }
         // 7-year measured edge meter (edge.js): verified signals on the closed 4h / 12h / 1d candles and the forming ones
@@ -485,11 +486,11 @@ function gradeTheses(onUpdate) {
                 if (openT > t24h) break;
                 // Only grade ATR hit on bars that opened at/after entry so pre-entry wicks never count.
                 if (!hit && openT >= t.at) hit = race(hi, lo, cl);
-                if (r1h == null && closeT >= t1h && now >= t1h) r1h = ((cl / t.px - 1) * 100) * sign;
-                if (r4h == null && closeT >= t4h && now >= t4h) r4h = ((cl / t.px - 1) * 100) * sign;
-                if (r24h == null && closeT >= t24h && now >= t24h) r24h = ((cl / t.px - 1) * 100) * sign;
+                if (r1h == null && closeT >= t1h && now >= closeT) r1h = ((cl / t.px - 1) * 100) * sign;
+                if (r4h == null && closeT >= t4h && now >= closeT) r4h = ((cl / t.px - 1) * 100) * sign;
+                if (r24h == null && closeT >= t24h && now >= closeT) r24h = ((cl / t.px - 1) * 100) * sign;
             }
-            if (now >= t24h) done = true;
+            if (r24h != null || now >= t24h + 24 * 3600000) done = true;
             updates[t.id] = { r1h: r1h, r4h: r4h, r24h: r24h, hit: hit, done: done };
             return r1h !== t.r1h || r4h !== t.r4h || r24h !== t.r24h || hit !== t.hit || done !== t.done;
         });
