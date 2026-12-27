@@ -144,7 +144,8 @@ test('web: a coin typed into the address by hand (?s=eth) or a broken one opens 
 
 test('web: a return visit does not download the first 1,500 candles that the chart\'s saved copy replaces', async () => {
   // the full page takes a phone's round trip; the saved copy is read from this browser at once
-  const o = await open({ wait: 50, latency: url => /limit=1500/.test(url) ? 400 : 0 });
+  const now = Math.floor(Date.now() / 36e5) * 36e5;
+  const o = await open({ wait: 50, now: () => now, latency: url => /limit=1500/.test(url) ? 400 : 0 });
   try {
     const base = o.page.url().split('?')[0], ev = [];
     const mine = u => /klines\?symbol=ETHUSDT&interval=1h&limit=1500$/.test(u);  // web.js's request (no time bounds)
