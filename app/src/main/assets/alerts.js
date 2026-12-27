@@ -243,12 +243,17 @@ function showEvent(e) {
     CF.closeSheet();
     goEvent = e; goUntil = Date.now() + 15000;
     if (e.symbol === CF.symbol() && e.interval === CF.interval()) { jumpToEvent(); return; }
-    if (e.interval !== CF.interval()) CF.changeInterval(e.interval);
     if (e.symbol !== CF.symbol()) {
         // in the app the header above the chart has to follow, so the app does the switch
-        if (B && typeof B.pickSymbol === 'function') B.pickSymbol(e.symbol);
-        else window.loadSymbol(e.symbol);
+        if (B && typeof B.pickSymbol === 'function') {
+            if (e.interval !== CF.interval()) CF.changeInterval(e.interval);
+            B.pickSymbol(e.symbol);
+        } else {
+            window.loadSymbol(e.symbol, null, e.interval !== CF.interval() ? e.interval : '');
+        }
+        return;
     }
+    if (e.interval !== CF.interval()) CF.changeInterval(e.interval);
 }
 // a notification: "BTC 5분 · 거래량 4.5배" over "+0.52% · 96,821.2", "마감 전 · " first on a candle still forming
 // (the app's AlertNotifier.contentTitle / contentText write the same)
@@ -1384,13 +1389,21 @@ function webLiveSocket(name, gen, url, onOpen, onMsg) {
     ws.onmessage = function (e) {
         if (gen !== v.gen) return;
         ws.cfAt = Date.now();
-        v.quiet = v.lastMsg ? ws.cfAt - v.lastMsg : 0; v.lastMsg = ws.cfAt;      // a long quiet: the computer slept
+        v.quiet = v.lastMsg ? ws.cfAt - v.lastMsg : 0;
+        if (v.quiet > 10000) v.wokeAt = ws.cfAt;
+        v.lastMsg = ws.cfAt;      // a long quiet: the computer slept
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         onMsg(m);
     };
     // the wait between reconnects starts over only after a socket that lasted (a server that takes a frame and closes
     // the socket again used to be reconnected every 3 s, each time with a history download per coin)
-    ws.onclose = function () { if (gen !== v.gen) return; if (ws.cfOpen && Date.now() - ws.cfOpen > 60000) v.wait = 3000; webLiveRetry(name); };
+    ws.onclose = function () {
+        if (gen !== v.gen) return;
+        clearInterval(v.ping); v.ping = 0;
+        if (v.sock === ws) v.sock = null;
+        if (ws.cfOpen && Date.now() - ws.cfOpen > 60000) v.wait = 3000;
+        webLiveRetry(name);
+    };
 }
 function webLiveRetry(name) {
     var v = wl.v[name];
@@ -1431,11 +1444,12 @@ function webLiveCandle(f, bar, closed) {
     if (f.forming && bar.t > f.forming.t) {
         // after a sleep the last update of the old candle may be minutes before its close: not a closed candle to keep
         // (the close frame was missed). The history is asked for instead; until it comes, nothing is checked.
-        if (wl.v[webVenue(f.sym)].quiet > 10000) { f.forming = null; webLiveHistory(f); }
+        var v = wl.v[webVenue(f.sym)];
+        if (v.quiet > 10000 || (v.wokeAt && f.formingAt < v.wokeAt)) { f.forming = null; webLiveHistory(f); }
         else webLiveClosed(f, f.forming);
     }
     if (closed) { webLiveClosed(f, bar); f.forming = null; return; }      // the check at the close covers it
-    f.forming = bar;
+    f.forming = bar; f.formingAt = Date.now();
     var now = Date.now(), n = f.bars ? f.bars.length : 0;
     if (now - f.evalAt < 700) return;
     f.evalAt = now;

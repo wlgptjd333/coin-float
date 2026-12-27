@@ -370,7 +370,7 @@ function engineUse(history) {
     if (++E.users > 1) return;
     E.histStarted = false;
     var sym = CF.symbol(), gen = ++E.gen;
-    E.sym = sym; E.min = new Map(); E.lo = Infinity; E.hi = -Infinity; E.cov = []; E.liveR = null; E.ver++; E.szVer = (E.szVer || 0) + 1; E.liveFirst = E.liveLast = 0; E.dirty = new Set(); sizeChan = {};
+    E.sym = sym; E.tick = 0; E.min = new Map(); E.lo = Infinity; E.hi = -Infinity; E.cov = []; E.liveR = null; E.ver++; E.szVer = (E.szVer || 0) + 1; E.liveFirst = E.liveLast = 0; E.dirty = new Set(); sizeChan = {};
     E.bf = { q: [], cur: null, busy: false, timer: 0, done: 0, total: 0, pauseUntil: 0 };
     tickFor(sym).then(function (tick) {
         if (gen !== E.gen) return;
@@ -409,6 +409,7 @@ function engineRelease(history) {
     clearTimeout(E.bf.timer); E.bf.timer = 0; E.bf.q = []; E.bf.cur = null;
     sizeFlush('l'); if (sizeT) sizeT.cancel();
     save();
+    E.tick = 0; E.sym = null;
     E.liveR = null;
     E.histInFlight = false;
     E.gen++;
@@ -568,7 +569,7 @@ function fpSync(force) {
         fp.lastVer = E.ver; fp.lastVis = vk;
     }
     if (fpScan() || force || palChanged) {
-        var tints = fpTints(), key = pal + '|' + Object.keys(tints).join(',');
+        var tints = fpTints(), ks = Object.keys(tints), key = ks.length ? pal + '|' + ks.join(',') : '';
         if (key !== fp.tintKey || force || palChanged) { fp.tintKey = key; CF.barTint('fp', tints, CF.symbol() + '|' + CF.interval()); }
     }
     lastLabel();
@@ -615,6 +616,7 @@ function paintFpText(ctx, w, h) {
     var w10 = ctx.measureText('8888').width;                             // width of four digits at 10px
     fs = Math.floor(Math.min(fs, 10 * room / w10));
     var numbers = fs >= 7;
+    var upTxt = CF.legCol ? CF.legCol(UP()) : UP(), dnTxt = CF.legCol ? CF.legCol(DOWN()) : DOWN();
     ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     for (var i = vis.a; i <= vis.z; i++) {
         var c = cs[i], cl = cells(c.time, candleEnd(i), srcs); if (!cl || !cl.rows.size) continue;
@@ -635,13 +637,13 @@ function paintFpText(ctx, w, h) {
             var y = CF.yOf((j + 0.5) * step); if (y == null || y < -10 || y > h + 10) continue;
             if (cfg.mode === 'split') {
                 ctx.textAlign = 'right'; ctx.font = (sImb ? '700 ' : '') + fs + 'px ui-monospace, monospace';
-                ctx.fillStyle = sImb ? DOWN() : CF.hexA(CF.C.ink, 0.82); ctx.fillText(fmtQ(v[1]), x - 2, y);
+                ctx.fillStyle = sImb ? dnTxt : CF.hexA(CF.C.ink, 0.82); ctx.fillText(fmtQ(v[1]), x - 2, y);
                 ctx.textAlign = 'left'; ctx.font = (bImb ? '700 ' : '') + fs + 'px ui-monospace, monospace';
-                ctx.fillStyle = bImb ? UP() : CF.hexA(CF.C.ink, 0.82); ctx.fillText(fmtQ(v[0]), x + 2, y);
+                ctx.fillStyle = bImb ? upTxt : CF.hexA(CF.C.ink, 0.82); ctx.fillText(fmtQ(v[0]), x + 2, y);
             } else {
                 var val = cfg.mode === 'delta' ? v[0] - v[1] : v[0] + v[1];
                 ctx.textAlign = 'center'; ctx.font = ((bImb || sImb) ? '700 ' : '') + fs + 'px ui-monospace, monospace';
-                ctx.fillStyle = cfg.mode === 'delta' ? (val >= 0 ? UP() : DOWN()) : CF.hexA(CF.C.ink, 0.85);
+                ctx.fillStyle = cfg.mode === 'delta' ? (val >= 0 ? upTxt : dnTxt) : CF.hexA(CF.C.ink, 0.85);
                 ctx.fillText((cfg.mode === 'delta' && val > 0 ? '+' : '') + fmtQ(val), x, y);
             }
         }
@@ -656,11 +658,11 @@ function paintFpText(ctx, w, h) {
         });
         if (cfg.sum && cw >= 30) {
             var yl = CF.yOf(Math.min(c.low, lo * step)); if (yl == null || yl > h - 12) continue;
-            var d = cl.bq - cl.sq;
-            ctx.font = '600 ' + Math.min(10, fs) + 'px ui-monospace, monospace'; ctx.textAlign = 'center';
+            var d = cl.bq - cl.sq, sumFs = Math.max(8, Math.min(10, Math.floor(10 * (cw - 4) / w10)));
+            ctx.font = '600 ' + sumFs + 'px ui-monospace, monospace'; ctx.textAlign = 'center';
             ctx.lineWidth = 3; ctx.strokeStyle = CF.C.halo;
             var t1 = (d >= 0 ? '+' : '') + fmtQ(d), t2 = fmtQ(cl.bq + cl.sq);
-            ctx.strokeText(t1, x, yl + 9); ctx.fillStyle = d >= 0 ? UP() : DOWN(); ctx.fillText(t1, x, yl + 9);
+            ctx.strokeText(t1, x, yl + 9); ctx.fillStyle = d >= 0 ? upTxt : dnTxt; ctx.fillText(t1, x, yl + 9);
             ctx.strokeText(t2, x, yl + 20); ctx.fillStyle = CF.hexA(CF.C.inkDim, 0.9); ctx.fillText(t2, x, yl + 20);
             if (cl.cover < 0.98) { ctx.strokeText('일부', x, yl + 31); ctx.fillStyle = CF.C.goldInk; ctx.fillText('일부', x, yl + 31); }
         }
@@ -763,7 +765,7 @@ CF.defineSettings('dom', {
 var dom = { on: false, el: null, cv: null, list: null, tab: LS.get('domTab', 'book'), shut: LS.get('domShut', false), orders: [], pend: null, ver: -1, tver: 0, over: 0, tapeDrawn: -1, w: 0, h: 0, sizeDirty: true, timer: 0, timerMs: 0, fastOn: false, trCache: null };
 var STEP_NICE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500, 5000, 10000];
 function domStep() {
-    var c = CF.S('dom'), q = FL.Book.quotes(), t = E.tick || Math.pow(10, -CF.precision());
+    var c = CF.S('dom'), q = FL.Book.quotes(), t = (E.sym === CF.symbol() && E.tick) ? E.tick : Math.pow(10, -CF.precision());
     if (c.step !== 'auto') return t * (+c.step || 1);
     var p = q ? q.bid : 0, want = p * 0.00005;                          // about 0.005 % of the price per row (BTC: $5)
     for (var i = 0; i < STEP_NICE.length; i++) if (t * STEP_NICE[i] >= want) return +(t * STEP_NICE[i]).toPrecision(6);
@@ -879,7 +881,7 @@ function domDraw(force) {
     if (dom.tab === 'tape') { tapeDraw(force); return; }
     var B = FL.Book;
     if (!B.has) return;
-    if (!force && B.ver === dom.ver && dom.tver === dom.tverDrawn) return;
+    if (!force && !dom.sizeDirty && B.ver === dom.ver && dom.tver === dom.tverDrawn) return;
     dom.ver = B.ver; dom.tverDrawn = dom.tver;
     var cv = dom.cv, dpr = window.devicePixelRatio || 1;
     if (dom.sizeDirty || !dom.w || !dom.h) {
@@ -889,8 +891,9 @@ function domDraw(force) {
     }
     var W = dom.w, H = dom.h;
     if (W < 20 || H < 40) return;
-    if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
-    var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    var cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
+    var ctx = cv.getContext('2d'); ctx.setTransform(cw / W, 0, 0, ch / H, 0, 0); ctx.clearRect(0, 0, W, H);
     var cfg = CF.S('dom'), q = B.quotes(); if (!q) return;
     var step = domStep(), rowH = 17, midH = 30, GH = 18, n = Math.max(3, Math.floor((H - midH - GH) / 2 / rowH));
     var a0 = Math.ceil(q.ask / step - 1e-9), b0 = Math.floor(q.bid / step + 1e-9);

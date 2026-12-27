@@ -115,16 +115,23 @@ object Reconnect {
  */
 class RateLimitGate(private val clock: () -> Long = { System.currentTimeMillis() }) {
     @Volatile
-    private var until = 0L
+    private var hold: Pair<Long, Long>? = null
 
-    fun remainingMs(): Long = (until - clock()).coerceAtLeast(0L)
+    fun remainingMs(): Long {
+        val h = hold ?: return 0L
+        val now = clock()
+        return if (now in h.first until h.second) h.second - now else 0L
+    }
 
     /** Records an answer; only 429 and 418 close the gate. */
     fun note(code: Int, retryAfter: String?) {
         val wait = retryAfterMs(code, retryAfter)
         if (wait <= 0L) return
-        val next = clock() + wait
-        if (next > until) until = next
+        val now = clock()
+        val next = now + wait
+        val cur = hold
+        val curUntil = if (cur != null && now in cur.first until cur.second) cur.second else Long.MIN_VALUE
+        if (next > curUntil) hold = now to next
     }
 
     /** Throws [RateLimitedException] while the gate is closed. */

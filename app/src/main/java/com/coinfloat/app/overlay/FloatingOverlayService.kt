@@ -157,7 +157,8 @@ class FloatingOverlayService : Service() {
                     pulseKick.receive()
                     continue
                 }
-                val start = System.currentTimeMillis()
+                val wallStart = System.currentTimeMillis()
+                val monoStart = android.os.SystemClock.elapsedRealtime()
                 feedPulseOpen = true
                 syncFeed()
                 val symbols = settingsRepository.settingsFlow.value.overlaySymbols
@@ -167,18 +168,18 @@ class FloatingOverlayService : Service() {
                 var stopped = false
                 while (true) {
                     if (idle()) { stopped = true; break }     // the screen went off (or the app came up) mid-pulse
-                    val now = System.currentTimeMillis()
+                    val monoNow = android.os.SystemClock.elapsedRealtime()
                     val connected = marketDataRepository.connectionState.value == ConnectionState.CONNECTED
-                    if (connected && connectedAt == 0L) connectedAt = now
-                    val heard = symbols.all { marketDataRepository.heardSince(it, start) } && (!miniChartOpen || lastKlineAt >= start)
-                    if (heard || (connectedAt > 0L && now - connectedAt >= PULSE_QUIET_GRACE_MS) || now - start >= PULSE_OPEN_MAX_MS) break
+                    if (connected && connectedAt == 0L) connectedAt = monoNow
+                    val heard = symbols.all { marketDataRepository.heardSince(it, wallStart) } && (!miniChartOpen || lastKlineAt >= wallStart)
+                    if (heard || (connectedAt > 0L && monoNow - connectedAt >= PULSE_QUIET_GRACE_MS) || monoNow - monoStart >= PULSE_OPEN_MAX_MS) break
                     delay(100L)
                 }
                 if (!stopped) pulseHealthy.value = connectedAt > 0L
                 feedPulseOpen = false
                 syncFeed()
                 if (stopped) continue
-                val rest = (pulseMs - (System.currentTimeMillis() - start)).coerceAtLeast(PULSE_MIN_REST_MS)
+                val rest = (pulseMs - (android.os.SystemClock.elapsedRealtime() - monoStart)).coerceIn(PULSE_MIN_REST_MS, pulseMs)
                 kotlinx.coroutines.withTimeoutOrNull(rest) { pulseKick.receive() }
             }
         }
@@ -772,6 +773,7 @@ class FloatingOverlayService : Service() {
                 }
                 // a feed that waited for a network and was not reconnected above (the same network back) connects now
                 marketDataRepository.resumeAfterNetwork()
+                com.coinfloat.app.alerts.LiveAlertMonitor.resumeAfterNetwork()
                 if (wasOffline) pulseKick.trySend(Unit)        // pulse mode: prices now, not at the end of the rest
             }
 
