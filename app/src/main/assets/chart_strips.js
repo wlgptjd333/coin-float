@@ -100,7 +100,7 @@ function kimchiWith(sym, b) {
         var p = (krw / (here * fx) - 1) * 100, el = $('ms_kp');
         msSet('ms_kpv', (p >= 0 ? '+' : '') + p.toFixed(2) + '%');
         if (el) el.title = '업비트 원화 가격과 해외 가격 × 환율 ' + Math.round(fx).toLocaleString('en-US') + '원의 차이' +
-            (usdt && +usdt.trade_price > 0 ? ' · 업비트 테더(' + Math.round(+usdt.trade_price).toLocaleString('en-US') + '원) 기준 ' + ((krw / (here * +usdt.trade_price) - 1) * 100).toFixed(2) + '%' : '');
+            (usdt && +usdt.trade_price > 0 ? ' · 업비트 테더 ' + Math.round(+usdt.trade_price).toLocaleString('en-US') + '원 기준 ' + ((krw / (here * +usdt.trade_price) - 1) * 100).toFixed(2) + '%' : '');
         msShow('ms_kp', true);
     }, function () { /* keep last value */ });
     clearTimeout(kp.timer);

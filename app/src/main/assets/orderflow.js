@@ -200,7 +200,7 @@ function dropOlder(below) {
 }
 // what is missing between the start of the history window and the first live trade, minus what the phone already has or already queued
 function startHistory(firstLive) {
-    if (E.histInFlight || CF.secs() >= 14400) return;
+    if (E.histInFlight || CF.secs() >= 14400 || Date.now() < (E.histRetryAt || 0)) return;
     E.histStarted = true;
     E.histInFlight = true;
     var gen = E.gen, from = histFloor();
@@ -218,7 +218,7 @@ function startHistory(firstLive) {
             cur = Math.max(cur, rg.a1 + 1);
         });
         if (cur <= end) queueIds(cur, end);
-    }).catch(function () { if (gen === E.gen) E.histInFlight = false; /* no history: live trades still fill in */ });
+    }).catch(function () { if (gen === E.gen) { E.histInFlight = false; E.histStarted = false; E.histRetryAt = Date.now() + 30000; } /* transient failure: retry later */ });
 }
 
 // ---- IndexedDB -------------------------------------------------------------------------------------------------------
@@ -555,21 +555,21 @@ function fpTints() {
 }
 function fpSync(force) {
     if (fp.on && E.liveFirst && !E.histStarted && CF.secs() < 14400) startHistory(E.liveFirst);
-    var act = fp.on && fpIsActive(), changed = act !== fp.active;
-    if (changed || force) {
-        fp.active = act;
+    var act = fp.on && fpIsActive(), changed = act !== fp.active, pal = UP() + '|' + DOWN(), palChanged = act && fp.pal !== pal;
+    if (changed || force || palChanged) {
+        fp.active = act; fp.pal = act ? pal : '';
         fp.lastVer = -1; fp.tc = null;
         CF.candleOverride(act ? { borderVisible: true, borderUpColor: UP(), borderDownColor: DOWN() } : null);
     }
     if (!force && !act && !changed && !fp.tintKey) return;
-    if (act && !force) {
-        var cs = CF.candles(), vk = cs.length + ':' + (cs.length ? cs[cs.length - 1].time : 0) + ':' + CF.symbol() + ':' + CF.interval();
+    if (act && !force && !palChanged) {
+        var cs = CF.candles(), vk = cs.length + ':' + (cs.length ? cs[cs.length - 1].time : 0) + ':' + CF.symbol() + ':' + CF.interval() + ':' + pal;
         if (E.ver === fp.lastVer && vk === fp.lastVis) { lastLabel(); return; }
         fp.lastVer = E.ver; fp.lastVis = vk;
     }
-    if (fpScan() || force) {
-        var tints = fpTints(), key = Object.keys(tints).join(',');
-        if (key !== fp.tintKey || force) { fp.tintKey = key; CF.barTint('fp', tints, CF.symbol() + '|' + CF.interval()); }
+    if (fpScan() || force || palChanged) {
+        var tints = fpTints(), key = pal + '|' + Object.keys(tints).join(',');
+        if (key !== fp.tintKey || force || palChanged) { fp.tintKey = key; CF.barTint('fp', tints, CF.symbol() + '|' + CF.interval()); }
     }
     lastLabel();
 }
@@ -607,7 +607,8 @@ function paintFpText(ctx, w, h) {
     if (!fp.active) return;
     var cfg = CF.S('fp'), vis = visibleIdx(); if (!vis || !E.tick) return;
     var cs = CF.candles(), ts = chart.timeScale(), bw = CF.barSpacing(), cw = Math.max(4, bw * 0.86), k = fp.k, step = k * E.tick, srcs = srcKey();
-    var ratio = cfg.ratio / 100, rh0 = Math.abs((CF.yOf(cs[cs.length - 1].close) || 0) - (CF.yOf(cs[cs.length - 1].close + step) || 0));
+    var refP = (cs[vis.z] || cs[cs.length - 1]).close, y0 = CF.yOf(refP), y1 = CF.yOf(refP + step);
+    var ratio = cfg.ratio / 100, rh0 = (y0 != null && y1 != null) ? Math.abs(y0 - y1) : cfg.rowPx;
     // the font is the largest that fits the row height and, for "sell × buy", four characters in half the cell
     var fs = Math.min(11, rh0 - 3), room = cfg.mode === 'split' ? cw / 2 - 4 : cw - 6;
     ctx.font = '10px ui-monospace, monospace';
@@ -945,7 +946,8 @@ function domDraw(force) {
             dom.trCache = { k: trk, b: tBuy, s: tSell, m: tmax };
         }
     }
-    var up = CF.C.up, dn = CF.C.down, dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), TW = cfg.traded ? (W < 120 ? 8 : 16) : 2;
+    var stepStr = step.toFixed(10).replace(/0+$/, ''), stepDot = stepStr.indexOf('.');
+    var up = CF.C.up, dn = CF.C.down, dec = stepDot < 0 ? 0 : stepStr.length - stepDot - 1, TW = cfg.traded ? (W < 120 ? 8 : 16) : 2;
     // price and size must never touch: shrink the digits until the widest price and size fit with a gap, and in a very
     // narrow panel drop the price's leading digits (the middle row keeps the full price)
     var pxW = function (px, f) { ctx.font = '700 ' + f + 'px ui-monospace, monospace'; return ctx.measureText(px).width; };

@@ -13,7 +13,7 @@ function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 function fmtS(v) { return (v < 0 ? '-' : '+') + CF.fmtVol(Math.abs(v)); }
 function fmtUsdS(v) { return (v < 0 ? '-$' : '+$') + CF.fmtVol(Math.abs(v)); }
-function pctS(v, d) { return (v >= 0 ? '+' : '') + v.toFixed(d == null ? 2 : d) + '%'; }
+function pctS(v, d) { var dec = d == null ? 2 : d, n = Math.abs(v) < 0.5 * Math.pow(10, -dec) ? 0 : v; return (n >= 0 ? '+' : '') + n.toFixed(dec) + '%'; }
 function cls(v) { return v > 0 ? 'up' : v < 0 ? 'down' : ''; }
 
 // =====================================================================================================
@@ -739,7 +739,7 @@ function renderBrief(d, base) {
                 if (t.r24h != null) rets.push('24시간 <b class="' + cls(t.r24h) + '">' + pctS(t.r24h, 1) + '</b>');
                 var pxStr = t.sym === CF.symbol() ? CF.fmtPrice(t.px) : (function (v) {
                     if (!(v > 0)) return '0';
-                    var dec = v >= 1000 ? 1 : v >= 10 ? 2 : v >= 1 ? 3 : v >= 0.01 ? 4 : 6;
+                    var dec = v >= 1000 ? 1 : v >= 10 ? 2 : v >= 1 ? 3 : v >= 0.01 ? 4 : v >= 0.0001 ? 6 : 8;
                     return v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
                 })(+t.px);
                 var card = el('div', 'bf-card',
@@ -886,7 +886,10 @@ function scanGuardTicker() {
     var seq = ++guardSeq;
     guardAsk.sym = sym;
     var live4 = CF.liveBars && CF.liveBars(sym, '4h', 499);
-    var p4 = live4 ? Promise.resolve(live4) : soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499'));
+    var k4live = live4 && live4.map(function (c) {
+        return [c.time * 1000, c.open, c.high, c.low, c.close, c.volume, (c.time + 14400) * 1000 - 1, c.qv, c.n, c.buy, c.qb];
+    });
+    var p4 = k4live ? Promise.resolve(k4live) : soft(getJson(FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=4h&limit=499'));
     p4.then(function (k4all) {
         if (guardAsk.sym === sym) guardAsk.sym = '';
         if (!Array.isArray(k4all) || !k4all.length) { guardAsk.failSym = sym; guardAsk.failAt = Date.now(); return; }

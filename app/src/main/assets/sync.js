@@ -236,5 +236,5 @@ if (typeof document === 'object' && document) document.addEventListener('visibil
     if (CF._ && CF._.clearCfgSaveT) CF._.clearCfgSaveT();
     location.reload();
 });
-CF.syncData = { inSync: inSync, collect: collect, importText: importText, collectSync: collectSync, applySync: function (o) { apply(validate(o), true); }, startedOverSince: startedOverSince, startOver: startOver };
+CF.syncData = { inSync: inSync, collect: collect, importText: importText, collectSync: collectSync, applySync: function (o) { apply(validate(o), true); }, startedOverSince: startedOverSince };
 })();

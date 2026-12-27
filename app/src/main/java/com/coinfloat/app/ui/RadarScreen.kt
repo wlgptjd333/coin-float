@@ -294,7 +294,14 @@ internal fun RadarRow(name: String, tag: String, value: String, color: Color, on
             fontWeight = FontWeight.SemiBold,
             color = color,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            modifier = Modifier.semantics {
+                contentDescription = when {
+                    value.startsWith("▲ ") -> "상승 ${value.drop(2)}"
+                    value.startsWith("▼ ") -> "하락 ${value.drop(2)}"
+                    else -> value
+                }
+            }
         )
     }
 }

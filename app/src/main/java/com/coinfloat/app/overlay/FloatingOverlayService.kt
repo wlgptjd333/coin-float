@@ -680,10 +680,10 @@ class FloatingOverlayService : Service() {
         val effectiveVisible = pendingOverlayVisibility ?: settings.isOverlayVisible
         // When hidden, the notification says "숨김 · 마지막 가격" — never spam SystemUI with live price refreshes.
         if (priceOnly && !effectiveVisible) return
-        if (priceOnly) {
+        if (priceOnly && lastNotifyAt > 0L) {
             val every = if (keyguardLocked) NOTIFICATION_PRICE_LOCKED_MS else NOTIFICATION_PRICE_OVERLAY_MS
-            val wait = every - (System.currentTimeMillis() - lastNotifyAt)
-            if (wait > 0) {
+            val wait = every - (android.os.SystemClock.elapsedRealtime() - lastNotifyAt)
+            if (wait > 0L) {
                 // Skip expensive price formatting until the throttle window expires
                 if (pendingNotifyJob?.isActive != true) {
                     pendingNotifyJob = serviceScope.launch {
@@ -702,7 +702,7 @@ class FloatingOverlayService : Service() {
         if (key == lastNotificationKey) return
         pendingNotifyJob?.cancel()
         lastNotificationKey = key
-        lastNotifyAt = System.currentTimeMillis()
+        lastNotifyAt = android.os.SystemClock.elapsedRealtime()
         val notification = CoinFloatNotification.buildNotification(
             context = this,
             symbols = settings.overlaySymbols,

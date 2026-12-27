@@ -193,7 +193,7 @@ function cbpPoints() {
 CF.registerSub('cbp', {
     name: 'CB Prem', color: function () { return '#1652F0'; },
     create: function (pane, sid) {
-        var pf = { type: 'custom', minMove: 0.001, formatter: function (v) { return v.toFixed(3) + '%'; } };
+        var pf = { type: 'custom', minMove: 0.001, formatter: function (v) { var n = Math.abs(v) < 0.0005 ? 0 : v; return n.toFixed(3) + '%'; } };
         var o = { bars: chart.addSeries(LW.HistogramSeries, Object.assign({ priceLineVisible: false, lastValueVisible: true, priceFormat: pf, autoscaleInfoProvider: CF.aroundZero(0.02) }, sid ? { priceScaleId: sid } : {}), pane),
                   ma: chart.addSeries(LW.LineSeries, Object.assign({ lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf }, sid ? { priceScaleId: sid } : {}), pane), pl: [] };
         if (!sid || sid === 'right') o.pl.push(o.bars.createPriceLine({ price: 0, color: 'rgba(132,142,156,.4)', lineWidth: 1, lineStyle: 1, axisLabelVisible: false }));
@@ -209,9 +209,10 @@ CF.registerSub('cbp', {
         cbpPoints();
         var p = cbp.byT[c.time];
         if (!p) return muted('코인베이스 프리미엄 · 이 구간은 자료가 없어요');
-        var h = '<span style="color:' + CF.legCol('#1652F0') + '">CB 프리미엄</span> <span class="' + (p.v >= 0 ? 'up' : 'down') + '">' + (p.v >= 0 ? '+' : '') + p.v.toFixed(3) + '%</span>' +
+        var pv = Math.abs(p.v) < 0.0005 ? 0 : p.v;
+        var h = '<span style="color:' + CF.legCol('#1652F0') + '">CB 프리미엄</span> <span class="' + (pv >= 0 ? 'up' : 'down') + '">' + (pv >= 0 ? '+' : '') + pv.toFixed(3) + '%</span>' +
             ' <span style="color:' + CF.C.inkDim + '">' + (p.gap >= 0 ? '+$' : '−$') + CF.fmtPrice(Math.abs(p.gap)) + '</span>';
-        if (p.avg != null) h += ' <span style="color:' + CF.legCol(CF.S('cbp').cLine) + '">평균 ' + (p.avg >= 0 ? '+' : '') + p.avg.toFixed(3) + '%</span>';
+        if (p.avg != null) { var pa = Math.abs(p.avg) < 0.0005 ? 0 : p.avg; h += ' <span style="color:' + CF.legCol(CF.S('cbp').cLine) + '">평균 ' + (pa >= 0 ? '+' : '') + pa.toFixed(3) + '%</span>'; }
         return h;
     }
 });

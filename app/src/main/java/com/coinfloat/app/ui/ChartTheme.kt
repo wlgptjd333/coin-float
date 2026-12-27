@@ -33,13 +33,6 @@ data class ChartPalette(
     /** That setting's name as the chart shows it ("테마 색", "빨강 / 파랑"). */
     val upDownName: String = ""
 ) {
-    /** The tab bar: between the background and the panels, like the page's own toolbars. */
-    val bar: Color get() = Color(
-        red = bg.red + (panel.red - bg.red) * 0.5f,
-        green = bg.green + (panel.green - bg.green) * 0.5f,
-        blue = bg.blue + (panel.blue - bg.blue) * 0.5f
-    )
-
     companion object {
         /** 상승 / 하락 색 › 테마 색 */
         const val THEME_UPDOWN = "테마 색"

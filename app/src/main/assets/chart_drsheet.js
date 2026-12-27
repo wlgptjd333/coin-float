@@ -86,14 +86,15 @@ function openTextSheet(d, isNew, back) {
 
 function openDrawingSettings(d, tab) {
     if (!d) return;
-    if (!drEdit || drEdit.d !== d) {
+    var same = !!(drEdit && drEdit.d === d);
+    if (!same) {
         SH.endSheet();                                  // the sheet it replaces (another drawing's, a note) is finished first
         var snap = JSON.stringify(d);
         if (isFib(d)) { if (!d.fib) d.fib = JSON.parse(JSON.stringify(fibOf(d))); fibOf(d); }
         drEdit = { d: d, snap: snap, tab: 'style', colorFor: null, tpl: false };
     }
     if (tab) drEdit.tab = tab;
-    var sheet = $('sheet'), keep = sheet.scrollTop; sheet.innerHTML = '';
+    var sheet = $('sheet'), keep = same ? sheet.scrollTop : 0; sheet.innerHTML = '';
     var h = document.createElement('h3');
     h.innerHTML = '<span>' + (DR_NAMES[d.type] || '그림') + '</span><button class="x" aria-label="닫기">✕</button>';
     h.querySelector('.x').onclick = closeSheet;

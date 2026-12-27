@@ -10,7 +10,7 @@ var CF = window.CF;
 if (!CF) return;
 var GOLD = '#F0B90B';
 var RETRY_MS = 90000;                 // a failed download (Sell Climax hours, key levels) is asked again after this
-function pctS(v, d) { return (v >= 0 ? '+' : '') + v.toFixed(d == null ? 2 : d) + '%'; }
+function pctS(v, d) { var dec = d == null ? 2 : d, n = Math.abs(v) < 0.5 * Math.pow(10, -dec) ? 0 : v; return (n >= 0 ? '+' : '') + n.toFixed(dec) + '%'; }
 function col(v) { return v > 0 ? CF.C.up : v < 0 ? CF.C.down : CF.C.inkDim; }
 function span(c, t) { return '<span style="color:' + c + '">' + t + '</span>'; }
 function muted(t) { return span(CF.C.muted, t); }
@@ -200,6 +200,7 @@ function scCompute() {
         var h = x.h, at = -1;
         // the chart candle to mark
         if (sec < hourSec) {
+            if (h.t + hourSec > CF.nextOpen(cs[n - 1].time)) return; // do not leak an unclosed 1h climax during bar replay
             for (var k = bsIdx(cs, h.t); k >= 0 && k < n && cs[k].time < h.t + hourSec; k++) if (at < 0 || cs[k].low < cs[at].low) at = k;
         } else {
             at = candleAt(cs, h.t);
@@ -432,6 +433,7 @@ function lvPaint(ctx, w, h) {
     });
 }
 function lvLegend(i) {
+    if (CF._rp && CF._rp.active()) return '';
     var c = CF.S('levels'), cs = CF.candles(), cl = cs[i] && cs[i].close, parts = [];
     if (!lv.d && !lv.w) return muted('불러오는 중');
     // legend text at a readable contrast, like every other legend colour (the default weekly gold was faint on white)
@@ -476,7 +478,7 @@ function lvAxisLabels() {
     return out;
 }
 function lvSync() {
-    if (CF.ind.levels) {
+    if (CF.ind.levels && !(CF._rp && CF._rp.active())) {
         lvLoad();
         if (!lv.off) lv.off = CF.layer('bottom', lvPaint);
         if (!lv.axOff && CF.axisLabels) lv.axOff = CF.axisLabels(lvAxisLabels);
