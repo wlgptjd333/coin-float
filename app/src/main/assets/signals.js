@@ -16,7 +16,7 @@ function span(c, t) { return '<span style="color:' + c + '">' + t + '</span>'; }
 function muted(t) { return span(CF.C.muted, t); }
 function dv() { return CF.dataVer ? CF.dataVer() : 0; }
 // bars that make up an hour and four hours on this chart (at least one)
-function horizons() { var s = CF.secs(); return [Math.max(1, Math.round(3600 / s)), Math.max(1, Math.round(14400 / s))]; }
+function horizons() { var s = CF.secs(); return s <= 3600 ? [Math.max(1, Math.round(3600 / s)), Math.max(1, Math.round(14400 / s))] : [1, 4]; }
 function hName(k) { var s = CF.secs(); return s <= 3600 ? (k ? '4h' : '1h') : (k ? '4봉' : '1봉'); }
 
 // =====================================================================================================

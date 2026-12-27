@@ -177,10 +177,15 @@ function cbpPoints() {
     var key = cbp.seq + '|' + cbp.cb.length + '|' + cbp.bn.length + '|' + (cbLast ? cbLast[0] + ':' + cbLast[1] : 0) + '|' + (bnLast ? bnLast[0] + ':' + bnLast[1] : 0) + '|' + cs.length + '|' + (cs.length ? cs[0].time + ':' + cs[cs.length - 1].time : 0) + '|' + n + '|' + CF.C.up + CF.C.down;
     if (cbp.key === key) return cbp.pts;
     var bnBy = {}; cbp.bn.forEach(function (r) { bnBy[r[0]] = r[1]; });
-    var pos = { i: -1 }, pts = [], avg = [], byT = {}, win = [], sum = 0, maxAge = Math.max(cbp.g, CF.secs());
+    var pos = { i: -1 }, pts = [], avg = [], byT = {}, win = [], sum = 0;
     for (var i = 0; i < cs.length; i++) {
         var t = cs[i].time, next = i + 1 < cs.length ? cs[i + 1].time : CF.nextOpen(t);
-        var b = bnBy[t], c = closeAt(cbp.cb, t, next, pos, maxAge);
+        var b = bnBy[t], c = null;
+        while (pos.i + 1 < cbp.cb.length && cbp.cb[pos.i + 1][0] < next) pos.i++;
+        if (pos.i >= 0 && pos.i < cbp.cb.length) {
+            var ct = cbp.cb[pos.i][0];
+            if (ct >= t && ct < next && (i === cs.length - 1 || ct === next - cbp.g)) c = cbp.cb[pos.i][1];
+        }
         if (!(b > 0) || !(c > 0)) continue;
         var v = (c - b) / b * 100;
         byT[t] = { v: v, gap: c - b };

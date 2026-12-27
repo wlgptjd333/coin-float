@@ -318,15 +318,19 @@ object LiveAlertMonitor {
             }
             val wait: Long
             if (isHl) {
+                val nextGen = hlGen.incrementAndGet()
+                hlSocket?.cancel(); hlSocket = null
                 wait = maxOf(hlRetryMs, minDelayMs)
                 hlRetryMs = (hlRetryMs * 2).coerceAtMost(60_000L)
                 hlRetryJob?.cancel()
-                hlRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = true, current) }
+                hlRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = true) { nextGen == hlGen.get() } }
             } else {
+                val nextGen = bnGen.incrementAndGet()
+                bnSocket?.cancel(); bnSocket = null
                 wait = maxOf(bnRetryMs, minDelayMs)
                 bnRetryMs = (bnRetryMs * 2).coerceAtMost(60_000L)
                 bnRetryJob?.cancel()
-                bnRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = false, current) }
+                bnRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = false) { nextGen == bnGen.get() } }
             }
         }
     }

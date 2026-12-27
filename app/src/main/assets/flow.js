@@ -396,14 +396,46 @@ CF.registerFeature('oi', {
 // and feed the bars on any interval); single events only for the bubbles.
 // =====================================================================================================
 var liq = { list: [], min: {}, hasMin: false, ver: 0, saveT: null, off: null, name: null, key: null, mkey: null, x: {}, st: {}, sym: null, cache: null };
-var LIQ_KEEP = 3 * 86400;
+var LIQ_KEEP = 3 * 86400, LIQ_MAX_SYMS = 6, liqSwept = false;
 function liqKey() { return 'liq.' + CF.symbol(); }
 function liqPrune() {
     var cut = Date.now() / 1000 - LIQ_KEEP, any = false;
     Object.keys(liq.min).forEach(function (k) { if (+k < cut) delete liq.min[k]; else any = true; });
     liq.hasMin = any;
 }
-function liqStore() { liqPrune(); liq.dirty = false; if (liq.list.length) LS.set(liq.key, liq.list.slice(-400)); LS.set(liq.mkey, liq.min); }
+function liqTrimStorage(keepSym) {
+    if (typeof localStorage === 'undefined') return;
+    try {
+        var now = Date.now(), raw = localStorage.getItem('cf.liq.idx'), idx = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(idx)) idx = [];
+        idx = idx.filter(function (e) { return e && e.s && e.s !== keepSym && (now - (e.t || 0)) / 1000 < LIQ_KEEP; });
+        if (keepSym && (liq.list.length || liq.hasMin)) idx.unshift({ s: keepSym, t: now });
+        var drop = idx.slice(LIQ_MAX_SYMS);
+        idx = idx.slice(0, LIQ_MAX_SYMS);
+        var keep = {}; idx.forEach(function (e) { keep[e.s] = 1; });
+        drop.forEach(function (e) { localStorage.removeItem('cf.liq.' + e.s); localStorage.removeItem('cf.liq.m.' + e.s); });
+        if (!liqSwept) {
+            liqSwept = true;
+            var rm = [];
+            for (var i = 0; i < localStorage.length; i++) {
+                var k = localStorage.key(i);
+                if (!k || k === 'cf.liq.idx' || k.indexOf('cf.liq.') !== 0) continue;
+                var sym = k.indexOf('cf.liq.m.') === 0 ? k.slice(9) : k.slice(7);
+                if (!keep[sym]) rm.push(k);
+            }
+            rm.forEach(function (k) { localStorage.removeItem(k); });
+        }
+        localStorage.setItem('cf.liq.idx', JSON.stringify(idx));
+    } catch (e) { /* storage unavailable */ }
+}
+function liqStore() {
+    liqPrune(); liq.dirty = false;
+    if (liq.list.length) LS.set(liq.key, liq.list.slice(-400));
+    else if (typeof localStorage !== 'undefined') { try { localStorage.removeItem('cf.' + liq.key); } catch (e) { /* ignore */ } }
+    if (liq.hasMin) LS.set(liq.mkey, liq.min);
+    else if (typeof localStorage !== 'undefined') { try { localStorage.removeItem('cf.' + liq.mkey); } catch (e) { /* ignore */ } }
+    liqTrimStorage(liq.sym);
+}
 // Three days of minutes are about 300 KB, so at most one write per LIQ_SAVE_MS however often liquidations come (a timer
 // restarted by each one never saved during a cascade). Hiding the page or changing coin saves at once (liqClose), so the
 // timer only guards against the page being killed while on screen: every 30 s it rewrote ~0.3 MB of localStorage (and
@@ -717,6 +749,13 @@ function liqPriceOk(src, p) {
     return false;
 }
 function xSock(url, onOpen, onMsg, ping, pingMs, onState) {
+    var list = xSock._live || (xSock._live = []);
+    if (!xSock._onl && typeof window !== 'undefined' && window.addEventListener) {
+        xSock._onl = true;
+        window.addEventListener('online', function () {
+            list.slice().forEach(function (x) { if (!x.closed && !x.ws && x.wake) x.wake(); });
+        });
+    }
     var s = { ws: null, closed: false, delay: 1000, timer: 0, pinger: 0, bad: 0, last: 0 };
     function open() {
         if (s.closed) return;
@@ -743,7 +782,9 @@ function xSock(url, onOpen, onMsg, ping, pingMs, onState) {
         if (!s.closed) { onState('retry'); retry(); }
     }
     function retry() { clearTimeout(s.timer); s.timer = setTimeout(open, CF.nextDelay(s, 30000)); }   // starts over once a connection held
-    s.close = function () { s.closed = true; clearTimeout(s.timer); clearInterval(s.pinger); if (s.ws) { try { s.ws.close(); } catch (e) { /* ignore */ } } };
+    s.wake = function () { clearTimeout(s.timer); s.timer = 0; s.delay = 1000; open(); };
+    s.close = function () { s.closed = true; var idx = list.indexOf(s); if (idx >= 0) list.splice(idx, 1); clearTimeout(s.timer); clearInterval(s.pinger); if (s.ws) { try { s.ws.close(); } catch (e) { /* ignore */ } } };
+    list.push(s);
     open();
     return s;
 }
@@ -1483,7 +1524,10 @@ function paintDepth(ctx, w, h) {
     // Instant rebuild on pan/zoom (geoKey changed); throttle live book diffs to 400ms
     if (!bins || bins.geoKey !== geoKey || (bins.key !== key && nowMs - (bins.at || 0) >= 400)) {
         var bid = new Float64Array(n), ask = new Float64Array(n), idx;
-        eachLevel(function (p, qty, isBid) { idx = Math.floor(p / step) - i0; if (idx >= 0 && idx < n) (isBid ? bid : ask)[idx] += p * qty; });
+        eachLevel(function (p, qty, isBid) {
+            idx = (isBid ? Math.ceil(p / step - 1e-9) - 1 : Math.floor(p / step + 1e-9)) - i0;
+            if (idx >= 0 && idx < n) (isBid ? bid : ask)[idx] += p * qty;
+        });
         // scale reference: a handful of huge orders must not flatten everything else
         var nz = [], m0 = 0;
         for (k = 0; k < n; k++) { if (bid[k] > 0) nz.push(bid[k]); if (ask[k] > 0) nz.push(ask[k]); }

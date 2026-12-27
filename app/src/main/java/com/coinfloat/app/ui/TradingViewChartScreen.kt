@@ -27,6 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -505,7 +506,7 @@ private fun ChartHeaderContent(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onSymbolClick)
+                        .clickable(onClickLabel = "종목 선택", onClick = onSymbolClick)
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -518,7 +519,7 @@ private fun ChartHeaderContent(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    Text(text = " ▾", color = MutedText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(text = " ▾", color = MutedText, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
                 }
                 Spacer(Modifier.width(6.dp))
                 // price, then 24h change over the time left in the candle, like exchange tickers; tapping it opens the

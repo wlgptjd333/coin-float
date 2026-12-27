@@ -1286,6 +1286,7 @@ function webSeen(s, iv, now, sym) { return s > webCurOpen(iv, now, sym) ? webLas
 function webCheckAlerts() {
     if (hasBridge || !allOn() || !webLeader) return;
     webLiveWatch();                                     // revives silent sockets even while a download is still out
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (webBusy) return;
     var now = Date.now(), groups = {};
     data.rules.forEach(function (r) {
@@ -1506,6 +1507,15 @@ if (!hasBridge) {
     webCheckAlerts();
     setInterval(webCheckAlerts, 20000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) webCheckAlerts(); });
+    window.addEventListener('online', function () {
+        webMiss = {};
+        if (!allOn() || !webLeader) return;
+        webCheckAlerts();
+        ['bn', 'hl'].forEach(function (n) {
+            var v = wl.v[n];
+            if (!v.sock && v.timer) { clearTimeout(v.timer); v.timer = 0; v.wait = 3000; webLiveOpen(n); }
+        });
+    });
     // another tab changed the rules or fired one: a fresh alert shows in this tab's ticker too
     var tickedAt = Date.now();
     window.addEventListener('storage', function (e) {

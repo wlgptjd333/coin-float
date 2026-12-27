@@ -52,6 +52,7 @@ function sizeFlush(chan) {
     if (!m.sz) m.sz = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     m.sz[2 * sizeClass(p.usd) + (p.buy ? 0 : 1)] += p.usd;
     m.ver++; E.szVer = (E.szVer || 0) + 1; E.dirty.add(mt);
+    if (chan === 'l' && typeof saveSoon === 'function' && (!E.bf || !E.bf.busy)) saveSoon();
 }
 function sizeFeed(chan, T, price, qty, buy) {
     var p = sizeChan[chan];
@@ -78,6 +79,7 @@ function addTrade(src, T, price, qty, buy) {
     if (buy) s.bq += qty; else s.sq += qty;
     m.ver++; E.ver++;
     E.dirty.add(mt);
+    if (typeof saveSoon === 'function' && (!E.bf || !E.bf.busy)) saveSoon();
     if (fp.active) fp.touch.add(mt);       // the footprint re-checks only these minutes' candles
 }
 // id ranges: merge a new complete range into the sorted list
@@ -118,7 +120,7 @@ function onAgg(d) {
     var id = d.a, T = d.T, price = +d.p, qty = +d.q, buy = !d.m;      // m = buyer is the maker → a sell
     if (E.liveLast && id <= E.liveLast) return;
     if (!E.liveFirst) { E.liveFirst = id; if (E.histUsers) startHistory(id); }
-    else if (id !== E.liveLast + 1) {                                   // a gap (reconnect, dropped frames): fetch it again
+    else if (id !== E.liveLast + 1 && E.histUsers !== 0) {               // a gap (reconnect, dropped frames): fetch it again
         queueIds(E.liveLast + 1, id - 1);
     }
     addTrade('bn', T, price, qty, buy); sizeFeed('l', T, price, qty, buy);
@@ -143,8 +145,8 @@ function getJson(url) {
     return CF.fetch(url, null, function (r) {
         var w = +r.headers.get('x-mbx-used-weight-1m');
         if (w > 1800) E.bf.pauseUntil = Date.now() + 15000;               // leave room for the chart's own requests
-        if (r.status === 429 || r.status === 418) { E.bf.pauseUntil = Date.now() + 60000; throw new Error('rate ' + r.status); }
-        if (!r.ok) throw new Error('HTTP ' + r.status);
+        if (r.status === 429 || r.status === 418) { E.bf.pauseUntil = Date.now() + 60000; var re = new Error('rate ' + r.status); re.status = r.status; throw re; }
+        if (!r.ok) { var he = new Error('HTTP ' + r.status); he.status = r.status; throw he; }
         return r.json();
     });
 }
@@ -173,8 +175,14 @@ function pump() {
             // all of it, thousands of requests over most of an hour, newest first, for trades thrown away.
             if (rows.length && +rows[0].T < histFloor()) dropOlder(job.from);
             CF.redraw(); CF.scheduleLegend();
-        }).catch(function () {
+        }).catch(function (err) {
             if (gen === E.gen) {
+                if (err && err.status === 451) { bf.q = []; bf.done = bf.total = 0; return; }
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    bf.q.push(job); bf.q.sort(function (p, q) { return q.to - p.to; });
+                    bf.pauseUntil = Math.max(bf.pauseUntil, Date.now() + 30000);
+                    return;
+                }
                 job.tries = (job.tries || 0) + 1;
                 if (job.tries <= 5) {
                     bf.q.push(job); bf.q.sort(function (p, q) { return q.to - p.to; });
@@ -273,7 +281,7 @@ function memFrom() { return Math.floor(Date.now() / 1000) - (histHours() + 1) * 
 function prune() {
     var from = memFrom(), fromMs = from * 1000;
     E.lo = Infinity; E.hi = -Infinity;
-    E.min.forEach(function (m, mt) { if (mt < from) E.min.delete(mt); else { if (mt < E.lo) E.lo = mt; if (mt > E.hi) E.hi = mt; } });
+    E.min.forEach(function (m, mt) { if (mt < from) { E.min.delete(mt); E.dirty.delete(mt); } else { if (mt < E.lo) E.lo = mt; if (mt > E.hi) E.hi = mt; } });
     E.cov = E.cov.filter(function (r) { return r.t1 >= fromMs || (r.a1 === E.liveLast && E.liveLast); });
 }
 function load(sym, tick) {
@@ -363,6 +371,7 @@ function tickFor(sym) {
 var visHook = null;
 // history: the footprint wants the hours before the app was opened; the tape and the ladder only need what comes next
 function engineUse(history) {
+    if (E.histUsers == null) E.histUsers = 0;
     if (history) {
         E.histUsers = (E.histUsers || 0) + 1;
         if (E.users && E.liveFirst && !E.histStarted) startHistory(E.liveFirst);
@@ -802,23 +811,33 @@ function domBuild() {
 }
 // the panel's width in px for a setting in %: no fixed upper cap (15 % of a wide screen was still too wide for some), and
 // never narrower than the narrow layout can show
-function domWidthPx(pct) { return Math.round(Math.max(64, Math.min(window.innerWidth * 0.6, window.innerWidth * pct / 100))); }
+function domWidthPx(pct) { return Math.round(Math.max(82, Math.min(window.innerWidth * 0.6, window.innerWidth * pct / 100))); }
 // drag the panel's left edge to resize it (mouse or finger); the width is saved like the setting
 function domGrip(p) {
     var g = document.createElement('div'); g.className = 'fp-grip'; p.appendChild(g);
-    var x0 = 0, w0 = 0, on = false;
-    g.addEventListener('pointerdown', function (e) { if (dom.shut) return; on = true; x0 = e.clientX; w0 = p.getBoundingClientRect().width; try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
+    var x0 = 0, w0 = 0, pid = null;
+    g.addEventListener('pointerdown', function (e) {
+        if (dom.shut || !e.isPrimary || e.button > 0 || pid != null) return;
+        pid = e.pointerId; x0 = e.clientX; w0 = p.getBoundingClientRect().width;
+        try { g.setPointerCapture(pid); } catch (er) { /* old */ }
+        e.preventDefault();
+    });
     g.addEventListener('pointermove', function (e) {
-        if (!on) return;
-        var px = Math.max(64, Math.min(window.innerWidth * 0.6, w0 + (x0 - e.clientX)));
+        if (pid == null || e.pointerId !== pid) return;
+        var px = Math.max(82, Math.min(window.innerWidth * 0.6, w0 + (x0 - e.clientX)));
         p.style.width = Math.round(px) + 'px'; p.classList.toggle('narrow', px < 130); dom.sizeDirty = true; domDraw(true);
     });
-    function end() {
-        if (!on) return; on = false;
+    function end(e) {
+        if (pid == null || e.pointerId !== pid) return;
+        pid = null;
         var pct = Math.max(5, Math.min(60, Math.round(p.getBoundingClientRect().width / window.innerWidth * 100)));
         CF.setCfg('dom', 'width', pct);
     }
-    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+    function cancel(e) {
+        if (pid == null || e.pointerId !== pid) return;
+        pid = null; domLayout(); domDraw(true);
+    }
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', cancel);
 }
 function domLayout() {
     if (!dom.el) { syncDomBtn(); return; }
@@ -921,8 +940,8 @@ function domDraw(force) {
     // traded in the last 5 minutes, per row: cached per trade version & grid so 100ms book diffs don't rescan E.min
     var tBuy = null, tSell = null, tmax = 0;
     if (cfg.traded && E.tick > 0) {
-        var nowSec = Math.floor(nowMs / 1000), minBucket = nowSec - (nowSec % 60), sKey = srcKey();
-        var trk = E.ver + '|' + minBucket + '|' + step + '|' + a0 + '|' + b0 + '|' + n + '|' + sKey;
+        var nowSec = Math.floor(nowMs / 1000), minBucket = nowSec - (nowSec % 60), sKey = srcKey(), mid = (q.bid + q.ask) / 2;
+        var trk = E.ver + '|' + minBucket + '|' + step + '|' + a0 + '|' + b0 + '|' + Math.round(mid / step * 10) + '|' + n + '|' + sKey;
         if (dom.trCache && dom.trCache.k === trk) {
             tBuy = dom.trCache.b; tSell = dom.trCache.s; tmax = dom.trCache.m;
         } else {
@@ -934,13 +953,13 @@ function domDraw(force) {
                     var srcObj = mm.src[srcList[si]]; if (!srcObj) continue;
                     srcObj.b.forEach(function (q, kTick) {
                         var p = kTick * tk, ka = Math.ceil(p / step - 1e-9) - a0, kb = b0 - Math.floor(p / step + 1e-9);
-                        var idx = (ka >= 0 && ka < n) ? ka : (kb >= 0 && kb < n) ? n + kb : -1;
+                        var idx = p >= mid ? (ka >= 0 && ka < n ? ka : -1) : (kb >= 0 && kb < n ? n + kb : -1);
                         if (idx < 0) return;
                         tBuy[idx] += q; var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
                     });
                     srcObj.s.forEach(function (q, kTick) {
                         var p = kTick * tk, ka = Math.ceil(p / step - 1e-9) - a0, kb = b0 - Math.floor(p / step + 1e-9);
-                        var idx = (ka >= 0 && ka < n) ? ka : (kb >= 0 && kb < n) ? n + kb : -1;
+                        var idx = p >= mid ? (ka >= 0 && ka < n ? ka : -1) : (kb >= 0 && kb < n ? n + kb : -1);
                         if (idx < 0) return;
                         tSell[idx] += q; var tot = tBuy[idx] + tSell[idx]; if (tot > tmax) tmax = tot;
                     });
