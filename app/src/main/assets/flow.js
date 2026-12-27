@@ -108,7 +108,15 @@ CF.defineSettings('liq', {
     ]
 });
 CF.defineSettings('depth', {
-    title: '호가 벽', onChange: function (c, k) { if (k == null || k === 'xex') XB.sync(); if (k == null || k === 'group' || k === 'xex') walls.map.clear(); depthView.bins = null; redraw(); CF.scheduleLegend(); },
+    title: '호가 벽', onChange: function (c, k) {
+        if (k == null || k === 'xex') XB.sync();
+        if (k == null || k === 'group' || k === 'xex') walls.map.clear();
+        if (k === 'minWall') {
+            walls.t = 0; walls.ver = null; walls.visCache = null;
+            walls.map.forEach(function (st, mk) { if (st.v < c.minWall) walls.map.delete(mk); });
+        }
+        depthView.bins = null; redraw(); CF.scheduleLegend();
+    },
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'xex', t: 'bool', label: 'Bybit · OKX 호가 합산', def: false },
@@ -1698,9 +1706,13 @@ function heatInit(mid) {
 function heatRange() { return (+CF.S('heat').range || 3) / 100; }
 function heatDeep() { var c = CF.S('heat'); return !!Heat.timer && c.deep && c.range !== '3'; }
 // another price range: the old columns are on another grid, so the map starts over (and restores any stored map for the new range)
+function heatFree() {
+    if (Heat.cv) { Heat.cv.width = 0; Heat.cv.height = 0; }
+    Heat.cv = null; Heat.cx = null; Heat.colImg = null;
+}
 function heatRegrid() {
     heatSave();
-    Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = []; Heat.savedCols = null;
+    heatFree(); Heat.cols = 0; Heat.buf = []; Heat.savedCols = null;
     Heat.key = heatKey();
     Heat.last = 0;
     heatResume();
@@ -1782,7 +1794,18 @@ function heatSample() {
     if (!Book.has) return false;
     var mid = Book.mid(); if (!mid) return false;
     if (!Heat.cv) heatInit(mid);
-    else if (mid < Heat.low + (Heat.high - Heat.low) * 0.2 || mid > Heat.high - (Heat.high - Heat.low) * 0.2) heatRecenter(mid);
+    else if (Heat.cols > 0) {
+        var gap = Math.floor((Date.now() / 1000 - (Heat.t0 + Heat.cols * Heat.dt)) / Heat.dt);
+        if (gap >= Heat.COLS) heatInit(mid);
+        else if (gap > 0) {
+            for (var gi = 0; gi < gap; gi++) Heat.buf.push(new Uint8Array(Heat.ROWS));
+            var drop = Math.max(0, Heat.buf.length - Heat.COLS);
+            if (drop) { Heat.buf = Heat.buf.slice(drop); Heat.t0 += drop * Heat.dt; }
+            Heat.cols = Heat.buf.length;
+            heatRecolor();
+        }
+    }
+    if (mid < Heat.low + (Heat.high - Heat.low) * 0.2 || mid > Heat.high - (Heat.high - Heat.low) * 0.2) heatRecenter(mid);
     var rows = Heat.ROWS, vals = new Float64Array(rows), idx, i;
     function add(q, p) { idx = Math.floor((p - Heat.low) / Heat.step); if (idx >= 0 && idx < rows) vals[idx] += p * q; }
     eachLevel(function (p, q) { add(q, p); });
@@ -1948,7 +1971,7 @@ function heatRestore(rec) {
 CF.registerFeature('heat', {
     start: function () {
         var seq = Heat.seq = (Heat.seq || 0) + 1;
-        Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = [];
+        heatFree(); Heat.cols = 0; Heat.buf = [];
         Heat.key = heatKey(); Heat.savedCols = null;
         Heat.off = CF.layer('bottom', paintHeat);
         Heat.last = 0;                                                         // first column as soon as the book is ready, then every dt
@@ -1975,7 +1998,7 @@ CF.registerFeature('heat', {
         clearTimeout(Heat.timer); Heat.timer = null;
         heatSave();
         if (Heat.off) { Heat.off(); Heat.off = null; }
-        Heat.cv = null; Heat.colImg = null; Heat.cols = 0; Heat.buf = []; Heat.key = null; Book.stop(); XB.sync();
+        heatFree(); Heat.cols = 0; Heat.buf = []; Heat.key = null; Book.stop(); XB.sync();
     }
 });
 

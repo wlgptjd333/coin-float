@@ -142,19 +142,23 @@ class OverlayController(private val context: Context) {
             val oldScreen = laidOutScreen
             val moved = screen != laidOutScreen
             val rescaled = density != laidOutDensity || fontScale != laidOutFontScale
-            laidOutScreen = screen
             laidOutDensity = density
             laidOutFontScale = fontScale
             if (rescaled) hideMiniChart()
-            if (!isOverlayAttached || overlayView == null) return@runOnMainThread
+            if (!isOverlayAttached || overlayView == null) {
+                laidOutScreen = screen
+                return@runOnMainThread
+            }
             if (rescaled) {
                 val listener = onPositionSavedListener
                 if (listener != null) {
                     removeOverlayInternal()
+                    laidOutScreen = screen
                     show(latestSettings, latestSymbolInfoMap, latestPriceMap, listener)
                     return@runOnMainThread
                 }
             }
+            laidOutScreen = screen
             val params = layoutParams
             val boxW = overlayView?.width?.takeIf { it > 0 } ?: lastBoxW
             val rightX = if (moved && params != null && !isDragging) EdgeSnap.onNewScreen(params.x, boxW, oldScreen.first, screen.first, pulledInside) else null

@@ -727,8 +727,10 @@ class MarketDataRepository(
                 missing.map { exchange -> async { ensureVenueLoaded(exchange, refreshStale = true) } }.forEach { it.await() }
             }
         } finally {
-            if (activeSymbolLoads.decrementAndGet() == 0) _isLoadingSymbols.value = false
-            _symbolsFailed.value = _symbolInfoCache.value.isEmpty()
+            if (activeSymbolLoads.decrementAndGet() == 0) {
+                _isLoadingSymbols.value = false
+                _symbolsFailed.value = _symbolInfoCache.value.isEmpty()
+            }
         }
         return Exchange.BINANCE in loadedVenues
     }
