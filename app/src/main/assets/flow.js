@@ -226,7 +226,8 @@ function oiPoints() {
         var t = candleStartOf(p.time); if (t == null) return;
         if (t === lastT) { out[out.length - 1].value = oiVal(p); out[out.length - 1].est = p.est; } else { out.push({ time: t, value: oiVal(p), est: p.est }); lastT = t; }
     });
-    var faint = CF.hexA(CF.S('oi').color, 0.4);
+    var oiCol = CF.lineInk ? CF.lineInk(CF.S('oi').color) : CF.S('oi').color;
+    var faint = CF.hexA(oiCol, 0.4);
     return out.map(function (p) { return p.est ? { time: p.time, value: p.value, color: faint } : { time: p.time, value: p.value }; });
 }
 function oiSearch(arr, end, limit) {
@@ -1048,6 +1049,7 @@ var Book = {
                 // on the stream its new user wants: the order-book panel's 100 ms one asked for (or given back) while the book
                 // waited stayed the stream it had (setFast only counts then), 500 ms for the panel or 100 ms for good after it
                 if (this.streamName() !== this.name) { streams.pub.unsub(this.name, this.handler); this.name = this.streamName(); streams.pub.sub(this.name, this.handler); this.resync(); }
+                else if (!this.has && !this.syncing) this.snapshot();
                 XB.sync(); return;
             }
             this.teardown();                                               // another coin: start over
@@ -1079,7 +1081,7 @@ var Book = {
         var self = this, seq = ++this.seq, sym = this.sym;
         this.syncing = true; this.buf = []; this.snapAt = Date.now();
         getJson(FAPI + '/fapi/v1/depth?symbol=' + sym + '&limit=1000').then(function (snap) {
-            if (seq !== self.seq || self.users === 0) return;
+            if (seq !== self.seq || (!self.users && !self.lingerT)) return;
             var nb = new Map(), na = new Map(), id = snap.lastUpdateId, last = id, ok = true, started = false;
             snap.bids.forEach(function (l) { nb.set(+l[0], +l[1]); });
             snap.asks.forEach(function (l) { na.set(+l[0], +l[1]); });
@@ -1092,18 +1094,18 @@ var Book = {
             });
             // a broken chain: ask again, 1.2 s, 2.4 s ... up to 10 s apart while it keeps breaking (it never stopped asking
             // every 1.2 s, each answer a 1,000-level book of weight 20)
-            if (!ok) { self.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && self.users) self.snapshot(); }, Math.min(10000, 1200 * Math.pow(2, Math.min(3, self.gaps++)))); return; }
+            if (!ok) { self.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && (self.users || self.lingerT)) self.snapshot(); }, Math.min(10000, 1200 * Math.pow(2, Math.min(3, self.gaps++)))); return; }
             self.fails = 0; self.gaps = 0;
             self.bids = nb; self.asks = na; self.lastU = last; self.first = !started;
             self.buf = []; self.syncing = false; self.has = true; self.best = null; self.ver++;
             if (CF.ind.depth) CF.redraw();
         }).catch(function () {
-            if (seq !== self.seq || self.users === 0) return;
+            if (seq !== self.seq || (!self.users && !self.lingerT)) return;
             // offline, or refused for good (451 in a blocked region): every 3 s forever kept the radio awake for nothing.
             // 3 s, 6 s, 12 s ... up to a minute; the socket coming back asks again at once (hook below).
             var wait = Math.min(60000, 3000 * Math.pow(2, Math.min(5, self.fails++)));
             clearTimeout(self.retryT);
-            self.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && self.users) self.snapshot(); }, wait);
+            self.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && (self.users || self.lingerT)) self.snapshot(); }, wait);
         });
     },
     resync: function () {
@@ -1111,7 +1113,7 @@ var Book = {
         this.syncing = true; this.buf = [];
         var self = this, seq = this.seq, wait = Math.max(0, 1500 - (Date.now() - this.snapAt));   // never hammer the REST endpoint
         clearTimeout(this.retryT);
-        this.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && self.users) self.snapshot(); }, wait);
+        this.retryT = setTimeout(function () { self.retryT = 0; if (seq === self.seq && (self.users || self.lingerT)) self.snapshot(); }, wait);
     },
     onDiff: function (d) {
         if (!d || d.s !== this.sym) return;
@@ -1421,12 +1423,12 @@ function wallState(st, q, last, now, pBot, pTop) {
     if (!st.bid && (st.p < q.ask || (last && st.p < last * 0.9998))) return 0;
     return 1;
 }
-function visibleWalls(cfg, pBot, pTop) {
+function visibleWalls(cfg, pBot, pTop, h) {
     var q = Book.quotes(), last = lastPrice(), now = Date.now();
     if (!q || !cfg.walls) return [];
     // A price tick changes the pick only when it moves a wall to the wrong side of the price: the walls that compete are
     // checked again (cheap), and only a different set ranks and places them again (it did so on every tick).
-    var ck = walls.ver + '|' + pBot + '|' + pTop + '|' + cfg.walls + '|' + (cfg.font || 11), vc = walls.visCache;
+    var ck = walls.ver + '|' + pBot + '|' + pTop + '|' + cfg.walls + '|' + (cfg.font || 11) + '|' + (h || 0) + '|' + (CF.S && CF.S('chart') ? CF.S('chart').scale : ''), vc = walls.visCache;
     if (vc && vc.k === ck && (!vc.young || now < vc.exp)) {
         var j = 0, same = true;
         walls.map.forEach(function (st) { if (same && wallState(st, q, last, now, pBot, pTop) === 1 && vc.cand[j++] !== st) same = false; });
@@ -1520,7 +1522,7 @@ function paintDepth(ctx, w, h) {
     }
     ctx.globalAlpha = 1;
     var last = lastPrice();
-    var list = visibleWalls(cfg, pBot, pTop).sort(function (a, b) { return (a.y != null ? a.y : CF.yOf(a.p)) - (b.y != null ? b.y : CF.yOf(b.p)); }), lastLabelY = -99;
+    var list = visibleWalls(cfg, pBot, pTop, h).sort(function (a, b) { return (a.y != null ? a.y : CF.yOf(a.p)) - (b.y != null ? b.y : CF.yOf(b.p)); }), lastLabelY = -99;
     list.forEach(function (wl) {
         var y = wl.y != null ? wl.y : CF.yOf(wl.p); if (y == null || y < 4 || y > h - 4) return;
         if (CF.sideDrew) CF.sideDrew('depth', maxW);                  // a wall bar takes the strip too, with the depth bars off
@@ -2055,7 +2057,7 @@ function paintLiqLevels(ctx, w, h, levels) {
         if (only && !only.has(c)) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
         // Ice-cyan / dual-tone palette avoids clashing with EMA 20 orange, gold levels, and order-book green/red
-        var rk = hotRank.get(c) || 0, bw = Math.max(2, v / max * maxW), col = lmBarCol(cfg, c);
+        var rk = hotRank.get(c) || 0, bw = Math.max(2, v / max * maxW), rawCol = lmBarCol(cfg, c), col = CF.C.light && CF.lineInk ? CF.lineInk(rawCol) : rawCol;
         if (CF.sideDrew) CF.sideDrew('liqmap', maxW);
         var x0 = R ? w - bw : 0, baseAl = cfg.opacity / 100 * (CF.legendHit && CF.legendHit(x0, y - 2, x0 + bw, y + 2) ? 0.25 : 1);
         if (rk > 0) {
@@ -2288,7 +2290,7 @@ function fundApply(sym, rate, next) {
     if ((rate * 100).toFixed(4) !== shown) { var o = CF.subSeries('fund'); if (o) CF.styleSubs(); }
     CF.scheduleLegend();
 }
-function fmtRate(v) { return (v >= 0 ? '+' : '') + v.toFixed(4) + '%'; }
+function fmtRate(v) { var n = Math.abs(v) < 0.00005 ? 0 : v; return (n >= 0 ? '+' : '') + n.toFixed(4) + '%'; }
 // legend text at a readable contrast, like every other legend colour (raw yellow was faint on the light theme)
 function legC(c) { return CF.legCol ? CF.legCol(c) : c; }
 CF.registerSub('fund', {

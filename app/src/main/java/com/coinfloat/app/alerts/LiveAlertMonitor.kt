@@ -64,7 +64,7 @@ internal object LiveBars {
      * (the download failed) at most every [retryMs], so a venue that keeps failing is not asked every 0.7 s.
      */
     fun loadNow(barOpen: Long, triedGapOpen: Long, now: Long, lastLoad: Long, retryMs: Long): Boolean =
-        barOpen != triedGapOpen || now - lastLoad >= retryMs
+        barOpen != triedGapOpen || now < lastLoad || now - lastLoad >= retryMs
 
     /** A live signal still to be booked: not the one this feed already booked for the rule. */
     fun unbooked(booked: String?, key: String): Boolean = booked != key
@@ -297,7 +297,7 @@ object LiveAlertMonitor {
     /** After a failure: try again per venue with independent backoff (3 s .. 1 min), so one venue outage never storms the other. */
     private fun retryLater(isHl: Boolean, current: () -> Boolean) {
         synchronized(this) {
-            if (!running || paused) return
+            if (!running || paused || !current()) return
             val wait: Long
             if (isHl) {
                 wait = hlRetryMs
@@ -334,7 +334,7 @@ object LiveAlertMonitor {
     private fun loadHistory(f: Feed, force: Boolean = false, gapOpen: Long? = null) {
         val now = System.currentTimeMillis()
         synchronized(f.lock) {
-            if (f.loading || (!force && now - f.lastLoad < HISTORY_GAP_MS)) return
+            if (f.loading || (!force && now - f.lastLoad in 0 until HISTORY_GAP_MS)) return
             f.loading = true
             f.lastLoad = now
         }
@@ -453,7 +453,7 @@ object LiveAlertMonitor {
         if (isClosed) { appendClosed(f, bar); f.forming = null; return }       // the close check of AlertRunner covers it
         f.forming = bar
         val now = System.currentTimeMillis()
-        if (now - f.lastEval < EVAL_MS) return
+        if (now - f.lastEval in 0 until EVAL_MS) return
         f.lastEval = now
         val closed = f.closed
         // A gap may be missed candles OR a legitimate weekend/holiday closure (TradFi/HIP-3). Refresh history once per gap.
@@ -462,7 +462,7 @@ object LiveAlertMonitor {
             LiveBars.Gate.LOAD -> {
                 if (closed.isEmpty()) {
                     // the first download failed: try again now and then, the socket alone never brings the history
-                    if (now - f.lastLoad >= HISTORY_RETRY_MS) loadHistory(f, force = true)
+                    if (now - f.lastLoad !in 0 until HISTORY_RETRY_MS) loadHistory(f, force = true)
                 } else if (LiveBars.loadNow(bar.openTime, f.gapTry, now, f.lastLoad, HISTORY_RETRY_MS)) {
                     f.gapTry = bar.openTime
                     loadHistory(f, force = true, gapOpen = bar.openTime)
@@ -531,7 +531,7 @@ object LiveAlertMonitor {
         }
         events.forEach { AlertNotifier.post(ctx, it) }
         Log.d(TAG, "fired ${events.map { it.title }}")
-        if (disabled) scope?.launch { refresh(ctx) }
+        if (disabled) scope?.launch { refresh(ctx); AlertScheduler.schedule(ctx) }
     }
 
     /** The engine describes a closed candle ("... 위에서 마감"); a live signal is about the price right now. */

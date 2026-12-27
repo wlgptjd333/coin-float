@@ -160,7 +160,7 @@ function pick() {
         }).slice(0, nTL).forEach(function (L) { out.lines.push(L); });
     });
     out.big = [];
-    if (c.htf && big.r && big.key === CF.symbol() + '|' + UP_TF[CF.interval()]) {
+    if (!(CF._rp && CF._rp.active()) && c.htf && big.r && big.key === CF.symbol() + '|' + UP_TF[CF.interval()]) {
         var BL = big.r.levels, BR = big.r.atr * 6;
         var bs = BL.filter(function (l) { return l.hi < px && px - l.price < BR; }).sort(function (a, b) { return b.price - a.price; })[0];
         var bres = BL.filter(function (l) { return l.lo > px && l.price - px < BR; }).sort(function (a, b) { return a.price - b.price; })[0];
@@ -235,6 +235,7 @@ function closeOf(t, prev, iv) {
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000;
 }
 function bigFetch() {
+    if (CF._rp && CF._rp.active()) return;
     var iv = UP_TF[CF.interval()], key = CF.symbol() + '|' + iv;
     if (!iv || !CF.klines || !CF.S('auto').htf) { big.r = null; big.iv = ''; big.key = ''; big.at = 0; big.until = 0; return; }
     // the levels come from finished big candles: nothing changes until the forming one closes (every 5 minutes at each
@@ -279,6 +280,7 @@ function bigChannel(cs, step, P) {
     return { ch: ch, t0: last >= 0 ? cs[0].time : 0, step: step, until: last >= 0 ? (cs[last].time + 2 * step) * 1000 + 60000 : 0 };
 }
 function bigChFetch() {
+    if (CF._rp && CF._rp.active()) return;
     if (!CF.S('auto').bigCh || !CF.klines || !CF.patterns) { bch.ch = null; bch.key = ''; bch.until = 0; return; }
     var tf = bigChTf(), key = CF.symbol() + '|' + tf;
     if (key !== bch.key) { bch.ch = null; bch.until = 0; }
@@ -482,7 +484,7 @@ function paintTop(ctx, w, h) {
         });
         dots(ctx, L.pts, CF.hexA(ac, T.key));
     }
-    if (c.bigCh && bch.ch) paintBigCh(ctx, w, h, !!c.bigChExt);
+    if (!(CF._rp && CF._rp.active()) && c.bigCh && bch.ch) paintBigCh(ctx, w, h, !!c.bigChExt);
     if (s.fib) {
         var F = s.fib, gold = CF.C.inkDim,   // neutral: gold already means POC, orange EMA 20 and the weekly levels
              fa = xi(F.a.i), fb = xi(F.b.i), ya = CF.yOf(F.a.p), yb = CF.yOf(F.b.p);
@@ -539,7 +541,7 @@ function span(c, t) { return '<span style="color:' + c + '">' + t + '</span>'; }
 function legend() {
     var s = st.show, cs = CF.candles(); if (!s || !cs.length) return span(CF.C.muted, '봉이 더 필요해요');
     var px = cs[cs.length - 1].close, parts = [], tr = st.r.trend;
-    var pct = function (p) { var v = (p - px) / px * 100; return span(CF.C.muted, (v >= 0 ? '+' : '') + v.toFixed(1) + '%'); };
+    var pct = function (p) { var v = (p - px) / px * 100, n = Math.abs(v) < 0.05 ? 0 : v; return span(CF.C.muted, (n >= 0 ? '+' : '') + n.toFixed(1) + '%'); };
     parts.push(tr > 0 ? span(CF.C.up, '상승 흐름') : tr < 0 ? span(CF.C.down, '하락 흐름') : span(CF.C.inkDim, '횡보'));
     // the prices are on the axis already: the legend says how far away they are
     if (s.sup[0]) parts.push(span(CF.C.up, '지지') + ' ' + pct(s.sup[0].price));

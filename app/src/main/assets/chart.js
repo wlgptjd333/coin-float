@@ -575,15 +575,19 @@ var sentTheme = '', PAL_NAMES = { theme: '테마 색', gr: '초록 / 빨강', kr
 var lastAxisW = '', axisHighW = 0, appliedAxisT = 0, lastUserAxisPx = 0, axDragging = false, curAxisFont = 11;
 var lastGripLeft = '', lastGripH = '', lastInsetAw = 0;
 var tickSets = [];                       // the prices last numbered on the axes, newest first (see tidyTicks)
+function stepDec(st, cap) {
+    var s = st.toFixed(cap).replace(/0+$/, ''), dot = s.indexOf('.');
+    return dot < 0 ? 0 : s.length - dot - 1;
+}
 function tickNums(ps) {
     if (!ps.length) return ps;
     tickSets.unshift(Array.prototype.slice.call(ps)); if (tickSets.length > 12) tickSets.length = 12;
     var m = 0, st = Infinity;
     for (var i = 0; i < ps.length; i++) { m = Math.max(m, Math.abs(ps[i])); if (i) { var d = Math.abs(ps[i] - ps[i - 1]); if (d > 0) st = Math.min(st, d); } }
     if (m >= 1e6) return ps.map(function (v) { return (v < 0 ? '-' : '') + fmtVol(Math.abs(v)); });
-    var dec = isFinite(st) ? Math.max(0, Math.min(8, Math.ceil(-Math.log10(st) - 1e-6))) : precision;
+    var dec = isFinite(st) ? stepDec(st, 8) : precision, eps = 0.5 * Math.pow(10, -dec);
     var f = priceFmts[dec] || (priceFmts[dec] = new Intl.NumberFormat('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
-    return ps.map(function (v) { return f.format(v); });
+    return ps.map(function (v) { return f.format(Math.abs(v) < eps ? 0 : v); });
 }
 // The axis is exactly as wide as its numbers (no empty column on the right): the user picks the digit size (setting or a
 // drag on the axis edge) and the width follows it, per coin
@@ -597,7 +601,7 @@ function axisNeed(f, pct) {
     axisCtx.font = f + 'px ' + AX_FONT;
     return Math.ceil(axisCtx.measureText(sample).width + f * 0.9 + 12);
 }
-function pctFmt(v) { return (v < 0 ? '-' : '') + Math.abs(v).toFixed(Math.abs(v) >= 100 ? 1 : 2) + '%'; }
+function pctFmt(v) { var d = Math.abs(v) >= 100 ? 1 : 2; if (Math.abs(v) < 0.5 * Math.pow(10, -d)) v = 0; return (v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%'; }
 function axisFontOf(c) { var f = Math.round(+(c || S('chart'))[AXK]); return isFinite(f) ? Math.max(8, Math.min(16, f)) : 9; }
 function applyAxisW(c, live) {
     var f = live || axisFontOf(c), pct = (c || S('chart')).scale === 'pct', mk = f + (pct ? 'p' : '');
@@ -968,15 +972,16 @@ function vwapPts(arr, color) {
 function regate(list) { list.forEach(function (s) { s.__g = null; }); }
 function setVwapData() {
     regate([vwS, vwU1, vwL1, vwU2, vwL2]);
-    var vw = S('vwap'), on = ind.vwap, b1 = hexA(vw.bandColor, 0.85), b2 = hexA(vw.bandColor, 0.6);
-    vwS.setData(on ? vwapPts(D.vw, ink(vw.color)) : []);
+    var vw = S('vwap'), on = ind.vwap, bc = typeof ink === 'function' ? ink(vw.bandColor) : vw.bandColor, b1 = hexA(bc, 0.85), b2 = hexA(bc, 0.6);
+    vwS.setData(on ? vwapPts(D.vw, typeof ink === 'function' ? ink(vw.color) : vw.color) : []);
     vwU1.setData(on && vw.b1 ? vwapPts(D.vwU1, b1) : []); vwL1.setData(on && vw.b1 ? vwapPts(D.vwL1, b1) : []);
     vwU2.setData(on && vw.b2 ? vwapPts(D.vwU2, b2) : []); vwL2.setData(on && vw.b2 ? vwapPts(D.vwL2, b2) : []);
     vwDrawn = candles.length - 1;
 }
 function stPoint(i, last) {
     var c = S('st'), dir = D.stDir[i], flip = !last && D.stDir[i + 1] != null && D.stDir[i + 1] !== dir;
-    return { time: candles[i].time, value: dir === 1 ? D.stUp[i] : D.stDn[i], color: flip ? CLEAR : dir === 1 ? c.up : c.down };
+    var raw = dir === 1 ? c.up : c.down;
+    return { time: candles[i].time, value: dir === 1 ? D.stUp[i] : D.stDn[i], color: flip ? CLEAR : (typeof ink === 'function' ? ink(raw) : raw) };
 }
 function setStData() {
     regate([stS]);
@@ -1079,8 +1084,8 @@ function pushInd(i) {
         // the first candle of a new period clears the previous point: rebuild once, otherwise just move the last point
         if (i > vwDrawn && i > 0 && vwapPeriod(c.time) !== vwapPeriod(candles[i - 1].time)) setVwapData();
         else {
-            var vc = S('vwap'), b1 = hexA(vc.bandColor, 0.85), b2 = hexA(vc.bandColor, 0.6);
-            liveUpd(vwS, { time: c.time, value: D.vw[i], color: ink(vc.color) });
+            var vc = S('vwap'), bc = typeof ink === 'function' ? ink(vc.bandColor) : vc.bandColor, b1 = hexA(bc, 0.85), b2 = hexA(bc, 0.6);
+            liveUpd(vwS, { time: c.time, value: D.vw[i], color: typeof ink === 'function' ? ink(vc.color) : vc.color });
             if (vc.b1) { liveUpd(vwU1, { time: c.time, value: D.vwU1[i], color: b1 }); liveUpd(vwL1, { time: c.time, value: D.vwL1[i], color: b1 }); }
             if (vc.b2) { liveUpd(vwU2, { time: c.time, value: D.vwU2[i], color: b2 }); liveUpd(vwL2, { time: c.time, value: D.vwL2[i], color: b2 }); }
             vwDrawn = i;
@@ -2890,12 +2895,17 @@ function paint(ctx, d, selected, w, h) {
         ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(0, a.y); ctx.lineTo(w, a.y); ctx.stroke();
         if (d.lbl !== false) {
             ctx.setLineDash([]);
-            if (d.lpos === 'left') label(ctx, fmtPrice(d.a.price), 4, a.y - 11, col, fgOn(col)); else label(ctx, fmtPrice(d.a.price), w - 4, a.y - 11, col, fgOn(col), 'right');
+            var ly = a.y < 22 ? a.y + 11 : a.y - 11;
+            if (d.lpos === 'left') label(ctx, fmtPrice(d.a.price), 4, ly, col, fgOn(col)); else label(ctx, fmtPrice(d.a.price), w - 4, ly, col, fgOn(col), 'right');
         }
         if (selected) handle(ctx, { x: Math.min(40, w / 3), y: a.y });
     } else if (d.type === 'vline') {
         ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(a.x, 0); ctx.lineTo(a.x, h); ctx.stroke();
-        if (d.lbl !== false) { ctx.setLineDash([]); label(ctx, crosshairTimeFmt(d.a.time), a.x + 4, h - 12, col, fgOn(col)); }
+        if (d.lbl !== false) {
+            ctx.setLineDash([]);
+            if (a.x > w - 90) label(ctx, crosshairTimeFmt(d.a.time), a.x - 4, h - 12, col, fgOn(col), 'right');
+            else label(ctx, crosshairTimeFmt(d.a.time), a.x + 4, h - 12, col, fgOn(col));
+        }
         if (selected) handle(ctx, { x: a.x, y: Math.max(20, h - 40) });
     } else if (d.type === 'trend' && b) {
         var tp = trendEnds(d, a, b, w, h);
@@ -2932,8 +2942,9 @@ function paint(ctx, d, selected, w, h) {
             var lt = f.lvl === 'val' ? fmtLevel(r.v) : f.lvl === 'pct' ? fmtLevel(r.v * 100) + '%' : '';
             var t = lt + (f.price ? (lt ? '(' + fmtPrice(r.price) + ')' : fmtPrice(r.price)) : '');
             var fg = txtCol(r.c.toUpperCase() === '#787B86' ? C.inkDim : ink(r.c));
+            var fy = r.y < 20 ? r.y + 10 : r.y - 10;
             // labels stay on screen when the drawing starts left of it / ends right of it
-            if (f.lpos === 'right') label(ctx, t, Math.min(fr.x2, w) - 2, r.y - 10, C.halo, fg, 'right'); else label(ctx, t, Math.max(fr.x1, 0) + 2, r.y - 10, C.halo, fg);
+            if (f.lpos === 'right') label(ctx, t, Math.min(fr.x2, w) - 2, fy, C.halo, fg, 'right'); else label(ctx, t, Math.max(fr.x1, 0) + 2, fy, C.halo, fg);
         });
         var cpt = d.type === 'fibext' && d.c ? px(d.c) : null;
         if (f.trend) {
@@ -2943,7 +2954,7 @@ function paint(ctx, d, selected, w, h) {
         if (selected) { handle(ctx, a); handle(ctx, b); if (cpt) handle(ctx, cpt); }
     } else if (d.type === 'hray') {
         ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(w, a.y); ctx.stroke();
-        if (d.lbl !== false) { ctx.setLineDash([]); label(ctx, fmtPrice(d.a.price), w - 4, a.y - 11, col, fgOn(col), 'right'); }
+        if (d.lbl !== false) { ctx.setLineDash([]); label(ctx, fmtPrice(d.a.price), w - 4, a.y < 22 ? a.y + 11 : a.y - 11, col, fgOn(col), 'right'); }
         if (selected) handle(ctx, a);
     } else if (d.type === 'arrow' && b) {
         ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
@@ -3306,7 +3317,8 @@ function paintPosition(ctx, d, selected, w, h) {
     ctx.strokeStyle = C.inkDim; ctx.beginPath(); ctx.moveTo(x1, a.y); ctx.lineTo(x2, a.y); ctx.stroke();
     ctx.strokeStyle = hexA(up, 0.9); ctx.beginPath(); ctx.moveTo(x1, yt); ctx.lineTo(x2, yt); ctx.stroke();
     ctx.strokeStyle = hexA(dn, 0.9); ctx.beginPath(); ctx.moveTo(x1, ys); ctx.lineTo(x2, ys); ctx.stroke();
-    var e = d.a.price, tpPct = (d.b.price - e) / e * 100 * (long ? 1 : -1), slPct = (d.c.price - e) / e * 100 * (long ? -1 : 1);
+    var e = d.a.price, tpPct = e > 0 ? (d.b.price - e) / e * 100 * (long ? 1 : -1) : 0, slPct = e > 0 ? (d.c.price - e) / e * 100 * (long ? -1 : 1) : 0;
+    if (Math.abs(tpPct) < 0.005) tpPct = 0;
     var rr = Math.abs(d.b.price - e) / Math.max(1e-12, Math.abs(d.c.price - e));
     var acc = d.acc || 1000, risk = d.risk != null ? d.risk : 1, qty = acc * risk / 100 / Math.max(1e-12, Math.abs(e - d.c.price));
     // labels sit inside their boxes and never run off the right edge
@@ -3318,7 +3330,7 @@ function paintPosition(ctx, d, selected, w, h) {
     if (o) {
         if (o.kind === 'target') st = '목표 도달 +' + Math.abs(tpPct).toFixed(2) + '%';
         else if (o.kind === 'stop') st = '손절 −' + Math.abs(slPct).toFixed(2) + '%';
-        else { var pl = (o.price - e) / e * 100 * (long ? 1 : -1); st = (o.kind === 'open' ? '진행 ' : '종료 ') + (pl >= 0 ? '+' : '') + pl.toFixed(2) + '%'; }
+        else { var pl = e > 0 ? (o.price - e) / e * 100 * (long ? 1 : -1) : 0; if (Math.abs(pl) < 0.005) pl = 0; st = (o.kind === 'open' ? '진행 ' : '종료 ') + (pl >= 0 ? '+' : '') + pl.toFixed(2) + '%'; }
     }
     var info = (long ? '롱' : '숏') + ' · 손익비 ' + rr.toFixed(2) + (st ? ' · ' + st : '');
     lab(info, a.y + inT * 11, C.tag, C.ink);
@@ -3497,22 +3509,38 @@ function cmpSyms() { return cmp.list.filter(function (s) { return s !== symbol; 
 function cmpFill(sym) {
     if (rpActive()) return;
     var d = cmp.data[sym];
-    if (!d || d.iv !== interval) d = cmp.data[sym] = { iv: interval, map: new Map(), from: 0, busy: false, bad: false, seq: (d ? d.seq : 0) + 1 };
-    if (d.busy || d.bad || !candles.length || (d.from && d.from <= candles[0].time)) return;
-    var end = d.from ? d.from * 1000 - 1 : Date.now(), seq = d.seq, fetched = false;
+    if (!d || d.iv !== interval) d = cmp.data[sym] = { iv: interval, map: new Map(), from: 0, last: 0, busy: false, bad: false, seq: (d ? d.seq : 0) + 1 };
+    if (d.busy || d.bad || !candles.length) return;
+    var needOld = !(d.from && d.from <= candles[0].time);
+    var needTail = !needOld && d.last > 0 && candles[candles.length - 1].time > d.last + curSec();
+    if (!needOld && !needTail) return;
+    var seq = d.seq, fetched = false;
+    var url = needTail
+        ? REST + '?symbol=' + sym + '&interval=' + interval + '&startTime=' + ((d.last + curSec()) * 1000) + '&limit=1500'
+        : REST + '?symbol=' + sym + '&interval=' + interval + '&endTime=' + (d.from ? d.from * 1000 - 1 : Date.now()) + '&limit=1500';
     d.busy = true;
-    netFetch(REST + '?symbol=' + sym + '&interval=' + interval + '&endTime=' + end + '&limit=1500', null, function (r) {
+    netFetch(url, null, function (r) {
         if (r.status === 400) { d.bad = true; toast(sym + ' 차트를 찾지 못했어요'); return null; }
         if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
     }).then(function (rows) {
         if (!rows || !candles.length || cmp.data[sym] !== d || seq !== d.seq) return;
         fetched = true;
-        rows.forEach(function (k) { d.map.set(Math.floor(k[0] / 1000), +k[4]); });
-        d.from = rows.length ? Math.floor(rows[0][0] / 1000) : candles[0].time;
-        if (rows.length < 1500) d.from = Math.min(d.from, candles[0].time);
+        rows.forEach(function (k) {
+            var t = Math.floor(k[0] / 1000);
+            d.map.set(t, +k[4]);
+            if (t > d.last) d.last = t;
+        });
+        if (!needTail) {
+            d.from = rows.length ? Math.floor(rows[0][0] / 1000) : candles[0].time;
+            if (rows.length < 1500) d.from = Math.min(d.from, candles[0].time);
+        } else if (rows.length < 1500) {
+            d.last = Math.max(d.last, candles[candles.length - 1].time);
+        }
+        d.ser = null;
     }).catch(function () { /* try again with the next data change */ }).then(function () {
         d.busy = false; cmpDraw();
-        if (fetched && candles.length && !rpActive() && cmp.data[sym] === d && seq === d.seq && active && !d.bad && d.from > candles[0].time) cmpFill(sym);
+        if (fetched && candles.length && !rpActive() && cmp.data[sym] === d && seq === d.seq && active && !d.bad &&
+            (d.from > candles[0].time || (d.last > 0 && candles[candles.length - 1].time > d.last + curSec()))) cmpFill(sym);
     });
 }
 // base = the first candle fully on screen; hi = one past the right edge
@@ -3684,6 +3712,11 @@ function cmpAutoscale(a, b) {
     return lo <= hi ? { priceRange: { minValue: lo, maxValue: hi } } : null;
 }
 function cmpSync() {
+    if (rpActive()) {
+        Object.keys(cmp.subs).forEach(function (s) { streams.market.unsub(cmp.subs[s].name, cmp.subs[s].fn); delete cmp.subs[s]; });
+        cmpStop();
+        return;
+    }
     var syms = cmpSyms();
     syms.forEach(function (sym) {
         cmpFill(sym);
@@ -3693,6 +3726,7 @@ function cmpSync() {
             var fn = function (m) {
                 var k = m && m.k, d = cmp.data[sym]; if (!k || !d || d.iv !== interval) return;
                 var t = Math.floor(k.t / 1000), c = +k.c, had = d.map.has(t); d.map.set(t, c);
+                if (t > (d.last || 0)) d.last = t;
                 // the last candle's slot is written in place (it is outside the MinMax table); anything else rebuilds
                 var sr = d.ser, n0 = candles.length;
                 if (sr && had && n0 && sr.n === n0 && t === candles[n0 - 1].time) sr.v[n0 - 1] = c;
@@ -3720,13 +3754,14 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(function () {
     });
 });
 function cmpLegend(i) {
+    if (rpActive()) return '';
     var syms = cmpSyms(); if (!syms.length || !candles.length) return '';
     var i0 = cmp.i0 >= 0 && cmp.i0 < candles.length ? cmp.i0 : cmpWin().i0, parts = [], c0 = candles[i0], c = candles[i];   // the lines' base
-    if (c0 && c) { var pm = (c.close / c0.close - 1) * 100; parts.push('<span style="color:' + C.ink + '">' + symbol.replace(/USDT$/, '') + ' ' + (pm >= 0 ? '+' : '') + pm.toFixed(2) + '%</span>'); }
+    if (c0 && c) { var pm = (c.close / c0.close - 1) * 100; if (Math.abs(pm) < 0.005) pm = 0; parts.push('<span style="color:' + C.ink + '">' + symbol.replace(/USDT$/, '') + ' ' + (pm >= 0 ? '+' : '') + pm.toFixed(2) + '%</span>'); }
     syms.forEach(function (sym) {
         var d = cmp.data[sym]; if (!d || !d.map.size || d.j == null || !candles[d.j] || !c) return;
         var a = d.map.get(candles[d.j].time), b = d.map.get(c.time); if (a == null || b == null) return;
-        var p = (b / a - 1) * 100; parts.push('<span style="color:' + cmpText(sym) + '">' + sym.replace(/USDT$/, '') + ' ' + (p >= 0 ? '+' : '') + p.toFixed(2) + '%</span>');
+        var p = (b / a - 1) * 100; if (Math.abs(p) < 0.005) p = 0; parts.push('<span style="color:' + cmpText(sym) + '">' + sym.replace(/USDT$/, '') + ' ' + (p >= 0 ? '+' : '') + p.toFixed(2) + '%</span>');
     });
     return parts.join(' ');
 }
@@ -4046,7 +4081,7 @@ function onMove(e) {
                 d.a = na; d.b = nb; if (nc) d.c = nc;
                 if (d.type === 'channel' && na.price > 0 && nb.price > 0) {
                     var midP = Math.sqrt(na.price * nb.price);
-                    if (isLog() && d.offR > 0) d.off = midP * (d.offR - 1);
+                    if (S('chart').scale === 'log' && d.offR > 0) d.off = midP * (d.offR - 1);
                     else if (d.off != null && midP + d.off > 0) d.offR = (midP + d.off) / midP;
                 }
             }
@@ -4343,7 +4378,7 @@ document.addEventListener('keydown', function (e) {
     }
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el && el.isContentEditable)) return;
     if (e.key === '/' && !$('sheet_bg').classList.contains('show') && window.AndroidBridge && typeof window.AndroidBridge.openSymbolSearch === 'function') {
-        window.AndroidBridge.openSymbolSearch();
+        bridge('openSymbolSearch');
         e.preventDefault();
     }
     if ((e.key === 'Delete' || e.key === 'Backspace') && DR.sel != null && !$('sheet_bg').classList.contains('show')) {

@@ -1059,7 +1059,7 @@ private fun MarketRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val volume = if (showVolume && ticker != null) " · " + PriceFormatter.formatCompactVolume(ticker.quoteVolume.toFloat()) else ""
+            val volume = if (showVolume && ticker != null && ticker.quoteVolume.isFinite()) " · " + PriceFormatter.formatCompactVolume(ticker.quoteVolume.toFloat()) else ""
             Text(
                 text = com.coinfloat.app.market.shortSubtitleOf(symbol, info) + volume,
                 fontSize = 12.sp,
@@ -1077,11 +1077,11 @@ private fun MarketRow(
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 maxLines = 1
             )
-            val change = ticker?.changePercent?.let(::shownPercent)
+            val change = ticker?.changePercent?.takeIf { it.isFinite() }?.let(::shownPercent)
             Text(
                 text = when {
                     change != null -> String.format(Locale.US, "%+.2f%%", change)
-                    ticker != null -> PriceFormatter.formatCompactVolume(ticker.quoteVolume.toFloat())
+                    ticker != null && ticker.quoteVolume.isFinite() -> PriceFormatter.formatCompactVolume(ticker.quoteVolume.toFloat())
                     else -> ""
                 },
                 color = when {
@@ -1360,9 +1360,13 @@ private fun ChartWebView(
                             holder.view?.let { holder.flushPending(it) }
                             if (!UpDownLink.linked(ctx)) {
                                 // first load since the two colour settings became one: the app's pick wins once
-                                val s = com.coinfloat.app.settings.SettingsRepository.getInstance(ctx).settingsFlow.value
-                                holder.setUpDown(if (s.upDownScheme == com.coinfloat.app.settings.UpDownScheme.RED_BLUE) "kr" else "gr")
-                                UpDownLink.markLinked(ctx)
+                                val appCtx = ctx.applicationContext
+                                signInScope.launch {
+                                    val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(appCtx)
+                                    val s = runCatching { withTimeoutOrNull(2_000L) { repo.awaitSettings() } }.getOrNull() ?: repo.settingsFlow.value
+                                    holder.setUpDown(if (s.upDownScheme == com.coinfloat.app.settings.UpDownScheme.RED_BLUE) "kr" else "gr")
+                                    UpDownLink.markLinked(appCtx)
+                                }
                             }
                         },
                         forceInterval = { holder.forceInterval.also { holder.forceInterval = null } },
@@ -1730,7 +1734,10 @@ private class ChartBridge(
     @JavascriptInterface
     fun appSettingsGet(arg: String?): String {
         val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(webView.context)
-        return com.coinfloat.app.settings.SettingsSync.toJson(repo.settingsFlow.value).toString()
+        val settings = kotlinx.coroutines.runBlocking {
+            runCatching { withTimeoutOrNull(2_000L) { repo.awaitSettings() } }.getOrNull()
+        } ?: repo.settingsFlow.value
+        return com.coinfloat.app.settings.SettingsSync.toJson(settings).toString()
     }
 
     @JavascriptInterface
@@ -1793,6 +1800,9 @@ private class ChartBridge(
             }
         }
     }
+
+    @JavascriptInterface
+    fun openSymbolSearch() = openSymbolSearch(null)
 
     @JavascriptInterface
     fun openSymbolSearch(arg: String?) {

@@ -66,6 +66,8 @@ function applyAlertProfile(prof, syms, silent) {
     return true;
 }
 var VALID_KINDS = { vol: 1, move: 1, sc: 1, exh: 1, div: 1, ind: 1, brk: 1, line: 1 };
+var VALID_SOURCES = { rsi: 1, macd: 1, cvd: 1, vol: 1 };
+var VALID_CONDS = { rsi: 1, pma: 1, mama: 1, macd: 1, macd0: 1, bb: 1, bbsq: 1 };
 function sanitizeRule(r) {
     // what the app drops (AlertRule.fromJson) goes here too, or the browser would check a rule the app never does
     if (!r || typeof r !== 'object' || r.symbol == null || IVS.indexOf(r.interval) < 0 || !VALID_KINDS[r.kind]) return null;
@@ -73,6 +75,17 @@ function sanitizeRule(r) {
     if (!/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(r.symbol)) return null;
     r.id = typeof r.id === 'string' || typeof r.id === 'number' ? String(r.id).replace(/[^A-Za-z0-9-]/g, '').slice(0, 40) : '';
     if (!r.id) r.id = uid();
+    r.on = r.on !== false;
+    r.once = !!r.once;
+    r.src = VALID_SOURCES[r.src] ? r.src : 'rsi';
+    r.reg = r.reg !== false;
+    r.hid = !!r.hid;
+    r.up = r.up !== false;
+    r.down = r.down !== false;
+    r.cond = VALID_CONDS[r.cond] ? r.cond : 'rsi';
+    r.ma = r.ma === 'sma' ? 'sma' : 'ema';
+    r.log = !!r.log && r.kind === 'line';
+    r.live = !!r.live && r.kind !== 'div' && r.kind !== 'exh' && r.kind !== 'sc';
     // numbers as the app reads them (AlertRule.fromJson): a number or a numeric string, else its default; clamped, and
     // whole where the app reads an Int (cut toward zero, like optInt). The browser then checks what the app checks.
     var mp = ruleNum(r.minBody);                                       // "move": its own default (1 %) and floor (0.1 %)
@@ -88,6 +101,9 @@ function sanitizeRule(r) {
     r.p1 = isFinite(p1) ? p1 : 0;
     r.p2 = isFinite(p2) ? p2 : r.p1;
     if (r.kind === 'line' && !(r.p1 > 0 && r.p2 > 0)) return null;      // a price line with no price
+    r.emaFilter = !!r.emaFilter && (r.kind === 'brk' || r.kind === 'sc' || (r.kind === 'line' && r.p1 !== r.p2 && r.t1 !== r.t2));
+    r.rsiFilter = !!r.rsiFilter && (r.kind === 'exh' || r.kind === 'sc');
+    r.deltaFilter = !!r.deltaFilter && r.kind === 'brk';
     return r;
 }
 // key: [default, min, max, whole number]: AlertRule.fromJson's
@@ -454,7 +470,7 @@ function batchBox(bo) {
     var start = Math.max(20, bo.min);
     var set = function (n) { data.batchMin = n; action('batch:' + n); };
     var opts = [[0, '봉마다']].concat(bo.presets.map(function (n) { return [n, batchLabel(n)]; })).concat([['c', '직접']]);
-    var box = el('div', '', '');
+    var box = el('div', 'card-wrap', '');
     box.appendChild(seg('화면 꺼졌을 때 알람 확인', opts, custom ? 'c' : cur, function (v) {
         if (v === 'c') { batchCustom = true; if (cur <= 0) set(start); openSettings(); return; }
         batchCustom = false; set(v); openSettings();
@@ -739,6 +755,7 @@ function lineOf(d) {
         label: horiz ? (d.type === 'hray' ? '수평 레이' : '수평선') : (d.type === 'ray' ? '연장선' : '추세선') };
 }
 CF.onDrawingAlert(function (d) {
+    readStore();
     var existing = data.rules.filter(function (r) { return r.symbol === CF.symbol() && r.drawing === String(d.id); })[0];
     if (existing) { openForm(existing); return; }
     openForm(null, Object.assign({ kind: 'line', once: true, drawing: String(d.id) }, lineOf(d)));
@@ -1211,10 +1228,11 @@ function webFetchBars(sym, iv, now) {
             });
         }, function (err) { webRefused(sym, iv, err && err.status); return null; }));
     }
-    if (!/USDT$/.test(sym)) return Promise.resolve(null);
-    return webTimeout(fetch('https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=501')
-        .then(function (r) { if (!r.ok) { webRefused(sym, iv, r.status); throw new Error('HTTP ' + r.status); } return r.json(); })
-        .then(function (rows) {
+    if (!/USD[TC]$/.test(sym)) return Promise.resolve(null);
+    var url = 'https://fapi.binance.com/fapi/v1/klines?symbol=' + sym + '&interval=' + iv + '&limit=501';
+    var req = CF.json ? CF.json(url, null, WEB_FETCH_MS) : webTimeout(fetch(url)
+        .then(function (r) { if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; } return r.json(); }));
+    return req.then(function (rows) {
             if (!Array.isArray(rows)) return null;
             var cur = webCurOpen(iv, now, sym);
             // Binance's last row is the candle still forming by the exchange's clock: dropped, so a computer clock that
@@ -1222,7 +1240,7 @@ function webFetchBars(sym, iv, now) {
             return rows.slice(0, -1).filter(function (k) { return +k[0] < cur; }).map(function (k) {
                 return { t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], tb: +k[9] };
             });
-        }, function () { return null; }));
+        }, function (err) { if (err && err.status) webRefused(sym, iv, err.status); return null; });
 }
 // The newest candle each rule has seen (data.seen) is kept: a rule that is new, edited or switched on again starts at the
 // newest closed candle, a reopened tab goes on where it stopped.
@@ -1258,6 +1276,8 @@ var webBusy = false, webMiss = {};
 // either saw the other's booking, so it rang twice. Browsers without Web Locks keep every tab watching.
 var webLeader = !(window.navigator && navigator.locks && navigator.locks.request);
 var WEB_SETTLE = 2500, WEB_CATCHUP = 48;               // the exchange needs a moment after the close to serve the final candle
+// A cursor from a clock that was ahead of reality would silence the rule until real time caught up (mirrors AlertCursor.seen).
+function webSeen(s, iv, now, sym) { return s > webCurOpen(iv, now, sym) ? webLastClosed(iv, now, sym) : s; }
 function webCheckAlerts() {
     if (hasBridge || !allOn() || !webLeader) return;
     webLiveWatch();                                     // revives silent sockets even while a download is still out
@@ -1265,7 +1285,8 @@ function webCheckAlerts() {
     var now = Date.now(), groups = {};
     data.rules.forEach(function (r) {
         var last = webLastClosed(r.interval, now - WEB_SETTLE, r.symbol), k = r.symbol + '|' + r.interval;
-        if (!r.on || last <= (data.seen[r.id] || 0)) return;
+        var seen = data.seen[r.id] != null ? webSeen(data.seen[r.id], r.interval, now, r.symbol) : 0;
+        if (!r.on || last <= seen) return;
         // a market without trades has no newer candle to give: ask three times per close, not every 20 seconds
         if (webMiss[k] && webMiss[k].t === last && webMiss[k].n >= 3) return;
         if (now - (webBad[k] || 0) < 3600000) return;
@@ -1290,9 +1311,10 @@ function webCheckAlerts() {
             if (none) return;
             data.rules.forEach(function (r) {
                 if (!r.on || r.symbol + '|' + r.interval !== g.k) return;
-                var from = data.seen[r.id];
-                if (from == null) { data.seen[r.id] = newest; saved = true; return; }
-                if (newest <= from) return;
+                var raw = data.seen[r.id];
+                if (raw == null) { data.seen[r.id] = newest; saved = true; return; }
+                var from = webSeen(raw, r.interval, now, r.symbol);
+                if (newest <= from) { if (from !== raw) { data.seen[r.id] = from; saved = true; } return; }
                 data.seen[r.id] = newest; saved = true;
                 for (var i = Math.max(1, bars.length - WEB_CATCHUP); i < bars.length && r.on; i++) {
                     if (bars[i].t <= from) continue;

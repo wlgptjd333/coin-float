@@ -907,7 +907,12 @@ function deleteAccount() {
     });
 }
 function confirmDelete() {
-    var delBtn = row('계정 삭제', '', function () { if (deleteBusy) return; delBtn.querySelector('.rt').textContent = '삭제 중…'; deleteAccount(); });
+    if (!session) { reopen(); return; }
+    var delBtn = row('계정 삭제', '', function () {
+        if (deleteBusy) return;
+        delBtn.querySelector('.rt').textContent = '삭제 중…';
+        deleteAccount().then(function () { if (delBtn.isConnected) delBtn.querySelector('.rt').textContent = '계정 삭제'; });
+    });
     delBtn.classList.add('down');
     var ch = delBtn.querySelector('.chev'); if (ch) ch.remove();
     CF.openSheet('계정을 삭제할까요?', [
