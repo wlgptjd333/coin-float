@@ -505,13 +505,13 @@ class HyperliquidClient(
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    if (isCurrent()) handleDisconnect()
+                    if (isCurrent()) handleDisconnect(generation)
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     Log.e(TAG, "WebSocket failure: ${t.message}")
                     // a 429 on the handshake (too many connections): wait as long as the server asks
-                    if (isCurrent()) handleDisconnect(RateLimitGate.retryAfterMs(response?.code, response?.header("Retry-After")))
+                    if (isCurrent()) handleDisconnect(generation, RateLimitGate.retryAfterMs(response?.code, response?.header("Retry-After")))
                 }
             })
         }
@@ -524,9 +524,10 @@ class HyperliquidClient(
      * every 30 s and, once it had been quiet for 75 s, giving up on it as silent, which rescheduled the reconnect without
      * the wait a 429 had asked for.
      */
-    private fun handleDisconnect(minDelayMs: Long = 0L, silent: Boolean = false) {
+    private fun handleDisconnect(expectedGeneration: Int, minDelayMs: Long = 0L, silent: Boolean = false) {
         val stale: WebSocket?
         synchronized(lock) {
+            if (expectedGeneration != socketGeneration.get()) return
             // a silent socket counts as up only until it last spoke: it went quiet 75 s ago, so its open time alone
             // always looked stable and reset the backoff
             reconnectAttempt = if (silent) Reconnect.attemptAfterSilence(reconnectAttempt, openedAt, lastMessageAt)
@@ -544,8 +545,10 @@ class HyperliquidClient(
             waitingForNetwork = NetworkGate.offline
             if (!waitingForNetwork) reconnectJob = scope.launch {
                 delay(maxOf(Reconnect.delayMs(reconnectAttempt) + Random.nextLong(0, 500), minDelayMs))
-                reconnectAttempt++
-                if (isActive) initiateConnection(force = true)
+                if (isActive) {
+                    reconnectAttempt++
+                    initiateConnection(force = true)
+                }
             }
         }
         stale?.let { runCatching { it.close(1000, "Normal closure") } }
@@ -564,7 +567,7 @@ class HyperliquidClient(
                     // not reconnectNow(): that starts the backoff over, so a server that accepts the socket and then
                     // says nothing had a new socket (a TLS handshake) every 75-105 s for as long as the screen was on
                     Log.w(TAG, "No answer from Hyperliquid: reconnecting with backoff")
-                    handleDisconnect(silent = true)
+                    handleDisconnect(generation, silent = true)
                     break
                 }
                 webSocket?.send("{\"method\":\"ping\"}")

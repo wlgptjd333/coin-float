@@ -746,7 +746,8 @@ CF.registerFeature('fp', {
 
 // ---- the volume profile uses real trade prices where the engine holds every trade of a candle ---------------------------
 CF.vpTrades(function (i) {
-    if (!E.users || !E.tick) return null;
+    if (!E.users || !E.tick) return i < 0 ? 0 : null;
+    if (i < 0) return E.ver;
     var cs = CF.candles(), c = cs[i]; if (!c) return null;
     var cl = cells(c.time, candleEnd(i), 'bn');
     if (!cl || cl.cover < 0.98) return null;

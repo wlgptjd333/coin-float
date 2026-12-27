@@ -608,9 +608,10 @@ class OverlayController(private val context: Context) {
         }
         // shown again after a restart, it is flush there too; a box only pulled against the side keeps its saved spot
         if (!pulledInside) {
+            val savedY = latestSettings.overlayY.takeIf { it >= 0 } ?: params.y
             lastAppliedOverlayX = params.x
-            lastAppliedOverlayY = params.y
-            onPositionSavedListener?.invoke(params.x, params.y)
+            lastAppliedOverlayY = savedY
+            onPositionSavedListener?.invoke(params.x, savedY)
         }
     }
 

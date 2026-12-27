@@ -1849,7 +1849,7 @@ function paneVisible(k) {
     for (var gi = 0; gi < paneLay.groups.length; gi++) {
         var g = paneLay.groups[gi];
         if (g.indexOf(k) >= 0) {
-            if (paneLay.max && !isMax(g)) return false;
+            if (paneLay.max) return isMax(g);
             return !!FOLD_KEEPS[k] || !isCol(g);
         }
     }
@@ -3055,7 +3055,7 @@ function vpRangeHL(a, z) {
     vpHL = { k: k, lo: lo, hi: hi };
     return vpHL;
 }
-function vpTradeVer() { var t = vpTradeHook(candles.length - 1); return t ? t.ver : 0; }
+function vpTradeVer() { var v = vpTradeHook(-1); if (typeof v === 'number') return v; var t = vpTradeHook(candles.length - 1); return t ? t.ver : 0; }
 function vpCompute() {
     var c = S('vp'), n = candles.length; if (!n) return null;
     var a = 0, z = n - 1;
@@ -3064,12 +3064,12 @@ function vpCompute() {
         a = Math.max(0, Math.floor(r.from)); z = Math.min(n - 1, Math.ceil(r.to));
         if (z - a < 2) return null;
     }
-    var touchesLive = z === n - 1, last = candles[n - 1], tver = touchesLive && vpTradeHook && c.trades ? vpTradeVer() : 0;
+    var touchesLive = z === n - 1, last = candles[n - 1], tver = vpTradeHook && c.trades ? vpTradeVer() : 0;
     // The forming candle rebuilds the profile at once only when it widens the profile's price range (its rows move);
     // a new high or low inside the range only shares its volume differently, so it waits like a volume change.
     var hl = touchesLive ? vpRangeHL(a, z) : null;
     var base = symbol + '|' + interval + '|' + dataVer + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows +
-        (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : '');
+        (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : ('|' + tver));
     var key = touchesLive ? (base + '|' + last.high + '|' + last.low + '|' + last.volume + '|' + tver) : base;
     if (vpCache.key === key) return vpCache.res;
     if (touchesLive && vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) { vpLate(null, vpCache); return vpCache.res; }
@@ -3244,8 +3244,9 @@ function frvpOf(d) {
     var ia = Math.round(logicalOfTime(Math.min(d.a.time, d.b.time))), iz = Math.round(logicalOfTime(Math.max(d.a.time, d.b.time)));
     ia = clampN(ia, 0, n - 1); iz = clampN(iz, 0, n - 1); if (iz <= ia) return null;
     var rows = d.rows || 40, last = candles[iz], touchesLive = iz === n - 1;
-    var base = symbol + '|' + interval + '|' + dataVer + '|' + ia + '|' + iz + '|' + candles[ia].time + '|' + candles[iz].time + '|' + rows;
-    var key = touchesLive ? (base + '|' + last.volume + '|' + last.close + '|' + (vpTradeHook ? vpTradeVer() : 0)) : base;
+    var tver = vpTradeHook ? vpTradeVer() : 0;
+    var base = symbol + '|' + interval + '|' + dataVer + '|' + ia + '|' + iz + '|' + candles[ia].time + '|' + candles[iz].time + '|' + rows + (touchesLive ? '' : ('|' + tver));
+    var key = touchesLive ? (base + '|' + last.volume + '|' + last.close + '|' + tver) : base;
     var hit = frvpCache.get(d);
     if (hit && hit.key === key) return hit.res;
     if (touchesLive && hit && hit.base === base && Date.now() - hit.at < 1500) { vpLate(d, hit); return hit.res; }
@@ -4518,9 +4519,10 @@ function buildIntervals() {
     });
     var more = document.createElement('button'); more.className = 'chip more'; more.textContent = '▾'; more.setAttribute('aria-label', '봉 주기 모두 보기');
     more.onclick = function () { if (CF._sheets) CF._sheets.openIntervalPicker(); }; box.appendChild(more);
-    markInterval();
+    markInterval(true);
 }
-function markInterval() {
+function markInterval(fromBuild) {
+    if (!fromBuild && CF._sheets && CF._sheets.ivFav && CF._sheets.ivFav()) { buildIntervals(); return; }
     var chips = document.querySelectorAll('#intervals .chip');
     for (var i = 0; i < chips.length; i++) {
         var on = chips[i].getAttribute('data-i') === interval;
@@ -5531,7 +5533,7 @@ function mergeTail(rows, dec) {
         if (i === k) candles[n - 1] = rows[i]; else candles.push(rows[i]);
         pushLast();
     }
-    showLoading(false); scheduleLegend(); if (m - 1 > k) DR.redraw();
+    showLoading(false); scheduleLegend(); if (m - 1 > k) { reportClose(); updateCountdown(); DR.redraw(); }
     showPrice(candles[candles.length - 1].close, 0);
     return true;
 }
@@ -5666,14 +5668,19 @@ function loadOlder() {
         .then(function (pagesRaw) {
             // the candles were replaced or trimmed meanwhile: these pages no longer end where they begin
             if (seq !== loadSeq || !candles.length || rpActive() || candles[0].time !== first0) return;
-            var rows = [], first = candles[0].time, anyErr = false;
-            for (var p = pagesRaw.length - 1; p >= 0; p--) {                           // oldest window first
+            var chunks = [], rows = [], first = candles[0].time, anyErr = false;
+            for (var p = 0; p < pagesRaw.length; p++) {                               // walk contiguously from newest older page so a failed page never splices a gap
                 var raw = pagesRaw[p];
-                if (raw === null) { anyErr = true; continue; }
-                if (Array.isArray(raw) && raw.length) rows = rows.concat(parseRows(raw).rows);
-                else if (p === pagesRaw.length - 1) noMoreOlder = true;              // nothing that far back: listing date reached
+                if (raw === null) { anyErr = true; break; }
+                if (Array.isArray(raw) && raw.length) {
+                    chunks.push(parseRows(raw).rows);
+                    if (pages === 1 && raw.length < PAGE) noMoreOlder = true;
+                } else {
+                    noMoreOlder = true;
+                    break;
+                }
             }
-            if (pages === 1 && Array.isArray(pagesRaw[0]) && pagesRaw[0].length < PAGE) noMoreOlder = true;
+            for (var ci = chunks.length - 1; ci >= 0; ci--) rows = rows.concat(chunks[ci]);
             rows = rows.filter(function (c, k) { return c.time < first && (k === 0 || c.time > rows[k - 1].time); });
             if (!rows.length) { if (!anyErr) noMoreOlder = true; return; }
             if (rows.length + candles.length > MAX_BARS) rows = rows.slice(rows.length + candles.length - MAX_BARS);
@@ -5849,7 +5856,8 @@ window.addEventListener('online', function () {
     });
     if (!hl.ws && Object.keys(hl.subs).length) { clearTimeout(hl.timer); hl.delay = 1000; hlConnect(); }
     if (!spot.ws && spot.wsT && CVDSPOT.running) { clearTimeout(spot.wsT); spot.wsT = 0; spot.bo.delay = 1000; spotLive(ind.cvd && active && spotOn()); }
-    if (candles.length) resync();
+    if (provisional) reload(false);
+    else if (candles.length) resync();
     else if (loadRetryable) { showLoadError(''); reload(false); }       // the first load failed offline: try again by itself
 });
 streams.market.hooks.push(function () { resync(true); });
@@ -6061,7 +6069,7 @@ window.CF = {
     candles: function () { return candles; }, dataVer: function () { return dataVer; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
-    legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, sideDrew: sideDrew, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime,
+    legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, sideDrew: sideDrew, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime, timeOfLogical: timeOfLogical,
     layer: addLayer, redraw: requestDataRedraw, redrawNow: redrawLayers, toast: toast,
     subWidth: subWidth, registerSub: function (key, def) { SUBS[key] = def; },
     registerFeature: function (key, def) { features[key] = def; def.running = false; },

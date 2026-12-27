@@ -133,7 +133,7 @@ function refreshToken() {
 }
 // this page's hold on the sign-in, let go of; what is still on its way for that account is left to finish unheard (see epoch)
 function drop() {
-    epoch++; busy = false; choosing = false; picked = null; flushLater = false; lastError = ''; lastDone = 0;
+    epoch++; busy = false; choosing = false; picked = null; flushLater = false; deleting = false; lastError = ''; lastDone = 0;
     session = null; idToken = null; idExpires = 0; state = null; afterSignIn = null; tokenPending = null;
     clearInterval(pollTimer); pollTimer = 0;
     if (wantAll) { wantAll.done(); wantAll = null; }
@@ -784,9 +784,10 @@ if (!hasNativeAuth && typeof window.addEventListener === 'function') window.addE
     if (!next && !session) return;
     var shown = !!(statusRow && statusRow.isConnected) || (!session && sheetOpen() && !!document.querySelector('#sheet .gbtn'));
     var asked = choiceShown();                                         // the choice of copy, for the account that is going
+    var reauth = !!(afterSignIn && afterSignIn.fn === deleteAccount && sheetOpen());
     drop();                                                            // the other tab has written cfauth and cfsync already
     if (next) { session = next; state = lsGet(STATE_KEY); pollOn(); }
-    if (shown) reopen(); else if (asked) CF.closeSheet();
+    if (shown || reauth) reopen(); else if (asked) CF.closeSheet();
 });
 document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); poll(true); return; }
@@ -888,11 +889,21 @@ var deleteBusy = false;
 function deleteAccount() {
     if (!session || deleteBusy) return Promise.resolve();
     deleting = true; deleteBusy = true;
-    var targetUid = session.uid;
+    var my = epoch, targetUid = session.uid;
+    function guard() { if (my !== epoch || !session || session.uid !== targetUid) throw new Error('STALE_DELETE'); }
     var p = writesDone();
     // the sign-in goes last: without it nobody could reach documents that failed to delete
-    ['app', 'chart'].forEach(function (n) { p = p.then(function () { return api(docUrl(n), { method: 'DELETE' }).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('DOC_DELETE ' + r.status); }); }); });
-    return p.then(token).then(function (t) { return json(AUTH + 'delete?key=' + API_KEY, { idToken: t }); }).then(function () {
+    ['app', 'chart'].forEach(function (n) {
+        p = p.then(function () {
+            guard();
+            return api(docUrl(n), { method: 'DELETE' }).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('DOC_DELETE ' + r.status); });
+        });
+    });
+    return p.then(function () { guard(); return token(); }).then(function (t) {
+        guard();
+        return json(AUTH + 'delete?key=' + API_KEY, { idToken: t });
+    }).then(function () {
+        guard();
         deleting = false; deleteBusy = false;
         forget();
         if (isApp && typeof B.googleSignOut === 'function') { try { B.googleSignOut(''); } catch (e) { /* gone anyway */ } }
@@ -900,6 +911,7 @@ function deleteAccount() {
         reopen();
     }, function (e) {
         deleteBusy = false;
+        if (my !== epoch || (e && e.message === 'STALE_DELETE')) return;
         // Google wants a recent sign-in for this. The cloud settings are already gone; sign in once more to finish.
         if (!/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(e.message || '')) { deleting = false; CF.toast('삭제하지 못했어요. 잠시 후 다시 시도해 주세요'); return; }
         var wait = { uid: targetUid, fn: deleteAccount };

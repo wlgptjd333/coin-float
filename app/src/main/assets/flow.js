@@ -295,19 +295,32 @@ CF.registerFeature('oi', {
     start: function () {
         var sym = CF.symbol(), seq = ++oi.seq, per = OI_PERIOD[CF.interval()] || '1h', step = PERIOD_SEC[per] || 3600;
         var key = sym + '|' + per, k = OI_KEEP.get(key);
-        oi.pts = []; oi.lv = []; oi.key = key; oi.newest = 0; oi.whole = false; oi.fails = 0; oi.retryAt = 0; oi.histBusy = false;
+        oi.pts = []; oi.lv = []; oi.key = key; oi.newest = 0; oi.whole = false; oi.olderFrom = Infinity; oi.fails = 0; oi.retryAt = 0; oi.histBusy = false;
+        function oiMaybeOlder() {
+            var cs = CF.candles(), first = oi.pts[0];
+            if (first && cs.length && cs[0].time < first.time - step && cs[0].time < oi.olderFrom && CF.venue() === 'bn') {
+                oi.whole = false;
+                oiOlder(sym, per, cs[0].time, first).then(function (old) {
+                    if (seq !== oi.seq) return;
+                    oi.olderFrom = cs[0].time; oi.whole = true;
+                    if (!old.length) return;
+                    oi.pts = old.concat(oi.pts); CF.refreshSub('oi');
+                });
+            } else oi.whole = true;
+        }
         if (k && k.newest === Math.floor(Date.now() / 1000 / step) * step) {
             // the newest sample the exchange can have is already in the kept history (the next one comes with the next
             // period): the same 500 samples, and Bybit's older ones, are not downloaded again
-            oi.pts = k.pts; oi.newest = k.newest; oi.whole = true;
+            oi.pts = k.pts; oi.newest = k.newest; oi.olderFrom = k.olderFrom != null ? k.olderFrom : Infinity;
             CF.refreshSub('oi');
+            oiMaybeOlder();
         } else if (k && k.newest && (Math.floor(Date.now() / 1000 / step) * step - k.newest) / step < 480) oiTail(k);
         else oiHist();
         // Back after a few periods (the app away for ten minutes on a 5m chart, an hour on 1h): the kept history is drawn at
         // once and only the samples since its newest are asked for. It downloaded all 500 again, and on long intervals
         // Bybit's older pages too, on every such return. A failure starts over as before.
         function oiTail(kept) {
-            oi.pts = kept.pts; oi.newest = kept.newest; oi.whole = true; oi.histBusy = true;
+            oi.pts = kept.pts; oi.newest = kept.newest; oi.olderFrom = kept.olderFrom != null ? kept.olderFrom : Infinity; oi.whole = true; oi.histBusy = true;
             CF.refreshSub('oi');
             var missed = Math.ceil((Date.now() / 1000 - kept.newest) / step);
             getJson(FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=' + per + '&startTime=' + kept.newest * 1000 + '&limit=' + Math.min(500, missed + 2)).then(function (rows) {
@@ -315,11 +328,13 @@ CF.registerFeature('oi', {
                 oi.histBusy = false;
                 var add = (Array.isArray(rows) ? rows : []).map(function (r) { return { time: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; })
                     .filter(function (p) { return p.time >= kept.newest; }).sort(function (a, b) { return a.time - b.time; });
-                if (!add.length) return;
-                var all = kept.pts.filter(function (p) { return p.time < add[0].time; }).concat(add);
-                oi.pts = all.length > 3000 ? all.slice(all.length - 3000) : all;      // a long session's returns stay bounded
-                oi.newest = add[add.length - 1].time;
-                CF.refreshSub('oi');
+                if (add.length) {
+                    var all = kept.pts.filter(function (p) { return p.time < add[0].time; }).concat(add);
+                    oi.pts = all.length > 3000 ? all.slice(all.length - 3000) : all;      // a long session's returns stay bounded
+                    oi.newest = add[add.length - 1].time;
+                    CF.refreshSub('oi');
+                }
+                oiMaybeOlder();
             }).catch(function () {
                 if (seq !== oi.seq) return;
                 oi.histBusy = false; oi.pts = []; oi.whole = false; oiHist();
@@ -338,15 +353,7 @@ CF.registerFeature('oi', {
                 CF.refreshSub('oi');
                 if (!oi.pts.length) { failedOnce(oi); return; }                       // none yet (a new listing): asked again later
                 oi.fails = 0;
-                var cs = CF.candles(), first = oi.pts[0];
-                if (first && cs.length && cs[0].time < first.time - step && CF.venue() === 'bn') {
-                    oiOlder(sym, per, cs[0].time, first).then(function (old) {
-                        if (seq !== oi.seq) return;
-                        oi.whole = true;
-                        if (!old.length) return;
-                        oi.pts = old.concat(oi.pts); CF.refreshSub('oi');
-                    });
-                } else oi.whole = true;
+                oiMaybeOlder();
             }).catch(function () {
                 if (seq !== oi.seq) return;
                 oi.histBusy = false; failedOnce(oi);
@@ -383,8 +390,8 @@ CF.registerFeature('oi', {
         }, oiMs);
     },
     stop: function () {
-        if (oi.whole && oi.newest && oi.pts.length) OI_KEEP.set(oi.key, { pts: oi.pts, newest: oi.newest });   // its older part included
-        oi.seq++; clearInterval(oi.timer); oi.timer = null; oi.pts = []; oi.lv = []; oi.lastT = 0; oi.lastVal = null; oi.prevVal = null; oi.whole = false;
+        if (oi.whole && oi.newest && oi.pts.length) OI_KEEP.set(oi.key, { pts: oi.pts, newest: oi.newest, olderFrom: oi.olderFrom });   // its older part included
+        oi.seq++; clearInterval(oi.timer); oi.timer = null; oi.pts = []; oi.lv = []; oi.lastT = 0; oi.lastVal = null; oi.prevVal = null; oi.whole = false; oi.olderFrom = Infinity;
     }
 });
 
@@ -1706,7 +1713,7 @@ function heatResume() {
     Heat.loading = true;
     heatLoad(key).then(function (rec) {
         if (Heat.lseq !== ls || Heat.key !== key || !Heat.timer) return;      // stopped or switched meanwhile
-        if (!Heat.cols && heatRestore(rec)) Heat.last = Date.now();
+        if (!Heat.cols && heatRestore(rec)) Heat.last = (Heat.t0 + (Heat.cols - 1) * Heat.dt) * 1000;
         Heat.loading = false;
         if (Heat.wake) Heat.wake();
     });
