@@ -18,6 +18,7 @@ function fldRow(label, right) {
 }
 function swRow(label, on, set, re) {
     var el = fldRow(label), sw = document.createElement('span'); sw.className = 'switch' + (on ? ' on' : '');
+    el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-pressed', on ? 'true' : 'false');
     el.querySelector('.top').appendChild(sw);
     el.onclick = function () { set(!on); if (re) re(); else if (CF._drsheet) CF._drsheet.changed(); };
     return el;
@@ -25,7 +26,7 @@ function swRow(label, on, set, re) {
 function sectionTitle(t) { var d = document.createElement('div'); d.className = 'sec'; d.textContent = t; return d; }
 function noteRow(t) { var d = document.createElement('div'); d.className = 'note'; d.textContent = t; return d; }
 function navRow(title, value, onClick) {
-    var b = document.createElement('div'); b.className = 'row-opt nav'; b.setAttribute('role', 'button');
+    var b = document.createElement('div'); b.className = 'row-opt nav'; b.setAttribute('role', 'button'); b.tabIndex = 0;
     b.innerHTML = '<span class="rt"></span><span class="rv"></span><span class="chev" aria-hidden="true"></span>';
     b.querySelector('.rt').textContent = title; b.querySelector('.rv').textContent = value || '';
     b.onclick = onClick;
@@ -159,45 +160,73 @@ function openSheet(title, rows, footer, back) {
 (function () {
     var g = $('sheet_grip'), sh = $('sheet'), bg = $('sheet_bg'); if (!g) return;
     $('chart').style.isolation = 'isolate'; $('chart').style.zIndex = '0'; bg.style.zIndex = '100';
+    function kbInset() {
+        var vv = window.visualViewport;
+        if (!vv) return 0;
+        var kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        return kb > 80 ? kb : 0;
+    }
     function applyH() {
+        var kb = bg.classList.contains('show') ? kbInset() : 0;
+        bg.style.paddingBottom = kb ? kb + 'px' : '';
+        var avail = Math.max(120, bg.clientHeight - kb);
         var f = LS.get('sheetH', 0);
-        if (bg.classList.contains('find') || !(f > 0)) { sh.style.height = ''; sh.style.maxHeight = ''; return; }
-        var maxH = Math.max(120, bg.clientHeight - 28), minH = Math.min(280, maxH);
-        sh.style.maxHeight = 'none'; sh.style.height = Math.max(minH, Math.min(Math.round(f * bg.clientHeight), maxH)) + 'px';
+        if (bg.classList.contains('find') || !(f > 0)) {
+            sh.style.height = '';
+            sh.style.maxHeight = kb ? Math.max(120, avail - 28) + 'px' : '';
+            return;
+        }
+        var maxH = Math.max(120, avail - 28), minH = Math.min(280, maxH);
+        sh.style.maxHeight = 'none'; sh.style.height = Math.max(minH, Math.min(Math.round(f * avail), maxH)) + 'px';
     }
     applySheetH = applyH;
     var onViewportResize = function () { if (bg.classList.contains('show')) applyH(); };
     window.addEventListener('resize', onViewportResize);
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportResize);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', onViewportResize);
+        window.visualViewport.addEventListener('scroll', onViewportResize);
+    }
     if (window.MutationObserver) new MutationObserver(function () { syncSheetOpen(); if (bg.classList.contains('show')) { applyH(); sheetMotion(); } }).observe(bg, { attributes: true, attributeFilter: ['class'] });
     if (window.ResizeObserver) new ResizeObserver(function () { if (mo.open && bg.classList.contains('show')) mo.h = sheetHeight(); }).observe(sh);
-    var y0 = 0, h0 = 0, on = false, cur = 0, ly = 0, lt = 0, vy = 0;
-    g.addEventListener('pointerdown', function (e) { moStop(); on = true; y0 = ly = e.clientY; lt = e.timeStamp; vy = 0; h0 = sh.getBoundingClientRect().height; cur = h0; g.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); });
+    var y0 = 0, h0 = 0, pid = null, cur = 0, ly = 0, lt = 0, vy = 0;
+    g.addEventListener('pointerdown', function (e) {
+        if (!e.isPrimary || e.button > 0 || pid != null) return;
+        moStop(); pid = e.pointerId; y0 = ly = e.clientY; lt = e.timeStamp; vy = 0; h0 = sh.getBoundingClientRect().height; cur = h0;
+        g.classList.add('drag'); try { g.setPointerCapture(pid); } catch (er) { /* old */ } e.preventDefault();
+    });
     g.addEventListener('pointermove', function (e) {
-        if (!on) return;
+        if (pid == null || e.pointerId !== pid) return;
         if (e.timeStamp > lt) { vy = vy * 0.4 + (e.clientY - ly) / (e.timeStamp - lt) * 0.6; ly = e.clientY; lt = e.timeStamp; }
-        var H = bg.clientHeight; cur = Math.max(40, Math.min(H - 30, h0 + (y0 - e.clientY)));
+        var H = bg.clientHeight - kbInset(); cur = Math.max(40, Math.min(H - 30, h0 + (y0 - e.clientY)));
         sh.style.maxHeight = 'none'; sh.style.height = Math.round(cur) + 'px';
     });
     function end(e) {
-        if (!on) return; on = false; g.classList.remove('drag');
+        if (pid == null || e.pointerId !== pid) return;
+        pid = null; g.classList.remove('drag');
         // let go near the bottom, or flicked down: it leaves from where the finger left it
         if (cur < h0 && (cur < 110 || (h0 - cur > 40 && vy > 0.6 && e.timeStamp - lt < 80))) { closeSheet(); return; }
         if (Math.abs(cur - h0) < 1) { applyH(); return; }                              // not a resize: the height it had
-        LS.set('sheetH', Math.round(cur / bg.clientHeight * 1000) / 1000);
+        var avail = Math.max(120, bg.clientHeight - kbInset());
+        LS.set('sheetH', Math.round(cur / avail * 1000) / 1000);
         mo.h = sheetHeight(); applyH(); sheetMotion();                                       // below the smallest height it glides back up to it
     }
-    function cancel() {
-        if (!on) return; on = false; g.classList.remove('drag');
+    function cancel(e) {
+        if (pid == null || e.pointerId !== pid) return;
+        pid = null; g.classList.remove('drag');
         applyH();
     }
     g.addEventListener('pointerup', end); g.addEventListener('pointercancel', cancel);
     g.addEventListener('click', function (e) { e.stopPropagation(); });
+    if (sh && sh.addEventListener) sh.addEventListener('keydown', function (e) {
+        if ((e.key !== 'Enter' && e.key !== ' ') || !e.target || e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        if (e.target.getAttribute && e.target.getAttribute('role') === 'button') { e.preventDefault(); e.target.click(); }
+    });
 })();
 function closeSheet() {
     var ae = document.activeElement;
     if (ae && $('sheet').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && typeof ae.blur === 'function') ae.blur();
     sheetOut();
+    $('sheet_bg').style.paddingBottom = '';
     $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
     tplOpenKey = null; setsOpen = false; advOpen = {}; helpTab = {}; thMore = false; tapAnchor = null; sheetY = {};
     syncSheetOpen();
@@ -346,7 +375,7 @@ function toggleIndFav(k) {
 }
 function switchRow(text, sub, key, gear, showStar) {
     var hasGear = gear && SCHEMA[key], fav = showStar && isIndFav(key);
-    var b = document.createElement('div'); b.className = 'row-opt'; b.setAttribute('role', 'button');
+    var b = document.createElement('div'); b.className = 'row-opt'; b.setAttribute('role', 'button'); b.tabIndex = 0; b.setAttribute('aria-pressed', ind[key] ? 'true' : 'false');
     b.setAttribute('data-kw', key + ' ' + (IND_KW[key] || ''));
     b.innerHTML = (showStar ? '<button class="star' + (fav ? ' on' : '') + '" aria-label="즐겨찾기">' + (fav ? '★' : '☆') + '</button>' : '') +
         '<span style="flex:1">' + text + (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
@@ -363,6 +392,7 @@ function switchRow(text, sub, key, gear, showStar) {
         if (hasGear && e.target.closest('.gear')) { openSettings(key, openIndicators); return; }
         ind[key] = !ind[key]; LS.set('ind', ind);
         _.clearHiddenKey(key);
+        b.setAttribute('aria-pressed', ind[key] ? 'true' : 'false');
         b.querySelector('.switch').classList.toggle('on', ind[key]);
         if (key === 'xex' && ind.xex && !ind.fp && !ind.dom && !(ind.cvd && S('cvd').xex)) {
             toast('CVD, 풋프린트, 호가 · 체결 패널에서 보여요', ind.cvd ? 'CVD 합산 켜기' : 'CVD 켜기', function () {
@@ -456,6 +486,7 @@ function buildField(key, f, rerender) {
     el.className = 'fld';
     var v = cur[f.k], sub = f.sub ? '<small>' + f.sub + '</small>' : '';
     if (f.t === 'bool') {
+        el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-pressed', v ? 'true' : 'false');
         el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + sub + '</span><span class="switch' + (v ? ' on' : '') + '"></span></div>';
         el.onclick = function () { setCfg(key, f.k, !S(key)[f.k]); rerender(); };
     } else if (f.t === 'num') {
@@ -476,7 +507,7 @@ function buildField(key, f, rerender) {
         var rg = el.querySelector('input'), vl = el.querySelector('.val');
         rg.oninput = function () { var n = parseFloat(rg.value); vl.textContent = fmt(n); setCfg(key, f.k, n); };
     } else if (f.t === 'color') {
-        el.innerHTML = '<div class="top disc-btn"><span>' + f.label + '</span><span class="chip-dot" style="background:' + v + '"></span></div>';
+        el.innerHTML = '<div class="top disc-btn" role="button" tabindex="0"><span>' + f.label + '</span><span class="chip-dot" style="background:' + v + '"></span></div>';
         var strip = null, dot = el.querySelector('.chip-dot');
         el.querySelector('.top').onclick = function () {
             if (strip) { strip.remove(); strip = null; return; }

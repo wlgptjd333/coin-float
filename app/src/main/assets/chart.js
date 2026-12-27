@@ -637,6 +637,7 @@ function syncRightInset() {
             var pr = $('pane_resizers'); if (pr) pr.style.setProperty('--ax-r', (aw + 6) + 'px');
             var lg = $('legend'); if (lg) { lg.style.right = (aw + 4) + 'px'; lgDirty = true; }   // narrower: its lines wrap differently
             var tl = $('to_latest'); if (tl) tl.style.right = (aw + 8) + 'px';
+            var cw = $('chart_wrap'); if (cw) cw.style.setProperty('--ax-r', (aw + 8) + 'px');
         }
     } catch (e) { /* older engine */ }
 }
@@ -646,11 +647,21 @@ function placeAxisGrip() {
     if (!axGrip) {
         axGrip = document.createElement('div'); axGrip.id = 'ax_grip'; $('chart').appendChild(axGrip);
         // dragging left makes the digits (and so the axis) bigger, right smaller: one size step per 6 px
-        var x0 = 0, f0 = 10, on = false, cur = 10;
-        axGrip.addEventListener('pointerdown', function (e) { on = true; axDragging = true; axisHighW = 0; x0 = e.clientX; f0 = cur = axisFontOf(); try { axGrip.setPointerCapture(e.pointerId); } catch (er) { /* old */ } e.preventDefault(); e.stopPropagation(); });
-        axGrip.addEventListener('pointermove', function (e) { if (!on) return; var n = Math.max(8, Math.min(16, f0 + Math.round((x0 - e.clientX) / 6))); if (n !== cur) { cur = n; applyAxisW(null, cur); } });
-        var end = function () { if (!on) return; on = false; axDragging = false; lastAxisW = ''; setCfg('chart', AXK, cur); applyAxisW(); };
-        axGrip.addEventListener('pointerup', end); axGrip.addEventListener('pointercancel', end);
+        var x0 = 0, f0 = 10, pid = null, cur = 10;
+        axGrip.addEventListener('pointerdown', function (e) {
+            if (!e.isPrimary || e.button > 0 || pid != null) return;
+            pid = e.pointerId; axDragging = true; axisHighW = 0; x0 = e.clientX; f0 = cur = axisFontOf();
+            try { axGrip.setPointerCapture(pid); } catch (er) { /* old */ }
+            e.preventDefault(); e.stopPropagation();
+        });
+        axGrip.addEventListener('pointermove', function (e) {
+            if (pid == null || e.pointerId !== pid) return;
+            var n = Math.max(8, Math.min(16, f0 + Math.round((x0 - e.clientX) / 6)));
+            if (n !== cur) { cur = n; applyAxisW(null, cur); }
+        });
+        var end = function (e) { if (pid == null || e.pointerId !== pid) return; pid = null; axDragging = false; lastAxisW = ''; setCfg('chart', AXK, cur); applyAxisW(); };
+        var cancel = function (e) { if (pid == null || e.pointerId !== pid) return; pid = null; axDragging = false; lastAxisW = ''; applyAxisW(); };
+        axGrip.addEventListener('pointerup', end); axGrip.addEventListener('pointercancel', cancel);
     }
     try {
         var pw = chart.paneSize(0).width, th = chart.timeScale().height(), H = $('chart').getBoundingClientRect().height;
@@ -2031,7 +2042,7 @@ function setActivePane(p, ms) {
     layoutPaneResizers();
 }
 function startPaneResize(sep, pointerId, clientY, captureEl) {
-    if (DR.tool || paneDrag || document.body.classList.contains('sheet-open')) return false;
+    if (paneLay.max || DR.tool || paneDrag || document.body.classList.contains('sheet-open')) return false;
     var topIdx = sep - 1, botIdx = sep, ps = chart.panes();
     if (!(sep >= 1 && sep < ps.length) || !ps[topIdx] || !ps[botIdx]) return false;
     var h0 = [], sf0 = [], totalH = 0;
@@ -3741,7 +3752,8 @@ function cmpSync() {
             var fn = function (m) {
                 var k = m && m.k, d = cmp.data[sym]; if (!k || !d || d.iv !== interval) return;
                 var t = Math.floor(k.t / 1000), c = +k.c, had = d.map.has(t); d.map.set(t, c);
-                if (t > (d.last || 0)) d.last = t;
+                if (!d.last || (t > d.last && t <= nextOpen(d.last))) d.last = t;
+                else if (d.last && t > nextOpen(d.last)) cmpFill(sym);
                 // the last candle's slot is written in place (it is outside the MinMax table); anything else rebuilds
                 var sr = d.ser, n0 = candles.length;
                 if (sr && had && n0 && sr.n === n0 && t === candles[n0 - 1].time) sr.v[n0 - 1] = c;
@@ -4011,7 +4023,7 @@ function showHint(msg) { var h = $('hint'); if (msg) h.textContent = msg; h.clas
 function onDown(e) {
     lockTap = null;
     if (rpPicking()) return;
-    if (e.target.closest && e.target.closest('button, .pane-grip, #replay_bar, #dr_bar, #legend, #pane_tags, #load_err, #toast')) return;
+    if (e.target.closest && e.target.closest('button, .pane-grip, #ax_grip, #replay_bar, #dr_bar, #legend, #pane_tags, #load_err, #toast')) { swallowUntil = 0; return; }
     if (gesture) { cancelGesture(); return; }                       // second finger: let the chart pinch
     if (!e.isPrimary) return;
     var p = local(e);
@@ -4181,7 +4193,7 @@ function touchMidX(t) { return (t[0].clientX + t[1].clientX) / 2 - chartEl.getBo
 function touchDist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
 chartEl.addEventListener('touchstart', function (e) {
     pinch = null;
-    if (e.touches.length !== 2 || !candles.length) return;
+    if (e.touches.length !== 2 || !candles.length || paneResize || paneDrag || axDragging || !chartEl.contains(e.touches[0].target) || !chartEl.contains(e.touches[1].target)) return;
     var ts = chart.timeScale(), r = ts.getVisibleLogicalRange(), w = ts.width(), x = touchMidX(e.touches), d = touchDist(e.touches);
     if (!r || !w || r.to <= r.from || d < 20 || x > w) return;          // fingers on the price axis: the engine scales the price
     var bs = w / (r.to - r.from);
@@ -4761,7 +4773,7 @@ function paneDragStart(e, k) {
     e.preventDefault(); e.stopPropagation();
     var ghost = document.createElement('div'); ghost.id = 'pdrag_ghost'; ghost.textContent = m.name(); ghost.style.color = legCol(m.color());
     var mark = document.createElement('div'); mark.id = 'pdrag_mark';
-    $('chart').appendChild(mark); document.body.appendChild(ghost);
+    $('chart_wrap').appendChild(mark); document.body.appendChild(ghost);
     paneDrag = { k: k, id: e.pointerId, ghost: ghost, mark: mark, t: null, y0: e.clientY, moved: false };
     document.body.classList.add('pdragging');
     paneDragMove(e);
@@ -4799,7 +4811,7 @@ function pressCancel() { clearTimeout(pressT); press = null; }
         // a long press on a pane indicator's name picks it up too (no need to find the handle first)
         var n = e.target.closest && e.target.closest(id === 'pane_tags' ? '.pname[data-a="name"]' : '.li-n'), k = n && n.getAttribute('data-k');
         var paneIdx = 0;
-        if (id === 'pane_tags') {
+        if (id === 'pane_tags' && !paneLay.max) {
             var anyBtn = e.target.closest && e.target.closest('button[data-k]');
             paneIdx = (rowEl && +rowEl.getAttribute('data-pane')) || (anyBtn && paneOfKey(anyBtn.getAttribute('data-k'))) || 0;
         }

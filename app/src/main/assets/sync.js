@@ -6,6 +6,7 @@
 var CF = window.CF, B = window.AndroidBridge;
 var PREFIX = 'cf.', KIND = 'coinfloat-settings', VERSION = 1, MAX_BYTES = 5000000;
 var isApp = !!(B && typeof B.alertsGet === 'function');
+function lsObj() { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch (e) { return null; } }
 
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 function stamp() { var d = new Date(); return d.getFullYear() + CF.pad2(d.getMonth() + 1) + CF.pad2(d.getDate()) + '-' + CF.pad2(d.getHours()) + CF.pad2(d.getMinutes()); }
@@ -20,13 +21,17 @@ function alertRules() {
 }
 
 function collect() {
-    var ls = {};
-    for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (!k || k.indexOf(PREFIX) !== 0) continue;
-        var name = k.slice(PREFIX.length);
-        if (name === 'alertsDev' || isCacheKey(name)) continue;  // web's alert store (carried as "alerts") & runtime caches
-        try { ls[name] = JSON.parse(localStorage.getItem(k)); } catch (e) { /* not ours */ }
+    var ls = {}, st = lsObj();
+    if (st) {
+        try {
+            for (var i = 0; i < st.length; i++) {
+                var k = st.key(i);
+                if (!k || k.indexOf(PREFIX) !== 0) continue;
+                var name = k.slice(PREFIX.length);
+                if (name === 'alertsDev' || isCacheKey(name)) continue;  // web's alert store (carried as "alerts") & runtime caches
+                try { ls[name] = JSON.parse(st.getItem(k)); } catch (e) { /* not ours */ }
+            }
+        } catch (e) { /* storage blocked */ }
     }
     return { kind: KIND, v: VERSION, at: new Date().toISOString(), from: isApp ? 'app' : 'web', ls: ls, alerts: alertRules() };
 }
@@ -61,14 +66,18 @@ function startedOverSince(ls) { return resetAtOf(ls) > resetAtOf({ resetAt: CF.L
 // the floating window, this device's screen layout keys and the market data caches.
 function startOver() {
     if (CF._ && CF._.clearCfgSaveT) CF._.clearCfgSaveT();
-    var drop = [];
-    for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (!k || k.indexOf(PREFIX) !== 0) continue;
-        var n = k.slice(PREFIX.length);
-        if (n === 'indPrev' || (!isDeviceKey(n) && n !== 'web.fav' && n !== 'alertsDev')) drop.push(k);
+    var st = lsObj(), drop = [];
+    if (st) {
+        try {
+            for (var i = 0; i < st.length; i++) {
+                var k = st.key(i);
+                if (!k || k.indexOf(PREFIX) !== 0) continue;
+                var n = k.slice(PREFIX.length);
+                if (n === 'indPrev' || (!isDeviceKey(n) && n !== 'web.fav' && n !== 'alertsDev')) drop.push(k);
+            }
+            drop.forEach(function (k) { st.removeItem(k); });
+        } catch (e) { /* storage blocked */ }
     }
-    drop.forEach(function (k) { localStorage.removeItem(k); });
     if (CF.alertsStartOver) CF.alertsStartOver();
     // the default alerts are in place already: the page must not add them again
     CF.LS.set('alertProfileInitV129', true);
@@ -93,33 +102,35 @@ function confirmStartOver() {
 
 function apply(o, keepDeviceKeys) {
     if (CF._ && CF._.clearCfgSaveT) CF._.clearCfgSaveT();
+    var st = lsObj();
+    if (!st) { CF.toast('저장 공간이 부족해 설정을 적용하지 못했어요'); return; }
     var fresh = !!keepDeviceKeys && startedOverSince(o.ls);
     var drop = [], backup = {}, written = [];
-    for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (!k || k.indexOf(PREFIX) !== 0 || k === PREFIX + 'alertsDev') continue;
-        var nm = k.slice(PREFIX.length);
-        if (isCacheKey(nm)) continue;
-        if (keepDeviceKeys && isDeviceKey(nm)) continue;
-        drop.push(k);
-        backup[k] = localStorage.getItem(k);
-    }
-    if (!isApp && Array.isArray(o.alerts)) {
-        var ak = PREFIX + 'alertsDev', av = localStorage.getItem(ak);
-        if (av != null) backup[ak] = av;
-    }
-    ['alertProfileInitV129', 'indProfileInitV129'].forEach(function (nm) {
-        var ik = PREFIX + nm, iv = localStorage.getItem(ik);
-        if (iv != null && !(ik in backup)) backup[ik] = iv;
-    });
     try {
-        drop.forEach(function (k) { localStorage.removeItem(k); });
+        for (var i = 0; i < st.length; i++) {
+            var k = st.key(i);
+            if (!k || k.indexOf(PREFIX) !== 0 || k === PREFIX + 'alertsDev') continue;
+            var nm = k.slice(PREFIX.length);
+            if (isCacheKey(nm)) continue;
+            if (keepDeviceKeys && isDeviceKey(nm)) continue;
+            drop.push(k);
+            backup[k] = st.getItem(k);
+        }
+        if (!isApp && Array.isArray(o.alerts)) {
+            var ak = PREFIX + 'alertsDev', av = st.getItem(ak);
+            if (av != null) backup[ak] = av;
+        }
+        ['alertProfileInitV129', 'indProfileInitV129'].forEach(function (nm) {
+            var ik = PREFIX + nm, iv = st.getItem(ik);
+            if (iv != null && !(ik in backup)) backup[ik] = iv;
+        });
+        drop.forEach(function (k) { st.removeItem(k); });
         Object.keys(o.ls).forEach(function (name) {
             if (!name || name === 'alertsDev' || name === '__proto__' || name === 'constructor' || name === 'prototype') return;
             if (isCacheKey(name) || (keepDeviceKeys && isDeviceKey(name))) return;
             if (o.ls[name] === undefined) return;
             var full = PREFIX + name;
-            localStorage.setItem(full, JSON.stringify(o.ls[name]));
+            st.setItem(full, JSON.stringify(o.ls[name]));
             written.push(full);
         });
         if (!isApp && Array.isArray(o.alerts)) {
@@ -127,25 +138,25 @@ function apply(o, keepDeviceKeys) {
             var cur = CF.LS.get('alertsDev', null) || {};
             cur.rules = o.alerts;
             if (fresh || !Array.isArray(cur.history)) cur.history = [];
-            localStorage.setItem(PREFIX + 'alertsDev', JSON.stringify(cur));
+            st.setItem(PREFIX + 'alertsDev', JSON.stringify(cur));
             written.push(PREFIX + 'alertsDev');
         }
         // imported settings are not a first run: no default profile or alerts on top of them. A changed default is another
         // matter: its flag (DEFAULT_CHANGES in chart.js) travels in the file, so a file made before the change gets it at the next
         // start, the way that device would have on updating, and a newer file keeps what was chosen after it. Setting those
         // flags here kept an old file's old defaults (6 liquidation map bars, ...) for good, in the profiles too.
-        localStorage.setItem(PREFIX + 'alertProfileInitV129', 'true');
+        st.setItem(PREFIX + 'alertProfileInitV129', 'true');
         written.push(PREFIX + 'alertProfileInitV129');
-        if (!keepDeviceKeys) { localStorage.setItem(PREFIX + 'indProfileInitV129', 'true'); written.push(PREFIX + 'indProfileInitV129'); }
+        if (!keepDeviceKeys) { st.setItem(PREFIX + 'indProfileInitV129', 'true'); written.push(PREFIX + 'indProfileInitV129'); }
     } catch (err) {
-        written.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
-        Object.keys(backup).forEach(function (k) { try { if (backup[k] != null) localStorage.setItem(k, backup[k]); } catch (e) { /* ignore */ } });
+        written.forEach(function (k) { try { st.removeItem(k); } catch (e) { /* ignore */ } });
+        Object.keys(backup).forEach(function (k) { try { if (backup[k] != null) st.setItem(k, backup[k]); } catch (e) { /* ignore */ } });
         CF.toast('저장 공간이 부족해 설정을 적용하지 못했어요');
         if (keepDeviceKeys) throw err;
         return;
     }
     if (fresh) {
-        localStorage.removeItem(PREFIX + 'indPrev');
+        try { st.removeItem(PREFIX + 'indPrev'); } catch (e) { /* ignore */ }
         if (isApp) { try { B.alertsAction('clear'); } catch (e) { /* older app */ } }
     }
     if (isApp && Array.isArray(o.alerts)) {
@@ -237,7 +248,8 @@ function inSync(k) { if (typeof k !== 'string' || k.indexOf(PREFIX) !== 0) retur
 // again by itself.
 var otherTab = false;
 if (typeof window.addEventListener === 'function') window.addEventListener('storage', function (e) {
-    if (!document.hidden || otherTab || e.storageArea !== localStorage) return;
+    var st = lsObj();
+    if (!document.hidden || otherTab || !st || e.storageArea !== st) return;
     if (e.key == null || (inSync(e.key) && e.key !== PREFIX + 'alertsDev')) otherTab = true;
 });
 if (typeof document === 'object' && document) document.addEventListener('visibilitychange', function () {

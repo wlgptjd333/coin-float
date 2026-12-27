@@ -407,12 +407,17 @@ function paintBottom(ctx, w, h) {
 // right prices on any chart interval
 function paintBigCh(ctx, w, h, ext) {
     var cs = CF.candles(), n = cs.length; if (n < 2) return;
-    var L = bch.ch, P = CF.patterns, ivSec = cs[n - 1].time - cs[n - 2].time; if (!(ivSec > 0)) return;
-    var timeOf = function (i) { return cs[n - 1].time + (i - (n - 1)) * ivSec; };
+    var L = bch.ch, P = CF.patterns;
+    var timeOf = CF.timeOfLogical ? CF.timeOfLogical : function (i) {
+        if (i >= 0 && i < n) return cs[Math.floor(i)].time;
+        return cs[n - 1].time + (i - (n - 1)) * CF.secs();
+    };
     var big = function (t) { return (t - bch.t0) / bch.step; };
     var lineAt = function (ln, shift) { return function (i) { var p = P.at(ln, big(timeOf(i))); return ln.log ? p * Math.exp(shift) : p + shift; }; };
     var width = L.up.a - L.dn.a;                                       // the channel's width (in log price for a log line)
-    var startT = bch.t0 + L.start * bch.step, i0 = Math.max(0, Math.round((n - 1) - (cs[n - 1].time - startT) / ivSec)), i1 = n - 1 + 20;
+    var startT = bch.t0 + L.start * bch.step;
+    var l0 = CF.logicalOfTime ? CF.logicalOfTime(startT) : (n - 1) - (cs[n - 1].time - startT) / CF.secs();
+    var i0 = Math.max(0, Math.round(isFinite(l0) ? l0 : 0)), i1 = n - 1 + 20;
     var col = CF.C.inkDim;
     var draw = function (f, dash, alpha) {
         ctx.setLineDash(dash); ctx.strokeStyle = CF.hexA(col, alpha); ctx.lineWidth = 1; ctx.beginPath();

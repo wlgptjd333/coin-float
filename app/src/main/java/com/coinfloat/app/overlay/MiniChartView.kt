@@ -144,6 +144,7 @@ class MiniChartView(
             maxLines = 1
             text = " ›"
             visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val nameRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
