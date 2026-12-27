@@ -386,7 +386,7 @@ function switchRow(text, sub, key, gear, showStar) {
             e.stopPropagation();
             var on = toggleIndFav(key);
             sb.classList.toggle('on', on); sb.textContent = on ? '★' : '☆';
-            if (indTab === 'fav') { var sy = $('sheet').scrollTop; openIndicators(); $('sheet').scrollTop = sy; }
+            if (indTab === 'fav' && !indQ.trim()) { var sy = $('sheet').scrollTop; openIndicators(); $('sheet').scrollTop = sy; }
             return;
         }
         if (hasGear && e.target.closest('.gear')) { openSettings(key, openIndicators); return; }
@@ -397,7 +397,7 @@ function switchRow(text, sub, key, gear, showStar) {
         if (key === 'xex' && ind.xex && !ind.fp && !ind.dom && !(ind.cvd && S('cvd').xex)) {
             toast('CVD, 풋프린트, 호가 · 체결 패널에서 보여요', ind.cvd ? 'CVD 합산 켜기' : 'CVD 켜기', function () {
                 ind.cvd = true; LS.set('ind', ind); _.clearHiddenKey('cvd'); setCfg('cvd', 'xex', true); _.applyIndicators();
-                if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
+                if ($('sheet_bg').classList.contains('show') && sheetTitle() === '지표') openIndicators();
             });
         }
         _.applyIndicators();
@@ -443,7 +443,7 @@ function buildLines(key, f) {
                 '<input type="number" inputmode="numeric" min="1" max="2000" value="' + l.p + '">' +
                 (f.types ? '<button class="tag t">' + (l.t === 'ema' ? 'EMA' : 'SMA') + '</button>' : '') +
                 '<button class="tag w">' + l.w + 'px</button>' +
-                '<span class="switch' + (l.on ? ' on' : '') + '" style="margin-left:auto"></span>' +
+                '<span class="switch' + (l.on ? ' on' : '') + '" role="button" tabindex="0" aria-pressed="' + (l.on ? 'true' : 'false') + '" aria-label="표시" style="margin-left:auto"></span>' +
                 (lines.length > 1 ? '<button class="tag del" aria-label="선 삭제">✕</button>' : '') + '</div>';
             var dot = row.querySelector('.chip-dot'), inp = row.querySelector('input'), del = row.querySelector('.del');
             if (del) del.onclick = function () { var arr = copy(); arr.splice(i, 1); openAt = -1; setCfg(key, f.k, arr); draw(); };
@@ -758,7 +758,7 @@ var PREV_NAME = '직전 설정';
 function undoIndSet() {
     var p = LS.get('indPrev', null); if (!p) return;
     applyIndSet(p, true); toast('이전 설정으로 되돌렸어요');
-    if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
+    if ($('sheet_bg').classList.contains('show') && sheetTitle() === '지표') openIndicators();
 }
 var indSetGen = 0, undoAt = 0;
 function applyIndSet(set, silent) {
@@ -811,7 +811,7 @@ function resetAllIndStyles() {
     CF.redrawNow();
     CF.scheduleLegend();
     toast('모양을 기본값으로 되돌렸어요', '되돌리기', undoIndSet);
-    if ($('sheet_bg').classList.contains('show') && settingsKey == null) openIndicators();
+    if ($('sheet_bg').classList.contains('show') && sheetTitle() === '지표') openIndicators();
 }
 function setsBox() {
     var box = document.createElement('div'); box.className = 'tplbox';

@@ -150,6 +150,7 @@ CF.openGuide = function (backFn, guide, entryId) {
         inp.oninput = function () { query = inp.value; fill(); sheetEl().scrollTop = 0; };
         fill();
         CF.openSheet('위키', [box, body], null, backFn);
+        if (query.trim()) { var bg = document.getElementById('sheet_bg'); if (bg && bg.classList) bg.classList.add('find'); }
         sheetEl().scrollTop = homeY;
     }
     if (direct) article(direct, backFn || home); else home();

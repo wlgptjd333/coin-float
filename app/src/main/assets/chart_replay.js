@@ -132,6 +132,7 @@ function replayStart(i) {
     _.unsubKline(); _.stopFeatures(true);
     if (_.bumpLoadSeq) _.bumpLoadSeq();
     RP = { full: CF.candles().slice(), k: i + 1, timer: 0, speed: 0, pos: null, trades: [], marks: [] };
+    if (CF._strips) CF._strips.syncStrip();
     _.setCandles(RP.full.slice(0, RP.k));
     _.rebuildAfterReplay();
     chart.timeScale().scrollToRealTime();
@@ -214,6 +215,7 @@ function replayBar() {
 function replayEnd(silent, skipReload) {
     if (!RP) return;
     var r = RP; RP = null;
+    if (CF._strips) CF._strips.syncStrip();
     if (r.timer) clearInterval(r.timer);
     if (r.mk) { try { r.mk.detach(); } catch (e) { /* gone */ } }
     $('replay_bar').className = ''; _.showHint('');

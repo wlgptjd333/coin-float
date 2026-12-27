@@ -132,7 +132,10 @@ class AlertStore(context: Context) {
      * downloaded candles for alerts nobody could see.
      */
     fun activeRules(): List<AlertRule> =
-        if (enabled && (checkMuted || AlertNotifier.reachable(app))) rules().filter { it.on } else emptyList()
+        if (enabled && (checkMuted || AlertNotifier.reachable(app))) rules().filter {
+            it.on && (com.coinfloat.app.market.Exchange.of(it.symbol) != com.coinfloat.app.market.Exchange.HYPERLIQUID ||
+                it.interval in com.coinfloat.app.market.HyperliquidClient.INTERVALS)
+        } else emptyList()
 
     /** Checks are paused for notifications that can't reach the user. */
     val mutedPaused: Boolean get() = prefs.getBoolean("mutedPause", false)
@@ -398,6 +401,7 @@ object AlertRunner {
     // Hyperliquid candles have no taker-buy volume: half of it, so CVD-based rules see no imbalance rather than a wrong one.
     private suspend fun fetchHyperliquidBars(symbol: String, interval: String, now: Long, limit: Int): List<Bar> {
         val hl = com.coinfloat.app.market.HyperliquidClient
+        if (interval !in hl.INTERVALS) throw IllegalStateException("Hyperliquid has no $interval candles")
         val repo = com.coinfloat.app.market.MarketDataRepository.getInstance()
         if (repo.getSymbolInfo(symbol) == null) {
             try {
@@ -407,7 +411,6 @@ object AlertRunner {
             } catch (_: Exception) {}
         }
         val coin = repo.getSymbolInfo(symbol)?.pair ?: hl.guessCoin(symbol)
-        if (interval !in hl.INTERVALS) throw IllegalStateException("Hyperliquid has no $interval candles")
         val iv = interval
         // the exchange's clock decides what has closed, as for Binance: with a phone clock a few seconds fast the check
         // ran before the real close and took the forming candle for a closed one (and never checked it again)

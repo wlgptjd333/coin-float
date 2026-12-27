@@ -126,10 +126,20 @@ class MainActivity : ComponentActivity() {
         // allowed, but the app's notifications are switched off in the system settings: only that page can turn them on
         val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (fromButton && granted && !androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
-            val settings = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-            if (runCatching { startActivity(settings) }.isSuccess) return
+        if (fromButton && granted) {
+            val nmc = androidx.core.app.NotificationManagerCompat.from(this)
+            val appEnabled = nmc.areNotificationsEnabled()
+            val chImp = nmc.getNotificationChannel(com.coinfloat.app.alerts.AlertNotifier.CHANNEL_ID)?.importance
+            if (com.coinfloat.app.alerts.AlertNotifier.onlyChannelOff(appEnabled, chImp)) {
+                val settings = android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, com.coinfloat.app.alerts.AlertNotifier.CHANNEL_ID)
+                if (runCatching { startActivity(settings) }.isSuccess) return
+            } else if (!appEnabled) {
+                val settings = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                if (runCatching { startActivity(settings) }.isSuccess) return
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(

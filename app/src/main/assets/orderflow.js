@@ -152,7 +152,7 @@ function getJson(url) {
 }
 function pump() {
     var bf = E.bf;
-    if (bf.busy || bf.timer || !bf.q.length || !E.users) return;
+    if (bf.busy || bf.timer || !bf.q.length || !E.users || E.histUsers === 0) return;
     var wait = Math.max(0, (bf.last || 0) + REQ_GAP_MS - Date.now(), bf.pauseUntil - Date.now(), CF.netWait(FAPI));   // Binance's ban (429/418) first
     bf.timer = setTimeout(function () {
         bf.timer = 0;
@@ -208,7 +208,7 @@ function dropOlder(below) {
 }
 // what is missing between the start of the history window and the first live trade, minus what the phone already has or already queued
 function startHistory(firstLive) {
-    if (E.histInFlight || CF.secs() >= 14400 || Date.now() < (E.histRetryAt || 0)) return;
+    if (E.histInFlight || E.histUsers === 0 || CF.secs() >= 14400 || Date.now() < (E.histRetryAt || 0)) return;
     E.histStarted = true;
     E.histInFlight = true;
     var gen = E.gen, from = histFloor();
@@ -358,12 +358,12 @@ function tickFor(sym) {
     var cache = LS.get('ofBin', {}) || {}, g = tickGuess[sym];
     if (cache[sym]) return Promise.resolve(cache[sym]);
     if (g && Date.now() - g.at < TICK_RETRY_MS) return Promise.resolve(g.bin);
-    var real = true;
-    return exchangeTick(sym).catch(function () { real = false; return Math.pow(10, -CF.precision()); }).then(function (t) {
-        var cs = CF.candles(), p = cs.length ? cs[cs.length - 1].close : 0, want = p * 0.00002, m = 1;
+    var cs0 = CF.candles(), p0 = cs0.length ? cs0[cs0.length - 1].close : 0, prec0 = CF.precision(), real = true;
+    return exchangeTick(sym).catch(function () { real = false; return Math.pow(10, -prec0); }).then(function (t) {
+        var want = p0 * 0.00002, m = 1;
         for (var i = 0; i < NICE.length && t * NICE[i] < want; i++) m = NICE[Math.min(i + 1, NICE.length - 1)];
         var bin = +(t * m).toPrecision(6);
-        if (real) { delete tickGuess[sym]; cache = LS.get('ofBin', {}) || {}; cache[sym] = bin; LS.set('ofBin', cache); }
+        if (real && p0 > 0) { delete tickGuess[sym]; cache = LS.get('ofBin', {}) || {}; cache[sym] = bin; LS.set('ofBin', cache); }
         else if (!g || Date.now() - g.at >= TICK_RETRY_MS) tickGuess[sym] = { bin: g ? g.bin : bin, at: Date.now() };   // the same guess all session
         return bin;
     });
@@ -409,7 +409,14 @@ function engineUse(history) {
     }
 }
 function engineRelease(history) {
-    if (history) E.histUsers = Math.max(0, (E.histUsers || 0) - 1);
+    if (history) {
+        E.histUsers = Math.max(0, (E.histUsers || 0) - 1);
+        if (E.histUsers === 0) {
+            clearTimeout(E.bf.timer); E.bf.timer = 0; E.bf.q = []; E.bf.cur = null; E.bf.done = E.bf.total = 0;
+            E.histStarted = false; E.histInFlight = false;
+            CF.scheduleLegend();
+        }
+    }
     if (E.users === 0 || --E.users > 0) return;
     if (E.handler) streams.market.unsub(E.sym.toLowerCase() + '@aggTrade', E.handler);
     E.handler = null;
@@ -460,7 +467,7 @@ function candleEnd(i) { var cs = CF.candles(); return i + 1 < cs.length ? cs[i +
 // Footprint
 // =====================================================================================================
 CF.defineSettings('fp', {
-    title: '풋프린트', onChange: function (c, k) { if ((k == null || k === 'hist') && E.users && E.liveFirst) startHistory(E.liveFirst); fpSync(true); CF.redraw(); },
+    title: '풋프린트', onChange: function (c, k) { if ((k == null || k === 'hist') && fp.on && E.users && E.histUsers > 0 && E.liveFirst) startHistory(E.liveFirst); fpSync(true); CF.redraw(); },
     fields: [
         { t: 'sec', label: '데이터' },
         { k: 'hist', t: 'sel', label: '켤 때 불러올 과거 체결', def: '4', opts: [['1', '1시간'], ['2', '2시간'], ['4', '4시간'], ['8', '8시간'], ['12', '12시간']] },
@@ -572,13 +579,16 @@ function fpSync(force) {
         CF.candleOverride(act ? { borderVisible: true, borderUpColor: UP(), borderDownColor: DOWN() } : null);
     }
     if (!force && !act && !changed && !fp.tintKey) return;
+    var cs = CF.candles(), lastUp = cs.length ? (cs[cs.length - 1].close >= cs[cs.length - 1].open ? 1 : 0) : -1;
+    var signFlipped = act && lastUp !== fp.lastUp && !!(fp.tc && fp.tc.on[cs.length - 1]);
     if (act && !force && !palChanged) {
-        var cs = CF.candles(), vk = cs.length + ':' + (cs.length ? cs[cs.length - 1].time : 0) + ':' + CF.symbol() + ':' + CF.interval() + ':' + pal;
+        var vk = cs.length + ':' + (cs.length ? cs[cs.length - 1].time : 0) + ':' + lastUp + ':' + CF.symbol() + ':' + CF.interval() + ':' + pal;
         if (E.ver === fp.lastVer && vk === fp.lastVis) { lastLabel(); return; }
         fp.lastVer = E.ver; fp.lastVis = vk;
     }
-    if (fpScan() || force || palChanged) {
-        var tints = fpTints(), ks = Object.keys(tints), key = ks.length ? pal + '|' + ks.join(',') : '';
+    if (fpScan() || force || palChanged || signFlipped) {
+        fp.lastUp = lastUp;
+        var tints = fpTints(), ks = Object.keys(tints), key = ks.length ? pal + '|' + lastUp + '|' + ks.join(',') : '';
         if (key !== fp.tintKey || force || palChanged) { fp.tintKey = key; CF.barTint('fp', tints, CF.symbol() + '|' + CF.interval()); }
     }
     lastLabel();
@@ -592,7 +602,14 @@ function lastLabel() {
     }
     if (col !== fp.plc) { fp.plc = col; fp.plcSeries = col ? ms : null; ms.applyOptions({ priceLineColor: col }); }
 }
-CF.onData(function (kind) { if (kind === 'all' && fp.on) fpSync(false); else if (fp.active) lastLabel(); });
+CF.onData(function (kind) {
+    if (kind === 'all' && fp.on) fpSync(false);
+    else if (fp.active) {
+        var cs = CF.candles(), c = cs[cs.length - 1], lu = c ? (c.close >= c.open ? 1 : 0) : -1;
+        if (lu !== fp.lastUp && fp.tc && fp.tc.on[cs.length - 1]) fpSync(false);
+        else lastLabel();
+    }
+});
 function srcKey() { return liveSources().join(','); }
 function paintFpCells(ctx, w, h) {
     if (!fp.active) return;
@@ -1122,11 +1139,13 @@ CF.registerFeature('dom', {
     start: function () {
         dom.on = true; dom.orders = []; dom.snaps = []; dom.geo = []; dom.pend = null; dom.ver = -1; dom.over = 0; dom.tapeDrawn = -1; dom.sizeDirty = true; dom.trCache = null; dom.bkCache = null;
         domBuild(); dom.el.style.display = '';
+        if (dom.cv && dom.cv.width) dom.cv.getContext('2d').clearRect(0, 0, dom.cv.width, dom.cv.height);
+        if (dom.tab === 'tape' && !dom.shut) tapeDraw(true);
         domFast(); domSyncStream(); domLayout();
         window.addEventListener('resize', domLayout);
     },
     stop: function () {
-        dom.on = false; dom.snaps = []; dom.geo = []; dom.trCache = null; dom.bkCache = null;
+        dom.on = false; dom.orders = []; dom.pend = null; dom.snaps = []; dom.geo = []; dom.trCache = null; dom.bkCache = null;
         clearInterval(dom.timer); dom.timer = 0; dom.timerMs = 0;
         domSyncStream();
         if (dom.fastOn) { dom.fastOn = false; FL.Book.setFast(false); }

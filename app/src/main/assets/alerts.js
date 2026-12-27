@@ -54,7 +54,11 @@ function applyAlertProfile(prof, syms, silent) {
         var kept = data.rules.filter(function (r) { return targets.indexOf(r.symbol) < 0 || r.kind === 'line'; });
         var added = [];
         targets.forEach(function (s) {
-            (prof.rules || []).forEach(function (tpl) { added.push(makeRule(s, tpl)); });
+            var isHl = /^HL-/.test(s);
+            (prof.rules || []).forEach(function (tpl) {
+                if (isHl && (tpl.kind === 'sc' || tpl.interval === '6h')) return;
+                added.push(makeRule(s, tpl));
+            });
         });
         next = kept.concat(added);
     }
@@ -213,7 +217,10 @@ function refreshMarkers() {
     if (sig === markersSig) return;
     markersSig = sig; markers.setMarkers(list);
 }
-CF.onData(function (kind) { if (kind === 'all') { refreshMarkers(); refreshBadge(); if (goEvent) setTimeout(jumpToEvent, 0); } });
+CF.onData(function (kind) {
+    if (kind === 'all') { refreshMarkers(); refreshBadge(); }
+    if (goEvent && (kind === 'all' || kind === 'new')) setTimeout(jumpToEvent, 0);
+});
 
 // ---- the sheet --------------------------------------------------------------------------------------------------------------
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
@@ -235,6 +242,7 @@ function jumpToEvent() {
     if (!e || Date.now() > goUntil) { goEvent = null; return; }
     if (e.symbol !== CF.symbol() || e.interval !== CF.interval() || !CF.candles().length) return;
     var i = CF.indexOfTime(Math.floor(e.t / 1000));
+    if (i < 0 && CF._ && CF._.provisional && CF._.provisional()) return;
     goEvent = null;
     if (i < 0) { CF.toast('차트를 더 과거로 옮겨 주세요'); return; }
     try { CF.chart.timeScale().setVisibleLogicalRange({ from: i - 40, to: i + 12 }); } catch (err) { /* ignore */ }
@@ -291,6 +299,7 @@ function alertProfilesBox() {
         var defName = '내 알람 ' + (ALERT_PROFILES.length + 1);
         for (var nk = 1; nk <= 99; nk++) if (!used['내 알람 ' + nk]) { defName = '내 알람 ' + nk; break; }
         var name = inp.value.trim() || defName;
+        if (BUILTIN_ALERT_PROFILES.some(function (p) { return p.n === name; })) { CF.toast('기본 프로필 이름은 쓸 수 없어요'); return; }
         var cleanRules = mine.map(function (r) {
             var cp = JSON.parse(JSON.stringify(r));
             delete cp.id; delete cp.symbol;
@@ -326,16 +335,23 @@ function shortName(r) {
 }
 function ruleRow(r) {
     var row = el('div', 'row-opt');
-    row.setAttribute('role', 'button');
+    if (row.setAttribute) row.setAttribute('role', 'button');
+    row.tabIndex = 0;
     row.innerHTML = '<span style="flex:1;min-width:0">' + esc(shortName(r)) + '<small>' + ivBar(r.interval) + (isLive(r) ? ' · 실시간' : '') + '</small></span><span class="switch' + (r.on ? ' on' : '') + '"></span>';
-    row.querySelector('.switch').onclick = function (e) {
-        e.stopPropagation();
-        var want = !r.on;
-        readStore();
-        var cur = ruleById(r.id);
-        if (cur) { cur.on = want; if (want) webRebase(cur.id); store(); }
-        openList();
-    };
+    var sw = row.querySelector('.switch');
+    if (sw) {
+        if (sw.setAttribute) { sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', r.on ? 'true' : 'false'); sw.setAttribute('aria-label', shortName(r) + ' 켜기'); }
+        sw.tabIndex = 0;
+        sw.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); sw.click(); } };
+        sw.onclick = function (e) {
+            e.stopPropagation();
+            var want = !r.on;
+            readStore();
+            var cur = ruleById(r.id);
+            if (cur) { cur.on = want; if (want) webRebase(cur.id); store(); }
+            openList();
+        };
+    }
     row.onclick = function () { openForm(r, null, null, openList); };
     return row;
 }
@@ -362,7 +378,8 @@ function openList() {
     var sym = CF.symbol(), rows = [];
     // the one switch for every alert first; off, nothing else shows (like a phone's own notification settings)
     var master = el('div', 'row-opt', '<span style="flex:1;min-width:0">알람</span><span class="switch' + (allOn() ? ' on' : '') + '"></span>');
-    master.setAttribute('role', 'button');
+    if (master.setAttribute) { master.setAttribute('role', 'button'); master.setAttribute('aria-pressed', allOn() ? 'true' : 'false'); }
+    master.tabIndex = 0;
     master.onclick = function () { setAllOn(!allOn()); openList(); };
     rows.push(master);
     if (!allOn()) { CF.openSheet('알람', rows); shownPage(openList); return; }
@@ -405,6 +422,8 @@ function openList() {
         rows.push(CF.sectionTitle('최근 울린 알람'));
         data.history.slice(0, histAll ? 15 : 3).forEach(function (e) {
             var hr = el('div', 'row-opt al-hist', '<span style="flex:1;min-width:0">' + esc(eventTitle(e)) + '<small>' + esc(eventText(e)) + '</small></span><time>' + fmtAt(e.at || e.t) + '</time>');
+            if (hr.setAttribute) hr.setAttribute('role', 'button');
+            hr.tabIndex = 0;
             hr.onclick = function () { showEvent(e); };
             rows.push(hr);
         });
@@ -436,12 +455,16 @@ function openSettings() {
     if (bo) rows.push(batchBox(bo));
     if (hasBridge && anyLive) {
         var lr = el('div', 'row-opt', '<span style="flex:1;min-width:0">화면 꺼져도 실시간 확인</span><span class="switch' + (so ? ' on' : '') + '"></span>');
+        if (lr.setAttribute) { lr.setAttribute('role', 'button'); lr.setAttribute('aria-pressed', so ? 'true' : 'false'); }
+        lr.tabIndex = 0;
         lr.onclick = function () { data.liveScreenOff = !so; action('liveScreenOff:' + (so ? '0' : '1')); openSettings(); };
         rows.push(lr);
     }
     if (hasBridge) {
         var cm = data.checkMuted === true;
         var mr = el('div', 'row-opt', '<span style="flex:1;min-width:0">알림이 꺼져도 확인</span><span class="switch' + (cm ? ' on' : '') + '"></span>');
+        if (mr.setAttribute) { mr.setAttribute('role', 'button'); mr.setAttribute('aria-pressed', cm ? 'true' : 'false'); }
+        mr.tabIndex = 0;
         mr.onclick = function () { data.checkMuted = !cm; action('checkMuted:' + (cm ? '0' : '1')); openSettings(); };
         rows.push(mr);
     }
@@ -511,6 +534,8 @@ function seg(label, opts, cur, set) {
 // a switch with its name only, like a phone's settings
 function toggle(label, on, set) {
     var f = el('div', 'fld', '<div class="top"><span>' + esc(label) + '</span><span class="switch' + (on ? ' on' : '') + '"></span></div>');
+    if (f.setAttribute) { f.setAttribute('role', 'button'); f.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    f.tabIndex = 0;
     f.onclick = function () { set(!on); };
     return f;
 }
@@ -568,7 +593,8 @@ function openKinds() {
     var hl = /^HL-/.test(CF.symbol());                                 // no buy / sell split there: that kind could never fire
     CF.openSheet('알람 추가', KINDS.filter(function (k) { return !hl || k[0] !== 'sc'; }).map(function (k) {
         var row = el('div', 'row-opt nav', '<span class="rt">' + esc(k[1]) + '<small>' + esc(k[2]) + '</small></span><span class="chev" aria-hidden="true"></span>');
-        row.setAttribute('role', 'button');
+        if (row.setAttribute) row.setAttribute('role', 'button');
+        row.tabIndex = 0;
         row.onclick = function () { openForm(null, null, k[0], openKinds); };
         return row;
     }), null, openList);

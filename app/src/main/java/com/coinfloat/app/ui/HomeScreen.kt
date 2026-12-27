@@ -83,6 +83,7 @@ fun HomeContent(
     regionBlocked: Boolean,
     hasOverlayPermission: Boolean,
     hasNotificationPermission: Boolean,
+    alertNotifReachable: Boolean = true,
     prices: StateFlow<Map<String, MarketPrice>>,
     tickers: Map<String, Ticker24h>,
     symbolInfo: Map<String, SymbolInfo>,
@@ -168,15 +169,22 @@ fun HomeContent(
                 PillButton("권한 허용", onOpenOverlayPermission)
                 PillButton("허용이 안 될 때", onShowPermissionHelp, primary = false)
             }
-        } else if (!hasNotificationPermission && (alertsOn && alertsCount > 0 || isServiceActive)) {
+        } else if ((!hasNotificationPermission && (alertsOn && alertsCount > 0 || isServiceActive)) ||
+            (hasNotificationPermission && !alertNotifReachable && alertsOn && alertsCount > 0)
+        ) {
+            val channelOnly = hasNotificationPermission && !alertNotifReachable
             Spacer(Modifier.height(8.dp))
             Notice(
                 icon = Icons.Outlined.NotificationsNone,
-                title = if (alertsOn && alertsCount > 0) "알림 권한이 꺼져 있어요" else "알림 권한이 필요해요",
+                title = when {
+                    channelOnly -> "차트 알람 알림이 꺼져 있어요"
+                    alertsOn && alertsCount > 0 -> "알림 권한이 꺼져 있어요"
+                    else -> "알림 권한이 필요해요"
+                },
                 body = if (alertsOn && alertsCount > 0) "알림을 허용해야 알람이 울려요." else "알림을 허용하면 알림창에서 시세창을 끌 수 있어요.",
                 tint = Cf.Accent
             ) {
-                PillButton("알림 허용", onRequestNotificationPermission)
+                PillButton(if (channelOnly) "알림 설정" else "알림 허용", onRequestNotificationPermission)
             }
         }
 

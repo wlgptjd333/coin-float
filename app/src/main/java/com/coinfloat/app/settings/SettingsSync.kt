@@ -50,7 +50,7 @@ object SettingsSync {
             textOpacity = number(o, "textOpacity", 0.1, 1.0)?.toFloat() ?: base.textOpacity, // the slider stops at 10 %: 0 hid the prices
             backgroundColorHex = color(o, "bgColor") ?: base.backgroundColorHex,
             backgroundOpacity = number(o, "bgOpacity", 0.0, 1.0)?.toFloat() ?: base.backgroundOpacity,
-            paddingDp = number(o, "padding", 0.0, 40.0)?.toInt() ?: base.paddingDp,
+            paddingDp = number(o, "padding", 0.0, 16.0)?.toInt() ?: base.paddingDp,
             show24hChange = bool(o, "change24h", base.show24hChange),
             priceColorByChange = bool(o, "priceDir", base.priceColorByChange),
             textOutline = bool(o, "outline", base.textOutline),
