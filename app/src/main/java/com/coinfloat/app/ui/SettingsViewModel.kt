@@ -70,6 +70,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _hasNotificationPermission = MutableStateFlow(checkNotificationPermission())
     val hasNotificationPermission: StateFlow<Boolean> = _hasNotificationPermission.asStateFlow()
 
+    private val _alertNotifReachable = MutableStateFlow(com.coinfloat.app.alerts.AlertNotifier.reachable(application))
+    val alertNotifReachable: StateFlow<Boolean> = _alertNotifReachable.asStateFlow()
+
     // the one switch for every alert (1.92.0), also on the home screen next to the floating window's switch (1.92.1)
     // starts from the stored flag (off by default since 1.95), not "on": the home row used to show 켜짐 for a moment
     private val _alertsOn = MutableStateFlow(
@@ -294,6 +297,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val hadOverlay = _hasOverlayPermission.value
         _hasOverlayPermission.value = checkOverlayPermission()
         _hasNotificationPermission.value = checkNotificationPermission()
+        _alertNotifReachable.value = com.coinfloat.app.alerts.AlertNotifier.reachable(getApplication())
         // Permission granted (again) while the window is meant to be on: restore it right away, like on app start.
         if (!hadOverlay && _hasOverlayPermission.value && settings.value.isServiceEnabled && settings.value.isOverlayVisible &&
             !FloatingOverlayService.isServiceActive.value && !isStartingService

@@ -137,11 +137,11 @@ function cbpStart() {
     if (!nc || !nb || k.key !== cbpKey() || !CF.candles().length) { cbpLoad(); return; }
     var lastCb = k.cb[nc - 1][0], lastBn = k.bn[nb - 1][0], missed = Math.ceil((now - lastBn) / iv);
     if (now - lastCb > (CB_ROWS - 2) * k.g || !(missed >= 0) || missed > 990) { cbpLoad(); return; }
-    var seq = ++cbp.seq, base = k.base, g = k.g;
+    var seq = ++cbp.seq, base = k.base, g = k.g, fromCb = Math.min(lastCb, now - g);
     cbp.cb = k.cb; cbp.bn = k.bn; cbp.base = base; cbp.g = g; cbp.key = ''; cbp.state = 'ok'; cbp.of = k.key;
     CF.refreshSub('cbp');
     Promise.all([
-        cbFetch('/products/' + base + '-USD/candles?granularity=' + g + '&start=' + iso(lastCb) + '&end=' + iso(now)).then(cbRows),
+        cbFetch('/products/' + base + '-USD/candles?granularity=' + g + '&start=' + iso(fromCb) + '&end=' + iso(now)).then(cbRows),
         getJson(SPOT + '?symbol=' + base + 'USDT&interval=' + CF.interval() + '&startTime=' + lastBn * 1000 + '&limit=' + Math.min(1000, missed + 2)).then(bnRows)
     ]).then(function (r) {
         if (seq !== cbp.seq) return;
@@ -208,6 +208,8 @@ CF.registerSub('cbp', {
     setData: function (o) { o.bars.setData(cbpPoints()); o.ma.setData(+CF.S('cbp').ma > 0 ? cbp.avg : []); },
     legend: function (i) {
         var c = CF.candles()[i]; if (!c) return '';
+        if (CF._rp && CF._rp.active()) return muted('코인베이스 프리미엄 · 리플레이 중에는 나오지 않아요');
+        if (CF.venue && CF.venue() !== 'bn') return muted('코인베이스 프리미엄 · 바이낸스 종목에서만 나와요');
         if (cbp.state === 'none') return muted('코인베이스 프리미엄 · 코인베이스 달러 시장이 없는 코인이에요');
         if (cbp.state === 'fail') return muted('코인베이스 프리미엄 · 불러오지 못했어요');
         if (cbp.state !== 'ok') return muted('코인베이스 프리미엄 · 불러오는 중…');
@@ -279,12 +281,12 @@ function dvStart() {
     var k = DV_KEEP; DV_KEEP = null;
     var n = k && k.rows.length, now = Date.now();
     if (!n || k.key !== dvKey() || !CF.candles().length || (now / 1000 - k.rows[n - 1][0]) / k.step > 900) { dvLoad(); return; }
-    var seq = ++dv.seq, last = k.rows[n - 1][0];
+    var seq = ++dv.seq, last = k.rows[n - 1][0], fromDv = Math.min(last * 1000, now - k.step * 1000);
     dv.rows = k.rows; dv.cur = k.cur; dv.res = k.res; dv.step = k.step; dv.key = ''; dv.state = 'ok'; dv.of = k.key;
     CF.refreshSub('dvol');
-    dvPage(dv.cur, dv.res, last * 1000, now).then(function (p) {
+    dvPage(dv.cur, dv.res, fromDv, now).then(function (p) {
         if (seq !== dv.seq) return;
-        if (p.cont && p.cont > last * 1000) { dvLoad(); return; }      // more than one page: start over
+        if (p.cont && p.cont > fromDv) { dvLoad(); return; }      // more than one page: start over
         dv.rows = trimRows(mergeRows(dv.rows, p.rows), Math.max(dv.step, CF.secs())); dv.key = '';
         CF.refreshSub('dvol');
     }, function () { if (seq === dv.seq) dvLoad(); });
@@ -324,6 +326,8 @@ CF.registerSub('dvol', {
     setData: function (o) { o.line.setData(dvPoints()); },
     legend: function (i) {
         var c = CF.candles()[i], cfg = CF.S('dvol'); if (!c) return '';
+        if (CF._rp && CF._rp.active()) return muted('DVOL · 리플레이 중에는 나오지 않아요');
+        if (CF.venue && CF.venue() !== 'bn') return muted('DVOL · 바이낸스 종목에서만 나와요');
         if (dv.state === 'none') return muted('DVOL · BTC · ETH 차트에서만 나와요');
         if (dv.state === 'fail') return muted('DVOL · 불러오지 못했어요');
         if (dv.state !== 'ok') return muted('DVOL · 불러오는 중…');

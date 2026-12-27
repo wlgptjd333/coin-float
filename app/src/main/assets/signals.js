@@ -276,7 +276,7 @@ function exhLegend(i) {
     }
     var s = exh.sum;
     if (!s) return '';
-    if (!s.n) return muted(exh.list.length ? '마커 ' + exh.list.length + '개 · 결과가 나오려면 ' + hName(1) + ' 지나야 해요' : '불러온 봉에는 없어요');
+    if (!s.n) return muted(exh.list.length ? '마커 ' + exh.list.length + '개 · 결과가 나오려면 ' + hName(1) + ' 지나야 해요' : sc.list.length ? '투매 마커 ' + sc.list.length + '개' : '불러온 봉에는 없어요');
     return muted('불러온 봉 ' + s.n + '개 마커 · ' + hName(0)) + ' ' + span(col(s.r1), pctS(s.r1)) + ' ' + muted(hName(1)) + ' ' + span(col(s.r4), pctS(s.r4)) +
         ' ' + muted('평균, 되돌린 방향 기준 · ' + hName(1) + ' 뒤 그쪽으로 가 있던 비율 ' + Math.round(s.up4) + '% · 꼬리 끝 다시 깨짐 ' + Math.round(s.broke) + '%');
 }
@@ -512,7 +512,7 @@ CF.legendItems(function (i) {
     });
     return out;
 });
-// SC comes from 1h candles: on long intervals no candle opens for hours, so new closed hours are looked for every 10 minutes
-setInterval(function () { if (CF.ind.exh && CF.active() && !document.hidden) exhSync(); }, 10 * 60000);
+// SC comes from 1h candles and key levels roll over at UTC midnight: check every 10 minutes on long intervals too
+setInterval(function () { if (!CF.active() || document.hidden) return; if (CF.ind.exh) exhSync(); if (CF.ind.levels) lvSync(); }, 10 * 60000);
 window.__sig = { exh: exh, lv: lv, sc: sc, scCompute: scCompute, scLoad: scLoad, lvLoad: lvLoad, scHits: scHits };
 })();

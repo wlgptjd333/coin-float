@@ -96,7 +96,7 @@ class SettingsRepository(
             textOpacity = preferences[KEY_TEXT_OPACITY] ?: 1.0f,
             backgroundColorHex = preferences[KEY_BACKGROUND_COLOR] ?: "#1E2024",
             backgroundOpacity = preferences[KEY_BACKGROUND_OPACITY] ?: 0f,
-            paddingDp = preferences[KEY_PADDING_DP] ?: 2,
+            paddingDp = (preferences[KEY_PADDING_DP] ?: 2).coerceIn(0, 16),
             show24hChange = preferences[KEY_SHOW_24H_CHANGE] ?: false,
             priceColorByChange = preferences[KEY_PRICE_COLOR_BY_CHANGE] ?: false,
             textOutline = preferences[KEY_TEXT_OUTLINE] ?: false,

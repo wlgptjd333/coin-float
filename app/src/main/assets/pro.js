@@ -112,6 +112,8 @@ CF.registerSub('whale', {
     legend: function (i, c, open) {
         var cfg = CF.S('whale'), bf = OF.E.bf, row = c && wh.byTime[c.time];
         var h = '<span style="color:' + CF.C.muted + '">고래 CVD</span>';
+        if (CF._rp && CF._rp.active()) return h + ' <span style="color:' + CF.C.muted + '">리플레이 중에는 나오지 않아요</span>';
+        if (CF.venue && CF.venue() !== 'bn') return h + ' <span style="color:' + CF.C.muted + '">바이낸스 종목에서만 나와요</span>';
         if (row) {
             for (var k = CLS.length - 1; k >= 0; k--) if (cfg[CLS[k].k]) h += ' <span style="color:' + (CF.legCol ? CF.legCol(CLS[k].color) : CLS[k].color) + '">' + CLS[k].tag + ' ' + fmtS(row.cum[k]) + '</span>';
         } else if (!wh.rows.length) h += ' <span style="color:' + CF.C.muted + '">' + (bf.total ? '체결 불러오는 중 ' + Math.floor(bf.done / bf.total * 100) + '%' : CF.secs() >= 14400 ? '4시간봉 이상 · 실시간만' : '체결 모으는 중') + '</span>';
@@ -756,7 +758,7 @@ function renderBrief(d, base) {
         }
         CF.openSheet('시장 브리핑 · ' + esc(base), rows, null, briefBack);
         gradeTheses(function () {
-            if (briefTab === 'th' && briefOpen()) renderBrief(d, base);
+            if (briefTab === 'th' && briefOpen() && d.sym === CF.symbol()) renderBrief(d, base);
         });
         return;
     }
@@ -872,9 +874,12 @@ function chartPx() {
     var cs = CF.shown && CF.shown() && CF.candles ? CF.candles() : [];
     return cs.length ? cs[cs.length - 1].close : 0;
 }
+var lastGuardSym = '';
 function scanGuardTicker() {
     if (document.hidden || (CF.active && !CF.active()) || (CF._rp && CF._rp.active())) return;
     var sym = CF.symbol();
+    if (lastGuardSym && lastGuardSym !== sym && CF.clearTicker) CF.clearTicker('guard');
+    lastGuardSym = sym;
     if (!/USDT$/.test(sym) || /^HL-/.test(sym)) { if (CF.clearTicker) CF.clearTicker('guard'); return; }
     var px = chartPx();
     var cached = guardCache[sym];
@@ -898,6 +903,12 @@ function scanGuardTicker() {
         // a coin with fewer than 60 4h candles (a new listing) has no signals: kept until its candle closes like any other,
         // instead of downloading the 499 candles again at every candle open
         var g = analyze4hGuard(k4all);
+        if (g.buyThrust4h && window.CF_EDGE && k4all.length >= 330) {
+            var ev = window.CF_EDGE.evaluate({ '4h': k4all }, Date.now());
+            if (ev && ev.ema && ev.ema['4h'] != null && !ev.hits.some(function (h) { return !h.done && h.dir > 0 && h.k.indexOf('bt') === 0; })) {
+                g.buyThrust4h = null;
+            }
+        }
         guardKeep(sym, { k4: k4all, g: g, at: Date.now() });
         if (seq !== guardSeq || sym !== CF.symbol()) return;
         var curPx = chartPx() || +k4all[k4all.length - 1][4] || 0;

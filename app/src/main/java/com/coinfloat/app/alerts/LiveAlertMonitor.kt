@@ -187,8 +187,13 @@ object LiveAlertMonitor {
     @Synchronized
     fun stop() {
         running = false
+        paused = false
         waitingForNetwork = false
         bnRegionHold = false
+        bnRetryMs = 3_000L
+        hlRetryMs = 3_000L
+        bnSilent = 0
+        hlSilent = 0
         closeSockets()
         feeds.clear()
         rules = emptyList()
@@ -235,13 +240,22 @@ object LiveAlertMonitor {
     @Synchronized
     fun refresh(context: Context) {
         if (!running) return
+        val wasHeld = bnRegionHold
         bnRegionHold = false
         val ctx = context.applicationContext
         app = ctx
         rules = liveRules(ctx)                                   // new thresholds take effect even when the feeds stay the same
         feeds.values.forEach { it.booked.clear() }             // an edit can clear a rule's sent signals
         val wanted = rules.map { it.symbol to it.interval }.toSet()
-        if (wanted == feeds.keys) return
+        if (wanted == feeds.keys) {
+            if (wasHeld && !paused && bnSocket == null && feeds.values.any { it.hlCoin == null }) {
+                bnRetryMs = 3_000L
+                bnSilent = 0
+                openBinanceSocket()
+                ensureWatchdog()
+            }
+            return
+        }
         closeSockets()
         feeds.keys.retainAll(wanted)
         wanted.forEach { k -> if (!feeds.containsKey(k)) feeds[k] = Feed(k.first, k.second) }
