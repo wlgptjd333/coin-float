@@ -2072,20 +2072,19 @@ function applyPaneResize(y) {
         try { if (navigator.vibrate) navigator.vibrate(6); } catch (er) { /* not allowed */ }
     }
     if (!r.moved) return;
-    var minBot = Math.min(36, Math.floor(r.pairH / 2));
+    var topV = r.topIdx > 0 ? visGroups[r.topIdx - 1] : null, botV = visGroups[r.botIdx - 1];
+    var baseMin = Math.min(36, Math.floor(r.pairH / 2));
+    var minBot = botV && isStrip(botV.g) ? Math.min(baseMin, r.h0[r.botIdx]) : baseMin;
     var minTop = r.topIdx === 0
-        ? Math.min(Math.max(80, Math.round(r.totalH * 0.2)), Math.max(36, r.pairH - minBot))
-        : minBot;
+        ? Math.min(Math.max(80, Math.round(r.totalH * 0.2)), Math.max(baseMin, r.pairH - minBot))
+        : (topV && isStrip(topV.g) ? Math.min(baseMin, r.h0[r.topIdx]) : baseMin);
     var nhTop = clampN(r.h0[r.topIdx] + dy, minTop, Math.max(minTop, r.pairH - minBot));
     var nhBot = r.pairH - nhTop;
     var ps = chart.panes();
     if (!ps[r.topIdx] || !ps[r.botIdx]) return;
     // Dragging a collapsed pane open automatically unfolds it so its lines and axis reappear immediately
-    if (!r.unfolded) {
-        var topV = r.topIdx > 0 ? visGroups[r.topIdx - 1] : null, botV = visGroups[r.botIdx - 1];
-        if (topV && isCol(topV.g) && nhTop > 34) { unfold(topV.g); r.unfolded = true; applySubs(); syncFeatures(); }
-        if (botV && isCol(botV.g) && nhBot > 34) { unfold(botV.g); r.unfolded = true; applySubs(); syncFeatures(); }
-    }
+    if (topV && isCol(topV.g) && nhTop > 34) { unfold(topV.g); applySubs(); syncFeatures(); }
+    if (botV && isCol(botV.g) && nhBot > 34) { unfold(botV.g); applySubs(); syncFeatures(); }
     var sfTop = Math.max(0.01, r.pairSF * (nhTop / r.pairH));
     var sfBot = Math.max(0.01, r.pairSF * (nhBot / r.pairH));
     try {
@@ -2244,6 +2243,7 @@ if (window.ResizeObserver) new ResizeObserver(function () {
 }).observe($('chart'));
 
 function applyIndicators() {
+    if (hiKey) { clearTimeout(legendSelT); legendSel = null; clearTimeout(openTagT); openTag = null; highlightLines(null); }
     if (D.done) {
         for (var di = 0; di < CORE_CALC_KEYS.length; di++) {
             var dk = CORE_CALC_KEYS[di];
@@ -3729,11 +3729,13 @@ var cmpQ = [0, 0];
 function cmpAutoscale(a, b) {
     if (rpActive()) return null;
     var syms = cmpSyms(); if (!syms.length || cmp.i0 < 0) return null;
-    var v = cmpVisible(a, b); if (!v) return null;
+    var n = candles.length; if (!n) return null;
+    var qa = Math.max(0, Math.floor(a)), qb = Math.min(n - 1, Math.ceil(b));
+    if (qa > qb) return null;
     var lo = Infinity, hi = -Infinity;
     for (var s = 0; s < syms.length; s++) {
         var d = cmp.data[syms[s]], f = cmpScale(syms[s], d); if (!f) continue;
-        cmpSer(d).mm.q(v[0] + 1, v[1] - 1, cmpQ);                          // the candles themselves, not the edge extras
+        cmpSer(d).mm.q(qa, qb, cmpQ);
         if (cmpQ[0] * f < lo) lo = cmpQ[0] * f; if (cmpQ[1] * f > hi) hi = cmpQ[1] * f;
     }
     return lo <= hi ? { priceRange: { minValue: lo, maxValue: hi } } : null;
@@ -5346,7 +5348,7 @@ function bcDb() {
         if (!window.indexedDB) { BC.p = null; rej(new Error('no indexedDB')); return; }
         var r = indexedDB.open('cf_bars', 1);
         r.onupgradeneeded = function () { if (!r.result.objectStoreNames.contains('b')) r.result.createObjectStore('b'); };
-        r.onsuccess = function () { var d = r.result; d.onversionchange = function () { d.close(); BC.p = null; }; res(d); };
+        r.onsuccess = function () { var d = r.result; d.onversionchange = function () { d.close(); BC.p = null; }; d.onclose = function () { BC.p = null; }; res(d); };
         r.onerror = r.onblocked = function () { BC.p = null; rej(r.error || new Error('blocked')); };
     });
     return BC.p;

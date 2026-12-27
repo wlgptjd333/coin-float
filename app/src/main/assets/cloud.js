@@ -793,6 +793,9 @@ document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); poll(true); return; }
     if (hiddenAt && Date.now() - hiddenAt > RECHECK_HIDDEN_MS) syncAll();
 });
+window.addEventListener('online', function () {
+    if (session && !document.hidden && !choosing && !deleting && (lastError || !lastDone || !state || state.uid !== session.uid)) syncAll();
+});
 setTimeout(function () { if (session) syncAll(); }, 5000);     // once the page has settled: booting may rewrite its own settings
 
 // ---- sign-in ----------------------------------------------------------------------------------------------------

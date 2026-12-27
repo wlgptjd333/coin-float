@@ -153,6 +153,8 @@ function pick() {
     var nSR = num(c.nSR), nTL = num(c.nTL), nOB = num(c.nOB);
     out.sup = r.levels.filter(function (l) { return l.hi < px && px - l.price < reach; }).sort(function (a, b) { return b.price - a.price; }).slice(0, nSR);
     out.res = r.levels.filter(function (l) { return l.lo > px && l.price - px < reach; }).sort(function (a, b) { return a.price - b.price; }).slice(0, nSR);
+    out.sup.forEach(function (l) { l.big = false; });
+    out.res.forEach(function (l) { l.big = false; });
     [r.ups, r.downs].forEach(function (list) {
         list.filter(function (L) {
             var y = tlAt(L, r.last);
