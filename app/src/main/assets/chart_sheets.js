@@ -142,7 +142,7 @@ function openSheet(title, rows, footer, back) {
     endSheet(); keepY(); settingsKey = null;
     var bg = $('sheet_bg'), s = $('sheet');
     var wasOpen = bg.classList.contains('show');
-    var prevTitle = sheetTitle();
+    var prevTitle = sheetTitle(), keep = s.scrollTop;
     s.innerHTML = '<h3><span>' + title + '</span><button class="x" aria-label="닫기">✕</button></h3>';
     s.querySelector('.x').onclick = closeSheet;
     addBack(back);
@@ -152,7 +152,7 @@ function openSheet(title, rows, footer, back) {
     if (!wasOpen) bg.classList.add('show');
     applySheetH();
     if (goingBack) s.scrollTop = sheetY[sheetTitle()] || 0;
-    else if (!wasOpen || prevTitle !== sheetTitle()) s.scrollTop = 0;
+    else s.scrollTop = (wasOpen && prevTitle === sheetTitle()) ? keep : 0;
     syncSheetOpen();
     backState();
 }
@@ -216,7 +216,7 @@ $('sheet_bg').addEventListener('pointerup', function (e) {
     closeSheet();
 });
 
-var tapAnchor = null, holdAnchorAt = 0, inHoldAnchor = false, ANCHOR_ROWS = '.fld, .row-opt, .tplrow, .drow, .li, .dr-row';
+var tapAnchor = null, holdAnchorAt = 0, inHoldAnchor = false, ANCHOR_ROWS = '.fld, .row-opt, .tplrow, .drow, .li';
 function rowHead(r) {
     var t = r.querySelector('.top span') || r.querySelector('span') || r;
     return (t.textContent || '').trim().slice(0, 40);
@@ -637,7 +637,7 @@ function openSettings(key, back) {
         ['다른 코인 시세 줄', ({ off: '끔', fav: '관심 종목', vol: '거래대금', up: '상승률', down: '하락률' })[S('watch').mode], function () { openSettings('watch', function () { openSettings('chart', back); }); }],
         ['바 리플레이', '', function () { if (CF._rp) CF._rp.pick(); }],
         ['차트 이미지 공유', '', function () { if (CF._rp) CF._rp.share(); }],
-        inApp ? null : ['계정 · 동기화', '', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]
+        inApp ? null : ['계정 · 설정 동기화', '', function () { if (CF.openSync) CF.openSync(function () { openSettings('chart', back); }); }]
     ].filter(Boolean).forEach(function (a) {
         sheet.appendChild(navRow(a[0], a[1], a[2]));
     });
@@ -964,7 +964,7 @@ function indSearchBox(placeholder, noHooks, crossTab) {
     extra.className = 'card-wrap'; hookBox.className = 'card-wrap';
     inp.onfocus = function () { $('sheet_bg').classList.add('find'); $('sheet').scrollTop = 0; };
     inp.onblur = function () {
-        setTimeout(function () { if (document.activeElement !== inp && !inp.value.trim()) $('sheet_bg').classList.remove('find'); }, 250);
+        setTimeout(function () { if (inp.isConnected !== false && document.activeElement !== inp && !inp.value.trim()) $('sheet_bg').classList.remove('find'); }, 250);
     };
     inp.oninput = function () {
         var q = inp.value.trim().toLowerCase().replace(/\s+/g, ' '), my = ++seq, sheet = $('sheet');
