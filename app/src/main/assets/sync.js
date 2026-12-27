@@ -92,6 +92,7 @@ function confirmStartOver() {
 }
 
 function apply(o, keepDeviceKeys) {
+    if (CF._ && CF._.clearCfgSaveT) CF._.clearCfgSaveT();
     var fresh = !!keepDeviceKeys && startedOverSince(o.ls);
     var drop = [], backup = {}, written = [];
     for (var i = 0; i < localStorage.length; i++) {
@@ -103,16 +104,39 @@ function apply(o, keepDeviceKeys) {
         drop.push(k);
         backup[k] = localStorage.getItem(k);
     }
+    if (!isApp && Array.isArray(o.alerts)) {
+        var ak = PREFIX + 'alertsDev', av = localStorage.getItem(ak);
+        if (av != null) backup[ak] = av;
+    }
+    ['alertProfileInitV129', 'indProfileInitV129'].forEach(function (nm) {
+        var ik = PREFIX + nm, iv = localStorage.getItem(ik);
+        if (iv != null && !(ik in backup)) backup[ik] = iv;
+    });
     try {
         drop.forEach(function (k) { localStorage.removeItem(k); });
         Object.keys(o.ls).forEach(function (name) {
-            if (!name || name === '__proto__' || name === 'constructor' || name === 'prototype') return;
+            if (!name || name === 'alertsDev' || name === '__proto__' || name === 'constructor' || name === 'prototype') return;
             if (isCacheKey(name) || (keepDeviceKeys && isDeviceKey(name))) return;
             if (o.ls[name] === undefined) return;
             var full = PREFIX + name;
             localStorage.setItem(full, JSON.stringify(o.ls[name]));
             written.push(full);
         });
+        if (!isApp && Array.isArray(o.alerts)) {
+            // only the rules are replaced: the history, the all-alerts switch and what was already checked belong to this browser
+            var cur = CF.LS.get('alertsDev', null) || {};
+            cur.rules = o.alerts;
+            if (fresh || !Array.isArray(cur.history)) cur.history = [];
+            localStorage.setItem(PREFIX + 'alertsDev', JSON.stringify(cur));
+            written.push(PREFIX + 'alertsDev');
+        }
+        // imported settings are not a first run: no default profile or alerts on top of them. A changed default is another
+        // matter: its flag (DEFAULT_CHANGES in chart.js) travels in the file, so a file made before the change gets it at the next
+        // start, the way that device would have on updating, and a newer file keeps what was chosen after it. Setting those
+        // flags here kept an old file's old defaults (6 liquidation map bars, ...) for good, in the profiles too.
+        localStorage.setItem(PREFIX + 'alertProfileInitV129', 'true');
+        written.push(PREFIX + 'alertProfileInitV129');
+        if (!keepDeviceKeys) { localStorage.setItem(PREFIX + 'indProfileInitV129', 'true'); written.push(PREFIX + 'indProfileInitV129'); }
     } catch (err) {
         written.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
         Object.keys(backup).forEach(function (k) { try { if (backup[k] != null) localStorage.setItem(k, backup[k]); } catch (e) { /* ignore */ } });
@@ -124,23 +148,9 @@ function apply(o, keepDeviceKeys) {
         localStorage.removeItem(PREFIX + 'indPrev');
         if (isApp) { try { B.alertsAction('clear'); } catch (e) { /* older app */ } }
     }
-    if (Array.isArray(o.alerts)) {
-        var rules = o.alerts;
-        if (isApp) { try { B.alertsPut(JSON.stringify(rules)); } catch (e) { /* kept the chart settings at least */ } }
-        else {
-            // only the rules are replaced: the history, the all-alerts switch and what was already checked belong to this browser
-            var cur = CF.LS.get('alertsDev', null) || {};
-            cur.rules = rules;
-            if (fresh || !Array.isArray(cur.history)) cur.history = [];
-            CF.LS.set('alertsDev', cur);
-        }
+    if (isApp && Array.isArray(o.alerts)) {
+        try { B.alertsPut(JSON.stringify(o.alerts)); } catch (e) { /* kept the chart settings at least */ }
     }
-    // imported settings are not a first run: no default profile or alerts on top of them. A changed default is another
-    // matter: its flag (DEFAULT_CHANGES in chart.js) travels in the file, so a file made before the change gets it at the next
-    // start, the way that device would have on updating, and a newer file keeps what was chosen after it. Setting those
-    // flags here kept an old file's old defaults (6 liquidation map bars, ...) for good, in the profiles too.
-    localStorage.setItem(PREFIX + 'alertProfileInitV129', 'true');
-    if (!keepDeviceKeys) localStorage.setItem(PREFIX + 'indProfileInitV129', 'true');
     location.reload();
 }
 

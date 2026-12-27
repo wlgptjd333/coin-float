@@ -872,7 +872,7 @@ function chartPx() {
     return cs.length ? cs[cs.length - 1].close : 0;
 }
 function scanGuardTicker() {
-    if (document.hidden || (CF.active && !CF.active())) return;
+    if (document.hidden || (CF.active && !CF.active()) || (CF._rp && CF._rp.active())) return;
     var sym = CF.symbol();
     if (!/USDT$/.test(sym) || /^HL-/.test(sym)) { if (CF.clearTicker) CF.clearTicker('guard'); return; }
     var px = chartPx();
@@ -904,7 +904,7 @@ function scanGuardTicker() {
     });
 }
 CF.onData(function (kind) {
-    if (kind === 'last') return;
+    if (kind === 'last' || (CF._rp && CF._rp.active())) return;
     clearTimeout(guardTimer);
     guardTimer = setTimeout(scanGuardTicker, 800);
 });

@@ -111,9 +111,10 @@ var RP = null;          // { full, k, timer, speed, pos: { side, entry, t }, tra
 var RP_SPEEDS = [[1000, '1x'], [330, '3x'], [100, '10x']];
 function replayPick() {
     if (!CF.candles().length || _.provisional()) return;
-    var needReload = !!(RP && !RP.picking), prevFull = needReload ? RP.full : null;
+    var wasActive = !!(RP && !RP.picking), needReload = wasActive || !!(RP && RP.needReload), prevFull = wasActive ? RP.full : null;
+    if ((prevFull || CF.candles()).length < 32) { toast('리플레이할 봉이 부족해요'); return; }
     if (RP) replayEnd(true, true);
-    if (needReload && prevFull) { _.setCandles(prevFull); _.rebuildAfterReplay(); }
+    if (wasActive && prevFull) { _.setCandles(prevFull); _.rebuildAfterReplay(); }
     closeSheet(); _.setTool(null);
     RP = { picking: true, needReload: needReload };
     $('replay_bar').className = 'show picking';
@@ -197,7 +198,7 @@ function replayBar() {
     bar.className = 'show';
     bar.innerHTML = '<div id="rp_info" class="rp-msg"></div><div class="rp-row">' +
         '<button class="rp-x" aria-label="리플레이 끝내기">✕</button>' +
-        '<button class="rp-play">' + (RP.timer ? '❚❚' : '▶') + '</button><button class="rp-step" aria-label="한 봉">▶|</button>' +
+        '<button class="rp-play" aria-label="' + (RP.timer ? '일시정지' : '재생') + '">' + (RP.timer ? '❚❚' : '▶') + '</button><button class="rp-step" aria-label="한 봉">▶|</button>' +
         '<button class="rp-speed">' + RP_SPEEDS[RP.speed][1] + '</button><span class="rp-sep"></span>' +
         (RP.pos ? '<button class="rp-close">청산</button>' : '<button class="rp-long">롱</button><button class="rp-short">숏</button>') + '</div>';
     bar.querySelector('.rp-x').onclick = function () { replayEnd(false); };

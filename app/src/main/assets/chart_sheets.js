@@ -1010,13 +1010,12 @@ CF.navRow = navRow;
 CF.colorStrip = colorStrip;
 CF.helpBox = helpBox;
 CF.helpTextOf = helpTextOf;
-CF.searchBox = function (ph) { return indSearchBox(ph, true); };
 CF._sheets = {
     openSheet: openSheet, closeSheet: closeSheet, syncSheetOpen: syncSheetOpen,
     setOnClose: function (fn) { sheetOnClose = fn; },
     endSheet: endSheet,
     settingsKey: function () { return settingsKey; }, refreshSettings: refreshSettings,
-    openSettings: openSettings, openIndicators: openIndicators, indSearchBox: indSearchBox,
+    openSettings: openSettings, openIndicators: openIndicators,
     fldRow: fldRow, swRow: swRow, labelHtml: labelHtml, IND_KW: IND_KW,
     openIntervalPicker: openIntervalPicker, ivFav: function () { return IV_FAV; },
     clearCurTpl: function (key) { if (CUR_TPL && CUR_TPL[key]) { delete CUR_TPL[key]; LS.set('cfgTplCur', CUR_TPL); } },

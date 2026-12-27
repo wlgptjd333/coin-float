@@ -275,6 +275,11 @@ function anchorRows(d, key, label, withPrice, withTime) {
             var n = d.type === 'avwap' && CF.candles ? CF.candles().length : 0;
             if (n) to = clampN(to, 0, n - 1);
             pt.time = timeOfLogical(to);
+            if ((d.type === 'long' || d.type === 'short') && key === 'a' && d.b && d.c) {
+                var lb = logicalOfTime(d.b.time);
+                if (lb != null && isFinite(lb)) d.b.time = timeOfLogical(lb + (to - l));
+                d.c.time = pt.time;
+            }
             el.querySelector('.tval').textContent = crosshairTimeFmt(pt.time); drChanged();
         };
     });

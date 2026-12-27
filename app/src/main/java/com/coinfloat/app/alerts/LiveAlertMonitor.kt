@@ -151,6 +151,8 @@ object LiveAlertMonitor {
     private var watchdog: Job? = null
     private var screenOn = true
     @Volatile private var paused = false
+    @Volatile private var waitingForNetwork = false
+    @Volatile private var bnRegionHold = false
     @Volatile var running = false
         private set
 
@@ -185,6 +187,8 @@ object LiveAlertMonitor {
     @Synchronized
     fun stop() {
         running = false
+        waitingForNetwork = false
+        bnRegionHold = false
         closeSockets()
         feeds.clear()
         rules = emptyList()
@@ -214,15 +218,24 @@ object LiveAlertMonitor {
     @Synchronized
     fun reconnectNow() {
         if (!running || paused || feeds.isEmpty()) return
+        waitingForNetwork = false
+        bnRegionHold = false
         bnRetryMs = 3_000L
         hlRetryMs = 3_000L
         reconnect()
+    }
+
+    /** Same network returned after an outage: wake sockets that parked while offline. */
+    @Synchronized
+    fun resumeAfterNetwork() {
+        if (waitingForNetwork) reconnectNow()
     }
 
     /** Rules changed (or the service started): follow the set of live rules. */
     @Synchronized
     fun refresh(context: Context) {
         if (!running) return
+        bnRegionHold = false
         val ctx = context.applicationContext
         app = ctx
         rules = liveRules(ctx)                                   // new thresholds take effect even when the feeds stay the same
@@ -295,17 +308,22 @@ object LiveAlertMonitor {
     }
 
     /** After a failure: try again per venue with independent backoff (3 s .. 1 min), so one venue outage never storms the other. */
-    private fun retryLater(isHl: Boolean, current: () -> Boolean) {
+    private fun retryLater(isHl: Boolean, current: () -> Boolean, minDelayMs: Long = 0L) {
         synchronized(this) {
             if (!running || paused || !current()) return
+            if (com.coinfloat.app.market.NetworkGate.offline) {
+                waitingForNetwork = true
+                if (isHl) closeHyperliquidSocket() else closeBinanceSocket()
+                return
+            }
             val wait: Long
             if (isHl) {
-                wait = hlRetryMs
+                wait = maxOf(hlRetryMs, minDelayMs)
                 hlRetryMs = (hlRetryMs * 2).coerceAtMost(60_000L)
                 hlRetryJob?.cancel()
                 hlRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = true, current) }
             } else {
-                wait = bnRetryMs
+                wait = maxOf(bnRetryMs, minDelayMs)
                 bnRetryMs = (bnRetryMs * 2).coerceAtMost(60_000L)
                 bnRetryJob?.cancel()
                 bnRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = false, current) }
@@ -362,7 +380,8 @@ object LiveAlertMonitor {
 
     private fun openBinanceSocket() {
         val bn = feeds.values.filter { it.hlCoin == null }
-        if (bn.isEmpty()) return
+        if (bn.isEmpty() || bnRegionHold) return
+        if (com.coinfloat.app.market.NetworkGate.offline) { waitingForNetwork = true; return }
         bnLastMsg = System.currentTimeMillis()
         val gen = bnGen.incrementAndGet()
         val streams = bn.joinToString("/") { it.symbol.lowercase() + "@kline_" + it.interval }
@@ -382,6 +401,7 @@ object LiveAlertMonitor {
     private fun openHyperliquidSocket() {
         val hl = feeds.values.filter { it.hlCoin != null }
         if (hl.isEmpty()) return
+        if (com.coinfloat.app.market.NetworkGate.offline) { waitingForNetwork = true; return }
         hlLastMsg = System.currentTimeMillis()
         val gen = hlGen.incrementAndGet()
         hlSocket = http.newWebSocket(Request.Builder().url(HL_WS).build(), object : WebSocketListener() {
@@ -433,7 +453,12 @@ object LiveAlertMonitor {
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             if (!current()) return
             Log.w(TAG, "socket failed: ${t.message}")
-            retryLater(isHl, current)
+            if (!isHl && com.coinfloat.app.market.BinanceFuturesClient.isRegionBlock(response?.code)) {
+                synchronized(this@LiveAlertMonitor) { bnRegionHold = true; closeBinanceSocket() }
+                return
+            }
+            val minDelay = com.coinfloat.app.market.RateLimitGate.retryAfterMs(response?.code, response?.header("Retry-After"))
+            retryLater(isHl, current, minDelay)
         }
         // The exchange closes the socket (Binance after 24 hours, maintenance): answer the close so OkHttp finishes it and
         // onClosed reconnects. Without the answer it stayed half closed until a ping failed, up to 40 s with no alerts.

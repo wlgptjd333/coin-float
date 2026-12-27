@@ -39,15 +39,23 @@ object AesGcmCodec {
         return Base64.getEncoder().encodeToString(combined)
     }
 
-    fun decrypt(key: SecretKey, encoded: String): String? {
-        return runCatching {
+    fun decrypt(key: SecretKey, encoded: String): String? =
+        runCatching { decryptOrThrowProvider(key, encoded) }.getOrNull()
+
+    /** Rethrows transient Android Keystore HAL [java.security.ProviderException] so callers can keep the session blob. */
+    internal fun decryptOrThrowProvider(key: SecretKey, encoded: String): String? {
+        return try {
             val combined = Base64.getDecoder().decode(encoded)
             if (combined.size < MIN_BYTES) return null
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, combined, 0, IV_BYTES))
             val plain = cipher.doFinal(combined, IV_BYTES, combined.size - IV_BYTES)
             String(plain, Charsets.UTF_8)
-        }.getOrNull()
+        } catch (e: java.security.ProviderException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 }
 
@@ -175,7 +183,11 @@ object SecureAuthStore {
         // A Keystore that fails to hand out the key (busy right after boot, a one-off error) is not a broken session:
         // keep the blob and try again next time, instead of signing the user out for good.
         val key = runCatching { backend.getOrCreateKey() }.getOrNull() ?: return ReadResult.KeystoreUnavailable
-        val plain = runCatching { AesGcmCodec.decrypt(key, blob) }.getOrNull()
+        val plain = try {
+            AesGcmCodec.decryptOrThrowProvider(key, blob)
+        } catch (_: java.security.ProviderException) {
+            return ReadResult.KeystoreUnavailable
+        }
         if (plain == null) {
             // Corrupted ciphertext or invalidated Keystore key: wipe safely so the user can sign in cleanly.
             backend.writeBlob(null)

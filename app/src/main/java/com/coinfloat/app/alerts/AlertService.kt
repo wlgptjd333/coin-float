@@ -23,6 +23,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -443,7 +445,15 @@ object AlertRunner {
         else -> null
     }
 
+    private val runMutex = Mutex()
+
     suspend fun run(context: Context) {
+        runMutex.withLock {
+            runLocked(context)
+        }
+    }
+
+    private suspend fun runLocked(context: Context) {
         BarCache.init(context)
         val store = AlertStore(context)
         store.settleRestore()
