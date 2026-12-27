@@ -17,7 +17,7 @@ var ms = { sym: null, timer: 0, next: 0, fr: null, lo: 0, hi: 0, last: 0 };
 var kp = { sym: null, timer: 0, fx: 0, fxAt: 0, mk: null, mkAt: 0 };
 var KP_MULT = { '1000000': 1e6, '1M': 1e6, '10000': 1e4, '1000': 1e3, '100': 100 };
 
-function stripWanted() { return _.immersive() && CF.active() && _.started() && S('chart').stats; }
+function stripWanted() { return _.immersive() && CF.active() && _.started() && S('chart').stats && !(CF._rp && CF._rp.active()); }
 function msSet(id, txt) { var e = $(id); if (e && e.textContent !== txt) e.textContent = txt; }
 function msShow(id, on) {
     var e = $(id); if (!e) return;

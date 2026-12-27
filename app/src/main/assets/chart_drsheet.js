@@ -75,7 +75,7 @@ function openTextSheet(d, isNew, back) {
         else if (save && t) { d.text = t; if (isNew) { DR.list.push(d); DR.sel = d.id; } DR.save(); }
         else if (isNew) { /* nothing written: no drawing */ }
         SH.setOnClose(null); closeSheet(); DR.redraw(); refreshRail();
-        if (ret && back) back();
+        if (ret && back && CF.symbol() === sym) back();
     }
     foot.querySelector('.cancel').onclick = function () { finish(false, true); };
     foot.querySelector('.ok').onclick = function () { finish(true, true); };
@@ -131,6 +131,8 @@ function colorRow(label, id, cur, set) {
     var dot = document.createElement('span'); dot.className = 'chip-dot'; dot.style.background = cur;
     var el = fldRow(label, dot), top = el.querySelector('.top');
     top.classList.add('disc-btn');
+    if (top.setAttribute) top.setAttribute('role', 'button');
+    top.tabIndex = 0;
     top.onclick = function () { if (!drEdit) return; drEdit.colorFor = drEdit.colorFor === id ? null : id; rerenderDr(); };
     if (drEdit.colorFor === id) {
         var strip = colorStrip(cur, function (c) { dot.style.background = c; set(c); drChanged(); });
@@ -163,7 +165,7 @@ function drStyle(d) {
         out.push(segRow('글자 크기', [[11, '작게'], [14, '보통'], [18, '크게'], [24, '아주 크게']], d.fs || 14, function (v) { d.fs = v; }));
         out.push(swRow('배경', !!d.tbg, function (v) { d.tbg = v; }));
         var ed = document.createElement('button'); ed.className = 'reset'; ed.textContent = '내용 고치기';
-        ed.onclick = function () { closeSheet(); openTextSheet(d, false, function () { openDrawingSettings(d); }); };
+        ed.onclick = function () { closeSheet(); openTextSheet(d, false, function () { var cur = DR.list.filter(function (x) { return x.id === d.id; })[0]; if (cur) openDrawingSettings(cur); }); };
         out.push(ed);
         return out;
     }

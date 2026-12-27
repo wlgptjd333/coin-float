@@ -1314,12 +1314,22 @@ private fun ChartWebView(
         holder.onGoogleSignIn = signIn@{ done ->
             val act = activity ?: return@signIn done(false, "Google 로그인을 열 수 없어요")
             signInScope.launch {
+                var answered = false
                 try {
-                    done(true, com.coinfloat.app.sync.GoogleSignIn.idToken(act))
+                    val tok = com.coinfloat.app.sync.GoogleSignIn.idToken(act)
+                    answered = true
+                    done(true, tok)
                 } catch (e: CancellationException) {
+                    if (!answered) {
+                        answered = true
+                        done(false, "Google 로그인이 취소됐어요")
+                    }
                     throw e
                 } catch (t: Throwable) {
-                    done(false, t.message?.takeIf { m -> m.any { c -> c in '가'..'힣' } } ?: "Google 로그인에 실패했어요")
+                    if (!answered) {
+                        answered = true
+                        done(false, t.message?.takeIf { m -> m.any { c -> c in '가'..'힣' } } ?: "Google 로그인에 실패했어요")
+                    }
                 }
             }
         }
@@ -1360,12 +1370,13 @@ private fun ChartWebView(
                             holder.loaded = true
                             holder.view?.let { holder.flushPending(it) }
                             if (!UpDownLink.linked(ctx)) {
-                                // first load since the two colour settings became one: the app's pick wins once
+                                // first load since the two colour settings became one: only migrate non-default RED_BLUE so
+                                // fresh installs keep the chart's default "테마 색" (theme-matched + auto day/night)
                                 val appCtx = ctx.applicationContext
                                 signInScope.launch {
                                     val repo = com.coinfloat.app.settings.SettingsRepository.getInstance(appCtx)
                                     val s = runCatching { withTimeoutOrNull(2_000L) { repo.awaitSettings() } }.getOrNull() ?: repo.settingsFlow.value
-                                    holder.setUpDown(if (s.upDownScheme == com.coinfloat.app.settings.UpDownScheme.RED_BLUE) "kr" else "gr")
+                                    if (s.upDownScheme == com.coinfloat.app.settings.UpDownScheme.RED_BLUE) holder.setUpDown("kr")
                                     UpDownLink.markLinked(appCtx)
                                 }
                             }

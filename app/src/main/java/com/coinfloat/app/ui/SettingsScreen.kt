@@ -104,6 +104,7 @@ fun SettingsScreen(
     val regionBlocked by viewModel.regionBlocked.collectAsState()
     val hasOverlayPermission by viewModel.hasOverlayPermission.collectAsState()
     val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsState()
+    val alertNotifReachable by viewModel.alertNotifReachable.collectAsState()
     val symbolInfoMap by viewModel.symbolInfoMap.collectAsState()
     val isServiceActive by viewModel.isServiceActive.collectAsState()
     val alertsOn by viewModel.alertsOn.collectAsState()
@@ -362,6 +363,7 @@ fun SettingsScreen(
                                 regionBlocked = regionBlocked,
                                 hasOverlayPermission = hasOverlayPermission,
                                 hasNotificationPermission = hasNotificationPermission,
+                                alertNotifReachable = alertNotifReachable,
                                 prices = viewModel.marketPrices,
                                 tickers = ticker24hMap,
                                 symbolInfo = symbolInfoMap,

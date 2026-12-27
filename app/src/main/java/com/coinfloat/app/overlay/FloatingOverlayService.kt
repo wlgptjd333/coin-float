@@ -342,7 +342,9 @@ class FloatingOverlayService : Service() {
         serviceScope.launch {
             appInFront.collectLatest { front ->
                 overlayController.setSuppressed(front)
-                if (!front) {
+                if (front) {
+                    pendingNotifyJob?.cancel()
+                } else {
                     // pulse mode: fetch the window's coins now, not at the next pulse. Not when the app was left by turning
                     // the screen off: SCREEN_OFF can arrive after this, and the pulse opened the feed for a dark screen.
                     if ((getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) pulseKick.trySend(Unit)
@@ -689,6 +691,7 @@ class FloatingOverlayService : Service() {
                 if (pendingNotifyJob?.isActive != true) {
                     pendingNotifyJob = serviceScope.launch {
                         delay(wait)
+                        if (appInFront.value) return@launch
                         updateNotification(shownState(), priceOnly = true)
                     }
                 }
