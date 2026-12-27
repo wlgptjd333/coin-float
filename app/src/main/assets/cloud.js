@@ -539,11 +539,11 @@ function syncDoc(doc, quiet, again) {
         if (localMoved && !cloudMoved) return upload(doc, text, hash, false, { ut: meta.ut }).catch(retry);
         if (!cloudMoved) { lastDone = Date.now(); lastError = ''; return null; }
         // applying the chart settings reloads the page: never while a settings sheet is open (it closed under the finger,
-        // one tap at a time), nor while the page hides. The next sync picks it up.
-        if (holds()) return null;
+        // one tap at a time), nor while the page hides. A quiet conflict with local edits still merges and uploads without reloading.
+        if ((!localMoved || !quiet) && holds()) return null;
         return readDoc(doc.name).then(function (full) {
             if (my !== epoch || !full || !full.json) return null;
-            if (!localMoved) return applyCloud(doc, full, hash);
+            if (!localMoved) return holds() ? null : applyCloud(doc, full, hash);
             return join(doc, st, text, hash, full, holds);
         }).catch(retry);
     });
@@ -552,15 +552,15 @@ function syncDoc(doc, quiet, again) {
 function join(doc, st, text, hash, full, holds) {
     var my = epoch, mine = parse(text), theirs = parse(full.json);
     // a page left open from before another device's "새로 시작" must not bring the old settings back
-    if (doc.name === 'chart' && theirs && SD.startedOverSince(theirs.ls)) return applyCloud(doc, full, hash);
+    if (doc.name === 'chart' && theirs && SD.startedOverSince(theirs.ls)) return holds() ? null : applyCloud(doc, full, hash);
     var wins = mineAt(st) >= full.at;
     if (!st.base || !mine || !theirs || mine.kind !== theirs.kind || mine.v !== theirs.v) {
         // nothing kept of the last sync (state from an older version) or a copy that cannot be read: the newer one, whole
-        return wins ? upload(doc, text, hash, false, { ut: full.ut }) : applyCloud(doc, full, hash);
+        return wins ? upload(doc, text, hash, false, { ut: full.ut }) : (holds() ? null : applyCloud(doc, full, hash));
     }
     var merged = JSON.stringify(mergeDocs(doc.name, mine, theirs, st.base, wins));
     if (merged === text) return upload(doc, text, hash, false, { ut: full.ut });
-    if (merged === full.json) return applyCloud(doc, full, hash);
+    if (merged === full.json) return holds() ? null : applyCloud(doc, full, hash);
     if (hashOf(doc.get()) !== hash) return null;           // edited here meanwhile: the next sync joins that too
     return upload(doc, merged, hashOf(merged), false, { ut: full.ut }).then(function (w) {
         if (!w || my !== epoch || !state || !state.docs) return null;

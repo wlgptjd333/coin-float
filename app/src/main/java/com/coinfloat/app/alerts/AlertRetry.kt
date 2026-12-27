@@ -54,9 +54,10 @@ object AlertRetry {
     /** The candle before [miss] was missed as well and never came: [stored] is still the one before it. */
     fun missedBefore(stored: Long, miss: Miss): Boolean = stored >= 0 && stored == miss.candle - miss.length
 
-    /** When the planned repeat is due, null without one. */
+    /** When the planned repeat is due, null without one (bounded by DELAYS.last() so a backward clock jump never stalls). */
     fun pending(context: Context, now: Long): Long? =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_AT, 0L).takeIf { it > now }
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_AT, 0L)
+            .takeIf { it in (now + 1)..(now + DELAYS.last()) }
 
     /** A check that ran out of time: a repeat in 30 s unless one is planned (the count and candle stay as they are). */
     fun timedOut(context: Context, now: Long) {
@@ -66,5 +67,6 @@ object AlertRetry {
     }
 
     /** When to look again after a check that ran out of time; null when a repeat is already planned. */
-    fun afterTimeout(plannedAt: Long, now: Long): Long? = if (plannedAt > now) null else now + DELAYS[0]
+    fun afterTimeout(plannedAt: Long, now: Long): Long? =
+        if (plannedAt in (now + 1)..(now + DELAYS.last())) null else now + DELAYS[0]
 }

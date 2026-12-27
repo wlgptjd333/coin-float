@@ -374,19 +374,31 @@ function openSearch() {
 // ---- the browser's Back (and a phone's back swipe) closes what is open, like the app; it used to leave the site ----------
 // While something is open there is one extra history entry. Back takes it away, cfBack goes one step back, and the entry is put
 // back if something is still open. Closing with ✕ takes the entry away too, so Back never needs an extra press.
-var pageOpen = false, leaving = false, histTimer = 0;
+var pageOpen = false, leaving = false, histTimer = 0, leaveTimer = 0;
 function syncHistory() {
     histTimer = 0;
     if (leaving) return;                                               // history.back() is under way: popstate calls this again
     var has = !!(history.state && history.state.cfOpen);
     if (pageOpen && !has) history.pushState({ cfOpen: 1 }, '', location.href);
     else if (!pageOpen && has) {
-        if (history.length > 1) { leaving = true; history.back(); }
+        if (history.length > 1) {
+            leaving = true;
+            clearTimeout(leaveTimer);
+            leaveTimer = setTimeout(function () {
+                leaveTimer = 0;
+                if (!leaving) return;
+                leaving = false;
+                if (!pageOpen && history.state && history.state.cfOpen) history.replaceState(null, '', location.href);
+                syncHistory();
+            }, 300);
+            history.back();
+        }
         else history.replaceState(null, '', location.href);
     }
 }
 function queueHistory() { if (!histTimer) histTimer = setTimeout(syncHistory, 0); }      // a sheet replacing another: no change
 window.addEventListener('popstate', function () {
+    clearTimeout(leaveTimer); leaveTimer = 0;
     var ours = leaving; leaving = false;
     if (!ours && pageOpen && !(history.state && history.state.cfOpen) && window.cfBack) window.cfBack();
     if (window.CF && window.CF.symbol()) syncUrl();                    // the entry below may name the coin from before

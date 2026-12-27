@@ -521,7 +521,7 @@ function txtCol(c, a) { return liftTo(c, 60, C.bg, C.light, a); }
 // darken bright accent colours on light themes so small chart tags stay legible over cream / white
 function legCol(c) { return txtCol(c); }
 // text on a coloured tag: dark on light colours, white on dark ones
-function fgOn(c) { return hexOk(c) && lum(c) < 0.42 ? '#FFFFFF' : '#1a1a1a'; }
+function fgOn(c) { return hexOk(c) && apcaLc('#FFFFFF', c) >= apcaLc('#1a1a1a', c) ? '#FFFFFF' : '#1a1a1a'; }
 // matches lightweight-charts' price-axis badge contrast (0.199*R + 0.687*G + 0.114*B > 160 -> black, else white)
 function contrastFg(c) {
     if (!hexOk(c)) return '#FFFFFF';
@@ -555,7 +555,7 @@ function computeColors() {
         ['--strong', C.inkHi], ['--dim', C.inkDim], ['--faint', light ? mixHex(th.muted, th.bg, 0.25) : '#5d6574'],
         ['--field', light ? mixHex(th.bg, '#FFFFFF', 0.7) : mixHex(th.bg, '#000000', 0.12)], ['--track', light ? mixHex(th.bg, th.text, 0.22) : '#3A3F4B'],
         ['--fg-rgb', light ? rgbOf(th.text) : '255,255,255'], ['--panel-rgb', rgbOf(th.panel)], ['--line-rgb', rgbOf(th.line)],
-        ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)], ['--gold', C.goldInk], ['--up-fg', fgOn(C.up)], ['--down-fg', fgOn(C.down)],
+        ['--accent-rgb', rgbOf(th.accent)], ['--accent-fg', fgOn(th.accent)], ['--gold', C.goldInk], ['--gold-fg', fgOn(C.goldInk)], ['--up-fg', fgOn(C.up)], ['--down-fg', fgOn(C.down)],
         ['--up-rgb', rgbOf(C.up)], ['--down-rgb', rgbOf(C.down)]]
         .forEach(function (p) { st.setProperty(p[0], p[1]); });
     document.documentElement.classList.toggle('light', light);
@@ -576,6 +576,7 @@ var lastAxisW = '', axisHighW = 0, appliedAxisT = 0, lastUserAxisPx = 0, axDragg
 var lastGripLeft = '', lastGripH = '', lastInsetAw = 0;
 var tickSets = [];                       // the prices last numbered on the axes, newest first (see tidyTicks)
 function stepDec(st, cap) {
+    if (st > 0 && st < 0.5 * Math.pow(10, -cap)) return cap;
     var s = st.toFixed(cap).replace(/0+$/, ''), dot = s.indexOf('.');
     return dot < 0 ? 0 : s.length - dot - 1;
 }
@@ -1343,6 +1344,7 @@ function plainLowerScales() {
 // tear every member down and build the panes again from the layout (cheap: a handful of series)
 function relayout(keepHeights) {
     if (!keepHeights) readPaneHeights();
+    hiSaved = []; hiDim = []; hiKey = null;
     mounted.forEach(function (k) { var m = memberOf(k); if (m) { try { m.unmount(); } catch (e) { console.error(e); } } });
     paneHolders.forEach(function (se) { try { chart.removeSeries(se); } catch (e) { /* gone */ } });
     mounted = []; visGroups = []; paneHolders = []; sharedPane = {};
@@ -2292,6 +2294,11 @@ var chartCfgRaf = 0;
 function scheduleChartCfg() { if (chartCfgRaf) return; chartCfgRaf = requestAnimationFrame(function () { chartCfgRaf = 0; applyChartCfg(); }); }
 var lastMerge = null, candleOv = null;
 function applyChartCfg() {
+    if (hiKey || legendSel || openTag) {
+        clearTimeout(legendSelT); legendSel = null;
+        clearTimeout(openTagT); openTag = null;
+        highlightLines(null);
+    }
     computeColors();
     document.body.classList.toggle('lg-plain', S('chart').lgBack === false);   // legend: soft strip (default) or bare text
     var c = S('chart');
@@ -2948,7 +2955,7 @@ function paint(ctx, d, selected, w, h) {
         });
         var cpt = d.type === 'fibext' && d.c ? px(d.c) : null;
         if (f.trend) {
-            ctx.strokeStyle = hexA(f.tc, 0.85); ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+            ctx.strokeStyle = hexA(ink(f.tc), 0.85); ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); if (cpt) ctx.lineTo(cpt.x, cpt.y); ctx.stroke(); ctx.setLineDash([]);
         }
         if (selected) { handle(ctx, a); handle(ctx, b); if (cpt) handle(ctx, cpt); }
@@ -3352,9 +3359,17 @@ function initDrawing(d) {
         }
     }
     if (d.type === 'long' || d.type === 'short') {
-        var r = span * 0.05, sgn = d.type === 'long' ? 1 : -1, l = logicalOfTime(d.a.time);
-        d.b = { time: timeOfLogical((l == null ? candles.length - 1 : l) + 30), price: d.a.price + sgn * 2 * r };
-        d.c = { time: d.a.time, price: d.a.price - sgn * r };
+        var sgn = d.type === 'long' ? 1 : -1, l = logicalOfTime(d.a.time);
+        var tEnd = timeOfLogical((l == null ? candles.length - 1 : l) + 30);
+        if (S('chart').scale === 'log' && top > 0 && bot > 0 && d.a.price > 0) {
+            var k = Math.pow(top / bot, 0.05);
+            d.b = { time: tEnd, price: sgn > 0 ? d.a.price * k * k : d.a.price / (k * k) };
+            d.c = { time: d.a.time, price: sgn > 0 ? d.a.price / k : d.a.price * k };
+        } else {
+            var r = span * 0.05, floor = d.a.price > 0 ? d.a.price * 0.01 : -Infinity;
+            d.b = { time: tEnd, price: Math.max(floor, d.a.price + sgn * 2 * r) };
+            d.c = { time: d.a.time, price: Math.max(floor, d.a.price - sgn * r) };
+        }
     }
     if (d.type === 'text' && !d.col) d.col = '#E7EAEE';
     if (d.type === 'fibext' && !d.c && d.b) {                          // the retracement point starts halfway back, half the leg later
@@ -3512,11 +3527,11 @@ function cmpFill(sym) {
     if (!d || d.iv !== interval) d = cmp.data[sym] = { iv: interval, map: new Map(), from: 0, last: 0, busy: false, bad: false, seq: (d ? d.seq : 0) + 1 };
     if (d.busy || d.bad || !candles.length) return;
     var needOld = !(d.from && d.from <= candles[0].time);
-    var needTail = !needOld && d.last > 0 && candles[candles.length - 1].time > d.last + curSec();
+    var needTail = !needOld && d.last > 0 && candles[candles.length - 1].time >= nextOpen(d.last);
     if (!needOld && !needTail) return;
     var seq = d.seq, fetched = false;
     var url = needTail
-        ? REST + '?symbol=' + sym + '&interval=' + interval + '&startTime=' + ((d.last + curSec()) * 1000) + '&limit=1500'
+        ? REST + '?symbol=' + sym + '&interval=' + interval + '&startTime=' + (d.last * 1000) + '&limit=1500'
         : REST + '?symbol=' + sym + '&interval=' + interval + '&endTime=' + (d.from ? d.from * 1000 - 1 : Date.now()) + '&limit=1500';
     d.busy = true;
     netFetch(url, null, function (r) {
@@ -3540,7 +3555,7 @@ function cmpFill(sym) {
     }).catch(function () { /* try again with the next data change */ }).then(function () {
         d.busy = false; cmpDraw();
         if (fetched && candles.length && !rpActive() && cmp.data[sym] === d && seq === d.seq && active && !d.bad &&
-            (d.from > candles[0].time || (d.last > 0 && candles[candles.length - 1].time > d.last + curSec()))) cmpFill(sym);
+            (d.from > candles[0].time || (d.last > 0 && candles[candles.length - 1].time >= nextOpen(d.last)))) cmpFill(sym);
     });
 }
 // base = the first candle fully on screen; hi = one past the right edge
@@ -4419,6 +4434,10 @@ $('dr_bar').addEventListener('click', function (e) {
     else if (b.getAttribute('data-a') === 'dup') {                    // a copy a few candles to the right, selected
         var cp = JSON.parse(JSON.stringify(d)), sh = 5 * curSec(); cp.id = DR.nextId++; delete cp.lock;
         ['a', 'b', 'c'].forEach(function (k) { if (cp[k]) cp[k].time += sh; });
+        if (cp.type === 'avwap' && cp.a && candles.length) {
+            if (cp.a.time >= nextOpen(candles[candles.length - 1].time)) cp.a.time = Math.max(candles[0].time, d.a.time - sh);
+            avwapAnchor(cp.a);
+        }
         DR.list.push(cp); DR.sel = cp.id;
     }
     DR.save(); DR.redraw(); refreshDrBar();
@@ -4518,7 +4537,6 @@ function navRow(t, v, fn) { return CF.navRow(t, v, fn); }
 function colorStrip(c, fn) { return CF.colorStrip(c, fn); }
 function helpBox(t) { return CF.helpBox(t); }
 function helpTextOf(k) { return CF.helpTextOf(k); }
-function indSearchBox(ph, nh, ct) { return CF._sheets ? CF._sheets.indSearchBox(ph, nh, ct) : document.createElement('div'); }
 var TYPE_NAMES = [['candle', '캔들'], ['bar', '바'], ['ha', '하이킨 아시'], ['line', '라인'], ['area', '에어리어'], ['baseline', '베이스라인']];
 function refreshTypeBtn() { $('type_btn').innerHTML = ICON[chartType]; }
 $('type_btn').onclick = function () {
@@ -6043,7 +6061,7 @@ window.CF = {
     styleSubs: function () { applySubs(); scheduleLegend(); },
     // for the add-on modules
     onData: function (fn) { dataHooks.push(fn); },
-    legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, searchBox: function (ph) { return indSearchBox(ph, true); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
+    legendItems: function (fn) { legendItemHooks.push(fn); }, indicatorSearch: function (fn) { indSearchHooks.push(fn); }, openSheet: openSheet, closeSheet: closeSheet, sectionTitle: sectionTitle,
     noteRow: noteRow, navRow: navRow, colorStrip: colorStrip, openIndicators: function () { openIndicators(); }, bridge: bridge,
     backState: function () { backState(); }, indexOfTime: function (t) { return indexOfTime(t); },
     barTint: setBarTint, openSettings: function (k) { openSettings(k); }, HELP: HELP, helpTextOf: helpTextOf, helpBox: helpBox, builtinItem: builtinItem,

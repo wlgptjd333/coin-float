@@ -1755,14 +1755,16 @@ private class ChartBridge(
     fun copyText(text: String?) {
         val value = text.orEmpty().take(5_000_000)
         webView.post {
-            val cm = webView.context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return@post
-            val clip = android.content.ClipData.newPlainText("CoinFloat 설정", value)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                clip.description.extras = android.os.PersistableBundle().apply {
-                    putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+            runCatching {
+                val cm = webView.context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return@post
+                val clip = android.content.ClipData.newPlainText("CoinFloat 설정", value)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
                 }
+                cm.setPrimaryClip(clip)
             }
-            cm.setPrimaryClip(clip)
         }
     }
 
