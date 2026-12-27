@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
@@ -454,9 +455,10 @@ private fun OneLine(text: String, cta: String = "브리핑 ›", onClick: () -> 
 /** A price line; with [fill] a soft wash under it fading down. */
 @Composable
 fun Sparkline(values: List<Float>, color: Color, modifier: Modifier = Modifier, fill: Boolean = false) {
-    // Cache Path, Gradient Brush, and Stroke across 4Hz price-tick recompositions until data/size/color changes.
-    Spacer(
-        modifier.drawWithCache {
+    // Memoize drawWithCache on (values, color, fill): without Strong Skipping in Compose 1.5.14, unstable List<Float>
+    // otherwise allocates a new drawWithCache lambda at 4 Hz and rebuilds 289-point Paths and Brushes every tick.
+    val cachedDraw = remember(values, color, fill) {
+        Modifier.drawWithCache {
             if (values.size < 2) return@drawWithCache onDrawBehind {}
             var lo = values[0]
             var hi = values[0]
@@ -494,7 +496,8 @@ fun Sparkline(values: List<Float>, color: Color, modifier: Modifier = Modifier, 
                 drawPath(path, color, style = stroke)
             }
         }
-    )
+    }
+    Spacer(modifier.then(cachedDraw))
 }
 
 @Composable
@@ -694,6 +697,7 @@ fun OverlayPreview(
                             lineHeight = settings.fontSizeSp.sp * 1.25f,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clearAndSetSemantics {},
                             style = androidx.compose.ui.text.TextStyle(
                                 drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, join = androidx.compose.ui.graphics.StrokeJoin.Round)
                             )

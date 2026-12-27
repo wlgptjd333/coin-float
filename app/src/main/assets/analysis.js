@@ -408,8 +408,8 @@ function paintBottom(ctx, w, h) {
 function paintBigCh(ctx, w, h, ext) {
     var cs = CF.candles(), n = cs.length; if (n < 2) return;
     var L = bch.ch, P = CF.patterns;
-    var timeOf = CF.timeOfLogical ? CF.timeOfLogical : function (i) {
-        if (i >= 0 && i < n) return cs[Math.floor(i)].time;
+    var timeOf = CF.timeOfLogical || (CF._ && CF._.timeOfLogical) || function (i) {
+        if (i >= 0 && i < n - 1) { var k = Math.floor(i); return cs[k].time + (i - k) * (cs[k + 1].time - cs[k].time); }
         return cs[n - 1].time + (i - (n - 1)) * CF.secs();
     };
     var big = function (t) { return (t - bch.t0) / bch.step; };

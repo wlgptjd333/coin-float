@@ -290,8 +290,10 @@ class BinanceFuturesClient(
         syncJob = scope.launch {
             delay(wait)
             synchronized(lock) {
-                syncJob = null
-                if (generation == socketGeneration.get()) syncStreamsLocked()
+                if (generation == socketGeneration.get()) {
+                    syncJob = null
+                    syncStreamsLocked()
+                }
             }
         }
     }
@@ -445,7 +447,7 @@ class BinanceFuturesClient(
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                     Log.d(TAG, "WebSocket closed: $code / $reason")
-                    if (isCurrent()) handleDisconnect()
+                    if (isCurrent()) handleDisconnect(generation)
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -454,6 +456,7 @@ class BinanceFuturesClient(
                         if (isRegionBlock(response?.code)) {
                             // no reconnect, and no new socket for the next screen change either (see [regionHold])
                             synchronized(lock) {
+                                if (!isCurrent()) return
                                 _regionBlocked.value = true
                                 regionHold = true
                                 cancelReconnectJobLocked()
@@ -463,7 +466,7 @@ class BinanceFuturesClient(
                             return
                         }
                         // 429/418 on the handshake: too many connections from this IP; wait as long as Binance asks
-                        handleDisconnect(minDelayMs = RateLimitGate.retryAfterMs(response?.code, response?.header("Retry-After")))
+                        handleDisconnect(generation, minDelayMs = RateLimitGate.retryAfterMs(response?.code, response?.header("Retry-After")))
                     }
                 }
             })
@@ -478,9 +481,10 @@ class BinanceFuturesClient(
      * subscriptions into it, and after 25 s gave up on it as silent, which put the reconnect off by a whole backoff step
      * again (a 30 s wait became about a minute while the connection kept failing).
      */
-    private fun handleDisconnect(silent: Boolean = false, minDelayMs: Long = 0L) {
+    private fun handleDisconnect(expectedGeneration: Int, silent: Boolean = false, minDelayMs: Long = 0L) {
         val stale: WebSocket?
         synchronized(lock) {
+            if (expectedGeneration != socketGeneration.get()) return
             reconnectAttempt = if (silent) Reconnect.attemptAfterSilence(reconnectAttempt, openedAt, lastMessageAt)
             else Reconnect.attemptAfterDrop(reconnectAttempt, openedAt, System.currentTimeMillis())
             openedAt = 0L
@@ -508,8 +512,8 @@ class BinanceFuturesClient(
             val totalDelay = maxOf(baseDelay + jitter, minDelayMs)
             Log.d(TAG, "Reconnecting in ${totalDelay}ms (attempt $reconnectAttempt)")
             delay(totalDelay)
-            reconnectAttempt++
             if (isActive) {
+                reconnectAttempt++
                 initiateConnection(force = true)
             }
         }
@@ -557,7 +561,7 @@ class BinanceFuturesClient(
                 }
                 if (step == Silence.RECONNECT) {
                     Log.w(TAG, "No answer from Binance: reconnecting with backoff")
-                    handleDisconnect(silent = true)
+                    handleDisconnect(generation, silent = true)
                     break
                 }
             }
