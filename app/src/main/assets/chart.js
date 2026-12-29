@@ -3539,7 +3539,7 @@ function cmpFill(sym) {
     if (rpActive()) return;
     var d = cmp.data[sym];
     if (!d || d.iv !== interval) d = cmp.data[sym] = { iv: interval, map: new Map(), from: 0, last: 0, busy: false, bad: false, seq: (d ? d.seq : 0) + 1 };
-    if (d.busy || d.bad || !candles.length) return;
+    if (d.busy || d.bad || !candles.length || Date.now() < (d.retryAt || 0)) return;
     var needOld = !(d.from && d.from <= candles[0].time);
     var needTail = !needOld && d.last > 0 && candles[candles.length - 1].time >= nextOpen(d.last);
     if (!needOld && !needTail) return;
@@ -3566,7 +3566,11 @@ function cmpFill(sym) {
             d.last = Math.max(d.last, candles[candles.length - 1].time);
         }
         d.ser = null;
-    }).catch(function () { /* try again with the next data change */ }).then(function () {
+    }).catch(function () {
+        // the live candles call this on every push (a few times a second) while a gap is open: a failing exchange (503)
+        // was asked again at each one
+        d.retryAt = Date.now() + 15000;
+    }).then(function () {
         d.busy = false; cmpDraw();
         if (fetched && candles.length && !rpActive() && cmp.data[sym] === d && seq === d.seq && active && !d.bad &&
             (d.from > candles[0].time || (d.last > 0 && candles[candles.length - 1].time >= nextOpen(d.last)))) cmpFill(sym);
