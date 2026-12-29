@@ -1167,7 +1167,19 @@ function webFollows(last, t, ivMs, weekly, gapOk) {
 function webRuleMoved(a, b) {
     if (!a || !b) return false;
     if (a.symbol !== b.symbol || a.interval !== b.interval || a.kind !== b.kind) return true;
-    return b.kind === 'line' && (a.t1 !== b.t1 || a.p1 !== b.p1 || a.t2 !== b.t2 || a.p2 !== b.p2 || !!a.log !== !!b.log || (a.from || 0) !== (b.from || 0) || (a.to || 0) !== (b.to || 0));
+    if (b.kind === 'line') return a.t1 !== b.t1 || a.p1 !== b.p1 || a.t2 !== b.t2 || a.p2 !== b.p2 || !!a.log !== !!b.log || (a.from || 0) !== (b.from || 0) || (a.to || 0) !== (b.to || 0);
+    var keys = ({
+        vol: ['mult', 'vlen', 'minBody', 'up', 'down'],
+        move: ['minBody', 'up', 'down'],
+        brk: ['len', 'volMult', 'emaFilter', 'deltaFilter', 'up', 'down'],
+        ind: ['cond', 'len', 'len2', 'ma', 'lvl', 'bbm', 'up', 'down'],
+        div: ['src', 'reg', 'hid', 'right', 'up', 'down'],
+        exh: ['mult', 'range', 'wick', 'rsiFilter', 'up', 'down'],
+        sc: ['mult', 'rsiFilter', 'up', 'down']
+    })[b.kind];
+    if (!keys) return false;
+    for (var i = 0; i < keys.length; i++) if (a[keys[i]] !== b[keys[i]]) return true;
+    return false;
 }
 // the part of a drawing a line alert watches, ms (0 = no end), as chart.js draws it (rayEnd): a ray starts at a and runs
 // through b on to the edge, a horizontal ray runs right from its point. Lines and trend lines: no ends.

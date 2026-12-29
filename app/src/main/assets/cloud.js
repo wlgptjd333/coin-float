@@ -753,7 +753,7 @@ function poll(flush) {
         // one request, on condition that the cloud is still the copy this device last saw (see writeDoc); if it has moved
         // on, the two are joined, without reloading the hiding page (the rest waits for the next sync)
         Promise.all(changed.map(function (c) {
-            var job = c.st.failed ? syncDoc(c.d, true) : upload(c.d, c.text, c.hash, bytes(c.text) < 40000, { ut: c.st.ut }).catch(function (e) {
+            var job = c.st.failed || (!c.st.ut && !c.st.force) ? syncDoc(c.d, true) : upload(c.d, c.text, c.hash, bytes(c.text) < 40000, { ut: c.st.ut }).catch(function (e) {
                 if (e && e.conflict && my === epoch) return syncDoc(c.d, true, true);
                 throw e;
             });

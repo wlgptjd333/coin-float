@@ -136,8 +136,23 @@ function apply(o, keepDeviceKeys) {
         if (!isApp && Array.isArray(o.alerts)) {
             // only the rules are replaced: the history, the all-alerts switch and what was already checked belong to this browser
             var cur = CF.LS.get('alertsDev', null) || {};
+            var prevById = {};
+            if (Array.isArray(cur.rules)) cur.rules.forEach(function (r) { if (r && r.id != null) prevById[r.id] = JSON.stringify(r); });
             cur.rules = o.alerts;
             if (fresh || !Array.isArray(cur.history)) cur.history = [];
+            if (fresh) {
+                if (Array.isArray(cur.fired)) cur.fired = [];
+                if (cur.seen && typeof cur.seen === 'object') cur.seen = {};
+            } else if (Array.isArray(cur.fired) || (cur.seen && typeof cur.seen === 'object')) {
+                var changedIds = {};
+                o.alerts.forEach(function (r) {
+                    if (r && r.id != null && prevById[r.id] && prevById[r.id] !== JSON.stringify(r)) changedIds[r.id] = 1;
+                });
+                if (Object.keys(changedIds).length) {
+                    if (Array.isArray(cur.fired)) cur.fired = cur.fired.filter(function (k) { var p = String(k).indexOf('|'); return p < 0 || !changedIds[String(k).slice(0, p)]; });
+                    if (cur.seen && typeof cur.seen === 'object') Object.keys(changedIds).forEach(function (id) { delete cur.seen[id]; });
+                }
+            }
             st.setItem(PREFIX + 'alertsDev', JSON.stringify(cur));
             written.push(PREFIX + 'alertsDev');
         }

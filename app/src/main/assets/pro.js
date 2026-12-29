@@ -285,7 +285,6 @@ function briefData(sym, forceRefresh) {
         d.vol15x = cnt && sum > 0 ? v15[m - 1] / (sum / cnt) : null;
         // 4h higher-timeframe structure (closed candles only) for 7-year verified Do-Not-Trade guardrails
         var g4 = analyze4hGuard(k4);
-        if (!reuseK4 && Array.isArray(k4all) && k4all.length >= 60) guardKeep(sym, { k4: k4all, g: g4, at: Date.now() });
         d.ema200_4h = g4.ema200_4h; d.rsi4h = g4.rsi4h; d.buyThrust4h = g4.buyThrust4h;
         d.sellClimax4h = g4.sellClimax4h; d.exhLow4h = g4.exhLow4h; d.deltaBreakDown4h = g4.deltaBreakDown4h;
         d.bigVol4h = g4.bigVol4h; d.barTime4h = g4.barTime4h;
@@ -298,6 +297,12 @@ function briefData(sym, forceRefresh) {
         // 7-year measured edge meter (edge.js): verified signals on the closed 4h / 12h / 1d candles and the forming ones
         d.edge = null;
         if (window.CF_EDGE) { try { d.edge = window.CF_EDGE.evaluate({ '4h': k4all, '12h': r[7], '1d': k1d }, Date.now()); } catch (e) { d.edge = null; } }
+        if (!reuseK4 && Array.isArray(k4all) && k4all.length >= 60) {
+            if (g4.buyThrust4h && d.edge && d.edge.ema && d.edge.ema['4h'] != null && !d.edge.hits.some(function (h) { return h.tf === '4h' && !h.done && h.dir > 0 && h.k.indexOf('bt') === 0; })) {
+                g4.buyThrust4h = null;
+            }
+            guardKeep(sym, { k4: k4all, g: g4, at: Date.now() });
+        }
         // what the chart itself already holds (only while those indicators are on)
         d.sizes = sizeFlow(3600);
         var bands = FL.bookBands && FL.bookBands(); if (bands) d.bands = bands;
@@ -529,8 +534,8 @@ function openBrief(forceRefresh, back) {
     if (!/USDT$/.test(sym) || /^HL-/.test(sym)) { CF.toast('시장 브리핑은 바이낸스 선물 종목에서 볼 수 있어요'); return; }
     if (forceRefresh !== true) briefBack = back || null;
     var base = sym.replace(/USDT$/, ''), seq = ++briefSeq;
-    var cached = forceRefresh !== true && briefCache[sym];
-    if (cached && Date.now() - cached.at < 30000) {
+    var hit = forceRefresh !== true && briefCache[sym], cached = hit && Date.now() - hit.at < 30000 ? hit : null;
+    if (cached) {
         renderBrief(cached.d, base);
         if (Date.now() - cached.at < 12000) return;
     } else {
