@@ -1217,3 +1217,22 @@ test('a page opened in a background tab keeps its live feeds closed until it is 
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('coin compare: a gap the exchange fails to fill is not asked again at every live candle push', async () => {
+  const socks = [], asks = [];
+  const o = await open({ viewport: PHONE, app: true, storage: { 'cf.compare': JSON.stringify(['ETHUSDT']) },
+    fail: u => /ETHUSDT/.test(u) && /startTime=/.test(u) && /klines/.test(u),
+    ws: ws => { if (/fstream|market/.test(ws.url())) socks.push(ws); } });
+  try {
+    const { page } = o;
+    o.ctx.on('request', r => { const u = r.url(); if (/ETHUSDT/.test(u) && /startTime=/.test(u) && /klines/.test(u)) asks.push(u); });
+    await page.waitForFunction(() => window.__cf.cmp.painted > 0, null, { timeout: 5000 });
+    const iv = await page.evaluate(() => window.CF.interval());
+    // the comparison's last known candle three candles back: a gap opens
+    const t = await page.evaluate(() => { const c = window.CF.candles(), d = window.__cf.cmp.data.ETHUSDT; d.last = c[c.length - 4].time; return c[c.length - 1].time; });
+    const push = () => { const m = JSON.stringify({ stream: 'ethusdt@kline_' + iv, data: { e: 'kline', s: 'ETHUSDT', k: { t: t * 1000, o: '3000', h: '3010', l: '2990', c: '3005', v: '1', x: false } } }); socks.forEach(ws => { try { ws.send(m); } catch (e) { /* closed */ } }); };
+    for (let i = 0; i < 12; i++) { push(); await page.waitForTimeout(250); }
+    assert.ok(asks.length >= 1, 'the gap was asked for');
+    assert.ok(asks.length <= 2, 'asked once, then waits: ' + asks.length);
+  } finally { await o.browser.close(); }
+});
