@@ -2928,7 +2928,7 @@ function paint(ctx, d, selected, w, h) {
     } else if (d.type === 'trend' && b) {
         var tp = trendEnds(d, a, b, w, h);
         ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(tp[0].x, tp[0].y); ctx.lineTo(tp[1].x, tp[1].y); ctx.stroke();
-        if (d.stats) {
+        if (d.stats && Math.max(a.x, b.x) >= 0 && Math.min(a.x, b.x) <= w && Math.max(a.y, b.y) >= 0 && Math.min(a.y, b.y) <= h) {
             ctx.setLineDash([]);
             var st = moveText(d); ctx.font = '600 10.5px -apple-system, Roboto, sans-serif';
             var sw = ctx.measureText(st).width + 10, sy = b.y + (d.b.price >= d.a.price ? -14 : 14);
@@ -2956,7 +2956,7 @@ function paint(ctx, d, selected, w, h) {
         ctx.lineWidth = f.w + (selected ? 0.4 : 0); ctx.setLineDash(dashOf(f.ds));
         rows.forEach(function (r) { ctx.strokeStyle = r.c.toUpperCase() === '#787B86' ? C.inkDim : ink(r.c); ctx.beginPath(); ctx.moveTo(fr.x1, r.y); ctx.lineTo(fr.x2, r.y); ctx.stroke(); });
         ctx.setLineDash([]);
-        if (f.lvl !== 'off' || f.price) rows.forEach(function (r) {
+        if ((f.lvl !== 'off' || f.price) && fr.x2 >= 0 && fr.x1 <= w) rows.forEach(function (r) {
             var lt = f.lvl === 'val' ? fmtLevel(r.v) : f.lvl === 'pct' ? fmtLevel(r.v * 100) + '%' : '';
             var t = lt + (f.price ? (lt ? '(' + fmtPrice(r.price) + ')' : fmtPrice(r.price)) : '');
             var fg = txtCol(r.c.toUpperCase() === '#787B86' ? C.inkDim : ink(r.c));
@@ -2971,9 +2971,11 @@ function paint(ctx, d, selected, w, h) {
         }
         if (selected) { handle(ctx, a); handle(ctx, b); if (cpt) handle(ctx, cpt); }
     } else if (d.type === 'hray') {
-        ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(w, a.y); ctx.stroke();
-        if (d.lbl !== false) { ctx.setLineDash([]); label(ctx, fmtPrice(d.a.price), w - 4, a.y < 22 ? a.y + 11 : a.y - 11, col, fgOn(col), 'right'); }
-        if (selected) handle(ctx, a);
+        if (a.x <= w) {
+            ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(w, a.y); ctx.stroke();
+            if (d.lbl !== false) { ctx.setLineDash([]); label(ctx, fmtPrice(d.a.price), w - 4, a.y < 22 ? a.y + 11 : a.y - 11, col, fgOn(col), 'right'); }
+            if (selected) handle(ctx, a);
+        }
     } else if (d.type === 'arrow' && b) {
         ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         var ang = Math.atan2(b.y - a.y, b.x - a.x), hl = 10 + (d.w || 1.6) * 2;
@@ -3018,6 +3020,7 @@ function paint(ctx, d, selected, w, h) {
             ctx.font = '500 10.5px -apple-system, Roboto, sans-serif';
             var dy = up ? -19 : 19, bg = hexA(C.panel || C.bg, 0.92);
             if (up && ly - 19 * mv.length < 11) dy = 19;                   // no room above: under the box instead
+            else if (!up && ly + 19 * mv.length > h - 9) dy = -19;         // no room below: above the box instead
             mv.forEach(function (ln, k) {
                 var y2 = ly + dy * (k + 1), w2 = ctx.measureText(ln).width + 10;
                 if (y2 < 9 || y2 > h - 9) return;
@@ -3147,7 +3150,9 @@ addLayer('bottom', function (ctx, w, h) {
 function rayEnd(a, b, w, h) {
     var dx = b.x - a.x, dy = b.y - a.y;
     if (!dx && !dy) return b;
-    var k = 4 * (w + h) / Math.max(1e-6, Math.hypot(dx, dy));
+    var tx = dx > 0 ? (w + 100 - a.x) / dx : dx < 0 ? (-100 - a.x) / dx : Infinity;
+    var ty = dy > 0 ? (h + 100 - a.y) / dy : dy < 0 ? (-100 - a.y) / dy : Infinity;
+    var k = Math.max(1, Math.min(tx, ty));
     return { x: a.x + dx * k, y: a.y + dy * k };
 }
 function drawingColor(d) { return ink(d.col) || (d.type === 'hline' || d.type === 'hray' ? C.goldInk : d.type === 'avwap' ? ink('#E040FB') : C.accent); }
@@ -3214,7 +3219,7 @@ function paintAvwap(ctx, d, selected, w) {
     ctx.lineWidth = d.w || 1.6; line(0, 1, dashOf(d.ds));
     if (d.bands) { ctx.lineWidth = 1; line(1, 0.55, [4, 3]); line(-1, 0.55, [4, 3]); }
     var lx = ts.logicalToCoordinate(candles.length - 1), ly = yOf(r.vw[candles.length - 1]);
-    if (lx != null && ly != null && d.lbl !== false) label(ctx, 'AVWAP ' + fmtPrice(r.vw[candles.length - 1]), Math.min(w - 4, lx + 6) , ly, col, fgOn(col), lx + 120 > w ? 'right' : undefined);
+    if (lx != null && ly != null && d.lbl !== false && r.i0 <= vr.to) label(ctx, 'AVWAP ' + fmtPrice(r.vw[candles.length - 1]), Math.min(w - 4, lx + 6) , ly, col, fgOn(col), lx + 120 > w ? 'right' : undefined);
     if (selected) { var ax = ts.logicalToCoordinate(r.i0), ay = yOf(r.vw[r.i0]); if (ax != null && ay != null) handle(ctx, { x: ax, y: ay }); }
 }
 // volume per price over candles a..z, with the real trade prices where every trade of a candle is held
@@ -3256,7 +3261,9 @@ function frvpOf(d) {
     return res;
 }
 function paintFrvp(ctx, d, selected) {
-    var a = px(d.a), b = px(d.b), vp = frvpOf(d); if (!a || !b || !vp) return;
+    var a = px(d.a), b = px(d.b), vp = frvpOf(d);
+    if (!a || !b) return;
+    if (!vp) { if (selected) { handle(ctx, a); handle(ctx, b); } return; }
     var x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), maxW = (x2 - x1) * (d.pw || 40) / 100, up = C.up, dn = C.down;
     var yTop = yOf(vp.lo + vp.rows * vp.step), yBot = yOf(vp.lo);
     if (yTop != null && yBot != null) { ctx.fillStyle = hexA(C.accent, 0.05); ctx.fillRect(x1, yTop, x2 - x1, yBot - yTop); ctx.strokeStyle = hexA(C.accent, 0.35); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.strokeRect(x1, yTop, x2 - x1, yBot - yTop); ctx.setLineDash([]); }
@@ -3331,6 +3338,7 @@ function paintPosition(ctx, d, selected, w, h) {
     var long = d.type === 'long', a = px(d.a), xe = xOf(d.b.time), yt = yOf(d.b.price), ys = yOf(d.c.price);
     if (!a || xe == null || yt == null || ys == null) return;
     var x1 = Math.min(a.x, xe), x2 = Math.max(a.x, xe), up = C.up, dn = C.down;
+    if (x2 < 0 || x1 > w) return;
     ctx.setLineDash([]);
     ctx.fillStyle = hexA(up, 0.16); ctx.fillRect(x1, Math.min(a.y, yt), x2 - x1, Math.abs(yt - a.y));
     ctx.fillStyle = hexA(dn, 0.16); ctx.fillRect(x1, Math.min(a.y, ys), x2 - x1, Math.abs(ys - a.y));
@@ -4091,17 +4099,25 @@ function onMove(e) {
                 if (base > 0 && ah.price > 0) gd.offR = ah.price / base;
             }
         } else if ((gd.type === 'long' || gd.type === 'short') && gd.c) {
+            var isLong = gd.type === 'long';
             if (wk === 'a') {
-                var dp = ah.price - gd.a.price, dl = (logicalOfTime(ah.time) || 0) - (logicalOfTime(gd.a.time) || 0);
-                var bp = gd.b.price + dp, cp = gd.c.price + dp;
+                var dl = (logicalOfTime(ah.time) || 0) - (logicalOfTime(gd.a.time) || 0);
+                var bp, cp;
+                if (S('chart').scale === 'log' && gd.a.price > 0 && ah.price > 0) {
+                    var ratio = ah.price / gd.a.price;
+                    bp = gd.b.price * ratio; cp = gd.c.price * ratio;
+                } else {
+                    var dp = ah.price - gd.a.price;
+                    bp = gd.b.price + dp; cp = gd.c.price + dp;
+                }
                 if (ah.price > 0 && bp > 0 && cp > 0) {
                     gd.b = { time: timeOfLogical((logicalOfTime(gd.b.time) || 0) + dl), price: bp };
                     gd.c = { time: ah.time, price: cp };
                     gd.a = ah;
                 }
             }
-            else if (wk === 'tp') gd.b = { time: gd.b.time, price: ah.price };
-            else if (wk === 'sl') gd.c = { time: gd.c.time, price: ah.price };
+            else if (wk === 'tp' && ah.price > 0 && (isLong ? ah.price > gd.a.price : ah.price < gd.a.price)) gd.b = { time: gd.b.time, price: ah.price };
+            else if (wk === 'sl' && ah.price > 0 && (isLong ? ah.price < gd.a.price : ah.price > gd.a.price)) gd.c = { time: gd.c.time, price: ah.price };
             else if (wk === 'e' && ah.time > gd.a.time) gd.b = { time: ah.time, price: gd.b.price };
         } else gd[wk] = ah;
     } else if (gesture.mode === 'move' && gesture.moved) {
@@ -4113,7 +4129,7 @@ function onMove(e) {
         else if (na && gesture.orig.b) {
             var nb = anchorAt({ x: gesture.orig.b.x + dx, y: gesture.orig.b.y + dy }, false);
             var nc = gesture.orig.c ? anchorAt({ x: gesture.orig.c.x + dx, y: gesture.orig.c.y + dy }, false) : null;
-            if (nb && (!gesture.orig.c || nc)) {
+            if (nb && (!gesture.orig.c || nc) && ((d.type !== 'long' && d.type !== 'short') || (na.price > 0 && nb.price > 0 && (!nc || nc.price > 0)))) {
                 d.a = na; d.b = nb; if (nc) d.c = nc;
                 if (d.type === 'channel' && na.price > 0 && nb.price > 0) {
                     var midP = Math.sqrt(na.price * nb.price);
@@ -4458,6 +4474,10 @@ $('dr_bar').addEventListener('click', function (e) {
         if (cp.type === 'avwap' && cp.a && candles.length) {
             if (cp.a.time >= nextOpen(candles[candles.length - 1].time)) cp.a.time = Math.max(candles[0].time, d.a.time - sh);
             avwapAnchor(cp.a);
+        }
+        if (cp.type === 'frvp' && cp.a && cp.b && candles.length && Math.min(cp.a.time, cp.b.time) >= candles[candles.length - 1].time) {
+            cp.a.time = Math.max(candles[0].time, d.a.time - sh);
+            cp.b.time = Math.max(candles[0].time, d.b.time - sh);
         }
         DR.list.push(cp); DR.sel = cp.id;
     }

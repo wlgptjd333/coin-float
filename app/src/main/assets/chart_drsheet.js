@@ -16,7 +16,7 @@ var crosshairTimeFmt = _.crosshairTimeFmt, timeOfLogical = _.timeOfLogical, TOOL
 var refreshDrBar = _.refreshDrBar, refreshRail = _.refreshRail;
 
 var DR_NAMES = { fibext: '피보나치 확장', avwap: '앵커드 VWAP', frvp: '고정 범위 매물대', trend: '추세선', ray: '연장선', hline: '수평선', vline: '수직선', fib: '피보나치 되돌림', rect: '사각형', hray: '수평 레이', arrow: '화살표', channel: '평행 채널', text: '텍스트', long: '롱 포지션', short: '숏 포지션' };
-var drEdit = null;               // { d, snap, tab, colorFor, tpl }
+var drEdit = null, drListOpen = false;               // { d, snap, tab, colorFor, tpl }
 // a selected drawing taken off the screen (숨김, or off for this interval) is no longer selected: its bar would act on a drawing no one sees
 function dropIfHidden(d) { if (DR.sel === d.id && !drawingVisible(d)) DR.sel = null; }
 
@@ -46,6 +46,8 @@ function openDrawingList() {
         rows.push(all);
     }
     openSheet('그린 것 · ' + CF.symbol(), rows);
+    drListOpen = true;
+    SH.setOnClose(function () { drListOpen = false; });
 }
 
 // An edited note that is no longer in the chart's list: another coin came on screen while its sheet was open (the app's
@@ -357,6 +359,6 @@ CF._drsheet = {
     list: openDrawingList,
     text: openTextSheet,
     changed: function () { drChanged(); rerenderDr(); },
-    editing: function () { return !!drEdit; }
+    editing: function () { return !!drEdit || drListOpen; }
 };
 })();

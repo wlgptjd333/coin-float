@@ -127,9 +127,21 @@ class CandleStickChartView @JvmOverloads constructor(
     // floating window's refresh interval. Before 1.91.1 each candle message redrew the chart, about 4 frames a second
     // whatever the interval was set to. Loading, new data, colors and touch still draw at once.
     var minFrameMs = 0L
+        set(value) {
+            if (field == value) return
+            field = value
+            if (frameQueued) {
+                cancelQueuedFrame()
+                requestLiveFrame()
+            }
+        }
     private var lastFrameAt = 0L
     private var frameQueued = false
     private val frameRunnable = Runnable { frameQueued = false; showFrame() }
+    private fun cancelQueuedFrame() {
+        removeCallbacks(frameRunnable)
+        frameQueued = false
+    }
 
     /** Called with every frame that may show a new price, so the header changes together with the candle. */
     var onFrame: (() -> Unit)? = null
@@ -147,6 +159,7 @@ class CandleStickChartView @JvmOverloads constructor(
         invalidate()
     }
     private fun takeFrame() {
+        cancelQueuedFrame()
         lastFrameAt = SystemClock.uptimeMillis()
         frameCandle = if (isLoading || errorMessage != null) null else series.last
         onFrame?.invoke()
@@ -157,7 +170,7 @@ class CandleStickChartView @JvmOverloads constructor(
         if (wait <= 0L) showFrame() else { frameQueued = true; postDelayed(frameRunnable, wait) }
     }
     override fun onDetachedFromWindow() {
-        removeCallbacks(frameRunnable); frameQueued = false
+        cancelQueuedFrame()
         super.onDetachedFromWindow()
     }
 
