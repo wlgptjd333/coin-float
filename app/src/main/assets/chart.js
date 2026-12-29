@@ -3069,10 +3069,12 @@ function vpCompute() {
     // a new high or low inside the range only shares its volume differently, so it waits like a volume change.
     var hl = touchesLive ? vpRangeHL(a, z) : null;
     var base = symbol + '|' + interval + '|' + dataVer + '|' + candles[a].time + '|' + candles[z].time + '|' + (c.trades ? 1 : 0) + '|' + a + '|' + z + '|' + c.rows +
-        (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : ('|' + tver));
-    var key = touchesLive ? (base + '|' + last.high + '|' + last.low + '|' + last.volume + '|' + tver) : base;
+        (touchesLive ? ('|' + Math.min(hl.lo, last.low) + '|' + Math.max(hl.hi, last.high)) : '');
+    var key = (touchesLive ? (base + '|' + last.high + '|' + last.low + '|' + last.volume) : base) + '|' + tver;
     if (vpCache.key === key) return vpCache.res;
-    if (touchesLive && vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) { vpLate(null, vpCache); return vpCache.res; }
+    // the trade version moves with every live trade: a past range waits like the forming candle does (backfilled trades
+    // still show within 1.5 s) instead of being worked out again on every repaint
+    if (vpCache.res && vpCache.base === base && Date.now() - vpCache.at < 1500) { vpLate(null, vpCache); return vpCache.res; }
     var lo = Infinity, hi = -Infinity, i, j;
     for (i = a; i <= z; i++) { if (candles[i].low < lo) lo = candles[i].low; if (candles[i].high > hi) hi = candles[i].high; }
     if (!(hi > lo)) return null;
@@ -3245,11 +3247,11 @@ function frvpOf(d) {
     ia = clampN(ia, 0, n - 1); iz = clampN(iz, 0, n - 1); if (iz <= ia) return null;
     var rows = d.rows || 40, last = candles[iz], touchesLive = iz === n - 1;
     var tver = vpTradeHook ? vpTradeVer() : 0;
-    var base = symbol + '|' + interval + '|' + dataVer + '|' + ia + '|' + iz + '|' + candles[ia].time + '|' + candles[iz].time + '|' + rows + (touchesLive ? '' : ('|' + tver));
-    var key = touchesLive ? (base + '|' + last.volume + '|' + last.close + '|' + tver) : base;
+    var base = symbol + '|' + interval + '|' + dataVer + '|' + ia + '|' + iz + '|' + candles[ia].time + '|' + candles[iz].time + '|' + rows;
+    var key = (touchesLive ? (base + '|' + last.volume + '|' + last.close) : base) + '|' + tver;
     var hit = frvpCache.get(d);
     if (hit && hit.key === key) return hit.res;
-    if (touchesLive && hit && hit.base === base && Date.now() - hit.at < 1500) { vpLate(d, hit); return hit.res; }
+    if (hit && hit.base === base && Date.now() - hit.at < 1500) { vpLate(d, hit); return hit.res; }
     var res = profileOver(ia, iz, rows); frvpCache.set(d, { key: key, base: base, at: Date.now(), res: res });
     return res;
 }
