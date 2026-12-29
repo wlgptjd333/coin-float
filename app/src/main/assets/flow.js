@@ -1795,7 +1795,9 @@ function heatSample() {
     var mid = Book.mid(); if (!mid) return false;
     if (!Heat.cv) heatInit(mid);
     else if (Heat.cols > 0) {
-        var gap = Math.floor((Date.now() / 1000 - (Heat.t0 + Heat.cols * Heat.dt)) / Heat.dt);
+        // columns missed since the last sample (the page away, a restored map): measured from that sample, not from t0 +
+        // cols * dt, which falls a little behind on every late timer and in a long session added an empty column for nothing
+        var gap = Heat.last > 0 ? Math.floor((Date.now() - Heat.last) / (Heat.dt * 1000)) - 1 : 0;
         if (gap >= Heat.COLS) heatInit(mid);
         else if (gap > 0) {
             for (var gi = 0; gi < gap; gi++) Heat.buf.push(new Uint8Array(Heat.ROWS));
