@@ -423,3 +423,18 @@ test('a pane value ticking at the same length does not measure its row again', f
     value = '100.01'; ctx.fillPaneValues(2);
     assert.equal(fits, 3, 'a nearly full row is measured on every change, as before');
 });
+
+test('a past range waits 1.5 s for new trades like the forming candle, instead of rebuilding on every trade', function () {
+    var rows = bars(1500, 60), s = vpSandbox(rows), ver = 1;
+    s.S = function () { return { range: 'visible', rows: 48, trades: true }; };
+    s.chart = { timeScale: function () { return { getVisibleLogicalRange: function () { return { from: 600, to: 900 }; } }; } };
+    s.vpTradeHook = function (i) { return i < 0 ? ver : null; };     // the trade version; no candle fully covered
+    var first = s.vpCompute();
+    ver++; s.clock.now += 200;
+    assert.equal(s.vpCompute(), first, 'a live trade elsewhere keeps the drawn profile for now');
+    assert.equal(pending(s), 1, 'with one repaint waiting for the window to end');
+    ver++; s.clock.now += 1400;
+    var later = s.vpCompute();
+    assert.notEqual(later, first, 'after 1.5 s it is worked out again (backfilled trades show)');
+    assert.equal(s.vpCompute(), later, 'and kept while nothing changes');
+});
