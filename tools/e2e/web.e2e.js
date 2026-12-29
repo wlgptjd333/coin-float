@@ -120,6 +120,10 @@ test('web: a link to a coin that does not load is not remembered for the next vi
 test('web: a coin typed into the address by hand (?s=eth) or a broken one opens a real coin', async () => {
   const o = await open({ wait: 50 });
   try {
+    // the first page (BTCUSDT) loads before anything is recorded: its candle request answered late, after the
+    // recorder started, and was counted as a request for a coin that cannot exist (2 failures on main)
+    await o.page.waitForFunction(() => window.__cf && window.__cf.candles.length > 3, null, { timeout: 10000 });
+    await o.page.waitForTimeout(300);
     const base = o.page.url().split('?')[0], reqs = recorder(o.ctx);
     const go = async (q) => {
       await o.page.goto(base + q);
