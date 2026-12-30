@@ -23,7 +23,7 @@ test('no more than asked, never closer than the gap, and one empty side leaves i
 
 test('a price tick that crosses no level keeps the ranking: the map does not sort every level again on each tick', function () {
     var vm = require('vm');
-    var c0 = src.indexOf('function paintLiqLevels('), c1 = src.indexOf('function loadLiqMap(');
+    var c0 = src.indexOf('function paintLiqLevels('), c1 = src.indexOf('// The rows behind the model');
     var last = 106, cfgs = { liqmap: { barW: 20, side: 'left', mode: 'top', count: 12, labels: false, labelN: 4, opacity: 30, palette: 'cyan', lines: 'off' }, chart: { scale: 'lin' }, depth: {} };
     var g = { CF: { S: function (k) { return cfgs[k]; }, priceAt: function (y) { return 200 - y / 2; }, yOf: function (p) { return (200 - p) * 2; },
             hexA: function (c) { return c; }, ind: {}, legCol: null, legendHit: null, C: { inkHi: '#FFFFFF' } },

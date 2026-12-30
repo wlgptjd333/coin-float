@@ -2005,40 +2005,48 @@ CF.registerFeature('heat', {
 });
 
 // =====================================================================================================
-// Estimated liquidation map (a model, not exchange data): open-interest changes are turned into positions at typical
-// leverage tiers; levels that price has traded through are considered liquidated.
+// Estimated liquidation map (a model, not exchange data). Every contract has one long and one short, so what a candle
+// adds to the open interest opens the same amount on both sides, spread over the prices the candle traded at. Besides
+// that a share of the volume (LM.churn) is taken as positions replaced by new ones, which a flat open interest hides.
+// Each side is laid out over the liquidation distances of LM.dist. Kept are only the parts no later candle has reached,
+// less what has closed since: both come from one pass from the newest candle back, which carries the lowest low, the
+// highest high and the share still open, so the work is candles x distances however many price levels there are.
+// Numbers and tests: tools/backtest/liqmap.js.
 // =====================================================================================================
-var TIERS = [[5, 0.12], [10, 0.28], [25, 0.28], [50, 0.22], [100, 0.10]], MMR = 0.005;
-function modelLiq(oiRows, kl, lsRows) {
-    var n = Math.min(oiRows.length, kl.length);
-    if (n < 3) return [];
-    var ref = kl[n - 1].c, bucket = ref * 0.0015, lv = new Map(), share = 0.5;
-    function key(p) { return Math.round(p / bucket); }
-    function cell(k) { var c = lv.get(k); if (!c) { c = { price: k * bucket, L: 0, S: 0 }; lv.set(k, c); } return c; }
-    for (var i = 1; i < n; i++) {
-        var bar = kl[i], useCoin = oiRows[i].coin > 0 && oiRows[i - 1].coin > 0;
-        var dBase = useCoin ? oiRows[i].coin - oiRows[i - 1].coin : oiRows[i].usd - oiRows[i - 1].usd;
-        var prevBase = useCoin ? oiRows[i - 1].coin : oiRows[i - 1].usd;
-        if (lsRows && lsRows[i] != null) share = lsRows[i];
-        lv.forEach(function (c) {                                               // 1) price traded through the level → liquidated
-            if (c.L && c.price >= bar.l) c.L = 0;
-            if (c.S && c.price <= bar.h) c.S = 0;
-        });
-        if (dBase > 0) {                                                        // 2) new open interest (coin-denominated when available) → new positions
-            var px = (bar.h + bar.l + bar.c) / 3, addUsd = useCoin ? dBase * px : dBase;
-            TIERS.forEach(function (t) {
-                var lev = t[0], wgt = t[1];
-                cell(key(px * (1 - 1 / lev + MMR))).L += addUsd * share * wgt;
-                cell(key(px * (1 + 1 / lev - MMR))).S += addUsd * (1 - share) * wgt;
-            });
-        } else if (dBase < 0 && prevBase > 0) {                                 // closing positions shrink everything proportionally
-            var f = 1 - Math.min(1, -dBase / prevBase);
-            lv.forEach(function (c) { c.L *= f; c.S *= f; });
+var LM = { churn: 0.05, step: 0.0015, reach: 0.5, dist: [0.0095, 0.0195, 0.0395, 0.0995, 0.195], share: [0.10, 0.22, 0.28, 0.28, 0.12] };
+// bars: oldest first, { h, l, c, v (coins traded), a / b (open interest at its start / end, coins) }
+function modelLiq(bars) {
+    var n = bars.length, J = LM.dist.length; if (n < 3) return [];
+    var st = LM.step, half = Math.ceil(LM.reach / st), N = 2 * half + 1, base = Math.log(bars[n - 1].c) - (half + 0.5) * st;
+    // per side: what starts (+) and ends (-) at each price step; a running sum turns it into amounts
+    var part = [new Float64Array(N + 2), new Float64Array(N + 2)], run = [new Float64Array(N + 2), new Float64Array(N + 2)];
+    var dn = LM.dist.map(function (d) { return Math.log(1 - d) / st; }), up = LM.dist.map(function (d) { return Math.log(1 + d) / st; });
+    function at(p) { return (Math.log(p) - base) / st; }
+    function edge(s, x, d) { if (x >= N) return; if (x < 0) x = 0; var q = Math.floor(x); part[s][q] += d * (1 - x + q); run[s][q + 1] += d; }
+    function put(s, x0, x1, m) { if (x1 > x0) { edge(s, x0, m); edge(s, x1, -m); } }
+    var lo = Infinity, hi = -Infinity, open = 1;                              // after the bar: lowest low, highest high, share still open
+    for (var i = n - 1; i >= 0; i--) {
+        var b = bars[i], churn = LM.churn * b.v, add = (Math.max(0, b.b - b.a) + churn) * open;
+        if (add > 0) {
+            var x0 = at(b.l), x1 = at(b.h), cutL = at(Math.min(lo, b.c)), cutH = at(Math.max(hi, b.c));
+            if (x1 - x0 < 1) { x0 = (x0 + x1 - 1) / 2; x1 = x0 + 1; }           // a flat candle: one step wide
+            for (var j = 0; j < J; j++) {
+                var m = add * LM.share[j] / (x1 - x0);
+                put(0, x0 + dn[j], Math.min(x1 + dn[j], cutL), m);
+                put(1, Math.max(x0 + up[j], cutH), x1 + up[j], m);
+            }
         }
+        if (b.a > 0) open *= 1 - Math.min(0.95, (Math.max(0, b.a - b.b) + churn) / b.a);
+        if (b.l < lo) lo = b.l;
+        if (b.h > hi) hi = b.h;
     }
-    var out = [];
-    lv.forEach(function (c) { if (c.L > 0 || c.S > 0) out.push(c); });
-    return out.sort(function (a, b) { return a.price - b.price; });
+    var out = [], tl = 0, ts = 0, tiny = bars[n - 1].b * 1e-7;
+    for (var k = 0; k < N; k++) {
+        tl += run[0][k]; ts += run[1][k];
+        var L = part[0][k] + tl, S = part[1][k] + ts, price = Math.exp(base + (k + 0.5) * st);
+        if (L > tiny || S > tiny) out.push({ price: price, L: L > tiny ? L * price : 0, S: S > tiny ? S * price : 0 });
+    }
+    return out;
 }
 var lmap = { levels: [], seq: 0, timer: null, off: null };
 var LIQ_COL = '#38BDF8';
@@ -2049,9 +2057,9 @@ function lmBarCol(cfg, c) {
     if (pal === 'custom') return cfg.color || LIQ_COL;
     return LIQ_COL;
 }
-// The model is rebuilt from closed 1-hour bars every 5 minutes: a level the price has run through since then was still
-// drawn (user, 2026-12-09: "청산이 나왔는데 막대가 그대로"). The candles after the last modelled hour and every live
-// price seen since the model was built clear the levels they swept, as step 1 of modelLiq does for the past.
+// The model is rebuilt every 5 minutes: a level the price has run through since then was still drawn (user, 2026-12-09:
+// "청산이 나왔는데 막대가 그대로"). The candles after the last modelled bar and every live price seen since the model
+// was built clear the levels they swept, as modelLiq does for the past.
 function lmSwept() {
     var cs = CF.candles(), last = cs.length ? cs[cs.length - 1] : null;
     if (last && lmap.sym === CF.symbol()) {
@@ -2193,77 +2201,107 @@ function paintLiqLevels(ctx, w, h, levels) {
     });
     // (the "model, not data" caption that sat here covered the volume bars: the legend row says 예상 청산맵 instead)
 }
-// the chart's own last 500 hours when it shows them (the same answer as the request), as the exchange's rows
-function lmHours(sym) {
-    var own = CF.liveBars && CF.liveBars(sym, '1h', 500);
-    return own && own.map(function (c) { return [c.time * 1000, c.open, c.high, c.low, c.close]; });
+// The rows behind the model: the last 500 hours, the newest 41 of them in 5-minute steps. Open interest is a sample taken
+// at a row's start, so a candle's own change is the next row's sample less its own.
+var LM_ROWS = 500, LM_FINE = 300, LM_RAW = keepBox(4);
+function lmUrl(kind, sym, iv) {
+    return FAPI + (kind === 'oi' ? '/futures/data/openInterestHist?symbol=' + sym + '&period=' + iv : '/fapi/v1/klines?symbol=' + sym + '&interval=' + iv);
 }
-function loadLiqMap() {
-    var sym = CF.symbol(), seq = ++lmap.seq, own = lmHours(sym), raw = LM_RAW.get(sym) || {};
-    Promise.all([
-        lmRows(raw.oi, FAPI + '/futures/data/openInterestHist?symbol=' + sym + '&period=1h', sharedJson, lmOi),      // the OI pane on 1h asks the same
-        own ? Promise.resolve(own.map(lmKl)) : lmRows(raw.kl, FAPI + '/fapi/v1/klines?symbol=' + sym + '&interval=1h', getJson, lmKl),
-        lmRows(raw.ls, FAPI + '/futures/data/globalLongShortAccountRatio?symbol=' + sym + '&period=1h', sharedJson, lmLs).catch(function () { return null; })   // and the long / short pane
-    ]).then(function (res) {
-        if (seq !== lmap.seq) return;
-        LM_RAW.set(sym, { oi: res[0], kl: own ? null : res[1], ls: res[2] || raw.ls });   // a failed ratio keeps its rows for the next refresh
-        var klMap = {}; res[1].forEach(function (k) { klMap[k.t] = k; });
-        var lsMap = {}; (res[2] || []).forEach(function (r) { lsMap[r.t] = r.v; });
-        var oiRows = [], kl = [], ls = [];
-        res[0].forEach(function (r) {                                           // join by hour so all three series line up
-            var k = klMap[r.t];
-            if (!k) return;
-            oiRows.push(r); kl.push(k); ls.push(lsMap[r.t] != null ? lsMap[r.t] : null);
-        });
-        // a paint between the request and its answer cached the old levels' sweep and ranking under the new seq: with the
-        // price unchanged since (a quiet market) the keys matched again and the old model stayed on screen
-        lmap.levels = modelLiq(oiRows, kl, ls); lmap.swKey = null; lmap.swRes = null; lmap.hotCache = null;
-        // candles that start where the model's data ends: after the last hour, or after now while that hour is still open
-        // (the later of the two left out the candles in between, and the sweeps in them)
-        lmap.end = kl.length ? Math.min(kl[kl.length - 1].t + 3600, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym; lmap.bar = null;
-        LM_KEEP.set(sym, { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end });
-        CF.redraw();
-    }).catch(function () { if (seq === lmap.seq) CF.toast('예상 청산맵을 불러오지 못했어요'); });
-}
-// The 10-minute refresh downloaded all three 500-hour histories again (1,500 rows, ~150 KB) where one new hour had come.
-// The rows of the last few coins are kept, and a refresh asks only for those from the newest kept one on (inclusive: an
-// open hour is replaced) and keeps the newest LM_ROWS: the same rows the full answer holds, so the same model.
-var LM_ROWS = 500, LM_RAW = keepBox(4);
-function lmMerge(kept, rows) {
-    var from = rows.length ? rows[0].t : Infinity;
-    var out = kept.filter(function (r) { return r.t < from; }).concat(rows);
-    return out.length > LM_ROWS ? out.slice(out.length - LM_ROWS) : out;
-}
-// one history: from the newest kept row on when it is recent enough, else whole. url ends with its own query.
-function lmRows(kept, url, full, map) {
-    var last = kept && kept.length ? kept[kept.length - 1].t : 0, missed = last ? Math.ceil((Date.now() / 1000 - last) / 3600) : Infinity;
-    var tail = missed >= 0 && missed < LM_ROWS - 10;
-    return (tail ? getJson(url + '&startTime=' + last * 1000 + '&limit=' + (missed + 2)) : full(url + '&limit=' + LM_ROWS)).then(function (rows) {
-        rows = (Array.isArray(rows) ? rows : []).map(map).sort(function (a, b) { return a.t - b.t; });
-        return tail ? lmMerge(kept, rows) : rows;
+// the chart's own candles when it shows them (the same answer as the request), else the exchange's
+function lmCandles(sym, iv, from, limit) {
+    var own = CF.liveBars && CF.liveBars(sym, iv, limit);
+    if (own) return Promise.resolve(own.map(function (c) { return { t: c.time, h: c.high, l: c.low, c: c.close, v: c.volume }; }));
+    return getJson(lmUrl('kl', sym, iv) + (from ? '&startTime=' + from * 1000 : '') + '&limit=' + limit).then(function (rows) {
+        return lmSort(rows, function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], c: +k[4], v: +k[5] }; });
     });
 }
-function lmOi(r) { return { t: Math.floor(r.timestamp / 1000), coin: +r.sumOpenInterest, usd: +r.sumOpenInterestValue }; }
-function lmLs(r) { return { t: Math.floor(r.timestamp / 1000), v: +r.longAccount }; }
-function lmKl(k) { return { t: Math.floor(k[0] / 1000), o: +k[1], h: +k[2], l: +k[3], c: +k[4] }; }
-// The model is built from hourly history (three requests of 500 rows) and refreshed every LMAP_MS. Coming back to the
-// app restarts every feature, and each return downloaded all of it again: a model younger than LMAP_MS is now drawn
-// again (with the prices seen since, which clear the levels they swept) and the refresh comes when it falls due.
-var LMAP_MS = 10 * 60 * 1000, LM_KEEP = keepBox(4);
-function lmSchedule(ms) {
+function lmOis(sym, iv, from, limit) {                                         // the OI pane on the same interval asks the whole history too
+    return (from ? getJson(lmUrl('oi', sym, iv) + '&startTime=' + from * 1000 + '&limit=' + limit) : sharedJson(lmUrl('oi', sym, iv) + '&limit=' + limit)).then(function (rows) {
+        return lmSort(rows, function (r) { return { t: Math.floor(r.timestamp / 1000), oi: +r.sumOpenInterest }; });
+    });
+}
+function lmSort(rows, map) { return (Array.isArray(rows) ? rows : []).map(map).sort(function (a, b) { return a.t - b.t; }); }
+// candles + samples, by start time -> the model's bars. A candle without a sample at both ends counts for the prices it
+// reached only (the newest one: its closing sample is not out yet).
+function lmJoin(kl, ois, sec) {
+    var at = {}; ois.forEach(function (r) { if (r.oi > 0) at[r.t] = r.oi; });
+    var last = 0;
+    return kl.map(function (k) {
+        var a = at[k.t] || last, b = at[k.t] && at[k.t + sec] || a; last = b;
+        return { t: k.t, sec: sec, h: k.h, l: k.l, c: k.c, v: a ? k.v : 0, a: a, b: b, done: at[k.t] > 0 && at[k.t + sec] > 0 };
+    });
+}
+// 5-minute bars older than the kept span become hours, so a long session needs no hourly request
+function lmFold(bars) {
+    var fine = 0, i; for (i = 0; i < bars.length; i++) if (bars[i].sec === LM_FINE) fine++;
+    var out = bars.slice(0, bars.length - fine), f = bars.slice(bars.length - fine);
+    while (f.length > LM_ROWS + 12) {
+        var h = Math.floor(f[0].t / 3600), o = null;
+        while (f.length && Math.floor(f[0].t / 3600) === h) {
+            var b = f.shift();
+            if (!o) o = { t: b.t, sec: 3600, h: b.h, l: b.l, c: b.c, v: b.v, a: b.a, b: b.b };
+            else { o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; o.v += b.v; o.b = b.b; }
+        }
+        out.push(o);
+    }
+    return out.slice(Math.max(0, out.length - LM_ROWS)).concat(f);
+}
+function lmFull(sym) {
+    return Promise.all([lmOis(sym, '1h', 0, LM_ROWS), lmCandles(sym, '1h', 0, LM_ROWS), lmOis(sym, '5m', 0, LM_ROWS), lmCandles(sym, '5m', 0, LM_ROWS)]).then(function (r) {
+        var fine = lmJoin(r[3], r[2], LM_FINE), from = fine.length ? Math.ceil(fine[0].t / 3600) * 3600 : Infinity;
+        return lmJoin(r[1], r[0], 3600).filter(function (b) { return b.t + 3600 <= from; }).concat(fine.filter(function (b) { return b.t >= from; }));
+    });
+}
+// only the 5-minute rows since the newest bar with a closing sample (that row again: its candle or sample may have been open)
+function lmTail(sym, bars) {
+    var i = bars.length - 1; while (i > 0 && bars[i].sec === LM_FINE && !bars[i].done) i--;
+    var from = bars[i].t, n = Math.ceil((Date.now() / 1000 - from) / LM_FINE) + 1;
+    return Promise.all([lmOis(sym, '5m', from, n), lmCandles(sym, '5m', from, n)]).then(function (r) {
+        var add = lmJoin(r[1].filter(function (k) { return k.t >= from; }), r[0], LM_FINE);
+        return add.length ? bars.filter(function (b) { return b.t < add[0].t; }).concat(add) : bars;
+    });
+}
+function loadLiqMap() {
+    var sym = CF.symbol(), seq = ++lmap.seq, kept = LM_RAW.get(sym), last = kept && kept.length ? kept[kept.length - 1].t : 0;
+    var missed = last ? (Date.now() / 1000 - last) / LM_FINE : Infinity;
+    (missed >= 0 && missed < LM_ROWS - 20 ? lmTail(sym, kept) : lmFull(sym)).then(function (bars) {
+        if (seq !== lmap.seq) return;
+        bars = lmFold(bars); LM_RAW.set(sym, bars);
+        // a paint between the request and its answer cached the old levels' sweep and ranking under the new seq: with the
+        // price unchanged since (a quiet market) the keys matched again and the old model stayed on screen
+        lmap.levels = modelLiq(bars); lmap.swKey = null; lmap.swRes = null; lmap.hotCache = null;
+        // candles that start where the model's data ends: after its last bar, or after now while that bar is still open
+        // (the later of the two left out the candles in between, and the sweeps in them)
+        var z = bars.length ? bars[bars.length - 1] : null;
+        lmap.end = z ? Math.min(z.t + z.sec, Math.floor(Date.now() / 1000)) : 0; lmap.lo = Infinity; lmap.hi = -Infinity; lmap.sym = sym; lmap.bar = null;
+        LM_KEEP.set(sym, { sym: sym, at: Date.now(), levels: lmap.levels, end: lmap.end });
+        CF.redraw();
+        lmap.failed = false;
+    }).catch(function () {                                                      // asked again at the next refresh; said once
+        if (seq !== lmap.seq) return;
+        if (!lmap.failed) CF.toast('예상 청산맵을 불러오지 못했어요');
+        lmap.failed = true;
+    });
+}
+// Refreshed when the exchange has something new: shortly after each 5-minute sample of the open interest. Coming back to
+// the app restarts every feature: a model with nothing newer to ask for is drawn again (with the prices seen since, which
+// clear the levels they swept) and the refresh comes when it falls due.
+var LMAP_LAG = 20000, LM_KEEP = keepBox(4);
+function lmNext(at) { var p = LM_FINE * 1000; return (Math.floor((at - LMAP_LAG) / p) + 1) * p + LMAP_LAG; }      // the first sample out after `at`
+function lmSchedule() {
     clearTimeout(lmap.timer);
-    lmap.timer = setTimeout(function () { if (!document.hidden && CF.active()) loadLiqMap(); lmSchedule(LMAP_MS); }, ms);
+    lmap.timer = setTimeout(function () { if (!document.hidden && CF.active()) loadLiqMap(); lmSchedule(); }, lmNext(Date.now()) - Date.now());
 }
 CF.registerFeature('liqmap', {
     start: function () {
         lmap.off = CF.layer('top', paintLiqMap);
-        var k = LM_KEEP.get(CF.symbol()), age = k ? Date.now() - k.at : Infinity;
-        if (age >= 0 && age < LMAP_MS) {
+        var k = LM_KEEP.get(CF.symbol()), now = Date.now();
+        if (k && k.at <= now && now < lmNext(k.at)) {
             lmap.levels = k.levels; lmap.end = k.end; lmap.sym = k.sym;
             lmap.lo = k.lo != null ? k.lo : Infinity; lmap.hi = k.hi != null ? k.hi : -Infinity; lmap.bar = null;
             CF.redraw();
-        } else { loadLiqMap(); age = 0; }
-        lmSchedule(LMAP_MS - age);
+        } else loadLiqMap();
+        lmSchedule();
     },
     stop: function () {
         var kept = lmap.sym && LM_KEEP.get(lmap.sym); if (kept) { kept.lo = lmap.lo; kept.hi = lmap.hi; }   // the sweeps so far
