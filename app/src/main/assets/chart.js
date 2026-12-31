@@ -233,7 +233,7 @@ defineSettings('vp', {
         { k: 'rows', adv: true, t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
         { k: 'side', t: 'sel', label: '위치', def: 'left', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'width', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%' },
-        { k: 'opacity', t: 'range', label: '진하기', def: 14, min: 10, max: 80, step: 1, unit: '%' },
+        { k: 'opacity', t: 'range', label: '진하기', def: 24, min: 10, max: 80, step: 1, unit: '%' },
         { k: 'split', t: 'bool', label: '매수 · 매도 나눠 보기', def: false },
         { k: 'color', t: 'color', label: '막대 색', def: '#848E9C', showIf: function (c) { return !c.split; } },
         { k: 'va', t: 'bool', label: '가치 영역 강조', def: true },
@@ -3132,6 +3132,9 @@ addLayer('bottom', function (ctx, w, h) {
         } else {
             ctx.fillStyle = hexA(c.color || C.inkDim, al.toFixed(3)); ctx.fillRect(right ? w - len : 0, yTop, len, hh);
         }
+        // a clear end on each bar: the profile's own shape stays readable with 예상 청산맵 or 호가 벽 over it
+        ctx.fillStyle = hexA(c.split ? C.inkDim : c.color || C.inkDim, Math.min(0.9, al * 2.6).toFixed(3));
+        ctx.fillRect(right ? w - len : Math.max(0, len - 1.5), yTop, Math.min(len, 1.5), hh);
     }
     if (c.poc) {
         var py = yOf(vp.lo + (vp.poc + 0.5) * vp.step);
@@ -6270,7 +6273,8 @@ window.CF = {
 // reset profiles one by one). A stored value equal to the OLD default is taken as "never chosen" and removed, so the new
 // default applies; any other value was the user's own choice and stays. One line per change: [flag, settings key, field, old].
 var DEFAULT_CHANGES = [
-    // none yet: add [flag, settings key, field, old default] here when a default changes
+    // [flag, settings key, field, old default]
+    ['vpInkV199165', 'vp', 'opacity', 14], ['vpInkAdvV199165', 'vp', 'opacity', 12]      // 매물대 easier to see (12: 고급's own)
 ];
 function applyDefaultChanges() {
     var todo = DEFAULT_CHANGES.filter(function (d) { return !LS.get(d[0], false); });

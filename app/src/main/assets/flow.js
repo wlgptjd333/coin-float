@@ -1561,7 +1561,10 @@ function paintDepth(ctx, w, h) {
     depthView.max = Math.max(mx, depthView.max * Math.pow(0.5, dt / 4000), 1);
     var ref = depthView.max;
     if (cfg.bars) {
-        var gx0 = L ? 0 : w, gx1 = L ? maxW : w - maxW, op = cfg.opacity / 100;
+        // thin lines with air between them, where 매물대 is solid blocks: the two were told apart by colour alone, and not even
+        // by that with 매물대 split into buys and sells. Thinner, so darker, for the same weight on the chart.
+        var gx0 = L ? 0 : w, gx1 = L ? maxW : w - maxW, op = Math.min(0.95, cfg.opacity / 100 * 1.7);
+        var row = function (len, a, b) { var t = Math.max(1, (b - a) * 0.3); ctx.fillRect(bx(len), (a + b - t) / 2, len, t); };
         var gBid = ctx.createLinearGradient(gx0, 0, gx1, 0);
         gBid.addColorStop(0, CF.hexA(upC, op * 0.45)); gBid.addColorStop(1, CF.hexA(upC, op));
         ctx.fillStyle = gBid;
@@ -1571,7 +1574,7 @@ function paintDepth(ctx, w, h) {
             if (hi <= lo) continue;
             var y1 = CF.yOf(hi), y2 = CF.yOf(lo); if (y1 == null || y2 == null) continue;
             len = Math.max(1.5, Math.min(1, bid[k] / ref) * maxW); if (CF.sideDrew) CF.sideDrew('depth', maxW);
-            ctx.globalAlpha = CF.legendHit && CF.legendHit(bx(len), y1, bx(len) + len, y2) ? 0.25 : 1; ctx.fillRect(bx(len), y1, len, Math.max(1, y2 - y1 - 0.6));
+            ctx.globalAlpha = CF.legendHit && CF.legendHit(bx(len), y1, bx(len) + len, y2) ? 0.25 : 1; row(len, y1, y2);
         }
         var gAsk = ctx.createLinearGradient(gx0, 0, gx1, 0);
         gAsk.addColorStop(0, CF.hexA(dnC, op * 0.45)); gAsk.addColorStop(1, CF.hexA(dnC, op));
@@ -1582,7 +1585,7 @@ function paintDepth(ctx, w, h) {
             if (hi2 <= lo2) continue;
             var ya = CF.yOf(hi2), yb = CF.yOf(lo2); if (ya == null || yb == null) continue;
             len = Math.max(1.5, Math.min(1, ask[k] / ref) * maxW); if (CF.sideDrew) CF.sideDrew('depth', maxW);
-            ctx.globalAlpha = CF.legendHit && CF.legendHit(bx(len), ya, bx(len) + len, yb) ? 0.25 : 1; ctx.fillRect(bx(len), ya, len, Math.max(1, yb - ya - 0.6));
+            ctx.globalAlpha = CF.legendHit && CF.legendHit(bx(len), ya, bx(len) + len, yb) ? 0.25 : 1; row(len, ya, yb);
         }
     }
     ctx.globalAlpha = 1;
@@ -2145,15 +2148,24 @@ function lmPeaks(levels, px, yOf) {
         return true;
     });
 }
-// the whole shape behind the bars, one soft area a side. sides: longs / shorts, [{ y, v, c }] by price
-function lmShape(ctx, sides, cfg, max, maxW, w, R) {
+// the whole shape behind the bars: a soft area a side, or only its dotted outline where other bars share the edge (filled
+// there, it buried 매물대 under it: user, 2026-12-31). sides: longs / shorts, [{ y, v, c }] by price
+function lmShape(ctx, sides, cfg, max, maxW, w, R, shared) {
     sides.forEach(function (pts) {
         if (pts.length < 2) return;
         var raw = lmBarCol(cfg, pts[0].c), at = function (v) { return R ? w - v / max * maxW : v / max * maxW; };
-        ctx.fillStyle = CF.hexA(CF.C.light && CF.lineInk ? CF.lineInk(raw) : raw, cfg.opacity / 100 * 0.42);
-        ctx.beginPath(); ctx.moveTo(at(0), pts[0].y);
-        pts.forEach(function (q) { ctx.lineTo(at(q.v), q.y); });
-        ctx.lineTo(at(0), pts[pts.length - 1].y); ctx.closePath(); ctx.fill();
+        var col = CF.C.light && CF.lineInk ? CF.lineInk(raw) : raw;
+        if (!shared) {
+            ctx.fillStyle = CF.hexA(col, cfg.opacity / 100 * 0.42);
+            ctx.beginPath(); ctx.moveTo(at(0), pts[0].y);
+            pts.forEach(function (q) { ctx.lineTo(at(q.v), q.y); });
+            ctx.lineTo(at(0), pts[pts.length - 1].y); ctx.closePath(); ctx.fill();
+            return;
+        }
+        ctx.strokeStyle = CF.hexA(col, Math.min(0.95, cfg.opacity / 100 * 2.2)); ctx.lineWidth = 1.5; ctx.setLineDash([1.5, 3]);   // dots: a full line passed for a moving average
+        ctx.beginPath();
+        pts.forEach(function (q, i) { if (i) ctx.lineTo(at(q.v), q.y); else ctx.moveTo(at(q.v), q.y); });
+        ctx.stroke(); ctx.setLineDash([]);
     });
 }
 function paintLiqLevels(ctx, w, h, levels) {
@@ -2198,7 +2210,9 @@ function paintLiqLevels(ctx, w, h, levels) {
     }
     var max = hc.max, vis = hc.vis, hot = hc.hot, hotRank = hc.hotRank;
     var only = cfg.mode !== 'all' ? hot : null;
-    if (only) { if (vis.length && CF.sideDrew) CF.sideDrew('liqmap', maxW); lmShape(ctx, hc.sides, cfg, max, maxW, w, R); }
+    var oth = CF.sideBars ? CF.sideBars(w, 'liqmap') : { l: 0, r: 0 }, edge = R ? oth.r : oth.l;   // the other bars on this edge
+    if (only) { if (vis.length && CF.sideDrew) CF.sideDrew('liqmap', maxW); }
+    if (only || edge > 0) lmShape(ctx, hc.sides, cfg, max, maxW, w, R, edge > 0);
     vis.forEach(function (c) {
         if (only && !only.has(c)) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
@@ -2223,7 +2237,7 @@ function paintLiqLevels(ctx, w, h, levels) {
             }
             if (!hc.named || hc.named.has(c)) tops.push({ y: y, v: v, col: col, bw: bw, rk: rk });
         } else {
-            ctx.fillStyle = CF.hexA(col, baseAl * 0.26);
+            ctx.fillStyle = CF.hexA(col, baseAl * (edge > 0 ? 0.12 : 0.26));                  // these rows touch: beside other bars they are a fill over them
             ctx.fillRect(x0, y - 0.8, bw, 1.6);
         }
     });
@@ -2231,7 +2245,6 @@ function paintLiqLevels(ctx, w, h, levels) {
     // they drew nothing (a guess from the switches alone stopped it beside an empty strip)
     var rightW = !R && cfg.lines === 'full' && CF.sideBars ? Math.max(4, CF.sideBars(w).r) : 4;
     // the amounts start past every other bar drawn on this edge too (호가 벽 / 매물대 there): at bw + 5 they sat on them
-    var oth = CF.sideBars ? CF.sideBars(w, 'liqmap') : { l: 0, r: 0 }, edge = R ? oth.r : oth.l;
     tops.sort(function (a, b) { return a.rk - b.rk || b.v - a.v; });
     tops.forEach(function (t) {
         var tagCol = CF.legCol ? CF.legCol(t.col) : t.col, rk = t.rk;

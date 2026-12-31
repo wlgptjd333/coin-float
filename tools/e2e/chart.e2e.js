@@ -217,7 +217,7 @@ test('기본 is the settings\' own defaults', async () => {
   const o = await open({ app: true });
   try {
     const r = await o.page.evaluate(() => { const b = CF._sheets.BUILTIN_SETS; return { cfg: b[0].cfg, stored: Object.keys(CF._.getCFGS()).filter(k => k !== 'chart' && k !== 'watch'), mode: CF.S('liqmap').mode, n: CF.S('liqmap').count, vp: CF.S('vp').opacity }; });
-    assert.deepStrictEqual(r, { cfg: {}, stored: [], mode: 'top', n: 12, vp: 14 });
+    assert.deepStrictEqual(r, { cfg: {}, stored: [], mode: 'top', n: 12, vp: 24 });
   } finally { await o.browser.close(); }
 });
 
