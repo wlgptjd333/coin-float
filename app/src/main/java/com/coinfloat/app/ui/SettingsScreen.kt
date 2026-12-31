@@ -163,6 +163,7 @@ fun SettingsScreen(
     val homeScroll = rememberScrollState()
     val settingsScroll = rememberScrollState()
     val symbolsScroll = rememberScrollState()
+    val floatingScroll = rememberScrollState()
     // kept here so that Back from a coin's chart returns to the same list at the same place
     val radarScroll = rememberScrollState()
     var radarList by rememberSaveable { mutableStateOf(RadarList.CROWDED) }
@@ -171,9 +172,15 @@ fun SettingsScreen(
     // Registered before TradingViewChartScreen so chart sheets / immersive mode consume Back first,
     // then Back returns to Settings (if opened via 테마/계정) or Home instead of exiting the app immediately.
     fun goBack() {
-        val target = if (selectedTab == SettingsViewModel.TAB_CHART) returnTab else SettingsViewModel.TAB_HOME
+        val target = if (selectedTab == SettingsViewModel.TAB_CHART || selectedTab == SettingsViewModel.TAB_FLOATING) returnTab else SettingsViewModel.TAB_HOME
         returnTab = SettingsViewModel.TAB_HOME
         viewModel.selectTab(target)
+    }
+    // the floating window's page opens from home and from 설정; Back returns to the one it came from
+    fun openFloating(from: Int) {
+        returnTab = from
+        uiScope.launch { floatingScroll.scrollTo(0) }
+        viewModel.selectTab(SettingsViewModel.TAB_FLOATING)
     }
     BackHandler(enabled = selectedTab != SettingsViewModel.TAB_HOME) { goBack() }
     androidx.compose.runtime.CompositionLocalProvider(com.coinfloat.app.ui.theme.LocalUpDown provides upDown) {
@@ -196,7 +203,8 @@ fun SettingsScreen(
                 ) {
                     TABS.forEach { tab ->
                         val sel = selectedTab == tab.index ||
-                            (tab.index == SettingsViewModel.TAB_HOME && (selectedTab == SettingsViewModel.TAB_SYMBOLS || selectedTab == SettingsViewModel.TAB_RADAR))
+                            (tab.index == SettingsViewModel.TAB_HOME && (selectedTab == SettingsViewModel.TAB_SYMBOLS || selectedTab == SettingsViewModel.TAB_RADAR)) ||
+                            (selectedTab == SettingsViewModel.TAB_FLOATING && tab.index == returnTab)
                         val tint by animateColorAsState(if (sel) barText else barFaint, tween(180), label = "tabTint")
                         val pill by animateColorAsState(if (sel) barIndicator else barIndicator.copy(alpha = 0f), tween(180), label = "tabPill")
                         Column(
@@ -277,6 +285,7 @@ fun SettingsScreen(
                     SettingsViewModel.TAB_SYMBOLS -> symbolsScroll
                     SettingsViewModel.TAB_SETTINGS -> settingsScroll
                     SettingsViewModel.TAB_RADAR -> radarScroll
+                    SettingsViewModel.TAB_FLOATING -> floatingScroll
                     else -> homeScroll
                 }
                 key(selectedTab) { Box(Modifier.fillMaxSize().tabEnter().windowInsetsPadding(cutoutHoriz).verticalScroll(tabScroll)) {
@@ -287,8 +296,6 @@ fun SettingsScreen(
                             val isLoadingSymbols by viewModel.isLoadingSymbols.collectAsState()
                             SymbolsContent(
                                 onBack = { viewModel.selectTab(SettingsViewModel.TAB_HOME) },
-                                overlaySymbols = settings.overlaySymbols,
-                                onToggleOverlay = viewModel::setOnOverlay,
                                 selectedSymbols = settings.selectedSymbols,
                                 searchQuery = searchQuery,
                                 searchResults = searchResults,
@@ -312,9 +319,10 @@ fun SettingsScreen(
                                 viewModel.openChart(sym)
                             }
                         )
-                        SettingsViewModel.TAB_SETTINGS -> SettingsContent(
+                        SettingsViewModel.TAB_FLOATING -> FloatingContent(
                             settings = settings,
-                            appVersion = appVersion,
+                            onBack = ::goBack,
+                            onToggleSymbol = viewModel::setOnOverlay,
                             onSymbolDisplayModeChange = viewModel::updateSymbolDisplayMode,
                             onShow24hChangeChange = viewModel::updateShow24hChange,
                             onPriceColorByChangeChange = viewModel::updatePriceColorByChange,
@@ -332,6 +340,13 @@ fun SettingsScreen(
                             onRefreshMsChange = viewModel::updateRefreshMs,
                             onChartRefreshMsChange = viewModel::updateChartRefreshMs,
                             onShowStabilityHelp = { infoSheet = InfoSheet.STABILITY },
+                            prices = viewModel.marketPrices,
+                            symbolInfo = symbolInfoMap
+                        )
+                        SettingsViewModel.TAB_SETTINGS -> SettingsContent(
+                            settings = settings,
+                            appVersion = appVersion,
+                            onOpenFloating = { openFloating(SettingsViewModel.TAB_SETTINGS) },
                             onOpenAccount = {
                                 returnTab = SettingsViewModel.TAB_SETTINGS
                                 viewModel.selectTab(SettingsViewModel.TAB_CHART)
@@ -340,8 +355,6 @@ fun SettingsScreen(
                             onShowLicenses = { infoSheet = InfoSheet.LICENSES },
                             onShowPrivacy = { infoSheet = InfoSheet.PRIVACY },
                             themeName = pal.name,
-                            prices = viewModel.marketPrices,
-                            symbolInfo = symbolInfoMap,
                             onOpenTheme = {
                                 returnTab = SettingsViewModel.TAB_SETTINGS
                                 viewModel.selectTab(SettingsViewModel.TAB_CHART)
@@ -385,6 +398,7 @@ fun SettingsScreen(
                                     viewModel.openChart(sym)
                                     chartWeb.openBrief(sym.uppercase())
                                 },
+                                onOpenFloating = { openFloating(SettingsViewModel.TAB_HOME) },
                                 onEditSymbols = { viewModel.selectTab(SettingsViewModel.TAB_SYMBOLS) },
                                 onRefreshTickers = { viewModel.refreshWatchlistTickers() },
                                 sparklines = viewModel.sparklines,

@@ -93,7 +93,7 @@ function confirmStartOver() {
         CF.sectionTitle('지워요'),
         CF.noteRow('지표 · 차트 설정, 저장한 프로필, 그린 선, 알람과 기록' + (signedIn ? '. 클라우드 설정도 지워요.' : '.')),
         CF.sectionTitle('그대로 둬요'),
-        CF.noteRow(['관심 종목'].concat(isApp ? ['플로팅 시세창'] : [], signedIn ? ['로그인'] : []).join(', ')),
+        CF.noteRow(['관심 종목'].concat(isApp ? ['플로팅 창'] : [], signedIn ? ['로그인'] : []).join(', ')),
         CF.sectionTitle('되돌릴 수 없어요'),
         go,
         row('취소', '', function () { CF.openSync(syncBack); })

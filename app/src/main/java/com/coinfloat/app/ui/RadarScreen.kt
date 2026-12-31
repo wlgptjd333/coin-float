@@ -16,10 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +49,7 @@ import com.coinfloat.app.market.RadarCoin
 import com.coinfloat.app.market.RadarDot
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.market.radarDots
+import com.coinfloat.app.ui.components.BackHeader
 import com.coinfloat.app.ui.components.Caption
 import com.coinfloat.app.ui.components.CoinAvatar
 import com.coinfloat.app.ui.components.Group
@@ -103,15 +99,7 @@ fun RadarContent(
     val nameOf = { s: String -> symbolInfo[s]?.baseAsset ?: Exchange.baseOf(s) }
 
     Column {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp, top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "홈으로", tint = Cf.Text)
-            }
-            Text("시장 레이더", style = MaterialTheme.typography.headlineSmall, color = Cf.Text, modifier = Modifier.semantics { heading() })
-        }
+        BackHeader("시장 레이더", onBack)
         val b = current
         if (b == null) {
             Caption("불러오는 중…")

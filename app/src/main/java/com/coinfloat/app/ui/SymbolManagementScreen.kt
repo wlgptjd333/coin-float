@@ -22,13 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,7 +57,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.coinfloat.app.market.Exchange
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.market.shortSubtitleOf
+import com.coinfloat.app.ui.components.BackHeader
 import com.coinfloat.app.ui.components.Caption
 import com.coinfloat.app.ui.components.CoinAvatar
 import com.coinfloat.app.ui.components.Group
@@ -79,8 +76,6 @@ import com.coinfloat.app.ui.theme.Cf
 @Composable
 fun SymbolsContent(
     onBack: () -> Unit,
-    overlaySymbols: List<String>,
-    onToggleOverlay: (String, Boolean) -> Unit,
     selectedSymbols: List<String>,
     searchQuery: String,
     searchResults: List<SymbolInfo>,
@@ -92,15 +87,7 @@ fun SymbolsContent(
     onMoveTo: (String, Int) -> Unit
 ) {
     Column {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp, top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "홈으로", tint = Cf.Text)
-            }
-            Text("관심 종목 편집", style = MaterialTheme.typography.headlineSmall, color = Cf.Text, modifier = Modifier.semantics { heading() })
-        }
+        BackHeader("관심 종목 편집", onBack)
         SearchField(searchQuery, onSearchQueryChange)
 
         if (searchQuery.isNotBlank()) {
@@ -182,9 +169,7 @@ fun SymbolsContent(
                 }
             }
         } else {
-            SectionLabel("관심 종목 ${selectedSymbols.size}") {
-                Text("✓ 시세창에 표시", style = MaterialTheme.typography.labelMedium, color = Cf.TextMuted, modifier = Modifier.padding(end = 4.dp))
-            }
+            SectionLabel("관심 종목 ${selectedSymbols.size}")
             // reorder by dragging the handle (≡); compact horizontal spacing keeps coin names wide on 360dp phones
             var dragKey by remember { mutableStateOf<String?>(null) }
             var dragDy by remember { mutableFloatStateOf(0f) }
@@ -194,9 +179,6 @@ fun SymbolsContent(
                 selectedSymbols.forEachIndexed { index, symbol -> key(symbol) {
                     val info = symbolInfo[symbol.uppercase()]
                     val base = info?.baseAsset ?: Exchange.baseOf(symbol)
-                    val shown = overlaySymbols.contains(symbol.uppercase()) || overlaySymbols.contains(symbol)
-                    // the last coin on the floating window stays (the window never goes empty)
-                    val canUncheck = !shown || overlaySymbols.size > 1
                     val dragging = dragKey == symbol
                     val minDy = -index * rowH.toFloat()
                     val maxDy = (selectedSymbols.size - 1 - index).coerceAtLeast(0) * rowH.toFloat()
@@ -214,21 +196,9 @@ fun SymbolsContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 58.dp)
-                                .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Checkbox(
-                                checked = shown,
-                                onCheckedChange = { onToggleOverlay(symbol.uppercase(), it) },
-                                enabled = canUncheck,
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = Cf.Accent,
-                                    uncheckedColor = Cf.TextMuted,
-                                    checkmarkColor = Cf.OnAccent,
-                                    disabledCheckedColor = Cf.Accent.copy(alpha = 0.5f)
-                                ),
-                                modifier = Modifier.semantics { contentDescription = "$base 시세창에 표시" }
-                            )
                             CoinAvatar(base, size = 30)
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {

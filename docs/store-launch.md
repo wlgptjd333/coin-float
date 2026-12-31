@@ -11,9 +11,9 @@ Google Play Console에 그대로 옮겨 쓰는 초안입니다. 제출 전에 Pl
 
 ```text
 유튜브를 보거나 게임을 하면서도 코인 시세를 놓치지 마세요.
-CoinFloat은 어떤 앱 위에든 작은 시세창을 띄워 두는 앱입니다.
+CoinFloat은 어떤 앱 위에든 작은 플로팅 창을 띄워 두는 앱입니다.
 
-■ 플로팅 시세창
+■ 플로팅 창
 · 배경 없는 투명한 숫자로 화면을 가리지 않아요
 · 원하는 곳으로 끌어서 옮기고, 글자 크기와 색을 바꿀 수 있어요
 · 누르면 그 자리에서 미니 차트가 열려요
@@ -67,7 +67,7 @@ is off or the user hides the window.
 **심사 안내 (App access 항목):**
 
 ```text
-No account is needed; Google sign-in is optional. To see the core feature: open the app, turn on "시세창 켜기" on the
+No account is needed; Google sign-in is optional. To see the core feature: open the app, turn on "플로팅 창 켜기" on the
 Home tab and allow "Display over other apps". The chart tab opens without any setup.
 Market data comes from Binance's public API, which blocks some regions such as the United States. If the prices stay
 empty, please test from a region where Binance is available (for example South Korea).
@@ -164,7 +164,7 @@ I am happy to test your app in return. Comment with your link.
 | `feature-1024x500.png` | 그래픽 이미지 (1024 x 500) |
 | `screenshot-1.png` ~ `screenshot-5.png` | 휴대전화 스크린샷 (1170 x 2340, 비율 2:1) |
 
-다른 앱 위에 시세창이 떠 있는 화면이 앱의 핵심이므로, 그런 캡처를 받으면 첫 번째 스크린샷으로 넣습니다.
+다른 앱 위에 플로팅 창이 떠 있는 화면이 앱의 핵심이므로, 그런 캡처를 받으면 첫 번째 스크린샷으로 넣습니다.
 
 ## 6. 계정 유형
 
