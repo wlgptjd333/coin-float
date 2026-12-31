@@ -5800,6 +5800,20 @@ function orderTimer(ms, flush) {
         cancel: function () { clearTimeout(t); t = 0; }
     };
 }
+// A connection attempt can hang too (its packets lost while the phone's network was waking up): the system waits up to
+// two minutes, and the browser starts no second one to the same server meanwhile. An attempt is given the time
+// connections usually take here (see Pace), at least 2.5 s and 4 s while nothing is known, twice as long after each one
+// that did not open, up to 15 s, so a line that is only slow gets through.
+function connectMs(o) { return Math.min(15000, sockPace.wait(4000, 2500, 8000) * Math.pow(2, o.hung || 0)); }
+// How long something usually takes on this network, and from it how long to wait before it counts as lost: the smoothed
+// time plus four times its deviation, TCP's own rule (RFC 6298).
+function Pace() { this.s = 0; this.v = 0; }
+Pace.prototype.note = function (ms) {
+    if (!(ms > 0)) return;
+    if (!this.s) { this.s = ms; this.v = ms / 2; } else { this.v = 0.75 * this.v + 0.25 * Math.abs(this.s - ms); this.s = 0.875 * this.s + 0.125 * ms; }
+};
+Pace.prototype.wait = function (first, min, max) { return this.s ? Math.max(min, Math.min(max, this.s + 4 * this.v)) : first; };
+var sockPace = new Pace(), klPace = new Pace();
 function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.gen = 0; this.delay = 1000; this.timer = null; this.open = false; this.opened = false; this.hooks = []; this.live = {}; this.flushT = 0; this.flushAt = 0; this.lingerT = 0; }
 Stream.prototype.names = function () { return Object.keys(this.subs); };
 Stream.prototype.connect = function () {
@@ -5839,20 +5853,6 @@ Stream.prototype.retry = function () {
 // counts); no word within ANSWER_MS more and it is dropped and reconnected, the reconnect filling in what was missed.
 // On a quiet market that costs one small message every 30 s. Checked from the 1-second clock, so it adds no wakeup.
 var QUIET_MS = 30000, ANSWER_MS = 10000;
-// A connection attempt can hang too (its packets lost while the phone's network was waking up): the system waits up to
-// two minutes, and the browser starts no second one to the same server meanwhile. An attempt is given the time
-// connections usually take here (see Pace), at least 2.5 s and 4 s while nothing is known, twice as long after each one
-// that did not open, up to 15 s, so a line that is only slow gets through.
-function connectMs(o) { return Math.min(15000, sockPace.wait(4000, 2500, 8000) * Math.pow(2, o.hung || 0)); }
-// How long something usually takes on this network, and from it how long to wait before it counts as lost: the smoothed
-// time plus four times its deviation, TCP's own rule (RFC 6298).
-function Pace() { this.s = 0; this.v = 0; }
-Pace.prototype.note = function (ms) {
-    if (!(ms > 0)) return;
-    if (!this.s) { this.s = ms; this.v = ms / 2; } else { this.v = 0.75 * this.v + 0.25 * Math.abs(this.s - ms); this.s = 0.875 * this.s + 0.125 * ms; }
-};
-Pace.prototype.wait = function (first, min, max) { return this.s ? Math.max(min, Math.min(max, this.s + 4 * this.v)) : first; };
-var sockPace = new Pace(), klPace = new Pace();
 Stream.prototype.watch = function (now) {
     if (!this.ws) return;
     if (!this.open) { if (now - this.tryAt >= connectMs(this)) { this.hung = (this.hung || 0) + 1; this.shutdown(false); this.retry(); } return; }
