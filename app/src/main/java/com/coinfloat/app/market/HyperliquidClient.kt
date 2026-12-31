@@ -52,6 +52,7 @@ class HyperliquidClient(
         // The server drops a socket that says nothing for a minute; quiet markets (stocks at night) may send nothing
         // for that long, so the client pings and treats a missing pong as a dead socket.
         private const val PING_MS = 30_000L
+        private const val ANSWER_WAIT_MS = 3_000L
         private const val SILENCE_LIMIT_MS = 75_000L
         private const val CTX_MAX_AGE_MS = 15_000L
         // the list of HIP-3 market groups changes rarely (a new deployer now and then)
@@ -268,7 +269,13 @@ class HyperliquidClient(
         suspend fun post(body: String, http: OkHttpClient = restClient): String {
             HttpClients.hyperliquidRest.check()
             val req = Request.Builder().url(INFO_URL).post(body.toRequestBody(JSON_TYPE)).build()
-            http.newCall(req).await().use { r ->
+            val answer = try {
+                http.newCall(req).await()
+            } catch (e: java.io.IOException) {
+                HttpClients.noteFailure(e)
+                throw e
+            }
+            answer.use { r ->
                 HttpClients.hyperliquidRest.note(r.code, r.header("Retry-After"))
                 noteServerDate(r.headers.getDate("Date")?.time, System.currentTimeMillis())
                 if (!r.isSuccessful) throw Exception("Hyperliquid HTTP ${r.code}")
@@ -452,12 +459,34 @@ class HyperliquidClient(
 
     private fun sendLocked(method: String, subscription: JSONObject) {
         webSocket?.send(JSONObject().put("method", method).put("subscription", subscription).toString())
+        expectAnswerLocked()
     }
 
     // Opens a socket (tests swap in a fake).
     internal var openSocket: (WebSocketListener) -> WebSocket = { listener ->
-        socketClient.newWebSocket(Request.Builder().url(WS_URL).build(), listener)
+        SocketRace.open(scope, listener) { i, l ->
+            (if (i == 1) alternateClient else socketClient).newWebSocket(Request.Builder().url(WS_URL).build(), l)
+        }
     }
+    private val alternateClient by lazy { socketClient.newBuilder().dns(AlternateDns).build() }
+
+    // A socket can be dead without either side knowing (the phone slept, a router forgot it). The server answers every
+    // subscription at once, so a change nobody answers shows it: the socket is replaced then. The silence check takes 25 s
+    // or more, and until then a coin just opened on a screen had no price.
+    private var answerJob: Job? = null
+
+    private fun expectAnswerLocked() {
+        if (answerJob?.isActive == true) return
+        val generation = socketGeneration.get()
+        val sentAt = System.currentTimeMillis()
+        answerJob = scope.launch {
+            delay(ANSWER_WAIT_MS)
+            if (generation != socketGeneration.get() || lastMessageAt >= sentAt) return@launch
+            Log.w(TAG, "A subscription was not answered: replacing the socket")
+            reconnectNow()
+        }
+    }
+
 
     private fun initiateConnection(force: Boolean = false) {
         val oldWs: WebSocket?
@@ -555,17 +584,16 @@ class HyperliquidClient(
         stale?.let { runCatching { it.close(1000, "Normal closure") } }
     }
 
-    // Gives up on a socket that has not opened in time (see [Reconnect.openLimitMs]); the retry follows after its backoff.
+    // Gives up on a try that has not opened in time (see [Reconnect.OPEN_LIMIT_MS]); the retry follows after its backoff.
     private var openTimer: Job? = null
 
     private fun startOpenTimerLocked(generation: Int) {
         openTimer?.cancel()
-        val limit = Reconnect.openLimitMs(reconnectAttempt)
         openTimer = scope.launch {
-            delay(limit)
+            delay(Reconnect.OPEN_LIMIT_MS)
             val hung = synchronized(lock) { webSocket.takeIf { generation == socketGeneration.get() && openedAt == 0L } }
             if (hung != null) {
-                Log.w(TAG, "Not open after ${limit}ms: trying again")
+                Log.w(TAG, "Not open after ${Reconnect.OPEN_LIMIT_MS}ms: trying again")
                 handleDisconnect(generation)
                 hung.cancel()          // close() alone would let the hung handshake go on
             }
@@ -602,6 +630,8 @@ class HyperliquidClient(
         socketGeneration.incrementAndGet()
         openTimer?.cancel()
         openTimer = null
+        answerJob?.cancel()
+        answerJob = null
         openedAt = 0L
         sentCandleCoin = null
         pingJob?.cancel()

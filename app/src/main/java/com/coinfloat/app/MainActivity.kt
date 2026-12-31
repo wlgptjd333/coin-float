@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.coinfloat.app.market.AppNetwork.start(this)
         viewModel.setAppForegroundActive(true)
     }
 
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         viewModel.setAppForegroundActive(false)
+        com.coinfloat.app.market.AppNetwork.stop(this)
     }
 
     private fun handleIntent(intent: Intent?) {

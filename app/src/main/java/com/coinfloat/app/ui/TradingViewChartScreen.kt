@@ -219,6 +219,21 @@ fun TradingViewChartScreen(
 
     val webViewHolder = webHolder
 
+    // The page hears of a new network at once instead of when its connections time out.
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            com.coinfloat.app.market.AppNetwork.changes.collect { change ->
+                val view = webViewHolder.view ?: return@collect
+                when (change) {
+                    com.coinfloat.app.market.AppNetwork.Change.DOWN -> view.setNetworkAvailable(false)
+                    com.coinfloat.app.market.AppNetwork.Change.UP -> view.setNetworkAvailable(true)
+                    com.coinfloat.app.market.AppNetwork.Change.SWITCHED ->
+                        view.evaluateJavascript("window.netChanged && window.netChanged();", null)
+                }
+            }
+        }
+    }
+
     // The page stops its sockets/timers (and the WebView itself is frozen) when the activity actually backgrounds
     // (ON_STOP), not on transient ON_PAUSE dialogs like Google Sign-In, the Share Sheet, or the File Picker.
     DisposableEffect(lifecycleOwner) {
@@ -1469,6 +1484,9 @@ private fun WebView.destroyChart() {
 
 // Coinbase Exchange's public candles (코인베이스 프리미엄): only this host and path shape are fetched for the page.
 private val PUB_URL = Regex("""^https://api\.exchange\.coinbase\.com/products/[A-Z0-9]{1,15}-USD/candles\?granularity=[0-9]{2,5}&start=[0-9TZ:.\-]{10,30}&end=[0-9TZ:.\-]{10,30}$""")
+// Binance's futures candles, asked for a second time through the app when the page's own request does not come back
+// (chart.js klJson): the page can be stuck on a connection that died while the app was in the background.
+private val KLINES_URL = Regex("""^https://fapi\.binance\.com/fapi/v1/klines\?symbol=[A-Z0-9%]{1,60}&interval=[0-9]{1,2}[mhdwM]&limit=[0-9]{1,4}(&endTime=[0-9]{10,14})?(&startTime=[0-9]{10,14})?$""")
 private val pubHttp: okhttp3.OkHttpClient by lazy {
     com.coinfloat.app.market.HttpClients.pageProxyClient(com.coinfloat.app.market.HttpClients.shared)
 }
@@ -1623,18 +1641,20 @@ private class ChartBridge(
     }
 
     // Coinbase's public REST API may send no CORS headers: the page asks the app and gets the
-    // HTTP status and body back through window.__pubDone(id, status, body). Only PUB_URL is reachable.
+    // HTTP status and body back through window.__pubDone(id, status, body). Only PUB_URL and KLINES_URL are reachable.
     @JavascriptInterface
     fun pubGet(arg: String?) {
         val parts = arg.orEmpty().split("|", limit = 2)
         if (parts.size != 2) return
         val id = parts[0].filter { it.isLetterOrDigit() }.take(24)
         val url = parts[1]
-        if (id.isEmpty() || !PUB_URL.matches(url)) return
+        if (id.isEmpty() || !(PUB_URL.matches(url) || KLINES_URL.matches(url))) return
         chartBridgeIoScope.launch {
             val (code, body) = runCatching {
                 val req = okhttp3.Request.Builder().url(url).header("Accept", "application/json").get().build()
-                com.coinfloat.app.market.awaitCall(pubHttp.newCall(req)).use { r -> r.code to (r.body?.string().orEmpty().take(400_000)) }
+                com.coinfloat.app.market.awaitCall(pubHttp.newCall(req)).use { r ->
+                    if (r.request.url.host == "fapi.binance.com") com.coinfloat.app.market.HttpClients.binanceRest.note(r.code, r.header("Retry-After"))
+                    r.code to (r.body?.string().orEmpty().take(400_000)) }
             }.getOrDefault(0 to "")
             runCatching {
                 webView.post {

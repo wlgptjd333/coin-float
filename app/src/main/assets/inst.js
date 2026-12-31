@@ -66,13 +66,20 @@ window.__pubDone = function (id, status, text) {
 function cbFetch(path) {
     var B = window.AndroidBridge;
     if (!(B && typeof B.pubGet === 'function')) return getJson(CB + path);
+    return viaApp(CB + path);
+}
+// a request the app makes for the page, on connections of its own (only the addresses the app allows)
+function viaApp(url) {
+    var B = window.AndroidBridge;
     return new Promise(function (res, rej) {
         var id = 'p' + (++pub.n);
         var t = setTimeout(function () { delete pub.cb[id]; rej(new Error('timeout')); }, 25000);
         pub.cb[id] = { res: res, rej: rej, t: t };
-        try { B.pubGet(id + '|' + CB + path); } catch (e) { delete pub.cb[id]; clearTimeout(t); rej(e); }
+        try { B.pubGet(id + '|' + url); } catch (e) { delete pub.cb[id]; clearTimeout(t); rej(e); }
     });
 }
+
+CF.viaApp = viaApp;
 
 // =====================================================================================================
 // 1. Coinbase premium

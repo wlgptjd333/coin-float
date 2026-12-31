@@ -770,6 +770,8 @@ function xSock(url, onOpen, onMsg, ping, pingMs, onState) {
         window.addEventListener('online', function () {
             list.slice().forEach(function (x) { if (!x.closed && !x.ws && x.wake) x.wake(); });
         });
+        // another network (see chart.js netChanged): every open connection belongs to the old one
+        window.addEventListener('cfnet', function () { list.slice().forEach(function (x) { if (!x.closed) { x.drop(); x.wake(); } }); });
     }
     var s = { ws: null, closed: false, delay: 1000, timer: 0, openT: 0, pinger: 0, bad: 0, last: 0 };
     function open() {
@@ -800,6 +802,7 @@ function xSock(url, onOpen, onMsg, ping, pingMs, onState) {
         if (!s.closed) { onState('retry'); retry(); }
     }
     function retry() { clearTimeout(s.timer); s.timer = setTimeout(open, CF.nextDelay(s, 30000)); }   // starts over once a connection held
+    s.drop = drop;
     s.wake = function () { clearTimeout(s.timer); s.timer = 0; s.delay = 1000; open(); };
     s.close = function () { s.closed = true; var idx = list.indexOf(s); if (idx >= 0) list.splice(idx, 1); clearTimeout(s.timer); clearTimeout(s.openT); clearInterval(s.pinger); if (s.ws) { try { s.ws.close(); } catch (e) { /* ignore */ } } };
     list.push(s);
