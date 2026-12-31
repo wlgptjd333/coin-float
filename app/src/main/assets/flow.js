@@ -2136,9 +2136,11 @@ function paintLiqLevels(ctx, w, h, levels) {
         var upC = vis.filter(function (c) { return c.price >= curPx; }).sort(byVal);
         var dnC = vis.filter(function (c) { return c.price < curPx; }).sort(byVal);
         var hotRank = new Map(), hot = lmPick(upC, dnC, cfg.mode === 'top' ? cfg.count : cfg.labels ? cfg.labelN : 6, cfg.mode === 'top' ? 10 : 16, CF.yOf);
-        hot.forEach(function (c) {
+        // the brightest look is for the 4 biggest at most: the amounts of a spread-out model lie close together, and by
+        // their size alone most of the bars would shine
+        Array.from(hot).sort(byVal).forEach(function (c, i) {
             var r = (c.L + c.S) / max;
-            hotRank.set(c, r >= 0.60 ? 1 : r >= 0.28 ? 2 : 3);
+            hotRank.set(c, r >= 0.60 && i < 4 ? 1 : r >= 0.28 ? 2 : 3);
         });
         // the amounts: the biggest of those, again with both sides
         var inHot = function (c) { return hot.has(c); };

@@ -35,6 +35,7 @@ test('a price tick that crosses no level keeps the ranking: the map does not sor
         beginPath: function () {}, moveTo: function () {}, lineTo: function () {}, stroke: function () {}, setLineDash: function () {} };
     g.paintLiqLevels(ctx, 400, 400, levels);
     var first = g.lmap.hotCache;
+    assert.strictEqual(Array.from(first.hotRank.values()).filter(function (r) { return r === 1; }).length, 4, 'close amounts: only the 4 biggest shine');
     last = 108.5; g.paintLiqLevels(ctx, 400, 400, levels);            // still between the levels at 105 and 110
     assert.strictEqual(g.lmap.hotCache, first, 'same ranking, nothing recomputed');
     last = 111; g.paintLiqLevels(ctx, 400, 400, levels);              // crossed the level at 110: it is under the price now
