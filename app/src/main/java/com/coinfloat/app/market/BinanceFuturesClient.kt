@@ -35,6 +35,7 @@ class BinanceFuturesClient(
         private const val WS_URL = "wss://fstream.binance.com/market/stream"
         private const val EXCHANGE_INFO_URL = "https://fapi.binance.com/fapi/v1/exchangeInfo"
 
+        private const val ANSWER_WAIT_MS = 3_000L
         private const val WATCHDOG_CHECK_MS = 5_000L
         private const val SILENCE_LIMIT_MS = 15_000L
         // the home screen asks for its rows right after the radar's every-contract download; the chart's stats every 30 s
@@ -230,7 +231,12 @@ class BinanceFuturesClient(
     /** One REST GET to fapi. Fails at once while Binance asked to wait (429/418); every answer is noted. */
     private suspend fun get(url: String): Response {
         HttpClients.binanceRest.check()
-        val response = restHttp.newCall(Request.Builder().url(url).get().build()).await()
+        val response = try {
+            restHttp.newCall(Request.Builder().url(url).get().build()).await()
+        } catch (e: java.io.IOException) {
+            HttpClients.noteFailure(e)
+            throw e
+        }
         noteServerDate(response.headers.getDate("Date")?.time, System.currentTimeMillis())
         noteHttp(response.code)
         HttpClients.binanceRest.note(response.code, response.header("Retry-After"))
@@ -310,6 +316,24 @@ class BinanceFuturesClient(
         sentStreams.clear()
         sentStreams.addAll(wanted)
         lastSendAt = System.currentTimeMillis()
+        expectAnswerLocked()
+    }
+
+    // A socket can be dead without either side knowing (the phone slept, a router forgot it). The server answers every
+    // subscription at once, so a change nobody answers shows it: the socket is replaced then. The silence check takes 25 s
+    // or more, and until then a coin just opened on a screen had no price.
+    private var answerJob: Job? = null
+
+    private fun expectAnswerLocked() {
+        if (answerJob?.isActive == true) return
+        val generation = socketGeneration.get()
+        val sentAt = System.currentTimeMillis()
+        answerJob = scope.launch {
+            delay(ANSWER_WAIT_MS)
+            if (generation != socketGeneration.get() || lastMessageAt >= sentAt) return@launch
+            Log.w(TAG, "A subscription was not answered: replacing the socket")
+            reconnectNow()
+        }
     }
 
     private val activeSymbols = mutableSetOf<String>()
@@ -392,7 +416,10 @@ class BinanceFuturesClient(
     }
 
     // Opens a socket (tests swap in a fake).
-    internal var openSocket: (Request, WebSocketListener) -> WebSocket = { request, listener -> httpClient.newWebSocket(request, listener) }
+    internal var openSocket: (Request, WebSocketListener) -> WebSocket = { request, listener ->
+        SocketRace.open(scope, listener) { i, l -> (if (i == 1) alternateClient else httpClient).newWebSocket(request, l) }
+    }
+    private val alternateClient by lazy { httpClient.newBuilder().dns(AlternateDns).build() }
 
     /** Whether the silence watchdog is running (tests). */
     internal val watchdogRunning: Boolean get() = synchronized(lock) { watchdogJob?.isActive == true }
@@ -520,17 +547,16 @@ class BinanceFuturesClient(
         }
     }
 
-    // Gives up on a socket that has not opened in time (see [Reconnect.openLimitMs]); the retry follows after its backoff.
+    // Gives up on a try that has not opened in time (see [Reconnect.OPEN_LIMIT_MS]); the retry follows after its backoff.
     private var openTimer: Job? = null
 
     private fun startOpenTimerLocked(generation: Int) {
         openTimer?.cancel()
-        val limit = Reconnect.openLimitMs(reconnectAttempt)
         openTimer = scope.launch {
-            delay(limit)
+            delay(Reconnect.OPEN_LIMIT_MS)
             val hung = synchronized(lock) { webSocket.takeIf { generation == socketGeneration.get() && openedAt == 0L } }
             if (hung != null) {
-                Log.w(TAG, "Not open after ${limit}ms: trying again")
+                Log.w(TAG, "Not open after ${Reconnect.OPEN_LIMIT_MS}ms: trying again")
                 handleDisconnect(generation)
                 hung.cancel()          // close() alone would let the hung handshake go on
             }
@@ -606,6 +632,8 @@ class BinanceFuturesClient(
         socketGeneration.incrementAndGet()
         openTimer?.cancel()
         openTimer = null
+        answerJob?.cancel()
+        answerJob = null
         openedAt = 0L
         watchdogJob?.cancel()
         watchdogJob = null

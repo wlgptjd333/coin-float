@@ -1752,6 +1752,7 @@ function spotLive(on) {
     spot.ws = ws; spot.wsKey = key;
     ws.onopen = function () {
         if (spot.ws !== ws) return;
+        spot.bo.hung = 0; sockPace.note(Date.now() - spot.tryAt);
         spot.bo.upAt = spot.lastMsg = Date.now(); spot.probeAt = 0;
         // opened again (a dropped connection, Binance's 24-hour cut-off): the spot candles that closed meanwhile were never
         // sent, and the spot CVD skipped them for good (its line drifted from then on). They are asked for, as on a return.
@@ -1803,7 +1804,7 @@ function spotRetry() {
 // ANSWER_MS more and it is replaced (the reopen fills in the candles missed). From the 1-second clock: no extra wakeup.
 function spotWatch(now) {
     var ws = spot.ws; if (!ws) return;
-    if (ws.readyState === 0 && now - spot.tryAt >= connectMs(spot.bo)) { spot.ws = null; try { ws.close(); } catch (e) { /* gone */ } spotRetry(); return; }
+    if (ws.readyState === 0 && now - spot.tryAt >= connectMs(spot.bo)) { spot.bo.hung = (spot.bo.hung || 0) + 1; spot.ws = null; try { ws.close(); } catch (e) { /* gone */ } spotRetry(); return; }
     if (ws.readyState !== 1) return;
     if (now - spot.lastMsg < QUIET_MS) { spot.probeAt = 0; return; }
     if (!spot.probeAt) { spot.probeAt = now; try { ws.send('{"method":"LIST_SUBSCRIPTIONS","id":3}'); } catch (e) { /* closing */ } }
@@ -5287,6 +5288,25 @@ function symLabel(sym) {
 }
 // Candles of any venue, as Binance-shaped rows (parseRows reads them all the same). q: { limit, endTime, startTime }.
 // Hyperliquid has no taker-buy volume: half the volume, so delta and CVD read flat rather than wrong.
+// Candles from Binance. In the app, the page can be holding a connection that died without a word while the app was in the
+// background: the browser sends the request over it, waits exactly 10 s for a sign of life (Chromium's HTTP/2 ping) and
+// only then makes a new connection, the chart standing still meanwhile. A request that takes longer than they usually do
+// here is therefore asked for a second time through the app, which has its own connections; the first answer counts.
+function klJson(url) {
+    var at = Date.now(), B = window.AndroidBridge, first = netJson(url);
+    first = first.then(function (v) { klPace.note(Date.now() - at); return v; });
+    if (!(B && typeof B.pubGet === 'function' && CF && CF.viaApp)) return first;
+    return new Promise(function (res, rej) {
+        var over = false, err = null, second = false;
+        function done(v) { if (over) return; over = true; clearTimeout(t); res(v); }
+        var t = setTimeout(function () {
+            if (netWait(url) > 0) return;                             // Binance asked to wait
+            second = true;
+            CF.viaApp(url).then(done, function () { second = false; if (err && !over) { over = true; rej(err); } });
+        }, klPace.wait(1500, 800, 3000));
+        first.then(done, function (e) { err = e; if (!second && !over) { over = true; clearTimeout(t); rej(e); } });
+    });
+}
 function getKlines(sym, iv, q) {
     var v = venueOf(sym);
     if (v === 'bn') {
@@ -5297,7 +5317,7 @@ function getKlines(sym, iv, q) {
         var early = window.__cfEarly;
         if (early && early.url === url) window.__cfEarly = null;
         if (early && early.url === url && Date.now() - early.at < 10000) return early.p.then(function (r) { netNote(netHost(url), r); if (!r.ok) throw netErr(r.status); return r.json().catch(function () { return netJson(url); }); }, function () { return netJson(url); });
-        return netJson(url);
+        return klJson(url);
     }
     if (!HL_IV[iv]) return Promise.reject(new Error('nointerval'));
     var end = q.endTime || Date.now(), start = q.startTime || end - q.limit * SEC[iv] * 1000;
@@ -5330,6 +5350,7 @@ function hlConnect() {
     hl.ws = sock;
     sock.onopen = function () {
         if (gen !== hl.gen) return;
+        hl.hung = 0; sockPace.note(Date.now() - hl.tryAt);
         hl.open = true; hl.upAt = hl.lastMsg = Date.now();
         Object.keys(hl.subs).forEach(function (k) { hlSend('subscribe', hl.subs[k].s); });
         clearInterval(hl.ping);
@@ -5354,7 +5375,7 @@ function hlRetry() {
 }
 // the Hyperliquid socket answers our ping every 30 s: two missed answers and it is taken as dead (see Stream.watch)
 function hlWatch(now) {
-    if (hl.ws && !hl.open) { if (now - hl.tryAt >= connectMs(hl)) { hlShutdown(false); hlRetry(); } return; }
+    if (hl.ws && !hl.open) { if (now - hl.tryAt >= connectMs(hl)) { hl.hung = (hl.hung || 0) + 1; hlShutdown(false); hlRetry(); } return; }
     if (hl.open && hl.ws && now - hl.lastMsg >= 70000) { hlShutdown(false); hlRetry(); }
 }
 function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); spotWatch(now); }
@@ -5616,11 +5637,12 @@ function reload(symbolChanged) {
     // A copy a few hundred candles old or less is completed instead: only the candles since it was saved are asked for
     // (a switch between coins downloaded all 1,500 again each time, about 180 KB, where 10-60 rows were missing).
     // The store gets TAIL_WAIT_MS to answer before the full request goes anyway, as it did before.
+    if (active && !rpActive() && (venueOf(symbol) !== 'hl' || HL_IV[interval])) { subscribeKline(); klineHeld = {}; }
     var asked = false;
     function done() {
         reloadFails = 0; freshAt = Date.now();
         setProvisional(false);
-        if (active) subscribeKline();
+        if (active && !klineName && !klineHl) subscribeKline(); else releaseKline();
         syncFeatures();
         bcSaveSoon(seq); prefetchSoon(seq);
     }
@@ -5673,6 +5695,7 @@ function reload(symbolChanged) {
                 // the candles on screen are another coin's (or interval's): never leave them under this name. A failed retry of
                 // the same coin and interval keeps what is there.
                 if (loadedKey !== symbol + '|' + interval || why === 'nointerval') clearChart();
+                if (!candles.length) unsubKline();
                 if (why === 'nointerval') {
                     showLoadError('Hyperliquid는 ' + interval + ' 봉을 제공하지 않아요. 다른 시간 단위를 골라 주세요.');
                     return;
@@ -5786,6 +5809,7 @@ Stream.prototype.connect = function () {
     this.ws = sock;
     sock.onopen = function () {
         if (gen !== self.gen) return;
+        self.hung = 0; sockPace.note(Date.now() - self.tryAt);
         self.open = true; self.upAt = self.lastMsg = Date.now(); self.probeAt = 0;
         self.live = {}; clearTimeout(self.flushT); self.flushT = 0; self.flushAt = Date.now();
         var names = self.names();
@@ -5815,15 +5839,23 @@ Stream.prototype.retry = function () {
 // counts); no word within ANSWER_MS more and it is dropped and reconnected, the reconnect filling in what was missed.
 // On a quiet market that costs one small message every 30 s. Checked from the 1-second clock, so it adds no wakeup.
 var QUIET_MS = 30000, ANSWER_MS = 10000;
-// A connection attempt can hang too (the app back on screen before the phone's network is really up: the first packets
-// are lost and the system keeps waiting for up to two minutes). Nothing else is tried while one is under way, so
-// "다시 연결하는 중" stayed up that long. An attempt not open within connectMs is dropped and made again. The first tries after a start get less: a phone that was just turned on answers a second try at
-// once, and the user watches a frozen chart meanwhile. The later ones get longer, for a line that is only slow.
-var CONNECT_MS = 10000;
-function connectMs(o) { return o.delay > 2000 ? CONNECT_MS : o.delay > 1000 ? 7000 : 4000; }
+// A connection attempt can hang too (its packets lost while the phone's network was waking up): the system waits up to
+// two minutes, and the browser starts no second one to the same server meanwhile. An attempt is given the time
+// connections usually take here (see Pace), at least 2.5 s and 4 s while nothing is known, twice as long after each one
+// that did not open, up to 15 s, so a line that is only slow gets through.
+function connectMs(o) { return Math.min(15000, sockPace.wait(4000, 2500, 8000) * Math.pow(2, o.hung || 0)); }
+// How long something usually takes on this network, and from it how long to wait before it counts as lost: the smoothed
+// time plus four times its deviation, TCP's own rule (RFC 6298).
+function Pace() { this.s = 0; this.v = 0; }
+Pace.prototype.note = function (ms) {
+    if (!(ms > 0)) return;
+    if (!this.s) { this.s = ms; this.v = ms / 2; } else { this.v = 0.75 * this.v + 0.25 * Math.abs(this.s - ms); this.s = 0.875 * this.s + 0.125 * ms; }
+};
+Pace.prototype.wait = function (first, min, max) { return this.s ? Math.max(min, Math.min(max, this.s + 4 * this.v)) : first; };
+var sockPace = new Pace(), klPace = new Pace();
 Stream.prototype.watch = function (now) {
     if (!this.ws) return;
-    if (!this.open) { if (now - this.tryAt >= connectMs(this)) { this.shutdown(false); this.retry(); } return; }
+    if (!this.open) { if (now - this.tryAt >= connectMs(this)) { this.hung = (this.hung || 0) + 1; this.shutdown(false); this.retry(); } return; }
     if (now - this.lastMsg < QUIET_MS) { this.probeAt = 0; return; }
     if (!this.probeAt) {
         this.probeAt = now;
@@ -5901,7 +5933,17 @@ function markUnsub(user) {
 // the latest values of a coin when younger than maxAge ms (the socket was up and pushing), else null
 function markLast(sym, maxAge) { var v = markNow[sym]; return v && Date.now() - v.at < (maxAge || 15000) ? v : null; }
 // back online: reconnect at once instead of waiting out the retry back-off, then fill in what was missed
-window.addEventListener('online', function () {
+// The app reports another network (Wi-Fi to mobile data): everything open belongs to the old one and is replaced at once.
+window.netChanged = function () {
+    sockPace = new Pace(); klPace = new Pace();
+    if (!active) return;
+    streams.market.shutdown(false); streams.pub.shutdown(false); hlShutdown(false);
+    if (spot.ws) { try { spot.ws.close(); } catch (e) { /* gone */ } spot.ws = null; spotRetry(); }
+    window.dispatchEvent(new Event('cfnet'));
+    backOnline();
+};
+window.addEventListener('online', backOnline);
+function backOnline() {
     if (!active) return;
     [streams.market, streams.pub].forEach(function (st) {
         if (st.ws && !st.open) st.shutdown(false);                    // an attempt begun without a network hangs: a new one now
@@ -5913,12 +5955,29 @@ window.addEventListener('online', function () {
     if (provisional || (reloadFails && !rpActive())) reload(false);
     else if (candles.length) resync();
     else if (loadRetryable) { showLoadError(''); reload(false); }       // the first load failed offline: try again by itself
-});
+}
 streams.market.hooks.push(function () { resync(true); });
 
-var klineName = null, klineHl = null, klineSeq = 0;
+// While candles load, their live stream is already on (it used to start only after they were in, a second round trip, and
+// not at all while the request hung): the last message of each candle is kept (klineHeld) and goes in when they arrive.
+// The cached copy's last candle, when it is still the forming one, moves at once.
+var klineName = null, klineHl = null, klineSeq = 0, klineHeld = null;
+function holdKline(k) {
+    klineHeld[k.t] = k;
+    var ts = Object.keys(klineHeld); if (ts.length > 3) delete klineHeld[Math.min.apply(null, ts.map(Number))];
+    var n = candles.length;
+    return n > 0 && loadedKey === symbol + '|' + interval && candles[n - 1].time === Math.floor(k.t / 1000);
+}
+function releaseKline() {
+    var held = klineHeld; klineHeld = null; if (!held) return;
+    Object.keys(held).map(Number).sort(function (a, b) { return a - b; }).forEach(function (t) {
+        var k = held[t], c = candles[candles.length - 1];
+        if (!c || (c.time === Math.floor(t / 1000) && +k.v < c.volume)) return;      // the answer is newer than this message
+        onKline(k);
+    });
+}
 function unsubKline() {
-    clearTimeout(klineTimer); klineTimer = 0; klinePending = null; klineSeq++;
+    clearTimeout(klineTimer); klineTimer = 0; klinePending = null; klineSeq++; klineHeld = null;
     if (klineName) { streams.market.unsub(klineName); klineName = null; }
     if (klineHl) { hlUnsub(klineHl); klineHl = null; }
 }
@@ -5980,6 +6039,7 @@ var klinePending = null, klineTimer = 0, klineLast = 0;
 function klineMinMs() { return S('chart').live; }
 function onKline(k) {
     if (rpActive()) return;
+    if (klineHeld && !holdKline(k)) return;
     var KLINE_MIN_MS = klineMinMs();
     var n = candles.length; if (!n) return;
     var t = Math.floor(k.t / 1000), last = candles[n - 1];

@@ -30,8 +30,7 @@ class DroppedSocketTest {
         override fun send(text: String): Boolean = sent.add(text)
         override fun send(bytes: ByteString): Boolean = false
         override fun close(code: Int, reason: String?): Boolean = true
-        var cancelled = false
-        override fun cancel() { cancelled = true }
+        override fun cancel() {}
     }
 
     private fun opened(ws: WebSocket) = Response.Builder().request(ws.request()).protocol(Protocol.HTTP_1_1)
@@ -100,28 +99,34 @@ class DroppedSocketTest {
         }
     }
 
-    // Right after the phone was turned on: the first try hangs, the next one goes through.
+    // The phone slept and the connection died without a word: a coin opened now got no price until the silence check, 25 s on.
     @Test
-    fun aSocketThatDoesNotOpenIsReplacedInSeconds() {
+    fun aSocketThatDoesNotAnswerASubscriptionIsReplaced() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val bn = BinanceFuturesClient(scope)
-        val hl = HyperliquidClient(scope)
-        val bnSockets = java.util.concurrent.CopyOnWriteArrayList<FakeSocket>()
-        val hlSockets = java.util.concurrent.CopyOnWriteArrayList<FakeSocket>()
-        bn.openSocket = { _, _ -> FakeSocket("https://fstream.binance.com/market/stream").also { bnSockets.add(it) } }
-        hl.openSocket = { _ -> FakeSocket("https://api.hyperliquid.xyz/ws").also { hlSockets.add(it) } }
+        val dead = BinanceFuturesClient(scope)
+        val alive = BinanceFuturesClient(scope)
+        val sockets = java.util.concurrent.CopyOnWriteArrayList<FakeSocket>()
+        val aliveSockets = java.util.concurrent.CopyOnWriteArrayList<FakeSocket>()
+        val listeners = java.util.concurrent.CopyOnWriteArrayList<WebSocketListener>()
+        dead.openSocket = { _, l -> listeners.add(l); FakeSocket("https://fstream.binance.com/market/stream").also { sockets.add(it) } }
+        var aliveListener: WebSocketListener? = null
+        alive.openSocket = { _, l -> aliveListener = l; FakeSocket("https://fstream.binance.com/market/stream").also { aliveSockets.add(it) } }
         try {
-            bn.connect(listOf("BTCUSDT"))
-            hl.connect(listOf("HL-BTC"))
-            Thread.sleep(Reconnect.openLimitMs(0) + 2_500)      // the limit, then the first backoff step (1 to 1.5 s)
-            assertEquals(2, bnSockets.size)
-            assertEquals(2, hlSockets.size)
-            assertTrue(bnSockets[0].cancelled)
-            assertTrue(hlSockets[0].cancelled)
-            assertFalse(bnSockets[1].cancelled)
+            dead.connect(listOf("BTCUSDT"))
+            listeners[0].onOpen(sockets[0], opened(sockets[0]))
+            alive.connect(listOf("BTCUSDT"))
+            aliveListener!!.onOpen(aliveSockets[0], opened(aliveSockets[0]))
+            Thread.sleep(400)                                   // past the least gap between two sends
+            dead.updateSubscriptions(listOf("ETHUSDT"))
+            alive.updateSubscriptions(listOf("ETHUSDT"))
+            Thread.sleep(400)
+            aliveListener!!.onMessage(aliveSockets[0], """{"result":null,"id":2}""")
+            Thread.sleep(3_300)
+            assertEquals(2, sockets.size)
+            assertEquals(1, aliveSockets.size)
         } finally {
-            bn.pause()
-            hl.pause()
+            dead.pause()
+            alive.pause()
             scope.cancel()
         }
     }

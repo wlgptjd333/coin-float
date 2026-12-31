@@ -29,6 +29,23 @@ object HttpClients {
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
     }
+
+    /**
+     * Closes the REST connections nobody is using (every client shares one pool; open sockets stay). On a thread of its
+     * own: closing one writes a last message to it, which Android does not allow on the main thread.
+     */
+    fun dropIdle() {
+        shared.dispatcher.executorService.execute { runCatching { shared.connectionPool.evictAll() } }
+    }
+
+    /**
+     * After a request that got no answer: the connection it went over is dead, but OkHttp keeps it for the next request,
+     * which then fails the same way 10 s later. The connection leaves the pool as soon as the failed call lets go of it.
+     */
+    fun noteFailure(e: Throwable) {
+        if (e is java.io.InterruptedIOException) dropIdle()
+    }
+
     /**
      * The longest one exchange REST call may take, name lookup to last byte. OkHttp's own limits are per step (connect
      * 10 s, each read 10-15 s), so an answer that trickled in (a weak signal, a captive portal) kept the call going for
@@ -95,14 +112,11 @@ object Reconnect {
 
     fun delayMs(attempt: Int): Long = DELAYS_MS[attempt.coerceIn(0, DELAYS_MS.size - 1)]
 
-    private val OPEN_LIMITS_MS = longArrayOf(4000L, 7000L, 12000L)
-
     /**
-     * How long try number [attempt] may take to open, handshakes included. Right after the app or the screen is turned on
-     * the network may not answer yet; the first try then hung for OkHttp's 10 s per step with no price on screen, though
-     * a new one a moment later goes through at once. Later tries get longer, for a connection that is only slow.
+     * How long a try may take to open before the backoff starts, handshakes included. A hanging connection is covered by
+     * the ones started next to it ([SocketRace]); this only ends a try in which none of them got through.
      */
-    fun openLimitMs(attempt: Int): Long = OPEN_LIMITS_MS[attempt.coerceIn(0, OPEN_LIMITS_MS.size - 1)]
+    const val OPEN_LIMIT_MS = 15_000L
 
     /** The attempt count after a socket opened at [openedAt] (0 when it never opened) dropped at [now]. */
     fun attemptAfterDrop(attempt: Int, openedAt: Long, now: Long): Int =

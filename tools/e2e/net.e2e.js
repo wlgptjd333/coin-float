@@ -210,7 +210,7 @@ test('a slow coin switch: the app coming back or the network returning meanwhile
       feats: Object.keys(window.__cf.features).filter(k => window.__cf.features[k].running)
     }));
     assert.strictEqual(mid.cs, 0, 'no ETH candle on the BTC candles');
-    assert.deepStrictEqual(mid.kline, [], 'no ETH live candles before its candles');
+    assert.strictEqual(mid.kline.length, 1, 'its live stream is already on, held back until its candles come');
     assert.deepStrictEqual(mid.feats, [], 'no feature started on the BTC candles');
     assert.deepStrictEqual(eth.filter(u => /klines/.test(u) && !/limit=1500/.test(u)), [], 'no resync of ETH onto BTC: ' + eth.join(' | '));
     await page.waitForTimeout(2600); await cycle(page, 2000);
@@ -369,9 +369,9 @@ test('a connection attempt that hangs is dropped and made again, and the pill go
   try {
     await o.page.evaluate(() => { window.setActive(false); window.__hang = true; window.setActive(true); });
     const n = await marketSocks(o.page);
-    await run(3900);
-    assert.strictEqual(await marketSocks(o.page), n, 'the attempt gets its time');
     await run(2000);
+    assert.strictEqual(await marketSocks(o.page), n, 'the attempt gets its time');
+    await run(3900);
     assert.ok(await pillShown(o.page), 'the pill says it is reconnecting');
     await o.page.evaluate(() => { window.__hang = false; });
     await run(11000);
@@ -403,5 +403,67 @@ test('candles that failed to load over the cached copy are asked for again by th
     await run(16000);
     assert.ok(await o.page.evaluate(() => window.__cf.fresh), 'the exchange candles came without a tap');
     assert.ok(!await pillShown(o.page), 'no pill');
+  } finally { await o.browser.close(); }
+});
+
+// The candles' request stuck on a connection that died while the app was in the background (Chromium notices after 10 s).
+const stuckKlines = () => {
+  const f = window.fetch; window.__via = [];
+  window.fetch = function (u) { return window.__stuck && /\/klines/.test(String(u)) ? new Promise(() => {}) : f.apply(this, arguments); };
+  window.addEventListener('DOMContentLoaded', () => {
+    window.AndroidBridge.pubGet = a => {
+      const id = a.slice(0, a.indexOf('|')), url = a.slice(a.indexOf('|') + 1);
+      window.__via.push(url);
+      const go = () => { if (window.__holdVia) { setTimeout(go, 100); return; } f(url).then(r => r.text().then(t => window.__pubDone(id, r.status, t))); };
+      go();
+    };
+  });
+};
+test('in the app, candles stuck on a dead connection come through the app within seconds; a healthy request is not doubled', async () => {
+  const o = await open({ app: true, clock: Date.UTC(2026, 11, 5, 9, 0, 0), init: stuckKlines });
+  const run = async ms => { for (let t = 0; t < ms; t += 500) { await o.page.clock.runFor(500); await o.page.waitForTimeout(25); } };
+  try {
+    await run(4000);
+    assert.deepStrictEqual(await o.page.evaluate(() => window.__via), [], 'nothing asked twice while all is well');
+    await o.page.evaluate(() => { window.__stuck = true; window.loadSymbol('ETHUSDT', '15m', ''); });
+    await run(3500);
+    const r = await o.page.evaluate(() => ({ via: window.__via, fresh: window.__cf.fresh, n: window.__cf.candles.length, sym: window.CF.symbol() }));
+    assert.ok(r.via.some(u => /^https:\/\/fapi\.binance\.com\/fapi\/v1\/klines\?symbol=ETHUSDT&interval=15m&limit=\d+$/.test(u)), JSON.stringify(r.via));
+    assert.ok(r.fresh && r.n > 100, 'the chart is up');
+    assert.ok(!await pillShown(o.page));
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('the live candles are subscribed while the candles still load, and go in when they arrive', async () => {
+  const T = Date.UTC(2026, 11, 5, 9, 0, 0), IV = 9e5, open0 = Math.floor(T / IV) * IV, subs = [];
+  const k = (sym, t, c, v) => JSON.stringify({ stream: sym.toLowerCase() + '@kline_15m', data: { e: 'kline', s: sym, k: { t, T: t + IV - 1, s: sym, i: '15m', o: c, h: c, l: c, c, v, V: v, q: v, Q: v, n: 9, x: false } } });
+  const o = await open({ app: true, clock: T, init: stuckKlines, now: () => T, ws: ws => ws.onMessage(m => {
+    const j = JSON.parse(String(m)); if (j.method === 'SUBSCRIBE') { subs.push(...j.params); if (j.params.includes('ethusdt@kline_15m')) { ws.send(k('ETHUSDT', open0, '4321', '99999999')); } }
+  }) });
+  const run = async ms => { for (let t = 0; t < ms; t += 250) { await o.page.clock.runFor(250); await o.page.waitForTimeout(25); } };
+  try {
+    await run(1000);
+    await o.page.evaluate(() => { window.__stuck = window.__holdVia = true; window.loadSymbol('ETHUSDT', '15m', ''); });
+    await run(700);
+    assert.ok(subs.includes('ethusdt@kline_15m'), 'subscribed before any candle came');
+    // ETH was prefetched: its cached copy is on screen, marked as one, and its forming candle already moves
+    assert.deepStrictEqual(await o.page.evaluate(() => [window.__cf.fresh, window.__cf.candles.slice(-1)[0].close]), [false, 4321]);
+    await o.page.evaluate(() => { window.__holdVia = false; });
+    await run(4000);
+    const r = await o.page.evaluate(() => { const c = window.__cf.candles.slice(-2); return { last: c[1].close, t: c[1].time * 1000, step: c[1].time - c[0].time }; });
+    assert.deepStrictEqual(r, { last: 4321, t: open0, step: 900 });
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('another network: the open sockets are replaced at once', async () => {
+  const o = await open({ app: true, clock: Date.UTC(2026, 11, 5, 9, 0, 0), init: hangSockets });
+  try {
+    const n = await marketSocks(o.page);
+    await o.page.evaluate(() => window.netChanged());
+    assert.strictEqual(await marketSocks(o.page), n + 1);
+    await o.page.clock.runFor(6000); await o.page.waitForTimeout(100);
+    assert.ok(!await pillShown(o.page)); assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
