@@ -470,6 +470,7 @@ class BinanceFuturesClient(
                     }
                 }
             })
+            if (isCurrent()) startOpenTimerLocked(generation)
         }
         closeQuietly(oldWs)
     }
@@ -515,6 +516,23 @@ class BinanceFuturesClient(
             if (isActive) {
                 reconnectAttempt++
                 initiateConnection(force = true)
+            }
+        }
+    }
+
+    // Gives up on a socket that has not opened in time (see [Reconnect.openLimitMs]); the retry follows after its backoff.
+    private var openTimer: Job? = null
+
+    private fun startOpenTimerLocked(generation: Int) {
+        openTimer?.cancel()
+        val limit = Reconnect.openLimitMs(reconnectAttempt)
+        openTimer = scope.launch {
+            delay(limit)
+            val hung = synchronized(lock) { webSocket.takeIf { generation == socketGeneration.get() && openedAt == 0L } }
+            if (hung != null) {
+                Log.w(TAG, "Not open after ${limit}ms: trying again")
+                handleDisconnect(generation)
+                hung.cancel()          // close() alone would let the hung handshake go on
             }
         }
     }
@@ -586,6 +604,8 @@ class BinanceFuturesClient(
 
     private fun detachWebSocketLocked(): WebSocket? {
         socketGeneration.incrementAndGet()
+        openTimer?.cancel()
+        openTimer = null
         openedAt = 0L
         watchdogJob?.cancel()
         watchdogJob = null
