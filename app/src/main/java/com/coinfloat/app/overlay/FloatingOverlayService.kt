@@ -44,6 +44,7 @@ class FloatingOverlayService : Service() {
         private const val PULSE_QUIET_GRACE_MS = 1_500L
         private const val PULSE_OPEN_MAX_MS = 8_000L
         private const val PULSE_MIN_REST_MS = 2_000L
+        private const val PULSE_RETRY_MS = 13_000L
         // On the lock screen the notification is the only price in view; 5s keeps battery friendly on brief peeks.
         private const val NOTIFICATION_PRICE_LOCKED_MS = 5_000L
 
@@ -138,8 +139,10 @@ class FloatingOverlayService : Service() {
             // steps aside there and the app streams what it shows itself). Before, pulses went on while the app was in
             // front, each polling every 100 ms for up to 8 s for coins the app was not streaming.
             fun idle() = !(feedScreenOn && feedOverlayVisible) || appInFront.value
+            var failed = 0                              // pulses in a row that did not connect
             while (true) {
                 if (idle()) {
+                    failed = 0
                     feedPulseOpen = false
                     // no window to draw (the permission was taken away, or it is hidden): no pulses run, so the last one
                     // says nothing about now. The notification said live over frozen prices instead of "일시정지".
@@ -179,7 +182,11 @@ class FloatingOverlayService : Service() {
                 feedPulseOpen = false
                 syncFeed()
                 if (stopped) continue
-                val rest = (pulseMs - (android.os.SystemClock.elapsedRealtime() - monoStart)).coerceIn(PULSE_MIN_REST_MS, pulseMs)
+                // a pulse that did not connect left the window without a price for the whole interval (minutes, when it is
+                // set long): the next one starts 13 s after its start, then 26, 52 ... up to the interval
+                failed = if (connectedAt > 0L) 0 else failed + 1
+                val gap = if (failed > 0) minOf(pulseMs, PULSE_RETRY_MS shl (failed - 1).coerceAtMost(6)) else pulseMs
+                val rest = (gap - (android.os.SystemClock.elapsedRealtime() - monoStart)).coerceIn(PULSE_MIN_REST_MS, pulseMs)
                 kotlinx.coroutines.withTimeoutOrNull(rest) { pulseKick.receive() }
             }
         }

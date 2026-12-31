@@ -95,6 +95,15 @@ object Reconnect {
 
     fun delayMs(attempt: Int): Long = DELAYS_MS[attempt.coerceIn(0, DELAYS_MS.size - 1)]
 
+    private val OPEN_LIMITS_MS = longArrayOf(4000L, 7000L, 12000L)
+
+    /**
+     * How long try number [attempt] may take to open, handshakes included. Right after the app or the screen is turned on
+     * the network may not answer yet; the first try then hung for OkHttp's 10 s per step with no price on screen, though
+     * a new one a moment later goes through at once. Later tries get longer, for a connection that is only slow.
+     */
+    fun openLimitMs(attempt: Int): Long = OPEN_LIMITS_MS[attempt.coerceIn(0, OPEN_LIMITS_MS.size - 1)]
+
     /** The attempt count after a socket opened at [openedAt] (0 when it never opened) dropped at [now]. */
     fun attemptAfterDrop(attempt: Int, openedAt: Long, now: Long): Int =
         if (openedAt > 0L && now - openedAt >= STABLE_MS) 0 else attempt

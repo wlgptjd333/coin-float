@@ -80,7 +80,10 @@ function connectTitle() {
         var ws;
         try { ws = new WebSocket(hl ? HL_WS : WS_URL); } catch (e) { retryTitle(); return; }
         tf.ws = ws;
+        // an attempt that hangs is given up after 15 s and made again (the system would wait minutes)
+        tf.ping = setTimeout(function () { if (tf.ws === ws) { ws.onclose = null; try { ws.close(); } catch (e) { /* gone */ } dropTitleWs(ws); } }, 15000);
         ws.onopen = function () {
+            clearTimeout(tf.ping);
             tf.upAt = tf.last = Date.now(); tf.probeAt = 0;
             if (hl) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: coin } }));
             else ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: [name], id: 1 }));
