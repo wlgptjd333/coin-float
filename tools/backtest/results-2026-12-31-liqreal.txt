@@ -1,0 +1,81 @@
+# node tools/backtest/liqreal.js data <coin>, real liquidations of Binance COIN-M futures, 2023-07..2024-02 and 2024-07..10.
+# What the columns are: head comment of liqreal.js. Below them liqmap.js (USD-M, open interest only, 2025-01..2026-11).
+#
+# What it says
+# - The numbers since 1.99.164 fit the real liquidations better than those of 1.99.160 on all three coins and in both parts,
+#   and better than a sham map (the activity of a week earlier on today's prices): the map does carry information.
+# - 1.99.160 put too little far out: over 8 % away 1.4 (BTC), 4.1 (ETH), 2.3 (SOL) times the average was liquidated per unit
+#   on the map. Now 1.0, 2.7, 1.6. SOL still has too much on the map closer than 1 % (0.39).
+# - Turnover: high leverage changes hands faster than low; the same turnover for all distances is worse on BTC and ETH,
+#   better on SOL. Gathering 60 % around round leverages: a little better on BTC and ETH, a little worse on SOL.
+# - Bars: one bar a pile is NOT shown to find liquidations better than the 12 biggest rows (BTC up, ETH level, SOL down),
+#   nor than a sham map's. It is drawn that way to be readable. Do not write that a bar is where liquidations will happen.
+# - The amounts are positions estimated to sit there; what was liquidated was 2 to 3 % of what the price ran through.
+# - Limits: the numbers were chosen looking at both parts, so neither is out of sample; coin-margined coins only, there are
+#   no public USDT-margined liquidations to check. In liqmap.js the new numbers do no worse than 1.99.160 there (test A).
+
+===== BTCUSD_PERP, 3892 moments
+                    fit          by distance: under 1 %, 1-2, 2-4, 4-8, over 8     bars: liquidated +% (t)
+1.99.160        -0.131  0.017      1.35   0.85   0.86   0.96   1.39         10 (1.8)  12.0 bars
+now              0.056  0.185      1.30   0.90   0.89   0.88   1.01         15 (2.0)  2.9 bars
+now, sham       -0.146  0.050      1.23   0.90   0.92   0.91   1.08         17 (2.3)  2.9 bars
+no turnover     -0.258 -0.064      2.09   0.99   0.73   0.61   0.57         18 (2.2)  2.1 bars
+turnover x2      0.068  0.185      1.17   0.88   0.95   1.00   1.22         12 (1.6)  2.8 bars
+same for all    -0.168 -0.002      1.93   0.95   0.74   0.66   0.71         14 (1.5)  1.9 bars
+mid 15 %         0.029  0.156      1.10   0.87   0.99   1.08   1.54          8 (1.2)  3.1 bars
+spread 1.3      -0.061  0.091      1.88   0.97   0.76   0.65   0.61         19 (2.2)  2.1 bars
+no round lev.    0.024  0.174      1.37   0.88   0.87   0.91   0.93         11 (1.6)  2.8 bars
+biggest rows     0.056  0.185      1.30   0.90   0.89   0.88   1.01         11 (1.8)  12.0 bars
+
+===== ETHUSD_PERP, 3868 moments
+                    fit          by distance: under 1 %, 1-2, 2-4, 4-8, over 8     bars: liquidated +% (t)
+1.99.160         0.869  0.932      1.04   0.80   0.94   1.26   4.07         24 (3.2)  12.0 bars
+now              1.034  1.069      0.99   0.86   0.98   1.10   2.65         23 (3.0)  3.2 bars
+now, sham        0.813  0.975      0.95   0.85   1.01   1.14   2.46         29 (3.4)  3.3 bars
+no turnover      0.810  0.919      1.63   0.95   0.84   0.78   1.44         23 (2.6)  2.2 bars
+turnover x2      1.027  1.055      0.88   0.84   1.04   1.22   3.31         18 (2.4)  3.2 bars
+same for all     0.892  0.957      1.51   0.93   0.84   0.81   1.75         26 (2.9)  2.0 bars
+mid 15 %         0.989  1.025      0.82   0.82   1.07   1.36   4.22         21 (2.7)  3.4 bars
+spread 1.3       0.969  1.022      1.44   0.94   0.87   0.81   1.57         26 (3.0)  2.3 bars
+no round lev.    1.011  1.067      1.03   0.84   0.97   1.10   2.55         21 (2.8)  3.1 bars
+biggest rows     1.034  1.069      0.99   0.86   0.98   1.10   2.65         26 (3.4)  12.0 bars
+
+===== SOLUSD_PERP, 3616 moments
+                    fit          by distance: under 1 %, 1-2, 2-4, 4-8, over 8     bars: liquidated +% (t)
+1.99.160         1.480  1.492      0.38   0.52   1.00   1.51   2.30         37 (4.8)  12.0 bars
+now              1.573  1.593      0.39   0.57   1.05   1.37   1.64         26 (3.6)  5.3 bars
+now, sham        1.357  1.474      0.35   0.54   1.06   1.45   1.87         29 (3.9)  5.4 bars
+no turnover      1.574  1.594      0.70   0.74   1.03   1.12   1.15         28 (3.5)  4.2 bars
+turnover x2      1.542  1.554      0.33   0.53   1.07   1.50   1.94         22 (3.1)  5.3 bars
+same for all     1.664  1.630      0.59   0.67   0.99   1.21   1.48         27 (3.3)  3.7 bars
+mid 15 %         1.487  1.514      0.30   0.51   1.07   1.58   2.26         23 (3.3)  5.6 bars
+spread 1.3       1.631  1.635      0.62   0.71   1.04   1.15   1.17         22 (2.9)  4.2 bars
+no round lev.    1.590  1.605      0.40   0.57   1.05   1.39   1.58         25 (3.5)  5.3 bars
+biggest rows     1.573  1.593      0.39   0.57   1.05   1.37   1.64         38 (5.0)  12.0 bars
+
+===== BTCUSDT from 2025-01-01, 7672 moments; first half / second half (from 2025-12-16)
+                      A: t (slope)                    B: volume +% (t)      - old t      range +% (t)       open interest fall, bp (t)
+old                     4.2 ( 0.060)    3.8 ( 0.053) |   19.5 ( 3.7)   14.8 ( 3.6) |             |  14.3 ( 2.3)   9.4 ( 2.2) |  -2.3 (-0.6)  -0.6 (-0.2)
+new                    12.3 ( 0.093)   12.7 ( 0.097) |   21.0 ( 4.0)   18.2 ( 4.3) |   1.5   2.7 |  12.5 ( 2.1)  13.6 ( 2.9) |  -1.5 (-0.4)   2.4 ( 0.7)
+old, sham               0.0 ( 0.000)    3.0 ( 0.039) |   19.0 ( 3.7)   13.7 ( 3.4) |  -0.6  -1.2 |  13.8 ( 2.4)  10.4 ( 2.3) |  -3.5 (-1.0)  -0.1 (-0.0)
+new, sham               8.0 ( 0.062)    7.0 ( 0.052) |   21.4 ( 4.1)   17.3 ( 4.2) |   1.5   1.8 |  13.1 ( 2.3)  12.1 ( 2.6) |  -4.6 (-1.1)   3.2 ( 0.9)
+1.99.160               10.6 ( 0.075)   10.5 ( 0.072) |   21.8 ( 4.0)   19.1 ( 4.5) |   2.2   3.4 |  13.3 ( 2.2)  13.5 ( 2.8) |  -2.1 (-0.5)   2.1 ( 0.6)
+1.99.160, sham          2.7 ( 0.019)    4.4 ( 0.029) |   23.4 ( 4.3)   18.6 ( 4.3) |   2.7   2.9 |  16.0 ( 2.6)  12.5 ( 2.7) |  -4.9 (-1.2)   2.4 ( 0.7)
+
+===== ETHUSDT from 2025-01-01, 7672 moments; first half / second half (from 2025-12-16)
+                      A: t (slope)                    B: volume +% (t)      - old t      range +% (t)       open interest fall, bp (t)
+old                     7.6 ( 0.108)    4.7 ( 0.056) |   13.3 ( 3.0)   13.3 ( 3.5) |             |  13.0 ( 2.6)   9.2 ( 2.1) |  -0.8 (-0.2)   1.3 ( 0.3)
+new                     7.7 ( 0.058)   14.9 ( 0.100) |   15.1 ( 3.3)   14.6 ( 3.7) |   1.6   1.4 |  14.5 ( 2.8)  10.9 ( 2.4) |  -3.8 (-0.7)   3.9 ( 0.9)
+old, sham               5.9 ( 0.077)    1.3 ( 0.014) |   12.4 ( 3.0)   13.1 ( 3.6) |  -0.8  -0.2 |  11.9 ( 2.5)   8.5 ( 2.0) |  -2.1 (-0.4)   0.5 ( 0.1)
+new, sham               5.9 ( 0.044)    6.3 ( 0.040) |   13.5 ( 3.1)   15.3 ( 3.8) |   0.4   1.9 |  14.2 ( 2.7)  11.5 ( 2.4) |  -1.9 (-0.4)   1.8 ( 0.4)
+1.99.160                6.9 ( 0.048)   13.6 ( 0.084) |   17.3 ( 3.9)   15.3 ( 4.1) |   2.8   1.8 |  15.2 ( 3.1)  10.3 ( 2.3) |  -5.5 (-1.1)   3.4 ( 0.8)
+1.99.160, sham          3.8 ( 0.024)    5.7 ( 0.031) |   18.9 ( 4.1)   18.6 ( 4.7) |   3.6   4.0 |  18.3 ( 3.4)  12.9 ( 2.8) |  -6.7 (-1.3)   3.9 ( 0.9)
+
+===== DOGEUSDT from 2025-01-01, 7672 moments; first half / second half (from 2025-12-16)
+                      A: t (slope)                    B: volume +% (t)      - old t      range +% (t)       open interest fall, bp (t)
+old                    -2.7 (-0.035)   -3.7 (-0.044) |   15.8 ( 3.1)   19.0 ( 3.7) |             |  12.1 ( 2.6)  15.1 ( 2.8) |  -5.7 (-1.2)   3.2 ( 0.6)
+new                    -2.0 (-0.013)    2.4 ( 0.020) |   18.3 ( 3.7)   18.4 ( 3.7) |   1.7   0.0 |  13.2 ( 2.9)  14.4 ( 2.6) | -15.3 (-3.0)   1.3 ( 0.3)
+old, sham              -0.6 (-0.007)    1.2 ( 0.014) |   16.7 ( 3.2)   18.2 ( 3.6) |   0.7  -0.7 |  15.1 ( 3.0)  13.9 ( 2.6) |  -8.1 (-1.7)   1.4 ( 0.3)
+new, sham              -3.3 (-0.022)    4.5 ( 0.038) |   21.9 ( 4.1)   16.9 ( 3.4) |   3.6  -1.1 |  16.5 ( 3.4)  14.6 ( 2.6) | -13.8 (-2.7)   2.6 ( 0.5)
+1.99.160               -3.7 (-0.022)   -2.4 (-0.016) |   20.4 ( 4.1)   21.6 ( 4.2) |   2.4   1.8 |  14.7 ( 3.3)  16.2 ( 3.0) | -14.3 (-2.9)   2.0 ( 0.4)
+1.99.160, sham         -3.9 (-0.023)    5.0 ( 0.032) |   17.8 ( 3.6)   18.8 ( 3.8) |   0.8  -0.2 |  13.0 ( 2.9)  13.4 ( 2.7) | -13.7 (-2.8)  -0.0 (-0.0)

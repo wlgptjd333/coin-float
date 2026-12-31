@@ -12,7 +12,7 @@ function cut(src, start, end) {
 function canvas(xs) {
     var nop = function () {};
     return { fillRect: nop, createLinearGradient: function () { return { addColorStop: nop }; }, setLineDash: nop, beginPath: nop, moveTo: nop,
-        lineTo: nop, stroke: nop, measureText: function (t) { return { width: String(t).length * 6 }; }, xs: xs };
+        lineTo: nop, closePath: nop, fill: nop, stroke: nop, measureText: function (t) { return { width: String(t).length * 6 }; }, xs: xs };
 }
 // a book around 100 with one big bid and one big ask, the depth feature as registered, and chart.js sideBars beside it
 function depthBox(cfg) {
@@ -82,7 +82,7 @@ function liqLabelXs(other) {
         Math: Math, Map: Map, Set: Set, isFinite: isFinite };
     vm.createContext(g);
     vm.runInContext(cut(src, 'function lmBarCol(', '// The model is rebuilt') + cut(src, 'function lmPick(', '// The rows behind the model'), g);
-    var levels = []; for (var i = 0; i < 10; i++) levels.push({ price: 60 + i * 10, L: i < 4 ? 10 + i : 0, S: i >= 4 ? 20 - i : 0 });
+    var levels = []; for (var i = 0; i < 100; i++) { var v = i % 10 === 5 ? 20 : 10; levels.push({ price: 50 + i, L: i < 50 ? v : 0, S: i >= 50 ? v : 0 }); }
     g.paintLiqLevels(canvas(xs), 400, 400, levels);
     return xs;
 }

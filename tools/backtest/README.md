@@ -47,6 +47,14 @@ node tools/backtest/liqdata.js data 2023-01 2026-11 BTCUSDT ETHUSDT     # downlo
 node tools/backtest/liqmap.js data BTCUSDT all
 ```
 
+`liqreal.js` checks the map against real liquidations, which Binance published for its coin-margined futures until 2024-10.
+The numbers in `var LM` (flow.js) come from it; results and limits in `results-2026-12-31-liqreal.txt`:
+
+```
+node tools/backtest/liqreal.js get data BTCUSD_PERP      # downloads with curl + unzip, about 1,500 files a coin
+node tools/backtest/liqreal.js data BTCUSD_PERP
+```
+
 ## Pattern scan (`Analog.java`)
 
 The "닮은 흐름" method, and the wider scan some sites offer (look-alikes from every interval of the coin, or from many
