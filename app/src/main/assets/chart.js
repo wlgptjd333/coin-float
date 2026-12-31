@@ -1747,7 +1747,7 @@ function spotLive(on) {
     clearTimeout(spot.updT); spot.updT = 0;
     if (!on) { spot.bo = { delay: 1000, upAt: 0 }; spot.reopen = false; }
     if (!on || !sym || spot.none || spot.ws) return;
-    var key = sym + interval, ws;
+    var key = sym + interval, ws; spot.tryAt = Date.now();
     try { ws = new WebSocket('wss://stream.binance.com:9443/ws/' + sym.toLowerCase() + '@kline_' + interval); } catch (e) { return; }
     spot.ws = ws; spot.wsKey = key;
     ws.onopen = function () {
@@ -1802,7 +1802,9 @@ function spotRetry() {
 // frozen while the futures side reconnected within 40 s. Silent for QUIET_MS, it is asked a question; no word within
 // ANSWER_MS more and it is replaced (the reopen fills in the candles missed). From the 1-second clock: no extra wakeup.
 function spotWatch(now) {
-    var ws = spot.ws; if (!ws || ws.readyState !== 1) return;
+    var ws = spot.ws; if (!ws) return;
+    if (ws.readyState === 0 && now - spot.tryAt >= connectMs(spot.bo)) { spot.ws = null; try { ws.close(); } catch (e) { /* gone */ } spotRetry(); return; }
+    if (ws.readyState !== 1) return;
     if (now - spot.lastMsg < QUIET_MS) { spot.probeAt = 0; return; }
     if (!spot.probeAt) { spot.probeAt = now; try { ws.send('{"method":"LIST_SUBSCRIPTIONS","id":3}'); } catch (e) { /* closing */ } }
     else if (now - spot.probeAt >= ANSWER_MS) { spot.probeAt = 0; spot.ws = null; try { ws.close(); } catch (e) { /* gone */ } spotRetry(); }
@@ -5112,14 +5114,14 @@ function checkConn() {
     // "offline" long after the network is back (it misses the change while the app is in the background), which kept
     // the banner up although prices were streaming.
     var venue = venueOf(symbol), live = venue === 'hl' ? hl.open : streams.market.open;
-    var down = active && started && candles.length > 0 && !live && !rpActive();
+    var down = active && started && candles.length > 0 && (!live || reloadFails > 0) && !rpActive();
     if (!down) { connLostAt = 0; pill.className = ''; return; }
     if (!connLostAt) connLostAt = Date.now();
     if (Date.now() - connLostAt < 3500) return;                      // short blips are not worth a banner
     pill.textContent = navigator.onLine === false ? '인터넷에 연결되어 있지 않아요' : '다시 연결하는 중…';
     pill.className = 'show';
 }
-function startTimers() { stopTimers(); cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }
+function startTimers() { stopTimers(); connLostAt = 0; cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }
 function stopTimers() { if (cdTimer) { clearInterval(cdTimer); cdTimer = null; } }
 
 var lastPriceTxt = '', lastPriceDir = '';
@@ -5323,7 +5325,7 @@ function hlUnsub(s) {
 }
 function hlConnect() {
     if (hl.ws || !active || !Object.keys(hl.subs).length) return;
-    var gen = ++hl.gen, sock;
+    var gen = ++hl.gen, sock; hl.tryAt = Date.now();
     try { sock = new WebSocket(HL_WS); } catch (e) { hlRetry(); return; }
     hl.ws = sock;
     sock.onopen = function () {
@@ -5352,6 +5354,7 @@ function hlRetry() {
 }
 // the Hyperliquid socket answers our ping every 30 s: two missed answers and it is taken as dead (see Stream.watch)
 function hlWatch(now) {
+    if (hl.ws && !hl.open) { if (now - hl.tryAt >= connectMs(hl)) { hlShutdown(false); hlRetry(); } return; }
     if (hl.open && hl.ws && now - hl.lastMsg >= 70000) { hlShutdown(false); hlRetry(); }
 }
 function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); spotWatch(now); }
@@ -5584,12 +5587,22 @@ function joinTail(rows, dec) {
     return true;
 }
 
+// A load that failed with candles on screen (the cached copy, or a gap being filled) left the chart without its live
+// candles until the user pressed 다시 시도, under a "다시 연결하는 중" that nothing was working on. It is asked again by itself
+// after 3 s, then 6, 12 ... 30 s, for as long as the chart is on screen (off screen, setActive starts over).
+var reloadFails = 0, reloadT = 0;
+function reloadLater() {
+    clearTimeout(reloadT);
+    reloadT = setTimeout(function () { reloadT = 0; if (!active || !reloadFails) return; if (rpActive()) reloadLater(); else reload(false); }, Math.min(3000 * Math.pow(2, reloadFails++), 30000));
+}
 function reload(symbolChanged) {
+    clearTimeout(reloadT); reloadT = 0;
+    if (symbolChanged !== false || loadedKey !== symbol + '|' + interval) reloadFails = 0;
     var seq = ++loadSeq, key = symbol + '|' + interval, fresh = false;
     showLoadError('');
     // asking again for the copy on screen (back from the background, or 다시 시도 after a failure): it stays dimmed and
     // where it is, with no loading screen over it, until the exchange answers
-    var again = provisional && loadedKey === key;
+    var again = (provisional || reloadFails > 0) && loadedKey === key;
     if (loadedKey && loadedKey !== key && !provisional) bcSave();   // the coin we leave, as it is now (live candles included)
     // Another coin's (or interval's) cached copy on screen stays marked as a copy until this one's candles replace it: it
     // was marked live here, and leaving the app in that moment stored the old copy as fresh exchange candles.
@@ -5605,7 +5618,7 @@ function reload(symbolChanged) {
     // The store gets TAIL_WAIT_MS to answer before the full request goes anyway, as it did before.
     var asked = false;
     function done() {
-        freshAt = Date.now();
+        reloadFails = 0; freshAt = Date.now();
         setProvisional(false);
         if (active) subscribeKline();
         syncFeatures();
@@ -5665,7 +5678,11 @@ function reload(symbolChanged) {
                     return;
                 }
                 // the old candles are still on screen (a failed retry of the same coin): a toast is enough
-                if (candles.length) { showLoadError(''); toast('차트를 불러오지 못했어요', '다시 시도', function () { reload(false); }); return; }
+                if (candles.length) {
+                    showLoadError('');
+                    if (!reloadFails) toast('차트를 불러오지 못했어요', '다시 시도', function () { reload(false); });   // once: the retries are quiet
+                    reloadLater(); return;
+                }
                 if (why === 'empty') { showLoadError('이 종목은 아직 ' + intervalLabel(interval) + ' 차트 데이터가 없어요.', true); return; }
                 // a blocked browser may not even see the status (no CORS headers on the refusal), so the plain failure mentions it too
                 showLoadError(/451/.test(why) ? '이 지역에서는 Binance 차트를 볼 수 없어요.'
@@ -5764,7 +5781,7 @@ function Stream(path) { this.path = path; this.ws = null; this.subs = {}; this.g
 Stream.prototype.names = function () { return Object.keys(this.subs); };
 Stream.prototype.connect = function () {
     if (this.ws || !active || !this.names().length) return;
-    var self = this, gen = ++this.gen, sock;
+    var self = this, gen = ++this.gen, sock; this.tryAt = Date.now();
     try { sock = new WebSocket('wss://fstream.binance.com/' + this.path); } catch (e) { this.retry(); return; }
     this.ws = sock;
     sock.onopen = function () {
@@ -5798,8 +5815,15 @@ Stream.prototype.retry = function () {
 // counts); no word within ANSWER_MS more and it is dropped and reconnected, the reconnect filling in what was missed.
 // On a quiet market that costs one small message every 30 s. Checked from the 1-second clock, so it adds no wakeup.
 var QUIET_MS = 30000, ANSWER_MS = 10000;
+// A connection attempt can hang too (the app back on screen before the phone's network is really up: the first packets
+// are lost and the system keeps waiting for up to two minutes). Nothing else is tried while one is under way, so
+// "다시 연결하는 중" stayed up that long. An attempt not open within connectMs is dropped and made again. The first tries after a start get less: a phone that was just turned on answers a second try at
+// once, and the user watches a frozen chart meanwhile. The later ones get longer, for a line that is only slow.
+var CONNECT_MS = 10000;
+function connectMs(o) { return o.delay > 2000 ? CONNECT_MS : o.delay > 1000 ? 7000 : 4000; }
 Stream.prototype.watch = function (now) {
-    if (!this.open || !this.ws) return;
+    if (!this.ws) return;
+    if (!this.open) { if (now - this.tryAt >= connectMs(this)) { this.shutdown(false); this.retry(); } return; }
     if (now - this.lastMsg < QUIET_MS) { this.probeAt = 0; return; }
     if (!this.probeAt) {
         this.probeAt = now;
@@ -5880,11 +5904,13 @@ function markLast(sym, maxAge) { var v = markNow[sym]; return v && Date.now() - 
 window.addEventListener('online', function () {
     if (!active) return;
     [streams.market, streams.pub].forEach(function (st) {
+        if (st.ws && !st.open) st.shutdown(false);                    // an attempt begun without a network hangs: a new one now
         if (!st.ws && st.names().length) { clearTimeout(st.timer); st.delay = 1000; st.connect(); }
     });
+    if (hl.ws && !hl.open) hlShutdown(false);
     if (!hl.ws && Object.keys(hl.subs).length) { clearTimeout(hl.timer); hl.delay = 1000; hlConnect(); }
     if (!spot.ws && spot.wsT && CVDSPOT.running) { clearTimeout(spot.wsT); spot.wsT = 0; spot.bo.delay = 1000; spotLive(ind.cvd && active && spotOn()); }
-    if (provisional) reload(false);
+    if (provisional || (reloadFails && !rpActive())) reload(false);
     else if (candles.length) resync();
     else if (loadRetryable) { showLoadError(''); reload(false); }       // the first load failed offline: try again by itself
 });
@@ -6021,7 +6047,7 @@ window.setActive = function (on) {
     if (active) {
         if (S('chart').theme === 'auto') scheduleChartCfg();   // the phone may have switched dark mode meanwhile
         startTimers();
-        if (provisional) reload(false);                              // cached candles whose update never came: ask again
+        if (provisional || (reloadFails && !rpActive())) reload(false);   // candles whose update never came: ask again
         else if (candles.length) {
             // the last coin's candles while this one's are on their way: no live candles of this one go on them
             if (loadedKey === symbol + '|' + interval) {

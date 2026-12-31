@@ -347,3 +347,61 @@ test('a first load that failed while the app was open tries again when the chart
     assert.deepStrictEqual(o.errors.filter(e => !/503|Failed to load/.test(e)), []);
   } finally { await o.browser.close(); }
 });
+
+// ---- "다시 연결하는 중" must not outlast the network trouble --------------------------------------------------------
+// sockets made while window.__hang is set never open, never fail and never close by themselves
+const hangSockets = () => {
+  const Real = window.WebSocket; window.__socks = [];
+  const W = function (url) {
+    window.__socks.push({ url: String(url), hung: !!window.__hang });
+    if (!window.__hang) return new Real(url);
+    return { readyState: 0, send() { throw new Error('connecting'); }, close() { this.readyState = 3; } };
+  };
+  W.prototype = Real.prototype; W.CONNECTING = 0; W.OPEN = 1; W.CLOSING = 2; W.CLOSED = 3;
+  window.WebSocket = W;
+};
+const marketSocks = page => page.evaluate(() => window.__socks.filter(s => /market\/stream/.test(s.url)).length);
+const pillShown = page => page.evaluate(() => document.getElementById('conn').className === 'show');
+
+test('a connection attempt that hangs is dropped and made again, and the pill goes', async () => {
+  const o = await open({ app: true, clock: Date.UTC(2026, 11, 5, 9, 0, 0), init: hangSockets });
+  const run = async ms => { for (let t = 0; t < ms; t += 1000) { await o.page.clock.runFor(1000); await o.page.waitForTimeout(15); } };
+  try {
+    await o.page.evaluate(() => { window.setActive(false); window.__hang = true; window.setActive(true); });
+    const n = await marketSocks(o.page);
+    await run(3900);
+    assert.strictEqual(await marketSocks(o.page), n, 'the attempt gets its time');
+    await run(2000);
+    assert.ok(await pillShown(o.page), 'the pill says it is reconnecting');
+    await o.page.evaluate(() => { window.__hang = false; });
+    await run(11000);
+    assert.ok(await marketSocks(o.page) > n, 'a new attempt was made');
+    assert.ok(!await pillShown(o.page), 'connected: no pill');
+    // back online during a hung attempt: a new one at once
+    await o.page.evaluate(() => { window.setActive(false); window.__hang = true; window.setActive(true); window.__hang = false; });
+    const m = await marketSocks(o.page);
+    await o.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    assert.ok(await marketSocks(o.page) > m, 'online: tried again without waiting');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('candles that failed to load over the cached copy are asked for again by themselves', async () => {
+  let down = false;
+  const o = await open({ app: true, clock: Date.UTC(2026, 11, 5, 9, 0, 0), fail: u => down && /klines/.test(u) });
+  const run = async ms => { for (let t = 0; t < ms; t += 1000) { await o.page.clock.runFor(1000); await o.page.waitForTimeout(25); } };
+  try {
+    await run(4000);                                                  // the cached copy is stored
+    await o.page.evaluate(() => window.loadSymbol('ETHUSDT', '15m', ''));
+    await run(4000);
+    down = true;
+    await o.page.evaluate(() => window.loadSymbol('BTCUSDT', '15m', ''));
+    await run(12000);
+    assert.ok(await o.page.evaluate(() => window.__cf.candles.length > 100), 'the cached copy is on screen');
+    assert.ok(await pillShown(o.page), 'and the pill is up');
+    down = false;
+    await run(16000);
+    assert.ok(await o.page.evaluate(() => window.__cf.fresh), 'the exchange candles came without a tap');
+    assert.ok(!await pillShown(o.page), 'no pill');
+  } finally { await o.browser.close(); }
+});

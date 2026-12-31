@@ -514,6 +514,7 @@ class HyperliquidClient(
                     if (isCurrent()) handleDisconnect(generation, RateLimitGate.retryAfterMs(response?.code, response?.header("Retry-After")))
                 }
             })
+            if (isCurrent()) startOpenTimerLocked(generation)
         }
         runCatching { oldWs?.close(1000, "Normal closure") }
     }
@@ -554,6 +555,23 @@ class HyperliquidClient(
         stale?.let { runCatching { it.close(1000, "Normal closure") } }
     }
 
+    // Gives up on a socket that has not opened in time (see [Reconnect.openLimitMs]); the retry follows after its backoff.
+    private var openTimer: Job? = null
+
+    private fun startOpenTimerLocked(generation: Int) {
+        openTimer?.cancel()
+        val limit = Reconnect.openLimitMs(reconnectAttempt)
+        openTimer = scope.launch {
+            delay(limit)
+            val hung = synchronized(lock) { webSocket.takeIf { generation == socketGeneration.get() && openedAt == 0L } }
+            if (hung != null) {
+                Log.w(TAG, "Not open after ${limit}ms: trying again")
+                handleDisconnect(generation)
+                hung.cancel()          // close() alone would let the hung handshake go on
+            }
+        }
+    }
+
     /** Whether the ping loop is running (tests). */
     internal val pingRunning: Boolean get() = synchronized(lock) { pingJob?.isActive == true }
 
@@ -582,6 +600,8 @@ class HyperliquidClient(
 
     private fun detachWebSocketLocked(): WebSocket? {
         socketGeneration.incrementAndGet()
+        openTimer?.cancel()
+        openTimer = null
         openedAt = 0L
         sentCandleCoin = null
         pingJob?.cancel()
