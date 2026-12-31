@@ -586,9 +586,11 @@ html.light #sheet_bg { background: rgba(0, 0, 0, .28); }
 .fld input[type=number]:focus, .fibcell input:focus, .hex:focus, .isearch input:focus, .tplrow input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 41,98,255), .18); outline: none; }
 .fld input[type=number] { height: 36px; font-size: 15px; width: 96px; }
 .num-step { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.num-step button { width: 36px; height: 36px; border-radius: 10px; background: var(--field); border: 1px solid rgba(var(--fg-rgb), .1); color: var(--text); font-size: 18px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; transition: background .12s, transform .1s ease-out; }
+.num-step button { width: 34px; height: 36px; border-radius: 10px; background: var(--field); border: 1px solid rgba(var(--fg-rgb), .1); color: var(--text); font-size: 18px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; transition: background .12s, transform .1s ease-out; }
 .num-step button:active { background: var(--card-press); transform: scale(.94); }
-.num-step input[type=number] { width: 72px; text-align: center; }
+.num-step input[type=number] { width: 78px; padding: 5px 6px; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.num-step input[type=number]::-webkit-inner-spin-button,
+.num-step input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ln input[type=number] { width: 70px; }
 .seg { gap: 6px; margin-top: 8px; }
 .seg button { min-height: 34px; padding: 6px 13px; border-radius: 17px; border-color: rgba(var(--fg-rgb), .12); font-size: 13px; color: var(--dim); }
