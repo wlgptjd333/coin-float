@@ -735,7 +735,7 @@ var BUILTIN_SETS = [
         cfg: {
             vol: { opacity: 24, height: 12 },
             levels: { dopen: true },
-            vp: { width: 12, opacity: 12 },
+            vp: { width: 12 },
             liqmap: { side: 'left', barW: 13 },                 // the order book bars take the right side
             depth: { barW: 14, opacity: 24, rowPx: 5 }
         },

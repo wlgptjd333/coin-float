@@ -54,6 +54,14 @@ test('one bar for a pile, however many steps it is wide: a slope that falls away
     ls.forEach(function (c) { if (c.price < 120) { c.L = c.price; c.S = 0; } }); assert.deepStrictEqual(at(ls, 120), [119, 120], 'each side by itself');
 });
 
+test('beside other bars on its edge the whole shape is a dotted outline, alone a soft fill', function () {
+    var c0 = src.indexOf('function lmShape('), log, n = function () {}, ctx = { beginPath: n, moveTo: n, lineTo: n, closePath: n, fill: function () { log.push('fill'); }, stroke: function () { log.push('stroke'); }, setLineDash: function (d) { log.push(d.length); } };
+    var shape = new Function('CF', 'lmBarCol', src.slice(c0, src.indexOf('\n}\n', c0) + 2) + ' return lmShape;')({ C: {}, hexA: function (c) { return c; } }, function () { return '#fff'; });
+    var pts = [[{ y: 1, v: 1, c: {} }, { y: 2, v: 2, c: {} }], []];
+    log = []; shape(ctx, pts, { opacity: 32 }, 2, 50, 400, false, true); assert.deepStrictEqual(log, [2, 'stroke', 0], 'and the dash is put back');
+    log = []; shape(ctx, pts, { opacity: 32 }, 2, 50, 400, false, false); assert.deepStrictEqual(log, ['fill']);
+});
+
 // flow.js lmSwept: the prices seen since the model was built, which clear the levels they ran through
 function swept(iv) {
     var vm = require('vm'), cs = [], g = { CF: { candles: function () { return cs; }, symbol: function () { return 'BTCUSDT'; }, interval: function () { return g.iv; } },
