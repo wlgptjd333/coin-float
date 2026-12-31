@@ -2006,37 +2006,46 @@ CF.registerFeature('heat', {
 
 // =====================================================================================================
 // Estimated liquidation map (a model, not exchange data). Every contract has one long and one short, so what a candle
-// adds to the open interest opens the same amount on both sides, spread over the prices the candle traded at. Besides
-// that a share of the volume (LM.churn) is taken as positions replaced by new ones, which a flat open interest hides.
-// Each side is laid out over the liquidation distances of LM.dist. Kept are only the parts no later candle has reached,
-// less what has closed since: both come from one pass from the newest candle back, which carries the lowest low, the
-// highest high and the share still open, so the work is candles x distances however many price levels there are.
+// adds to the open interest opens the same amount on both sides, spread over the prices the candle traded at.
+// Each side is laid out over a range of liquidation distances (a bell curve on a log scale around LM.mid: 4 % away is
+// about 25x), not over a handful of round leverages. Kept are only the parts no later candle has reached, less what has
+// closed since: both come from one pass from the newest candle back, which carries the lowest low, the highest high and
+// the share still open, so the work is candles x distances however many price levels there are.
 // Numbers and tests: tools/backtest/liqmap.js.
 // =====================================================================================================
-var LM = { churn: 0.05, step: 0.0015, reach: 0.5, dist: [0.0095, 0.0195, 0.0395, 0.0995, 0.195], share: [0.10, 0.22, 0.28, 0.28, 0.12] };
-// bars: oldest first, { h, l, c, v (coins traded), a / b (open interest at its start / end, coins) }
+var LM = { step: 0.0015, reach: 0.5, mid: 0.04, spread: 1.6, near: 0.0045, far: 0.32, bands: 14 };
+// the distance bands: { a, b: from / to (share of the entry price), w: share of the positions }, the shares adding up to 1
+function lmBands() {
+    var out = [], q = Math.pow(LM.far / LM.near, 1 / LM.bands), sum = 0;
+    for (var j = 0; j < LM.bands; j++) {
+        var a = LM.near * Math.pow(q, j), z = Math.log(a * Math.sqrt(q) / LM.mid) / LM.spread, w = Math.exp(-z * z / 2);
+        out.push({ a: a, b: a * q, w: w }); sum += w;
+    }
+    out.forEach(function (o) { o.w /= sum; });
+    return out;
+}
+// bars: oldest first, { h, l, c, a / b (open interest at its start / end, coins) }
 function modelLiq(bars) {
-    var n = bars.length, J = LM.dist.length; if (n < 3) return [];
+    var n = bars.length; if (n < 3) return [];
     var st = LM.step, half = Math.ceil(LM.reach / st), N = 2 * half + 1, base = Math.log(bars[n - 1].c) - (half + 0.5) * st;
     // per side: what starts (+) and ends (-) at each price step; a running sum turns it into amounts
     var part = [new Float64Array(N + 2), new Float64Array(N + 2)], run = [new Float64Array(N + 2), new Float64Array(N + 2)];
-    var dn = LM.dist.map(function (d) { return Math.log(1 - d) / st; }), up = LM.dist.map(function (d) { return Math.log(1 + d) / st; });
+    var bands = lmBands().map(function (o) { return { w: o.w, l0: Math.log(1 - o.b) / st, l1: Math.log(1 - o.a) / st, s0: Math.log(1 + o.a) / st, s1: Math.log(1 + o.b) / st }; }), J = bands.length;
     function at(p) { return (Math.log(p) - base) / st; }
     function edge(s, x, d) { if (x >= N) return; if (x < 0) x = 0; var q = Math.floor(x); part[s][q] += d * (1 - x + q); run[s][q + 1] += d; }
     function put(s, x0, x1, m) { if (x1 > x0) { edge(s, x0, m); edge(s, x1, -m); } }
     var lo = Infinity, hi = -Infinity, open = 1;                              // after the bar: lowest low, highest high, share still open
     for (var i = n - 1; i >= 0; i--) {
-        var b = bars[i], churn = LM.churn * b.v, add = (Math.max(0, b.b - b.a) + churn) * open;
+        var b = bars[i], add = Math.max(0, b.b - b.a) * open;
         if (add > 0) {
             var x0 = at(b.l), x1 = at(b.h), cutL = at(Math.min(lo, b.c)), cutH = at(Math.max(hi, b.c));
-            if (x1 - x0 < 1) { x0 = (x0 + x1 - 1) / 2; x1 = x0 + 1; }           // a flat candle: one step wide
             for (var j = 0; j < J; j++) {
-                var m = add * LM.share[j] / (x1 - x0);
-                put(0, x0 + dn[j], Math.min(x1 + dn[j], cutL), m);
-                put(1, Math.max(x0 + up[j], cutH), x1 + up[j], m);
+                var d = bands[j], l0 = x0 + d.l0, l1 = x1 + d.l1, s0 = x0 + d.s0, s1 = x1 + d.s1, m = add * d.w;
+                put(0, l0, Math.min(l1, cutL), m / (l1 - l0));
+                put(1, Math.max(s0, cutH), s1, m / (s1 - s0));
             }
         }
-        if (b.a > 0) open *= 1 - Math.min(0.95, (Math.max(0, b.a - b.b) + churn) / b.a);
+        if (b.a > b.b) open *= b.b / b.a;                                      // closed: the same share of everything opened before
         if (b.l < lo) lo = b.l;
         if (b.h > hi) hi = b.h;
     }
@@ -2210,9 +2219,9 @@ function lmUrl(kind, sym, iv) {
 // the chart's own candles when it shows them (the same answer as the request), else the exchange's
 function lmCandles(sym, iv, from, limit) {
     var own = CF.liveBars && CF.liveBars(sym, iv, limit);
-    if (own) return Promise.resolve(own.map(function (c) { return { t: c.time, h: c.high, l: c.low, c: c.close, v: c.volume }; }));
+    if (own) return Promise.resolve(own.map(function (c) { return { t: c.time, h: c.high, l: c.low, c: c.close }; }));
     return getJson(lmUrl('kl', sym, iv) + (from ? '&startTime=' + from * 1000 : '') + '&limit=' + limit).then(function (rows) {
-        return lmSort(rows, function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], c: +k[4], v: +k[5] }; });
+        return lmSort(rows, function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], c: +k[4] }; });
     });
 }
 function lmOis(sym, iv, from, limit) {                                         // the OI pane on the same interval asks the whole history too
@@ -2221,14 +2230,14 @@ function lmOis(sym, iv, from, limit) {                                         /
     });
 }
 function lmSort(rows, map) { return (Array.isArray(rows) ? rows : []).map(map).sort(function (a, b) { return a.t - b.t; }); }
-// candles + samples, by start time -> the model's bars. A candle without a sample at both ends counts for the prices it
-// reached only (the newest one: its closing sample is not out yet).
+// candles + samples, by start time -> the model's bars. A candle without a sample at both ends (the newest one: its
+// closing sample is not out yet) counts for the prices it reached only.
 function lmJoin(kl, ois, sec) {
     var at = {}; ois.forEach(function (r) { if (r.oi > 0) at[r.t] = r.oi; });
     var last = 0;
     return kl.map(function (k) {
         var a = at[k.t] || last, b = at[k.t] && at[k.t + sec] || a; last = b;
-        return { t: k.t, sec: sec, h: k.h, l: k.l, c: k.c, v: a ? k.v : 0, a: a, b: b, done: at[k.t] > 0 && at[k.t + sec] > 0 };
+        return { t: k.t, sec: sec, h: k.h, l: k.l, c: k.c, a: a, b: b, done: at[k.t] > 0 && at[k.t + sec] > 0 };
     });
 }
 // 5-minute bars older than the kept span become hours, so a long session needs no hourly request
@@ -2239,8 +2248,8 @@ function lmFold(bars) {
         var h = Math.floor(f[0].t / 3600), o = null;
         while (f.length && Math.floor(f[0].t / 3600) === h) {
             var b = f.shift();
-            if (!o) o = { t: b.t, sec: 3600, h: b.h, l: b.l, c: b.c, v: b.v, a: b.a, b: b.b };
-            else { o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; o.v += b.v; o.b = b.b; }
+            if (!o) o = { t: b.t, sec: 3600, h: b.h, l: b.l, c: b.c, a: b.a, b: b.b };
+            else { o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; o.b = b.b; }
         }
         out.push(o);
     }
@@ -2255,7 +2264,7 @@ function lmFull(sym) {
 // only the 5-minute rows since the newest bar with a closing sample (that row again: its candle or sample may have been open)
 function lmTail(sym, bars) {
     var i = bars.length - 1; while (i > 0 && bars[i].sec === LM_FINE && !bars[i].done) i--;
-    var from = bars[i].t, n = Math.ceil((Date.now() / 1000 - from) / LM_FINE) + 1;
+    var from = bars[i].t, n = Math.min(LM_ROWS, Math.ceil((Date.now() / 1000 - from) / LM_FINE) + 1);
     return Promise.all([lmOis(sym, '5m', from, n), lmCandles(sym, '5m', from, n)]).then(function (r) {
         var add = lmJoin(r[1].filter(function (k) { return k.t >= from; }), r[0], LM_FINE);
         return add.length ? bars.filter(function (b) { return b.t < add[0].t; }).concat(add) : bars;
@@ -2305,7 +2314,7 @@ CF.registerFeature('liqmap', {
     },
     stop: function () {
         var kept = lmap.sym && LM_KEEP.get(lmap.sym); if (kept) { kept.lo = lmap.lo; kept.hi = lmap.hi; }   // the sweeps so far
-        lmap.seq++; clearTimeout(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = []; if (CF.sideDrew) CF.sideDrew('liqmap', 0);
+        lmap.seq++; lmap.failed = false; clearTimeout(lmap.timer); lmap.timer = null; if (lmap.off) { lmap.off(); lmap.off = null; } lmap.levels = []; if (CF.sideDrew) CF.sideDrew('liqmap', 0);
     }
 });
 

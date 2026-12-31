@@ -79,7 +79,7 @@ test('a long session stays bounded: old 5-minute bars become hours', async funct
     var b = m.model[m.model.length - 1], fine = b.filter(function (x) { return x.sec === 300; }).length;
     assert.ok(fine <= 512 && b.length <= 1012, fine + ' / ' + b.length);
     for (var i = 1; i < b.length; i++) assert.equal(b[i].t, b[i - 1].t + b[i - 1].sec);
-    b.forEach(function (x) { if (x.sec === 3600) assert.equal(x.v, 60); });
+    b.slice(0, -1).forEach(function (x) { assert.equal(x.a, 1000 + x.t * 1000 / P % 17); assert.equal(x.b, 1000 + (x.t + x.sec) * 1000 / P % 17); });
 });
 test('back to the app before the next sample: drawn again with no request; later only the missing rows', async function () {
     var m = lmCtx(); m.feat.start(); await m.run(0);
@@ -108,7 +108,7 @@ test('a 5m or 1h chart: its own candles are used, only open interest is asked', 
     var m = lmCtx(), cs = []; for (var i = 499; i >= 0; i--) cs.push({ time: Math.floor(START / P) * 300 - i * 300, open: 1, high: 2, low: 0.5, close: 1.5, volume: 3 });
     m.setOwn({ iv: '5m', cs: cs }); m.feat.start(); await m.run(0);
     assert.equal(m.gets.filter(function (u) { return /interval=5m/.test(u); }).length, 0); assert.equal(m.gets.length, 3);
-    assert.equal(m.model[0][m.model[0].length - 1].v, 3);
+    assert.equal(m.model[0][m.model[0].length - 1].h, 2);
 });
 test('a failed refresh keeps the drawn map, says so once and asks again at the next sample', async function () {
     var fail = false, m = lmCtx(function (u, now) { if (fail) throw new Error('timeout'); return serve(u, now); });
