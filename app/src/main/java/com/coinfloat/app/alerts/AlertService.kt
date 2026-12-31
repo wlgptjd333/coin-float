@@ -323,7 +323,10 @@ class AlertReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 // a check cut off by the receiver's time limit (a slow network) saved nothing: looked at again shortly
-                if (withTimeoutOrNull(8_000L) { AlertRunner.run(app); true } == null) AlertRetry.timedOut(app, System.currentTimeMillis())
+                if (withTimeoutOrNull(8_000L) { AlertRunner.run(app); true } == null) {
+                    com.coinfloat.app.market.HttpClients.dropIdle()          // the repeat opens a fresh connection
+                    AlertRetry.timedOut(app, System.currentTimeMillis())
+                }
             }
             catch (e: Exception) { Log.e("AlertReceiver", "check failed", e) }
             finally {
@@ -503,6 +506,11 @@ object AlertRunner {
             if (keys.size > 1) withTimeoutOrNull(FIRST_ALONE_MS) { first.join() }
             (listOf(first) + keys.drop(1).map { k -> async { k to fetchOne(k) } }).awaitAll()
         }.toMap()
+        // a download that got no answer leaves its (HTTP/2) connection in the pool, and the repeat 30 s later went over
+        // the same dead connection; with the screen off nothing else needs it before it would idle out, and a server
+        // closing it minutes later only wakes the radio once more
+        if (AlertBatch.dropConnections(anyFailed = fetched.values.any { it == null }, screenOn = AlertBatch.screenOn(context)))
+            com.coinfloat.app.market.HttpClients.dropIdle()
         AlertRetry.update(context, now, due.mapNotNull { r ->
             val last = AlertTime.lastClosedOpen(AlertTime.key(r.symbol, r.interval), now)
             val bars = fetched[r.symbol to r.interval]

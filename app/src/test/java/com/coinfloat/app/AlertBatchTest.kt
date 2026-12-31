@@ -217,4 +217,10 @@ class AlertBatchTest {
         assertFalse(AlertBatch.probeWhileMuted(sdk = 28, paused = true))      // the system tells the app itself
         assertFalse(AlertBatch.probeWhileMuted(sdk = 27, paused = false))
     }
+
+    @Test fun connectionsGoAfterAFailedDownloadOrWithTheScreenOff() {
+        assertTrue(AlertBatch.dropConnections(anyFailed = true, screenOn = true))      // the repeat must not reuse a dead one
+        assertTrue(AlertBatch.dropConnections(anyFailed = false, screenOn = false))    // no close 5 min later to wake the radio
+        assertFalse(AlertBatch.dropConnections(anyFailed = false, screenOn = true))    // the open chart keeps using them
+    }
 }

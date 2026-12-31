@@ -42,6 +42,9 @@ object AlertBatch {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_SHORT, at).apply()
     }
 
+    /** After a check's downloads: pooled connections go when one got no answer, or when the screen is off. */
+    fun dropConnections(anyFailed: Boolean, screenOn: Boolean): Boolean = anyFailed || !screenOn
+
     /** A rule on [interval] waits for the batch (its candles are shorter than the period). */
     fun batched(interval: String, batchMs: Long): Boolean = batchMs > 0 && AlertTime.length(interval) < batchMs
 
