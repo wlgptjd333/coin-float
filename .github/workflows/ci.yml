@@ -32,14 +32,6 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest
 
-      - name: TEMP print shots
-        if: always()
-        run: |
-          cd app/build/screens
-          python3 -m pip -q install pillow
-          python3 -c "from PIL import Image; [Image.open(n+'.png').convert('RGB').resize((540, int(Image.open(n+'.png').height*540/Image.open(n+'.png').width))).save(n+'.jpg', quality=80) for n in ['home-dark','home-large','settings-tab','symbols','floating-page','floating-page-light','floating-page-all','floating-page-large']]"
-          for f in *.jpg; do echo "@@$f"; base64 -w 4000 "$f"; done; echo "@@end"
-
       - name: Keep the app screenshots
         if: always()
         uses: actions/upload-artifact@v4
