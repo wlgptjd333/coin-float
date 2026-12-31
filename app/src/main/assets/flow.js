@@ -2006,15 +2006,14 @@ CF.registerFeature('heat', {
 
 // =====================================================================================================
 // Estimated liquidation map (a model, not exchange data). Every contract has one long and one short, so what a candle
-// adds to the open interest opens the same amount on both sides, spread over the prices the candle traded at. Besides
-// that a share of the volume (LM.churn) is taken as positions replaced by new ones, which a flat open interest hides.
+// adds to the open interest opens the same amount on both sides, spread over the prices the candle traded at.
 // Each side is laid out over a range of liquidation distances (a bell curve on a log scale around LM.mid: 4 % away is
 // about 25x), not over a handful of round leverages. Kept are only the parts no later candle has reached, less what has
 // closed since: both come from one pass from the newest candle back, which carries the lowest low, the highest high and
 // the share still open, so the work is candles x distances however many price levels there are.
 // Numbers and tests: tools/backtest/liqmap.js.
 // =====================================================================================================
-var LM = { churn: 0.05, step: 0.0015, reach: 0.5, mid: 0.04, spread: 1.2, near: 0.0045, far: 0.32, bands: 14 };
+var LM = { step: 0.0015, reach: 0.5, mid: 0.04, spread: 1.6, near: 0.0045, far: 0.32, bands: 14 };
 // the distance bands: { a, b: from / to (share of the entry price), w: share of the positions }, the shares adding up to 1
 function lmBands() {
     var out = [], q = Math.pow(LM.far / LM.near, 1 / LM.bands), sum = 0;
@@ -2025,7 +2024,7 @@ function lmBands() {
     out.forEach(function (o) { o.w /= sum; });
     return out;
 }
-// bars: oldest first, { h, l, c, v (coins traded), a / b (open interest at its start / end, coins) }
+// bars: oldest first, { h, l, c, a / b (open interest at its start / end, coins) }
 function modelLiq(bars) {
     var n = bars.length; if (n < 3) return [];
     var st = LM.step, half = Math.ceil(LM.reach / st), N = 2 * half + 1, base = Math.log(bars[n - 1].c) - (half + 0.5) * st;
@@ -2037,7 +2036,7 @@ function modelLiq(bars) {
     function put(s, x0, x1, m) { if (x1 > x0) { edge(s, x0, m); edge(s, x1, -m); } }
     var lo = Infinity, hi = -Infinity, open = 1;                              // after the bar: lowest low, highest high, share still open
     for (var i = n - 1; i >= 0; i--) {
-        var b = bars[i], churn = LM.churn * b.v, add = (Math.max(0, b.b - b.a) + churn) * open;
+        var b = bars[i], add = Math.max(0, b.b - b.a) * open;
         if (add > 0) {
             var x0 = at(b.l), x1 = at(b.h), cutL = at(Math.min(lo, b.c)), cutH = at(Math.max(hi, b.c));
             for (var j = 0; j < J; j++) {
@@ -2046,7 +2045,7 @@ function modelLiq(bars) {
                 put(1, Math.max(s0, cutH), s1, m / (s1 - s0));
             }
         }
-        if (b.a > 0) open *= 1 - Math.min(0.95, (Math.max(0, b.a - b.b) + churn) / b.a);
+        if (b.a > b.b) open *= b.b / b.a;                                      // closed: the same share of everything opened before
         if (b.l < lo) lo = b.l;
         if (b.h > hi) hi = b.h;
     }
@@ -2220,9 +2219,9 @@ function lmUrl(kind, sym, iv) {
 // the chart's own candles when it shows them (the same answer as the request), else the exchange's
 function lmCandles(sym, iv, from, limit) {
     var own = CF.liveBars && CF.liveBars(sym, iv, limit);
-    if (own) return Promise.resolve(own.map(function (c) { return { t: c.time, h: c.high, l: c.low, c: c.close, v: c.volume }; }));
+    if (own) return Promise.resolve(own.map(function (c) { return { t: c.time, h: c.high, l: c.low, c: c.close }; }));
     return getJson(lmUrl('kl', sym, iv) + (from ? '&startTime=' + from * 1000 : '') + '&limit=' + limit).then(function (rows) {
-        return lmSort(rows, function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], c: +k[4], v: +k[5] }; });
+        return lmSort(rows, function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], c: +k[4] }; });
     });
 }
 function lmOis(sym, iv, from, limit) {                                         // the OI pane on the same interval asks the whole history too
@@ -2231,14 +2230,14 @@ function lmOis(sym, iv, from, limit) {                                         /
     });
 }
 function lmSort(rows, map) { return (Array.isArray(rows) ? rows : []).map(map).sort(function (a, b) { return a.t - b.t; }); }
-// candles + samples, by start time -> the model's bars. A candle without a sample at both ends counts for the prices it
-// reached only (the newest one: its closing sample is not out yet).
+// candles + samples, by start time -> the model's bars. A candle without a sample at both ends (the newest one: its
+// closing sample is not out yet) counts for the prices it reached only.
 function lmJoin(kl, ois, sec) {
     var at = {}; ois.forEach(function (r) { if (r.oi > 0) at[r.t] = r.oi; });
     var last = 0;
     return kl.map(function (k) {
         var a = at[k.t] || last, b = at[k.t] && at[k.t + sec] || a; last = b;
-        return { t: k.t, sec: sec, h: k.h, l: k.l, c: k.c, v: a ? k.v : 0, a: a, b: b, done: at[k.t] > 0 && at[k.t + sec] > 0 };
+        return { t: k.t, sec: sec, h: k.h, l: k.l, c: k.c, a: a, b: b, done: at[k.t] > 0 && at[k.t + sec] > 0 };
     });
 }
 // 5-minute bars older than the kept span become hours, so a long session needs no hourly request
@@ -2249,8 +2248,8 @@ function lmFold(bars) {
         var h = Math.floor(f[0].t / 3600), o = null;
         while (f.length && Math.floor(f[0].t / 3600) === h) {
             var b = f.shift();
-            if (!o) o = { t: b.t, sec: 3600, h: b.h, l: b.l, c: b.c, v: b.v, a: b.a, b: b.b };
-            else { o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; o.v += b.v; o.b = b.b; }
+            if (!o) o = { t: b.t, sec: 3600, h: b.h, l: b.l, c: b.c, a: b.a, b: b.b };
+            else { o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; o.b = b.b; }
         }
         out.push(o);
     }
