@@ -11,9 +11,9 @@
 // comes from the price path alone, not from the open interest.
 // usage: node tools/backtest/liqdata.js data 2023-01 2026-11 BTCUSDT ...   then   node tools/backtest/liqmap.js data BTCUSDT
 'use strict';
-var fs = require('fs'), path = require('path'), vm = require('vm'), D = require('./liqdata.js'), dir = process.argv[2], sym = process.argv[3], EV = 2;
-var flow = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'flow.js'), 'utf8'), g = { Math: Math, Float64Array: Float64Array, Infinity: Infinity };
-vm.createContext(g); vm.runInContext(flow.slice(flow.indexOf('var LM = {'), flow.indexOf('var lmap = {')), g);
+var fs = require('fs'), path = require('path'), D = require('./liqdata.js'), dir = process.argv[2], sym = process.argv[3], EV = 2;
+var flow = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', 'main', 'assets', 'flow.js'), 'utf8');
+var g = new Function(flow.slice(flow.indexOf('var LM = {'), flow.indexOf('var lmap = {')) + '; return { LM: LM, modelLiq: modelLiq };')();
 var BASE = Object.assign({}, g.LM);
 // the model up to 1.99.159: hourly, one entry price a candle, five leverages, 0.5 % maintenance margin
 var TIERS = [[5, 0.12], [10, 0.28], [25, 0.28], [50, 0.22], [100, 0.10]], MMR = 0.005;
@@ -72,6 +72,7 @@ var V = [{ name: 'old' }, { name: 'new' }, { name: 'old, sham', sham: true }, { 
     { name: 'churn 0', set: { churn: 0 } }, { name: 'churn .02', set: { churn: 0.02 } }, { name: 'churn .1', set: { churn: 0.1 } },
     { name: 'hours only', res: 0 }, { name: 'hours only, churn 0', res: 0, set: { churn: 0 } }, { name: '15m, churn 0', res: 3, set: { churn: 0 } },
     { name: 'mid 3 %', set: { mid: 0.03 } }, { name: 'mid 5 %', set: { mid: 0.05 } }, { name: 'spread .9', set: { spread: 0.9 } }, { name: 'spread 1.6', set: { spread: 1.6 } }
+    , { name: 'peaks first', peaks: true }, { name: 'peaks, churn 0', peaks: true, set: { churn: 0 } }, { name: 'churn 0, sham', sham: true, set: { churn: 0 } }
 ] : []);
 V.forEach(function (c) { c.old = c.name.slice(0, 3) === 'old'; if (c.res == null) c.res = 1; });
 function profile(c, s) {
@@ -108,7 +109,8 @@ for (var s = first + 6; s < n - 300; s += 12 * EV) {
     var win = Math.max(0.02, 5 * atrh / px), step = win / 20;
     A.forEach(function (f, m) {
         var rows = []; for (k = 0; k < 20; k++) { rows.push({ s: 0, y: px * (1 - (k + 0.5) * step), v: f(0, px * (1 - (k + 1) * step), px * (1 - k * step)), k: k }); rows.push({ s: 1, y: px * (1 + (k + 0.5) * step), v: f(1, px * (1 + k * step), px * (1 + (k + 1) * step)), k: k }); }
-        rows.sort(function (a, b) { return b.v - a.v; }); var pick = [], c = [0, 0];
+        if (V[m].peaks) rows.forEach(function (r) { r.pk = rows.every(function (o) { return o.s !== r.s || Math.abs(o.k - r.k) !== 1 || o.v < r.v; }) ? 1 : 0; });
+        rows.sort(function (a, b) { return (b.pk || 0) - (a.pk || 0) || b.v - a.v; }); var pick = [], c = [0, 0];
         rows.forEach(function (r) { if (r.v > 0 && c[r.s] < 4) { c[r.s]++; r.on = true; pick.push(r); } }); rows.forEach(function (r) { if (r.v > 0 && !r.on && pick.length < 12) { r.on = true; pick.push(r); } });
         rows.forEach(function (r) { // every row in the window: a drawn bar (1) or a decoy (0), with its distance row
             for (var z = s; z < s + 288; z++) if (r.s ? d.h[z] >= r.y : d.l[z] <= r.y) break;
