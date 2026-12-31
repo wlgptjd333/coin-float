@@ -36,6 +36,17 @@ candles, body and height, with the share the 5m volume alarm already sends (`res
 node tools/backtest/move.js data BTCUSDT ETHUSDT SOLUSDT     # downloads Binance futures 1m months with curl + unzip
 ```
 
+## Estimated liquidation map (`liqmap.js`)
+
+The app's own `modelLiq` against the model before 1.99.160 and against sham maps (the position sizes of a week earlier on
+today's prices), on Binance USD-M 5m candles and 5m open interest. What it measures is in the file's head comment, the
+numbers and what they mean in `results-2026-12-31-liqmap.txt`:
+
+```
+node tools/backtest/liqdata.js data 2023-01 2026-11 BTCUSDT ETHUSDT     # downloads with curl + unzip, about 1,500 files a coin
+node tools/backtest/liqmap.js data BTCUSDT all
+```
+
 ## Pattern scan (`Analog.java`)
 
 The "닮은 흐름" method, and the wider scan some sites offer (look-alikes from every interval of the coin, or from many

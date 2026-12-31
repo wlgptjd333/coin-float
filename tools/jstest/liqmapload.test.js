@@ -1,39 +1,48 @@
-// The predicted liquidation map (flow.js) is built from three hourly histories. Returning to the app restarts every
-// feature; a model younger than its 10-minute refresh is drawn again instead of downloaded again.
+// The rows behind the estimated liquidation map (flow.js): what is downloaded, when, and that a refresh by its few new
+// rows builds the same bars as a whole download.
 'use strict';
 var test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 var load = require('./load');
+var MIN = 60000, P = 5 * MIN, H = 60 * MIN, START = Date.UTC(2026, 11, 22, 9, 2);
 
-function lmCtx(serve) {
-    var src = load.read('flow.js');
-    var a = src.indexOf('function lmHours('), b = src.indexOf('// Funding rate: past fundings', a);
+// Binance: candles from the open one back, open-interest samples stamped with the moment they were taken
+function serve(url, now) {
+    var u = new URL(url), q = u.searchParams, iv = (q.get('interval') || q.get('period')) === '1h' ? H : P, limit = +q.get('limit'), start = q.get('startTime') ? +q.get('startTime') : null;
+    var end = Math.floor(now / iv) * iv, rows = [], t;
+    if (start != null) for (t = Math.ceil(start / iv) * iv; t <= end && rows.length < limit; t += iv) rows.push(t); else { for (t = end; rows.length < limit; t -= iv) rows.push(t); rows.reverse(); }
+    if (/klines/.test(url)) return rows.map(function (t) {
+        var h = -1, l = 1e9, c = 0, v = 0; for (var m = t; m < Math.min(t + iv, now); m += MIN) { var p = 100 + (m / MIN * 7 % 23) / 10; h = Math.max(h, p); l = Math.min(l, p); c = p; v += 1; }
+        if (!v) { h = l = c = 100; }
+        return [t, String(c), String(h), String(l), String(c), String(v)];
+    });
+    return rows.map(function (t) { return { timestamp: t, sumOpenInterest: String(1000 + t / P % 17) }; });
+}
+function lmCtx(answer) {
+    var src = load.read('flow.js'), a = src.indexOf('// The rows behind the model'), b = src.indexOf('// Funding rate: past fundings', a);
     if (a < 0 || b < 0) throw new Error('marker not found in flow.js');
-    var now = Date.UTC(2026, 11, 22, 9), timers = [], gets = [], feat = null, sym = 'BTCUSDT', model = [], own = null;
+    var now = START, timers = [], gets = [], toasts = [], feat = null, sym = 'BTCUSDT', model = [], own = null;
     var ctx = {
-        Math: Math, Promise: Promise, Infinity: Infinity, Object: Object,
-        Date: { now: function () { return now; } },
-        document: { hidden: false },
-        setTimeout: function (fn, ms) { var t = { fn: fn, at: now + ms, id: timers.length + 1, on: true }; timers.push(t); return t.id; },
+        Math: Math, Promise: Promise, Infinity: Infinity, Object: Object, isFinite: isFinite,
+        Date: { now: function () { return now; } }, document: { hidden: false },
+        setTimeout: function (fn, ms) { timers.push({ fn: fn, at: now + ms, on: true }); return timers.length; },
         clearTimeout: function (id) { if (timers[id - 1]) timers[id - 1].on = false; },
-        FAPI: 'https://fapi.binance.com',
-        lmap: { levels: [], seq: 0, timer: null, off: null, ready: false },
-        getJson: function (url) { gets.push(url); if (serve) return new Promise(function (ok) { ok(serve(url, now)); }); return Promise.resolve(/klines/.test(url) ? [[now - 3600000, '1', '2', '0.5', '1.5']] : [{ timestamp: now - 3600000, sumOpenInterest: '1', sumOpenInterestValue: '1', longAccount: '0.5' }]); },
+        FAPI: 'https://fapi.binance.com', lmap: { levels: [], seq: 0, timer: null, off: null },
+        getJson: function (url) { gets.push(url); return new Promise(function (ok) { ok((answer || serve)(url, now)); }); },
         sharedJson: function (url) { return ctx.getJson(url); },
-        modelLiq: function (oiRows, kl, ls) { model.push({ oi: oiRows, kl: kl, ls: ls }); return [{ price: 100, L: 1, S: 0 }]; },
-        paintLiqMap: function () {},
-        CF: { liveBars: function (s, iv, n) { return own && s === sym && iv === '1h' && n === 500 ? own : null; }, symbol: function () { return sym; }, active: function () { return true; }, redraw: function () {}, toast: function () {}, layer: function () { return function () {}; },
-              registerFeature: function (k, d) { if (k === 'liqmap') feat = d; } }
+        modelLiq: function (bars) { model.push(bars); return [{ price: 100, L: 1, S: 0 }]; }, paintLiqMap: function () {},
+        CF: { liveBars: function (s, iv, n) { return own && s === sym && iv === own.iv ? own.cs.slice(-n) : null; }, symbol: function () { return sym; }, active: function () { return ctx.shown; }, redraw: function () {},
+              toast: function (t) { toasts.push(t); }, layer: function () { return function () {}; }, registerFeature: function (k, d) { if (k === 'liqmap') feat = d; } }, shown: true
     };
     vm.createContext(ctx);
     var kb = src.indexOf('function keepBox('), ke = src.indexOf('\nfunction fmtUsd', kb);
     vm.runInContext(src.slice(kb, ke) + '\n' + src.slice(a, b), ctx);
     return {
-        feat: feat, gets: gets, lmap: ctx.lmap, model: model, setSym: function (s) { sym = s; }, setOwn: function (o) { own = o; },
+        ctx: ctx, feat: feat, gets: gets, lmap: ctx.lmap, model: model, toasts: toasts, timers: timers, setSym: function (s) { sym = s; }, setOwn: function (o) { own = o; },
         get now() { return now; }, set now(v) { now = v; },
         run: async function (ms) {
             var end = now + ms;
             for (;;) {
-                await new Promise(function (r) { setImmediate(r); });
+                for (var i = 0; i < 4; i++) await new Promise(function (r) { setImmediate(r); });
                 var due = timers.filter(function (t) { return t.on && t.at <= end; }).sort(function (x, y) { return x.at - y.at; });
                 if (!due.length) break;
                 due[0].on = false; now = due[0].at; due[0].fn();
@@ -42,105 +51,74 @@ function lmCtx(serve) {
         }
     };
 }
+function plain(x) { return JSON.parse(JSON.stringify(x)); }
 
-test('back to the app within 10 minutes: the model is drawn again with no download', async function () {
-    var m = lmCtx();
-    m.feat.start(); await m.run(0);
-    assert.equal(m.gets.length, 3);
-    for (var i = 0; i < 4; i++) { m.feat.stop(); await m.run(60000); m.feat.start(); await m.run(0); }   // four quick returns
-    assert.equal(m.gets.length, 3);
-    assert.equal(m.lmap.levels.length, 1, 'drawn from the kept model');
-    await m.run(6 * 60000 + 1000);                                    // 10 minutes after the download: refreshed once
-    assert.equal(m.gets.length, 6);
-    await m.run(10 * 60000);
-    assert.equal(m.gets.length, 9, 'then every 10 minutes as before');
+test('the first model: 500 hours, the newest of them in 5-minute bars, each with the open interest at both its ends', async function () {
+    var m = lmCtx(); m.feat.start(); await m.run(0);
+    assert.equal(m.gets.length, 4); m.gets.forEach(function (u) { assert.match(u, /limit=500$/); });
+    var b = m.model[0], fine = b.filter(function (x) { return x.sec === 300; });
+    assert.ok(fine.length > 480 && b.length > 900, b.length + ' / ' + fine.length);
+    for (var i = 1; i < b.length; i++) assert.equal(b[i].t, b[i - 1].t + b[i - 1].sec, 'no hole and no overlap at ' + i);
+    b.slice(0, -1).forEach(function (x) { assert.equal(x.a, 1000 + x.t * 1000 / P % 17); assert.equal(x.b, 1000 + (x.t + x.sec) * 1000 / P % 17); });
+    var z = b[b.length - 1]; assert.equal(z.a, z.b, 'the open candle has no closing sample yet: it opens nothing');
 });
-
-test('an older model, or another coin, is downloaded at once', async function () {
-    var m = lmCtx();
-    m.feat.start(); await m.run(0); m.feat.stop();
-    await m.run(11 * 60000);
-    m.feat.start(); await m.run(0);
-    assert.equal(m.gets.length, 6);
-    m.feat.stop(); m.setSym('ETHUSDT'); m.feat.start(); await m.run(0);
-    assert.equal(m.gets.length, 9);
-    assert.ok(/ETHUSDT/.test(m.gets[8]));
-});
-
-test('the chart on 1h: its own last 500 hours are used, only OI and the long / short ratio are downloaded', async function () {
-    var m = lmCtx(), H = 3600, t0 = Math.floor(m.now / 1000 / H) * H - 499 * H, cs = [];
-    for (var i = 0; i < 500; i++) cs.push({ time: t0 + i * H, open: 1, high: 2, low: 0.5, close: 1.5 });
-    m.setOwn(cs);
-    m.feat.start(); await m.run(0);
-    assert.equal(m.gets.length, 2);
-    assert.ok(m.gets.every(function (u) { return !/klines/.test(u); }), 'no candle download');
-    assert.equal(m.lmap.levels.length, 1);
-    m.setOwn(null); m.feat.stop(); await m.run(11 * 60000); m.feat.start(); await m.run(0);   // on another interval: asked as before
-    assert.equal(m.gets.length, 5);
-    assert.ok(m.gets.slice(2).some(function (u) { return /klines/.test(u); }));
-});
-
-test('back and forth between coins: each one\'s model younger than 10 minutes is drawn again with no download', async function () {
-    var m = lmCtx();
-    m.feat.start(); await m.run(0);                                   // BTC
-    m.feat.stop(); m.setSym('ETHUSDT'); m.feat.start(); await m.run(0);
-    assert.equal(m.gets.length, 6);
-    for (var i = 0; i < 3; i++) {
-        m.feat.stop(); m.setSym('BTCUSDT'); m.feat.start(); await m.run(30000);
-        m.feat.stop(); m.setSym('ETHUSDT'); m.feat.start(); await m.run(30000);
-    }
-    assert.equal(m.gets.length, 6, 'six switches, no download');
-    assert.equal(m.lmap.levels.length, 1);
-});
-
-// Binance: one row per closed hour (the open hour too for candles), the newest `limit`, from startTime on when given
-function hourly(url, nowMs) {
-    var u = new URL(url), q = u.searchParams, limit = +q.get('limit'), start = q.get('startTime') ? +q.get('startTime') : null;
-    var kl = /klines/.test(url), H = 3600000, end = Math.floor(nowMs / H) * H - (kl ? 0 : H), rows = [];
-    for (var t = end; rows.length < (start == null ? limit : 1e9) && t >= (start == null ? 0 : start); t -= H) rows.push(t);
-    rows.reverse(); if (start != null) rows = rows.slice(0, limit);
-    var g = function (t) { return 100 + (t / H % 13) + (t === end ? nowMs / 1e9 % 1 : 0); };    // the open hour changes
-    return rows.map(function (t) {
-        return kl ? [t, String(g(t)), String(g(t) + 2), String(g(t) - 2), String(g(t) + 1)]
-            : { timestamp: t, sumOpenInterest: String(1000 + t / H % 17), sumOpenInterestValue: String(9e4 + t / H % 11), longAccount: String(0.5 + (t / H % 5) / 100) };
-    });
-}
-test('the 10-minute refresh asks only for the hours since the newest kept one and builds the same model as a full download', async function () {
-    var m = lmCtx(hourly);
-    m.feat.start(); await m.run(0);
-    assert.equal(m.gets.length, 3);
-    m.gets.forEach(function (u) { assert.match(u, /limit=500$/); });
-    for (var i = 0; i < 9; i++) {                                     // 90 minutes of refreshes, across hour boundaries
-        var before = m.gets.length;
-        await m.run(10 * 60000);
-        var tails = m.gets.slice(before);
-        assert.equal(tails.length, 3);
+test('refreshed shortly after each 5-minute sample, by the few new rows only, and the bars equal a whole download', async function () {
+    var m = lmCtx(); m.feat.start(); await m.run(0);
+    for (var i = 0; i < 30; i++) {
+        var n = m.gets.length; await m.run(P);
+        var tails = m.gets.slice(n); assert.equal(tails.length, 2);
         tails.forEach(function (u) { assert.match(u, /startTime=\d+/); assert.ok(+/limit=(\d+)/.exec(u)[1] <= 4, u); });
     }
-    var got = m.model[m.model.length - 1];
-    // what the full answer gives at this moment
-    var full = lmCtx(hourly); full.now = m.now; full.feat.start(); await full.run(0);
-    var want = full.model[0];
-    assert.ok(got.oi.length >= 499);
-    assert.deepEqual(JSON.parse(JSON.stringify(got)), JSON.parse(JSON.stringify(want)));
+    var got = plain(m.model[m.model.length - 1]), full = lmCtx();
+    full.now = Math.floor((m.now - 20000) / P) * P + 20000; full.feat.start(); await full.run(0);
+    var want = plain(full.model[0]), from = want.filter(function (b) { return b.sec === 300; })[0].t;
+    assert.deepEqual(got.filter(function (b) { return b.t >= from; }), want.filter(function (b) { return b.t >= from; }));
 });
-
-test('a failed long / short ratio refresh builds the model without it, as before, and the next refresh still asks only for the new hours', async function () {
-    var fail = false, m = lmCtx(function (url, now) { if (fail && /globalLongShort/.test(url)) throw new Error('timeout'); return hourly(url, now); });
+test('a long session stays bounded: old 5-minute bars become hours', async function () {
+    var m = lmCtx(); m.feat.start(); await m.run(0); await m.run(9 * H);
+    var b = m.model[m.model.length - 1], fine = b.filter(function (x) { return x.sec === 300; }).length;
+    assert.ok(fine <= 512 && b.length <= 1012, fine + ' / ' + b.length);
+    for (var i = 1; i < b.length; i++) assert.equal(b[i].t, b[i - 1].t + b[i - 1].sec);
+    b.slice(0, -1).forEach(function (x) { assert.equal(x.a, 1000 + x.t * 1000 / P % 17); assert.equal(x.b, 1000 + (x.t + x.sec) * 1000 / P % 17); });
+});
+test('back to the app before the next sample: drawn again with no request; later only the missing rows', async function () {
+    var m = lmCtx(); m.feat.start(); await m.run(0);
+    for (var i = 0; i < 3; i++) { m.feat.stop(); await m.run(MIN / 2); m.feat.start(); await m.run(0); }
+    assert.equal(m.gets.length, 4); assert.equal(m.lmap.levels.length, 1, 'drawn from the kept model');
+    m.feat.stop(); await m.run(3 * H); assert.equal(m.gets.length, 4, 'nothing while it is off');
     m.feat.start(); await m.run(0);
-    fail = true; await m.run(10 * 60000);
-    assert.ok(m.model[1].ls.every(function (v) { return v === null; }));
-    fail = false; var before = m.gets.length; await m.run(10 * 60000);
-    m.gets.slice(before).forEach(function (u) { assert.match(u, /startTime=/); });
-    assert.equal(m.model[2].ls.filter(function (v) { return v !== null; }).length, m.model[2].oi.length);
-    assert.ok(m.model[2].oi.length >= 499);
+    assert.equal(m.gets.length, 6); m.gets.slice(4).forEach(function (u) { assert.match(u, /startTime=/); });
+    m.feat.stop(); await m.run(48 * H); m.feat.start(); await m.run(0);
+    assert.equal(m.gets.length, 10, 'two days away: whole again');
 });
-
+test('hidden or another tab: no request, and off leaves no timer', async function () {
+    var m = lmCtx(); m.feat.start(); await m.run(0);
+    m.ctx.document.hidden = true; await m.run(H); assert.equal(m.gets.length, 4);
+    m.ctx.document.hidden = false; m.ctx.shown = false; await m.run(H); assert.equal(m.gets.length, 4);
+    m.feat.stop(); assert.equal(m.timers.filter(function (t) { return t.on; }).length, 0);
+});
+test('another coin has its own rows, and coming back to the first one uses the kept ones', async function () {
+    var m = lmCtx(); m.feat.start(); await m.run(0);
+    m.feat.stop(); m.setSym('ETHUSDT'); m.feat.start(); await m.run(0);
+    assert.equal(m.gets.length, 8); assert.ok(m.gets.slice(4).every(function (u) { return /ETHUSDT/.test(u); }));
+    m.feat.stop(); m.setSym('BTCUSDT'); m.feat.start(); await m.run(0);
+    assert.equal(m.gets.length, 8);
+});
+test('a 5m or 1h chart: its own candles are used, only open interest is asked', async function () {
+    var m = lmCtx(), cs = []; for (var i = 499; i >= 0; i--) cs.push({ time: Math.floor(START / P) * 300 - i * 300, open: 1, high: 2, low: 0.5, close: 1.5, volume: 3 });
+    m.setOwn({ iv: '5m', cs: cs }); m.feat.start(); await m.run(0);
+    assert.equal(m.gets.filter(function (u) { return /interval=5m/.test(u); }).length, 0); assert.equal(m.gets.length, 3);
+    assert.equal(m.model[0][m.model[0].length - 1].h, 2);
+});
+test('a failed refresh keeps the drawn map, says so once and asks again at the next sample', async function () {
+    var fail = false, m = lmCtx(function (u, now) { if (fail) throw new Error('timeout'); return serve(u, now); });
+    m.feat.start(); await m.run(0); fail = true; await m.run(3 * P);
+    assert.equal(m.toasts.length, 1); assert.equal(m.lmap.levels.length, 1); assert.equal(m.model.length, 1);
+    fail = false; await m.run(P); assert.equal(m.model.length, 2);
+});
 test('a refreshed model drops the sweep and ranking worked out for the one before it', async function () {
-    var m = lmCtx();
-    m.feat.start(); await m.run(0);
+    var m = lmCtx(); m.feat.start(); await m.run(0);
     m.lmap.swKey = (m.lmap.seq + 1) + '|100|100'; m.lmap.swRes = [{ price: 1, L: 1, S: 0 }]; m.lmap.hotCache = { k: 'old' };   // a paint during the refresh
-    await m.run(10 * 60000 + 1000);
-    assert.equal(m.gets.length, 6, 'refreshed');
+    await m.run(P);
     assert.equal(m.lmap.swKey, null); assert.equal(m.lmap.swRes, null); assert.equal(m.lmap.hotCache, null);
 });

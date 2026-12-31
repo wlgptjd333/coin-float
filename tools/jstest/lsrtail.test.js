@@ -80,16 +80,6 @@ test('a 30-day-old row leaves as it would from a full answer', async function ()
     assert.equal(m.c.lsr.acc[m.c.lsr.acc.length - 1].t, end);
 });
 
-test('the first download is the shared one: the liquidation map asking for the same hours at the same moment reuses it', function () {
-    var src = load.read('flow.js'), a = src.indexOf('function lsrLoad()'), b = src.indexOf('function lsrAt(', a);
-    var lm = src.slice(src.indexOf('function loadLiqMap()'), src.indexOf('var LMAP_MS'));
-    assert.match(src.slice(a, b), /sharedJson\(url \+ '&limit=' \+ LSR_ROWS\)/);
-    // the same URL as the liquidation map's own (period 1h, 500 rows)
-    assert.match(lm, /lmRows\(raw\.ls, FAPI \+ '\/futures\/data\/globalLongShortAccountRatio\?symbol=' \+ sym \+ '&period=1h', sharedJson,/);
-    assert.match(lm, /full\(url \+ '&limit=' \+ LM_ROWS\)/);
-    assert.match(lm, /var LM_ROWS = 500\b/);
-});
-
 test('back on the pane: the kept rows are drawn at once, and only what is missing is asked for', async function () {
     var m = ctx();
     m.c.feature.start(); await flush();

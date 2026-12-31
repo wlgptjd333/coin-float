@@ -81,7 +81,7 @@ function liqLabelXs(other) {
         lmap: { seq: 1 }, lastPrice: function () { return 100; }, tag: function (ctx, text, x) { xs.push(x); }, fmtAmt: String, LIQ_COL: '#38BDF8',
         Math: Math, Map: Map, Set: Set, isFinite: isFinite };
     vm.createContext(g);
-    vm.runInContext(cut(src, 'function lmBarCol(', '// The model is rebuilt') + cut(src, 'function lmPick(', 'function loadLiqMap('), g);
+    vm.runInContext(cut(src, 'function lmBarCol(', '// The model is rebuilt') + cut(src, 'function lmPick(', '// The rows behind the model'), g);
     var levels = []; for (var i = 0; i < 10; i++) levels.push({ price: 60 + i * 10, L: i < 4 ? 10 + i : 0, S: i >= 4 ? 20 - i : 0 });
     g.paintLiqLevels(canvas(xs), 400, 400, levels);
     return xs;
