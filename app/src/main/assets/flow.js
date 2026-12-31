@@ -157,7 +157,7 @@ CF.defineSettings('liqmap', {
     fields: [
         { k: 'side', t: 'sel', label: '위치', def: 'right', opts: [['left', '왼쪽'], ['right', '오른쪽']] },
         { k: 'mode', t: 'sel', label: '보이기', def: 'top', opts: [['all', '전체 분포'], ['top', '큰 구간만']] },
-        { k: 'count', t: 'range', label: '막대 개수', def: 12, min: 3, max: 30, step: 1, unit: '개', showIf: function (c) { return c.mode === 'top'; } },
+        { k: 'count', t: 'range', label: '최대 막대 개수', def: 12, min: 2, max: 12, step: 1, unit: '개', showIf: function (c) { return c.mode === 'top'; } },
         { k: 'palette', t: 'sel', label: '막대 색 구성', def: 'dual', opts: [['cyan', 'Ice Cyan'], ['dual', 'Cyan · Amber'], ['amber', 'Amber'], ['custom', '직접 지정']] },
         { k: 'color', t: 'color', label: '막대 색', def: '#38BDF8', showIf: function (c) { return c.palette === 'custom'; } },
         { k: 'barW', t: 'range', label: '막대 최대 길이', def: 14, min: 10, max: 50, step: 1, unit: '%' },
@@ -2013,45 +2013,54 @@ CF.registerFeature('heat', {
 // =====================================================================================================
 // Estimated liquidation map (a model, not exchange data). Every contract has one long and one short, so what a candle
 // adds to the open interest opens the same amount on both sides, spread over the prices the candle traded at.
-// Each side is laid out over a range of liquidation distances (a bell curve on a log scale around LM.mid: 4 % away is
-// about 25x), not over a handful of round leverages. Kept are only the parts no later candle has reached, less what has
-// closed since: both come from one pass from the newest candle back, which carries the lowest low, the highest high and
-// the share still open, so the work is candles x distances however many price levels there are.
-// Numbers and tests: tools/backtest/liqmap.js.
+// Each side is laid out over a range of liquidation distances: a bell curve on a log scale around LM.mid, LM.round of it
+// gathered around the leverages people pick (LM.lev, less the maintenance margin LM.mmr). Open interest also changes hands
+// without growing: a share of the volume (LM.turn at 5 % distance) counts as positions closed and others opened at that
+// price, the more the closer the liquidation (LM.fast: high leverage is held for hours, low leverage for weeks).
+// Kept are only the parts no later candle has reached, less what has closed since: both come from one pass from the newest
+// candle back, which carries the lowest low, the highest high and each distance's share still open, so the work is
+// candles x distances however many price levels there are.
+// The numbers are the ones that fit real liquidations best (tools/backtest/liqreal.js, results-2026-12-31-liqreal.txt).
+// Until 1.99.163 the bell sat at 4 %: per price step that is most right next to the price and less with every step away,
+// a staircase whatever the open interest did (user, 2026-12-31), with 1.4 to 4 times too little further than 8 % away.
 // =====================================================================================================
-var LM = { step: 0.0015, reach: 0.5, mid: 0.04, spread: 1.6, near: 0.0045, far: 0.32, bands: 14 };
+var LM = { step: 0.0015, reach: 0.7, mid: 0.3, spread: 1.6, near: 0.0045, far: 0.5, bands: 40, turn: 0.02, fast: 1.5, lev: [2, 3, 5, 10, 20, 25, 50, 75, 100], round: 0.6, blur: 0.1, mmr: 0.005 };
 // the distance bands: { a, b: from / to (share of the entry price), w: share of the positions }, the shares adding up to 1
 function lmBands() {
-    var out = [], q = Math.pow(LM.far / LM.near, 1 / LM.bands), sum = 0;
+    var out = [], q = Math.pow(LM.far / LM.near, 1 / LM.bands), sum = 0, sumR = 0;
+    function bell(d, mid, spread) { var z = Math.log(d / mid) / spread; return Math.exp(-z * z / 2); }
     for (var j = 0; j < LM.bands; j++) {
-        var a = LM.near * Math.pow(q, j), z = Math.log(a * Math.sqrt(q) / LM.mid) / LM.spread, w = Math.exp(-z * z / 2);
-        out.push({ a: a, b: a * q, w: w }); sum += w;
+        var a = LM.near * Math.pow(q, j), m = a * Math.sqrt(q), w = bell(m, LM.mid, LM.spread), r = 0;
+        LM.lev.forEach(function (x) { var d = 1 / x - LM.mmr; r += bell(d, LM.mid, LM.spread) * bell(m, d, LM.blur); });
+        out.push({ a: a, b: a * q, w: w, r: r, t: LM.turn * Math.pow(0.05 / m, LM.fast) }); sum += w; sumR += r;
     }
-    out.forEach(function (o) { o.w /= sum; });
+    out.forEach(function (o) { o.w = (1 - LM.round) * o.w / sum + LM.round * o.r / sumR; });
     return out;
 }
-// bars: oldest first, { h, l, c, a / b (open interest at its start / end, coins) }
+// bars: oldest first, { h, l, c, v (volume, coins), a / b (open interest at its start / end, coins) }
 function modelLiq(bars) {
     var n = bars.length; if (n < 3) return [];
     var st = LM.step, half = Math.ceil(LM.reach / st), N = 2 * half + 1, base = Math.log(bars[n - 1].c) - (half + 0.5) * st;
     // per side: what starts (+) and ends (-) at each price step; a running sum turns it into amounts
     var part = [new Float64Array(N + 2), new Float64Array(N + 2)], run = [new Float64Array(N + 2), new Float64Array(N + 2)];
-    var bands = lmBands().map(function (o) { return { w: o.w, l0: Math.log(1 - o.b) / st, l1: Math.log(1 - o.a) / st, s0: Math.log(1 + o.a) / st, s1: Math.log(1 + o.b) / st }; }), J = bands.length;
+    var bands = lmBands().map(function (o) { return { w: o.w, t: o.t, open: 1, l0: Math.log(1 - o.b) / st, l1: Math.log(1 - o.a) / st, s0: Math.log(1 + o.a) / st, s1: Math.log(1 + o.b) / st }; }), J = bands.length;
     function at(p) { return (Math.log(p) - base) / st; }
     function edge(s, x, d) { if (x >= N) return; if (x < 0) x = 0; var q = Math.floor(x); part[s][q] += d * (1 - x + q); run[s][q + 1] += d; }
     function put(s, x0, x1, m) { if (x1 > x0) { edge(s, x0, m); edge(s, x1, -m); } }
-    var lo = Infinity, hi = -Infinity, open = 1;                              // after the bar: lowest low, highest high, share still open
-    for (var i = n - 1; i >= 0; i--) {
-        var b = bars[i], add = Math.max(0, b.b - b.a) * open;
-        if (add > 0) {
+    var lo = Infinity, hi = -Infinity;                                        // after the bar: lowest low, highest high, share still open
+    for (var i = n - 1, j; i >= 0; i--) {
+        var b = bars[i], up = Math.max(0, b.b - b.a), shrunk = b.a > 0 ? Math.max(0.1, Math.min(1, b.b / b.a)) : 1, vol = b.a > 0 ? (b.v || 0) / b.a : 0;
+        for (j = 0; j < J; j++) bands[j].kept = Math.exp(-bands[j].t * vol);      // of what was open before, not replaced by the turnover
+        if (up > 0 || vol > 0) {
             var x0 = at(b.l), x1 = at(b.h), cutL = at(Math.min(lo, b.c)), cutH = at(Math.max(hi, b.c));
-            for (var j = 0; j < J; j++) {
-                var d = bands[j], l0 = x0 + d.l0, l1 = x1 + d.l1, s0 = x0 + d.s0, s1 = x1 + d.s1, m = add * d.w;
+            for (j = 0; j < J; j++) {
+                var d = bands[j], l0 = x0 + d.l0, l1 = x1 + d.l1, s0 = x0 + d.s0, s1 = x1 + d.s1, m = (up + b.a * (1 - d.kept)) * d.open * d.w;
                 put(0, l0, Math.min(l1, cutL), m / (l1 - l0));
                 put(1, Math.max(s0, cutH), s1, m / (s1 - s0));
             }
         }
-        if (b.a > b.b) open *= b.b / b.a;                                      // closed: the same share of everything opened before
+        // closed (what the open interest lost, and what the turnover replaced): the same share of everything opened before
+        for (j = 0; j < J; j++) bands[j].open *= shrunk * bands[j].kept;
         if (b.l < lo) lo = b.l;
         if (b.h > hi) hi = b.h;
     }
@@ -2122,6 +2131,31 @@ function lmPick(up, down, n, gap, yOf) {
     add(up.concat(down).sort(function (a, b) { return val(b) - val(a); }), n);
     return hot;
 }
+// The levels where the amounts pile up: higher than everything within 14 px and 4 steps on their side of the price. By size
+// alone the rows next to one pile filled the places, and the bars read as a staircase falling away from the price (user,
+// 2026-12-31). levels: by price, those off the screen too, so that the edge of the screen makes no pile of its own.
+function lmPeaks(levels, px, yOf) {
+    var n = levels.length, y = levels.map(function (c) { return yOf(c.price); }), val = function (i) { return levels[i].L + levels[i].S; };
+    return levels.filter(function (c, i) {
+        if (y[i] == null) return false;
+        for (var d = -1; d <= 1; d += 2) for (var k = 1, j = i + d; j >= 0 && j < n && (levels[j].price >= px) === (c.price >= px); k++, j += d) {
+            if (y[j] == null || k > 4 && Math.abs(y[j] - y[i]) > 14) break;
+            if (d < 0 ? val(j) >= val(i) : val(j) > val(i)) return false;
+        }
+        return true;
+    });
+}
+// the whole shape behind the bars, one soft area a side. sides: longs / shorts, [{ y, v, c }] by price
+function lmShape(ctx, sides, cfg, max, maxW, w, R) {
+    sides.forEach(function (pts) {
+        if (pts.length < 2) return;
+        var raw = lmBarCol(cfg, pts[0].c), at = function (v) { return R ? w - v / max * maxW : v / max * maxW; };
+        ctx.fillStyle = CF.hexA(CF.C.light && CF.lineInk ? CF.lineInk(raw) : raw, cfg.opacity / 100 * 0.42);
+        ctx.beginPath(); ctx.moveTo(at(0), pts[0].y);
+        pts.forEach(function (q) { ctx.lineTo(at(q.v), q.y); });
+        ctx.lineTo(at(0), pts[pts.length - 1].y); ctx.closePath(); ctx.fill();
+    });
+}
 function paintLiqLevels(ctx, w, h, levels) {
     if (!levels.length) return;
     var cfg = CF.S('liqmap'), pTop = CF.priceAt(0), pBot = CF.priceAt(h); if (pTop == null || pBot == null) return;
@@ -2139,8 +2173,12 @@ function paintLiqLevels(ctx, w, h, levels) {
             if (lc.price <= pTop && lc.price >= pBot) { vis.push(lc); var lv0 = lc.L + lc.S; if (lv0 > max) max = lv0; }
         }
         var byVal = function (a, b) { return (b.L + b.S) - (a.L + a.S); };
-        var upC = vis.filter(function (c) { return c.price >= curPx; }).sort(byVal);
-        var dnC = vis.filter(function (c) { return c.price < curPx; }).sort(byVal);
+        var piles = lmPeaks(levels, curPx, CF.yOf).filter(function (c) { return c.price <= pTop && c.price >= pBot && c.L + c.S >= max * 0.1; });
+        var upC = piles.filter(function (c) { return c.price >= curPx; }).sort(byVal);
+        var dnC = piles.filter(function (c) { return c.price < curPx; }).sort(byVal);
+        // zoomed in, the top of a pile can be off the screen: then the biggest row in view stands for that side
+        if (!upC.length) upC = vis.filter(function (c) { return c.price >= curPx; }).sort(byVal).slice(0, 1);
+        if (!dnC.length) dnC = vis.filter(function (c) { return c.price < curPx; }).sort(byVal).slice(0, 1);
         var hotRank = new Map(), hot = lmPick(upC, dnC, cfg.mode === 'top' ? cfg.count : cfg.labels ? cfg.labelN : 6, cfg.mode === 'top' ? 10 : 16, CF.yOf);
         // the brightest look is for the 4 biggest at most: the amounts of a spread-out model lie close together, and by
         // their size alone most of the bars would shine
@@ -2150,10 +2188,17 @@ function paintLiqLevels(ctx, w, h, levels) {
         });
         // the amounts: the biggest of those, again with both sides
         var inHot = function (c) { return hot.has(c); };
-        hc = lmap.hotCache = { k: hk, vis: vis, max: max, hot: hot, hotRank: hotRank, named: cfg.labels ? lmPick(upC.filter(inHot), dnC.filter(inHot), cfg.labelN, 16, CF.yOf) : null };
+        var sides = [[], []];                                                  // and one row past each edge of the screen: the shape runs off it
+        levels.forEach(function (c, i) {
+            var a = levels[i - 1], b = levels[i + 1], inV = function (q) { return q && q.price <= pTop && q.price >= pBot; };
+            if (!inV(c) && !inV(a) && !inV(b) && !(b && c.price < pBot && b.price > pTop) && !(a && a.price < pBot && c.price > pTop)) return;
+            var y = CF.yOf(c.price); if (y != null) sides[c.S >= c.L ? 1 : 0].push({ y: y, v: Math.min(max, c.L + c.S), c: c });
+        });
+        hc = lmap.hotCache = { k: hk, vis: vis, sides: sides, max: max, hot: hot, hotRank: hotRank, named: cfg.labels ? lmPick(upC.filter(inHot), dnC.filter(inHot), cfg.labelN, 16, CF.yOf) : null };
     }
     var max = hc.max, vis = hc.vis, hot = hc.hot, hotRank = hc.hotRank;
     var only = cfg.mode !== 'all' ? hot : null;
+    if (only) { if (vis.length && CF.sideDrew) CF.sideDrew('liqmap', maxW); lmShape(ctx, hc.sides, cfg, max, maxW, w, R); }
     vis.forEach(function (c) {
         if (only && !only.has(c)) return;
         var y = CF.yOf(c.price), v = c.L + c.S; if (y == null || v <= 0) return;
@@ -2227,9 +2272,9 @@ function lmUrl(kind, sym, iv) {
 // the chart's own candles when it shows them (the same answer as the request), else the exchange's
 function lmCandles(sym, iv, from, limit) {
     var own = CF.liveBars && CF.liveBars(sym, iv, limit);
-    if (own) return Promise.resolve(own.map(function (c) { return { t: c.time, h: c.high, l: c.low, c: c.close }; }));
+    if (own) return Promise.resolve(own.map(function (c) { return { t: c.time, h: c.high, l: c.low, c: c.close, v: c.volume || 0 }; }));
     return getJson(lmUrl('kl', sym, iv) + (from ? '&startTime=' + from * 1000 : '') + '&limit=' + limit).then(function (rows) {
-        return lmSort(rows, function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], c: +k[4] }; });
+        return lmSort(rows, function (k) { return { t: Math.floor(k[0] / 1000), h: +k[2], l: +k[3], c: +k[4], v: +k[5] || 0 }; });
     });
 }
 function lmOis(sym, iv, from, limit) {                                         // the OI pane on the same interval asks the whole history too
@@ -2245,7 +2290,7 @@ function lmJoin(kl, ois, sec) {
     var last = 0;
     return kl.map(function (k) {
         var a = at[k.t] || last, b = at[k.t] && at[k.t + sec] || a; last = b;
-        return { t: k.t, sec: sec, h: k.h, l: k.l, c: k.c, a: a, b: b, done: at[k.t] > 0 && at[k.t + sec] > 0 };
+        return { t: k.t, sec: sec, h: k.h, l: k.l, c: k.c, v: k.v, a: a, b: b, done: at[k.t] > 0 && at[k.t + sec] > 0 };
     });
 }
 // 5-minute bars older than the kept span become hours, so a long session needs no hourly request
@@ -2256,8 +2301,8 @@ function lmFold(bars) {
         var h = Math.floor(f[0].t / 3600), o = null;
         while (f.length && Math.floor(f[0].t / 3600) === h) {
             var b = f.shift();
-            if (!o) o = { t: b.t, sec: 3600, h: b.h, l: b.l, c: b.c, a: b.a, b: b.b };
-            else { o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; o.b = b.b; }
+            if (!o) o = { t: b.t, sec: 3600, h: b.h, l: b.l, c: b.c, v: b.v, a: b.a, b: b.b };
+            else { o.v += b.v; o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.c = b.c; o.b = b.b; }
         }
         out.push(o);
     }
@@ -2560,5 +2605,5 @@ CF.registerFeature('lsr', {
     }
 });
 
-window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, fund: fund, fundLoad: fundLoad, lsr: lsr, lsrLoad: lsrLoad, lsrMerge: lsrMerge, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
+window.__flow = { liqCollect: liqCollect, liqGroups: liqGroups, modelLiq: modelLiq, lmPeaks: lmPeaks, Book: Book, XB: XB, Heat: Heat, oi: oi, liq: liq, lmap: lmap, lmSwept: lmSwept, lmLeft: lmLeft, lmPick: lmPick, walls: walls, fund: fund, fundLoad: fundLoad, lsr: lsr, lsrLoad: lsrLoad, lsrMerge: lsrMerge, fmtUsd: fmtUsd, bookBands: bookBands, xSock: xSock, xHub: xHub, okxCt: okxCt };
 })();

@@ -48,8 +48,8 @@ function ols(X, y) {
 var d = D.read(dir, sym), n = d.n, off = (12 - (d.t0 / 300000) % 12) % 12, seed = 11;
 function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
 function agg(i, len, end) { // bars [i, i+len) but nothing after `end` (exclusive)
-    var h = -1, l = Infinity, e = Math.min(i + len, end); for (var k = i; k < e; k++) { if (d.h[k] > h) h = d.h[k]; if (d.l[k] < l) l = d.l[k]; }
-    return { h: h, l: l, c: d.c[e - 1], a: d.oi[i], b: d.oi[e] };        // e <= snapshot index, whose sample is known
+    var h = -1, l = Infinity, v = 0, e = Math.min(i + len, end); for (var k = i; k < e; k++) { v += d.v[k]; if (d.h[k] > h) h = d.h[k]; if (d.l[k] < l) l = d.l[k]; }
+    return { h: h, l: l, c: d.c[e - 1], v: v, a: d.oi[i], b: d.oi[e] };        // e <= snapshot index, whose sample is known
 }
 var H1 = []; for (var q = off; q + 12 < n; q += 12) H1.push(agg(q, 12, n));       // full hours; index (i-off)/12
 function rowsNew(s, res) { // s = snapshot index (its OI sample known, bars before s known)
@@ -59,7 +59,7 @@ function rowsNew(s, res) { // s = snapshot index (its OI sample known, bars befo
     return out;
 }
 function placebo(rows, s, res) { // sizes of a week earlier on today's prices
-    var p = rowsNew(s - 2016, res), r = rows.length, m = p.length; return rows.map(function (x, i) { var y = p[m - r + i] || p[0], k = x.a / y.a; return { h: x.h, l: x.l, c: x.c, a: x.a, b: y.b * k }; });
+    var p = rowsNew(s - 2016, res), r = rows.length, m = p.length; return rows.map(function (x, i) { var y = p[m - r + i] || p[0], k = x.a / y.a; return { h: x.h, l: x.l, c: x.c, v: y.v * k, a: x.a, b: y.b * k }; });
 }
 function rowsOld(s) { var h0 = Math.floor((s - off) / 12), oi = [], kl = []; for (var k = h0 - 499; k <= h0; k++) { oi.push({ coin: d.oi[off + k * 12] }); kl.push(k === h0 ? agg(off + k * 12, 12, s) : H1[k]); } return { oi: oi, kl: kl }; }
 function prof(cells) { // both models answer price cells in dollars; the mass between two prices, a cell at its middle
@@ -69,8 +69,7 @@ function prof(cells) { // both models answer price cells in dollars; the mass be
     return function (sd, a, b) { return b > a ? cu[sd][at(b)] - cu[sd][at(a)] : 0; };
 }
 var V = [{ name: 'old' }, { name: 'new' }, { name: 'old, sham', sham: true }, { name: 'new, sham', sham: true }].concat(process.argv[4] === 'all' ? [
-    { name: 'hours only', res: 0 }, { name: '15m', res: 3 }, { name: 'mid 3 %', set: { mid: 0.03 } }, { name: 'mid 5 %', set: { mid: 0.05 } },
-    { name: 'spread 1.2', set: { spread: 1.2 } }, { name: 'spread 2.2', set: { spread: 2.2 } }
+    { name: '1.99.160', set: { mid: 0.04, spread: 1.6, turn: 0, round: 0, far: 0.32, bands: 14 } }, { name: '1.99.160, sham', sham: true, set: { mid: 0.04, spread: 1.6, turn: 0, round: 0, far: 0.32, bands: 14 } }
 ] : []);
 V.forEach(function (c) { c.old = c.name.slice(0, 3) === 'old'; if (c.res == null) c.res = 1; });
 function profile(c, s) {

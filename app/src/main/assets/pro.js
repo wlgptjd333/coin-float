@@ -311,13 +311,17 @@ function briefData(sym, forceRefresh) {
         if (CF.ind.liq) d.liq = lq;
         if (CF.ind.liqmap && FL.lmap && FL.lmap.sym === sym && FL.lmap.levels && FL.lmap.levels.length) {
             var below = null, above = null, sw = FL.lmSwept ? FL.lmSwept() : null;
-            FL.lmap.levels.forEach(function (c) {
-                var lv = FL.lmLeft && sw ? FL.lmLeft(c, sw) : c;
-                if (!lv) return;
-                var dist = (c.price / last - 1) * 100;
-                if (dist < -0.2 && dist > -5 && lv.L > 0 && (!below || lv.L > below.v)) below = { p: c.price, v: lv.L, dist: dist };
-                if (dist > 0.2 && dist < 5 && lv.S > 0 && (!above || lv.S > above.v)) above = { p: c.price, v: lv.S, dist: dist };
-            });
+            var left = FL.lmLeft && sw ? FL.lmap.levels.map(function (c) { return FL.lmLeft(c, sw); }).filter(function (c) { return c.L + c.S > 0; }) : FL.lmap.levels;
+            function near(list) {                                              // the biggest of the piles the chart draws; a side without one: its biggest row
+                var b = below, a = above;
+                list.forEach(function (c) {
+                    var dist = (c.price / last - 1) * 100;
+                    if (!b && dist < -0.2 && dist > -5 && c.L > 0 && (!below || c.L > below.v)) below = { p: c.price, v: c.L, dist: dist };
+                    if (!a && dist > 0.2 && dist < 5 && c.S > 0 && (!above || c.S > above.v)) above = { p: c.price, v: c.S, dist: dist };
+                });
+            }
+            if (FL.lmPeaks) near(FL.lmPeaks(left, last, CF.yOf));
+            near(left);
             d.lmap = { below: below, above: above };
         }
         return d;

@@ -13,7 +13,7 @@ function build(dir, sym, from, to) {
         var n = new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5), 0)).getUTCDate();
         for (var d = 1; d <= n; d++) list.push('daily/metrics/' + sym + '/' + sym + '-metrics-' + mo + '-' + (d < 10 ? '0' : '') + d + '.zip');
     });
-    cp.execFileSync('xargs', ['-P', '16', '-I', '{}', 'sh', '-c', 'curl -sf --retry 3 -o "$1/$(basename "$2")" "https://data.binance.vision/data/futures/um/$2" || true', '_', raw, '{}'], { input: list.join('\n') + '\n' });
+    cp.execFileSync('xargs', ['-P', '16', '-I', '{}', 'sh', '-c', 'curl -sf --retry 3 -o "$1/$(basename "$2")" "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/futures/um/$2" || true', '_', raw, '{}'], { input: list.join('\n') + '\n' });
     var t0 = Date.UTC(+from.slice(0, 4), +from.slice(5) - 1, 1), t1 = Date.UTC(+to.slice(0, 4), +to.slice(5), 1), n = (t1 - t0) / B;
     var a = new Float64Array(n * COLS.length).fill(NaN), miss = 0;
     function rows(f, fn) {
