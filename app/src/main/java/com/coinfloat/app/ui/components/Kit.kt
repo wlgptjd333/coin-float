@@ -26,8 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +83,20 @@ fun ScreenHeader(
         // headings: TalkBack can jump from one to the next instead of reading every row
         Text(title, style = MaterialTheme.typography.headlineSmall, color = Cf.Text, modifier = Modifier.weight(1f).semantics { heading() })
         trailing()
+    }
+}
+
+/** The header of a page opened from another one: back arrow and title. */
+@Composable
+fun BackHeader(title: String, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp, top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로", tint = Cf.Text)
+        }
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = Cf.Text, modifier = Modifier.semantics { heading() })
     }
 }
 
@@ -157,7 +174,7 @@ fun ListRow(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (enabled) Cf.Text else Cf.TextFaint,
-                // two lines: at a large font size a long setting name was cut to "시세창을 누르면 …"
+                // two lines: at a large font size a long setting name was cut to "플로팅 창을 누르면 …"
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -218,6 +235,36 @@ fun SwitchRow(
         enabled = enabled,
         trailing = { CfSwitch(checked = checked, onCheckedChange = null, enabled = enabled) }
     )
+}
+
+/** A switch whose thing has its own settings page: the text side ([link] at its end) opens the page, only the switch switches. */
+@Composable
+fun LinkSwitchRow(
+    title: String,
+    link: String,
+    onOpen: () -> Unit,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        ListRow(
+            title = title,
+            modifier = Modifier.weight(1f),
+            subtitle = subtitle,
+            onClick = onOpen,
+            trailing = { Text(link, style = MaterialTheme.typography.labelLarge, color = Cf.Accent, maxLines = 1) }
+        )
+        Box(Modifier.width(1.dp).height(28.dp).background(Cf.Line))
+        Box(
+            Modifier
+                .heightIn(min = 56.dp)
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+                .semantics { contentDescription = title }
+                .padding(start = 14.dp, end = 16.dp),
+            contentAlignment = Alignment.Center
+        ) { CfSwitch(checked = checked, onCheckedChange = null) }
+    }
 }
 
 /** Compact segmented control (replaces long radio-button lists). */

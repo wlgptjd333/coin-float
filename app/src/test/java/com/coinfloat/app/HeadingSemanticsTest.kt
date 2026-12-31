@@ -30,13 +30,13 @@ class HeadingSemanticsTest {
             CoinFloatTheme {
                 Column {
                     ScreenHeader("설정")
-                    SectionLabel("시세창")
+                    SectionLabel("플로팅 창")
                     ListRow(title = "테마", onClick = {})
                 }
             }
         }
         rule.onNodeWithText("설정").assert(isHeading)
-        rule.onNodeWithText("시세창").assert(isHeading)
+        rule.onNodeWithText("플로팅 창").assert(isHeading)
         rule.onNodeWithText("테마", useUnmergedTree = true).assert(!isHeading)
     }
 }

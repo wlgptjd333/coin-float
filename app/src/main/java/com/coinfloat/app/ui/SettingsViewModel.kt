@@ -53,6 +53,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val TAB_SETTINGS = 3
         /** The full market radar, opened from home (not on the tab bar). */
         const val TAB_RADAR = 4
+        /** Everything about the floating window, opened from home and from 설정 (not on the tab bar). */
+        const val TAB_FLOATING = 5
     }
 
     private val settingsRepository = SettingsRepository.getInstance(application)
@@ -152,14 +154,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val symbols = when (_selectedTabIndex.value) {
             TAB_CHART -> listOf(_activeChartSymbol.value)
             TAB_HOME -> settings.value.selectedSymbols
-            TAB_SETTINGS -> settings.value.overlaySymbols   // the floating window's live preview
+            TAB_FLOATING -> settings.value.overlaySymbols   // the floating window's live preview
             else -> emptyList()
         }
         marketDataRepository.setAppActive(active = isAppForeground, appSymbols = symbols)
     }
 
     fun selectTab(index: Int) {
-        val tab = index.coerceIn(TAB_HOME, TAB_RADAR)
+        val tab = index.coerceIn(TAB_HOME, TAB_FLOATING)
         _selectedTabIndex.value = tab
         uiPrefs.edit().putInt("tab", tab).apply()
         publishAppActive()
@@ -352,10 +354,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 settingsRepository.updateServiceEnabled(true)
                 settingsRepository.updateOverlayVisible(true)
             }
-            if (announce) android.widget.Toast.makeText(context, "시세창을 켰어요", android.widget.Toast.LENGTH_SHORT).show()
+            if (announce) android.widget.Toast.makeText(context, "플로팅 창을 켰어요", android.widget.Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             android.util.Log.e("SettingsViewModel", "Failed to start service: ${e.message}", e)
-            android.widget.Toast.makeText(context, "시세창을 열 수 없어요", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(context, "플로팅 창을 열 수 없어요", android.widget.Toast.LENGTH_LONG).show()
         }
         startingResetJob?.cancel()
         if (started) {
@@ -384,7 +386,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             settingsRepository.updateServiceEnabled(false)
         }
-        android.widget.Toast.makeText(context, "시세창을 껐어요", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, "플로팅 창을 껐어요", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun showOverlay() {
@@ -414,7 +416,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             settingsRepository.updateOverlayVisible(true)
         }
-        android.widget.Toast.makeText(context, "시세창을 켰어요", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, "플로팅 창을 켰어요", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun onSearchQueryChanged(query: String) {
@@ -431,9 +433,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** 관심 종목 and the floating window are two lists to the user: a coin added here is not put on the window. */
     fun addSymbol(symbol: String) {
         viewModelScope.launch {
-            settingsRepository.addSymbol(symbol)
+            settingsRepository.addSymbol(symbol, onOverlay = false)
             _searchQuery.value = ""
             _searchResults.value = emptyList()
         }
@@ -460,14 +463,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { marketDataRepository.loadMarketRadar() }
     }
 
-    /** A favorite added from the chart: in the watchlist, but not on the floating window until its eye is turned on. */
+    /** A favorite added from the chart: in the watchlist, but not on the floating window until it is picked there. */
     fun addChartFavorite(symbol: String) {
         viewModelScope.launch {
             settingsRepository.addSymbol(symbol, onOverlay = false)
         }
     }
 
-    /** The eye on the home screen: whether a watchlist symbol also shows on the floating window. */
+    /** 플로팅 창 › 띄울 종목: whether a watchlist symbol also shows on the floating window. */
     fun setOnOverlay(symbol: String, shown: Boolean) {
         viewModelScope.launch {
             settingsRepository.setOnOverlay(symbol, shown)
@@ -571,8 +574,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch {
             settings.collectLatest {
-                // watchlist / window coin edits change what the home and settings screens stream
-                if (_selectedTabIndex.value == TAB_HOME || _selectedTabIndex.value == TAB_SETTINGS) publishAppActive()
+                // watchlist / window coin edits change what the home and floating window screens stream
+                if (_selectedTabIndex.value == TAB_HOME || _selectedTabIndex.value == TAB_FLOATING) publishAppActive()
             }
         }
     }

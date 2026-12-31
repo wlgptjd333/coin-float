@@ -11,7 +11,7 @@
   Android 앱 (Kotlin, Compose)                 웹 (GitHub Pages)
   ├─ 홈 · 종목 · 설정 탭                        coinfloat.byhyesung.com
   ├─ 차트 탭 ── WebView ──┐                         │
-  ├─ 플로팅 시세창 (서비스) │                         │
+  ├─ 플로팅 창 (서비스) │                         │
   └─ 알람 (앱이 꺼져도)     └──► app/src/main/assets/ ◄┘  ← 같은 파일
                                  chart.html + *.js
                                       │
@@ -43,7 +43,7 @@
 MainActivity ─► ui/SettingsScreen (탭 틀) ─┬─ 홈        ui/HomeScreen
                 ui/SettingsViewModel       ├─ 종목      ui/SymbolManagementScreen (홈에서 열림, 시장 레이더 ui/RadarScreen도)
                 (상태 · 설정 저장)          ├─ 차트      ui/TradingViewChartScreen ─ WebView(chart.html) + ChartBridge
-                                           └─ 설정      ui/SettingsScreen · DisplaySettingsScreen
+                                           └─ 설정      ui/SettingsScreen · DisplaySettingsScreen (플로팅 창 화면도: FloatingContent)
 
 overlay/FloatingOverlayService (포그라운드 서비스)
    └─ market/MarketDataRepository ─► BinanceFuturesClient · HyperliquidClient (WebSocket/REST)
@@ -53,7 +53,7 @@ overlay/FloatingOverlayService (포그라운드 서비스)
 alerts/AlertService (AlertScheduler → AlertReceiver → AlertRunner → AlertNotifier)
    └─ alerts/AlertEngine (RSI · MACD · CVD · 거래량 판정, 순수 Kotlin이라 단위 테스트됨)
 
-overlay/OverlayRestoreReceiver  업데이트 · 재부팅 뒤 시세창 복원
+overlay/OverlayRestoreReceiver  업데이트 · 재부팅 뒤 플로팅 창 복원
 settings/SettingsRepository     DataStore 저장, SettingsSync = 계정 동기화용 JSON
 sync/GoogleSignIn               Google 로그인 토큰 (Credential Manager)
 ```
@@ -93,7 +93,7 @@ sync/GoogleSignIn               Google 로그인 토큰 (Credential Manager)
 | 호가 · 청산 · 히트맵 | `flow.js` |
 | 체결 · 풋프린트 · 합산 | `orderflow.js` |
 | 자동 분석 선 | `analysis.js`, `patterns.js`, 백테스트 `tools/backtest/fair.js` |
-| 플로팅 시세창 모양 · 동작 | `overlay/OverlayView.kt`, `overlay/OverlayController.kt` |
+| 플로팅 창 모양 · 동작 | `overlay/OverlayView.kt`, `overlay/OverlayController.kt` |
 | 거래소 연결 · 재연결 | `market/*Client.kt`, 차트 쪽은 `chart.js` Data 절 |
 | 알람 규칙 | Kotlin `alerts/`(실제로 울림) + `alerts.js`(화면) |
 | 동기화되는 설정 | `cloud.js`, `sync.js`, Kotlin `settings/SettingsSync.kt` |
