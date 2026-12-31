@@ -30,7 +30,7 @@ import com.coinfloat.app.ui.theme.Cf
 enum class InfoSheet { LICENSES, PRIVACY, STABILITY, PERMISSION }
 
 // "# " starts a heading, "• " a bullet, an empty line a new paragraph (see DocText).
-const val STABILITY_HELP = """폰의 절전 기능이 시세창을 끌 수 있어요. 아래 설정을 한 번만 해 두시면 돼요.
+const val STABILITY_HELP = """폰의 절전 기능이 플로팅 창을 끌 수 있어요. 아래 설정을 한 번만 해 두시면 돼요.
 
 # 배터리 제한 없애기
 앱 정보 › 배터리 › 제한 없음
@@ -46,7 +46,7 @@ const val STABILITY_HELP = """폰의 절전 기능이 시세창을 끌 수 있�
 
 # 배터리 아끼기
 • 시세 갱신 간격이 길수록 배터리를 덜 써요.
-• 시세창을 숨기거나 화면을 끄면 시세도 받지 않아요."""
+• 플로팅 창을 숨기거나 화면을 끄면 시세도 받지 않아요."""
 
 const val PERMISSION_HELP = """'다른 앱 위에 표시' 스위치가 회색이면 이렇게 풀 수 있어요.
 
@@ -100,7 +100,7 @@ private val DOC_BODY = TextStyle(fontSize = 15.sp, lineHeight = 24.sp)
 fun InfoDialog(sheet: InfoSheet, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val (title, body) = when (sheet) {
-        InfoSheet.STABILITY -> "시세창이 자꾸 꺼질 때" to STABILITY_HELP
+        InfoSheet.STABILITY -> "플로팅 창이 자꾸 꺼질 때" to STABILITY_HELP
         InfoSheet.PERMISSION -> "허용이 안 될 때" to PERMISSION_HELP
         InfoSheet.LICENSES, InfoSheet.PRIVACY -> {
             val asset = when (sheet) {

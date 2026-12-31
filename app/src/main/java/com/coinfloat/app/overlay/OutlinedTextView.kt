@@ -9,7 +9,7 @@ import android.text.TextPaint
 import android.widget.TextView
 
 /**
- * A TextView that can draw a crisp outline (stroke) behind its text: 설정 › 시세창 › 글자 테두리. A blurred shadow was
+ * A TextView that can draw a crisp outline (stroke) behind its text: 설정 › 플로팅 창 › 글자 테두리. A blurred shadow was
  * too faint to see on a phone. The outline is drawn from the plain text, so coloured spans (the 24 h change) don't tint it.
  */
 class OutlinedTextView(context: Context) : TextView(context) {

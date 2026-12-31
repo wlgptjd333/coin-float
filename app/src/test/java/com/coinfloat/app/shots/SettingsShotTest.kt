@@ -41,6 +41,7 @@ import com.coinfloat.app.settings.OverlaySettings
 import com.coinfloat.app.ui.CandleClose
 import com.coinfloat.app.ui.ChartHeader
 import com.coinfloat.app.ui.ChartTheme
+import com.coinfloat.app.ui.FloatingContent
 import com.coinfloat.app.ui.HomeContent
 import com.coinfloat.app.ui.OverlayPreview
 import com.coinfloat.app.ui.RadarContent
@@ -98,9 +99,16 @@ class SettingsShotTest {
 
     @Test fun symbolsSearch() = shoot("symbols-search", Palettes.DARK) { Symbols("sol") }
 
+    @Test fun settingsTab() = shoot("settings-tab", Palettes.DARK) { Settings() }
+
+    /** The floating window's page as it opens, and whole with 세부 설정 open. */
+    @Test fun floatingPage() = shoot("floating-page", Palettes.DARK) { FloatingPage() }
+
+    @Test fun floatingPageLight() = shoot("floating-page-light", Palettes.PAPER) { FloatingPage() }
+
     @Test
     @Config(qualifiers = "w360dp-h2700dp-xhdpi")
-    fun settingsAll() = shoot("settings-all", Palettes.DARK, open = "세부 설정") { Settings() }
+    fun floatingPageAll() = shoot("floating-page-all", Palettes.DARK, open = "세부 설정") { FloatingPage() }
 
     /** The three tabs with the phone's text set large. */
     @Test fun homeLarge() = shoot("home-large", Palettes.DARK) { LargeText { Home() } }
@@ -109,7 +117,7 @@ class SettingsShotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h2700dp-xhdpi")
-    fun settingsLarge() = shoot("settings-large", Palettes.DARK) { LargeText { Settings() } }
+    fun floatingPageLarge() = shoot("floating-page-large", Palettes.DARK) { LargeText { FloatingPage() } }
 
     /** The chart's header line and its coin picker. */
     @Test fun picker() = shoot("picker", Palettes.DARK) { Picker(MarketSort.GAINERS.name) }
@@ -223,7 +231,7 @@ class SettingsShotTest {
     @Composable
     private fun Symbols(query: String) {
         SymbolsContent(
-            onBack = {}, overlaySymbols = coins.take(2), onToggleOverlay = { _, _ -> }, selectedSymbols = coins, searchQuery = query,
+            onBack = {}, selectedSymbols = coins, searchQuery = query,
             searchResults = if (query.isEmpty()) emptyList() else info.values.filter { it.baseAsset == "SOL" }, isLoadingSymbols = false,
             symbolInfo = info, onSearchQueryChange = {}, onAddSymbol = {}, onRemoveSymbol = {}, onMoveTo = { _, _ -> }
         )
@@ -232,12 +240,21 @@ class SettingsShotTest {
     @Composable
     private fun Settings() {
         SettingsContent(
-            settings = OverlaySettings(selectedSymbols = coins), appVersion = "1.0.0", onSymbolDisplayModeChange = {}, onShow24hChangeChange = {},
+            settings = OverlaySettings(selectedSymbols = coins), appVersion = "1.0.0", onOpenFloating = {}, onOpenAccount = {},
+            onShowLicenses = {}, onShowPrivacy = {}, themeName = "Soft Dark", upDownName = "Green / Red"
+        )
+    }
+
+    @Composable
+    private fun FloatingPage() {
+        FloatingContent(
+            // SOL from two exchanges: the chips name the exchange
+            settings = OverlaySettings(selectedSymbols = coins + "HL-SOL", hiddenOverlaySymbols = setOf("1000PEPEUSDT", "HL-XYZ-TSLA", "HL-SOL")),
+            onBack = {}, onToggleSymbol = { _, _ -> }, onSymbolDisplayModeChange = {}, onShow24hChangeChange = {},
             onPriceColorByChangeChange = {}, onTextOutlineChange = {}, onFontSizeChange = {}, onTextColorChange = {}, onTextOpacityChange = {},
             onBackgroundColorChange = {}, onBackgroundOpacityChange = {}, onPaddingChange = {}, onChartEnabledChange = {}, onChartIntervalChange = {},
             onChartSizeProfileChange = {}, onCustomChartSizeChange = { _, _ -> }, onRefreshMsChange = {}, onChartRefreshMsChange = {},
-            onShowStabilityHelp = {}, onOpenAccount = {}, onShowLicenses = {}, onShowPrivacy = {}, themeName = "Soft Dark", upDownName = "Green / Red",
-            prices = prices, symbolInfo = info
+            onShowStabilityHelp = {}, prices = prices, symbolInfo = info
         )
     }
 
@@ -268,9 +285,9 @@ class SettingsShotTest {
         Column(Modifier.width(360.dp).background(Cf.Bg).padding(vertical = 12.dp)) {
             // no prices yet: the preview shows the user's own coins with a dash
             OverlayPreview(OverlaySettings(selectedSymbols = listOf("BTCUSDT", "HL-HYPE")), Modifier.padding(horizontal = 16.dp))
-            SectionLabel("시세창")
+            SectionLabel("플로팅 창")
             Group {
-                SwitchRow("시세창", checked = true, onCheckedChange = {}, subtitle = "코인 2개 표시 중")
+                SwitchRow("플로팅 창", checked = true, onCheckedChange = {}, subtitle = "코인 2개 표시 중")
                 GroupDivider()
                 SwitchRow("24시간 등락률", checked = false, onCheckedChange = {})
                 GroupDivider()

@@ -66,6 +66,7 @@ import com.coinfloat.app.settings.SymbolDisplayMode
 import com.coinfloat.app.ui.components.CoinAvatar
 import com.coinfloat.app.ui.components.Group
 import com.coinfloat.app.ui.components.GroupDivider
+import com.coinfloat.app.ui.components.LinkSwitchRow
 import com.coinfloat.app.ui.components.Notice
 import com.coinfloat.app.ui.components.PillButton
 import com.coinfloat.app.ui.components.ScreenHeader
@@ -95,6 +96,7 @@ fun HomeContent(
     onOpenChart: (String) -> Unit,
     onOpenBrief: (String) -> Unit = onOpenChart,
     onEditSymbols: () -> Unit,
+    onOpenFloating: () -> Unit = {},
     onRefreshTickers: () -> Unit,
     sparklines: StateFlow<Map<String, List<Float>>>,
     onRefreshSparklines: () -> Unit = {},
@@ -164,7 +166,7 @@ fun HomeContent(
             Notice(
                 icon = Icons.Outlined.Layers,
                 title = "다른 앱 위에 표시 권한이 필요해요",
-                body = "시세창을 다른 앱 위에 띄우는 데 필요해요."
+                body = "플로팅 창을 다른 앱 위에 띄우는 데 필요해요."
             ) {
                 PillButton("권한 허용", onOpenOverlayPermission)
                 PillButton("허용이 안 될 때", onShowPermissionHelp, primary = false)
@@ -181,7 +183,7 @@ fun HomeContent(
                     alertsOn && alertsCount > 0 -> "알림 권한이 꺼져 있어요"
                     else -> "알림 권한이 필요해요"
                 },
-                body = if (alertsOn && alertsCount > 0) "알림을 허용해야 알람이 울려요." else "알림을 허용하면 알림창에서 시세창을 끌 수 있어요.",
+                body = if (alertsOn && alertsCount > 0) "알림을 허용해야 알람이 울려요." else "알림을 허용하면 알림창에서 플로팅 창을 끌 수 있어요.",
                 tint = Cf.Accent
             ) {
                 PillButton(if (channelOnly) "알림 설정" else "알림 허용", onRequestNotificationPermission)
@@ -195,8 +197,11 @@ fun HomeContent(
         // landscape / tablet: the switch moves under the big card (left column), so the list starts right under the header
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 680 && settings.selectedSymbols.size > 1
         val switchPart: @Composable () -> Unit = { Group {
-            SwitchRow(
-                title = "시세창",
+            // the text opens its settings, the switch turns it on: two targets with a line between them
+            LinkSwitchRow(
+                title = "플로팅 창",
+                link = "설정 ›",
+                onOpen = onOpenFloating,
                 subtitle = when {
                     overlayOn -> "종목 ${settings.overlaySymbols.size}개 표시 중"
                     isServiceActive && hasOverlayPermission -> "숨겨 둠"
