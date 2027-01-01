@@ -23,7 +23,8 @@ CoinFloat이 Google API에서 받은 정보의 사용과 이전은 제한적 사
 기능을 제공하기 위해 아래 서비스에 직접 접속합니다. 요청에는 종목 이름과 같은 공개 정보만 포함되며 사용자를 식별하는 정보는 포함되지 않습니다(2번의 Google 제외). 다만 인터넷 연결 특성상 이 서비스들은 IP 주소 등 일반적인 접속 정보를 기록할 수 있습니다.
 - Binance 선물 · 현물: 공개 시장 데이터
 - Hyperliquid: 이 거래소의 종목을 관심 종목에 넣거나 차트로 열었을 때의 공개 시장 데이터
-- Bybit, OKX, Hyperliquid, Bitfinex: "다른 거래소 체결 합산"이나 "비트파이넥스 롱 · 숏" 기능을 켰을 때의 공개 시장 데이터
+- Bybit, OKX, Bitget, Hyperliquid: "거래소 합산" 또는 청산 합산을 켰을 때의 공개 시장 데이터
+- Coinbase Exchange(api.exchange.coinbase.com), Deribit(www.deribit.com), Upbit(api.upbit.com), 환율 API(api.frankfurter.dev, open.er-api.com): 코인베이스 프리미엄, DVOL, 김치 프리미엄을 켰을 때의 공개 시장 데이터
 - Binance 이미지 서버(bin.bnbstatic.com), CoinCap(assets.coincap.io): 코인 로고 이미지
 - Google: 2번의 로그인과 동기화를 사용할 때
 - GitHub Pages: 웹 버전을 쓸 때의 웹사이트 호스팅
@@ -32,7 +33,6 @@ CoinFloat이 Google API에서 받은 정보의 사용과 이전은 제한적 사
 - 다른 앱 위에 표시: 플로팅 창(오버레이)을 화면에 띄우기 위해 사용합니다.
 - 알림: 시세 서비스 실행 표시와 차트 알람에 사용합니다.
 - 인터넷/네트워크 상태: 시세를 받고 설정을 동기화하기 위해 사용합니다.
-- 정확한 알람: 캔들 마감 시각에 맞춰 차트 알람을 확인하기 위해 사용합니다.
 - 부팅 완료 수신: 재부팅이나 업데이트 후 켜 두었던 플로팅 창과 알람을 다시 시작하기 위해 사용합니다.
 위 권한으로 얻은 정보를 수집하거나 공유하지 않습니다.
 

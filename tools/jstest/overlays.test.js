@@ -213,3 +213,43 @@ test('자동 분석: the name position is offered only while something it places
     assert.ok(shownAll(def, { nSR: '0', htf: true, fib: false }).indexOf('pos') >= 0, '큰 흐름 names');
     assert.ok(shownAll(def, {}).indexOf('pos') >= 0, 'defaults');
 });
+
+test('예상 청산맵: crosshair legend reports liquidation size at hovered price level and stays empty without crosshair', function () {
+    var flow = load.read('flow.js'), feats = {}, cp = null;
+    var ctx = {
+        lmap: { levels: [{ price: 95, L: 1200000, S: 0 }, { price: 105, L: 0, S: 2500000 }], step: 2 },
+        LIQ_COL: '#38BDF8',
+        fmtAmt: function (v) { return (v / 1e6).toFixed(1) + 'M'; },
+        muted: function (s) { return s; },
+        lmStart: function () {}, lmStop: function () {}, lmRebuild: function () {}, lmStopLive: function () {}, lmStartLive: function () {},
+        CF: {
+            S: function () { return { palette: 'cyan' }; },
+            C: { up: '#0ECB81', down: '#F6465D' },
+            crossPrice: function () { return cp; },
+            legCol: function (c) { return c; },
+            registerFeature: function (k, f) { feats[k] = f; }
+        },
+        Math: Math, isFinite: isFinite
+    };
+    vm.createContext(ctx);
+    vm.runInContext(cut(flow, 'function lmBarCol(', '// The model is rebuilt') +
+        cut(flow, "CF.registerFeature('liqmap', {", '// =====================================================================================================\n// Funding rate:'), ctx);
+    assert.equal(typeof feats.liqmap.legend, 'function');
+    assert.equal(feats.liqmap.legend(), '', 'no crosshair: empty');
+    cp = 95.2;
+    assert.match(feats.liqmap.legend(), /롱 1\.2M/, 'hovering near long cluster shows long liquidation amount');
+    cp = 104.8;
+    assert.match(feats.liqmap.legend(), /숏 2\.5M/, 'hovering near short cluster shows short liquidation amount');
+    cp = 140;
+    assert.equal(feats.liqmap.legend(), '', 'far from any cluster: empty');
+});
+
+test('public docs stay free of removed features (Bitfinex, undeclared SCHEDULE_EXACT_ALARM)', function () {
+    var fs = require('fs'), path = require('path'), root = path.join(__dirname, '..', '..');
+    var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+    var privacy = fs.readFileSync(path.join(root, 'PRIVACY.md'), 'utf8');
+    var privacyTxt = fs.readFileSync(path.join(root, 'app', 'src', 'main', 'assets', 'privacy.txt'), 'utf8');
+    assert.ok(!/bitfinex/i.test(readme), 'README.md should not mention removed Bitfinex');
+    assert.ok(!/bitfinex|비트파이넥스|정확한 알람/i.test(privacy), 'PRIVACY.md should match current exchanges and manifest permissions');
+    assert.ok(!/bitfinex|비트파이넥스|정확한 알람/i.test(privacyTxt), 'privacy.txt should match current exchanges and manifest permissions');
+});
