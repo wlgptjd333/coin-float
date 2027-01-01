@@ -35,7 +35,8 @@ object AppNetwork {
         stop(context)
         val cb = object : ConnectivityManager.NetworkCallback() {
             private var last: Network? = null
-            private var down = false
+            // Seed from activeNetwork before registering so starting offline and later coming online emits Change.UP.
+            private var down = runCatching { cm.activeNetwork == null }.getOrDefault(false)
 
             override fun onAvailable(network: Network) {
                 val change = changeTo(last, down, network)

@@ -75,6 +75,8 @@ import com.coinfloat.app.ui.components.SwitchRow
 import com.coinfloat.app.ui.theme.Cf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun HomeContent(
@@ -287,7 +289,7 @@ fun HomeContent(
         if (radar.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
             // the whole line opens the full radar
-            SectionLabel("시장 레이더", Modifier.clickable(role = Role.Button, onClick = onOpenRadar)) {
+            SectionLabel("시장 레이더", Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onOpenRadar)) {
                 Text("전체 ›", style = MaterialTheme.typography.labelLarge, color = Cf.Accent, modifier = Modifier.padding(horizontal = 10.dp))
             }
             MarketRadarCard(radar, symbolInfo, onOpenChart)
@@ -337,10 +339,9 @@ private fun HeroCard(
     line: List<Float>?,
     onOpenChart: (String) -> Unit
 ) {
-    val prices by pricesFlow.collectWhileStarted()
+    val mp by pricesFlow.collectSymbolWhileStarted(symbol)
     val info = symbolInfo[symbol]
     val base = info?.baseAsset ?: Exchange.baseOf(symbol)
-    val mp = prices[symbol]
     // as shown (two decimals): a -0.004% day is "▲ 0.00%" like the floating window, not a red "▼ 0.00%"
     val change = (mp?.dayChangePercent() ?: tickers[symbol]?.priceChangePercent)?.let(::shownPercent)
     val diff = run {
@@ -455,7 +456,7 @@ private fun OneLine(text: String, cta: String = "브리핑 ›", onClick: () -> 
             .clip(RoundedCornerShape(20.dp))
             .background(Cf.Surface)
             .clickable(onClickLabel = if (cta.startsWith("브리핑")) "시장 브리핑 열기" else "차트 열기", onClick = onClick)
-            .padding(start = 18.dp, end = 10.dp, top = 13.dp, bottom = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(Cf.Accent))
@@ -522,58 +523,75 @@ private fun Watchlist(
     lines: Map<String, List<Float>>,
     onOpenChart: (String) -> Unit
 ) {
-    // Collected here so a price tick recomposes only the list.
-    val prices by pricesFlow.collectWhileStarted()
     val symbols = settings.selectedSymbols.drop(1)
-    val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
     Group {
         symbols.forEachIndexed { i, sym -> key(sym) {
             val upper = sym.uppercase()
-            val info = symbolInfo[upper]
-            val base = info?.baseAsset ?: Exchange.baseOf(upper)
-            // no live tick yet (some markets trade rarely): the last 5-minute close instead of a blank
-            val price = prices[upper]?.price ?: lines[upper]?.lastOrNull()?.takeIf { it.isFinite() }?.toBigDecimal()
-            val change = (prices[upper]?.dayChangePercent() ?: tickers[upper]?.priceChangePercent)?.let(::shownPercent)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 60.dp)
-                    .clickable { onOpenChart(upper) }
-                    .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CoinAvatar(base, size = 30)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(base, style = MaterialTheme.typography.titleSmall, color = Cf.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(shortSubtitleOf(upper, info), style = MaterialTheme.typography.labelSmall, color = Cf.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                val line = lines[upper]
-                if (line != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Sparkline(
-                        line,
-                        if (change == null) Cf.TextMuted else if (change >= 0f) updown.up else updown.down,
-                        modifier = Modifier.width(50.dp).height(22.dp)
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                // as wide for a short price as for a long one, so the small charts stand in one column
-                Column(Modifier.widthIn(min = 80.dp), horizontalAlignment = Alignment.End) {
-                    Text(
-                        PriceFormatter.formatPrice(price, info?.tickSize),
-                        // fixed-width digits: prices do not jitter as they tick
-                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontSize = 15.sp),
-                        color = Cf.Text,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    ChangeTag(change)
-                }
-            }
+            WatchlistRow(
+                upper = upper,
+                pricesFlow = pricesFlow,
+                ticker = tickers[upper],
+                info = symbolInfo[upper],
+                line = lines[upper],
+                onOpenChart = onOpenChart
+            )
             if (i < symbols.size - 1) GroupDivider(startInset = 16)
         } }
+    }
+}
+
+/** Each row subscribes only to its own symbol's ticks so 4 Hz updates on one coin never recompose sibling rows. */
+@Composable
+private fun WatchlistRow(
+    upper: String,
+    pricesFlow: StateFlow<Map<String, MarketPrice>>,
+    ticker: Ticker24h?,
+    info: SymbolInfo?,
+    line: List<Float>?,
+    onOpenChart: (String) -> Unit
+) {
+    val mp by pricesFlow.collectSymbolWhileStarted(upper)
+    val updown = com.coinfloat.app.ui.theme.LocalUpDown.current
+    val base = info?.baseAsset ?: Exchange.baseOf(upper)
+    // no live tick yet (some markets trade rarely): the last 5-minute close instead of a blank
+    val price = mp?.price ?: line?.lastOrNull()?.takeIf { it.isFinite() }?.toBigDecimal()
+    val change = (mp?.dayChangePercent() ?: ticker?.priceChangePercent)?.let(::shownPercent)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clickable { onOpenChart(upper) }
+            .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CoinAvatar(base, size = 30)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(base, style = MaterialTheme.typography.titleSmall, color = Cf.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shortSubtitleOf(upper, info), style = MaterialTheme.typography.labelSmall, color = Cf.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (line != null) {
+            Spacer(Modifier.width(8.dp))
+            Sparkline(
+                line,
+                if (change == null) Cf.TextMuted else if (change >= 0f) updown.up else updown.down,
+                modifier = Modifier.width(50.dp).height(22.dp)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        // as wide for a short price as for a long one, so the small charts stand in one column
+        Column(Modifier.widthIn(min = 80.dp), horizontalAlignment = Alignment.End) {
+            Text(
+                PriceFormatter.formatPrice(price, info?.tickSize),
+                // fixed-width digits: prices do not jitter as they tick
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontSize = 15.sp),
+                color = Cf.Text,
+                maxLines = 1,
+                softWrap = false
+            )
+            Spacer(Modifier.height(2.dp))
+            ChangeTag(change)
+        }
     }
 }
 
@@ -617,6 +635,17 @@ internal fun <T> StateFlow<T>.collectWhileStarted(): androidx.compose.runtime.St
     val owner = LocalLifecycleOwner.current
     return androidx.compose.runtime.produceState(initialValue = value, this, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { collect { value = it } }
+    }
+}
+
+@Suppress("StateFlowValueCalledInComposition")
+@Composable
+private fun StateFlow<Map<String, MarketPrice>>.collectSymbolWhileStarted(symbol: String): androidx.compose.runtime.State<MarketPrice?> {
+    val owner = LocalLifecycleOwner.current
+    return androidx.compose.runtime.produceState(initialValue = value[symbol], this, symbol, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            map { it[symbol] }.distinctUntilChanged().collect { value = it }
+        }
     }
 }
 
@@ -664,7 +693,7 @@ fun OverlayPreview(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 96.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(wallpaperBrush)
     ) {
         Box(

@@ -39,6 +39,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -65,14 +67,14 @@ import androidx.compose.ui.unit.dp
 import com.coinfloat.app.ui.theme.Cf
 import kotlinx.coroutines.launch
 
-private data class NavTab(val label: String, val icon: ImageVector, val index: Int)
+private data class NavTab(val label: String, val icon: ImageVector, val activeIcon: ImageVector, val index: Int)
 
 // The watchlist editor (TAB_SYMBOLS) is no longer a tab: home already lists the same coins with prices,
 // so editing opens from there ("편집" / "종목 추가") and Back returns home.
 private val TABS = listOf(
-    NavTab("홈", Icons.Outlined.Home, SettingsViewModel.TAB_HOME),
-    NavTab("차트", Icons.AutoMirrored.Outlined.ShowChart, SettingsViewModel.TAB_CHART),
-    NavTab("설정", Icons.Outlined.Settings, SettingsViewModel.TAB_SETTINGS)
+    NavTab("홈", Icons.Outlined.Home, Icons.Filled.Home, SettingsViewModel.TAB_HOME),
+    NavTab("차트", Icons.AutoMirrored.Outlined.ShowChart, Icons.AutoMirrored.Outlined.ShowChart, SettingsViewModel.TAB_CHART),
+    NavTab("설정", Icons.Outlined.Settings, Icons.Filled.Settings, SettingsViewModel.TAB_SETTINGS)
 )
 
 /**
@@ -82,10 +84,10 @@ private val TABS = listOf(
 @Composable
 private fun Modifier.tabEnter(): Modifier {
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(140, easing = FastOutSlowInEasing)) }
     return graphicsLayer {
         alpha = progress.value
-        translationY = (1f - progress.value) * 12.dp.toPx()
+        translationY = (1f - progress.value) * 6.dp.toPx()
     }
 }
 
@@ -225,7 +227,7 @@ fun SettingsScreen(
                                     .background(pill)
                                     .padding(horizontal = 14.dp, vertical = 2.dp)
                             ) {
-                                Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                                Icon(if (sel) tab.activeIcon else tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                             }
                             Text(
                                 tab.label,
@@ -288,7 +290,14 @@ fun SettingsScreen(
                     SettingsViewModel.TAB_FLOATING -> floatingScroll
                     else -> homeScroll
                 }
-                key(selectedTab) { Box(Modifier.fillMaxSize().tabEnter().windowInsetsPadding(cutoutHoriz).verticalScroll(tabScroll)) {
+                val pinFloatingPreview = selectedTab == SettingsViewModel.TAB_FLOATING && LocalConfiguration.current.screenHeightDp >= 560
+                key(selectedTab) { Box(
+                    Modifier
+                        .fillMaxSize()
+                        .tabEnter()
+                        .windowInsetsPadding(cutoutHoriz)
+                        .then(if (pinFloatingPreview) Modifier else Modifier.verticalScroll(tabScroll))
+                ) {
                     when (selectedTab) {
                         SettingsViewModel.TAB_SYMBOLS -> {
                             val searchQuery by viewModel.searchQuery.collectAsState()
@@ -341,7 +350,8 @@ fun SettingsScreen(
                             onChartRefreshMsChange = viewModel::updateChartRefreshMs,
                             onShowStabilityHelp = { infoSheet = InfoSheet.STABILITY },
                             prices = viewModel.marketPrices,
-                            symbolInfo = symbolInfoMap
+                            symbolInfo = symbolInfoMap,
+                            scrollState = if (pinFloatingPreview) floatingScroll else null
                         )
                         SettingsViewModel.TAB_SETTINGS -> SettingsContent(
                             settings = settings,

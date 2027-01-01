@@ -25,9 +25,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +52,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -57,7 +64,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.coinfloat.app.ui.ChartTheme
 import com.coinfloat.app.ui.theme.Cf
+import kotlin.math.roundToInt
 
 // Building blocks shared by all screens: a grouped-list layout (section label → rounded group of rows), like the
 // settings screens of polished banking / exchange apps.
@@ -120,7 +129,8 @@ fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Cf.Surface),
+            .background(Cf.Surface)
+            .border(1.dp, Cf.Line.copy(alpha = 0.55f), RoundedCornerShape(16.dp)),
         content = content
     )
 }
@@ -275,11 +285,16 @@ fun <T> Segmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val light = ChartTheme.palette.light
+    val trackColor = if (light) Cf.Line.copy(alpha = 0.45f) else Cf.Bg
+    val activeBg = if (light) Color.White else Cf.Selected
+    val activeBorder = if (light) Cf.Line.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.08f)
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Cf.Bg)
+            .background(trackColor)
             .padding(3.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -291,8 +306,14 @@ fun <T> Segmented(
                     .weight(1f)
                     .heightIn(min = 38.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (on) Cf.Selected else Color.Transparent)
-                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(value) })
+                    .background(if (on) activeBg else Color.Transparent)
+                    .then(if (on) Modifier.border(0.5.dp, activeBorder, RoundedCornerShape(8.dp)) else Modifier)
+                    .selectable(selected = on, role = Role.Tab, onClick = {
+                        if (!on) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(value)
+                        }
+                    })
                     .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -315,7 +336,13 @@ fun ControlBlock(title: String, value: String? = null, content: @Composable Colu
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = Cf.Text, modifier = Modifier.weight(1f))
-            if (value != null) Text(value, style = MaterialTheme.typography.labelLarge, color = Cf.Accent)
+            if (value != null) {
+                Text(
+                    value,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = Cf.Accent
+                )
+            }
         }
         Spacer(Modifier.height(10.dp))
         content()
@@ -337,6 +364,8 @@ fun SmoothSlider(
     var local by remember { mutableFloatStateOf(value) }
     var dragging by remember { mutableStateOf(false) }
     var settleUntil by remember { mutableLongStateOf(0L) }
+    var lastTick by remember { mutableIntStateOf(Int.MIN_VALUE) }
+    val haptic = LocalHapticFeedback.current
     LaunchedEffect(value, dragging) {
         if (dragging) return@LaunchedEffect
         // Right after the finger lifts, [value] is still a few saved frames behind it: copying it at once made the
@@ -347,8 +376,24 @@ fun SmoothSlider(
     }
     Slider(
         value = local,
-        onValueChange = { dragging = true; local = it; onValueChange(it) },
-        onValueChangeFinished = { dragging = false; settleUntil = android.os.SystemClock.uptimeMillis() + SLIDER_SETTLE_MS },
+        onValueChange = { next ->
+            if (steps > 0) {
+                val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-6f)
+                val tick = (((next - valueRange.start) / span) * (steps + 1)).roundToInt()
+                if (dragging && tick != lastTick) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                lastTick = tick
+            }
+            dragging = true
+            local = next
+            onValueChange(next)
+        },
+        onValueChangeFinished = {
+            dragging = false
+            lastTick = Int.MIN_VALUE
+            settleUntil = android.os.SystemClock.uptimeMillis() + SLIDER_SETTLE_MS
+        },
         valueRange = valueRange,
         steps = steps,
         modifier = modifier.heightIn(min = 44.dp),
@@ -360,6 +405,49 @@ fun SmoothSlider(
             inactiveTickColor = Color.Transparent
         )
     )
+}
+
+/** Shared filled search field used across the watchlist editor and the chart symbol picker. */
+@Composable
+fun SearchField(
+    query: String,
+    onChange: (String) -> Unit,
+    placeholder: String = "종목 검색: SOL, TSLA, GOLD",
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 46.dp) // grows with a large font instead of clipping the text and cursor
+            .clip(RoundedCornerShape(12.dp))
+            .background(Cf.Surface)
+            .border(1.dp, Cf.Line.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.Search, contentDescription = null, tint = Cf.TextMuted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        // the padding sits on the box, so the hint and the typed text share one line (the hint sat above the icon)
+        Box(Modifier.weight(1f).padding(vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) {
+                Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Cf.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Cf.Text),
+                cursorBrush = SolidColor(Cf.Accent),
+                // the placeholder is a separate Text, so the field had no name for TalkBack
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "종목 검색" }
+            )
+        }
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onChange("") }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "지우기", tint = Cf.TextMuted, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
 }
 
 private const val SLIDER_SETTLE_MS = 400L

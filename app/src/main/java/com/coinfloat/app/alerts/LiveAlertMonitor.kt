@@ -114,6 +114,7 @@ object LiveAlertMonitor {
         .readTimeout(0, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
+    private val altHttp = http.newBuilder().dns(com.coinfloat.app.market.AlternateDns).build()
 
     /** Candles of one (symbol, interval): closed ones plus the one forming now. */
     private class Feed(val symbol: String, val interval: String) {
@@ -144,6 +145,10 @@ object LiveAlertMonitor {
     @Volatile private var hlRetryMs = 3_000L
     private var bnRetryJob: Job? = null
     private var hlRetryJob: Job? = null
+    private var bnOpenTimer: Job? = null
+    private var hlOpenTimer: Job? = null
+    @Volatile private var bnOpenedAt = 0L
+    @Volatile private var hlOpenedAt = 0L
     @Volatile private var bnLastMsg = 0L
     @Volatile private var hlLastMsg = 0L
     @Volatile private var bnSilent = 0                  // silent reconnects in a row (see LiveBars.silenceLimit)
@@ -333,6 +338,8 @@ object LiveAlertMonitor {
             val wait: Long
             if (isHl) {
                 val nextGen = hlGen.incrementAndGet()
+                hlOpenTimer?.cancel(); hlOpenTimer = null
+                hlOpenedAt = 0L
                 hlSocket?.cancel(); hlSocket = null
                 wait = maxOf(hlRetryMs, minDelayMs)
                 hlRetryMs = (hlRetryMs * 2).coerceAtMost(60_000L)
@@ -340,6 +347,8 @@ object LiveAlertMonitor {
                 hlRetryJob = scope?.launch { delay(wait); reconnectVenue(isHl = true) { nextGen == hlGen.get() } }
             } else {
                 val nextGen = bnGen.incrementAndGet()
+                bnOpenTimer?.cancel(); bnOpenTimer = null
+                bnOpenedAt = 0L
                 bnSocket?.cancel(); bnSocket = null
                 wait = maxOf(bnRetryMs, minDelayMs)
                 bnRetryMs = (bnRetryMs * 2).coerceAtMost(60_000L)
@@ -352,12 +361,16 @@ object LiveAlertMonitor {
     private fun closeBinanceSocket() {
         bnGen.incrementAndGet()
         bnRetryJob?.cancel(); bnRetryJob = null
+        bnOpenTimer?.cancel(); bnOpenTimer = null
+        bnOpenedAt = 0L
         bnSocket?.cancel(); bnSocket = null
     }
 
     private fun closeHyperliquidSocket() {
         hlGen.incrementAndGet()
         hlRetryJob?.cancel(); hlRetryJob = null
+        hlOpenTimer?.cancel(); hlOpenTimer = null
+        hlOpenedAt = 0L
         hlSocket?.cancel(); hlSocket = null
     }
 
@@ -398,12 +411,15 @@ object LiveAlertMonitor {
 
     private fun openBinanceSocket() {
         val bn = feeds.values.filter { it.hlCoin == null }
+        val sc = scope ?: return
         if (bn.isEmpty() || bnRegionHold) return
         if (com.coinfloat.app.market.NetworkGate.offline) { waitingForNetwork = true; return }
         bnLastMsg = System.currentTimeMillis()
+        bnOpenedAt = 0L
         val gen = bnGen.incrementAndGet()
         val streams = bn.joinToString("/") { it.symbol.lowercase() + "@kline_" + it.interval }
-        bnSocket = http.newWebSocket(Request.Builder().url(BN_WS + streams).build(), listener(isHl = false, current = { gen == bnGen.get() }) { text ->
+        val req = Request.Builder().url(BN_WS + streams).build()
+        val wsListener = listener(isHl = false, current = { gen == bnGen.get() }) { text ->
             val o = JSONObject(text)
             if (!LiveBars.isData(isHl = false, o)) return@listener false
             val d = o.getJSONObject("data")
@@ -413,16 +429,30 @@ object LiveAlertMonitor {
                 k.getString("c").toDouble(), k.getString("v").toDouble(), k.getString("V").toDouble())
             onCandle(f, bar, k.optBoolean("x"))
             true
-        })
+        }
+        bnSocket = com.coinfloat.app.market.SocketRace.open(sc, wsListener) { i, l ->
+            (if (i == 1) altHttp else http).newWebSocket(req, l)
+        }
+        bnOpenTimer?.cancel()
+        bnOpenTimer = sc.launch {
+            delay(com.coinfloat.app.market.Reconnect.OPEN_LIMIT_MS)
+            if (gen == bnGen.get() && bnOpenedAt == 0L) {
+                Log.w(TAG, "Binance live alert socket did not open in time: retrying")
+                retryLater(isHl = false, current = { gen == bnGen.get() })
+            }
+        }
     }
 
     private fun openHyperliquidSocket() {
         val hl = feeds.values.filter { it.hlCoin != null }
+        val sc = scope ?: return
         if (hl.isEmpty()) return
         if (com.coinfloat.app.market.NetworkGate.offline) { waitingForNetwork = true; return }
         hlLastMsg = System.currentTimeMillis()
+        hlOpenedAt = 0L
         val gen = hlGen.incrementAndGet()
-        hlSocket = http.newWebSocket(Request.Builder().url(HL_WS).build(), object : WebSocketListener() {
+        val req = Request.Builder().url(HL_WS).build()
+        val wsListener = object : WebSocketListener() {
             val inner = listener(isHl = true, current = { gen == hlGen.get() }) { text ->
                 val o = JSONObject(text)
                 if (!LiveBars.isData(isHl = true, o)) return@listener false
@@ -445,14 +475,32 @@ object LiveAlertMonitor {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = inner.onFailure(webSocket, t, response)
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = inner.onClosing(webSocket, code, reason)
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = inner.onClosed(webSocket, code, reason)
-        })
+        }
+        hlSocket = com.coinfloat.app.market.SocketRace.open(sc, wsListener) { i, l ->
+            (if (i == 1) altHttp else http).newWebSocket(req, l)
+        }
+        hlOpenTimer?.cancel()
+        hlOpenTimer = sc.launch {
+            delay(com.coinfloat.app.market.Reconnect.OPEN_LIMIT_MS)
+            if (gen == hlGen.get() && hlOpenedAt == 0L) {
+                Log.w(TAG, "Hyperliquid live alert socket did not open in time: retrying")
+                retryLater(isHl = true, current = { gen == hlGen.get() })
+            }
+        }
     }
 
     /** [handle] answers whether the frame was a candle it used; only those reset the backoff (see LiveBars.isData). */
     private fun listener(isHl: Boolean, current: () -> Boolean, handle: (String) -> Boolean) = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             if (!current()) return
-            if (isHl) hlLastMsg = System.currentTimeMillis() else bnLastMsg = System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            if (isHl) {
+                hlOpenedAt = now; hlLastMsg = now
+                hlOpenTimer?.cancel(); hlOpenTimer = null
+            } else {
+                bnOpenedAt = now; bnLastMsg = now
+                bnOpenTimer?.cancel(); bnOpenTimer = null
+            }
         }
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (!current()) return

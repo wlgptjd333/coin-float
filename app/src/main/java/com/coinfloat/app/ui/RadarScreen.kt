@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -163,7 +162,12 @@ private fun Thermometer(b: RadarBoard) {
     Group {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("코인 ${b.total}개 중 ${b.up}개 상승", style = MaterialTheme.typography.titleSmall, color = Cf.Text, modifier = Modifier.weight(1f))
+                Text(
+                    "코인 ${b.total}개 중 ${b.up}개 상승",
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = Cf.Text,
+                    modifier = Modifier.weight(1f)
+                )
                 Text("24시간", style = MaterialTheme.typography.labelSmall, color = Cf.TextMuted)
             }
             Spacer(Modifier.height(10.dp))

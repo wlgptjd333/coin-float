@@ -1,5 +1,8 @@
 package com.coinfloat.app.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,18 +23,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -52,8 +54,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -70,6 +73,7 @@ import com.coinfloat.app.ui.components.CoinAvatar
 import com.coinfloat.app.ui.components.Group
 import com.coinfloat.app.ui.components.GroupDivider
 import com.coinfloat.app.ui.components.ListRow
+import com.coinfloat.app.ui.components.SearchField
 import com.coinfloat.app.ui.components.SectionLabel
 import com.coinfloat.app.ui.theme.Cf
 
@@ -170,11 +174,19 @@ fun SymbolsContent(
             }
         } else {
             SectionLabel("관심 종목 ${selectedSymbols.size}")
-            // reorder by dragging the handle (≡); compact horizontal spacing keeps coin names wide on 360dp phones
+            // reorder by dragging the handle (≡); sibling rows smoothly displace out of the way as the dragged row crosses them
             var dragKey by remember { mutableStateOf<String?>(null) }
             var dragDy by remember { mutableFloatStateOf(0f) }
             var rowH by remember { mutableIntStateOf(1) }
             val current by rememberUpdatedState(selectedSymbols)
+            val haptic = LocalHapticFeedback.current
+            val dragFrom = dragKey?.let { selectedSymbols.indexOf(it) } ?: -1
+            val targetIdx = if (dragFrom >= 0) {
+                (dragFrom + (dragDy / rowH.coerceAtLeast(1)).roundToInt()).coerceIn(0, (selectedSymbols.size - 1).coerceAtLeast(0))
+            } else -1
+            LaunchedEffect(targetIdx) {
+                if (dragFrom >= 0 && targetIdx >= 0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
             Group {
                 selectedSymbols.forEachIndexed { index, symbol -> key(symbol) {
                     val info = symbolInfo[symbol.uppercase()]
@@ -182,15 +194,27 @@ fun SymbolsContent(
                     val dragging = dragKey == symbol
                     val minDy = -index * rowH.toFloat()
                     val maxDy = (selectedSymbols.size - 1 - index).coerceAtLeast(0) * rowH.toFloat()
+                    val siblingShiftTarget = when {
+                        dragging || dragFrom < 0 || targetIdx < 0 -> 0f
+                        index in (dragFrom + 1)..targetIdx -> -rowH.toFloat()
+                        index in targetIdx until dragFrom -> rowH.toFloat()
+                        else -> 0f
+                    }
+                    val siblingShift by animateFloatAsState(
+                        targetValue = siblingShiftTarget,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+                        label = "rowShift"
+                    )
                     Box(
                         Modifier
                             .onSizeChanged { if (it.height > 0) rowH = it.height }
                             .zIndex(if (dragging) 2f else 0f)
                             .graphicsLayer {
-                                translationY = if (dragging) dragDy.coerceIn(minDy, maxDy) else 0f
-                                shadowElevation = if (dragging) 6.dp.toPx() else 0f
+                                translationY = if (dragging) dragDy.coerceIn(minDy, maxDy) else siblingShift
+                                shadowElevation = if (dragging) 8.dp.toPx() else 0f
                             }
                             .background(if (dragging) Cf.SurfaceHigh else Color.Transparent)
+                            .then(if (dragging) Modifier.border(1.dp, Cf.Accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp)) else Modifier)
                     ) {
                         Row(
                             modifier = Modifier
@@ -227,7 +251,10 @@ fun SymbolsContent(
                                         .size(44.dp)
                                         .pointerInput(symbol) {
                                             detectDragGestures(
-                                                onDragStart = { dragKey = symbol; dragDy = 0f },
+                                                onDragStart = {
+                                                    dragKey = symbol; dragDy = 0f
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                },
                                                 onDragEnd = {
                                                     val list = current
                                                     val from = list.indexOf(symbol)
@@ -275,43 +302,6 @@ fun SymbolsContent(
 private fun SmallIcon(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
         Icon(icon, contentDescription = description, tint = if (enabled) Cf.TextMuted else Cf.Line, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
-    Row(
-        modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .fillMaxWidth()
-            .heightIn(min = 46.dp) // grows with a large font instead of clipping the text and cursor
-            .clip(RoundedCornerShape(12.dp))
-            .background(Cf.Surface)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Default.Search, contentDescription = null, tint = Cf.TextMuted, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        // the padding sits on the box, so the hint and the typed text share one line (the hint sat above the icon)
-        Box(Modifier.weight(1f).padding(vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) {
-                Text("종목 검색: SOL, TSLA, GOLD", style = MaterialTheme.typography.bodyLarge, color = Cf.TextMuted)
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Cf.Text),
-                cursorBrush = SolidColor(Cf.Accent),
-                // the placeholder is a separate Text, so the field had no name for TalkBack
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "종목 검색" }
-            )
-        }
-        if (query.isNotEmpty()) {
-            IconButton(onClick = { onChange("") }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "지우기", tint = Cf.TextMuted, modifier = Modifier.size(18.dp))
-            }
-        }
     }
 }
 

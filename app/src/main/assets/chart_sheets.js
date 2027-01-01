@@ -83,10 +83,10 @@ function moSlide(from, to, ms, ease, done) {
     });
     mo.runs[1].onfinish = function () { moStop(); if (done) done(); };
 }
-function moDim(out) {
+function moDim(out, ms) {
     var bg = $('sheet_bg'), c; if (CF.reducedMotion() || !bg.animate) return;
     c = getComputedStyle(bg).backgroundColor; if (c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return;
-    mo.runs.push(bg.animate(out ? [{ backgroundColor: c }, { backgroundColor: 'rgba(0, 0, 0, 0)' }] : [{ backgroundColor: 'rgba(0, 0, 0, 0)' }, { backgroundColor: c }], { duration: 200, fill: out ? 'forwards' : 'none' }));
+    mo.runs.push(bg.animate(out ? [{ backgroundColor: c }, { backgroundColor: 'rgba(0, 0, 0, 0)' }] : [{ backgroundColor: 'rgba(0, 0, 0, 0)' }, { backgroundColor: c }], { duration: ms || 200, easing: EASE_IN, fill: out ? 'forwards' : 'none' }));
 }
 function sheetHeight() { return $('sheet_grip').offsetHeight + $('sheet').offsetHeight; }
 // after any change to the sheet, before it is painted (called by the observers below)
@@ -104,14 +104,19 @@ function sheetMotion() {
     if (h < h0 && mo.runs.length) s.style.boxShadow = '0 ' + (h0 - h) + 'px 0 var(--sheet)';       // no gap under a sheet still coming down
 }
 // closeSheet() calls it with .show still on: keep the picture as it is and let it slide out after everything else is closed
-function sheetOut() {
-    var bg = $('sheet_bg'), s = $('sheet'), h = sheetHeight(), live = bg.classList.contains('live'), find = bg.classList.contains('find');
+function sheetOut(vy, startY) {
+    var bg = $('sheet_bg'), s = $('sheet'), g = $('sheet_grip'), h = sheetHeight(), live = bg.classList.contains('live'), find = bg.classList.contains('find');
+    if (g) g.style.transform = '';
+    s.style.transform = '';
+    bg.style.backgroundColor = '';
     if (!bg.classList.contains('show') || !h || CF.reducedMotion() || !s.animate) { mo.open = false; return; }
-    var left = moShift();
+    var left = (typeof startY === 'number' && startY > 0) ? startY : moShift();
+    var flick = typeof vy === 'number' && vy > 0.5;
+    var ms = flick ? Math.max(115, Math.min(200, Math.round(220 - vy * 55))) : 200;
     s.style.height = s.offsetHeight + 'px'; s.style.maxHeight = 'none';
     bg.classList.add('closing'); bg.classList.toggle('c-live', live); bg.classList.toggle('c-find', find);
-    moSlide(left, h, 200, EASE_OUT, function () { bg.classList.remove('closing', 'c-live', 'c-find'); s.style.height = ''; s.style.maxHeight = ''; });
-    moDim(true);
+    moSlide(left, h, ms, flick ? EASE_IN : EASE_OUT, function () { bg.classList.remove('closing', 'c-live', 'c-find'); s.style.height = ''; s.style.maxHeight = ''; });
+    moDim(true, ms);
     // a sheet opened in the same turn takes this one's place: that is a new page, not a close and an open
     setTimeout(function () { if (!bg.classList.contains('show')) mo.open = false; }, 0);
 }
@@ -154,6 +159,7 @@ function openSheet(title, rows, footer, back) {
     applySheetH();
     if (goingBack) s.scrollTop = sheetY[sheetTitle()] || 0;
     else s.scrollTop = (wasOpen && prevTitle === sheetTitle()) ? keep : 0;
+    s.classList.toggle('scrolled', s.scrollTop > 2);
     syncSheetOpen();
     backState();
 }
@@ -188,46 +194,98 @@ function openSheet(title, rows, footer, back) {
     }
     if (window.MutationObserver) new MutationObserver(function () { syncSheetOpen(); if (bg.classList.contains('show')) { applyH(); sheetMotion(); } }).observe(bg, { attributes: true, attributeFilter: ['class'] });
     if (window.ResizeObserver) new ResizeObserver(function () { if (mo.open && bg.classList.contains('show')) mo.h = sheetHeight(); }).observe(sh);
-    var y0 = 0, h0 = 0, pid = null, cur = 0, ly = 0, lt = 0, vy = 0;
-    g.addEventListener('pointerdown', function (e) {
-        if (!e.isPrimary || e.button > 0 || pid != null) return;
-        moStop(); pid = e.pointerId; y0 = ly = e.clientY; lt = e.timeStamp; vy = 0; h0 = sh.getBoundingClientRect().height; cur = h0;
-        g.classList.add('drag'); try { g.setPointerCapture(pid); } catch (er) { /* old */ } e.preventDefault();
-    });
-    g.addEventListener('pointermove', function (e) {
+    var y0 = 0, h0 = 0, pid = null, capEl = null, cur = 0, dragDy = 0, ly = 0, lt = 0, vy = 0;
+    function clearDragStyle() { g.style.transform = ''; sh.style.transform = ''; bg.style.backgroundColor = ''; }
+    function startDrag(target, e) {
+        if (!e.isPrimary || e.button > 0 || pid != null || bg.classList.contains('find')) return;
+        moStop(); pid = e.pointerId; capEl = target; y0 = ly = e.clientY; lt = e.timeStamp; vy = 0; dragDy = 0;
+        h0 = sh.getBoundingClientRect().height; cur = h0;
+        g.classList.add('drag'); try { target.setPointerCapture(pid); } catch (er) { /* old */ } e.preventDefault();
+    }
+    function moveDrag(e) {
         if (pid == null || e.pointerId !== pid) return;
         if (e.timeStamp > lt) { vy = vy * 0.4 + (e.clientY - ly) / (e.timeStamp - lt) * 0.6; ly = e.clientY; lt = e.timeStamp; }
-        var H = bg.clientHeight - kbInset(); cur = Math.max(40, Math.min(H - 30, h0 + (y0 - e.clientY)));
-        sh.style.maxHeight = 'none'; sh.style.height = Math.round(cur) + 'px';
-    });
+        var H = bg.clientHeight - kbInset(), maxH = Math.max(120, H - 30), minH = Math.min(280, maxH);
+        cur = Math.max(40, Math.min(maxH, h0 + (y0 - e.clientY)));
+        sh.style.maxHeight = 'none';
+        if (cur < minH) {
+            dragDy = Math.round(minH - cur);
+            sh.style.height = Math.round(minH) + 'px';
+            g.style.transform = sh.style.transform = 'translateY(' + dragDy + 'px)';
+            if (!bg.classList.contains('live')) {
+                var baseA = document.documentElement.classList.contains('light') ? 0.28 : 0.5;
+                var fade = Math.max(0, 1 - dragDy / Math.max(140, minH));
+                bg.style.backgroundColor = 'rgba(0, 0, 0, ' + (baseA * fade).toFixed(3) + ')';
+            }
+        } else {
+            if (dragDy) { dragDy = 0; clearDragStyle(); }
+            sh.style.height = Math.round(cur) + 'px';
+        }
+    }
     function end(e) {
         if (pid == null || e.pointerId !== pid) return;
-        pid = null; g.classList.remove('drag');
+        var dy = dragDy, vel = vy;
+        pid = null; capEl = null; dragDy = 0; g.classList.remove('drag');
         // let go near the bottom, or flicked down: it leaves from where the finger left it
-        if (cur < h0 && (cur < 110 || (h0 - cur > 40 && vy > 0.6 && e.timeStamp - lt < 80))) { closeSheet(); return; }
+        if (cur < h0 && (cur < 110 || (h0 - cur > 40 && vel > 0.6 && e.timeStamp - lt < 80))) { closeSheet(vel, dy); return; }
+        clearDragStyle();
         if (Math.abs(cur - h0) < 1) { applyH(); return; }                              // not a resize: the height it had
         var avail = Math.max(120, bg.clientHeight - kbInset());
-        LS.set('sheetH', Math.round(cur / avail * 1000) / 1000);
-        mo.h = sheetHeight(); applyH(); sheetMotion();                                       // below the smallest height it glides back up to it
+        var saveH = dy > 0 ? Math.min(280, Math.max(120, avail - 30)) : cur;
+        LS.set('sheetH', Math.round(saveH / avail * 1000) / 1000);
+        mo.h = sheetHeight(); applyH();
+        if (dy > 0) moSlide(dy, 0, 200, EASE_IN); else sheetMotion();                  // below the smallest height it glides back up to it
     }
     function cancel(e) {
         if (pid == null || e.pointerId !== pid) return;
-        pid = null; g.classList.remove('drag');
-        applyH();
+        pid = null; capEl = null; dragDy = 0; g.classList.remove('drag');
+        clearDragStyle(); applyH();
     }
+    g.addEventListener('pointerdown', function (e) { startDrag(g, e); });
+    g.addEventListener('pointermove', moveDrag);
     g.addEventListener('pointerup', end); g.addEventListener('pointercancel', cancel);
     g.addEventListener('click', function (e) { e.stopPropagation(); });
+    // also let the non-button header strip drag the sheet, keeping #sheet_grip's geometry unchanged
+    if (sh && sh.addEventListener) {
+        sh.addEventListener('pointerdown', function (e) {
+            if (!e.target || !e.target.closest) return;
+            var h3 = e.target.closest('h3');
+            if (!h3 || h3.parentNode !== sh || e.target.closest('button')) return;
+            startDrag(sh, e);
+        });
+        sh.addEventListener('pointermove', function (e) { if (capEl === sh) moveDrag(e); });
+        sh.addEventListener('pointerup', function (e) { if (capEl === sh) end(e); });
+        sh.addEventListener('pointercancel', function (e) { if (capEl === sh) cancel(e); });
+        // scrub-peek: dragging a slider in a live-preview sheet lets the user see the chart right behind it
+        var scrubRow = null, clearScrub = function () {
+            if (scrubRow) { scrubRow.classList.remove('scrub-row'); scrubRow = null; }
+            bg.classList.remove('scrubbing');
+        };
+        sh.addEventListener('pointerdown', function (e) {
+            if (!bg.classList.contains('live') || !e.target || e.target.type !== 'range') return;
+            clearScrub();
+            scrubRow = e.target.closest ? e.target.closest('.fld') : null;
+            if (scrubRow) scrubRow.classList.add('scrub-row');
+            bg.classList.add('scrubbing');
+        });
+        sh.addEventListener('pointerup', clearScrub);
+        sh.addEventListener('pointercancel', clearScrub);
+        window.addEventListener('pointerup', clearScrub);
+        window.addEventListener('pointercancel', clearScrub);
+    }
     if (sh && sh.addEventListener) sh.addEventListener('keydown', function (e) {
         if ((e.key !== 'Enter' && e.key !== ' ') || !e.target || e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
         if (e.target.getAttribute && e.target.getAttribute('role') === 'button') { e.preventDefault(); e.target.click(); }
     });
 })();
-function closeSheet() {
+function closeSheet(vy, startY) {
     var ae = document.activeElement;
     if (ae && $('sheet').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && typeof ae.blur === 'function') ae.blur();
-    sheetOut();
+    var sr = $('sheet').querySelector && $('sheet').querySelector('.scrub-row'); if (sr) sr.classList.remove('scrub-row');
+    $('sheet_bg').classList.remove('scrubbing');
+    sheetOut(vy, startY);
     $('sheet_bg').style.paddingBottom = '';
-    $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg'); settingsKey = null;
+    $('sheet_bg').classList.remove('show', 'live', 'find', 'cfg', 'scrubbing'); settingsKey = null;
     tplOpenKey = null; setsOpen = false; advOpen = {}; helpTab = {}; thMore = false; tapAnchor = null; sheetY = {};
     syncSheetOpen();
     var cb = sheetOnClose; sheetOnClose = null; if (cb) cb();
@@ -294,8 +352,10 @@ function holdAnchor() {
     }
 }
 $('sheet').addEventListener('scroll', function () {
+    var sh = $('sheet');
+    sh.classList.toggle('scrolled', sh.scrollTop > 2);
     if (inHoldAnchor || Date.now() - holdAnchorAt < 250) return;
-    var sh = $('sheet'), pad = sh.querySelector(':scope > .anchor-pad'); if (!pad) return;
+    var pad = sh.querySelector(':scope > .anchor-pad'); if (!pad) return;
     var curH = parseFloat(pad.style.height) || 0;
     var naturalRoom = Math.max(0, (sh.scrollHeight - curH) - sh.clientHeight);
     var needed = Math.max(0, Math.ceil(sh.scrollTop - naturalRoom));
@@ -492,14 +552,23 @@ function buildField(key, f, rerender) {
     } else if (f.t === 'num') {
         // a field kept above or below another (MACD slow > fast) offers only the values on its side
         var rb = _.relBounds(SCHEMA[key].fields, cur, f), tied = SCHEMA[key].fields.some(function (g) { return g.gt === f.k || g.lt === f.k; });
-        el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + '</span><input type="number" inputmode="decimal" min="' + rb[0] + '" max="' + rb[1] + '" step="' + (f.step || 1) + '" value="' + v + '"></div>';
+        el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + '</span>' +
+            '<span class="num-step"><button type="button" class="ns-d" aria-label="감소">−</button>' +
+            '<input type="number" inputmode="decimal" min="' + rb[0] + '" max="' + rb[1] + '" step="' + (f.step || 1) + '" value="' + v + '">' +
+            '<button type="button" class="ns-u" aria-label="증가">＋</button></span></div>';
         var inp = el.querySelector('input');
-        inp.onchange = function () {
-            var n = parseFloat(inp.value); if (!isFinite(n)) n = f.def;
+        function commitNum(raw) {
+            var n = parseFloat(raw); if (!isFinite(n)) n = f.def;
             var b = _.relBounds(SCHEMA[key].fields, S(key), f);
-            n = _.clampN(numValue(f, n), b[0], b[1]); inp.value = n; setCfg(key, f.k, n);
+            n = _.clampN(numValue(f, n), b[0], b[1]);
+            n = Math.round(n * 1e6) / 1e6;
+            inp.value = n; setCfg(key, f.k, n);
             if (tied) rerender();          // the field kept on its other side shows its new value and range
-        };
+        }
+        inp.onchange = function () { commitNum(inp.value); };
+        var st = f.step || 1, bDec = el.querySelector('.ns-d'), bInc = el.querySelector('.ns-u');
+        if (bDec) bDec.onclick = function () { var c = parseFloat(inp.value); commitNum((isFinite(c) ? c : f.def) - st); };
+        if (bInc) bInc.onclick = function () { var c = parseFloat(inp.value); commitNum((isFinite(c) ? c : f.def) + st); };
     } else if (f.t === 'range') {
         var fmt = function (n) { return (f.step < 1 ? n.toFixed(1) : String(Math.round(n))) + (f.unit || ''); };
         el.innerHTML = '<div class="top"><span>' + labelHtml(f.label) + sub + '</span><span class="val">' + fmt(v) + '</span></div>' +
