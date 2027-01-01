@@ -128,9 +128,13 @@ function onAgg(d) {
     else { E.liveLast = id; addCov(id, id, T, T); }
     E.liveLast = id;
     for (var i = 0; i < E.listeners.length; i++) { try { E.listeners[i]({ src: 'bn', T: T, p: price, q: qty, buy: buy }); } catch (e) { console.error(e); } }
-    // the chart pane shows trades only as footprint cells (zoomed in) and in the volume profile: with the engine running
-    // for the DOM ladder, the whale CVD or a zoomed-out footprint, each trade repainted the pane 4 times a second for nothing
-    if (fp.active || CF.ind.vp) CF.redraw();
+    // the chart pane shows trades only as footprint cells (zoomed in) and in the volume profile (when trades is on): with
+    // the engine running for the DOM ladder, whale CVD or zoomed-out footprint, avoid repainting the pane 4x/s for nothing
+    if (fp.active) CF.redraw();
+    else if (CF.ind.vp && CF.S('vp').trades) {
+        var nowVp = Date.now();
+        if (!E.vpRedrawAt || nowVp - E.vpRedrawAt >= 1500) { E.vpRedrawAt = nowVp; CF.redraw(); }
+    }
 }
 
 // ---- history (newest first, throttled) ---------------------------------------------------------------------------------

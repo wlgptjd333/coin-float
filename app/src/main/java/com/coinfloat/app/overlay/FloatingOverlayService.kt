@@ -200,6 +200,7 @@ class FloatingOverlayService : Service() {
                     pendingNotifyJob?.cancel(); pendingNotifyJob = null
                     feedScreenOn = false
                     syncFeed()
+                    com.coinfloat.app.market.HttpClients.dropIdle()
                     com.coinfloat.app.alerts.LiveAlertMonitor.setScreenOn(false)
                     com.coinfloat.app.alerts.AlertScheduler.schedule(applicationContext)    // short rules move to the batch
                     overlayController.onScreenStateChanged(false)
@@ -776,7 +777,12 @@ class FloatingOverlayService : Service() {
                 lostNetwork = null
                 val wasOffline = com.coinfloat.app.market.NetworkGate.available()
                 val live = marketDataRepository.connectionState.value == ConnectionState.CONNECTED
-                if (MarketDataRepository.networkNeedsReconnect(previous, lost, network, isServiceRunning, live)) {
+                val needsReconnect = MarketDataRepository.networkNeedsReconnect(previous, lost, network, isServiceRunning, live)
+                if (wasOffline || needsReconnect) {
+                    com.coinfloat.app.market.HttpClients.dropIdle()
+                    com.coinfloat.app.market.ConnectPace.sockets.reset()
+                }
+                if (needsReconnect) {
                     Log.d(TAG, "Default network available/changed: reconnecting the market feed")
                     marketDataRepository.reconnectNow()
                     com.coinfloat.app.alerts.LiveAlertMonitor.reconnectNow()

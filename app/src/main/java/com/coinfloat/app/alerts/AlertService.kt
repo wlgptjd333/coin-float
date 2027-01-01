@@ -387,17 +387,22 @@ object AlertRunner {
         val gate = com.coinfloat.app.market.HttpClients.binanceRest
         gate.check()
         val url = "https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=$limit"
-        com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).get().build())).use { r ->
-            gate.note(r.code, r.header("Retry-After"))
-            if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
-            val a = JSONArray(r.body?.string() ?: "[]")
-            val server = r.headers.getDate("Date")?.time
-            noteClock(r, server)
-            val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, server)
-            return (0 until a.length()).map { a.getJSONArray(it) }.filter { it.getLong(0) < cur }.map {
-                Bar(it.getLong(0), it.getString(1).toDouble(), it.getString(2).toDouble(), it.getString(3).toDouble(),
-                    it.getString(4).toDouble(), it.getString(5).toDouble(), it.getString(9).toDouble())
+        try {
+            com.coinfloat.app.market.awaitCall(http.newCall(Request.Builder().url(url).get().build())).use { r ->
+                gate.note(r.code, r.header("Retry-After"))
+                if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
+                val a = JSONArray(r.body?.string() ?: "[]")
+                val server = r.headers.getDate("Date")?.time
+                noteClock(r, server)
+                val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, server)
+                return (0 until a.length()).map { a.getJSONArray(it) }.filter { it.getLong(0) < cur }.map {
+                    Bar(it.getLong(0), it.getString(1).toDouble(), it.getString(2).toDouble(), it.getString(3).toDouble(),
+                        it.getString(4).toDouble(), it.getString(5).toDouble(), it.getString(9).toDouble())
+                }
             }
+        } catch (e: java.io.IOException) {
+            com.coinfloat.app.market.HttpClients.noteFailure(e)
+            throw e
         }
     }
 
@@ -420,11 +425,16 @@ object AlertRunner {
         val hlGate = com.coinfloat.app.market.HttpClients.hyperliquidRest
         hlGate.check()
         val req = Request.Builder().url(HL_INFO).post(hl.candleSnapshotBody(coin, iv, now - hl.intervalMs(iv) * limit, now).toRequestBody(JSON)).build()
-        val (body, serverNow) = com.coinfloat.app.market.awaitCall(http.newCall(req)).use { r ->
-            hlGate.note(r.code, r.header("Retry-After"))
-            if (!r.isSuccessful) throw IllegalStateException("Hyperliquid HTTP ${r.code}")
-            noteClock(r, r.headers.getDate("Date")?.time)
-            (r.body?.string() ?: "[]") to r.headers.getDate("Date")?.time
+        val (body, serverNow) = try {
+            com.coinfloat.app.market.awaitCall(http.newCall(req)).use { r ->
+                hlGate.note(r.code, r.header("Retry-After"))
+                if (!r.isSuccessful) throw IllegalStateException("Hyperliquid HTTP ${r.code}")
+                noteClock(r, r.headers.getDate("Date")?.time)
+                (r.body?.string() ?: "[]") to r.headers.getDate("Date")?.time
+            }
+        } catch (e: java.io.IOException) {
+            com.coinfloat.app.market.HttpClients.noteFailure(e)
+            throw e
         }
         val rows = hl.parseCandles(body)
         val cur = AlertTime.closedCut(AlertTime.key(symbol, interval), now, serverNow)

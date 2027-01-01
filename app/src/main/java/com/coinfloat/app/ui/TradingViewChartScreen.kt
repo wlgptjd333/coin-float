@@ -55,23 +55,21 @@ import com.coinfloat.app.market.rankMarket
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.coinfloat.app.ui.components.GroupDivider
+import com.coinfloat.app.ui.components.SearchField
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -107,8 +105,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -226,7 +224,10 @@ fun TradingViewChartScreen(
                 val view = webViewHolder.view ?: return@collect
                 when (change) {
                     com.coinfloat.app.market.AppNetwork.Change.DOWN -> view.setNetworkAvailable(false)
-                    com.coinfloat.app.market.AppNetwork.Change.UP -> view.setNetworkAvailable(true)
+                    com.coinfloat.app.market.AppNetwork.Change.UP -> {
+                        view.setNetworkAvailable(true)
+                        view.evaluateJavascript("window.netChanged && window.netChanged();", null)
+                    }
                     com.coinfloat.app.market.AppNetwork.Change.SWITCHED ->
                         view.evaluateJavascript("window.netChanged && window.netChanged();", null)
                 }
@@ -708,7 +709,7 @@ private fun Stat(label: String, value: String) {
             color = MainText,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            fontFamily = FontFamily.Monospace
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
         )
     }
 }
@@ -717,10 +718,11 @@ private fun Stat(label: String, value: String) {
 @Composable
 private fun RangeStat(range: DayRange, tickSize: String?) {
     val pos = range.position
+    val numStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
     Column {
         Text("24시간 범위", color = MutedText, fontSize = 10.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(PriceFormatter.formatPrice(range.low, tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
+            Text(PriceFormatter.formatPrice(range.low, tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, style = numStyle)
             Box(
                 modifier = Modifier.padding(horizontal = 6.dp).width(48.dp).height(8.dp),
                 contentAlignment = Alignment.CenterStart
@@ -728,7 +730,7 @@ private fun RangeStat(range: DayRange, tickSize: String?) {
                 Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(RangeTrack))
                 Box(Modifier.offset(x = 40.dp * pos).size(8.dp).clip(CircleShape).background(MainText))
             }
-            Text(PriceFormatter.formatPrice(range.high, tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
+            Text(PriceFormatter.formatPrice(range.high, tickSize), color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Medium, style = numStyle)
         }
     }
 }
@@ -758,6 +760,7 @@ private fun FundingStat(info: FundingInfo) {
         Locale.US, "%02d:%02d:%02d",
         diff / 3_600_000L, (diff % 3_600_000L) / 60_000L, (diff % 60_000L) / 1000L
     )
+    val numStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
     Column {
         Text("펀딩비 · 남은 시간", color = MutedText, fontSize = 10.sp)
         Row {
@@ -766,7 +769,7 @@ private fun FundingStat(info: FundingInfo) {
                 color = if (positive) com.coinfloat.app.ui.theme.LocalUpDown.current.up else com.coinfloat.app.ui.theme.LocalUpDown.current.down,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.Monospace
+                style = numStyle
             )
             // who pays whom at the next settlement: a positive rate is paid by longs to shorts
             if (shownPct != 0f) {
@@ -781,7 +784,7 @@ private fun FundingStat(info: FundingInfo) {
                     text = " / $countdown",
                     color = MainText,
                     fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
+                    style = numStyle
                 )
             }
         }
@@ -920,24 +923,11 @@ internal fun SymbolPicker(
         Text("종목 선택", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = StrongText)
         Spacer(Modifier.height(10.dp))
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("종목 검색", color = MutedText) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MutedText) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Clear, contentDescription = "지우기", tint = MutedText)
-                    }
-                }
-            },
-            singleLine = true,
-            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                focusedTextColor = MainText, unfocusedTextColor = MainText, cursorColor = AccentColor,
-                focusedBorderColor = AccentColor, unfocusedBorderColor = LineColor
-            ),
-            modifier = Modifier.fillMaxWidth()
+        SearchField(
+            query = query,
+            onChange = { query = it },
+            placeholder = "종목 검색",
+            modifier = Modifier
         )
         Spacer(Modifier.height(10.dp))
 
@@ -1008,7 +998,7 @@ internal fun SymbolPicker(
                         onClick = { onPick(sym) },
                         onToggleFavorite = { if (favorite) onRemoveFromWatchlist(sym) else onAddSymbolToWatchlist(sym) }
                     )
-                    HorizontalDivider(color = LineColor)
+                    if (i < rows.lastIndex) GroupDivider(startInset = if (!searching && sort != null) 66 else 38)
                 }
             }
         }
@@ -1022,11 +1012,11 @@ internal fun SymbolPicker(
 private fun PickerChip(label: String, selected: Boolean, small: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .heightIn(min = if (small) 32.dp else 36.dp)
+            .heightIn(min = if (small) 34.dp else 38.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) (if (small) LineColor else AccentColor) else Color.Transparent)
             .selectable(selected = selected, role = if (small) Role.RadioButton else Role.Tab, onClick = onClick)
-            .padding(horizontal = if (small) 10.dp else 12.dp, vertical = if (small) 6.dp else 8.dp),
+            .padding(horizontal = if (small) 11.dp else 13.dp, vertical = if (small) 6.dp else 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -1057,12 +1047,22 @@ private fun MarketRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isCurrent) com.coinfloat.app.ui.theme.Cf.AccentSoft.copy(alpha = 0.45f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(vertical = 9.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (rank != null) {
-            Text("$rank", color = MutedText, fontSize = 12.sp, modifier = Modifier.width(28.dp))
+            Text(
+                "$rank",
+                color = MutedText,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.width(28.dp)
+            )
         }
         com.coinfloat.app.ui.components.CoinAvatar(info?.baseAsset ?: Exchange.baseOf(symbol), size = 28)
         Spacer(Modifier.width(10.dp))
@@ -1652,10 +1652,14 @@ private class ChartBridge(
         chartBridgeIoScope.launch {
             val (code, body) = runCatching {
                 val req = okhttp3.Request.Builder().url(url).header("Accept", "application/json").get().build()
+                val isBinance = req.url.host == "fapi.binance.com"
+                if (isBinance) com.coinfloat.app.market.HttpClients.binanceRest.check()
                 com.coinfloat.app.market.awaitCall(pubHttp.newCall(req)).use { r ->
-                    if (r.request.url.host == "fapi.binance.com") com.coinfloat.app.market.HttpClients.binanceRest.note(r.code, r.header("Retry-After"))
-                    r.code to (r.body?.string().orEmpty().take(400_000)) }
-            }.getOrDefault(0 to "")
+                    if (isBinance) com.coinfloat.app.market.HttpClients.binanceRest.note(r.code, r.header("Retry-After"))
+                    r.code to (r.body?.string().orEmpty().take(400_000))
+                }
+            }.onFailure { com.coinfloat.app.market.HttpClients.noteFailure(it) }
+                .getOrDefault(0 to "")
             runCatching {
                 webView.post {
                     runCatching {

@@ -2,9 +2,11 @@ package com.coinfloat.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -162,13 +165,10 @@ fun FloatingContent(
     onChartRefreshMsChange: (Long) -> Unit,
     onShowStabilityHelp: () -> Unit,
     prices: kotlinx.coroutines.flow.StateFlow<Map<String, com.coinfloat.app.market.MarketPrice>>? = null,
-    symbolInfo: Map<String, com.coinfloat.app.market.SymbolInfo> = emptyMap()
+    symbolInfo: Map<String, com.coinfloat.app.market.SymbolInfo> = emptyMap(),
+    scrollState: ScrollState? = null
 ) {
-    Column {
-        BackHeader("플로팅 창", onBack)
-
-        Group { OverlayPreview(settings, Modifier.padding(12.dp), prices, symbolInfo) }
-
+    val body: @Composable () -> Unit = {
         SectionLabel("띄울 종목")
         Group { FloatingCoins(settings, symbolInfo, onToggleSymbol) }
 
@@ -312,6 +312,21 @@ fun FloatingContent(
             ListRow(title = "플로팅 창이 자꾸 꺼질 때", onClick = onShowStabilityHelp, trailing = { Chevron() })
         }
         Spacer(Modifier.height(28.dp))
+    }
+    if (scrollState != null) {
+        Column(Modifier.fillMaxSize()) {
+            BackHeader("플로팅 창", onBack)
+            Group { OverlayPreview(settings, Modifier.padding(12.dp), prices, symbolInfo) }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Cf.Line.copy(alpha = 0.6f)))
+            Column(Modifier.weight(1f).verticalScroll(scrollState)) { body() }
+        }
+    } else {
+        Column {
+            BackHeader("플로팅 창", onBack)
+            Group { OverlayPreview(settings, Modifier.padding(12.dp), prices, symbolInfo) }
+            body()
+        }
     }
 }
 

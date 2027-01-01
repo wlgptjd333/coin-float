@@ -227,7 +227,10 @@ defineSettings('boll', {
     ]
 });
 defineSettings('vp', {
-    title: '매물대', onChange: function () { vpCache.key = ''; vpCache.base = ''; vpCache.res = null; DR.redraw(); scheduleLegend(); },
+    title: '매물대', onChange: function (c, k) {
+        if (k == null || k === 'range' || k === 'rows' || k === 'trades') { vpCache.key = ''; vpCache.base = ''; vpCache.res = null; }
+        DR.redraw(); scheduleLegend();
+    },
     fields: [
         { k: 'range', t: 'sel', label: '계산 구간', def: 'visible', opts: [['visible', '화면에 보이는 봉'], ['all', '불러온 전체 봉']] },
         { k: 'rows', adv: true, t: 'range', label: '가격 구간 수', def: 48, min: 16, max: 120, step: 4 },
@@ -651,21 +654,23 @@ function placeAxisGrip() {
         axGrip.addEventListener('pointerdown', function (e) {
             if (!e.isPrimary || e.button > 0 || pid != null) return;
             pid = e.pointerId; axDragging = true; axisHighW = 0; x0 = e.clientX; f0 = cur = axisFontOf();
+            axGrip.classList.add('drag'); axGrip.setAttribute('data-sz', cur + 'px');
             try { axGrip.setPointerCapture(pid); } catch (er) { /* old */ }
             e.preventDefault(); e.stopPropagation();
         });
         axGrip.addEventListener('pointermove', function (e) {
             if (pid == null || e.pointerId !== pid) return;
             var n = Math.max(8, Math.min(16, f0 + Math.round((x0 - e.clientX) / 6)));
-            if (n !== cur) { cur = n; applyAxisW(null, cur); }
+            if (n !== cur) { cur = n; axGrip.setAttribute('data-sz', cur + 'px'); applyAxisW(null, cur); }
         });
-        var end = function (e) { if (pid == null || e.pointerId !== pid) return; pid = null; axDragging = false; lastAxisW = ''; setCfg('chart', AXK, cur); applyAxisW(); };
-        var cancel = function (e) { if (pid == null || e.pointerId !== pid) return; pid = null; axDragging = false; lastAxisW = ''; applyAxisW(); };
+        var clearGrip = function () { axGrip.classList.remove('drag'); axGrip.removeAttribute('data-sz'); };
+        var end = function (e) { if (pid == null || e.pointerId !== pid) return; pid = null; axDragging = false; clearGrip(); lastAxisW = ''; setCfg('chart', AXK, cur); applyAxisW(); };
+        var cancel = function (e) { if (pid == null || e.pointerId !== pid) return; pid = null; axDragging = false; clearGrip(); lastAxisW = ''; applyAxisW(); };
         axGrip.addEventListener('pointerup', end); axGrip.addEventListener('pointercancel', cancel);
     }
     try {
         var pw = chart.paneSize(0).width, th = chart.timeScale().height(), H = $('chart').getBoundingClientRect().height;
-        var leftVal = (pw - 5) + 'px', hVal = Math.max(0, H - th) + 'px';
+        var leftVal = (pw - 12) + 'px', hVal = Math.max(0, H - th) + 'px';
         if (leftVal !== lastGripLeft) { lastGripLeft = leftVal; axGrip.style.left = leftVal; }
         if (hVal !== lastGripH) { lastGripH = hVal; axGrip.style.height = hVal; }
         syncRightInset();
@@ -2873,7 +2878,7 @@ function requestDataRedraw() {
     dataPainted = 0;
     // while the live candle flows, its next repaint (every 캔들 갱신 간격) shows the new data anyway: asked again after
     // 250 ms, the pane was drawn once more between every two candles. The timer then only covers a candle that stays away.
-    var now = Date.now(), gap = now - klineLast < 1500 ? Math.max(DATA_REDRAW_MS, Math.min(500, klineMinMs() + 100)) : DATA_REDRAW_MS;
+    var now = Date.now(), live = klineMinMs(), gap = now - klineLast < Math.max(1500, live + 500) ? Math.max(DATA_REDRAW_MS, Math.min(1100, live + 100)) : DATA_REDRAW_MS;
     var wait = Math.max(0, Math.min(gap, gap - (now - lastDataRedraw)));   // capped: a clock set back must not hold it for hours
     dataRedrawT = setTimeout(function () { dataRedrawT = 0; lastDataRedraw = Date.now(); redrawLayers(); }, wait);
 }
@@ -3117,38 +3122,74 @@ addLayer('bottom', function (ctx, w, h) {
     if (!ind.vp) return;
     var c = S('vp'), vp = vpCompute(); if (!vp || !vp.max) return;
     var maxW = w * c.width / 100, right = c.side === 'right', base = c.opacity / 100;
+    var rawCol = c.color || C.inkDim;
+    var barCol = C.light && typeof lineInk === 'function' ? lineInk(rawCol) : rawCol;
+    var capCol = c.split ? C.inkDim : barCol;
+    var outMul = C.light ? 0.55 : 0.45, alIn = base, alOut = base * outMul;
+    // Hoist fillStyle strings outside the row loop (0 per-row hexA churn)
+    var fIn = c.split ? null : hexA(barCol, alIn.toFixed(3)), fOut = c.split ? null : hexA(barCol, alOut.toFixed(3));
+    var fInL = c.split ? null : hexA(barCol, (alIn * 0.25).toFixed(3)), fOutL = c.split ? null : hexA(barCol, (alOut * 0.25).toFixed(3));
+    var fUpIn = c.split ? hexA(C.up, alIn.toFixed(3)) : null, fDnIn = c.split ? hexA(C.down, alIn.toFixed(3)) : null;
+    var fUpOut = c.split ? hexA(C.up, alOut.toFixed(3)) : null, fDnOut = c.split ? hexA(C.down, alOut.toFixed(3)) : null;
+    var fUpInL = c.split ? hexA(C.up, (alIn * 0.25).toFixed(3)) : null, fDnInL = c.split ? hexA(C.down, (alIn * 0.25).toFixed(3)) : null;
+    var fUpOutL = c.split ? hexA(C.up, (alOut * 0.25).toFixed(3)) : null, fDnOutL = c.split ? hexA(C.down, (alOut * 0.25).toFixed(3)) : null;
+    var cIn = hexA(capCol, Math.min(0.9, alIn * 2.5).toFixed(3)), cOut = hexA(capCol, Math.min(0.9, alOut * 2.5).toFixed(3));
+    var cInL = hexA(capCol, Math.min(0.9, alIn * 0.625).toFixed(3)), cOutL = hexA(capCol, Math.min(0.9, alOut * 0.625).toFixed(3));
+    var pocGold = C.goldInk || C.inkDim, pocCap = hexA(pocGold, Math.min(0.95, Math.max(0.7, alIn * 2.8)).toFixed(3));
+    var pocTint = hexA(pocGold, (C.light ? 0.14 : 0.12).toFixed(3));
+    var prevY = yOf(vp.lo);
     for (var j = 0; j < vp.rows; j++) {
+        var yBot = prevY, yTop = yOf(vp.lo + (j + 1) * vp.step);
+        prevY = yTop;
         var v = vp.buy[j] + vp.sell[j]; if (!v) continue;
-        var yTop = yOf(vp.lo + (j + 1) * vp.step), yBot = yOf(vp.lo + j * vp.step);
         if (yTop == null || yBot == null || yBot < 0 || yTop > h) continue;
         sideDrawn.vp = maxW;
-        var hh = Math.max(1, yBot - yTop - 1), len = v / vp.max * maxW, inVa = !c.va || (j >= vp.vaLo && j <= vp.vaHi);
-        var al = base * (inVa ? 1 : 0.45);
-        if (legendHit(right ? w - len : 0, yTop, right ? w : len, yTop + hh)) al *= 0.25;   // the legend's words stay readable
+        var rTop = Math.round(yTop), rBot = Math.round(yBot), hh = Math.max(1, rBot - rTop - 1);
+        var len = v / vp.max * maxW, inVa = !c.va || (j >= vp.vaLo && j <= vp.vaHi);
+        var hitL = !right && legendHit(0, rTop, len, rTop + hh);
         if (c.split) {
-            var lb = vp.buy[j] / v * len;
-            ctx.fillStyle = hexA(C.up, al); ctx.fillRect(right ? w - len : 0, yTop, lb, hh);
-            ctx.fillStyle = hexA(C.down, al); ctx.fillRect(right ? w - len + lb : lb, yTop, len - lb, hh);
+            var lb = vp.buy[j] / v * len, ls = len - lb;
+            ctx.fillStyle = inVa ? (hitL ? fUpInL : fUpIn) : (hitL ? fUpOutL : fUpOut);
+            ctx.fillRect(right ? w - lb : 0, rTop, lb, hh);
+            ctx.fillStyle = inVa ? (hitL ? fDnInL : fDnIn) : (hitL ? fDnOutL : fDnOut);
+            ctx.fillRect(right ? w - len : lb, rTop, ls, hh);
         } else {
-            ctx.fillStyle = hexA(c.color || C.inkDim, al.toFixed(3)); ctx.fillRect(right ? w - len : 0, yTop, len, hh);
+            ctx.fillStyle = inVa ? (hitL ? fInL : fIn) : (hitL ? fOutL : fOut);
+            ctx.fillRect(right ? w - len : 0, rTop, len, hh);
         }
-        // a clear end on each bar: the profile's own shape stays readable with 예상 청산맵 or 호가 벽 over it
-        ctx.fillStyle = hexA(c.split ? C.inkDim : c.color || C.inkDim, Math.min(0.9, al * 2.6).toFixed(3));
-        ctx.fillRect(right ? w - len : Math.max(0, len - 1.5), yTop, Math.min(len, 1.5), hh);
+        // Highlight POC row subtly and anchor with a gold end-cap; other bars keep crisp neutral end-cap
+        if (j === vp.poc && c.poc) {
+            ctx.fillStyle = pocTint; ctx.fillRect(right ? w - len : 0, rTop, len, hh);
+            ctx.fillStyle = pocCap; ctx.fillRect(right ? w - len : Math.max(0, len - 2), rTop, Math.min(len, 2), hh);
+        } else {
+            ctx.fillStyle = inVa ? (hitL ? cInL : cIn) : (hitL ? cOutL : cOut);
+            ctx.fillRect(right ? w - len : Math.max(0, len - 1.5), rTop, Math.min(len, 1.5), hh);
+        }
+    }
+    if (c.va && sideDrawn.vp > 0 && vp.vaHi >= vp.vaLo) {
+        var tickCol = hexA(barCol, (C.light ? 0.42 : 0.34).toFixed(3)), tickW = Math.max(6, Math.round(maxW * 0.65));
+        var yVah = yOf(vp.lo + (vp.vaHi + 1) * vp.step), yVal = yOf(vp.lo + vp.vaLo * vp.step);
+        ctx.fillStyle = tickCol;
+        if (yVah != null && yVah >= 0 && yVah <= h) ctx.fillRect(right ? w - tickW : 0, Math.round(yVah), tickW, 1);
+        if (yVal != null && yVal >= 0 && yVal <= h) ctx.fillRect(right ? w - tickW : 0, Math.round(yVal), tickW, 1);
     }
     if (c.poc) {
         var py = yOf(vp.lo + (vp.poc + 0.5) * vp.step);
         if (py != null && py >= 0 && py <= h) {
+            var pySnap = Math.round(py) + 0.5;
             ctx.strokeStyle = hexA(C.goldInk, TIER.ctx + 0.1); ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
-            ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke(); ctx.setLineDash([]);
+            ctx.beginPath(); ctx.moveTo(0, pySnap); ctx.lineTo(w, pySnap); ctx.stroke(); ctx.setLineDash([]);
             ctx.font = '600 10px -apple-system, Roboto, sans-serif'; ctx.textBaseline = 'middle';
             ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.textAlign = right ? 'right' : 'left';
             // past this profile's bars and past the depth / liq map bars on the same edge (they can be the wider ones)
             var oth = sideBars(w, 'vp'), edge = Math.max(maxW + 6, right ? oth.r : oth.l), tx = right ? w - edge : edge;
-            claimBox(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2, 'vp');   // other labels keep off it
-            if (edge + 26 <= w && !legendHit(right ? tx - 26 : tx, py - 14, right ? tx : tx + 26, py - 2) && !onCandle(right ? tx - 24 : tx, right ? tx : tx + 24, py - 13, py - 3)) { ctx.strokeText('POC', tx, py - 8); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, py - 8); }   // never on the legend
+            var pocLy = py < 18 ? py + 8 : py - 8;
+            var bx0 = right ? tx - 26 : tx, bx1 = right ? tx : tx + 26;
+            if (edge + 26 <= w && !legendHit(bx0, pocLy - 6, bx1, pocLy + 6) && !onCandle(bx0 + 1, bx1 - 1, pocLy - 5, pocLy + 5) && claimBox(bx0, pocLy - 6, bx1, pocLy + 6, 'vp')) {
+                ctx.strokeText('POC', tx, pocLy); ctx.fillStyle = C.goldInk; ctx.fillText('POC', tx, pocLy);
+                CF.pocY = pocLy;
+            }
             ctx.textAlign = 'start';
-            CF.pocY = py - 8;
         }
     }
 });
@@ -4905,8 +4946,12 @@ function legendItems(i) {
             } else if (k === 'vwap' && D.vw[i] != null) { name = '<b><span style="color:' + legCol(S('vwap').color) + '">VWAP</span></b>'; v = '<span style="color:' + legCol(S('vwap').color) + '">' + fmtPrice(D.vw[i]) + '</span>'; }
             else if (k === 'st' && D.stDir[i] != null) v = '<span style="color:' + legCol(D.stDir[i] === 1 ? S('st').up : S('st').down) + '">' + fmtPrice(D.stDir[i] === 1 ? D.stUp[i] : D.stDn[i]) + (D.stDir[i] === 1 ? ' ▲' : ' ▼') + '</span>';
             else if (k === 'vp' && vpCache.res) {
-                var vr = vpCache.res;
-                v = '<span style="color:' + C.goldInk + '">POC ' + fmtPrice(vr.lo + (vr.poc + 0.5) * vr.step) + '</span> <span style="color:' + C.inkDim + '">VA ' + fmtPrice(vr.lo + vr.vaLo * vr.step) + ' – ' + fmtPrice(vr.lo + (vr.vaHi + 1) * vr.step) + '</span>';
+                var vr = vpCache.res, vpCfg = S('vp'), hp = crossY != null ? mainSeries().coordinateToPrice(crossY) : null, hov = '';
+                if (hp != null && vr.step > 0 && hp >= vr.lo && hp < vr.lo + vr.rows * vr.step) {
+                    var hj = Math.floor((hp - vr.lo) / vr.step), hbv = vr.buy[hj] || 0, hsv = vr.sell[hj] || 0, hv = hbv + hsv;
+                    if (hv > 0) hov = vpCfg.split ? ' · <span style="color:' + C.up + '">' + Math.round(hbv / hv * 100) + '%</span>/<span style="color:' + C.down + '">' + Math.round(hsv / hv * 100) + '%</span> ' + fmtVol(hv) : ' · <span style="color:' + C.ink + '">' + fmtVol(hv) + '</span>';
+                }
+                v = '<span style="color:' + C.goldInk + '">POC ' + fmtPrice(vr.lo + (vr.poc + 0.5) * vr.step) + '</span> <span style="color:' + C.inkDim + '">VA ' + fmtPrice(vr.lo + vr.vaLo * vr.step) + ' – ' + fmtPrice(vr.lo + (vr.vaHi + 1) * vr.step) + '</span>' + hov;
             }
         }
         out.push(builtinItem(k, name + (v ? ' ' + v : '')));
@@ -5220,7 +5265,8 @@ function netNote(host, r) {
 function netFetch(url, opt, read, ms) {
     var host = netHost(url);
     if (netWait(url) > 0) return Promise.reject(netErr(429));
-    var ctl = typeof AbortController === 'function' ? new AbortController() : null, o = Object.assign({}, opt || {});
+    var extCtl = opt && opt._ctl, ctl = extCtl || (typeof AbortController === 'function' ? new AbortController() : null), o = Object.assign({}, opt || {});
+    delete o._ctl;
     if (ctl) o.signal = ctl.signal;
     return new Promise(function (res, rej) {
         var timer = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, ms || NET.MS);
@@ -5296,18 +5342,26 @@ function symLabel(sym) {
 // only then makes a new connection, the chart standing still meanwhile. A request that takes longer than they usually do
 // here is therefore asked for a second time through the app, which has its own connections; the first answer counts.
 function klJson(url) {
-    var at = Date.now(), B = window.AndroidBridge, first = netJson(url);
-    first = first.then(function (v) { klPace.note(Date.now() - at); return v; });
-    if (!(B && typeof B.pubGet === 'function' && CF && CF.viaApp)) return first;
+    var at = Date.now(), B = window.AndroidBridge, ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var first = netJson(url, ctl ? { _ctl: ctl } : null);
+    if (!(B && typeof B.pubGet === 'function' && CF && CF.viaApp)) {
+        return first.then(function (v) { klPace.note(Date.now() - at); return v; });
+    }
     return new Promise(function (res, rej) {
         var over = false, err = null, second = false;
-        function done(v) { if (over) return; over = true; clearTimeout(t); res(v); }
+        function done(v, fromFirst) {
+            if (over) return;
+            over = true; clearTimeout(t);
+            if (fromFirst) klPace.note(Date.now() - at);
+            else if (ctl) try { ctl.abort(); } catch (e) { /* ignore */ }
+            res(v);
+        }
         var t = setTimeout(function () {
             if (netWait(url) > 0) return;                             // Binance asked to wait
             second = true;
-            CF.viaApp(url).then(done, function () { second = false; if (err && !over) { over = true; rej(err); } });
+            CF.viaApp(url).then(function (v) { done(v, false); }, function () { second = false; if (err && !over) { over = true; rej(err); } });
         }, klPace.wait(1500, 800, 3000));
-        first.then(done, function (e) { err = e; if (!second && !over) { over = true; clearTimeout(t); rej(e); } });
+        first.then(function (v) { done(v, true); }, function (e) { err = e; if (!second && !over) { over = true; clearTimeout(t); rej(e); } });
     });
 }
 function getKlines(sym, iv, q) {
@@ -5972,6 +6026,7 @@ function holdKline(k) {
     return n > 0 && loadedKey === symbol + '|' + interval && candles[n - 1].time === Math.floor(k.t / 1000);
 }
 function releaseKline() {
+    clearTimeout(klineTimer); klineTimer = 0; klinePending = null;
     var held = klineHeld; klineHeld = null; if (!held) return;
     Object.keys(held).map(Number).sort(function (a, b) { return a - b; }).forEach(function (t) {
         var k = held[t], c = candles[candles.length - 1];
@@ -6183,7 +6238,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // =====================================================================================================
 window.CF = {
     LW: LW, chart: chart, C: C, ind: ind, streams: streams, fetch: netFetch, json: netJson, shared: netShared, liveBars: liveBars, markSub: markSub, markUnsub: markUnsub, markLast: markLast, netWait: netWait, nextDelay: nextDelay, orderTimer: orderTimer,
-    candles: function () { return candles; }, dataVer: function () { return dataVer; }, crossTime: function () { return crossTime; }, symbol: function () { return symbol; }, interval: function () { return interval; },
+    candles: function () { return candles; }, dataVer: function () { return dataVer; }, crossTime: function () { return crossTime; }, crossPrice: function () { return crossY != null ? mainSeries().coordinateToPrice(crossY) : null; }, symbol: function () { return symbol; }, interval: function () { return interval; },
     secs: curSec, nextOpen: nextOpen, precision: function () { return precision; }, active: function () { return active; }, onActive: function (fn) { activeHooks.push(fn); },
     fmtPrice: fmtPrice, fmtVol: fmtVol, pad2: pad2, LS: LS, mainSeries: mainSeries,
     legendHit: legendHit, claimBox: claimBox, sideBars: sideBars, sideDrew: sideDrew, onCandle: onCandle, TIER: TIER, xOf: xOf, xOfLogical: logicalToX, yOf: yOf, priceAt: function (y) { return mainSeries().coordinateToPrice(y); }, logicalOfTime: logicalOfTime, timeOfLogical: timeOfLogical,

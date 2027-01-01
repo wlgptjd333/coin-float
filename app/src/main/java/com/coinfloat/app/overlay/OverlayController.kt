@@ -16,7 +16,6 @@ import android.view.WindowManager
 import com.coinfloat.app.MainActivity
 import com.coinfloat.app.market.KlineItem
 import com.coinfloat.app.market.MarketPrice
-import com.coinfloat.app.market.PriceFormatter
 import com.coinfloat.app.market.SymbolInfo
 import com.coinfloat.app.market.dayChangePercent
 import com.coinfloat.app.settings.OverlaySettings
