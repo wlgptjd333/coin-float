@@ -21,7 +21,7 @@
 | 데이터 | Binance USDⓈ-M 선물(TRADIFI_PERPETUAL 주식 · 원자재 포함), Hyperliquid(주 시장 + HIP-3 시장) 공개 API. 차트 합산 기능은 Bybit · OKX · Hyperliquid 체결 및 Bybit · OKX · Bitget 청산 공개 스트림도 사용 |
 | 서버 | 자체 서버 없음. 로그인 · 설정 동기화는 Firebase(Authentication, Firestore, 프로젝트 `coin-float`)를 REST로 사용 |
 | 테스트 기기 | Galaxy S23+ (SM-S916N), Android 17 빌드. 최신 릴리즈를 `adb install -r`로 설치해 씀 |
-| 사용자 | 개발자가 아닙니다. 설명은 한국어로, 결과 위주로 해 주세요. |
+| 보고 방식 | 한국어로, 결과부터, 짧게. |
 
 ---
 
