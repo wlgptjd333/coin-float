@@ -209,7 +209,6 @@ fun SymbolsContent(
                     }
                     val siblingShift by animateFloatAsState(
                         targetValue = siblingShiftTarget,
-                        // after the drop the rows stand in their new places already: no slide back from the shift
                         animationSpec = if (dragKey == null) snap() else spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
                         label = "rowShift"
                     )
@@ -218,7 +217,11 @@ fun SymbolsContent(
                             .onSizeChanged { if (it.height > 0) rowH = it.height }
                             .zIndex(if (dragging) 2f else 0f)
                             .graphicsLayer {
-                                translationY = if (dragging) dragDy.coerceIn(minDy, maxDy) else siblingShift
+                                translationY = when {
+                                    dragging -> dragDy.coerceIn(minDy, maxDy)
+                                    dragFrom < 0 -> 0f      // dropped: the rows stand in their new places already, no slide back from the shift
+                                    else -> siblingShift
+                                }
                                 shadowElevation = if (dragging) 8.dp.toPx() else 0f
                             }
                             .background(if (dragging) Cf.SurfaceHigh else Color.Transparent)

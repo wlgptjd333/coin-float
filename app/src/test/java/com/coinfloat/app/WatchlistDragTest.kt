@@ -29,6 +29,8 @@ class WatchlistDragTest {
 
     private fun top(name: String) = rule.onNodeWithContentDescription("$name 순서").fetchSemanticsNode().boundsInRoot.top
 
+    private fun order() = names.sortedBy(::top)
+
     /** Drags [name] one row down and lets go; the frame after that is on screen, no animation has run on. */
     private fun dropOneDown(name: String, rowH: Float) {
         rule.onNodeWithContentDescription("$name 순서").performTouchInput {
@@ -56,6 +58,7 @@ class WatchlistDragTest {
 
         dropOneDown("BTC", rowH)
         assertEquals(listOf("BTCUSDT" to 1), moves)
+        assertEquals("not saved yet", listOf("ETH", "BTC", "SOL"), order())
         assertEquals("not saved yet", slots, listOf("ETH", "BTC", "SOL").map(::top))
 
         list = listOf("ETHUSDT", "BTCUSDT", "SOLUSDT")          // saved
