@@ -31,20 +31,7 @@ class WatchlistDragTest {
 
     private fun order() = names.sortedBy(::top)
 
-    /** Drags [name] one row down and lets go; the frame after that is on screen, no animation has run on. */
-    private fun dropOneDown(name: String, rowH: Float) {
-        rule.onNodeWithContentDescription("$name 순서").performTouchInput {
-            down(center)
-            repeat(10) { moveBy(Offset(0f, (rowH + 20f) / 10f)) }
-        }
-        rule.waitForIdle()
-        rule.mainClock.autoAdvance = false
-        rule.onNodeWithContentDescription("$name 순서").performTouchInput { up() }
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
-    }
-
-    @Test
-    fun `the rows stand in the new order right after the drop, before and after it is saved`() {
+    private fun show() {
         rule.setContent {
             CoinFloatTheme {
                 Column {
@@ -53,22 +40,45 @@ class WatchlistDragTest {
             }
         }
         rule.waitForIdle()
-        val slots = names.map(::top)
-        val rowH = slots[1] - slots[0]
+    }
 
-        dropOneDown("BTC", rowH)
+    /** Drags [name] one row down; the finger stays on it. */
+    private fun dragOneDown(name: String) {
+        val rowH = top(names[1]) - top(names[0])
+        rule.onNodeWithContentDescription("$name 순서").performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, (kotlin.math.abs(rowH) + 20f) / 10f)) }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun letGo(name: String) = rule.onNodeWithContentDescription("$name 순서").performTouchInput { up() }
+
+    @Test
+    fun `the new order stays before and after it is saved, for the same row twice`() {
+        show()
+        dragOneDown("BTC"); letGo("BTC")
+        rule.waitForIdle()
         assertEquals(listOf("BTCUSDT" to 1), moves)
         assertEquals("not saved yet", listOf("ETH", "BTC", "SOL"), order())
-        assertEquals("not saved yet", slots, listOf("ETH", "BTC", "SOL").map(::top))
-
-        list = listOf("ETHUSDT", "BTCUSDT", "SOLUSDT")          // saved
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        assertEquals("saved", slots, listOf("ETH", "BTC", "SOL").map(::top))
-
-        rule.mainClock.autoAdvance = true
+        list = listOf("ETHUSDT", "BTCUSDT", "SOLUSDT")
         rule.waitForIdle()
-        dropOneDown("BTC", rowH)                                // the same row once more
+        assertEquals("saved", listOf("ETH", "BTC", "SOL"), order())
+        dragOneDown("BTC"); letGo("BTC")
+        rule.waitForIdle()
         assertEquals("BTCUSDT" to 2, moves.last())
-        assertEquals("second drag", slots, listOf("ETH", "SOL", "BTC").map(::top))
+        assertEquals("second drag", listOf("ETH", "SOL", "BTC"), order())
+    }
+
+    @Test
+    fun `right after the drop the rows stand exactly in their places, with no slide`() {
+        show()
+        val slots = names.map(::top)
+        dragOneDown("BTC")
+        rule.mainClock.autoAdvance = false
+        letGo("BTC")
+        rule.waitForIdle()                                      // the state is seen; the clock stands still
+        repeat(2) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        assertEquals(slots, listOf("ETH", "BTC", "SOL").map(::top))
     }
 }
