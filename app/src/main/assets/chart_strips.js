@@ -353,9 +353,9 @@ function watchHl() {
     }).then(function () { if (my === wt.seq && CF.active()) watchDirty(); }, function () { /* next round */ });
     wt.hlT = setTimeout(watchHl, 30000);
 }
-// the market socket is down: the row's prices over REST, one small request per coin every 10 s
+// the market socket is down: the row's prices over REST, one small request per coin every 10 s, every 2 s per coin when there are many
 function pollPx() {
-    if (!wt.live || document.hidden || Date.now() - (wt.pollAt || 0) < 10000) return;
+    if (!wt.live || document.hidden || Date.now() - (wt.pollAt || 0) < Math.max(10000, wt.syms.length * 2000)) return;
     wt.pollAt = Date.now();
     wt.syms.forEach(function (s) {
         if (venueOf(s) !== 'bn') return;

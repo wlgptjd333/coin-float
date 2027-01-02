@@ -156,9 +156,14 @@ class BinanceFuturesClient(
 
         const val REFUSED_RETRY_MS = 10 * 60_000L
 
-        /** The price in a ticker/price answer, null when it holds none. */
-        fun lastPriceOf(body: String?): String? =
-            runCatching { JSONObject(body.orEmpty()).getString("price") }.getOrNull()?.takeIf { (it.toBigDecimalOrNull()?.signum() ?: 0) > 0 }
+        /** A price and the 24 h open it is measured against, as the exchange wrote them. */
+        data class PriceNow(val price: String, val open: String)
+
+        /** The price and 24 h open in a ticker/24hr answer, null when it holds none. */
+        fun priceNowOf(body: String?): PriceNow? = runCatching {
+            val o = JSONObject(body.orEmpty())
+            PriceNow(o.getString("lastPrice"), o.getString("openPrice"))
+        }.getOrNull()?.takeIf { (it.price.toBigDecimalOrNull()?.signum() ?: 0) > 0 && it.open.toBigDecimalOrNull() != null }
 
         /** Binance answers 451 from the countries it does not serve (the United States, for one). */
         fun isRegionBlock(code: Int?) = code == 451
@@ -886,16 +891,16 @@ class BinanceFuturesClient(
     // watchlist, the chart's stats) need no request of their own.
     internal val dayStats = Expiring<Map<String, Ticker24h>>(DAY_STATS_MAX_AGE_MS)
 
-    /** The latest price over REST (weight 1), for a screen whose socket is not up; null when it did not come. */
-    suspend fun fetchLastPrice(symbol: String): String? = withContext(Dispatchers.IO) {
+    /** The latest price and 24 h open over REST (weight 1), for a screen whose socket does not deliver; null when they did not come. */
+    suspend fun fetchPriceNow(symbol: String): PriceNow? = withContext(Dispatchers.IO) {
         if (unknownSymbols.blocked(symbol.uppercase())) return@withContext null
         try {
-            get("https://fapi.binance.com/fapi/v1/ticker/price?symbol=${symbol.uppercase()}").use { response ->
+            get("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol.uppercase()}").use { response ->
                 if (!response.isSuccessful) {
                     noteRefusal(symbol, response)
                     return@withContext null
                 }
-                lastPriceOf(response.body?.string())
+                priceNowOf(response.body?.string())
             }
         } catch (e: CancellationException) {
             throw e

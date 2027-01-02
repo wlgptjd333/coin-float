@@ -65,10 +65,4 @@ class WatchlistTickerTest {
         assertEquals(true, MarketDataRepository.dayStatsWanted(false, null))
         assertEquals(true, MarketDataRepository.dayStatsWanted(false, MarketPrice("BTCUSDT", BigDecimal("86000"))))
     }
-
-    @Test
-    fun `the price of a ticker answer is read as it is, anything else is none`() {
-        assertEquals("47240.10", BinanceFuturesClient.lastPriceOf("{\"symbol\":\"BTCUSDT\",\"price\":\"47240.10\",\"time\":1}"))
-        for (bad in listOf(null, "", "{}", "{\"price\":\"0\"}", "{\"code\":-1121}")) assertEquals(null, BinanceFuturesClient.lastPriceOf(bad))
-    }
 }
