@@ -5815,7 +5815,9 @@ function reload(symbolChanged, refit) {
                 showLoadError('');
                 var res = parseRows(raw), keep = loadedKey === key && !refit;
                 // the same coin and interval again (a retry, the app back after long): the zoom stays as it was set
+                var stale = !provisional;
                 if (!(keep && mergeTail(res.rows, res.dec))) paintRows(res.rows, res.dec, keep);
+                if (keep && stale) refitLowerPanes();                // CVD and OI moved on meanwhile (see refitLowerPanes)
                 done();
             })
             .catch(function (e) {
