@@ -12,10 +12,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.math.BigDecimal
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The app's own price while the live socket is blocked. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
 class PriceFallbackTest {
     private class DeadSocket(private val req: Request) : WebSocket {
         override fun request() = req
