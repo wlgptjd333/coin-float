@@ -18,10 +18,10 @@
 | 웹 | https://coinfloat.byhyesung.com/ |
 | 릴리즈 | https://github.com/wlgptjd333/coin-float/releases/latest |
 | 도메인 | byhyesung.com (Cloudflare Registrar). coinfloat 서브도메인은 GitHub Pages로 CNAME, 문의 메일 support@는 Cloudflare Email Routing으로 전달 |
-| 데이터 | Binance USDⓈ-M 선물(TRADIFI_PERPETUAL 주식 · 원자재 포함), Hyperliquid(주 시장 + HIP-3 시장) 공개 API. 차트 합산 기능은 Bybit · OKX · Hyperliquid · Bitfinex 공개 스트림도 사용 |
+| 데이터 | Binance USDⓈ-M 선물(TRADIFI_PERPETUAL 주식 · 원자재 포함), Hyperliquid(주 시장 + HIP-3 시장) 공개 API. 차트 합산 기능은 Bybit · OKX · Hyperliquid 체결 및 Bybit · OKX · Bitget 청산 공개 스트림도 사용 |
 | 서버 | 자체 서버 없음. 로그인 · 설정 동기화는 Firebase(Authentication, Firestore, 프로젝트 `coin-float`)를 REST로 사용 |
 | 테스트 기기 | Galaxy S23+ (SM-S916N), Android 17 빌드. 최신 릴리즈를 `adb install -r`로 설치해 씀 |
-| 사용자 | 개발자가 아닙니다. 설명은 한국어로, 결과 위주로 해 주세요. |
+| 보고 방식 | 한국어로, 결과부터, 짧게. |
 
 ---
 
@@ -121,12 +121,10 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\devtools\git\cmd;$env:LOCALAPPDATA\Progr
 | 차트 지표는 왼쪽 위 범례 줄을 탭해 👁 ⚙ ✕ | 사용자 요청: TradingView와 동일하게 |
 | 히트맵은 자리를 비운 시간만큼 빈 칸 | Binance가 과거 호가를 주지 않음. 백그라운드 수집은 배터리 · 데이터 비용이 커서 제외 |
 | 합산 CVD는 켜 둔 뒤부터 쌓이고, 범례에 "합산" 표시 | 과거를 메울 수 있는 거래소가 일부뿐이라 일관되게 실시간만 씀(8번 참고). 합산된 구간은 표시로 구분 |
-| Bitfinex 합산 기본 꺼짐 | 선물 규모가 작음 |
-| 새 설치의 기본 프로필은 "🎯 역추세 단타 (깔끔)", 알람은 BTC · ETH에 역추세 프로필 | 백테스트에서 효과가 있던 것만(1.38.2, 1.39.0). 기존 사용자 설정은 건드리지 않음 |
+| 기본 제공 프로필은 `기본`과 `고급` 두 가지, 기본 알람은 BTC 5분봉 중심 | 단순화 원칙. 기존 사용자 설정은 건드리지 않음 |
 | 지표 프로필을 적용하기 전에 직전 설정을 "↩ 직전 설정"으로 저장, 이 사본은 기기별(동기화 안 함) | 프로필 적용으로 내 설정을 잃던 문제(1.50.0). `indPrev`는 `isDeviceKey` |
 | 시세 줄(1.51.0)은 기본 꺼짐 | 데이터 · 배터리 비용. 설정 → 다른 코인 시세 줄에서 켬 |
 | 접어 둔 상단 수치는 십자선을 올려도 접힌 채 | 줄이 깜빡이던 문제(1.40.1). 예전 동작은 설정에 있음 |
-| 옵션 시트 · 레벨은 정보로만 표시 | 백테스트에서 맥스 페인 끌림 · 행사가 벽 효과 없음(1.48.0) |
 
 ---
 

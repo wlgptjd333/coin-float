@@ -46,9 +46,9 @@ MainActivity ─► ui/SettingsScreen (탭 틀) ─┬─ 홈        ui/HomeScre
                                            └─ 설정      ui/SettingsScreen · DisplaySettingsScreen (플로팅 창 화면도: FloatingContent)
 
 overlay/FloatingOverlayService (포그라운드 서비스)
-   └─ market/MarketDataRepository ─► BinanceFuturesClient · HyperliquidClient (WebSocket/REST)
+   └─ market/MarketDataRepository ─► BinanceFuturesClient · HyperliquidClient (WebSocket/REST, SocketRace · HttpClients · AppNetwork)
    └─ overlay/OverlayController ─► OverlayView(숫자) · MiniChartView(미니 차트)
-   └─ alerts/LiveAlertMonitor (⚡ 실시간 알람, 진행 중인 봉으로 판정)
+   └─ alerts/LiveAlertMonitor (실시간 알람, 진행 중인 봉으로 판정)
 
 alerts/AlertService (AlertScheduler → AlertReceiver → AlertRunner → AlertNotifier)
    └─ alerts/AlertEngine (RSI · MACD · CVD · 거래량 판정, 순수 Kotlin이라 단위 테스트됨)
@@ -68,17 +68,23 @@ sync/GoogleSignIn               Google 로그인 토큰 (Credential Manager)
 | 순서 | 파일 | 하는 일 |
 |---|---|---|
 | 0 | `lightweight-charts.js` | TradingView 차트 엔진. **외부 코드, 수정 금지** |
-| 1 | `chart.js` | 본체. 설정 스키마, 지표 계산(`stepInd`), 그리기 도구, 범례, 설정 시트, 데이터(REST 과거 + WebSocket 실시간), `window.CF` 공개 API, `boot()` |
-| 2 | `flow.js` | 호가 벽 · 히트맵 · 청산 · OI · 예상 청산맵 |
-| 3 | `orderflow.js` | 체결 엔진, 풋프린트, 호가 · 체결 패널, 다른 거래소 합산 |
-| 4 | `pro.js` | 고래 CVD, 시장 브리핑(규칙 기반, AI 아님) |
-| 5 | `signals.js` | 소진 마커(SC · EXH), 주요 레벨 |
-| 6 | `patterns.js`, `analysis.js` | 자동 분석(지지 · 저항, 추세선, 채널, 큰 봉 채널 …) |
-| 8 | `help.js`, `alerts.js` | 도움말, 알람 화면 |
-| 10 | `sync.js`, `cloud.js` | 설정 파일 백업, Google 로그인 · 자동 동기화 |
+| 1 | `chart.js` | 본체. 설정 스키마, 지표 계산(`stepInd`), 매물대, 그리기 도구, 범례, 데이터(REST 과거 + WebSocket 실시간), `window.CF` 공개 API, `boot()` |
+| 2 | `chart_sheets.js` | 바텀 시트 프레임 · 드래그 물리, 일반 설정 시트, 지표 목록 · 프로필 |
+| 3 | `chart_drsheet.js` | 그리기 도구 설정 · 좌표 · 보임 · 메모 · 목록 시트 |
+| 4 | `chart_replay.js` | 과거 봉 리플레이 · 모의 포지션 바 |
+| 5 | `chart_strips.js` | 상단 시장 요약 줄(`mstrip`), 시세 줄(`wstrip`/`wside`), 알람 티커 |
+| 6 | `flow.js` | 호가 벽 · 히트맵 · 청산 · OI · 예상 청산맵 |
+| 7 | `orderflow.js` | 체결 엔진, 풋프린트, 호가 · 체결 패널, 다른 거래소 합산 |
+| 8 | `edge.js` | 실시간 우위(Edge) 점수 · 금지 구간 계산 |
+| 9 | `pro.js` | 고래 CVD, 시장 브리핑(규칙 기반, AI 아님) |
+| 10 | `signals.js` | 소진 마커(SC · EXH), 주요 레벨 |
+| 11 | `patterns.js`, `analysis.js` | 자동 분석(지지 · 저항, 추세선, 채널, 큰 봉 채널 …) |
+| 12 | `inst.js` | 코인베이스 프리미엄(CBP), Deribit DVOL, 앱 프록시(`CF.viaApp`) |
+| 13 | `help.js`, `alerts.js` | 도움말, 알람 화면 · 웹 알람 엔진 |
+| 14 | `sync.js`, `cloud.js` | 설정 파일 백업, Google 로그인 · 자동 동기화 |
 
 - 웹에서는 `pages.yml`이 `tools/site/page.js`로 `chart.html`을 `index.html`로 바꿉니다: `chart.js` 앞에 `web/web.js`와 `lightweight-charts.js`(웹에서는 `<head>`가 아니라 여기), 웹의 상단 바(`#app.web.immersive`)는 처음부터 마크업에. 브라우저 테스트와 미리보기도 같은 페이지를 씁니다.
-- 2-10번 파일은 `chart.js`가 내보낸 `CF`(`CF.C` 테마 색, `CF.claimBox` 라벨 자리, `CF.layer` 그리기 층, `CF.registerFeature` 기능 등록 등)를 씁니다.
+- 2-14번 파일은 `chart.js`가 내보낸 `CF`(`CF.C` 테마 색, `CF.claimBox` 라벨 자리, `CF.layer` 그리기 층, `CF.registerFeature` 기능 등록 등)를 씁니다.
 - 저장: localStorage `cf.*`(설정 · 지표 · 작도, 기본적으로 동기화됨, 기기별 값은 `sync.js`의 `isDeviceKey`), IndexedDB `cf_orderflow` · `cf_heatmap` · `cf_xcvd`(체결 · 히트맵 기록, 기기에만).
 - `chart.js` 안은 큰 제목 주석(`// ====`)으로 나뉩니다: Constants → State → Formatting → Chart → Indicators → Drawings → Rail & toolbar → Legend → Data → Native API → Public hooks → boot. 찾을 때는 `grep -n '^// ====' -A1 chart.js`.
 

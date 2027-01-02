@@ -95,3 +95,68 @@ test('예상 청산맵: the amounts start past other bars drawn on the same edge
     assert.ok(beside.every(function (x) { return x >= 68; }), 'past the other bars: ' + beside);
     assert.deepEqual(liqLabelXs({ l: 0, r: 68 }), alone, 'bars on the other edge move nothing');
 });
+
+test('호가 벽: bars paint on the bottom layer, labels paint on top and shift past other bars on the same edge', function () {
+    var src = load.read('flow.js'), zones = [], tagXs = [], fillCount = 0;
+    var cfg = { depth: { bars: true, walls: 6, labels: true, lpos: 'edge', lstyle: 'usd', side: 'left', barW: 15, rowPx: 4, opacity: 50, group: 'auto', minWall: 1000, lines: 'off', font: 10 } };
+    var other = { l: 0, r: 0 }, layers = [], feats = {}, clock = { now: 1e12 };
+    var bids = new Map(), asks = new Map();
+    for (var i = 1; i <= 200; i++) { bids.set(+(100 - i * 0.01).toFixed(2), 1); asks.set(+(100 + i * 0.01).toFixed(2), 1); }
+    bids.set(99.5, 900); asks.set(100.5, 800);
+    var ctx = {
+        clock: clock, Date: { now: function () { return clock.now; } }, Math: Math, Map: Map, Float64Array: Float64Array,
+        Book: { has: true, quotes: function () { return { bid: 99.99, ask: 100.01 }; }, start: function () {}, stop: function () {} },
+        XB: { sync: function () {} }, ver: 'v1', bookVer: function () { return ctx.ver; },
+        eachLevel: function (fn) { bids.forEach(function (q, p) { fn(p, q, true); }); asks.forEach(function (q, p) { fn(p, q, false); }); },
+        lastPrice: function () { return 100; }, fmtAmt: String, fmtUsd: String,
+        tag: function (c, text, x) { tagXs.push(x); return String(text).length * 6; },
+        CF: {
+            S: function (k) { return cfg[k]; }, priceAt: function (y) { return 102 - y / 100; }, yOf: function (p) { return (102 - p) * 100; },
+            hexA: function (c) { return c; }, legendHit: function () { return false; }, C: { up: '#0ECB81', down: '#F6465D', inkHi: '#FFFFFF' },
+            sideDrew: function () {}, sideBars: function (w, skip) { return skip === 'depth' ? other : { l: Math.max(other.l, 68), r: other.r }; },
+            layer: function (z, fn) { zones.push(z); layers.push({ z: z, fn: fn }); return function () {}; },
+            registerFeature: function (k, f) { feats[k] = f; }
+        }
+    };
+    vm.createContext(ctx);
+    vm.runInContext('function UP() { return CF.C.up; } function DOWN() { return CF.C.down; }\n' +
+        cut(src, 'var walls = { map: new Map()', '// resting liquidity within') +
+        cut(src, "CF.registerFeature('depth', {", '// ---- heatmap'), ctx);
+    feats.depth.start();
+    var c = canvas([]); c.fillRect = function () { fillCount++; };
+    assert.deepEqual(zones, ['bottom', 'top'], 'bars under candles, labels over them');
+    layers[0].fn(c, 400, 400);                                          // warm up wall age
+    clock.now += 1500; ctx.ver = 'v2';
+    fillCount = 0; tagXs = [];
+    layers[0].fn(c, 400, 400);
+    assert.ok(fillCount > 0 && tagXs.length === 0, 'bottom phase draws bars only, no labels');
+    fillCount = 0;
+    layers[1].fn(c, 400, 400);
+    assert.ok(fillCount === 0 && tagXs.length > 0, 'top phase draws labels only, no bars');
+    var aloneXs = tagXs.slice();
+    other = { l: 96, r: 0 }; tagXs = [];
+    layers[1].fn(c, 400, 400);
+    assert.equal(tagXs.length, aloneXs.length);
+    assert.ok(tagXs.every(function (x) { return x >= 96; }), 'labels clear other bars on the same edge: ' + tagXs);
+});
+
+test('예상 청산맵: bottom phase paints bars and reports side strip, top phase paints labels only', function () {
+    var src = load.read('flow.js'), drew = 0, fills = 0, tags = 0;
+    var cfgs = { liqmap: { barW: 12, side: 'left', mode: 'top', count: 4, labels: true, labelN: 4, opacity: 30, palette: 'cyan', lines: 'off' }, chart: { scale: 'lin' } };
+    var g = {
+        CF: { S: function (k) { return cfgs[k]; }, priceAt: function (y) { return 200 - y / 2; }, yOf: function (p) { return (200 - p) * 2; },
+            hexA: function (c) { return c; }, legCol: null, legendHit: null, C: { inkHi: '#FFFFFF' },
+            sideDrew: function (k, px) { if (k === 'liqmap') drew = px; }, sideBars: function () { return { l: 0, r: 0 }; } },
+        lmap: { seq: 1 }, lastPrice: function () { return 100; }, tag: function () { tags++; return 20; }, fmtAmt: String, LIQ_COL: '#38BDF8',
+        Math: Math, Map: Map, Set: Set, isFinite: isFinite
+    };
+    vm.createContext(g);
+    vm.runInContext(cut(src, 'function lmBarCol(', '// The model is rebuilt') + cut(src, 'function lmPick(', '// The rows behind the model'), g);
+    var levels = []; for (var i = 0; i < 100; i++) { var v = i % 10 === 5 ? 20 : 10; levels.push({ price: 50 + i, L: i < 50 ? v : 0, S: i >= 50 ? v : 0 }); }
+    var c = canvas([]); c.fillRect = function () { fills++; };
+    g.paintLiqLevels(c, 400, 400, levels, 'bars');
+    assert.ok(fills > 0 && drew > 0 && tags === 0, 'bars phase draws bars and reports strip without labels');
+    fills = 0; tags = 0;
+    g.paintLiqLevels(c, 400, 400, levels, 'labels');
+    assert.ok(fills === 0 && tags > 0, 'labels phase draws labels without redrawing bars');
+});

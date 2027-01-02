@@ -301,3 +301,35 @@ test('a default change reaches the indicators\' own saved templates too', functi
     assert.equal(store.flags.cfgTpl, tpl, 'saved');
     assert.equal(store.flags.f1, true);
 });
+
+test('numeric field steppers (− / ＋) clamp to bounds and avoid decimal drift', function () {
+    var src = load.read('chart_sheets.js');
+    var fnSrc = cut(src, 'function labelHtml(', '    } else if (f.t === \'range\') {') + '}\nreturn el;\n}';
+    var cfg = { demo: { mult: 0.2 } }, saved = [], rerenders = 0;
+    var SCHEMA = { demo: { fields: [{ k: 'mult', t: 'num', label: '배수', min: 0.1, max: 0.4, step: 0.1, def: 0.2 }] } };
+    var ctx = run(fnSrc + '\nthis.buildField = buildField;', {
+        S: function (k) { return cfg[k]; },
+        setCfg: function (k, fk, v) { cfg[k][fk] = v; saved.push(v); },
+        SCHEMA: SCHEMA,
+        numValue: function (f, n) { return f.step && f.step < 1 ? n : Math.round(n); },
+        _: {
+            relBounds: function (fs, c, f) { return [f.min, f.max]; },
+            clampN: function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+        },
+        document: { createElement: fakeEl },
+        parseFloat: parseFloat, isFinite: isFinite, Math: Math
+    });
+    var el = ctx.buildField('demo', SCHEMA.demo.fields[0], function () { rerenders++; });
+    var inp = el.querySelector('input'); inp.value = '0.2';
+    el.querySelector('.ns-u').onclick();
+    assert.equal(cfg.demo.mult, 0.3, '0.2 + 0.1 = 0.3 without 0.30000000000000004 drift');
+    el.querySelector('.ns-u').onclick();
+    el.querySelector('.ns-u').onclick();
+    assert.equal(cfg.demo.mult, 0.4, 'clamps at max');
+    el.querySelector('.ns-d').onclick();
+    el.querySelector('.ns-d').onclick();
+    el.querySelector('.ns-d').onclick();
+    el.querySelector('.ns-d').onclick();
+    assert.equal(cfg.demo.mult, 0.1, 'clamps at min');
+    assert.equal(rerenders, 0, 'untied field does not trigger full rerender');
+});
