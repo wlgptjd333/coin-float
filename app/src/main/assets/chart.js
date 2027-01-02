@@ -5467,7 +5467,7 @@ function pollWatch(now) {
         poll.okAt = Date.now();
         if (poll.heard > now) return;                                 // the socket spoke meanwhile: it is newer
         var news = false;
-        if (Math.floor(raw[0][0] / 1000) > candles[candles.length - 1].time) { news = true; resync(); }   // more candles behind than asked for
+        if (Math.floor(raw[0][0] / 1000) > candles[candles.length - 1].time) { news = true; resync(true); }   // more candles behind than asked for
         else raw.forEach(function (k) {
             var c = candles[candles.length - 1], t = Math.floor(k[0] / 1000);
             if (t < c.time || (t === c.time && +k[5] <= c.volume)) return;
@@ -6162,7 +6162,7 @@ function resync(fromHook) {
             freshAt = Date.now();
             D = newD();
             computeAllInd(); if (chartType === 'ha') toHA();
-            setAllData(); if (missed >= 10) refitLowerPanes();         // a short drop leaves a pane stretched by hand alone
+            setAllData(); if (!fromHook || missed >= 10) refitLowerPanes();         // a short drop leaves a pane stretched by hand alone
             scheduleLegend(); DR.redraw();
         })
         .catch(function () { /* the websocket will keep us going */ });
