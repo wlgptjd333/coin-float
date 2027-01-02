@@ -364,16 +364,18 @@ const marketSocks = page => page.evaluate(() => window.__socks.filter(s => /mark
 const pillShown = page => page.evaluate(() => document.getElementById('conn').className === 'show');
 
 test('a connection attempt that hangs is dropped and made again, and the pill goes', async () => {
-  const o = await open({ app: true, clock: Date.UTC(2026, 11, 5, 9, 0, 0), init: hangSockets });
+  let down = false;                                   // REST too: with it the chart goes on and needs no pill (below)
+  const o = await open({ app: true, clock: Date.UTC(2026, 11, 5, 9, 0, 0), init: hangSockets, fail: () => down });
   const run = async ms => { for (let t = 0; t < ms; t += 1000) { await o.page.clock.runFor(1000); await o.page.waitForTimeout(15); } };
   try {
+    down = true;
     await o.page.evaluate(() => { window.setActive(false); window.__hang = true; window.setActive(true); });
     const n = await marketSocks(o.page);
     await run(2000);
     assert.strictEqual(await marketSocks(o.page), n, 'the attempt gets its time');
     await run(3900);
     assert.ok(await pillShown(o.page), 'the pill says it is reconnecting');
-    await o.page.evaluate(() => { window.__hang = false; });
+    down = false; await o.page.evaluate(() => { window.__hang = false; });
     await run(11000);
     assert.ok(await marketSocks(o.page) > n, 'a new attempt was made');
     assert.ok(!await pillShown(o.page), 'connected: no pill');
@@ -382,7 +384,7 @@ test('a connection attempt that hangs is dropped and made again, and the pill go
     const m = await marketSocks(o.page);
     await o.page.evaluate(() => window.dispatchEvent(new Event('online')));
     assert.ok(await marketSocks(o.page) > m, 'online: tried again without waiting');
-    assert.deepStrictEqual(o.errors, []);
+    assert.deepStrictEqual(o.errors.filter(e => !/503/.test(e)), []);
   } finally { await o.browser.close(); }
 });
 
