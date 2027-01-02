@@ -353,6 +353,19 @@ function watchHl() {
     }).then(function () { if (my === wt.seq && CF.active()) watchDirty(); }, function () { /* next round */ });
     wt.hlT = setTimeout(watchHl, 30000);
 }
+// the market socket is down: the row's prices over REST, one small request per coin every 10 s
+function pollPx() {
+    if (!wt.live || document.hidden || Date.now() - (wt.pollAt || 0) < 10000) return;
+    wt.pollAt = Date.now();
+    wt.syms.forEach(function (s) {
+        if (venueOf(s) !== 'bn') return;
+        var was = wt.px[s];
+        netJson('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=' + encodeURIComponent(s)).then(function (t) {
+            if (wt.px[s] !== was || !t || t.symbol !== s) return;       // a live price came meanwhile
+            wt.px[s] = { p: t.lastPrice, o: +t.openPrice }; watchDirty();
+        }, function () { /* next round */ });
+    });
+}
 function watchDirty() { if (!wt.paintT) wt.paintT = setTimeout(function () { wt.paintT = 0; watchPaint(); }, 1000); }
 function watchPaint() {
     var symbol = CF.symbol();
@@ -385,6 +398,7 @@ CF._strips = {
     setDayChange: setDayChange,
     watchList: watchList,
     watchSync: watchSync,
+    pollPx: pollPx,
     onSymbol: function () { syncStrip(); if (wt.live) watchPaint(); else watchSync(); }
 };
 })();

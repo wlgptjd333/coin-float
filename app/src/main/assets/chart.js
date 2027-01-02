@@ -5162,7 +5162,7 @@ function checkConn() {
     // Only the live socket decides. navigator.onLine is a hint for the wording: an Android WebView can report
     // "offline" long after the network is back (it misses the change while the app is in the background), which kept
     // the banner up although prices were streaming.
-    var venue = venueOf(symbol), live = venue === 'hl' ? hl.open : streams.market.open;
+    var venue = venueOf(symbol), live = venue === 'hl' ? hl.open : streams.market.open || Date.now() - poll.okAt < 8000;
     var down = active && started && candles.length > 0 && (!live || reloadFails > 0) && !rpActive();
     if (!down) { connLostAt = 0; pill.className = ''; return; }
     if (!connLostAt) connLostAt = Date.now();
@@ -5170,7 +5170,7 @@ function checkConn() {
     pill.textContent = navigator.onLine === false ? '인터넷에 연결되어 있지 않아요' : '다시 연결하는 중…';
     pill.className = 'show';
 }
-function startTimers() { stopTimers(); connLostAt = 0; cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }
+function startTimers() { stopTimers(); connLostAt = 0; netTickAt = 0; poll.from = Date.now(); poll.at = 0; cdTimer = setInterval(function () { if (document.hidden || !active) return; updateCountdown(); checkConn(); stripClock(); netWatch(); }, 1000); }
 function stopTimers() { if (cdTimer) { clearInterval(cdTimer); cdTimer = null; } }
 
 var lastPriceTxt = '', lastPriceDir = '';
@@ -5435,7 +5435,79 @@ function hlWatch(now) {
     if (hl.ws && !hl.open) { if (now - hl.tryAt >= connectMs(hl)) { hl.hung = (hl.hung || 0) + 1; hlShutdown(false); hlRetry(); } return; }
     if (hl.open && hl.ws && now - hl.lastMsg >= 70000) { hlShutdown(false); hlRetry(); }
 }
-function netWatch() { var now = Date.now(); streams.market.watch(now); streams.pub.watch(now); hlWatch(now); spotWatch(now); }
+// A page busy for seconds (a long load on a slow phone) runs this clock before the events that waited meanwhile, and a
+// socket that had opened long ago was dropped as hung: time the page could not use does not count against an attempt.
+// Nor does the time the book socket spends in the browser's queue: it opens one connection to a server at a time.
+var netTickAt = 0;
+function netWatch() {
+    var now = Date.now(), lost = netTickAt ? now - netTickAt - 1000 : 0; netTickAt = now;
+    if (lost > 1500) { streams.market.tryAt += lost; streams.pub.tryAt += lost; hl.tryAt += lost; spot.tryAt += lost; }
+    if (streams.market.ws && !streams.market.open && streams.pub.ws && !streams.pub.open) streams.pub.tryAt = now;
+    streams.market.watch(now); streams.pub.watch(now); hlWatch(now); spotWatch(now); pollWatch(now); keepPriceView();
+}
+// The live candles come over the market socket. While it does not deliver (not open yet, or open and silent), the newest
+// candles are asked for over REST, which goes to another server: the chart moves on instead of standing still under
+// "다시 연결하는 중". One small request (weight 1) every 2 s without a socket. With one open and silent the gap doubles
+// while the exchange has nothing new either (a quiet coin), and a socket that missed what REST brought twice in a row
+// is replaced.
+var POLL_AFTER_MS = 2500, POLL_QUIET_MS = 6000, POLL_MS = 2000;
+var poll = { from: 0, heard: 0, at: 0, gap: POLL_MS, okAt: 0, busy: false, missed: 0 };
+function pollReset() { poll.from = Date.now(); poll.heard = 0; poll.at = 0; poll.gap = POLL_MS; poll.okAt = 0; poll.missed = 0; }
+function pollWatch(now) {
+    var up = streams.market.open;
+    if (!klineName || klineHeld || provisional || !candles.length || rpActive() || loadedKey !== symbol + '|' + interval) return;
+    if (up && now - Math.max(poll.heard, poll.from, streams.market.upAt || 0) < POLL_QUIET_MS) { poll.gap = POLL_MS; return; }
+    if (!up && now - Math.max(poll.heard, poll.from) < POLL_AFTER_MS) return;
+    if (poll.busy || now - poll.at < poll.gap) return;
+    poll.busy = true; poll.at = now;
+    var seq = loadSeq, my = klineSeq;
+    getKlines(symbol, interval, { limit: 3 }).then(function (raw) {
+        poll.busy = false;
+        if (seq !== loadSeq || my !== klineSeq || !active || rpActive() || !Array.isArray(raw) || !raw.length || !candles.length) return;
+        poll.okAt = Date.now();
+        if (poll.heard > now) return;                                 // the socket spoke meanwhile: it is newer
+        var news = false;
+        if (Math.floor(raw[0][0] / 1000) > candles[candles.length - 1].time) { news = true; resync(); }   // more candles behind than asked for
+        else raw.forEach(function (k) {
+            var c = candles[candles.length - 1], t = Math.floor(k[0] / 1000);
+            if (t < c.time || (t === c.time && +k[5] <= c.volume)) return;
+            news = true;
+            applyKline({ t: k[0], o: k[1], h: k[2], l: k[3], c: k[4], v: k[5], q: k[7], n: k[8], V: k[9], Q: k[10] });
+        });
+        if (!streams.market.open) { poll.gap = POLL_MS; return; }
+        if (!news) { poll.missed = 0; poll.gap = Math.min(30000, poll.gap * 2); return; }
+        poll.gap = POLL_MS;
+        if (++poll.missed >= 2) { poll.missed = 0; streams.market.shutdown(false); streams.market.retry(); }
+    }, function () { poll.busy = false; poll.gap = Math.min(15000, poll.gap * 2); });
+    if (!up && CF._strips) CF._strips.pollPx();
+}
+// The price range set by hand outlives the page: Android closes the chart's process in the background, and each time it
+// was loaded again the zoom was gone.
+function keepPriceView() {
+    if (!candles.length || rpActive() || document.hidden || loadedKey !== symbol + '|' + interval) return;
+    var v = null;
+    try {
+        var ps = chart.priceScale('right', 0), o = ps.options(), r = o.autoScale ? null : ps.getVisibleRange();
+        if (r && r.to > r.from) v = { k: loadedKey, m: o.mode, lo: r.from, hi: r.to };
+    } catch (e) { return; }
+    if (JSON.stringify(v) !== JSON.stringify(LS.get('priceView', null))) LS.set('priceView', v);
+}
+var priceViewTried = false;
+function restorePriceView() {
+    if (priceViewTried) return; priceViewTried = true;
+    var v = LS.get('priceView', null), c = candles.length ? candles[candles.length - 1].close : 0;
+    if (!v || v.k !== loadedKey || !(v.lo < c && c < v.hi)) return;     // the price has left it: auto-fit
+    try {
+        var ps = chart.priceScale('right', 0), log = v.m === LW.PriceScaleMode.Logarithmic;
+        if (ps.options().mode !== v.m || v.m === LW.PriceScaleMode.Percentage) return;
+        // on a log axis the engine reads a range back in prices but takes it in its own log numbers
+        var eng = function (p) { return log ? Math.log(p + 0.0001) / Math.LN10 + 4 : p; };
+        ps.setVisibleRange({ from: eng(v.lo), to: eng(v.hi) });
+        var r = ps.getVisibleRange(), tol = (v.hi - v.lo) * 0.02;       // not what was asked for: auto-fit
+        if (!r || !(Math.abs(r.from - v.lo) <= tol && Math.abs(r.to - v.hi) <= tol)) ps.applyOptions({ autoScale: true });
+    } catch (e) { /* older engine */ }
+    syncScaleBtns();
+}
 function hlShutdown(reset) {
     hl.gen++; clearTimeout(hl.timer); clearInterval(hl.ping); clearTimeout(hl.lingerT); hl.lingerT = 0; hl.open = false; if (reset) hl.opened = false;
     if (hl.ws) { try { hl.ws.close(); } catch (e) { /* ignore */ } hl.ws = null; }
@@ -5605,7 +5677,7 @@ function clearChart() {
 // keepView: cached candles of the same coin and interval are already on screen; the user may have zoomed or scrolled
 // in the moment between, so their zoom and scroll stay and only a view at the latest candle follows the new ones.
 function paintRows(rows, dec, keepView) {
-    var ts = chart.timeScale(), r = keepView && ts.getVisibleLogicalRange(), atEdge = !r || r.to >= candles.length - 2;
+    var ts = chart.timeScale(), r = keepView && ts.getVisibleLogicalRange(), atEdge = !r || r.to >= candles.length - 2 || rows.length - candles.length + r.to < 10;   // scrolled back past the new candles
     candles = rows; setPrecision(dec); loadedKey = symbol + '|' + interval;
     axisHighW = 0; lastInsetAw = 0;
     D = newD();
@@ -5618,6 +5690,7 @@ function paintRows(rows, dec, keepView) {
         autoFitAll();
         // the user's zoom; the first time ~64 candles across, like exchange apps
         ts.applyOptions({ barSpacing: savedBarSpacing() || Math.max(3.5, Math.min(10, ts.width() / 64)) });
+        restorePriceView();
     }
     showLoading(false);
     if (atEdge) ts.scrollToRealTime();
@@ -5673,7 +5746,7 @@ function reloadLater() {
     clearTimeout(reloadT);
     reloadT = setTimeout(function () { reloadT = 0; if (!active || !reloadFails) return; if (rpActive()) reloadLater(); else reload(false); }, Math.min(3000 * Math.pow(2, reloadFails++), 30000));
 }
-function reload(symbolChanged) {
+function reload(symbolChanged, refit) {
     clearTimeout(reloadT); reloadT = 0;
     if (symbolChanged !== false || loadedKey !== symbol + '|' + interval) reloadFails = 0;
     var seq = ++loadSeq, key = symbol + '|' + interval, fresh = false;
@@ -5740,7 +5813,8 @@ function reload(symbolChanged) {
                 fresh = true;
                 if (!Array.isArray(raw) || !raw.length) throw new Error('empty');
                 showLoadError('');
-                var res = parseRows(raw), keep = provisional && loadedKey === key;
+                var res = parseRows(raw), keep = loadedKey === key && !refit;
+                // the same coin and interval again (a retry, the app back after long): the zoom stays as it was set
                 if (!(keep && mergeTail(res.rows, res.dec))) paintRows(res.rows, res.dec, keep);
                 done();
             })
@@ -6057,7 +6131,8 @@ function subscribeKline() {
         return;
     }
     klineName = symbol.toLowerCase() + '@kline_' + interval;
-    streams.market.sub(klineName, function (d) { var k = d && d.k; if (k && k.s === sym && k.i === intv) onKline(k); });
+    pollReset();
+    streams.market.sub(klineName, function (d) { var k = d && d.k; if (k && k.s === sym && k.i === intv) { poll.heard = Date.now(); poll.missed = 0; onKline(k); } });
 }
 
 // After a pause or a reconnect: every candle missed since the last one we have, so there is never a hole in the series.
@@ -6087,7 +6162,8 @@ function resync(fromHook) {
             freshAt = Date.now();
             D = newD();
             computeAllInd(); if (chartType === 'ha') toHA();
-            setAllData(); refitLowerPanes(); scheduleLegend(); DR.redraw();
+            setAllData(); if (missed >= 10) refitLowerPanes();         // a short drop leaves a pane stretched by hand alone
+            scheduleLegend(); DR.redraw();
         })
         .catch(function () { /* the websocket will keep us going */ });
 }

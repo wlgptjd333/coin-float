@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
@@ -29,6 +30,10 @@ class MarketDataRepository(
     companion object {
         private const val TAG = "MarketDataRepository"
         private const val PUBLISH_INTERVAL_MS = 100L
+        // prices over REST while the socket is not up: when they start, how often, for how many coins
+        private const val PRICE_FALLBACK_AFTER_MS = 2_500L
+        private const val PRICE_FALLBACK_MS = 2_000L
+        private const val PRICE_FALLBACK_MAX = 10
         // candle lists handed out by recentKlines are kept this long after they were last asked for
         private const val RECENT_CANDLES_KEEP_MS = 3_600_000L
 
@@ -344,11 +349,32 @@ class MarketDataRepository(
                 }
             }
 
+            launch {
+                // While the socket is not up, the visible screen's prices come over REST, which goes to another server:
+                // the price at the top of the chart stood still for as long as the socket took.
+                binanceClient.connectionState.collectLatest { state ->
+                    if (state != ConnectionState.CONNECTING && state != ConnectionState.RECONNECTING) return@collectLatest
+                    delay(PRICE_FALLBACK_AFTER_MS)
+                    while (true) {
+                        for (s in fallbackSymbols()) {
+                            val asked = System.currentTimeMillis()
+                            val price = binanceClient.fetchLastPrice(s) ?: continue
+                            if (!heardSince(s, asked)) applyPrice(AggTradeEvent("price", asked, s, price, asked))
+                        }
+                        delay(PRICE_FALLBACK_MS)
+                    }
+                }
+            }
+
             for (signal in publishPending) {
                 _marketPrices.value = priceCache.toMap()
                 delay(PUBLISH_INTERVAL_MS)      // events arriving meanwhile collapse into the next single publish
             }
         }
+    }
+
+    private fun fallbackSymbols(): List<String> = synchronized(lock) {
+        if (isAppActive) appSymbols.filter { Exchange.of(it) == Exchange.BINANCE }.take(PRICE_FALLBACK_MAX) else emptyList()
     }
 
     /** Puts a new price into the cache with the latest 24 h open, and has it published. */

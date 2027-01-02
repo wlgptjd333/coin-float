@@ -467,3 +467,47 @@ test('another network: the open sockets are replaced at once', async () => {
     assert.ok(!await pillShown(o.page)); assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+// ---- the market socket does not deliver: the chart goes on over REST ------------------------------------------------------
+test('no market socket: candles and the price row go on over REST, no pill, and the polling ends with the socket', async () => {
+  let now = NOW + 1000, block = true; const socks = [];
+  const o = await open({ app: true, clock: now, now: () => now, storage: { 'cf.cfg': JSON.stringify({ watch: { mode: 'fav' } }) },
+    init: hangSockets });
+  const run = async ms => { for (let t = 0; t < ms; t += 1000) { now += 1000; await o.page.clock.runFor(1000); await o.page.waitForTimeout(25); } };
+  try {
+    const polls = []; o.page.on('request', r => { const u = new URL(r.url()); if (/fapi\/v1\/klines/.test(u.pathname) && u.searchParams.get('limit') === '3') polls.push(now); });
+    await o.page.evaluate(() => { window.setActive(false); window.__hang = true; window.setActive(true); });
+    now = NOW + 15 * 60000 - 20000; await o.page.clock.setSystemTime(now);
+    const first = await o.page.evaluate(() => window.__cf.candles[window.__cf.candles.length - 1].time);
+    let pill = false;
+    for (let i = 0; i < 30; i++) { await run(1000); pill = pill || await pillShown(o.page); }
+    const last = await o.page.evaluate(() => window.__cf.candles[window.__cf.candles.length - 1].time);
+    assert.strictEqual(last - first, 900, 'the next candle came without a socket');
+    assert.ok(!pill, 'no pill while the chart moves');
+    const row = await o.page.evaluate(() => [...document.querySelectorAll('#wstrip .wi')].map(b => b.textContent));
+    assert.ok(row.length > 1 && row.every(t => !/—/.test(t)), 'the price row is filled: ' + row);
+    assert.ok(polls.length >= 8 && polls.length <= 16, 'about one small request every 2 s: ' + polls.length);
+    await o.page.evaluate(() => { window.__hang = false; });
+    await run(32000);
+    const n = polls.length; await run(4000);
+    assert.ok(polls.length - n <= 1, 'the socket is back: no steady polling');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
+
+test('the price zoom survives a retry of the same chart and a page loaded again; a new coin fits itself', async () => {
+  const o = await open({ app: true, viewport: PHONE });
+  const view = () => o.page.evaluate(() => { const s = window.__cf.chart.priceScale('right', 0); const r = s.getVisibleRange(); return { auto: s.options().autoScale, lo: Math.round(r.from), hi: Math.round(r.to) }; });
+  try {
+    await o.page.evaluate(() => { const s = window.__cf.chart.priceScale('right', 0), c = window.__cf.candles[window.__cf.candles.length - 1].close; s.setVisibleRange({ from: c * 0.9, to: c * 1.1 }); });
+    await o.page.waitForTimeout(1300);
+    const set = await view(); assert.strictEqual(set.auto, false);
+    await o.page.evaluate(() => window.CF._.reload(false)); await o.page.waitForTimeout(700);
+    assert.deepStrictEqual(await view(), set, 'the same chart asked for again');
+    await o.page.reload(); await o.page.evaluate(() => window.loadSymbol('BTCUSDT', '15m', '')); await o.page.waitForTimeout(1500);
+    assert.deepStrictEqual(await view(), set, 'the page loaded again');
+    await o.page.evaluate(() => window.loadSymbol('ETHUSDT', '15m', '')); await o.page.waitForTimeout(1500);
+    assert.strictEqual((await view()).auto, true, 'another coin fits itself');
+    assert.deepStrictEqual(o.errors, []);
+  } finally { await o.browser.close(); }
+});
