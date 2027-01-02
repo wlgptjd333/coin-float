@@ -5453,18 +5453,19 @@ function netWatch() {
 }
 // The live candles come over the market socket. While it does not deliver (not open yet, or open and silent), the newest
 // candles are asked for over REST, which goes to another server: the chart moves on instead of standing still under
-// "다시 연결하는 중". One small request (weight 1) every 2 s without a socket. With one open and silent the gap doubles
-// while the exchange has nothing new either (a quiet coin), and a socket that missed what REST brought twice in a row
-// is replaced.
+// "다시 연결하는 중". One small request (weight 1) every 2 s without a socket. With one open, a silence of 6 s is
+// looked into; a quiet coin (the exchange has nothing new either) gets twice as long each time, up to 30 s, and keeps
+// it, so a coin that trades now and then costs next to nothing. A socket that missed what REST brought twice in a row is
+// replaced.
 var POLL_AFTER_MS = 2500, POLL_QUIET_MS = 6000, POLL_MS = 2000;
-var poll = { from: 0, heard: 0, at: 0, gap: POLL_MS, okAt: 0, busy: false, missed: 0 };
-function pollReset() { poll.from = Date.now(); poll.heard = 0; poll.at = 0; poll.gap = POLL_MS; poll.okAt = 0; poll.missed = 0; }
+var poll = { from: 0, heard: 0, at: 0, gap: POLL_MS, quiet: POLL_QUIET_MS, okAt: 0, busy: false, missed: 0 };
+function pollReset() { poll.from = Date.now(); poll.heard = 0; poll.at = 0; poll.gap = POLL_MS; poll.quiet = POLL_QUIET_MS; poll.okAt = 0; poll.missed = 0; }
 function pollWatch(now) {
     var up = streams.market.open;
     if (!klineName || klineHeld || provisional || !candles.length || rpActive() || loadedKey !== symbol + '|' + interval) return;
-    if (up && now - Math.max(poll.heard, poll.from, streams.market.upAt || 0) < POLL_QUIET_MS) { poll.gap = POLL_MS; return; }
+    if (up && now - Math.max(poll.heard, poll.from, streams.market.upAt || 0, poll.at) < (poll.missed ? POLL_MS : poll.quiet)) return;
     if (!up && now - Math.max(poll.heard, poll.from) < POLL_AFTER_MS) return;
-    if (poll.busy || now - poll.at < poll.gap) return;
+    if (poll.busy || (!up && now - poll.at < poll.gap)) return;
     poll.busy = true; poll.at = now;
     var seq = loadSeq, my = klineSeq;
     getKlines(symbol, interval, { limit: 3 }).then(function (raw) {
@@ -5480,15 +5481,16 @@ function pollWatch(now) {
             news = true;
             applyKline({ t: k[0], o: k[1], h: k[2], l: k[3], c: k[4], v: k[5], q: k[7], n: k[8], V: k[9], Q: k[10] });
         });
-        if (!streams.market.open) { poll.gap = POLL_MS; return; }
-        if (!news) { poll.missed = 0; poll.gap = Math.min(30000, poll.gap * 2); return; }
         poll.gap = POLL_MS;
+        if (!streams.market.open) { if (CF._strips) CF._strips.pollPx(); return; }
+        if (!news) { poll.missed = 0; poll.quiet = Math.min(30000, poll.quiet * 2); return; }
+        poll.quiet = POLL_QUIET_MS;
         if (++poll.missed >= 2) { poll.missed = 0; streams.market.shutdown(false); streams.market.retry(); }
     }, function () { poll.busy = false; poll.gap = Math.min(15000, poll.gap * 2); });
-    if (!up && CF._strips) CF._strips.pollPx();
 }
 // The price range set by hand outlives the page: Android closes the chart's process in the background, and each time it
 // was loaded again the zoom was gone.
+var priceViewKept;
 function keepPriceView() {
     if (!candles.length || rpActive() || document.hidden || loadedKey !== symbol + '|' + interval) return;
     var v = null;
@@ -5496,7 +5498,8 @@ function keepPriceView() {
         var ps = chart.priceScale('right', 0), o = ps.options(), r = o.autoScale ? null : ps.getVisibleRange();
         if (r && r.to > r.from) v = { k: loadedKey, m: o.mode, lo: r.from, hi: r.to };
     } catch (e) { return; }
-    if (JSON.stringify(v) !== JSON.stringify(LS.get('priceView', null))) LS.set('priceView', v);
+    var txt = JSON.stringify(v);
+    if (txt !== priceViewKept) { priceViewKept = txt; LS.set('priceView', v); }
 }
 var priceViewTried = false;
 function restorePriceView() {

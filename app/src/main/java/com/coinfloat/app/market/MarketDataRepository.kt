@@ -33,7 +33,21 @@ class MarketDataRepository(
         // prices over REST while the socket is not up: when they start, how often, for how many coins
         private const val PRICE_FALLBACK_AFTER_MS = 2_500L
         private const val PRICE_FALLBACK_MS = 2_000L
-        private const val PRICE_FALLBACK_MAX = 10
+        private const val PRICE_FALLBACK_MAX_MS = 30_000L
+        // an open socket that says nothing about a coin is looked into after this long, later each time nothing was missed
+        const val PRICE_QUIET_MS = 6_000L
+        const val PRICE_QUIET_MAX_MS = 30_000L
+
+        /**
+         * How long a coin may go unheard before it is asked about over REST. Without a socket: 2.5 s at first, then every
+         * 2 s for the chart's one coin and 1 s per coin for a list, doubling with each failure in a row ([fails]) up to
+         * 30 s. With one ([up]): [quietMs], which grows for a coin that simply does not trade.
+         */
+        fun fallbackWaitMs(up: Boolean, askedBefore: Boolean, coins: Int, quietMs: Long, fails: Int): Long {
+            val step = if (!askedBefore) PRICE_FALLBACK_AFTER_MS else maxOf(PRICE_FALLBACK_MS, coins * 1_000L)
+            val base = if (up) maxOf(quietMs, step) else step
+            return if (fails == 0) base else maxOf(base, minOf(PRICE_FALLBACK_MAX_MS, base shl minOf(fails, 4)))
+        }
         // candle lists handed out by recentKlines are kept this long after they were last asked for
         private const val RECENT_CANDLES_KEEP_MS = 3_600_000L
 
@@ -302,6 +316,10 @@ class MarketDataRepository(
     private var isOverlayPaused = false
     private var isAppActive = false
 
+    // the Binance coins of the app's screen in front; empty when none is (then nothing below runs)
+    private val screenCoins = MutableStateFlow<List<String>>(emptyList())
+    internal var priceNow: suspend (String) -> BinanceFuturesClient.Companion.PriceNow? = { binanceClient.fetchPriceNow(it) }   // for tests
+
     init {
         // Trade events update the cache immediately; UI listeners get at most one snapshot per PUBLISH_INTERVAL_MS.
         // The publisher is event driven: with no trades (screen off, feed paused) nothing is scheduled, so the process
@@ -349,22 +367,7 @@ class MarketDataRepository(
                 }
             }
 
-            launch {
-                // While the socket is not up, the visible screen's prices come over REST, which goes to another server:
-                // the price at the top of the chart stood still for as long as the socket took.
-                binanceClient.connectionState.collectLatest { state ->
-                    if (state != ConnectionState.CONNECTING && state != ConnectionState.RECONNECTING) return@collectLatest
-                    delay(PRICE_FALLBACK_AFTER_MS)
-                    while (true) {
-                        for (s in fallbackSymbols()) {
-                            val asked = System.currentTimeMillis()
-                            val price = binanceClient.fetchLastPrice(s) ?: continue
-                            if (!heardSince(s, asked)) applyPrice(AggTradeEvent("price", asked, s, price, asked))
-                        }
-                        delay(PRICE_FALLBACK_MS)
-                    }
-                }
-            }
+            launch { screenCoins.collectLatest { coins -> if (coins.isNotEmpty()) priceFallback(coins) } }
 
             for (signal in publishPending) {
                 _marketPrices.value = priceCache.toMap()
@@ -373,8 +376,43 @@ class MarketDataRepository(
         }
     }
 
-    private fun fallbackSymbols(): List<String> = synchronized(lock) {
-        if (isAppActive) appSymbols.filter { Exchange.of(it) == Exchange.BINANCE }.take(PRICE_FALLBACK_MAX) else emptyList()
+    /**
+     * While the socket does not deliver, the screen's prices come over REST, which goes to another server: the price at the
+     * top of the chart stood still for as long as the socket took. Runs only while a screen of the app is in front; a coin
+     * the socket speaks for is not asked about (see [fallbackWaitMs]).
+     */
+    private suspend fun priceFallback(coins: List<String>) {
+        val since = System.currentTimeMillis()
+        val askedAt = HashMap<String, Long>()
+        val quietMs = HashMap<String, Long>()
+        var fails = 0
+        while (true) {
+            delay(1_000L)
+            for (s in coins) {
+                val state = binanceClient.connectionState.value
+                if (state == ConnectionState.DISCONNECTED || NetworkGate.offline) break      // refused region, or no network at all
+                val up = state == ConnectionState.CONNECTED
+                val asked = askedAt[s] ?: 0L
+                val now = System.currentTimeMillis()
+                val wait = fallbackWaitMs(up, asked > 0L, coins.size, quietMs[s] ?: PRICE_QUIET_MS, fails)
+                if (now - maxOf(heardAt[s] ?: 0L, since, asked) < wait) continue
+                askedAt[s] = now
+                val got = priceNow(s)
+                if (got == null) {
+                    fails++
+                    break                                       // the others would fail the same way
+                }
+                fails = 0
+                if (heardSince(s, now)) continue                // the socket spoke meanwhile: it is newer
+                val news = lastPriceStr[s]?.toBigDecimalOrNull()?.compareTo(got.price.toBigDecimal()) != 0
+                quietMs[s] = if (!up || news) PRICE_QUIET_MS else minOf(PRICE_QUIET_MAX_MS, (quietMs[s] ?: PRICE_QUIET_MS) * 2)
+                got.open.toBigDecimalOrNull()?.let {
+                    dayOpenCache[s] = it
+                    dayOpenAt[s] = clock()
+                }
+                applyPrice(AggTradeEvent("rest", now, s, got.price, now))
+            }
+        }
     }
 
     /** Puts a new price into the cache with the latest 24 h open, and has it published. */
@@ -524,6 +562,7 @@ class MarketDataRepository(
             isAppActive = active
             this.appSymbols.clear()
             this.appSymbols.addAll(next)
+            screenCoins.value = if (active) next.filter { Exchange.of(it) == Exchange.BINANCE } else emptyList()
         }
         if (changed) reconcileSubscriptions()
     }

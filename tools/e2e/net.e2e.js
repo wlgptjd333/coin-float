@@ -513,3 +513,27 @@ test('the price zoom survives a retry of the same chart and a page loaded again;
     assert.deepStrictEqual(o.errors, []);
   } finally { await o.browser.close(); }
 });
+
+test('what the REST stand-in costs: nothing off screen, next to nothing for a coin that does not trade, a slower pace when REST fails too', async () => {
+  let now = NOW + 1000, data = now, down = false;
+  const o = await open({ app: true, clock: now, now: () => data, init: hangSockets, fail: () => down });
+  const polls = { n: 0 }; o.page.on('request', r => { const u = new URL(r.url()); if (/fapi\/v1\/klines/.test(u.pathname) && u.searchParams.get('limit') === '3') polls.n++; });
+  const run = async (s, live) => { const a = polls.n; for (let i = 0; i < s; i++) { now += 1000; if (live) data = now; await o.page.clock.runFor(1000); await o.page.waitForTimeout(8); } return polls.n - a; };
+  const got = {};
+  try {
+    got.quiet = await run(180);                                            // an open socket, no trades
+    await o.page.evaluate(() => { window.setActive(false); window.__hang = true; });
+    got.hidden = await run(60);
+    await o.page.evaluate(() => window.setActive(true));
+    got.blocked = await run(60, true);
+    down = true; got.allDown = await run(60);
+    await o.page.evaluate(() => window.setActive(false));
+    got.hiddenBlocked = await run(30);
+    console.log('REQUESTS ' + JSON.stringify(got));
+    assert.ok(got.quiet >= 1 && got.quiet <= 12, 'quiet coin, 3 min, its socket (which answers nothing here) replaced on the way: ' + got.quiet);
+    assert.strictEqual(got.hidden, 0); assert.strictEqual(got.hiddenBlocked, 0);
+    assert.ok(got.blocked >= 15 && got.blocked <= 30, 'blocked, 1 min: ' + got.blocked);
+    assert.ok(got.allDown <= 10, 'REST down too, 1 min: ' + got.allDown);
+    assert.deepStrictEqual(o.errors.filter(e => !/503/.test(e)), []);
+  } finally { await o.browser.close(); }
+});
