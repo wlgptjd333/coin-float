@@ -1709,6 +1709,12 @@ function spotTrim() {
 }
 // a page of spot candles came in: only the spot line changes (the whole pane was rebuilt for each of up to 20 pages)
 function spotRefresh() { clearTimeout(spot.updT); spot.updT = 0; spotTrim(); var o = subLive.cvd; if (o) { o.spot.setData(spotOn() ? spotCvd() : []); scheduleLegend(); } }
+// a candle of a REST answer; one the socket carried further while the request was on its way stays
+function spotPut(k) {
+    var t = Math.floor(k[0] / 1000), had = spot.map.get(t);
+    if (!had || !(had.qv > +k[7])) spot.map.set(t, { qv: +k[7], qb: +k[10] });
+    return t;
+}
 // fetch what the loaded candles need (older pages too), 1,000 spot candles a request
 function spotFill() {
     if (!ind.cvd || !spotOn() || !candles.length || !active) return;
@@ -1732,7 +1738,7 @@ function spotFill() {
     }).then(function (rows) {
         if (seq !== spot.seq || !rows) return;
         fetched = true;
-        rows.forEach(function (k) { spot.map.set(Math.floor(k[0] / 1000), { qv: +k[7], qb: +k[10] }); });
+        rows.forEach(spotPut);
         if (rows.length) spot.last = Math.max(spot.last || 0, Math.floor(rows[rows.length - 1][0] / 1000));
         spot.from = rows.length ? Math.floor(rows[0][0] / 1000) : first;
         if (rows.length < 1000) spot.from = Math.min(spot.from, first);       // listed later than our first candle
@@ -1825,7 +1831,7 @@ function spotTail(done) {
     spot.busy = true;
     netJson('https://api.binance.com/api/v3/klines?symbol=' + spot.sym + '&interval=' + interval + '&startTime=' + spot.last * 1000 + '&limit=' + Math.min(1000, missed + 2)).then(function (rows) {
         if (seq !== spot.seq || !Array.isArray(rows)) return;
-        rows.forEach(function (k) { var t = Math.floor(k[0] / 1000); spot.map.set(t, { qv: +k[7], qb: +k[10] }); if (t > spot.last) spot.last = t; });
+        rows.forEach(function (k) { var t = spotPut(k); if (t > spot.last) spot.last = t; });
         ok = true;
     }).catch(function () { /* start over below */ }).then(function () {
         if (seq !== spot.seq) return;
@@ -6137,6 +6143,17 @@ function subscribeKline() {
     streams.market.sub(klineName, function (d) { var k = d && d.k; if (k && k.s === sym && k.i === intv) { poll.heard = Date.now(); poll.missed = 0; onKline(k); } });
 }
 
+// The socket goes on while a request is on its way: a candle that moved on, closed or opened meanwhile is newer than the
+// answer's. The answer used to replace them all, so around a candle's close the closed one went back to numbers that
+// were never final (and stayed there), and the one just opened was gone until its next trade.
+function withLive(rows, live) {
+    var end = rows[rows.length - 1];
+    live.forEach(function (c) {
+        if (c.time > end.time) rows.push(c);
+        else if (c.time === end.time && c.volume > end.volume) rows[rows.length - 1] = c;
+    });
+    return rows;
+}
 // After a pause or a reconnect: every candle missed since the last one we have, so there is never a hole in the series.
 // Away longer than a full page of history: start over from the latest candles.
 var resyncAt = 0;
@@ -6159,7 +6176,7 @@ function resync(fromHook) {
             var rows = parseRows(raw).rows, firstNew = rows[0].time, cut = candles.length;
             if (firstNew > candles[candles.length - 1].time + curSec() * 1.5 && interval !== '1M') { reload(false); return; }   // still a gap: start over
             while (cut > 0 && candles[cut - 1].time >= firstNew) cut--;
-            candles = candles.slice(0, cut).concat(rows);
+            candles = candles.slice(0, cut).concat(withLive(rows, candles.slice(cut)));
             if (candles.length > MAX_BARS + 600) candles = candles.slice(candles.length - MAX_BARS);
             freshAt = Date.now();
             D = newD();
@@ -6195,6 +6212,8 @@ function flushKline() {
     if (k) applyKline(k);
 }
 function applyKline(k) {
+    // an update still held back is older than this one: its timer put it over the closed candle's final numbers
+    clearTimeout(klineTimer); klineTimer = 0; klinePending = null;
     klineLast = freshAt = Date.now();
     var t = Math.floor(k.t / 1000), n = candles.length, last = candles[n - 1];
     var bar = { time: t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v, buy: +k.V, qv: +k.q, qb: +k.Q, n: +k.n };

@@ -76,3 +76,21 @@ test('switch slides although its row is built again; toast fades out; grip flick
     assert.deepStrictEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('the sheet follows a finger on its title strip (touch: the browser does not take it for a scroll)', async () => {
+  const { browser, page, ctx, errors } = await open({ app: true, iv: '15m', mobile: true });
+  try {
+    await page.evaluate(() => window.__cf.openSettings('chart')); await page.waitForTimeout(450);
+    const h3 = await page.$eval('#sheet > h3', e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const height = () => page.$eval('#sheet', e => e.getBoundingClientRect().height);
+    const cdp = await ctx.newCDPSession(page), h0 = await height();
+    const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: h3.x, y }] });
+    await touch('touchStart', h3.y);
+    for (let i = 1; i <= 12; i++) { await touch('touchMove', h3.y - i * 10); await page.waitForTimeout(16); }
+    const held = await height();
+    assert.ok(held > h0 + 90, 'taller under the finger: ' + h0 + ' → ' + held);
+    await touch('touchEnd'); await page.waitForTimeout(400);
+    assert.ok(Math.abs(await height() - held) < 4, 'and it stays');
+    assert.deepStrictEqual(errors, []);
+  } finally { await browser.close(); }
+});

@@ -2,6 +2,7 @@ package com.coinfloat.app.ui
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -178,22 +179,28 @@ fun SymbolsContent(
             var dragKey by remember { mutableStateOf<String?>(null) }
             var dragDy by remember { mutableFloatStateOf(0f) }
             var rowH by remember { mutableIntStateOf(1) }
-            val current by rememberUpdatedState(selectedSymbols)
+            // the order just dropped (and the saved one it was made from), shown until the saved list changes: that comes a
+            // moment later, and the row went back to its old place meanwhile
+            var dropped by remember { mutableStateOf<Pair<List<String>, List<String>>?>(null) }
+            LaunchedEffect(selectedSymbols) { dropped = null }
+            val rows = dropped?.takeIf { it.first == selectedSymbols }?.second ?: selectedSymbols
+            val saved by rememberUpdatedState(selectedSymbols)
+            val current by rememberUpdatedState(rows)
             val haptic = LocalHapticFeedback.current
-            val dragFrom = dragKey?.let { selectedSymbols.indexOf(it) } ?: -1
+            val dragFrom = dragKey?.let { rows.indexOf(it) } ?: -1
             val targetIdx = if (dragFrom >= 0) {
-                (dragFrom + (dragDy / rowH.coerceAtLeast(1)).roundToInt()).coerceIn(0, (selectedSymbols.size - 1).coerceAtLeast(0))
+                (dragFrom + (dragDy / rowH.coerceAtLeast(1)).roundToInt()).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
             } else -1
             LaunchedEffect(targetIdx) {
                 if (dragFrom >= 0 && targetIdx >= 0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
             Group {
-                selectedSymbols.forEachIndexed { index, symbol -> key(symbol) {
+                rows.forEachIndexed { index, symbol -> key(symbol) {
                     val info = symbolInfo[symbol.uppercase()]
                     val base = info?.baseAsset ?: Exchange.baseOf(symbol)
                     val dragging = dragKey == symbol
                     val minDy = -index * rowH.toFloat()
-                    val maxDy = (selectedSymbols.size - 1 - index).coerceAtLeast(0) * rowH.toFloat()
+                    val maxDy = (rows.size - 1 - index).coerceAtLeast(0) * rowH.toFloat()
                     val siblingShiftTarget = when {
                         dragging || dragFrom < 0 || targetIdx < 0 -> 0f
                         index in (dragFrom + 1)..targetIdx -> -rowH.toFloat()
@@ -202,7 +209,7 @@ fun SymbolsContent(
                     }
                     val siblingShift by animateFloatAsState(
                         targetValue = siblingShiftTarget,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+                        animationSpec = if (dragKey == null) snap() else spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
                         label = "rowShift"
                     )
                     Box(
@@ -210,7 +217,11 @@ fun SymbolsContent(
                             .onSizeChanged { if (it.height > 0) rowH = it.height }
                             .zIndex(if (dragging) 2f else 0f)
                             .graphicsLayer {
-                                translationY = if (dragging) dragDy.coerceIn(minDy, maxDy) else siblingShift
+                                translationY = when {
+                                    dragging -> dragDy.coerceIn(minDy, maxDy)
+                                    dragFrom < 0 -> 0f      // dropped: the rows stand in their new places already, no slide back from the shift
+                                    else -> siblingShift
+                                }
                                 shadowElevation = if (dragging) 8.dp.toPx() else 0f
                             }
                             .background(if (dragging) Cf.SurfaceHigh else Color.Transparent)
@@ -259,7 +270,10 @@ fun SymbolsContent(
                                                     val list = current
                                                     val from = list.indexOf(symbol)
                                                     val to = (from + (dragDy / rowH).roundToInt()).coerceIn(0, list.size - 1)
-                                                    if (from >= 0 && to != from) onMoveTo(symbol, to)
+                                                    if (from >= 0 && to != from) {
+                                                        dropped = saved to list.toMutableList().apply { add(to, removeAt(from)) }
+                                                        onMoveTo(symbol, to)
+                                                    }
                                                     dragKey = null; dragDy = 0f
                                                 },
                                                 onDragCancel = { dragKey = null; dragDy = 0f },
@@ -290,7 +304,7 @@ fun SymbolsContent(
                             }
                         }
                     }
-                    if (index < selectedSymbols.size - 1) GroupDivider(startInset = 16)
+                    if (index < rows.size - 1) GroupDivider(startInset = 16)
                 } }
             }
         }
