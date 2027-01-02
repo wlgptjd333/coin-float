@@ -42,7 +42,7 @@ function collect() {
 // overwrite each other non-stop.
 var CACHE_KEYS = { ofBin: 1, ofTicks: 1, heatIdx: 1, noSpot: 1, indPrev: 1 };
 function isCacheKey(name) { return !!CACHE_KEYS[name] || name.indexOf('liq.') === 0; }
-var DEVICE_KEYS = { indPrev: 1, indTab: 1, interval: 1, barSpacing: 1, railCur: 1, rail: 1, legendOpen: 1, sheetH: 1, domTab: 1, domShut: 1, ofBin: 1, ofTicks: 1, heatIdx: 1, 'web.last': 1, 'web.sort': 1, noSpot: 1 };
+var DEVICE_KEYS = { indPrev: 1, indTab: 1, interval: 1, barSpacing: 1, priceView: 1, railCur: 1, rail: 1, legendOpen: 1, sheetH: 1, domTab: 1, domShut: 1, ofBin: 1, ofTicks: 1, heatIdx: 1, 'web.last': 1, 'web.sort': 1, noSpot: 1 };
 function isDeviceKey(name) { return !!DEVICE_KEYS[name] || name.indexOf('liq.') === 0; }
 function collectSync() {
     var all = collect(), ls = {};

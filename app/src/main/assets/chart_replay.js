@@ -220,7 +220,7 @@ function replayEnd(silent, skipReload) {
     if (r.mk) { try { r.mk.detach(); } catch (e) { /* gone */ } }
     $('replay_bar').className = ''; _.showHint('');
     backState();
-    if (r.picking) { if (r.needReload && !skipReload) _.reload(false); return; }
+    if (r.picking) { if (r.needReload && !skipReload) _.reload(false, true); return; }
     var cs = CF.candles();
     if (r.pos && cs.length) { var p = cs[cs.length - 1].close; r.trades.push({ side: r.pos.side, entry: r.pos.entry, exit: p, t0: r.pos.t, t1: cs[cs.length - 1].time, pnl: rpPnl(r.pos, p) }); }
     if (!skipReload) {
@@ -229,7 +229,7 @@ function replayEnd(silent, skipReload) {
         // when the request below failed (offline), and later live candles were laid after the replay's last one
         _.setCandles(r.full);
         _.rebuildAfterReplay();
-        _.reload(false);
+        _.reload(false, true);
     }
     if (silent || !r.trades.length) return;
     var win = r.trades.filter(function (x) { return x.pnl > 0; }).length, sum = r.trades.reduce(function (s, x) { return s + x.pnl; }, 0);

@@ -59,6 +59,7 @@ function mockBody(url, opts) {
   if (p.endsWith('fundingRate')) { const out = []; for (let i = 0; i < 100; i++) out.push({ symbol: q.symbol, fundingTime: NOW - i * 288e5, fundingRate: String(0.0001 * Math.sin(i)) }); return out.reverse(); }
   if (/LongShort/.test(p) || /takerlongshort/i.test(p)) { const n = +q.limit || 30, iv = IVMS[q.period] || 36e5, out = []; for (let i = n - 1; i >= 0; i--) out.push({ symbol: q.symbol, longShortRatio: '1.5', longAccount: '0.6', shortAccount: '0.4', buySellRatio: '1.0', buyVol: '100', sellVol: '100', timestamp: Math.floor(NOW / iv) * iv - i * iv }); return out; }
   if (p.endsWith('/depth')) { const m = priceAt(NOW, base), b = [], a = []; for (let i = 1; i <= 200; i++) { b.push([(m - i * m * 1e-4).toFixed(2), (rnd(i) * 10).toFixed(3)]); a.push([(m + i * m * 1e-4).toFixed(2), (rnd(i + 9) * 10).toFixed(3)]); } return { lastUpdateId: 1, bids: b, asks: a }; }
+  if (p.endsWith('ticker/24hr') && q.symbol) return { symbol: q.symbol, lastPrice: String(priceAt(NOW, base)), openPrice: String(base), priceChangePercent: '1.23', quoteVolume: '1000000000' };
   if (p.endsWith('ticker/24hr')) return Object.keys(BASE).map(s => ({ symbol: s, lastPrice: String(priceAt(NOW, BASE[s])), priceChangePercent: '1.23', quoteVolume: '1000000000' }));
   if (p.endsWith('ticker/price')) return { symbol: q.symbol, price: String(priceAt(NOW, base)) };
   // like Binance futures: the whole list, whatever ?symbol= says (every coin the tests open, one tick each as before)
